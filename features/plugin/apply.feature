@@ -1839,3 +1839,45 @@ Feature: Plugin apply
     Then the installation record of the project scope holds these plugins:
       | id                             | version | enabled |
       | app@anthropic-plugin-directory | 1.0.0   | false   |
+
+  Scenario Outline: A url-source plugin whose git host <refusal> fails as <reason> with the same cause in install and in apply
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | urlp | url         | urlp       | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the git host <refusal> for the plugin "urlp"
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | gits        | urlp   |         |
+    When the user runs "/claude:plugin install urlp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status | reasons  | scope   | leaks | rollback partial | cause chain   | cause truncated |
+      | gits             | project           | urlp@gits | urlp | failed | <reason> | project |       |                  | <cause chain> | false           |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade      |
+      | severity       | error                          |
+      | needs reload   | false                          |
+      | summary        | A plugin operation has failed. |
+      | tally label    | Reconcile                      |
+      | tally failures | 1                              |
+      | tally warnings | 0                              |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status | reasons  | scope   | leaks | rollback partial | cause chain   | cause truncated |
+      | gits             | project           | urlp@gits | urlp | failed | <reason> | project |       |                  | <cause chain> | false           |
+    Then the project scope has no installed plugins
+
+    Examples:
+      | refusal                                               | reason                  | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+      | answers 404                                           | source missing          | git clone --depth failed: repository-not-found, exit code 128, git printed: Cloning into 'mirror-{clone key}'...; fatal: repository 'https://{git host}/acme/urlp.git/' not found                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+      | drops the connection                                  | network unreachable     | git clone --depth failed: network, exit code 128, git printed: Cloning into 'mirror-{clone key}'...; fatal: unable to access 'https://{git host}/acme/urlp.git/': GnuTLS recv error (-110): The TLS connection was non-properly terminated.                                                                                                                                                                                                                                                                                                                                                                        |
+      | requires the user "alice" with the password "pw-word" | authentication required | git clone --depth failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: Cloning into 'mirror-{clone key}'...; fatal: could not read Username for 'https://{git host}': terminal prompts disabled |
