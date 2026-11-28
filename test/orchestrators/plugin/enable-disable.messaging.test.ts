@@ -15,12 +15,20 @@ import {
   type EnableCascadeMemberRow,
   type EnableMsg,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.messaging.ts";
-import { PluginShapeError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import {
+  CleanupLeakError,
+  GitCommandError,
+  GitHubTransportsFailedError,
+  PluginShapeError,
+  StoredCredentialRejectedError,
+} from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { composePluginLines } from "../../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 import { resolveRows } from "../../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
+import type { GitFailure } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import type { ResolvedRow } from "../../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
+import type { ContentReason } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 test("exports the complete enable and disable command contexts", () => {
   // arrange
@@ -457,6 +465,100 @@ test("narrowEnableFailure keeps an unrelated not-installable shape brace-less", 
   // assert
   assert.deepStrictEqual(reasons, []);
 });
+
+function gitCommandFailure(failure: GitFailure, options?: ErrorOptions): GitCommandError {
+  return new GitCommandError(failure, { operation: "clone", exitCode: 128 }, options);
+}
+
+function spawnNotFound(): NodeJS.ErrnoException {
+  const spawnError: NodeJS.ErrnoException = new Error("spawn git ENOENT");
+  spawnError.code = "ENOENT";
+  return spawnError;
+}
+
+for (const { failure, createCause, expectedReasons } of [
+  {
+    failure: "a repository-not-found failure",
+    createCause: () => gitCommandFailure({ kind: "repository-not-found", httpStatus: 404 }),
+    expectedReasons: ["source missing"],
+  },
+  {
+    failure: "a network failure with no HTTP status",
+    createCause: () => gitCommandFailure({ kind: "network" }),
+    expectedReasons: ["network unreachable"],
+  },
+  {
+    failure: "a network failure with HTTP status 503",
+    createCause: () => gitCommandFailure({ kind: "network", httpStatus: 503 }),
+    expectedReasons: ["network error"],
+  },
+  {
+    failure: "an https-auth failure",
+    createCause: () => gitCommandFailure({ kind: "https-auth", detail: "no-credential" }),
+    expectedReasons: ["authentication required"],
+  },
+  {
+    failure: "a stored credential the host refused",
+    createCause: () =>
+      new StoredCredentialRejectedError(
+        "git.example.com",
+        gitCommandFailure({ kind: "https-auth", detail: "rejected" }),
+      ),
+    expectedReasons: ["authentication required"],
+  },
+  {
+    failure: "a git-missing failure whose cause is git's ENOENT spawn error",
+    createCause: () =>
+      gitCommandFailure({ kind: "git-missing", detail: "not-found" }, { cause: spawnNotFound() }),
+    expectedReasons: ["git missing"],
+  },
+  {
+    failure: "a GitHub clone that failed over both transports, ending in ssh-auth",
+    createCause: () =>
+      new GitHubTransportsFailedError("plugin", [
+        {
+          transport: "https",
+          url: "https://github.com/acme/ghp.git",
+          error: gitCommandFailure({ kind: "repository-not-found", httpStatus: 404 }),
+        },
+        {
+          transport: "ssh",
+          url: "git@github.com:acme/ghp.git",
+          error: gitCommandFailure({ kind: "ssh-auth", detail: "publickey" }),
+        },
+      ]),
+    expectedReasons: ["authentication required"],
+  },
+  {
+    failure: "a cleanup leak over a repository-not-found failure",
+    createCause: () =>
+      new CleanupLeakError(
+        gitCommandFailure({ kind: "repository-not-found", httpStatus: 404 }),
+        "staging leaked",
+      ),
+    expectedReasons: ["source missing"],
+  },
+  {
+    failure: "a local-ref-missing failure the plugin-clone rule leaves unclassified",
+    createCause: () => gitCommandFailure({ kind: "local-ref-missing" }),
+    expectedReasons: [],
+  },
+] satisfies readonly {
+  readonly failure: string;
+  readonly createCause: () => Error;
+  readonly expectedReasons: readonly ContentReason[];
+}[]) {
+  test(`D-PL7-01: narrowEnableFailure reads ${failure} as install does: [${expectedReasons.join(", ")}]`, () => {
+    // arrange
+    const cause = createCause();
+
+    // act
+    const reasons = narrowEnableFailure(cause);
+
+    // assert
+    assert.deepStrictEqual(reasons, expectedReasons);
+  });
+}
 
 test("staleGateDropped ignores an empty unsupported-kind list", () => {
   // arrange

@@ -6,9 +6,9 @@
 // REASON, so the ladder lives here once in `classifyGitFailure`, the
 // module's one entry point. Each operation passes its own not-found rule
 // (D-PL7-02). Three fixed-rule wrappers bind a rule for their callers:
-// `classifyGitHostFailure` (the plugin-clone rule: install, import, apply),
-// and `classifyGitSourceAccessFailure` and `hostHttpFailureFrame` (the
-// `marketplace add` rule) (D-PL7-11).
+// `classifyGitHostFailure` (the plugin-clone rule: install, import, apply,
+// and the re-clone of an enable), and `classifyGitSourceAccessFailure` and
+// `hostHttpFailureFrame` (the `marketplace add` rule) (D-PL7-11).
 //
 // Every rung narrows a project error by `instanceof`, one rung per producer
 // that can still reach the ladder: a `GitCommandError` from the system git
@@ -277,7 +277,8 @@ function statusClassification(
 /**
  * D-PL7-11: `classifyGitFailure` with the plugin-clone rule, where a 404 or
  * 410 is `source missing` and a remote ref the host lacks stays unclassified.
- * Kept as a named wrapper for the install, import, and apply callers.
+ * Kept as a named wrapper for the install, import, and apply callers, and for
+ * the re-clone of an enable, whose rows read the reason install reads.
  */
 export function classifyGitHostFailure(
   error: unknown,
