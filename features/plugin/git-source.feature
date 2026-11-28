@@ -289,7 +289,7 @@ Feature: Plugin git source
       | drops the connection | network unreachable | dropped | git clone --depth failed: network, exit code 128, git printed: Cloning into 'mirror-{clone key}'...; fatal: unable to access 'https://{git host}/acme/ghp.git/': GnuTLS recv error (-110): The TLS connection was non-properly terminated., fetched https://{git host}/acme/ghp.git |
       | answers 503          | network error       | 503     | git clone --depth failed: network, exit code 128, git printed: Cloning into 'mirror-{clone key}'...; fatal: unable to access 'https://{git host}/acme/ghp.git/': The requested URL returned error: 503, fetched https://{git host}/acme/ghp.git                                     |
 
-  Scenario: An install fails as authentication required when the git host asks for a credential the user has not stored
+  Scenario: An install fails as authentication required when the git host asks for a credential the user has not stored, and says how to give git a credential
     Given the git repository "ghp" holds these plugins:
       | name | version | path |
       | ghp  | 1.0.0   |      |
@@ -306,8 +306,8 @@ Feature: Plugin git source
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status | reasons                 | scope   | leaks | rollback partial | clone note | clone url                       |
-      | gits             | project           | ghp@gits | ghp  | failed | authentication required | project |       |                  | via-https  | https://github.com/acme/ghp.git |
+      | marketplace name | marketplace scope | id       | name | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | cause truncated | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | failed | authentication required | project |       |                  | git clone --depth failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: Cloning into 'mirror-{clone key}'...; fatal: could not read Username for 'https://{git host}': terminal prompts disabled, fetched https://{git host}/acme/ghp.git | false           | via-https  | https://github.com/acme/ghp.git |
     Then the git host receives these requests:
       | method | path                                            | status |
       | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 401    |

@@ -1780,6 +1780,28 @@ describe("InstallMarketplaceAddError", () => {
       },
     );
   });
+
+  test("D-SG-31 carries the add failure's onward chain as its cause", () => {
+    // arrange
+    const onward = new Error("git printed: fatal: repository not found");
+
+    // act
+    const error = new InstallMarketplaceAddError(
+      "source missing",
+      "git clone --depth failed: repository-not-found, exit code 128",
+      { cause: onward },
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      { reason: error.reason, message: error.message, cause: error.cause },
+      {
+        reason: "source missing",
+        message: "git clone --depth failed: repository-not-found, exit code 128",
+        cause: onward,
+      },
+    );
+  });
 });
 
 describe("MarketplaceUpdateError", () => {

@@ -139,7 +139,7 @@ import { pathExists, type RemovalOps } from "../../shared/fs-utils.ts";
 import { type DegradeKind } from "../../shared/notify-reasons.ts";
 import { ownValue, setOwn } from "../../shared/own-key.ts";
 import { PathContainmentError } from "../../shared/path-safety.ts";
-import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
+import { redactAbsolutePaths, redactOnwardChain } from "../../shared/redact-absolute-paths.ts";
 import {
   discoveryWarning,
   hygieneWarning,
@@ -597,12 +597,13 @@ export type TargetScopeAddOptions = Pick<
 >;
 
 /**
- * WR-04: runs the add body and, when it fails the way `marketplace add`
- * classifies, rethrows the failure with that reason and a path-free message,
- * so the install row reads as the explicit add's row does. An authentication
- * challenge keeps its own error: the install row already maps it to
- * `{authentication required}` with no cause line (D-79-03). An unclassified
- * error, such as an invalid GitHub base override (GHB-03), propagates as is.
+ * WR-04 / D-MF-04: runs the add body and, when it fails the way `marketplace
+ * add` classifies, rethrows the failure with that reason, a path-free message,
+ * and the add error's onward chain as its cause, so the install row reads as
+ * the explicit add's row does. A git failure, an authentication challenge
+ * included, therefore shows its typed line, its remedy, and git's output under
+ * the install row (D-SG-31, amending D-79-03). An unclassified error, such as
+ * an invalid GitHub base override (GHB-03), propagates as is.
  */
 async function recordAsInstallFailure(
   record: typeof addMarketplaceToState,
@@ -612,11 +613,17 @@ async function recordAsInstallFailure(
     return await record(args);
   } catch (err: unknown) {
     const reason = classifyAddError(err);
-    if (reason === undefined || reason === "authentication required") {
+    // The add classifies only an `Error`; the second test narrows `err`.
+    if (reason === undefined || !(err instanceof Error)) {
       throw err;
     }
 
-    throw new InstallMarketplaceAddError(reason, redactAbsolutePaths(errorMessage(err)));
+    const cause = redactOnwardChain(err);
+    throw new InstallMarketplaceAddError(
+      reason,
+      redactAbsolutePaths(errorMessage(err)),
+      cause === undefined ? undefined : { cause },
+    );
   }
 }
 

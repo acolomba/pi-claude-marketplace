@@ -175,6 +175,33 @@ Feature: Plugin cross-scope install
     Then the "claude-plugins.json" file of the project scope does not exist
     Then the files of the user scope are unchanged
 
+  Scenario Outline: Installing a plugin into the project scope fails as <reason> when the git host <refusal> for the marketplace the project adds, and shows the add's git failure (D-MF-04, D-SG-31)
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the files of the user scope are remembered
+    Given the git host <refusal> for the marketplace "tools"
+    When the user runs "/claude:plugin install demo@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status | reasons  | scope   | leaks | rollback partial | cause chain   | cause truncated |
+      | tools            | project           | demo@tools | demo | failed | <reason> | project |       |                  | <cause chain> | false           |
+    Then the project scope holds no marketplace record
+    Then the project scope holds no marketplace checkout
+    Then the "claude-plugins.json" file of the project scope does not exist
+    Then the files of the user scope are unchanged
+
+    Examples:
+      | refusal                                              | reason                  | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+      | requires the user "alice" with the password "secret" | authentication required | git clone --depth failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: Cloning into '{uuid}'...; fatal: could not read Username for 'https://{git host}': terminal prompts disabled |
+      | answers 404                                          | source missing          | git clone --depth failed: repository-not-found, exit code 128, git printed: Cloning into '{uuid}'...; fatal: repository 'https://{git host}/acme/tools.git/' not found                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+
   Scenario: Installing a plugin into the project scope refuses a directory of the user's own where the marketplace checkout goes and keeps it (MA-13)
     Given the marketplace "tools" is published as a url source
     Given the marketplace "tools" offers these plugins:

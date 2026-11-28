@@ -10,6 +10,7 @@ import {
   redactAbsolutePaths,
   redactCauseChain,
   redactedRollbackPartials,
+  redactOnwardChain,
   redactShownText,
   splitDependencyPartials,
 } from "../../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts";
@@ -1100,6 +1101,90 @@ describe("redactCauseChain", () => {
       new GitCommandError({ kind: "timeout", timeoutMs: 120000 }, { operation: "clone --depth" }),
     );
   });
+});
+
+describe("redactOnwardChain", () => {
+  test("D-SG-31 follows a git error's message with its remedy and git's output, paths cut", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "timeout", timeoutMs: 1000 },
+      { operation: "clone --depth", stderr: "Cloning into '/srv/staging/9b2f0c1e'..." },
+    );
+
+    // act
+    const onward = redactOnwardChain(error);
+
+    // assert
+    assert.deepStrictEqual(
+      onward,
+      new Error(
+        "This extension stopped git after 1 second, the time limit for one git command. A " +
+          "large repository can need more time. To raise the limit, start Pi with " +
+          "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS set to a number of milliseconds, for example " +
+          "300000 for 5 minutes.",
+        { cause: new Error("git printed: Cloning into '9b2f0c1e'...") },
+      ),
+    );
+  });
+
+  test("RESV-06 follows a git error's details with its own cause, every path cut", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "repository-not-found", httpStatus: 404 },
+      {
+        operation: "clone --depth",
+        exitCode: 128,
+        stderr: "fatal: repository 'https://127.0.0.1:1/acme/tools.git/' not found",
+      },
+      {
+        cause: new Error("spawned in /srv/work/clone", {
+          cause: new Error("leaf failure at /home/user/.pi/cache/entry.json"),
+        }),
+      },
+    );
+
+    // act
+    const trailer = causeChainTrailer(redactOnwardChain(error));
+
+    // assert
+    assert.strictEqual(
+      trailer,
+      "cause: git printed: fatal: repository 'https://127.0.0.1:1/acme/tools.git/' not found -> " +
+        "spawned in clone -> leaf failure at entry.json",
+    );
+  });
+
+  test("RESV-06 gives another error's own cause chain, every path cut", () => {
+    // arrange
+    const error = new Error("install failed at /srv/state/plugin.json", {
+      cause: new Error("staging failed at /var/lib/marketplace/manifest.json"),
+    });
+
+    // act
+    const onward = redactOnwardChain(error);
+
+    // assert
+    assert.deepStrictEqual(onward, new Error("staging failed at manifest.json"));
+  });
+
+  for (const { name, error } of [
+    { name: "an error with no cause", error: new Error("install failed") },
+    {
+      name: "a git error with no remedy, no output, and no cause",
+      error: new GitCommandError({ kind: "failed" }, { operation: "fetch" }),
+    },
+  ]) {
+    test(`RESV-06 has no onward chain for ${name}`, () => {
+      // arrange
+      const failure = error;
+
+      // act
+      const onward = redactOnwardChain(failure);
+
+      // assert
+      assert.strictEqual(onward, undefined);
+    });
+  }
 });
 
 describe("redactShownText", () => {

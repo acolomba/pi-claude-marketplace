@@ -1,8 +1,6 @@
 import {
   causeChainTrailer,
-  CleanupLeakError,
   errorMessage,
-  GitHubTransportsFailedError,
   InstallMarketplaceAddError,
   PluginShapeError,
   StateLockHeldError,
@@ -173,21 +171,6 @@ function runtimeFailureReasons(
 }
 
 /**
- * The runtime row keeps its cause chain, except the bare auth row (amended
- * D-79-03). A cleanup leak keeps it even then, because the cause carries the
- * manual-cleanup hint (MA-9, INR-02). So does a clone that failed over both
- * GitHub transports, because its cause holds both attempts' failures and
- * Claude Code's advice (D-SG-18, upstream `zHi`).
- */
-function keepsRuntimeCause(err: unknown, gitReason: ContentReason | undefined): boolean {
-  return (
-    gitReason !== "authentication required" ||
-    err instanceof CleanupLeakError ||
-    err instanceof GitHubTransportsFailedError
-  );
-}
-
-/**
  * D-SG-22: `row` with the clone note `notes` keeps for `subject`, or `row`
  * unchanged when its subject cloned nothing over GitHub. Every install,
  * update, and reinstall row reads its note this way, keyed by
@@ -293,21 +276,20 @@ function composeFailureRow(
   // Branch 4: runtime throw. A git host that refused the clone maps to the
   // reason `marketplace add` reports for the same answer (ADD-09, INS-06):
   // `source missing`, `network unreachable`, `network error`, or
-  // `authentication required`. The auth row is bare (amended D-79-03: the
-  // stored-credential cause line lives only on the update path's child row);
-  // every other row keeps its cause chain, as fetch's failed row does. A held
-  // state lock reads `lock held` and keeps its StateLockHeldError cause chain
-  // (FLR-01 / D-02). A throw the ladder leaves unclassified keeps an empty
-  // reasons array and rides the cause-chain trailer (the renderer suppresses
-  // the `{}` brace per D-15-01).
-  const gitReason = classifyGitHostFailure(err);
+  // `authentication required`. Every row keeps its cause chain, the auth row
+  // included, so a git failure shows its typed line, its remedy, and git's
+  // output whatever its reason (D-SG-31, amending D-79-03). A held state lock
+  // reads `lock held` and keeps its StateLockHeldError cause chain (FLR-01 /
+  // D-02). A throw the ladder leaves unclassified keeps an empty reasons array
+  // and rides the cause-chain trailer (the renderer suppresses the `{}` brace
+  // per D-15-01).
   const failed: PluginFailedMessage = {
     status: "failed",
     name: plugin,
-    reasons: runtimeFailureReasons(err, gitReason),
+    reasons: runtimeFailureReasons(err, classifyGitHostFailure(err)),
     ...(version !== undefined && version !== "" && { version }),
     scope,
-    ...(keepsRuntimeCause(err, gitReason) && cause !== undefined && { cause }),
+    ...(cause !== undefined && { cause }),
     // D-03/D-06: a failed install -> error, no reload (nothing landed).
     severity: "error",
     needsReload: false,

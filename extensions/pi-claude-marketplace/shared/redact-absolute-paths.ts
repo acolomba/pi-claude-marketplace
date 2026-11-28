@@ -1,6 +1,7 @@
 import {
   CAUSE_CHAIN_MAX_DEPTH,
   GitCommandError,
+  gitFailureDetails,
   hasOnwardCause,
   linkMessage,
   ManualRecoveryError,
@@ -221,22 +222,39 @@ export function redactCauseChain(error: unknown): Error | undefined {
 }
 
 /**
+ * D-SG-31 / RESV-06: the chain a row shows below `error`'s own message, for a
+ * row whose head is a wrapper that carries that message. The wrapper is a
+ * plain `Error` or a `DependencyCascadeError`, which the cause serializer
+ * renders as one entry, so a `GitCommandError` there would lose its remedy and
+ * git's output. For a `GitCommandError` the chain is one plain `Error` link per
+ * `gitFailureDetails(error)` entry, in order, then `redactCauseChain` of its
+ * cause. For any other error it is `redactCauseChain` of its cause. So the
+ * wrapper and this chain render as `error`'s own expanded chain does, with
+ * every absolute path cut to its last segment (T-03-48): the details are read
+ * from the git link with its stderr redacted line by line.
+ *
+ * Returns `undefined` when nothing follows `error`'s own message.
+ */
+export function redactOnwardChain(error: Error): Error | undefined {
+  const onward = redactCauseChain(error.cause);
+  if (!(error instanceof GitCommandError)) {
+    return onward;
+  }
+
+  return gitFailureDetails(shownGitLink(error)).reduceRight<Error | undefined>(
+    (chain, entry) => new Error(entry, chain === undefined ? undefined : { cause: chain }),
+    onward,
+  );
+}
+
+/**
  * One link of `redactCauseChain`'s rebuilt chain: a `GitCommandError` or a
  * `ManualRecoveryError` keeps its class, and any other link becomes a plain
  * `Error` with the redacted `message`.
  */
 function rebuiltLink(link: unknown, message: string, options: ErrorOptions | undefined): Error {
   if (link instanceof GitCommandError) {
-    return new GitCommandError(
-      link.failure,
-      {
-        operation: link.operation,
-        ...(link.exitCode !== null && { exitCode: link.exitCode }),
-        stderr: redactShownText(link.stderr),
-        ...(link.remote !== undefined && { remote: link.remote }),
-      },
-      options,
-    );
+    return shownGitLink(link, options);
   }
 
   if (link instanceof ManualRecoveryError) {
@@ -248,6 +266,24 @@ function rebuiltLink(link: unknown, message: string, options: ErrorOptions | und
   }
 
   return new Error(message, options);
+}
+
+/**
+ * `link` with its failure, operation, exit code, and remote, and its stderr run
+ * through `redactShownText` again, line by line, so its details name no
+ * absolute path (D-SG-35).
+ */
+function shownGitLink(link: GitCommandError, options?: ErrorOptions): GitCommandError {
+  return new GitCommandError(
+    link.failure,
+    {
+      operation: link.operation,
+      ...(link.exitCode !== null && { exitCode: link.exitCode }),
+      stderr: redactShownText(link.stderr),
+      ...(link.remote !== undefined && { remote: link.remote }),
+    },
+    options,
+  );
 }
 
 /**

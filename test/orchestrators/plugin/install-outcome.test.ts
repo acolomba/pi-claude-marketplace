@@ -27,11 +27,13 @@ import {
 import {
   CrossPluginConflictError,
   DirectoryPinUnsatisfiedError,
+  GitCommandError,
   InstallMarketplaceAddError,
   InvalidMarketplaceManifestError,
   ManualRecoveryError,
   PluginShapeError,
   ReservedMarketplaceNameError,
+  serializeCauseChain,
   StaleSourceCloneError,
   UnsupportedSourceError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -1584,23 +1586,30 @@ test("CMP-3 / WR-04: an add failure the add classifies carries its reason and a 
   await assert.rejects(operation, (error: unknown) => {
     assert.ok(error instanceof InstallMarketplaceAddError);
     assert.deepStrictEqual(
-      { reason: error.reason, message: error.message },
-      { reason: "stale clone", message: "stale source clone at marketplace" },
+      { reason: error.reason, message: error.message, cause: error.cause },
+      { reason: "stale clone", message: "stale source clone at marketplace", cause: undefined },
     );
     return true;
   });
   assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
 });
 
-test("CMP-3 / D-79-03: an add that meets an authentication challenge keeps its own error", async (t) => {
+test("CMP-3 / D-SG-31: an add that meets an authentication challenge carries its reason, remedy, and git's output", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-cmp3-auth-");
   const seeded = await seedPlugin(environment.cwd, { marketplaceScope: "user" });
   const locations = locationsFor("project", environment.cwd);
-  const challenge = Object.assign(new Error("HTTP Error: 401"), {
-    code: "HttpError",
-    data: { statusCode: 401 },
-  });
+  const challenge = new GitCommandError(
+    { kind: "https-auth", detail: "no-credential" },
+    {
+      operation: "clone --depth",
+      exitCode: 128,
+      stderr:
+        `Cloning into '${path.join(locations.extensionRoot, "sources-staging", "9b2f0c1e")}'...\n` +
+        "fatal: could not read Username for 'https://127.0.0.1:1': terminal prompts disabled",
+      remote: { url: "https://127.0.0.1:1/acme/tools.git", gitHub: false },
+    },
+  );
 
   // act
   const operation = runInstallLedger(seeded.state, locations, {
@@ -1609,7 +1618,31 @@ test("CMP-3 / D-79-03: an add that meets an authentication challenge keeps its o
   });
 
   // assert
-  await assert.rejects(operation, (error: unknown) => error === challenge);
+  await assert.rejects(operation, (error: unknown) => {
+    assert.ok(error instanceof InstallMarketplaceAddError);
+    assert.deepStrictEqual(
+      { reason: error.reason, cause: serializeCauseChain(error) },
+      {
+        reason: "authentication required",
+        cause: {
+          causeChain: [
+            "git clone --depth failed: https-auth, exit code 128",
+            "HTTPS authentication with 127.0.0.1:1 failed. Make sure that your git credential " +
+              "helper has a valid credential for 127.0.0.1:1, for example a personal access " +
+              "token. This extension runs git with terminal prompts and askpass programs turned " +
+              "off, and it tells credential helpers not to prompt. So git can only use a " +
+              "credential that it gets without asking you, such as one that a credential helper " +
+              "already holds.",
+            "git printed: Cloning into '9b2f0c1e'...; fatal: could not read Username for " +
+              "'https://127.0.0.1:1': terminal prompts disabled",
+          ],
+          truncated: false,
+        },
+      },
+    );
+    return true;
+  });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
 });
 
 test("CMP-3 / LAYER-07: a user record whose source the add refuses fails as an unsupported source", async (t) => {

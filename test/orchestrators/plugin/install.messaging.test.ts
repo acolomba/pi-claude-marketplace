@@ -432,7 +432,7 @@ describe("composeInstallFailureMessage", () => {
     });
   });
 
-  test("classifies an HTTP authentication challenge without exposing its cause", () => {
+  test("D-SG-31 classifies an HTTP authentication challenge and keeps its cause", () => {
     // arrange
     const failure = new GitCommandError(
       { kind: "https-auth", detail: "rejected" },
@@ -457,6 +457,7 @@ describe("composeInstallFailureMessage", () => {
       reasons: ["authentication required"],
       version: "1.2.3",
       scope: "user",
+      cause: failure,
       severity: "error",
       needsReload: false,
     });
@@ -622,7 +623,7 @@ describe("composeInstallFailureMessage", () => {
     });
   });
 
-  test("classifies a cancelled credential lookup without exposing its cause", () => {
+  test("D-SG-31 classifies a cancelled credential lookup and keeps its cause", () => {
     // arrange
     const failure = new GitCommandError(
       { kind: "https-auth", detail: "no-credential" },
@@ -647,6 +648,7 @@ describe("composeInstallFailureMessage", () => {
       name: "helper",
       reasons: ["authentication required"],
       scope: "project",
+      cause: failure,
       severity: "error",
       needsReload: false,
     });

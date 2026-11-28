@@ -123,8 +123,8 @@ Feature: Plugin github transport
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status | reasons                 | scope   | leaks | rollback partial | clone note | clone url                   |
-      | gits             | project           | ghp@gits | ghp  | failed | authentication required | project |       |                  | via-ssh    | git@github.com:acme/ghp.git |
+      | marketplace name | marketplace scope | id       | name | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                           | cause truncated | clone note | clone url                   |
+      | gits             | project           | ghp@gits | ghp  | failed | authentication required | project |       |                  | git clone --depth failed: ssh-auth, exit code 128, SSH authentication with GitHub failed. Make sure that your SSH keys are set up for GitHub, or use an HTTPS URL., git printed: Cloning into 'mirror-{clone key}'...; git@github.com: Permission denied (publickey).; fatal: Could not read from remote repository.; Please make sure you have the correct access rights; and the repository exists. | false           | via-ssh    | git@github.com:acme/ghp.git |
     Then the user's ssh receives these launches:
       | argv                                                                                                                |
       | -T -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=yes git@github.com                                 |

@@ -543,15 +543,18 @@ export class PluginInBaseLayerOnlyError extends Error {
  * `marketplace add` reports for the same failure, so the install row carries
  * it too.
  *
- * The install row prints the message as its cause line, so the caller passes
- * text whose absolute paths are already reduced to their last segment (NFR-9).
+ * The install row prints the message as the first entry of its cause line, so
+ * the caller passes the add error's message with its absolute paths already
+ * reduced to their last segment (NFR-9). The cause is the add failure's onward
+ * chain (`redactOnwardChain`), so a git failure's remedy and git's output
+ * follow that message, as they follow it on the explicit add's row (D-SG-31).
  * The add's own error is not kept as `cause`: the cause-chain trailer would
  * print its unreduced message.
  */
 export class InstallMarketplaceAddError extends Error {
   readonly reason: ContentReason;
-  constructor(reason: ContentReason, message: string) {
-    super(message);
+  constructor(reason: ContentReason, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = "InstallMarketplaceAddError";
     this.reason = reason;
   }
@@ -1453,7 +1456,6 @@ const GIT_REMEDY_CLASSES = {
  * to its last 500 characters, because git prints its reason last. A
  * `git-missing` failure has no output entry, because git did not run.
  */
-// fallow-ignore-next-line unused-export -- serializeCauseChain above expands each git link through it in production, and the module test reads it directly.
 export function gitFailureDetails(error: GitCommandError): readonly string[] {
   const remedyClass = GIT_REMEDY_CLASSES[error.kind];
   const remedy =
