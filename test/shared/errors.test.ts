@@ -24,6 +24,7 @@ import {
   gitFailureDetails,
   GitHubTransportsFailedError,
   hasFetchedUrlCause,
+  hasGitFailure,
   HostedManifestFetchError,
   HostedManifestHttpError,
   InvalidGitHubBaseUrlError,
@@ -2059,6 +2060,53 @@ describe("hasFetchedUrlCause", () => {
     test(`answers ${expected} for ${title}`, () => {
       // act
       const found = hasFetchedUrlCause(err);
+
+      // assert
+      assert.strictEqual(found, expected);
+    });
+  }
+});
+
+describe("hasGitFailure", () => {
+  const gitError = (): GitCommandError =>
+    new GitCommandError(
+      { kind: "repository-not-found", httpStatus: 404 },
+      { operation: "clone", exitCode: 128, stderr: "fatal: repository 'x' not found" },
+    );
+  for (const { title, error, expected } of [
+    { title: "a git command failure", error: gitError(), expected: true },
+    {
+      title: "a stored credential the host refused",
+      error: new StoredCredentialRejectedError("github.com", gitError()),
+      expected: true,
+    },
+    {
+      title: "a both-transports failure, through its last attempt",
+      error: new GitHubTransportsFailedError("plugin", [
+        { transport: "ssh", url: "git@github.com:acme/ghp.git", error: gitError() },
+        { transport: "https", url: "https://github.com/acme/ghp.git", error: gitError() },
+      ]),
+      expected: true,
+    },
+    {
+      title: "a cleanup leak over a git failure",
+      error: appendLeakToError(gitError(), "tmp leaked"),
+      expected: true,
+    },
+    {
+      title: "a plain error with a git failure two links down",
+      error: new Error("install failed", {
+        cause: new Error("clone failed", { cause: gitError() }),
+      }),
+      expected: true,
+    },
+    { title: "a plain error", error: new Error("git clone failed"), expected: false },
+    { title: "a thrown string", error: "git clone failed", expected: false },
+    { title: "no error", error: undefined, expected: false },
+  ]) {
+    test(`D-SG-31 answers ${expected} for ${title}`, () => {
+      // act
+      const found = hasGitFailure(error);
 
       // assert
       assert.strictEqual(found, expected);

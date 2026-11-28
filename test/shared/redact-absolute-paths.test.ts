@@ -9,6 +9,7 @@ import {
 import {
   redactAbsolutePaths,
   redactCauseChain,
+  redactedGitFailure,
   redactedRollbackPartials,
   redactOnwardChain,
   redactShownText,
@@ -1183,6 +1184,62 @@ describe("redactOnwardChain", () => {
 
       // assert
       assert.strictEqual(onward, undefined);
+    });
+  }
+});
+
+describe("redactedGitFailure", () => {
+  test("D-SG-31 keeps a git failure's chain with its git link and every path cut", () => {
+    // arrange
+    const error = new Error("install failed at /srv/state/plugin.json", {
+      cause: new GitCommandError(
+        { kind: "repository-not-found", httpStatus: 404 },
+        {
+          operation: "clone --depth",
+          exitCode: 128,
+          stderr: "Cloning into '/srv/staging/9b2f0c1e'...\nfatal: repository 'x' not found",
+        },
+      ),
+    });
+
+    // act
+    const trailer = causeChainTrailer(redactedGitFailure(error));
+
+    // assert
+    assert.strictEqual(
+      trailer,
+      "cause: install failed at plugin.json -> " +
+        "git clone --depth failed: repository-not-found, exit code 128 -> " +
+        "git printed: Cloning into '9b2f0c1e'...; fatal: repository 'x' not found",
+    );
+  });
+
+  test("D-SG-31 cuts a path in a link below the git link", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "failed" },
+      { operation: "fetch", exitCode: 1 },
+      { cause: new Error("spawned in /srv/work/clone") },
+    );
+
+    // act
+    const trailer = causeChainTrailer(redactedGitFailure(error));
+
+    // assert
+    assert.strictEqual(trailer, "cause: git fetch failed: failed, exit code 1 -> spawned in clone");
+  });
+
+  for (const { name, error } of [
+    { name: "an error with no git link", error: new Error("lock held at /srv/state/.state-lock") },
+    { name: "a thrown string", error: "git clone failed" },
+    { name: "no error", error: undefined },
+  ]) {
+    test(`D-SG-31 gives no cause for ${name}`, () => {
+      // act
+      const cause = redactedGitFailure(error);
+
+      // assert
+      assert.strictEqual(cause, undefined);
     });
   }
 });

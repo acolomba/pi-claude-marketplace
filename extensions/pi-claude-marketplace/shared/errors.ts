@@ -1478,6 +1478,24 @@ export function gitFailureDetails(error: GitCommandError): readonly string[] {
 }
 
 /**
+ * D-SG-31: whether a link of the bounded cause-chain walk of `error` is a
+ * `GitCommandError`, a subclass included. A cascade row that keeps a cause
+ * only for some failures keeps it for a git failure too, so the row shows the
+ * remedy and git's output that the direct command shows (success criterion 2).
+ * A both-transports failure counts through its last attempt, which is its
+ * cause, and a cleanup leak counts through the failure it wraps.
+ */
+export function hasGitFailure(error: unknown): boolean {
+  for (const link of causeChain(error)) {
+    if (link instanceof GitCommandError) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * GAUTH-04, as amended by the one-message HTTPS auth decision of D-SG-31: the
  * host refused the credential one of the user's credential helpers gave, so
  * the credential was found and sent, and the host refused it. The keychain

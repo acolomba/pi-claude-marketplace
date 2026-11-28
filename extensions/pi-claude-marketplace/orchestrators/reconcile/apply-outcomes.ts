@@ -44,6 +44,7 @@ import { narrowProbeError } from "../../shared/probe-classifiers.ts";
 import {
   redactAbsolutePaths,
   redactCauseChain,
+  redactedGitFailure,
   redactedRollbackPartials,
   splitDependencyPartials,
 } from "../../shared/redact-absolute-paths.ts";
@@ -238,7 +239,11 @@ export interface PluginInstallFailedOutcome extends PluginOutcomeBase, CloneNote
    * (D-05-16). RESV-06 sets it when the failure is attributable to a
    * DEPENDENCY (`reason === "dependency failed"`). MIM-03 also sets it, as a
    * redacted rebuild of the install error, when the failed install left
-   * rollback partials. Every other failed install leaves it unset.
+   * rollback partials. D-SG-31 sets it for a git failure, as the redacted
+   * chain that keeps each git link, so the row shows the remedy and git's
+   * output the direct install row shows, and for the install's own failed
+   * marketplace add (D-MF-04), as the add's redacted chain. Every other
+   * failed install leaves it unset.
    *
    * Redacted at the apply.ts push site (T-55-02-02 / T-53-02-02, D-PL6-12):
    * the closure/constraint arms build their message from `name@marketplace`
@@ -923,6 +928,37 @@ function redactedDependencyCascadeError(error: DependencyCascadeError): Dependen
     : new DependencyCascadeError(message, error.key, { cause });
 }
 
+/**
+ * The cause the row of a failed install with no rollback partials carries:
+ * a dependency-cascade failure's redacted rebuild (RESV-06), a directory pin's
+ * refusal, built from names and ranges alone (GV-01), the install's own failed
+ * marketplace add's redacted chain (D-MF-04, D-SG-31), and otherwise a git
+ * failure's redacted chain (D-SG-31). Any other failure has none.
+ *
+ * The add's chain shows whatever the add's reason, as the direct install row
+ * shows it: the add's redacted chain is the cause this error was built with.
+ */
+function installFailureCause(error: Error): Error | undefined {
+  if (error instanceof DependencyCascadeError) {
+    return redactedDependencyCascadeError(error);
+  }
+
+  if (error instanceof DirectoryPinUnsatisfiedError) {
+    return error;
+  }
+
+  if (error instanceof InstallMarketplaceAddError) {
+    return redactCauseChain(error);
+  }
+
+  return redactedGitFailure(error);
+}
+
+/** `{ cause }` when `cause` is set, so an absent cause stays absent (NREG-01). */
+function withCause(cause: Error | undefined): { readonly cause?: Error } {
+  return cause === undefined ? {} : { cause };
+}
+
 /** The failed arm of an orchestrated install, as `installFailedOutcomes` reads it. */
 export type FailedPluginInstall = Parameters<typeof carriedMcpConfigNotices>[0] & {
   readonly error: Error;
@@ -981,13 +1017,16 @@ function showsFailedDependency(
  * that row of its own, and the requested plugin's row reads `{dependency
  * failed}` with no cause, as `install`'s does.
  *
- * RESV-06: otherwise only a dependency-cascade failure carries a cause onto
- * the row. Redact defensively (T-55-02-02 / T-53-02-02) -- the
- * closure/constraint arms build their message from keys and version
- * constraints alone, but a dependency's own ledger failure can carry a path
- * anywhere in its cause chain. `causeChainTrailer` walks `.cause` without
- * redacting, so `redactedDependencyCascadeError` rebuilds the FULL chain (via
- * `redactCauseChain`) with every link redacted, instead of dropping it.
+ * RESV-06 / D-SG-31: otherwise the row carries the cause
+ * `installFailureCause` gives: a dependency-cascade failure's, a directory
+ * pin's refusal (GV-01), the install's own failed marketplace add's (D-MF-04),
+ * or a git failure's, and no other. Redact defensively (T-55-02-02 /
+ * T-53-02-02) -- the closure/constraint arms build their message from keys and
+ * version constraints alone, but a dependency's own ledger failure or a git
+ * failure can carry a path anywhere in its cause chain. `causeChainTrailer`
+ * walks `.cause` without redacting, so `redactedDependencyCascadeError`,
+ * `redactCauseChain`, and `redactedGitFailure` rebuild the FULL chain with
+ * every link redacted, instead of dropping it.
  *
  * Two installs can fail on the same dependency, so the dependency's row is
  * left out when `outcomes` already holds one that carries its rollback phases.
@@ -1029,10 +1068,7 @@ export function installFailedOutcomes(
       {
         ...subject,
         ...installFailureReasonFields(error, result.reason),
-        ...(error instanceof DependencyCascadeError && {
-          cause: redactedDependencyCascadeError(error),
-        }),
-        ...(error instanceof DirectoryPinUnsatisfiedError && { cause: error }),
+        ...withCause(installFailureCause(error)),
         ...carriedMcpConfigNotices(result),
       },
     ];

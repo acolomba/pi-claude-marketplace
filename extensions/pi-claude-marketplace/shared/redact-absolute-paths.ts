@@ -2,6 +2,7 @@ import {
   CAUSE_CHAIN_MAX_DEPTH,
   GitCommandError,
   gitFailureDetails,
+  hasGitFailure,
   hasOnwardCause,
   linkMessage,
   ManualRecoveryError,
@@ -219,6 +220,17 @@ export function redactCauseChain(error: unknown): Error | undefined {
   }
 
   return chain;
+}
+
+/**
+ * D-SG-31 / T-55-02-02: the cause a cascade row shows for a git failure:
+ * `redactCauseChain(error)` when a link of `error`'s chain is a
+ * `GitCommandError` (`hasGitFailure`), and `undefined` otherwise. Every
+ * absolute path is cut, and every git link keeps its class, so the row shows
+ * the remedy and git's output that the direct command shows.
+ */
+export function redactedGitFailure(error: unknown): Error | undefined {
+  return hasGitFailure(error) ? redactCauseChain(error) : undefined;
 }
 
 /**

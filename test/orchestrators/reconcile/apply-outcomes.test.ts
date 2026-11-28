@@ -45,9 +45,11 @@ import {
   DependencyCascadeError,
   DirectoryPinUnsatisfiedError,
   GitCommandError,
+  GitHubTransportsFailedError,
   InstallMarketplaceAddError,
   InvalidMarketplaceManifestError,
   PluginShapeError,
+  serializeCauseChain,
   StateLockHeldError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
@@ -1633,7 +1635,7 @@ describe("installFailedOutcomes", () => {
     assert.deepStrictEqual(requested.mcpConfigNotices, result.mcpConfigNotices);
   });
 
-  test("RESV-06: a failure with no unfinished undo is one row, with the cause only a cascade or a pin carries", () => {
+  test("RESV-06: a failure with no unfinished undo is one row, with the cause a cascade or a pin carries", () => {
     // arrange
     const notes = notesOf({ "app@mp": APP_CLONE });
     const pin = new DirectoryPinUnsatisfiedError({
@@ -1668,6 +1670,106 @@ describe("installFailedOutcomes", () => {
     ]);
     assert.equal("cause" in plain, false);
   });
+
+  /** The serialized cause chain of the one row a failed install of `error` gives. */
+  function rowCauseOf(error: Error): ReturnType<typeof serializeCauseChain> {
+    const outcomes = installFailedOutcomes(op, { error }, [], notesOf({}));
+    assert.equal(outcomes.length, 1);
+    return serializeCauseChain(outcomes[0]?.cause);
+  }
+
+  /** A clone the git host refused with 404, whose output names a staging path. */
+  function refusedClone(): GitCommandError {
+    return new GitCommandError(
+      { kind: "repository-not-found", httpStatus: 404 },
+      {
+        operation: "clone --depth",
+        exitCode: 128,
+        stderr: `Cloning into '${SECRET}/9b2f0c1e'...\nfatal: repository 'https://git.example/acme/app.git/' not found`,
+      },
+    );
+  }
+
+  test("D-SG-31: a clone the git host refused keeps its typed line and git's output, every path cut", () => {
+    // arrange
+    const error = refusedClone();
+
+    // act
+    const chain = rowCauseOf(error);
+
+    // assert
+    assert.deepStrictEqual(chain, {
+      causeChain: [
+        "git clone --depth failed: repository-not-found, exit code 128",
+        "git printed: Cloning into '9b2f0c1e'...; fatal: repository 'https://git.example/acme/app.git/' not found",
+      ],
+      truncated: false,
+    });
+  });
+
+  test("D-SG-31: a clone that failed over both transports keeps the last attempt's git output", () => {
+    // arrange
+    const error = new GitHubTransportsFailedError("plugin", [
+      {
+        transport: "ssh",
+        url: "git@github.com:acme/app.git",
+        error: new GitCommandError(
+          { kind: "ssh-auth", detail: "publickey" },
+          { operation: "clone --depth", exitCode: 128, stderr: "Permission denied (publickey)." },
+        ),
+      },
+      { transport: "https", url: "https://github.com/acme/app.git", error: refusedClone() },
+    ]);
+
+    // act
+    const chain = rowCauseOf(error);
+
+    // assert
+    assert.ok(chain);
+    assert.deepStrictEqual(chain.causeChain.slice(1), [
+      "git clone --depth failed: repository-not-found, exit code 128",
+      "git printed: Cloning into '9b2f0c1e'...; fatal: repository 'https://git.example/acme/app.git/' not found",
+    ]);
+    assert.equal(JSON.stringify(chain).includes(SECRET), false);
+  });
+
+  test("D-MF-04 / D-SG-31: the install's own failed marketplace add keeps the add's chain", () => {
+    // arrange
+    const error = new InstallMarketplaceAddError(
+      "source missing",
+      "git clone --depth failed: repository-not-found, exit code 128",
+      { cause: new Error(`git printed: Cloning into '${SECRET}/tools'...`) },
+    );
+
+    // act
+    const chain = rowCauseOf(error);
+
+    // assert
+    assert.deepStrictEqual(chain, {
+      causeChain: [
+        "git clone --depth failed: repository-not-found, exit code 128",
+        "git printed: Cloning into 'tools'...",
+      ],
+      truncated: false,
+    });
+  });
+
+  for (const { name, error } of [
+    { name: "a held lock", error: new StateLockHeldError("project", `${SECRET}/.state-lock`) },
+    {
+      name: "a plugin missing from its manifest",
+      error: new PluginShapeError({ kind: "not-in-manifest", plugin: "app", marketplace: "mp" }),
+    },
+  ]) {
+    test(`RESV-06: ${name} keeps no cause`, () => {
+      // act
+      const [row] = installFailedOutcomes(op, { error }, [], notesOf({}));
+
+      // assert
+      assert.ok(row);
+      assert.equal("cause" in row, false);
+    });
+  }
 
   test("MIM-03 / D-PL6-12: an undo of the plugin's own that could not finish reads rollback partial, redacted", () => {
     // arrange

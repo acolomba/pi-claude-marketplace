@@ -388,7 +388,7 @@ Feature: Plugin git source
       | drops the connection | network unreachable | dropped |
       | answers 503          | network error       | 503     |
 
-  Scenario: Apply reports a declared plugin whose clone the git host refuses as source missing
+  Scenario: Apply reports a declared plugin whose clone the git host refuses as source missing, with git's answer
     Given the git repository "ghp" holds these plugins:
       | name | version | path |
       | ghp  | 1.0.0   |      |
@@ -411,8 +411,8 @@ Feature: Plugin git source
       | tally failures | 1                              |
       | tally warnings | 0                              |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status | reasons        | scope   | leaks | rollback partial | clone note | clone url                       |
-      | gits             | project           | ghp@gits | ghp  | failed | source missing | project |       |                  | via-https  | https://github.com/acme/ghp.git |
+      | marketplace name | marketplace scope | id       | name | status | reasons        | scope   | leaks | rollback partial | clone note | clone url                       | cause chain                                                                                                                                                                                                               | cause truncated |
+      | gits             | project           | ghp@gits | ghp  | failed | source missing | project |       |                  | via-https  | https://github.com/acme/ghp.git | git clone --depth failed: repository-not-found, exit code 128, git printed: Cloning into 'mirror-{clone key}'...; fatal: repository 'https://{git host}/acme/ghp.git/' not found, fetched https://{git host}/acme/ghp.git | false           |
     Then the project scope has no installed plugins
     When the user reloads pi
     Then the session reports these results:
