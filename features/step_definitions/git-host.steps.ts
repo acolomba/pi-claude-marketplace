@@ -275,6 +275,15 @@ Given("pi runs without git on its path", async function (this: ScenarioWorld): P
   await this.usePiWithoutGit();
 });
 
+// D-SG-33: the scenario's Pi finds one git, which fails every command and
+// prints nothing, so a failed clone shows the remedy of a git with no output.
+Given(
+  "pi runs with a git that fails and prints nothing",
+  async function (this: ScenarioWorld): Promise<void> {
+    await this.usePiWithSilentGit();
+  },
+);
+
 /**
  * Stores the credential of `user` and `password` for `host` in the credential
  * store of the sandbox HOME, which Pi's git reads through its global config

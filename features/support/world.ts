@@ -862,6 +862,22 @@ export class ScenarioWorld extends World {
   }
 
   /**
+   * Starts a second Pi as `usePiWithoutGit()` does, except that its one PATH
+   * directory holds an executable `git`, a `/bin/sh` script that exits with
+   * code 1 and prints nothing for every command. So every git command the
+   * extension runs fails with no output, the class whose remedy points to the
+   * debug log (D-SG-33, D-SG-34). The script runs nothing else. The
+   * scenario's release stops that Pi and then removes the directory.
+   */
+  async usePiWithSilentGit(): Promise<void> {
+    const run = currentRun();
+    const searchPath = await mkdtemp(path.join(run.root, "silent-git-path-"));
+    this.onRelease(() => rm(searchPath, { recursive: true, force: true }));
+    await writeFile(path.join(searchPath, "git"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    await this.usePiWith({ ...run.piEnvironment, PATH: searchPath });
+  }
+
+  /**
    * Starts a second Pi as `usePiWithGitHubBaseUrl()` does, except that the
    * maximum delay of the background update is `value` (D-PL8-09) instead of
    * the GitHub base override. A Pi's environment is fixed when it starts, and
