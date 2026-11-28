@@ -40,3 +40,22 @@ Feature: Marketplace failure messages
       | [git] git clone --depth failed (repository-not-found, exit code 128) |
     Then pi's debug log does not contain "pw-word"
     Then pi's debug log does not contain "token-word"
+
+  Scenario: Adding a marketplace over ssh whose host key changed fails as authentication required and says how to replace the old key
+    Given the marketplace "tools" is published as a url source
+    Given the user's ssh has a different host key on record for "127.0.0.1"
+    When the user runs "/claude:plugin marketplace add git@127.0.0.1:acme/tools.git --scope project"
+    Then the result has these fields:
+      | kind         | cascade                      |
+      | severity     | error                        |
+      | needs reload | false                        |
+      | summary      | Some operations have failed. |
+    Then the result lists these plugins:
+      | marketplace name             | marketplace scope | marketplace status | id                           | name                         | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | cause truncated |
+      | git@127.0.0.1:acme/tools.git | project           | failed             | git@127.0.0.1:acme/tools.git | git@127.0.0.1:acme/tools.git | failed | authentication required | project |       |                  | git clone --depth failed: ssh-host-key-changed, exit code 128, The SSH host key of 127.0.0.1 does not match the key in your known_hosts file. Either the server has a new key, or another computer acts as the server. To remove the old key, run ssh-keygen -R 127.0.0.1. Then connect to the server once by hand, make sure that the new key is correct, and accept it., git printed: een changed.; The fingerprint for the ECDSA key sent by the remote host is; SHA256:stand-in-ecdsa-host-key-fingerprint.; Please contact your system administrator.; Add correct host key in known_hosts to get rid of this message.; Offending ECDSA key in known_hosts:3; Host key for 127.0.0.1 has changed and you have requested strict checking.; Host key verification failed.; fatal: Could not read from remote repository.; Please make sure you have the correct access rights; and the repository exists. | false           |
+    Then the command result contains no absolute sandbox path
+    Then the user's ssh receives these launches:
+      | argv                                                                                                                 |
+      | -o BatchMode=yes -o StrictHostKeyChecking=yes -o SendEnv=GIT_PROTOCOL git@127.0.0.1 git-upload-pack 'acme/tools.git' |
+    Then the git host receives no request
+    Then the project scope holds no marketplace record

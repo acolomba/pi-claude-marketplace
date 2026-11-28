@@ -38,6 +38,9 @@ import type { TestContext } from "node:test";
 
 const HOST = "stand-in.test";
 
+// The known_hosts file a host-key-changed host names; the stub never reads it.
+const KNOWN_HOSTS = "/home/acme/.ssh/known_hosts";
+
 // The probe argv of Claude Code 2.1.330, before its destination.
 const PROBE_OPTIONS = [
   "-T",
@@ -454,6 +457,16 @@ describe("SshGitHost answers to Claude Code's probe", () => {
     },
     { host: "denied.test", exitCode: 255, fragments: ["Permission denied (publickey)"] },
     { host: "host-key.test", exitCode: 255, fragments: ["Host key verification failed."] },
+    {
+      host: "host-key-changed.test",
+      exitCode: 255,
+      fragments: [
+        "@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @",
+        `Offending ECDSA key in ${KNOWN_HOSTS}:3`,
+        "Host key for host-key-changed.test has changed and you have requested strict checking.",
+        "Host key verification failed.",
+      ],
+    },
     { host: "unknown.test", exitCode: 255, fragments: ["Could not resolve hostname"] },
   ];
 
@@ -463,6 +476,9 @@ describe("SshGitHost answers to Claude Code's probe", () => {
       await host.register("authenticated.test", { probe: { kind: "authenticated", user: "acme" } });
       await host.register("denied.test", { probe: { kind: "denied" } });
       await host.register("host-key.test", { probe: { kind: "host-key" } });
+      await host.register("host-key-changed.test", {
+        probe: { kind: "host-key-changed", knownHosts: KNOWN_HOSTS },
+      });
 
       const run = await runSsh(host, [...PROBE_OPTIONS, `git@${name}`]);
 
@@ -608,6 +624,26 @@ describe("SshGitHost answers to a transport launch", () => {
       name: "host-key.test",
       probe: { kind: "host-key" },
       stderr: "Host key verification failed.\n",
+    },
+    {
+      name: "host-key-changed.test",
+      probe: { kind: "host-key-changed", knownHosts: KNOWN_HOSTS },
+      stderr: [
+        "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@",
+        "@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @",
+        "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@",
+        "IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!",
+        "Someone could be eavesdropping on you right now (man-in-the-middle attack)!",
+        "It is also possible that a host key has just been changed.",
+        "The fingerprint for the ECDSA key sent by the remote host is",
+        "SHA256:stand-in-ecdsa-host-key-fingerprint.",
+        "Please contact your system administrator.",
+        `Add correct host key in ${KNOWN_HOSTS} to get rid of this message.`,
+        `Offending ECDSA key in ${KNOWN_HOSTS}:3`,
+        "Host key for host-key-changed.test has changed and you have requested strict checking.",
+        "Host key verification failed.",
+        "",
+      ].join("\n"),
     },
   ] as const) {
     test(`refuses a git-upload-pack launch to ${name} with its probe's answer and exit 255`, async (t) => {

@@ -29,13 +29,15 @@ export const HOME_DIRECTORY = "home";
  * The scripted answer a registered host gives a probe launch. A
  * `no-repository` host authenticates its user, as `authenticated` does, but
  * answers every transport launch as GitHub answers a repository the user
- * cannot reach.
+ * cannot reach. A `host-key-changed` host answers as OpenSSH does when the
+ * key the host sends differs from the one its `knownHosts` file records.
  */
 export type SshProbeArm =
   | { readonly kind: "authenticated"; readonly user: string }
   | { readonly kind: "no-repository"; readonly user: string }
   | { readonly kind: "denied" }
   | { readonly kind: "host-key" }
+  | { readonly kind: "host-key-changed"; readonly knownHosts: string }
   | { readonly kind: "hold" };
 
 /** A registered host: its probe answer and the extra `ssh -G` line, if any. */
@@ -206,6 +208,29 @@ function deniedAnswer(destination: string): SshProbeAnswer {
   return { stderr: `${user ?? "git"}@${host}: Permission denied (publickey).\n`, exitCode: 255 };
 }
 
+// ssh's own refusal of a host whose key differs from the one on record in
+// `knownHosts`: the changed-key banner, the offending line, and the same last
+// line as an unknown key (D-SG-33).
+function hostKeyChangedAnswer(knownHosts: string, destination: string): SshProbeAnswer {
+  const { host } = destinationParts(destination);
+  const lines = [
+    "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@",
+    "@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @",
+    "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@",
+    "IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!",
+    "Someone could be eavesdropping on you right now (man-in-the-middle attack)!",
+    "It is also possible that a host key has just been changed.",
+    "The fingerprint for the ECDSA key sent by the remote host is",
+    "SHA256:stand-in-ecdsa-host-key-fingerprint.",
+    "Please contact your system administrator.",
+    `Add correct host key in ${knownHosts} to get rid of this message.`,
+    `Offending ECDSA key in ${knownHosts}:3`,
+    `Host key for ${host} has changed and you have requested strict checking.`,
+    "Host key verification failed.",
+  ];
+  return { stderr: `${lines.join("\n")}\n`, exitCode: 255 };
+}
+
 // ssh's own refusal of a host whose key it does not know.
 const HOST_KEY_ANSWER: SshProbeAnswer = {
   stderr: "Host key verification failed.\n",
@@ -219,6 +244,9 @@ const HOST_KEY_ANSWER: SshProbeAnswer = {
  * `successfully authenticated`, and a not-configured answer is exit 255 with
  * `Permission denied (publickey` or `Host key verification failed`. The denied
  * line names the destination's user, `git` when it names none, and its host.
+ * A `host-key-changed` answer prints OpenSSH's changed-key banner and the
+ * offending line of its `knownHosts` file before that last line, with exit
+ * 255 (D-SG-33).
  */
 export function probeAnswer(arm: SshProbeArm, destination: string): SshProbeAnswer | "hold" {
   switch (arm.kind) {
@@ -232,6 +260,8 @@ export function probeAnswer(arm: SshProbeArm, destination: string): SshProbeAnsw
       return deniedAnswer(destination);
     case "host-key":
       return HOST_KEY_ANSWER;
+    case "host-key-changed":
+      return hostKeyChangedAnswer(arm.knownHosts, destination);
     case "hold":
       return "hold";
   }
@@ -240,9 +270,9 @@ export function probeAnswer(arm: SshProbeArm, destination: string): SshProbeAnsw
 /**
  * Returns the answer of the arm `arm` to a transport launch to `destination`,
  * such as git's `git-upload-pack`, or `undefined` when the stub serves the
- * launch. A `denied` or `host-key` host refuses it with the text and the exit
- * code of its probe answer, as a real ssh refuses both before any command
- * runs. A `no-repository` host answers as GitHub does for a repository the
+ * launch. A `denied`, `host-key`, or `host-key-changed` host refuses it with
+ * the text and the exit code of its probe answer, as a real ssh refuses each
+ * before any command runs. A `no-repository` host answers as GitHub does for a repository the
  * user cannot reach: `ERROR: Repository not found.` and exit 1. An
  * `authenticated` host serves the launch, and so does a `hold` host, whose
  * hold is for probes only.
@@ -256,6 +286,8 @@ export function transportRefusal(
       return deniedAnswer(destination);
     case "host-key":
       return HOST_KEY_ANSWER;
+    case "host-key-changed":
+      return hostKeyChangedAnswer(arm.knownHosts, destination);
     case "no-repository":
       return { stderr: "ERROR: Repository not found.\n", exitCode: 1 };
     case "authenticated":
@@ -298,6 +330,8 @@ function isProbeArm(value: unknown): value is SshProbeArm {
     case "authenticated":
     case "no-repository":
       return typeof value.user === "string";
+    case "host-key-changed":
+      return typeof value.knownHosts === "string";
     case "denied":
     case "host-key":
     case "hold":

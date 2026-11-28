@@ -9,6 +9,7 @@
  */
 
 import assert from "node:assert/strict";
+import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
@@ -44,6 +45,16 @@ Given(
   "the user's ssh does not know the host key for {string}",
   async function (this: ScenarioWorld, host: string): Promise<void> {
     await this.sshHost.register(host, { probe: { kind: "host-key" } });
+  },
+);
+
+// D-SG-33: the host sends a key that differs from the one the user's
+// known_hosts file records, so ssh prints its changed-key banner and refuses.
+Given(
+  "the user's ssh has a different host key on record for {string}",
+  async function (this: ScenarioWorld, host: string): Promise<void> {
+    const knownHosts = path.join(this.tokens.home, ".ssh", "known_hosts");
+    await this.sshHost.register(host, { probe: { kind: "host-key-changed", knownHosts } });
   },
 );
 
