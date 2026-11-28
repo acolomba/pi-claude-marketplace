@@ -264,3 +264,17 @@ Feature: Marketplace background update
       """
       { "schemaVersion": 1,
       """
+
+  Scenario: A TUI background update whose marketplace refresh the git host refuses logs the reason, the remedy, and git's answer, and shows no notice
+    Given pi runs with the background update delay "0"
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
+    Given the git host requires the user "alice" with the password "pw-word" for the marketplace "tools"
+    Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_DEBUG" set to "1"
+    When the user sends the message "hello" in the tui session
+    Then the debug output of the tui session includes "[autoupdate] Some operations have failed."
+    Then the debug output of the tui session includes "⊘ tools (failed) {authentication required}"
+    Then the debug output of the tui session includes "HTTPS authentication with {git host} failed."
+    Then the debug output of the tui session includes "git printed: fatal: could not read Username for 'https://{git host}': terminal prompts disabled"
+    Then the tui session reports no notice

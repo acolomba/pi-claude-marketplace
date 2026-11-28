@@ -9,11 +9,16 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Given, Then, When } from "@cucumber/cucumber";
 
 import { backgroundUpdateNoticeTexts, tuiNoticeTexts } from "../../lib/pi-tui.ts";
+import { projectTokens } from "../../lib/run-tokens.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
 // Pi prints this only while the hermetic home configures no model provider.
 const MESSAGE_REFUSED = "No API key found for the selected model.";
+
+// How long the debug output step waits for its part, and how often it looks.
+const DEBUG_OUTPUT_MS = 30_000;
+const DEBUG_OUTPUT_POLL_MS = 100;
 
 // A Pi's environment, PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS included, is
 // fixed when it starts, so the scenario gets a Pi of its own. Its startup load
@@ -128,6 +133,31 @@ Then("the tui session reports no notice", async function (this: ScenarioWorld): 
   );
   this.markTuiNoticesCompared();
 });
+
+// The step checks a part of the debug output, because the TUI's terminal also holds Pi's own
+// screen. Pi's stderr reaches the pty, so the TUI's raw output holds each debug line that the
+// debug variable lets through (OBS-01). The background pass sends its notices only to the debug
+// log (D-PL8-06), and it runs after the message, so the step reads only the output written after
+// the message.
+Then(
+  "the debug output of the tui session includes {string}",
+  { timeout: 45_000 },
+  async function (this: ScenarioWorld, part: string): Promise<void> {
+    const tui = this.requireTuiSession();
+    const mark = this.tuiMessageMark;
+    assert.ok(mark !== undefined, "no message was sent in the tui session");
+    const shown = (): string => projectTokens("", tui.textAfter(mark), this.tokens);
+    const deadline = Date.now() + DEBUG_OUTPUT_MS;
+    while (!shown().includes(part) && Date.now() < deadline) {
+      await delay(DEBUG_OUTPUT_POLL_MS);
+    }
+
+    assert.ok(
+      shown().includes(part),
+      `the debug output after the message lacks ${part}:\n${shown()}`,
+    );
+  },
+);
 
 Then(
   "the tui session reports the notice {string}",
