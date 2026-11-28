@@ -1,3 +1,4 @@
+import { connectionRefused, fixtureGitFailure } from "../git-failure.ts";
 import { piWithBothLoaded } from "../mock-pi.ts";
 
 import type { FixtureMap } from "../fixture-types.ts";
@@ -190,7 +191,7 @@ export const MARKETPLACE_UPDATE_FIXTURES: FixtureMap = {
                 name: "delta",
                 version: "1.0.0",
                 reasons: ["network unreachable"],
-                cause: new Error("connect ECONNREFUSED 127.0.0.1:443"),
+                cause: connectionRefused("ls-remote", "https://git.example.com/acme/delta.git"),
               },
             ],
           },
@@ -325,6 +326,7 @@ export const MARKETPLACE_UPDATE_FIXTURES: FixtureMap = {
     // UPD-11: the git host answered the refresh with an HTTP status other than
     // 401/403, so the synthetic child carries `{network error}`. The first frame
     // of the cause line names the status and the URL the refresh fetched.
+    // System git's typed line and git's output follow, with no remedy (D-SG-34).
     "update-host-http-error": {
       pi: piWithBothLoaded(),
       expectedSeverity: "error",
@@ -344,7 +346,16 @@ export const MARKETPLACE_UPDATE_FIXTURES: FixtureMap = {
                 name: "official",
                 reasons: ["network error"],
                 cause: new Error("404 on https://git.example.com/acme/official.git", {
-                  cause: new Error("HTTP Error: 404 Not Found"),
+                  cause: fixtureGitFailure(
+                    { kind: "repository-not-found", httpStatus: 404 },
+                    {
+                      operation: "ls-remote",
+                      exitCode: 128,
+                      stderr:
+                        "fatal: repository 'https://git.example.com/acme/official.git/' not found",
+                      url: "https://git.example.com/acme/official.git",
+                    },
+                  ),
                 }),
                 severity: "error",
                 needsReload: false,

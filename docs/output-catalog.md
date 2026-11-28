@@ -2101,14 +2101,14 @@ A plugin operation has failed.
 ● official [user]
   ● alpha v0.5.0 → v1.0.0 (updated)
   ⊘ delta v1.0.0 (failed) {network unreachable}
-    cause: connect ECONNREFUSED 127.0.0.1:443
+    cause: git ls-remote failed: network, exit code 128 -> git printed: fatal: unable to access 'https://git.example.com/acme/delta.git/': Failed to connect to git.example.com port 443 after 0 ms: Couldn't connect to server
 
 Plugin update: 1 failure, 1 updated
 
 /reload to pick up changes
 ```
 
-UGRM-01: a bulk `update` suppresses the per-plugin `(skipped) {up-to-date}` row for every unchanged plugin, so the `beta` up-to-date row is absent here. UGRM-02/D-04: the headline counts realized transitions only -- the one `failed` row composes ahead of the one `updated` row as `1 failure, 1 updated` (the failure category is the unchanged `countRowsBySeverity` math; the updates-only `tally` override owns the success category, rendered with the verb `updated`, which has no plural-s). The `updated` variant emits `v<from> → v<to>` (both sides carry the `v` prefix per `composeVersionArrow`). When a side is a PI-7 hash-version it is shortened to git-style `v#<7hex>`, e.g. `v#2ea95f8 → v#1c3d9a0` (SNM-35, D-23-05). A `failed` row shows the arrow from the installed to the attempted version when it failed after its candidate was derived, the installed version alone when it failed before, and no version when there is no install record (UPR-03). `delta` here failed to reach its source, before any candidate, so its row shows the installed version, and the error the host connection raised rides its cause line, as on install's row for the same failure (SRC-01). Severity: `error`. Reload-hint fires because `alpha` was updated.
+UGRM-01: a bulk `update` suppresses the per-plugin `(skipped) {up-to-date}` row for every unchanged plugin, so the `beta` up-to-date row is absent here. UGRM-02/D-04: the headline counts realized transitions only -- the one `failed` row composes ahead of the one `updated` row as `1 failure, 1 updated` (the failure category is the unchanged `countRowsBySeverity` math; the updates-only `tally` override owns the success category, rendered with the verb `updated`, which has no plural-s). The `updated` variant emits `v<from> → v<to>` (both sides carry the `v` prefix per `composeVersionArrow`). When a side is a PI-7 hash-version it is shortened to git-style `v#<7hex>`, e.g. `v#2ea95f8 → v#1c3d9a0` (SNM-35, D-23-05). A `failed` row shows the arrow from the installed to the attempted version when it failed after its candidate was derived, the installed version alone when it failed before, and no version when there is no install record (UPR-03). `delta` here failed to reach its source, before any candidate, so its row shows the installed version. Its cause line holds system git's typed line and `git printed:` with git's own output, as on install's row for the same failure (SRC-01, D-SG-31). A refused connection has no remedy, so no remedy entry shows (D-SG-34). Severity: `error`. Reload-hint fires because `alpha` was updated.
 
 ### Failed with rollback-partial cause chain
 
@@ -2153,7 +2153,7 @@ A plugin operation has failed.
 ● official [user]
   ● alpha v0.5.0 → v1.0.0 (updated)
   ⊘ delta v1.0.0 (failed) {network unreachable}
-    cause: connect ECONNREFUSED 127.0.0.1:443
+    cause: git ls-remote failed: network, exit code 128 -> git printed: fatal: unable to access 'https://git.example.com/acme/delta.git/': Failed to connect to git.example.com port 443 after 0 ms: Couldn't connect to server
 
 Plugin update: 1 failure, 2 updated
 
@@ -2422,15 +2422,16 @@ Some plugin operations have failed.
 
 ● official [user]
   ⊘ alpha v1.0.0 (failed) {network unreachable}
-    cause: connect ECONNREFUSED 127.0.0.1:443
+    cause: git ls-remote failed: network, exit code 128 -> git printed: fatal: unable to access 'https://git.example.com/acme/alpha.git/': Failed to connect to git.example.com port 443 after 0 ms: Couldn't connect to server
   ⊘ beta v1.0.0 (failed) {authentication required}
+    cause: git ls-remote failed: https-auth, exit code 128 -> HTTPS authentication with git.example.com failed. Make sure that your git credential helper has a valid credential for git.example.com, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds. -> git printed: fatal: could not read Username for 'https://git.example.com': terminal prompts disabled
 
 Plugin update: 2 failures
 ```
 
-A git-source update whose clone or fetch the host refuses fails with the reason `install` reports for the same answer, from install's host ladder: `{network unreachable}` for a connection that could not be made or was dropped, `{source missing}` for a 404 or 410 or a pinned commit the clone does not hold, `{network error}` for another HTTP status, and `{authentication required}` for a credential challenge. Each row shows the installed version and keeps the thrown error as its cause line, except the authentication row, which stays bare as install's does, unless a cleanup leaked, because then its cause carries the manual-cleanup hint. When the host answered with an HTTP status, 404 included, the first frame of the cause line is `{status} on {url}`: the status and the URL the clone fetched, with URL credentials redacted. The transport's own message follows, as on `marketplace update` (`update-host-http-error`). A plugin update first refreshes the plugin's marketplace. That refresh is the same operation as `marketplace update`, so a host HTTP answer to it, 404 included, reads `{network error}` with the same frame (UPD-11 / D-PL7-02). Claude Code also fails an update whose source it cannot fetch. `reinstall` renders the same rows when its cache misses, and the autoupdate cascade renders them under its marketplace header.
+A git-source update whose clone or fetch the host refuses fails with the reason `install` reports for the same answer, from install's host ladder: `{network unreachable}` for a connection that could not be made or was dropped, `{source missing}` for a 404 or 410 or a pinned commit the clone does not hold, `{network error}` for another HTTP status, and `{authentication required}` for a credential challenge. Each row shows the installed version and keeps the thrown error as its cause line, the authentication row included, as install's does. For a git failure, the cause line holds system git's typed line, then the remedy of its class where it has one, then `git printed:` with git's own output (D-SG-31, D-SG-32, D-SG-34). The authentication row gets the HTTPS remedy, and a refused connection gets no remedy. When the host answered with an HTTP status, 404 included, the first frame of the cause line is `{status} on {url}`: the status and the URL the clone fetched, with URL credentials redacted. The git entries follow, as on `marketplace update` (`update-host-http-error`). A plugin update first refreshes the plugin's marketplace. That refresh is the same operation as `marketplace update`, so a host HTTP answer to it, 404 included, reads `{network error}` with the same frame (UPD-11 / D-PL7-02). Claude Code also fails an update whose source it cannot fetch. `reinstall` renders the same rows when its cache misses, and the autoupdate cascade renders them under its marketplace header.
 
-The autoupdate cascade and `apply`'s catalog moves read a failure the way the direct update does, through one ladder (GLK-02 / D-PL7-04). The typed errors come first. Then a host failure reads its reason from the ladder above, and a filesystem failure reads its errno reason. A failure that nothing classifies reads `{unreadable manifest}`. The autoupdate row carries the thrown error as its cause line, as the direct row does (D-PL7-12). `apply`'s catalog-move row shows the same reason, but it still shows no cause line. `{not in manifest}` stays for a plugin that the catalog does not list. Severity `error`; no reload-hint.
+The autoupdate cascade and `apply`'s catalog moves read a failure the way the direct update does, through one ladder (GLK-02 / D-PL7-04). The typed errors come first. Then a host failure reads its reason from the ladder above, and a filesystem failure reads its errno reason. A failure that nothing classifies reads `{unreadable manifest}`. The autoupdate row carries the thrown error as its cause line, as the direct row does (D-PL7-12). `apply`'s catalog-move row shows the same reason. For a git failure it also shows the cause line, with the typed line, the remedy, and git's output (D-SG-31). For any other failure it shows no cause line. `{not in manifest}` stays for a plugin that the catalog does not list. Severity `error`; no reload-hint.
 
 ### Failure -- a failure no ladder classifies (SRC-01)
 
@@ -2831,7 +2832,7 @@ Bare `failed` marketplace header at column 0; no plugin children. Severity: `err
 
 ### Failure -- fetched URL under the GitHub base override (GHB-01)
 
-Triggered when `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL` rewrote the clone URL and the clone fails. The marketplace header is a bare `(failed)`, and one failed child row carries the reason and a cause line that names the fetched URL (D-03), the same shape `marketplace update` uses (SNM-10). With the variable unset, the failure renders as the reason-brace header above, byte-unchanged (GHB-04). Severity `error`; no reload-hint.
+Triggered when `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL` rewrote the clone URL and the clone fails. The marketplace header is a bare `(failed)`, and one failed child row carries the reason and a cause line that names the fetched URL (D-03), the same shape `marketplace update` uses (SNM-10). The cause line holds system git's typed line and `git printed:` with git's own output, then the fetched URL. A 404 has no remedy, so no remedy entry shows (D-SG-34). With the variable unset, a failed git clone takes the same child row, and its cause line has no `fetched` entry (D-SG-31, GHB-04). Severity `error`; no reload-hint.
 
 <!-- catalog-state: add-fetched-url -->
 
@@ -2840,7 +2841,7 @@ Some operations have failed.
 
 ⊘ anthropics/claude-plugins-official [project] (failed)
   ⊘ anthropics/claude-plugins-official (failed) {source missing}
-    cause: HTTP Error: 404 -> fetched https://mirror.example/git/anthropics/claude-plugins-official.git
+    cause: git clone --depth failed: repository-not-found, exit code 128 -> git printed: fatal: repository 'https://mirror.example/git/anthropics/claude-plugins-official.git/' not found -> fetched https://mirror.example/git/anthropics/claude-plugins-official.git
 ```
 
 ### Failure -- duplicate name (ATTR-07)
@@ -2933,7 +2934,7 @@ Some operations have failed.
 
 ### Failure -- git host HTTP error (ADD-10)
 
-Triggered when a github or url `marketplace add` clones and the git host answers with an HTTP status other than the 401/403 auth challenge and the 404/410 repository-absence answers (ADD-09 keeps those as `{source missing}`): a 5xx, a 408, a 429, or any other status. The reason is `{network error}`, because the host was reached and refused. `{network unreachable}` stays for connection failures, meaning the network errno codes. The first frame of the cause line names the status and the URL the clone fetched, as `{status} on {url}`, with URL credentials redacted, and the transport's own message follows. This is the same frame `marketplace update` renders (`update-host-http-error`). The reason and the cause ride a synthetic-child failed row, as in `add-authentication-required`. Pre-name failure: the subject is the user-typed source. Severity `error`; no reload-hint.
+Triggered when a github or url `marketplace add` clones and the git host answers with an HTTP status other than the 401/403 auth challenge and the 404/410 repository-absence answers (ADD-09 keeps those as `{source missing}`): a 5xx, a 408, a 429, or any other status. The reason is `{network error}`, because the host was reached and refused. `{network unreachable}` stays for connection failures, where git got no HTTP answer. The first frame of the cause line names the status and the URL the clone fetched, as `{status} on {url}`, with URL credentials redacted. System git's typed line and `git printed:` with git's own output follow. An HTTP status has no remedy, so no remedy entry shows (D-SG-34). This is the same frame `marketplace update` renders (`update-host-http-error`). The reason and the cause ride a synthetic-child failed row, as in `add-authentication-required`. Pre-name failure: the subject is the user-typed source. Severity `error`; no reload-hint.
 
 <!-- catalog-state: add-host-http-error -->
 
@@ -2942,7 +2943,7 @@ Some operations have failed.
 
 ⊘ https://git.example.com/acme/flaky-mp [user] (failed)
   ⊘ https://git.example.com/acme/flaky-mp (failed) {network error}
-    cause: 503 on https://git.example.com/acme/flaky-mp -> HTTP Error: 503 Service Unavailable
+    cause: 503 on https://git.example.com/acme/flaky-mp -> git clone --depth failed: network, exit code 128 -> git printed: fatal: unable to access 'https://git.example.com/acme/flaky-mp/': The requested URL returned error: 503
 ```
 
 ______________________________________________________________________
@@ -4662,7 +4663,7 @@ A plugin operation has failed.
   ● alpha v0.5.0 → v1.0.0 (updated)
   ⊘ beta (skipped) {up-to-date}
   ⊘ delta v1.0.0 (failed) {network unreachable}
-    cause: connect ECONNREFUSED 127.0.0.1:443
+    cause: git ls-remote failed: network, exit code 128 -> git printed: fatal: unable to access 'https://git.example.com/acme/delta.git/': Failed to connect to git.example.com port 443 after 0 ms: Couldn't connect to server
 
 /reload to pick up changes
 ```
@@ -4724,7 +4725,7 @@ Some operations have failed.
 
 ### Marketplace update failed (git host HTTP error)
 
-Triggered when `marketplace update <name>` fetches a github or url marketplace and the git host answers with an HTTP status other than the 401/403 auth challenge: a 5xx, a 404, or any other status (UPD-11). The reason is `{network error}`, because the host was reached and refused. `{network unreachable}` stays for connection failures, meaning the network errno codes. The first frame of the cause line names the status and the URL the refresh fetched, as `{status} on {url}`, with URL credentials redacted, and the transport's own message follows. The reason rides the synthetic child, as in `update-path-invalid-manifest`. Severity `error`; no reload-hint.
+Triggered when `marketplace update <name>` fetches a github or url marketplace and the git host answers with an HTTP status other than the 401/403 auth challenge: a 5xx, a 404, or any other status (UPD-11). The reason is `{network error}`, because the host was reached and refused. `{network unreachable}` stays for connection failures, where git got no HTTP answer. The first frame of the cause line names the status and the URL the refresh fetched, as `{status} on {url}`, with URL credentials redacted. System git's typed line and `git printed:` with git's own output follow, with no remedy entry for an HTTP status (D-SG-34). The reason rides the synthetic child, as in `update-path-invalid-manifest`. Severity `error`; no reload-hint.
 
 <!-- catalog-state: update-host-http-error -->
 
@@ -4733,7 +4734,7 @@ Some operations have failed.
 
 ⊘ official [user] (failed)
   ⊘ official (failed) {network error}
-    cause: 404 on https://git.example.com/acme/official.git -> HTTP Error: 404 Not Found
+    cause: 404 on https://git.example.com/acme/official.git -> git ls-remote failed: repository-not-found, exit code 128 -> git printed: fatal: repository 'https://git.example.com/acme/official.git/' not found
 ```
 
 ### Failure -- marketplace not added, explicit scope (SC#1 / ATTR-06 / D-48-C)

@@ -1,3 +1,4 @@
+import { FetchedUrlCause } from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { fixtureGitFailure } from "../git-failure.ts";
 import { piWithBothLoaded } from "../mock-pi.ts";
 
@@ -204,7 +205,9 @@ export const MARKETPLACE_ADD_FIXTURES: FixtureMap = {
     },
 
     // GHB-01 / D-03: under the GitHub base override, a failed add names the
-    // fetched URL on a synthetic-child failed row (SNM-10).
+    // fetched URL on a synthetic-child failed row (SNM-10). The mirror answers
+    // the system git clone with 404, so the cause line shows git's typed line
+    // and git's output, with no remedy (D-SG-34), and then the fetched URL.
     "add-fetched-url": {
       pi: piWithBothLoaded(),
       expectedSeverity: "error",
@@ -223,11 +226,21 @@ export const MARKETPLACE_ADD_FIXTURES: FixtureMap = {
                 status: "failed",
                 name: "anthropics/claude-plugins-official",
                 reasons: ["source missing"],
-                cause: new Error("HTTP Error: 404", {
-                  cause: new Error(
-                    "fetched https://mirror.example/git/anthropics/claude-plugins-official.git",
-                  ),
-                }),
+                cause: fixtureGitFailure(
+                  { kind: "repository-not-found", httpStatus: 404 },
+                  {
+                    operation: "clone --depth",
+                    exitCode: 128,
+                    stderr:
+                      "fatal: repository 'https://mirror.example/git/anthropics/claude-plugins-official.git/' not found",
+                    url: "https://mirror.example/git/anthropics/claude-plugins-official.git",
+                  },
+                  {
+                    cause: new FetchedUrlCause(
+                      "https://mirror.example/git/anthropics/claude-plugins-official.git",
+                    ),
+                  },
+                ),
                 severity: "error",
                 needsReload: false,
               },
@@ -285,6 +298,7 @@ export const MARKETPLACE_ADD_FIXTURES: FixtureMap = {
     // 401/403 auth challenge and the 404/410 absence answers, so the synthetic
     // child carries `{network error}`. The first frame of the cause line names
     // the status and the URL the clone fetched, as on `update-host-http-error`.
+    // System git's typed line and git's output follow, with no remedy (D-SG-34).
     "add-host-http-error": {
       pi: piWithBothLoaded(),
       expectedSeverity: "error",
@@ -304,7 +318,16 @@ export const MARKETPLACE_ADD_FIXTURES: FixtureMap = {
                 name: "https://git.example.com/acme/flaky-mp",
                 reasons: ["network error"],
                 cause: new Error("503 on https://git.example.com/acme/flaky-mp", {
-                  cause: new Error("HTTP Error: 503 Service Unavailable"),
+                  cause: fixtureGitFailure(
+                    { kind: "network", httpStatus: 503 },
+                    {
+                      operation: "clone --depth",
+                      exitCode: 128,
+                      stderr:
+                        "fatal: unable to access 'https://git.example.com/acme/flaky-mp/': The requested URL returned error: 503",
+                      url: "https://git.example.com/acme/flaky-mp",
+                    },
+                  ),
                 }),
                 severity: "error",
                 needsReload: false,

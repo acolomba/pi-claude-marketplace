@@ -1,6 +1,7 @@
 import { UPDATE_CONTEXT } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/update.messaging.ts";
 import { presentUpdateNoOp } from "../../../../extensions/pi-claude-marketplace/shared/notification-present.ts";
 import { notifyUpdateNoOpWithContext } from "../../../../extensions/pi-claude-marketplace/shared/notify-context.ts";
+import { connectionRefused, fixtureGitFailure } from "../git-failure.ts";
 import { piWithAllLoaded, piWithBothLoaded } from "../mock-pi.ts";
 
 import type { NotificationPresentation } from "../../../../extensions/pi-claude-marketplace/shared/notification-present.ts";
@@ -82,7 +83,7 @@ const OFFICIAL_MIXED_BLOCK: MarketplaceRows<PluginNotificationMessage> = {
       name: "delta",
       version: "1.0.0",
       reasons: ["network unreachable"],
-      cause: new Error("connect ECONNREFUSED 127.0.0.1:443"),
+      cause: connectionRefused("ls-remote", "https://git.example.com/acme/delta.git"),
     },
   ],
 };
@@ -758,8 +759,9 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
       },
     },
 
-    // SRC-01: install's host ladder names the refusal; the bare auth row keeps
-    // no cause line.
+    // SRC-01: install's host ladder names the refusal. Every row keeps its
+    // cause line, the authentication row included, with the remedy of its
+    // class and git's output (D-SG-31, D-79-03 as amended).
     "update-host-failure": {
       pi: piWithBothLoaded(),
       expectedSeverity: "error",
@@ -779,7 +781,7 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
                 name: "alpha",
                 version: "1.0.0",
                 reasons: ["network unreachable"],
-                cause: new Error("connect ECONNREFUSED 127.0.0.1:443"),
+                cause: connectionRefused("ls-remote", "https://git.example.com/acme/alpha.git"),
               },
               {
                 status: "failed",
@@ -788,6 +790,16 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
                 name: "beta",
                 version: "1.0.0",
                 reasons: ["authentication required"],
+                cause: fixtureGitFailure(
+                  { kind: "https-auth", detail: "no-credential" },
+                  {
+                    operation: "ls-remote",
+                    exitCode: 128,
+                    stderr:
+                      "fatal: could not read Username for 'https://git.example.com': terminal prompts disabled",
+                    url: "https://git.example.com/acme/beta.git",
+                  },
+                ),
               },
             ],
           },

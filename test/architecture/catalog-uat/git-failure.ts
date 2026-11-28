@@ -43,3 +43,20 @@ export function fixtureGitFailure(
     options,
   );
 }
+
+/**
+ * The `network` failure of `operation` when the connection to the host of
+ * `url` is refused, with the line system git prints for it.
+ */
+export function connectionRefused(operation: string, url: string): GitCommandError {
+  const host = new URL(url).hostname;
+  return fixtureGitFailure(
+    { kind: "network" },
+    {
+      operation,
+      exitCode: 128,
+      stderr: `fatal: unable to access '${url}/': Failed to connect to ${host} port 443 after 0 ms: Couldn't connect to server`,
+      url,
+    },
+  );
+}
