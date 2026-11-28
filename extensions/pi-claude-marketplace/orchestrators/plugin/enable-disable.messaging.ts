@@ -1,6 +1,7 @@
 import { renderDependentKeys } from "../../domain/dependencies.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import { isErrnoException, PluginShapeError } from "../../shared/errors.ts";
+import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
 import {
   type PluginDisabledMessage,
   type PluginFailedMessage,
@@ -229,12 +230,29 @@ export function staleGateDropped(cause: Error): readonly ContentReason[] | undef
 }
 
 /**
- * Narrow an enable-branch failure cause to a closed Reason. ENOENT-class
- * failures surface as `source missing` (ENBL-03 missing-clone path);
- * everything else falls back to an empty array so the renderer suppresses
- * the brace and surfaces the cause-chain trailer.
+ * Narrow an enable-branch failure cause to a closed Reason.
+ *
+ * A git failure of the re-clone reads the reason install reads for it,
+ * through the same plugin-clone classifier (D-PL7-01, D-PL7-11, D-SG-31), so
+ * the direct row and `apply`'s row agree with install: `source missing` for a
+ * 404, `authentication required` for a refused or missing credential, and the
+ * last attempt's reason for a clone that failed over both transports (OQ-8).
+ * That rung runs first, because a `git-missing` failure keeps git's spawn
+ * error, an ENOENT, as its cause, and the nested-ENOENT rung below would read
+ * it as `source missing` where install reads `git missing` (D-SG-07).
+ *
+ * An ENOENT on the error or on its cause, and a clone directory the resolver
+ * found missing, give `source missing` (ENBL-03). Anything else gives an empty
+ * array: the direct row stays brace-less and shows its cause, and
+ * `outcomeToTypedResult` reads it as `unreadable`, as `apply`'s install row
+ * reads an unclassified failure.
  */
 export function narrowEnableFailure(cause: Error): readonly ContentReason[] {
+  const gitReason = classifyGitHostFailure(cause);
+  if (gitReason !== undefined) {
+    return [gitReason];
+  }
+
   if (isErrnoException(cause) && cause.code === "ENOENT") {
     return ["source missing"];
   }
