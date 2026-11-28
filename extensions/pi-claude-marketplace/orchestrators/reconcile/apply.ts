@@ -107,6 +107,7 @@ import { ownValue } from "../../shared/own-key.ts";
 import {
   redactAbsolutePaths,
   redactCauseChain,
+  redactedGitFailure,
   redactedRollbackPartials,
 } from "../../shared/redact-absolute-paths.ts";
 import { withStateGuard } from "../../transaction/with-state-guard.ts";
@@ -369,11 +370,13 @@ async function applyMarketplaceAdds(
       continue;
     }
 
+    const cause = redactedGitFailure(result.error);
     outcomes.push({
       kind: "mp-add-failed",
       scope: op.scope,
       marketplace: op.marketplace,
       reason: result.reason,
+      ...(cause !== undefined && { cause }),
       ...carriedClone(result),
     });
   }
@@ -883,6 +886,31 @@ function installedRowDegradation(
 }
 
 /**
+ * The cause and undo steps of a failed enable's row. An enable that left
+ * rollback partials carries its redacted chain and the redacted phases
+ * (MIM-03, D-PL6-12). Otherwise an enable whose re-clone failed on a git
+ * command carries the git failure's redacted chain, so the row shows the
+ * remedy and git's output (D-SG-31), and any other failure carries neither.
+ */
+function enableFailureFields(result: {
+  readonly error: Error;
+  readonly rollbackPartials?: readonly { readonly phase: string; readonly cause?: Error }[];
+}): {
+  readonly cause?: Error;
+  readonly rollbackPartials?: readonly { readonly phase: string; readonly cause?: Error }[];
+} {
+  if (result.rollbackPartials !== undefined) {
+    return {
+      cause: redactCauseChain(result.error),
+      rollbackPartials: redactedRollbackPartials(result.rollbackPartials),
+    };
+  }
+
+  const cause = redactedGitFailure(result.error);
+  return cause === undefined ? {} : { cause };
+}
+
+/**
  * RECON-03 note: `setPluginEnabled` documents that it never re-throws: its
  * cross-scope resolution and its transaction each sit inside a try whose
  * catch returns a typed failed outcome in orchestrated mode, and what follows
@@ -961,11 +989,7 @@ async function applyPluginToggles(
           plugin: op.plugin,
           reason: result.reason,
         }),
-        ...(axes.enable &&
-          result.rollbackPartials !== undefined && {
-            cause: redactCauseChain(result.error),
-            rollbackPartials: redactedRollbackPartials(result.rollbackPartials),
-          }),
+        ...(axes.enable && enableFailureFields(result)),
         // AFILE-04: a toggle that failed after its cascade rewrote the MCP
         // config still reports the rewrite.
         ...carriedMcpConfigNotices(result),

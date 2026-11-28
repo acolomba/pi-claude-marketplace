@@ -1145,7 +1145,7 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
-  test("RECON-03: a marketplace whose clone cannot reach the remote reports network unreachable while its sibling is still added", async (t) => {
+  test("RECON-03 / D-SG-31: a marketplace whose clone cannot reach the remote reports network unreachable with git's answer while its sibling is still added", async (t) => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "add-remote");
     const local = await writeMarketplaceSource(cwd, "local-src", "local-mp", {});
@@ -1164,7 +1164,11 @@ describe("applyReconcile", () => {
     });
     const unreachable = new GitCommandError(
       { kind: "network", curlCode: 7 },
-      { operation: "clone", exitCode: 128 },
+      {
+        operation: "clone",
+        exitCode: 128,
+        stderr: `Cloning into '${cwd}/staging/remote'...\nfatal: unable to access 'https://github.com/acme/remote.git/': Could not connect to server`,
+      },
     );
     const { gitOps, clonedUrls } = createRemoteGitOps({
       allowedRemoteUrls: [REMOTE_HTTPS, REMOTE_SSH],
@@ -1179,15 +1183,19 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "A marketplace operation has failed.\n" +
+          "Some operations have failed.\n" +
           "\n" +
           "● local-mp [project] (added)\n" +
           "\n" +
-          "⊘ remote-mp [project] (failed) {network unreachable}\n" +
+          "⊘ remote-mp [project] (failed)\n" +
           "  SSH not configured, cloning via HTTPS: https://github.com/acme/remote.git\n" +
           "  HTTPS clone failed, retrying with SSH: git@github.com:acme/remote.git\n" +
+          "  ⊘ remote-mp (failed) {network unreachable}\n" +
+          "    cause: git clone failed: network, exit code 128 -> git printed: Cloning into " +
+          "'remote'...; fatal: unable to access 'https://github.com/acme/remote.git/': Could " +
+          "not connect to server\n" +
           "\n" +
-          "Reconcile: 1 failure, 1 success",
+          "Reconcile: 2 failures, 1 success",
         severity: "error",
       },
     ]);
@@ -11664,6 +11672,60 @@ describe("D-SG-18 / D-SG-22: apply's plugin transport context", () => {
       "  ◍ ghp v1.0.0 (disabled) {installs disabled}",
       "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
     ]);
+    assert.equal((await recordFor(project, "mp", "ghp"))?.enabled, false);
+    verifyBoundary();
+  });
+
+  test("D-SG-31: an enable whose re-clone fails on git shows git's answer on its failed row", async (t) => {
+    // arrange
+    setGitHubBaseUrl(t, UNANSWERED_GITHUB_BASE);
+    const { cwd, project } = await seedGitHubPluginScope(t, "enable-reclone");
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({
+        marketplaces: { mp: { source: marketplaceRoot } },
+        plugins: { "ghp@mp": {} },
+      }),
+    );
+    await seedState(project, {
+      schemaVersion: 3,
+      marketplaces: {
+        mp: marketplaceRecord({
+          cwd,
+          scope: "project",
+          marketplace: "mp",
+          rawSource: marketplaceRoot,
+          manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+          marketplaceRoot,
+          plugins: {
+            ghp: pluginRecord({
+              enabled: false,
+              pluginRoot: path.join(project.pluginClonesDir, "ghp-gone"),
+            }),
+          },
+        }),
+      },
+    });
+    const probes = { count: 0 };
+    const apply = applyWithTransport(() =>
+      countingTransportContext(probes, () => Promise.resolve("not-configured")),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await apply({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    // The reason is the one `narrowEnableFailure` gives; this case pins the cause.
+    const message = notifications[0]?.message ?? "";
+    const row = message.slice(message.indexOf("  ⊘ ghp (failed)"));
+    assert.match(
+      row,
+      /^ {2}⊘ ghp \(failed\) [^\n]*\n(?: {4}[^\n]*\n)*? {4}cause: git clone --depth failed: network, exit code 128\n/u,
+    );
+    assert.match(row, / -> git printed: Cloning into '[^/']*'\.\.\.; fatal: unable to access /u);
+    assert.equal(message.includes(cwd), false);
     assert.equal((await recordFor(project, "mp", "ghp"))?.enabled, false);
     verifyBoundary();
   });

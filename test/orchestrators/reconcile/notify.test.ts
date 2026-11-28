@@ -18,7 +18,11 @@ import {
   resolvePendingForceInstalls,
   type PendingInstallCandidate,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/notify.ts";
-import { DependencyCascadeError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import {
+  DependencyCascadeError,
+  GitCommandError,
+  serializeCauseChain,
+} from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
   discoveryWarning,
   hygieneWarning,
@@ -4295,5 +4299,108 @@ describe("D-SG-22: apply's rows and blocks name the transport of each GitHub clo
       severity: "info",
       needsReload: true,
     });
+  });
+});
+
+describe("D-SG-31: apply's rows show a git failure's cause", () => {
+  /** A clone the git host refused with 404, whose output names a staging path. */
+  function refusedClone(): GitCommandError {
+    return new GitCommandError(
+      { kind: "repository-not-found", httpStatus: 404 },
+      {
+        operation: "clone --depth",
+        exitCode: 128,
+        stderr: "Cloning into '/srv/staging/9b2f0c1e'...\nfatal: repository 'x' not found",
+      },
+    );
+  }
+
+  test("a marketplace add with a cause takes the bare failed header over one child, and one without stays bare", () => {
+    // arrange
+    const cause = refusedClone();
+    const outcomes: readonly PerEntryOutcome[] = [
+      {
+        kind: "mp-add-failed",
+        scope: "project",
+        marketplace: "mp",
+        reason: "source missing",
+        cause,
+      },
+      { kind: "mp-add-failed", scope: "user", marketplace: "mp", reason: "network unreachable" },
+    ];
+
+    // act
+    const cascade = buildReconcileAppliedCascade(outcomes);
+
+    // assert
+    assert.deepStrictEqual(cascade, {
+      kind: "reconcile-applied-cascade",
+      marketplaces: [
+        {
+          name: "mp",
+          scope: "project",
+          status: "failed",
+          severity: "error",
+          plugins: [
+            {
+              status: "failed",
+              name: "mp",
+              reasons: ["source missing"],
+              cause,
+              marketplaceSubject: true,
+              severity: "error",
+              needsReload: false,
+            },
+          ],
+        },
+        {
+          name: "mp",
+          scope: "user",
+          status: "failed",
+          severity: "error",
+          plugins: [],
+          reasons: ["network unreachable"],
+        },
+      ],
+    });
+  });
+
+  test("a catalog move that failed on git keeps the git failure's chain, every path cut", () => {
+    // act
+    const [outcome] = convergedMoveOutcomes(DEMO_MOVE, {
+      ...UPDATE_BASE,
+      partition: "failed",
+      notes: [],
+      reasons: ["source missing"],
+      declaresWorkflows: false,
+      cause: new Error("update failed", { cause: refusedClone() }),
+    });
+
+    // assert
+    assert.ok(outcome?.row.status === "failed");
+    assert.deepStrictEqual(serializeCauseChain(outcome.row.cause), {
+      causeChain: [
+        "update failed",
+        "git clone --depth failed: repository-not-found, exit code 128",
+        "git printed: Cloning into '9b2f0c1e'...; fatal: repository 'x' not found",
+      ],
+      truncated: false,
+    });
+  });
+
+  test("a catalog move that failed on anything else keeps no cause", () => {
+    // act
+    const [outcome] = convergedMoveOutcomes(DEMO_MOVE, {
+      ...UPDATE_BASE,
+      partition: "failed",
+      notes: [],
+      reasons: ["permission denied"],
+      declaresWorkflows: false,
+      cause: new Error("EACCES: permission denied, open '/srv/state/state.json'"),
+    });
+
+    // assert
+    assert.ok(outcome !== undefined);
+    assert.equal("cause" in outcome.row, false);
   });
 });

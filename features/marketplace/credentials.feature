@@ -355,11 +355,11 @@ Feature: Marketplace credentials
       | tools | acme/tools | false      |
     When the user reloads pi
     Then the session reports these results:
-      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
-      | reconcile-applied-cascade | error    | false        | A marketplace operation has failed. | Reconcile   | 1              | 0              |
+      | kind                      | severity | needs reload | summary                      | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | error    | false        | Some operations have failed. | Reconcile   | 2              | 0              |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | marketplace status | marketplace reasons     | marketplace clone note | marketplace clone url             | marketplace clone retries     |
-      | tools            | project           | failed             | authentication required | ssh-not-configured     | https://github.com/acme/tools.git | git@github.com:acme/tools.git |
+      | marketplace name | marketplace scope | marketplace status | marketplace clone note | marketplace clone url             | marketplace clone retries     | id    | name  | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | cause truncated |
+      | tools            | project           | failed             | ssh-not-configured     | https://github.com/acme/tools.git | git@github.com:acme/tools.git | tools | tools | failed | authentication required | project |       |                  | Fetching the marketplace from GitHub failed on both attempts. HTTPS (https://github.com/acme/tools.git): git clone --depth failed: https-auth, exit code 128\n\nSSH (git@github.com:acme/tools.git): git clone --depth failed: ssh-auth, exit code 128, git clone --depth failed: ssh-auth, exit code 128, SSH authentication with GitHub failed. Make sure that your SSH keys are set up for GitHub, or use an HTTPS URL., git printed: Cloning into '{uuid}'...; git@github.com: Permission denied (publickey).; fatal: Could not read from remote repository.; Please make sure you have the correct access rights; and the repository exists. | false           |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 401    |

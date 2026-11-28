@@ -94,6 +94,12 @@ export interface MpAddedOutcome extends OutcomeBase, CloneNoted {
 export interface MpAddFailedOutcome extends OutcomeBase, CloneNoted {
   readonly kind: "mp-add-failed";
   readonly reason: Reason;
+  /**
+   * D-SG-31: the redacted chain of an add that failed on a git command, so the
+   * row shows the remedy and git's output that the direct `marketplace add`
+   * row shows. Omitted for any other failure (NREG-01).
+   */
+  readonly cause?: Error;
 }
 
 /** Marketplace remove success outcome. */
@@ -340,7 +346,11 @@ export interface PluginEnabledOutcome
 export interface PluginEnableFailedOutcome extends PluginOutcomeBase, CloneNoted {
   readonly kind: "plugin-enable-failed";
   readonly reason: Reason;
-  /** The redacted failure chain when an enable leaves work to recover manually. */
+  /**
+   * The redacted failure chain when an enable leaves work to recover manually,
+   * or when its re-clone failed on a git command, so the row shows the remedy
+   * and git's output (D-SG-31).
+   */
   readonly cause?: Error;
   /** Failed undo steps, with every cause redacted at the apply boundary. */
   readonly rollbackPartials?: readonly { readonly phase: string; readonly cause?: Error }[];

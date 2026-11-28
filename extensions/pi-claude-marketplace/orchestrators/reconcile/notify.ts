@@ -82,6 +82,7 @@ import {
 } from "../../shared/notification-types.ts";
 import { malformedReasonsForKinds } from "../../shared/notify-reasons.ts";
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
+import { redactedGitFailure } from "../../shared/redact-absolute-paths.ts";
 import { carriedClone } from "../github-transport.ts";
 import { enableRowDependencies } from "../plugin/shared.ts";
 import {
@@ -467,7 +468,9 @@ export function blockedMoveOutcomes(convergence: ConvergencePlan): PluginConverg
  *  - `skipped`: a block the runner met that the planner did not, such as a
  *    dependent installed in between; it takes the blocked rows above.
  *  - `failed`: the closed-set reason and the move it attempted, never the raw
- *    error text (T-55-02-02). A second `apply` retries it (NFR-3).
+ *    error text (T-55-02-02), except a git failure's redacted chain, which
+ *    shows the remedy and git's output (D-SG-31). A second `apply` retries it
+ *    (NFR-3).
  */
 export function convergedMoveOutcomes(
   move: PlannedMove,
@@ -505,7 +508,8 @@ export function convergedMoveOutcomes(
       ];
     }
 
-    case "failed":
+    case "failed": {
+      const cause = redactedGitFailure(outcome.cause);
       return [
         {
           ...convergedOutcome(move, {
@@ -513,6 +517,7 @@ export function convergedMoveOutcomes(
             name: move.plugin,
             ...revisionVersionSlot(move),
             reasons: outcome.reasons ?? [],
+            ...(cause !== undefined && { cause }),
             severity: "error",
             needsReload: false,
           }),
@@ -520,6 +525,7 @@ export function convergedMoveOutcomes(
           ...carriedStagingWarnings(outcome),
         },
       ];
+    }
   }
 }
 
@@ -1181,8 +1187,16 @@ function applyMarketplaceOutcomeToBlock(
       block.status = "removed";
       return block;
     case "mp-add-failed":
+      // D-SG-31: an add that failed on git takes the direct add's child-row
+      // form, a bare `(failed)` header over one child that carries the reason
+      // and the cause, because a marketplace header carries no cause (SNM-10).
       block.status = "failed";
-      block.reasons = reasonAsContent(outcome.reason);
+      if (outcome.cause === undefined) {
+        block.reasons = reasonAsContent(outcome.reason);
+      } else {
+        block.plugins.push(addFailureRow(outcome, outcome.cause));
+      }
+
       setBlockClone(block, outcome);
       return block;
     case "mp-remove-failed":
@@ -1261,6 +1275,28 @@ function setBlockClone(
   if (outcome.clone !== undefined) {
     block.clone = outcome.clone;
   }
+}
+
+/**
+ * D-SG-31: the synthetic `(failed)` child of a marketplace add that failed on
+ * git, named by the marketplace and marked as its subject, as the direct
+ * `marketplace add` row's child is (`failedAddRow`). It carries the add's
+ * reason and its redacted cause.
+ */
+function addFailureRow(
+  outcome: Extract<PerEntryOutcome, { kind: "mp-add-failed" }>,
+  cause: Error,
+): PluginFailedMessage {
+  return {
+    status: "failed",
+    name: outcome.marketplace,
+    reasons: reasonAsContent(outcome.reason),
+    cause,
+    marketplaceSubject: true,
+    // D-03/D-06: a failed marketplace add -> error, no reload.
+    severity: "error",
+    needsReload: false,
+  };
 }
 
 /**
