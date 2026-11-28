@@ -2919,7 +2919,7 @@ A marketplace operation has failed.
 
 ### Failure -- authentication required (D-76-08)
 
-Triggered when a `url`-source `marketplace add` clones a private/unauthorized repo and the HTTP transport returns a 401/403 auth challenge (`HttpError` from isomorphic-git -- not an errno, so `classifyAddError` gains a dedicated arm rather than falling through to `unparseable`). Truthful attribution: the reason is `{authentication required}`, NOT `{network unreachable}` -- an auth failure is distinct from a network-reachability failure. The reason and the HTTP cause chain ride a synthetic-child failed row at 4-space indent (marketplace headers carry no `cause`; SNM-10), mirroring the `update-path-invalid-manifest` recipe. Pre-name failure: the subject is the user-typed URL. The synthetic child makes the cascade a mixed-subject failure, so the summary prefix is the generic `Some operations have failed.` (the child counts as one plugin operation). Severity `error`; no reload-hint. `PROV-04`'s provider-auth fail-clean case reuses this same token.
+Triggered when a `url`-source `marketplace add` clones a private repository and system git finds no credential that the host accepts: git reports the `https-auth` failure (a 401 or 403 answer, no credential, or a refused one). Truthful attribution: the reason is `{authentication required}`, NOT `{network unreachable}` -- an auth failure is distinct from a network-reachability failure. The cause line holds system git's typed line, then the HTTPS remedy, which names the host, then `git printed:` with git's own output (D-SG-31, D-SG-32, D-SG-33). The reason and the cause line ride a synthetic-child failed row at 4-space indent (marketplace headers carry no `cause`; SNM-10), mirroring the `update-path-invalid-manifest` recipe. Pre-name failure: the subject is the user-typed URL. The synthetic child makes the cascade a mixed-subject failure, so the summary prefix is the generic `Some operations have failed.` (the child counts as one plugin operation). Severity `error`; no reload-hint. `PROV-04`'s provider-auth fail-clean case reuses this same token.
 
 <!-- catalog-state: add-authentication-required -->
 
@@ -2928,7 +2928,7 @@ Some operations have failed.
 
 ⊘ https://gitlab.com/acme/private-mp [user] (failed)
   ⊘ https://gitlab.com/acme/private-mp (failed) {authentication required}
-    cause: HTTP Error: 401 Unauthorized
+    cause: git clone --depth failed: https-auth, exit code 128 -> HTTPS authentication with gitlab.com failed. Make sure that your git credential helper has a valid credential for gitlab.com, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds. -> git printed: fatal: could not read Username for 'https://gitlab.com': terminal prompts disabled
 ```
 
 ### Failure -- git host HTTP error (ADD-10)

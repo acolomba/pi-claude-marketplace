@@ -1,3 +1,4 @@
+import { fixtureGitFailure } from "../git-failure.ts";
 import { piWithBothLoaded } from "../mock-pi.ts";
 
 import type { FixtureMap } from "../fixture-types.ts";
@@ -236,12 +237,13 @@ export const MARKETPLACE_ADD_FIXTURES: FixtureMap = {
       },
     },
 
-    // D-76-08: a url-source `marketplace add` whose clone hits an HTTP auth
-    // challenge (401/403). Truthful attribution -- `{authentication required}`,
-    // NOT `{network unreachable}`. The reason + HTTP cause chain ride a
-    // synthetic-child failed row (marketplace headers carry no `cause`; SNM-10),
-    // mirroring the `update-path-invalid-manifest` recipe. The subject is the
-    // user-typed URL (pre-name failure). Severity `error`; no reload-hint.
+    // D-76-08: a url-source `marketplace add` whose system git clone finds no
+    // credential for the host. The reason is `{authentication required}`, not
+    // `{network unreachable}`. The cause rides a synthetic-child failed row
+    // (marketplace headers carry no `cause`; SNM-10) and shows git's typed
+    // line, the HTTPS remedy for the host, and git's output (D-SG-31,
+    // D-SG-33). The subject is the user-typed URL (pre-name failure).
+    // Severity `error`; no reload-hint.
     "add-authentication-required": {
       pi: piWithBothLoaded(),
       expectedSeverity: "error",
@@ -260,7 +262,16 @@ export const MARKETPLACE_ADD_FIXTURES: FixtureMap = {
                 status: "failed",
                 name: "https://gitlab.com/acme/private-mp",
                 reasons: ["authentication required"],
-                cause: new Error("HTTP Error: 401 Unauthorized"),
+                cause: fixtureGitFailure(
+                  { kind: "https-auth", detail: "no-credential" },
+                  {
+                    operation: "clone --depth",
+                    exitCode: 128,
+                    stderr:
+                      "fatal: could not read Username for 'https://gitlab.com': terminal prompts disabled",
+                    url: "https://gitlab.com/acme/private-mp",
+                  },
+                ),
                 severity: "error",
                 needsReload: false,
               },
