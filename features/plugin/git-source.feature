@@ -347,10 +347,10 @@ Feature: Plugin git source
     Then the project scope holds no git clones
 
     Examples:
-      | refusal              | reason              | status  | cause chain                                                                                            |
-      | answers 404          | source missing      | 404     | git clone --depth failed: repository-not-found, exit code 128, fetched https://{git host}/acme/ghp.git |
-      | drops the connection | network unreachable | dropped | git clone --depth failed: network, exit code 128, fetched https://{git host}/acme/ghp.git              |
-      | answers 503          | network error       | 503     | git clone --depth failed: network, exit code 128, fetched https://{git host}/acme/ghp.git              |
+      | refusal              | reason              | status  | cause chain                                                                                                                                                                                                                                                                         |
+      | answers 404          | source missing      | 404     | git clone --depth failed: repository-not-found, exit code 128, git printed: Cloning into 'mirror-{clone key}'...; fatal: repository 'https://{git host}/acme/ghp.git/' not found, fetched https://{git host}/acme/ghp.git                                                           |
+      | drops the connection | network unreachable | dropped | git clone --depth failed: network, exit code 128, git printed: Cloning into 'mirror-{clone key}'...; fatal: unable to access 'https://{git host}/acme/ghp.git/': GnuTLS recv error (-110): The TLS connection was non-properly terminated., fetched https://{git host}/acme/ghp.git |
+      | answers 503          | network error       | 503     | git clone --depth failed: network, exit code 128, git printed: Cloning into 'mirror-{clone key}'...; fatal: unable to access 'https://{git host}/acme/ghp.git/': The requested URL returned error: 503, fetched https://{git host}/acme/ghp.git                                     |
 
   Scenario Outline: An install fails on a constrained dependency as <reason> when the git host <refusal> while its tags are read and installs nothing
     Given the git repository "ghp" holds these plugins:
@@ -450,8 +450,8 @@ Feature: Plugin git source
       | tally failures | 1                              |
       | tally warnings | 0                              |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status | reasons           | scope   | leaks | rollback partial | cause chain                                                                                            | cause truncated |
-      | gits             | project           | app@gits | app  | failed | dependency failed | project |       |                  | git clone --depth failed: repository-not-found, exit code 128, fetched https://{git host}/acme/ghp.git | false           |
+      | marketplace name | marketplace scope | id       | name | status | reasons           | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                               | cause truncated |
+      | gits             | project           | app@gits | app  | failed | dependency failed | project |       |                  | git clone --depth failed: repository-not-found, exit code 128, git printed: Cloning into 'mirror-{clone key}'...; fatal: repository 'https://{git host}/acme/ghp.git/' not found, fetched https://{git host}/acme/ghp.git | false           |
     Then the project scope has no installed plugins
     When the user reloads pi
     Then the session reports these results:

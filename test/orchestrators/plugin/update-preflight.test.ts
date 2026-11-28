@@ -2459,10 +2459,10 @@ for (const { title, error, reasons, cause } of [
     cause: new Error("503 on https://example.com/private", { cause: unavailable }),
   },
   {
-    title: "an authentication challenge fails bare as authentication required",
+    title: "an authentication challenge fails as authentication required and keeps its cause",
     error: challenge,
     reasons: ["authentication required"],
-    cause: undefined,
+    cause: challenge,
   },
   {
     title: "an authentication challenge behind a cleanup leak keeps the leak as its cause",

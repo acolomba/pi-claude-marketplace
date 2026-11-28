@@ -1432,14 +1432,20 @@ describe("composeCascadeFailureMessage", () => {
     });
   });
 
-  test("INR-01 a member whose clone the git host refused names the host's reason", () => {
+  test("INR-01 / D-SG-31 a member whose clone the git host refused names the host's reason and shows git's output", () => {
     // arrange
     const subject: CascadeFailureSubject = {
       kind: "member",
       key: "formatter@tools",
       error: new GitCommandError(
         { kind: "repository-not-found", httpStatus: 404 },
-        { operation: "clone", exitCode: 128 },
+        {
+          operation: "clone",
+          exitCode: 128,
+          stderr:
+            "Cloning into '/home/u/.pi/agent/pi-claude-marketplace/plugin-clones/mirror-1'...\n" +
+            "fatal: repository 'https://127.0.0.1:1/acme/fmt.git/' not found",
+        },
       ),
       rollbackPartials: [],
     };
@@ -1455,18 +1461,56 @@ describe("composeCascadeFailureMessage", () => {
         "",
         "● official [user]",
         "  ⊘ formatter@tools (failed) {source missing}",
-        "    cause: git clone failed: repository-not-found, exit code 128",
+        "    cause: git clone failed: repository-not-found, exit code 128 -> git printed: " +
+          "Cloning into 'mirror-1'...; fatal: repository 'https://127.0.0.1:1/acme/fmt.git/' not found",
         "  ⊘ helper (failed) {dependency failed}",
       ].join("\n"),
     });
   });
 
-  test("INR-01 a member whose marketplace add failed names the add's reason", () => {
+  test("D-SG-31 the requesting plugin's own clone failure shows its remedy and git's output", () => {
+    // arrange
+    const subject: CascadeFailureSubject = {
+      kind: "member",
+      key: ROOT_KEY,
+      error: new GitCommandError(
+        { kind: "ssh-auth", detail: "publickey" },
+        {
+          operation: "clone",
+          exitCode: 128,
+          stderr: "git@github.com: Permission denied (publickey).",
+          remote: { url: "git@github.com:acme/helper.git", gitHub: true },
+        },
+      ),
+      rollbackPartials: [],
+    };
+
+    // act
+    const emitted = emit(failureRows(subject), PROBE_BOTH_LOADED);
+
+    // assert
+    assert.deepStrictEqual(emitted, {
+      severity: "error",
+      message: [
+        "A plugin operation has failed.",
+        "",
+        "● official [user]",
+        "  ⊘ helper (failed) {authentication required}",
+        "    cause: git clone failed: ssh-auth, exit code 128 -> SSH authentication with GitHub " +
+          "failed. Make sure that your SSH keys are set up for GitHub, or use an HTTPS URL. -> " +
+          "git printed: git@github.com: Permission denied (publickey).",
+      ].join("\n"),
+    });
+  });
+
+  test("INR-01 / D-MF-04 a member whose marketplace add failed names the add's reason and shows its chain", () => {
     // arrange
     const subject: CascadeFailureSubject = {
       kind: "member",
       key: "formatter@tools",
-      error: new InstallMarketplaceAddError("source missing", "marketplace add failed"),
+      error: new InstallMarketplaceAddError("source missing", "marketplace add failed", {
+        cause: new Error("git printed: fatal: repository not found"),
+      }),
       rollbackPartials: [],
     };
 
@@ -1481,7 +1525,7 @@ describe("composeCascadeFailureMessage", () => {
         "",
         "● official [user]",
         "  ⊘ formatter@tools (failed) {source missing}",
-        "    cause: marketplace add failed",
+        "    cause: marketplace add failed -> git printed: fatal: repository not found",
         "  ⊘ helper (failed) {dependency failed}",
       ].join("\n"),
     });
@@ -1853,11 +1897,43 @@ describe("cascadeFailureCause", () => {
 
     // assert: chaining `error` itself would repeat its message as two
     // consecutive links, so the wrapper reuses `error`'s own message and
-    // moves straight to its cause -- the rendered trailer stays
-    // byte-identical to `error`'s own.
+    // takes its onward chain -- the rendered trailer equals `error`'s own.
     assert.ok(thrown instanceof DependencyCascadeError);
     assert.strictEqual(thrown.key, "formatter@tools");
     assert.strictEqual(causeChainTrailer(thrown), causeChainTrailer(error));
+  });
+
+  test("RESV-06 / D-SG-31 wraps a dependency's git failure with its remedy, git's output, and onward links", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "timeout", timeoutMs: 1000 },
+      { operation: "clone --depth", stderr: "Cloning into '/srv/clones/mirror-1'..." },
+      { cause: new Error("aborted at /srv/clones/mirror-1") },
+    );
+    const subject: CascadeFailureSubject = {
+      kind: "member",
+      key: "formatter@tools",
+      error,
+      rollbackPartials: [],
+    };
+
+    // act
+    const thrown = cascadeFailureCause(subject, ROOT_KEY);
+
+    // assert
+    assert.ok(thrown instanceof DependencyCascadeError);
+    assert.deepStrictEqual(
+      { key: thrown.key, trailer: causeChainTrailer(thrown) },
+      {
+        key: "formatter@tools",
+        trailer:
+          "cause: git clone --depth timed out after 1000 ms -> This extension stopped git after " +
+          "1 second, the time limit for one git command. A large repository can need more " +
+          "time. To raise the limit, start Pi with CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS set to a " +
+          "number of milliseconds, for example 300000 for 5 minutes. -> git printed: Cloning " +
+          "into 'mirror-1'... -> aborted at mirror-1",
+      },
+    );
   });
 });
 

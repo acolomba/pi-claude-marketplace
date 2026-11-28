@@ -15,8 +15,8 @@ import {
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 import {
   redactAbsolutePaths,
-  redactCauseChain,
   redactedRollbackPartials,
+  redactOnwardChain,
 } from "../../shared/redact-absolute-paths.ts";
 
 import { INSTALL_CONTEXT, withCloneNote } from "./install.messaging.ts";
@@ -553,13 +553,14 @@ function constraintFailureFacts(
  * classify as `{dependency failed}` instead of the generic `{unreadable}`
  * probe fallback (`apply-outcomes.ts::classifyOrchestratorThrow`).
  *
- * The wrapper carries `subject.error`'s OWN message and moves straight to its
- * cause, rather than chaining `subject.error` itself: chaining `subject.error`
- * directly would repeat its message as two consecutive links, because
- * `causeChainTrailer` renders a link's own message before walking its cause.
- * Skipping to `subject.error`'s cause keeps the rendered cause-chain trailer
- * the same as `subject.error`'s own, except that every absolute path is cut to
- * its basename, as a dependency move's failure row cuts it (T-03-48): a
+ * The wrapper carries `subject.error`'s OWN message and takes its onward chain
+ * (`redactOnwardChain`) as its cause, rather than chaining `subject.error`
+ * itself: chaining `subject.error` directly would repeat its message as two
+ * consecutive links, because `causeChainTrailer` renders a link's own message
+ * before walking its cause. The onward chain holds a git failure's remedy and
+ * git's output (D-SG-31), so the rendered cause-chain trailer equals
+ * `subject.error`'s own expanded chain, except that every absolute path is cut
+ * to its basename, as a dependency move's failure row cuts it (T-03-48): a
  * dependency's ledger error can name a path inside the scope's staging area.
  */
 function memberCause(
@@ -570,7 +571,7 @@ function memberCause(
     return subject.error;
   }
 
-  const cause = redactCauseChain(subject.error.cause);
+  const cause = redactOnwardChain(subject.error);
   return new DependencyCascadeError(
     redactAbsolutePaths(subject.error.message),
     subject.key,
@@ -699,6 +700,12 @@ function rootRowName(subject: CascadeFailureSubject, rootName: string): string {
  * `moved` holds the moved rows the caller appends beside these rows; the key
  * each one names gets no second, `{dependency failed}` row (D-PL3-15).
  *
+ * The failing row's cause is a plain head with the cause's own message and
+ * the cause's onward chain (`redactOnwardChain`), so its trailer equals the
+ * cause's own expanded chain, a git failure's remedy and git's output included,
+ * with every absolute path cut to its last segment (RESV-06, T-03-48,
+ * D-SG-31).
+ *
  * D-SG-22: the failing subject's row carries the note `notes` keeps for its
  * key, so a clone that failed names each attempt it made beside the cause. The
  * requesting plugin's `{dependency failed}` row reads its own key's note, so a
@@ -715,7 +722,7 @@ export function composeCascadeFailureMessage(args: {
 }): readonly CascadeMsg[] {
   const facts = failureFacts(args.subject, args.rootKey);
   const redactedCause = new Error(redactAbsolutePaths(facts.cause.message), {
-    cause: redactCauseChain(facts.cause.cause),
+    cause: redactOnwardChain(facts.cause),
   });
   const isRoot = facts.key === args.rootKey;
   const failed = withCloneNote<PluginFailedMessage>(

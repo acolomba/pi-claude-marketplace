@@ -18,7 +18,6 @@ import {
 } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
-  CleanupLeakError,
   errorMessage,
   PluginShapeError,
   rethrowInvalidGitHubBaseUrl,
@@ -641,11 +640,11 @@ function candidateFailure(
   const classified = classifyGitFailure(error, { notFound: "source missing" }, options.remoteUrl);
   if (classified !== undefined) {
     const { reason, frame } = classified;
-    // The bare auth row keeps no cause, unless a cleanup leaked: its cause
-    // carries the manual-cleanup hint (MA-9, INR-02). An auth row has no frame.
-    const keepsCause = reason !== "authentication required" || error instanceof CleanupLeakError;
+    // Every classified row keeps its cause, the auth row included, so a git
+    // failure shows its typed line, its remedy, and git's output, and a cleanup
+    // leak its manual-cleanup hint (D-SG-31 amending D-79-03, MA-9, INR-02).
     const rowCause = frame === undefined ? cause : new Error(frame, { cause });
-    return failedCandidate(options, notes, [reason], keepsCause ? rowCause : undefined);
+    return failedCandidate(options, notes, [reason], rowCause);
   }
 
   if (isPartialableUpdateShapeError(error)) {

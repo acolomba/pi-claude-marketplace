@@ -300,6 +300,7 @@ export function appendLeakToError(err: unknown, leak: string | undefined): Error
  * MA-9 / INR-02: an error whose cleanup leaked. `cause` is the original
  * failure, so a classifier reads the reason through the wrapper.
  */
+// fallow-ignore-next-line unused-export -- appendLeakToError builds it and withoutCleanupLeaks reads it in production, and the tests narrow on it with instanceof.
 export class CleanupLeakError extends Error {
   override readonly cause: Error;
   constructor(original: Error, leak: string) {
