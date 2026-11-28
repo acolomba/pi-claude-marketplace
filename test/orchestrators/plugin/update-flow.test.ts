@@ -11029,11 +11029,12 @@ test("NFR-3: a clone that git found no credential for classifies as {authenticat
         SHA_OLD,
         "plugin stays on its recorded sha",
       );
-      // The bare auth row carries no cause line, as install's does.
+      // D-SG-31: the auth row shows its typed line and remedy, as install's does.
       assert.deepStrictEqual(notifications, [
         {
           message:
-            "A plugin operation has failed.\n\n● mp [project]\n  ⊘ gp v9.9.9 (failed) {authentication required}",
+            "A plugin operation has failed.\n\n● mp [project]\n  ⊘ gp v9.9.9 (failed) {authentication required}\n" +
+            `    cause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
           severity: "error",
         },
       ]);

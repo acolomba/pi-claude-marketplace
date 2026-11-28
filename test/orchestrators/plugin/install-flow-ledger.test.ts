@@ -13858,7 +13858,7 @@ test("plugin install authentication: threads the gitlab.com bundle onto the cano
   });
 });
 
-test("plugin install authentication: classifies a providerless 401 without a cause line", async () => {
+test("plugin install authentication: classifies a providerless 401 and shows its typed line and remedy (D-SG-31)", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-auth-401-"));
     try {
@@ -13903,7 +13903,8 @@ test("plugin install authentication: classifies a providerless 401 without a cau
       assert.deepStrictEqual(notifications, [
         {
           message:
-            "A plugin operation has failed.\n\n● mp [project]\n  ⊘ private (failed) {authentication required}",
+            "A plugin operation has failed.\n\n● mp [project]\n  ⊘ private (failed) {authentication required}\n" +
+            `    cause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
           severity: "error",
         },
       ]);
@@ -14066,7 +14067,9 @@ test("plugin install authentication: classifies a GitHub clone that git found no
       assert.deepStrictEqual(notifications, [
         {
           message:
-            "A plugin operation has failed.\n\n● mp [project]\n  ⊘ private (failed) {authentication required}\n    Cloning via HTTPS: https://github.com/org/private.git",
+            "A plugin operation has failed.\n\n● mp [project]\n  ⊘ private (failed) {authentication required}\n" +
+            "    Cloning via HTTPS: https://github.com/org/private.git\n" +
+            `    cause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
           severity: "error",
         },
       ]);
