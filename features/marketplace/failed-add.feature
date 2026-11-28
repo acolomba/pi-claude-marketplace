@@ -58,13 +58,13 @@ Feature: Marketplace failed add
     Given the git host answers 404 for the marketplace "tools"
     When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git --scope project"
     Then the result has these fields:
-      | kind         | cascade                             |
-      | severity     | error                               |
-      | needs reload | false                               |
-      | summary      | A marketplace operation has failed. |
-    Then the result lists these marketplaces:
-      | name                              | scope   | status | reasons        |
-      | https://{git host}/acme/tools.git | project | failed | source missing |
+      | kind         | cascade                      |
+      | severity     | error                        |
+      | needs reload | false                        |
+      | summary      | Some operations have failed. |
+    Then the result lists these plugins:
+      | marketplace name                  | marketplace scope | marketplace status | id                                | name                              | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                                                                                                            | cause truncated |
+      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | source missing | project |       |                  | git clone --depth failed: repository-not-found, exit code 128, git printed: Cloning into '{uuid}'...; fatal: repository 'https://{git host}/acme/tools.git/' not found | false           |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 404    |
@@ -77,13 +77,13 @@ Feature: Marketplace failed add
     Given the git host drops the connection for the marketplace "tools"
     When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git --scope project"
     Then the result has these fields:
-      | kind         | cascade                             |
-      | severity     | error                               |
-      | needs reload | false                               |
-      | summary      | A marketplace operation has failed. |
-    Then the result lists these marketplaces:
-      | name                              | scope   | status | reasons             |
-      | https://{git host}/acme/tools.git | project | failed | network unreachable |
+      | kind         | cascade                      |
+      | severity     | error                        |
+      | needs reload | false                        |
+      | summary      | Some operations have failed. |
+    Then the result lists these plugins:
+      | marketplace name                  | marketplace scope | marketplace status | id                                | name                              | status | reasons             | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                      | cause truncated |
+      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | network unreachable | project |       |                  | git clone --depth failed: network, exit code 128, git printed: Cloning into '{uuid}'...; fatal: unable to access 'https://{git host}/acme/tools.git/': GnuTLS recv error (-110): The TLS connection was non-properly terminated. | false           |
     Then the git host receives these requests:
       | method | path                                              | status  |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | dropped |
@@ -142,19 +142,19 @@ Feature: Marketplace failed add
       | name  | source                            |
       | tools | https://{git host}/acme/tools.git |
 
-  Scenario: Adding a marketplace whose git host holds the clone past CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS fails as network unreachable and succeeds once the host serves it
+  Scenario: Adding a marketplace whose git host holds the clone past CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS fails as network unreachable, says how to raise the limit, and succeeds once the host serves it
     Given pi runs with the environment variable "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS" set to "1000"
     Given the marketplace "tools" is published as a url source
     Given the git host holds the response body for the marketplace "tools"
     When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git --scope project"
     Then the result has these fields:
-      | kind         | cascade                             |
-      | severity     | error                               |
-      | needs reload | false                               |
-      | summary      | A marketplace operation has failed. |
-    Then the result lists these marketplaces:
-      | name                              | scope   | status | reasons             |
-      | https://{git host}/acme/tools.git | project | failed | network unreachable |
+      | kind         | cascade                      |
+      | severity     | error                        |
+      | needs reload | false                        |
+      | summary      | Some operations have failed. |
+    Then the result lists these plugins:
+      | marketplace name                  | marketplace scope | marketplace status | id                                | name                              | status | reasons             | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                    | cause truncated |
+      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | network unreachable | project |       |                  | git clone --depth timed out after 1000 ms, This extension stopped git after 1 second, the time limit for one git command. A large repository can need more time. To raise the limit, start Pi with CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS set to a number of milliseconds, for example 300000 for 5 minutes., git printed: Cloning into '{uuid}'... | false           |
     Then the git host receives these requests:
       | method | path                                              | status  |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | dropped |

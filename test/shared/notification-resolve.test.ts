@@ -1165,6 +1165,34 @@ describe("resolveRows", () => {
     ] satisfies readonly ResolvedMarketplace[]);
   });
 
+  test("D-SG-35 redacts a query token that ends a row name whole", () => {
+    // arrange
+    const marketplaces = marketplaceWith([
+      {
+        status: "will install",
+        name: "https://gitlab.example.com/t/mp.git?private_token=tok-value",
+      },
+    ]);
+
+    // act
+    const resolved = resolveRows(marketplaces, allLoaded(), CENTRAL_ROW_POLICY);
+
+    // assert
+    assert.deepStrictEqual(resolved, [
+      {
+        name: "official",
+        scope: "user",
+        plugins: [
+          {
+            status: "will install",
+            name: "https://gitlab.example.com/t/mp.git?private_token=***",
+            reasons: [],
+          },
+        ],
+      },
+    ] satisfies readonly ResolvedMarketplace[]);
+  });
+
   test("resolves a manual-recovery row with its leaks and no rollback phases", () => {
     // arrange
     const marketplaces = marketplaceWith([

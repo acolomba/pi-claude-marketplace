@@ -13,13 +13,13 @@ Feature: Marketplace credentials
       | GH_TOKEN     | env-gh-token-value     |
     When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git --scope user"
     Then the result has these fields:
-      | kind         | cascade                             |
-      | severity     | error                               |
-      | needs reload | false                               |
-      | summary      | A marketplace operation has failed. |
-    Then the result lists these marketplaces:
-      | name                              | scope | status | reasons                 |
-      | https://{git host}/acme/tools.git | user  | failed | authentication required |
+      | kind         | cascade                      |
+      | severity     | error                        |
+      | needs reload | false                        |
+      | summary      | Some operations have failed. |
+    Then the result lists these plugins:
+      | marketplace name                  | marketplace scope | marketplace status | id                                | name                              | status | reasons                 | scope | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | cause truncated |
+      | https://{git host}/acme/tools.git | user              | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | authentication required | user  |       |                  | git clone --depth failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: Cloning into '{uuid}'...; fatal: could not read Username for 'https://{git host}': terminal prompts disabled | false           |
     Then no result of the command contains "env-github-token-value"
     Then no result of the command contains "env-gh-token-value"
     Then no request the git host received carries "env-github-token-value"
@@ -153,13 +153,13 @@ Feature: Marketplace credentials
     Given the user's git configuration names a credential helper that answers the user "alice" with the password "expired-token"
     When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git --scope user"
     Then the result has these fields:
-      | kind         | cascade                             |
-      | severity     | error                               |
-      | needs reload | false                               |
-      | summary      | A marketplace operation has failed. |
-    Then the result lists these marketplaces:
-      | name                              | scope | status | reasons                 |
-      | https://{git host}/acme/tools.git | user  | failed | authentication required |
+      | kind         | cascade                      |
+      | severity     | error                        |
+      | needs reload | false                        |
+      | summary      | Some operations have failed. |
+    Then the result lists these plugins:
+      | marketplace name                  | marketplace scope | marketplace status | id                                | name                              | status | reasons                 | scope | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | cause truncated |
+      | https://{git host}/acme/tools.git | user              | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | authentication required | user  |       |                  | git clone --depth failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: Cloning into '{uuid}'...; fatal: Authentication failed for 'https://{git host}/acme/tools.git/' | false           |
     Then no result of the command contains "expired-token"
     Then the git host receives these requests:
       | method | path                                              | status |

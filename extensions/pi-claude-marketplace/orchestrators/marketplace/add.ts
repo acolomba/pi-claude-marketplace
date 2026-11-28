@@ -1447,8 +1447,11 @@ function removalAdvisories(err: unknown): readonly string[] | undefined {
  * says which. The presentation layer masks the user name and password in the
  * subject and the cause (PMOD-04).
  *
- * D-SG-07 / SG-PRC-06: a `git-missing` failure takes it too, so the cause line
- * names the requirement (`showsAddCause`).
+ * D-SG-31: a failure on any git command takes it too, so the cause line shows
+ * the typed line, the remedy of its class, and git's output (`showsAddCause`).
+ * A `git-missing` failure names the git requirement there (D-SG-07, SG-PRC-06).
+ * A failure that is not a git failure, and that no rule here names, keeps the
+ * bare row.
  *
  * SG-TRN-02: so does a ref that looks like a commit id with capital letters,
  * so the cause line names the ref and says to write it in lower case.
@@ -1503,12 +1506,14 @@ function failedAddRow(
 /**
  * Whether the unwrapped failure of an add is one whose cause line the user
  * must read: Claude Code's reserved-name refusal (MKT-01), a hosted download
- * that failed without an HTTP status (D-PL5-10), or a `git-missing` failure,
- * whose cause names the git requirement (D-SG-07, SG-PRC-06), and a ref that
- * looks like a commit id with capital letters, whose cause names the ref and
- * the fix (SG-TRN-02), and a GitHub clone that failed over both transports,
- * whose cause names both attempts (D-SG-22, upstream `wqo`). The wording of
- * every other git failure kind is decided later, so those keep the bare row.
+ * that failed without an HTTP status (D-PL5-10), a ref that looks like a
+ * commit id with capital letters, whose cause names the ref and the fix
+ * (SG-TRN-02), a GitHub clone that failed over both transports, whose cause
+ * names both attempts (D-SG-22, upstream `wqo`), or a failure on any git
+ * command, `StoredCredentialRejectedError` included, whose cause shows the
+ * typed line, the remedy of its class, and git's output (D-SG-31). A
+ * `git-missing` failure is one of these, and its cause names the git
+ * requirement (D-SG-07, SG-PRC-06).
  */
 function showsAddCause(unwrapped: unknown): boolean {
   return (
@@ -1516,7 +1521,7 @@ function showsAddCause(unwrapped: unknown): boolean {
     unwrapped instanceof HostedManifestFetchError ||
     unwrapped instanceof CapitalLetterCommitRefError ||
     unwrapped instanceof GitHubTransportsFailedError ||
-    (unwrapped instanceof GitCommandError && unwrapped.kind === "git-missing")
+    unwrapped instanceof GitCommandError
   );
 }
 

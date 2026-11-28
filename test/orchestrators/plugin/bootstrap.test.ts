@@ -621,10 +621,12 @@ test("D-SG-22: renders a failed add as marketplace add does, naming its clone, a
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "A marketplace operation has failed.\n\n" +
-        "⊘ anthropics/claude-plugins-official [user] (failed) {source missing}\n" +
+        "Some operations have failed.\n\n" +
+        "⊘ anthropics/claude-plugins-official [user] (failed)\n" +
         `  SSH not configured, cloning via HTTPS: ${BOOTSTRAP_REMOTE}\n` +
-        `  HTTPS clone failed, retrying with SSH: ${BOOTSTRAP_SSH_REMOTE}`,
+        `  HTTPS clone failed, retrying with SSH: ${BOOTSTRAP_SSH_REMOTE}\n` +
+        "  ⊘ anthropics/claude-plugins-official (failed) {source missing}\n" +
+        "    cause: git clone failed: repository-not-found, exit code 128",
       severity: "error",
     },
   ]);

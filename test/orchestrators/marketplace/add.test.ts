@@ -47,6 +47,7 @@ import {
   MarketplaceDuplicateNameError,
   StaleSourceCloneError,
   StateLockHeldError,
+  StoredCredentialRejectedError,
   UnremovableLeftoverCloneError,
   UnsupportedSourceError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -421,6 +422,10 @@ function remoteRefMissingError(ref: string): GitCommandError {
     },
   );
 }
+
+/** D-SG-33: the HTTPS auth remedy of a failure that names no remote. */
+const HTTPS_AUTH_REMEDY =
+  "HTTPS authentication with this host failed. Make sure that your git credential helper has a valid credential for this host, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds.";
 
 async function withTmpScope<T>(
   fn: (env: { cwd: string; locations: ScopedLocations }) => Promise<T>,
@@ -816,7 +821,10 @@ test("D-SG-22, OQ-3: notifyAddFailure names no clone when its collector holds no
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "A marketplace operation has failed.\n\n⊘ acme/tools [user] (failed) {source missing}",
+        "Some operations have failed.\n\n" +
+        "⊘ acme/tools [user] (failed)\n" +
+        "  ⊘ acme/tools (failed) {source missing}\n" +
+        "    cause: git clone failed: repository-not-found, exit code 128",
       severity: "error",
     },
   ]);
@@ -5929,7 +5937,7 @@ test("SG-PRC-06: a GitHub clone with no git on PATH renders {git missing} with t
   });
 });
 
-test("D-SG-07: a git auth failure keeps the bare failed row with {authentication required}", async () => {
+test("D-SG-31: a git auth failure shows its typed line, the HTTPS remedy, and git's output under {authentication required}", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
@@ -5955,8 +5963,124 @@ test("D-SG-07: a git auth failure keeps the bare failed row with {authentication
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "A marketplace operation has failed.\n\n" +
-          "⊘ https://gitlab.example.com/team/private-mp [project] (failed) {authentication required}",
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/private-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/private-mp (failed) {authentication required}\n" +
+          `    cause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY} -> git printed: fatal: Authentication failed`,
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-31, GAUTH-04: a refused stored credential shows the same typed line and HTTPS remedy as any auth failure", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const refused = new GitCommandError(
+      { kind: "https-auth", detail: "rejected" },
+      { operation: "clone", exitCode: 128 },
+    );
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      cloneThrows: new StoredCredentialRejectedError("gitlab.example.com", refused),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "https://gitlab.example.com/team/private-mp",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/private-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/private-mp (failed) {authentication required}\n" +
+          `    cause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-31: a git timeout shows its typed line and the timeout remedy under the failed child row", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      cloneThrows: new GitCommandError(
+        { kind: "timeout", timeoutMs: 1000 },
+        { operation: "clone", stderr: "Cloning into 'private-mp'...\n" },
+      ),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "https://gitlab.example.com/team/private-mp",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/private-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/private-mp (failed) {network unreachable}\n" +
+          "    cause: git clone timed out after 1000 ms -> This extension stopped git after 1 second, the time limit for one git command. A large repository can need more time. To raise the limit, start Pi with CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS set to a number of milliseconds, for example 300000 for 5 minutes. -> git printed: Cloning into 'private-mp'...",
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-31: a host lookup failure shows its typed line, the network remedy, and git's output under the failed child row", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      cloneThrows: new GitCommandError(
+        { kind: "network" },
+        {
+          operation: "clone",
+          exitCode: 128,
+          stderr:
+            "fatal: unable to access 'https://gitlab.example.com/team/private-mp/': Could not resolve host: gitlab.example.com\n",
+        },
+      ),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "https://gitlab.example.com/team/private-mp",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/private-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/private-mp (failed) {network unreachable}\n" +
+          "    cause: git clone failed: network, exit code 128 -> A network error or a network timeout stopped git. Make sure that your internet connection works. Then run the command again. -> git printed: fatal: unable to access 'https://gitlab.example.com/team/private-mp/': Could not resolve host: gitlab.example.com",
         severity: "error",
       },
     ]);
@@ -6000,7 +6124,7 @@ test("SG-PRC-05: a git failure with a cause is classified itself, not by its cau
   });
 });
 
-test("D-76-09: a missing repository HttpError renders (failed) {source missing} via notify()", async () => {
+test("D-76-09, D-SG-31: a missing repository renders (failed) {source missing} with the git failure as its cause", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
@@ -6023,8 +6147,10 @@ test("D-76-09: a missing repository HttpError renders (failed) {source missing} 
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "A marketplace operation has failed.\n\n" +
-          "⊘ https://gitlab.example.com/team/missing-mp [project] (failed) {source missing}",
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/missing-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/missing-mp (failed) {source missing}\n" +
+          "    cause: git clone failed: repository-not-found, exit code 128",
         severity: "error",
       },
     ]);
@@ -6055,8 +6181,10 @@ test("ADD-09: a clone of a ref the remote lacks renders (failed) {source missing
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "A marketplace operation has failed.\n\n" +
-          "⊘ https://gitlab.example.com/team/mp#stable [project] (failed) {source missing}",
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/mp#stable [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/mp#stable (failed) {source missing}\n" +
+          "    cause: git clone --depth failed: remote-ref-missing, exit code 128 -> git printed: fatal: Remote branch stable not found in upstream origin",
         severity: "error",
       },
     ]);
@@ -6621,13 +6749,12 @@ test("GHB-01: an orchestrated GitHub add failing under the override still classi
   });
 });
 
-test("D-79-03: a url add that 401s renders the bare (failed) {authentication required} row with NO cause line", async () => {
+test("D-79-03, D-SG-31: a url add that 401s shows its typed line and the HTTPS remedy, and no git credential command", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
-    // D-79-03 (amended): a url add that the GitHub base override did not
-    // rewrite renders no child row (D-01/D-10, GHB-04), so the add row stays
-    // the bare closed-set token.
+    // D-79-03 (amended by D-SG-31): the auth row keeps its cause and remedy,
+    // and the D-1-02 recipe is gone from every cause line.
     const httpErr = httpError(401);
     const { gitOps } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
@@ -6644,16 +6771,17 @@ test("D-79-03: a url add that 401s renders the bare (failed) {authentication req
       gitOps,
     });
 
-    const note = notifications.find((n) => n.severity === "error");
     // assert
-    assert.ok(note, "401 clone challenge must render an error");
-    assert.ok(
-      note.message.includes("(failed) {authentication required}"),
-      `expected authentication-required row, got: ${note.message}`,
-    );
-    // NO cause trailer and no git credential command on the add surface.
-    assert.equal(note.message.includes("git credential"), false);
-    assert.equal(note.message.includes("cause:"), false);
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/private-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/private-mp (failed) {authentication required}\n" +
+          `    cause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
+        severity: "error",
+      },
+    ]);
   });
 });
 
@@ -6838,7 +6966,10 @@ test("notifyAddFailure renders a caught add failure as the public add command do
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "A marketplace operation has failed.\n\n⊘ acme/tools [user] (failed) {source missing}",
+        "Some operations have failed.\n\n" +
+        "⊘ acme/tools [user] (failed)\n" +
+        "  ⊘ acme/tools (failed) {source missing}\n" +
+        "    cause: git clone failed: repository-not-found, exit code 128",
       severity: "error",
     },
   ]);

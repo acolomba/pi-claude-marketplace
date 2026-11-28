@@ -445,9 +445,13 @@ export function redactCloneNote(clone: CloneTransportNote): CloneTransportNote {
  * `foo@https://alice:s3cret@github.com/o/r.git` names the row
  * `foo@https://alice:s3cret`, which reads as `foo@https://***`. A trailing
  * `scheme://host:port` has the same shape, so it is masked too.
+ *
+ * D-SG-35: a name that ends in a query or fragment value loses the added `@`
+ * into that value's `***`, so only an `@` that is still there is removed.
  */
 function redactRowName(name: string): string {
-  return redactCredentials(`${name}@`).slice(0, -1);
+  const redacted = redactCredentials(`${name}@`);
+  return redacted.endsWith("@") ? redacted.slice(0, -1) : redacted;
 }
 
 /**
