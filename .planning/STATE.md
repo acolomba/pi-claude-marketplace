@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 6 (Failure-Message Parity) — EXECUTING
-Plan: 8 of 12
+Plan: 11 of 12
 Status: Executing Phase 6
-Last activity: 2026-11-28 — Phase 6 wave 7 (06-07) merged and gated
+Last activity: 2026-11-28 — Phase 6 wave 8 (06-08, 06-09, 06-10) merged and gated
 
 Progress: [██████░░░░] 63%
 
