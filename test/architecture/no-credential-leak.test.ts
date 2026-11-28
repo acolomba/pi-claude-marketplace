@@ -3,7 +3,10 @@ import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { ManualRecoveryError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
+import {
+  GitCommandError,
+  ManualRecoveryError,
+} from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { resolveCommandError } from "../../extensions/pi-claude-marketplace/shared/notification-command-error.ts";
 import {
   notify,
@@ -366,6 +369,51 @@ test("AUTH-09: the credential-capturing orchestrators never interpolate a creden
 });
 
 /**
+ * D-SG-33: the leaf that words each git failure's remedy. A remedy names only
+ * a host, a host label, a time limit and its unit, or an exit code, so a URL,
+ * git's output, or a token can never reach it through an interpolation.
+ */
+const GIT_FAILURE_REMEDY_FILE = path.join(EXTENSION_ROOT_REL, "shared", "git-failure-remedy.ts");
+const REMEDY_INTERPOLATIONS: ReadonlySet<string> = new Set([
+  "host",
+  "label",
+  "seconds",
+  "unit",
+  "code",
+]);
+
+test("AUTH-09 / D-SG-33: every remedy sentence of shared/git-failure-remedy.ts interpolates only host, label, seconds, unit, or code", async () => {
+  // arrange
+  const absPath = path.join(REPO_ROOT, GIT_FAILURE_REMEDY_FILE);
+  const exists = await access(absPath).then(
+    () => true,
+    () => false,
+  );
+  assert.ok(
+    exists,
+    `D-07-03: ${GIT_FAILURE_REMEDY_FILE} does not resolve, so the scan below would report success having opened nothing. Re-aim it at the module that now words the remedies.`,
+  );
+  const stripped = stripComments(await readFile(absPath, "utf8"));
+
+  // act
+  const literals = fullTemplateLiteralsAfter(stripped, /(`(?:[^`\\]|\\.)*`)/g);
+  const interpolations = literals.flatMap((literal) =>
+    [...literal.matchAll(/\$\{([^}]*)\}/g)].map((match) => (match[1] ?? "").trim()),
+  );
+
+  // assert
+  assert.ok(
+    literals.length > 0,
+    `D-07-03: ${GIT_FAILURE_REMEDY_FILE} holds no template literal, so the scan below passes over nothing. Re-aim it at the module that now words the remedies.`,
+  );
+  assert.deepStrictEqual(
+    interpolations.filter((name) => !REMEDY_INTERPOLATIONS.has(name)),
+    [],
+    `AUTH-09 violation: a remedy sentence in ${GIT_FAILURE_REMEDY_FILE} interpolates a value other than host, label, seconds, unit, or code`,
+  );
+});
+
+/**
  * AUTH-09 / PMOD-04 (D-07): the JSON path. Each row plants one credential at
  * one site that can carry a thrown message and reads three strings back: the
  * presentation (or the resolved raw surface), the JSON strategy's payload, and
@@ -400,6 +448,12 @@ const QUERY_TOKEN_URL = "https://gitlab.example.com/team/mp.git?private_token=qs
 const QUERY_TOKEN = ["qsecret123"];
 const ENCODED_USERINFO_URL = "https://alice:s3cret%40gitlab.example.com/team/mp.git";
 const ENCODED_USERINFO = ["alice:s3cret", "s3cret"];
+// A gitlab-shaped token, built at run time so no source line holds one whole.
+const GITLAB_TOKEN_PREFIX = "glpat-";
+const GITLAB_TOKEN_BODY = "0123456789abcdefghij";
+const GITLAB_TOKEN = `${GITLAB_TOKEN_PREFIX}${GITLAB_TOKEN_BODY}`;
+const BASIC_VALUE = "YWxpY2U6czNjcmV0"; // trufflehog:ignore -- fake Basic credential fixture
+const GIT_OUTPUT_SECRETS = [...QUERY_TOKEN, GITLAB_TOKEN, BASIC_VALUE];
 
 function probePresentation(message: NotificationMessage): LeakProbe {
   const presentation = presentNotification(runWithAllLoaded(), message);
@@ -523,6 +577,32 @@ const PLANTED_CREDENTIAL_SITES: ReadonlyArray<{
           severity: "error",
           reasons: [],
           cause: new Error(`clone ${USERINFO_URL} failed`),
+        }),
+      ),
+  },
+  {
+    site: "the git output of a failed row's GitCommandError cause",
+    planted: GIT_OUTPUT_SECRETS,
+    probe: () =>
+      probePresentation(
+        rowCascade({
+          name: "alpha",
+          status: "failed",
+          severity: "error",
+          reasons: [],
+          cause: new GitCommandError(
+            { kind: "https-auth", detail: "rejected" },
+            {
+              operation: "clone",
+              exitCode: 128,
+              stderr: [
+                `> Authorization: Basic ${BASIC_VALUE}`,
+                `remote: HTTP Basic: Access denied for ${GITLAB_TOKEN}`,
+                `fatal: Authentication failed for '${QUERY_TOKEN_URL}'`,
+              ].join("\n"),
+              remote: { url: QUERY_TOKEN_URL, gitHub: false },
+            },
+          ),
         }),
       ),
   },
