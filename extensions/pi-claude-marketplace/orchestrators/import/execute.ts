@@ -46,6 +46,7 @@ import {
   DependencyCascadeError,
   errorMessage,
   hasFetchedUrlCause,
+  hasGitFailure,
   InstallMarketplaceAddError,
   PluginShapeError,
   rethrowInvalidGitHubBaseUrl,
@@ -72,8 +73,8 @@ import {
 import { ownValue, setOwn } from "../../shared/own-key.ts";
 import {
   redactAbsolutePaths,
-  redactCauseChain,
   redactedRollbackPartials,
+  redactOnwardChain,
   splitDependencyPartials,
 } from "../../shared/redact-absolute-paths.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
@@ -727,8 +728,10 @@ function unexpectedFailureRow(o: UnexpectedPluginFailureOutcome): PluginFailedMe
     name: o.plugin,
     ...carriedClone(o),
     reasons: unexpectedFailureReasons(o),
-    // IMP-09: install's authentication row is bare, so this one is too.
-    ...(o.runtimeReason !== "authentication required" && { cause: failureCause(o) }),
+    // IMP-09, as amended by D-SG-31: every row keeps its cause, the
+    // authentication row included, as install's runtime row does, so a git
+    // failure shows its remedy and git's output.
+    cause: failureCause(o),
     ...(o.rollbackPartial !== undefined && { rollbackPartial: o.rollbackPartial }),
     // D-03/D-06: an unexpected import failure -> error, no reload.
     severity: "error",
@@ -1517,7 +1520,7 @@ function addFailure(
     return lockHeldFailure(outcome.error);
   }
 
-  const causeChain = fetchedUrlCauseChain(outcome.error);
+  const causeChain = addFailureChain(outcome.error);
   return {
     reason: "add-failed",
     cause: outcome.cause,
@@ -1528,13 +1531,14 @@ function addFailure(
 }
 
 /**
- * GHB-01 / GHB-04: the onward cause chain of a failed add, redacted like
- * `pushUnexpectedFailure`'s, when the GitHub base override rewrote the URL the
- * add fetched. Any other failure yields `undefined`, so its row keeps the head
- * cause alone.
+ * GHB-01 / GHB-04 / D-SG-31: the onward cause chain of a failed add, redacted
+ * like `pushUnexpectedFailure`'s, when the GitHub base override rewrote the
+ * URL the add fetched or the add failed on a git command. A git link keeps its
+ * remedy and git's output below the head, as the direct add's row shows them.
+ * Any other failure yields `undefined`, so its row keeps the head cause alone.
  */
-function fetchedUrlCauseChain(error: Error): Error | undefined {
-  return hasFetchedUrlCause(error) ? redactCauseChain(error.cause) : undefined;
+function addFailureChain(error: Error): Error | undefined {
+  return hasFetchedUrlCause(error) || hasGitFailure(error) ? redactOnwardChain(error) : undefined;
 }
 
 /**
@@ -2301,8 +2305,10 @@ function isEmptyPatch(batch: ImportConfigPatch): boolean {
 /**
  * Push ONE `UnexpectedPluginFailureOutcome`, rendering `error` exactly once:
  * the head is `redactAbsolutePaths(errorMessage(error))` and the onward
- * chain (when `error` carries one) is `redactCauseChain(error.cause)` --
- * mirroring `orchestrators/reconcile/apply.ts::redactedDependencyCascadeError`.
+ * chain is `redactOnwardChain(error)`, so a `GitCommandError` head is followed
+ * by its remedy and `git printed:` entries, then its redacted cause (D-SG-31),
+ * and any other head by its redacted cause alone -- mirroring
+ * `orchestrators/reconcile/apply-outcomes.ts::redactedDependencyCascadeError`.
  * Keeping the head and the chain as separate fields, rather than a single
  * pre-joined `head + trailer` string, is what lets
  * `buildImportNotificationMarketplaces` rebuild ONE `Error` with a real
@@ -2319,7 +2325,7 @@ function pushUnexpectedFailure(
   clone: CloneNoted = {},
   dependencyClone: CloneNoted = {},
 ): void {
-  const causeChain = redactCauseChain(error.cause);
+  const causeChain = redactOnwardChain(error);
   const runtimeReason =
     reason === "unexpected-failure" ? runtimeFailureReason(error, rollbackPartials) : undefined;
   result.unexpectedPluginFailures.push({

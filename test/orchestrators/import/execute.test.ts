@@ -2459,9 +2459,18 @@ test("D-PL6-12: shows a rollback phase cause with each absolute path cut to its 
   verifyBoundary();
 });
 
-// IMP-09: an unclassified failure carries the reason `install`'s failure row
-// reads from the same error, and the authentication row is bare, as install's is.
-test("names the reason install gives an unclassified install failure", async (t) => {
+/** D-SG-33: the HTTPS auth remedy of a git failure that names no remote. */
+const HTTPS_REMEDY_FOR_THIS_HOST =
+  "HTTPS authentication with this host failed. Make sure that your git credential helper " +
+  "has a valid credential for this host, for example a personal access token. This " +
+  "extension runs git with terminal prompts and askpass programs turned off, and it tells " +
+  "credential helpers not to prompt. So git can only use a credential that it gets " +
+  "without asking you, such as one that a credential helper already holds.";
+
+// IMP-09, as amended by D-SG-31: an unclassified failure carries the reason
+// `install`'s failure row reads from the same error, and every row keeps its
+// cause, the authentication row included, as install's does.
+test("names the reason install gives an unclassified install failure and keeps its cause", async (t) => {
   // arrange
   const { cwd } = await createHermeticScopes(t, "install-git-host");
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
@@ -2471,8 +2480,17 @@ test("names the reason install gives an unclassified install failure", async (t)
   );
   const refused = new GitCommandError(
     { kind: "https-auth", detail: "rejected" },
-    { operation: "clone", exitCode: 128 },
+    {
+      operation: "clone",
+      exitCode: 128,
+      stderr:
+        "Cloning into '/home/user/.pi/agent/pi-claude-marketplace/plugin-clones/private'...\n" +
+        "fatal: Authentication failed for 'https://git.example/acme/private.git/'",
+    },
   );
+  const refusedOutput =
+    "git printed: Cloning into 'private'...; fatal: Authentication failed for " +
+    "'https://git.example/acme/private.git/'";
   const addFailure = new InstallMarketplaceAddError("source missing", "mp is gone");
 
   // act
@@ -2504,7 +2522,13 @@ test("names the reason install gives an unclassified install failure", async (t)
       runtimeReason: "network unreachable",
     },
     {
-      ...failedUnexpectedly("private", "mp", "user", refused.message),
+      ...failedUnexpectedly(
+        "private",
+        "mp",
+        "user",
+        refused.message,
+        new Error(HTTPS_REMEDY_FOR_THIS_HOST, { cause: new Error(refusedOutput) }),
+      ),
       runtimeReason: "authentication required",
     },
     {
@@ -2520,6 +2544,7 @@ test("names the reason install gives an unclassified install failure", async (t)
         "  ⊘ offline (failed) {network unreachable}\n" +
         `    cause: ${unreachable.message}\n` +
         "  ⊘ private (failed) {authentication required}\n" +
+        `    cause: ${refused.message} -> ${HTTPS_REMEDY_FOR_THIS_HOST} -> ${refusedOutput}\n` +
         "  ⊘ unlisted (failed) {source missing}\n" +
         "    cause: mp is gone\n\n" +
         "Import: 3 failures, 1 success",
@@ -2628,6 +2653,114 @@ test("GHB-01: a marketplace add failing under the GitHub base override names the
         "Import: 2 failures",
       severity: "error",
     },
+  ]);
+  verifyBoundary();
+});
+
+test("D-SG-31: a marketplace add failing on git keeps the remedy and git's output below its head", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScopes(t, "add-git-failure");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const error = new GitCommandError(
+    { kind: "repository-not-found", httpStatus: 404 },
+    {
+      operation: "clone --depth",
+      exitCode: 128,
+      stderr:
+        "Cloning into '/home/user/.pi/agent/pi-claude-marketplace/marketplaces/mp'...\n" +
+        "fatal: repository 'https://git.example/owner/mp.git/' not found",
+    },
+  );
+  const output =
+    "git printed: Cloning into 'mp'...; fatal: repository 'https://git.example/owner/mp.git/' " +
+    "not found";
+  const expectedResult: ClaudeImportExecutionResult = {
+    ...emptyImportResult(),
+    marketplaceFailures: [
+      { ...addFailed("mp", "user", error.message), causeChain: new Error(output) },
+    ],
+    warnings: [warned("p", "mp", "user", "marketplace-failed", error.message)],
+  };
+
+  // act
+  const importResult = await importClaudeSettings({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    deps: collaborators({
+      addMarketplace: () =>
+        Promise.resolve({
+          status: "failed",
+          reason: "source missing",
+          error,
+          cause: error.message,
+        }),
+      loadSettings: () =>
+        Promise.resolve(
+          claudeSettings({
+            enabledPlugins: { "p@mp": true },
+            extraKnownMarketplaces: { mp: { github: { repo: "owner/mp" } } },
+          }),
+        ),
+      loadState: () => Promise.resolve(recordedState([])),
+    }),
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["user"],
+  });
+
+  // assert
+  assert.deepStrictEqual(importResult, expectedResult);
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "Some operations have failed.\n\n" +
+        "⊘ mp [user] (failed)\n" +
+        "  ⊘ mp (failed)\n" +
+        `    cause: ${error.message} -> ${output}\n\n` +
+        "Import: 2 failures",
+      severity: "error",
+    },
+  ]);
+  verifyBoundary();
+});
+
+test("D-SG-31: a marketplace add failing on anything but git keeps its head cause alone", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScopes(t, "add-plain-failure");
+  const { ctx, verifyBoundary } = createNotificationBoundary(1);
+  const error = new Error("manifest is not valid JSON", {
+    cause: new Error("Unexpected token at /home/user/mp/.claude-plugin/marketplace.json"),
+  });
+
+  // act
+  const importResult = await importClaudeSettings({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    deps: collaborators({
+      addMarketplace: () =>
+        Promise.resolve({
+          status: "failed",
+          reason: "invalid manifest",
+          error,
+          cause: error.message,
+        }),
+      loadSettings: () =>
+        Promise.resolve(
+          claudeSettings({
+            enabledPlugins: { "p@mp": true },
+            extraKnownMarketplaces: { mp: { directory: "./mp" } },
+          }),
+        ),
+      loadState: () => Promise.resolve(recordedState([])),
+    }),
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["user"],
+  });
+
+  // assert
+  assert.deepStrictEqual(importResult.marketplaceFailures, [
+    addFailed("mp", "user", error.message),
   ]);
   verifyBoundary();
 });
