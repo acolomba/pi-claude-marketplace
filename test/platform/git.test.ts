@@ -19,12 +19,14 @@ import {
   checkoutPinnedCommit,
   clone,
   fetchCommit,
+  grepCached,
   listIndexEntries,
   listRemotes,
   listLocalTags,
   listRemoteTags,
   probeGitHubSsh,
   readGitlinkCommit,
+  readSubmodulePaths,
   resolveRef,
   resolveRemoteRef,
   runWithGitAbortSignal,
@@ -1395,6 +1397,299 @@ describe("listIndexEntries and readGitlinkCommit", () => {
 
     // assert
     await assert.rejects(listing, (error: unknown) => error === cut);
+  });
+});
+
+describe("readSubmodulePaths", () => {
+  test("D-SG-39: reads the path of each submodule the .gitmodules of HEAD records", async (t) => {
+    // arrange
+    const systemGit = await hermeticGitProcess(t);
+    const repository = await createGitTestRepository(t, { boundary: "local" });
+    await commitSubmodules(repository, [
+      { path: "libs/sub", url: "../sub.git", oid: OID_MAIN },
+      { path: "vendor/big", url: "../big.git", oid: OID_TAG },
+    ]);
+
+    // act
+    const paths = await readSubmodulePaths({ dir: repository.dir }, systemGit);
+
+    // assert
+    assert.deepStrictEqual(paths, ["libs/sub", "vendor/big"]);
+  });
+
+  test("D-SG-39: keeps a name with a dot, two records with one value, and an empty value", async (t) => {
+    // arrange
+    const systemGit = await hermeticGitProcess(t);
+    const repository = await createGitTestRepository(t, { boundary: "local" });
+    await repository.commit(
+      [
+        {
+          filepath: ".gitmodules",
+          contents: [
+            '[submodule "lib.v2"]',
+            "\tpath = shared",
+            '[submodule "other"]',
+            "\tpath = shared",
+            '[submodule "empty"]',
+            "\tpath =",
+            "",
+          ].join("\n"),
+        },
+      ],
+      "submodules",
+    );
+
+    // act
+    const paths = await readSubmodulePaths({ dir: repository.dir }, systemGit);
+
+    // assert
+    assert.deepStrictEqual(paths, ["shared", "shared", ""]);
+  });
+
+  test("D-SG-39, T-07-19: reads the committed .gitmodules and follows none of its includes", async (t) => {
+    // arrange
+    const systemGit = await hermeticGitProcess(t);
+    const repository = await createGitTestRepository(t, { boundary: "local" });
+    await repository.commit(
+      [
+        { filepath: "included", contents: '[submodule "planted"]\n\tpath = planted\n' },
+        {
+          filepath: ".gitmodules",
+          contents: '[include]\n\tpath = included\n[submodule "url-only"]\n\turl = ../x.git\n',
+        },
+      ],
+      "submodules",
+    );
+    await writeFile(
+      path.join(repository.dir, ".gitmodules"),
+      '[submodule "work-tree"]\n\tpath = work-tree\n',
+    );
+
+    // act
+    const paths = await readSubmodulePaths({ dir: repository.dir }, systemGit);
+
+    // assert
+    assert.deepStrictEqual(paths, []);
+  });
+
+  test("D-SG-39: rejects with git's error for a HEAD that holds no .gitmodules", async (t) => {
+    // arrange
+    const systemGit = await hermeticGitProcess(t);
+    const repository = await createGitTestRepository(t, { boundary: "local" });
+
+    // act
+    const reading = readSubmodulePaths({ dir: repository.dir }, systemGit);
+
+    // assert
+    await assert.rejects(reading, (error: unknown) => {
+      assert.ok(error instanceof GitCommandError);
+      assert.deepStrictEqual(
+        {
+          kind: error.kind,
+          operation: error.operation,
+          exitCode: error.exitCode,
+          stderr: error.stderr,
+        },
+        {
+          kind: "failed",
+          operation: "config --blob=HEAD:.gitmodules",
+          exitCode: 1,
+          stderr: "error: unable to resolve config blob 'HEAD:.gitmodules'\n",
+        },
+      );
+      return true;
+    });
+  });
+
+  test("D-SG-39, D-SG-13: sends one local config --get-regexp of the committed file with the configured limit", async (t) => {
+    // arrange
+    setGitTimeoutVariable(t, "4321");
+    const { gitProcess, requests } = sequencedGitProcess([printed("", 1)]);
+
+    // act
+    const paths = await readSubmodulePaths({ dir: "/clone" }, gitProcess);
+
+    // assert
+    assert.deepStrictEqual(
+      { paths, requests },
+      {
+        paths: [],
+        requests: [
+          {
+            subcommand: "config",
+            lane: "local",
+            cwd: "/clone",
+            options: ["--blob=HEAD:.gitmodules", "--no-includes", "-z", "--get-regexp"],
+            operands: [String.raw`^submodule\..*\.path$`],
+            allowExit: [1],
+            timeoutMs: 4321,
+          },
+        ],
+      },
+    );
+  });
+
+  for (const { label, stdout } of [
+    { label: "a record with no value", stdout: "submodule.sub.path\0" },
+    { label: "an answer that does not end with NUL", stdout: "submodule.sub.path\nlibs/sub" },
+  ]) {
+    test(`D-SG-39: fails the submodule path read for ${label}`, async () => {
+      // arrange
+      const { gitProcess } = sequencedGitProcess([printed(stdout)]);
+
+      // act
+      const reading = readSubmodulePaths({ dir: "/clone" }, gitProcess);
+
+      // assert
+      await assert.rejects(reading, (error: unknown) => {
+        assert.ok(error instanceof GitCommandError);
+        assert.deepStrictEqual(
+          {
+            kind: error.kind,
+            operation: error.operation,
+            cause: error.cause instanceof SyntaxError,
+          },
+          { kind: "failed", operation: "config --blob=HEAD:.gitmodules", cause: true },
+        );
+        return true;
+      });
+    });
+  }
+});
+
+/** A repository whose index holds `plugins/a/Plugin.JSON` with `contents`. */
+async function indexedPlugin(t: TestContext, contents: string): Promise<GitTestRepository> {
+  const repository = await createGitTestRepository(t, { boundary: "local" });
+  await repository.commit([{ filepath: "plugins/a/Plugin.JSON", contents }], "plugin");
+  return repository;
+}
+
+describe("grepCached", () => {
+  for (const { label, contents, patterns } of [
+    {
+      label: "a pattern in another case in a file named in another case",
+      contents: '{ "source": "./LIBS/SUB/a" }\n',
+      patterns: ["libs/sub"],
+    },
+    {
+      label: "a pattern that starts with a dash",
+      contents: "run --flag\n",
+      patterns: ["--flag"],
+    },
+    {
+      label: "the second of two patterns",
+      contents: "vendor\\big\n",
+      patterns: ["libs/sub", "vendor\\big"],
+    },
+  ]) {
+    test(`D-SG-39: answers true for ${label}`, async (t) => {
+      // arrange
+      const systemGit = await hermeticGitProcess(t);
+      const repository = await indexedPlugin(t, contents);
+
+      // act
+      const found = await grepCached(
+        { dir: repository.dir, patterns, files: ["plugins/a/plugin.json"] },
+        systemGit,
+      );
+
+      // assert
+      assert.strictEqual(found, true);
+    });
+  }
+
+  test("D-SG-39: answers false when no named file holds a pattern", async (t) => {
+    // arrange
+    const systemGit = await hermeticGitProcess(t);
+    const repository = await indexedPlugin(t, "libs/other\n");
+
+    // act
+    const found = await grepCached(
+      { dir: repository.dir, patterns: ["libs/sub"], files: ["plugins/a/plugin.json"] },
+      systemGit,
+    );
+
+    // assert
+    assert.strictEqual(found, false);
+  });
+
+  test("D-SG-39, T-07-20: reads a file name as a literal path, not a glob", async (t) => {
+    // arrange
+    const systemGit = await hermeticGitProcess(t);
+    const repository = await indexedPlugin(t, "libs/sub\n");
+
+    // act
+    const found = await grepCached(
+      { dir: repository.dir, patterns: ["libs/sub"], files: ["plugins/*/plugin.json"] },
+      systemGit,
+    );
+
+    // assert
+    assert.strictEqual(found, false);
+  });
+
+  test("D-SG-39: answers undefined when git fails", async (t) => {
+    // arrange
+    const systemGit = await hermeticGitProcess(t);
+    const missing = path.join(await createGitTestDirectory(t, { boundary: "local" }), "missing");
+
+    // act
+    const found = await grepCached(
+      { dir: missing, patterns: ["libs/sub"], files: ["plugin.json"] },
+      systemGit,
+    );
+
+    // assert
+    assert.strictEqual(found, undefined);
+  });
+
+  for (const { label, variable, timeoutMs } of [
+    { label: "a configured limit below 10 seconds", variable: "4321", timeoutMs: 4321 },
+    { label: "a configured limit above 10 seconds", variable: "60000", timeoutMs: 10_000 },
+  ]) {
+    test(`D-SG-39, D-SG-13: sends one local grep under ${label}`, async (t) => {
+      // arrange
+      setGitTimeoutVariable(t, variable);
+      const { gitProcess, requests } = sequencedGitProcess([printed("", 1)]);
+
+      // act
+      const found = await grepCached(
+        { dir: "/clone", patterns: ["-x", "libs/sub"], files: ["a.json", "b.json"] },
+        gitProcess,
+      );
+
+      // assert
+      assert.deepStrictEqual(
+        { found, requests },
+        {
+          found: false,
+          requests: [
+            {
+              subcommand: "grep",
+              lane: "local",
+              cwd: "/clone",
+              options: ["--cached", "-q", "-a", "-i", "-F"],
+              patterns: ["-x", "libs/sub"],
+              operands: [":(literal,icase)a.json", ":(literal,icase)b.json"],
+              allowExit: [1],
+              timeoutMs,
+            },
+          ],
+        },
+      );
+    });
+  }
+
+  test("D-SG-39: propagates a rejection that is not a GitCommandError", async () => {
+    // arrange
+    const broken = new TypeError("not a git failure");
+    const { gitProcess } = sequencedGitProcess([broken]);
+
+    // act
+    const searching = grepCached({ dir: "/clone", patterns: ["a"], files: ["b"] }, gitProcess);
+
+    // assert
+    await assert.rejects(searching, (error: unknown) => error === broken);
   });
 });
 

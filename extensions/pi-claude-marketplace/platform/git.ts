@@ -16,7 +16,7 @@ import {
   gitHubSubmoduleInsteadOfPairs,
   gitHubWireUrl,
 } from "../shared/github-base-url.ts";
-import { redactAbsolutePaths } from "../shared/redact-absolute-paths.ts";
+import { redactAbsolutePaths, redactShownText } from "../shared/redact-absolute-paths.ts";
 
 import { configValues, NODE_GIT_PROCESS, SSH_CONFIG_READ } from "./git-process.ts";
 import { gitTimeoutMs } from "./git-timeout.ts";
@@ -52,7 +52,8 @@ import type { GitProcess, GitRequest, GitResult, SshRun, SystemGitProcess } from
  * `--no-recurse-submodules` (C5) unless it asks for `recurseSubmodules`, and
  * `updateSubmodules` fills a clone's submodules on the local lane, from the
  * module stores its git directory already holds, or on the network lane
- * through `runRemote`.
+ * through `runRemote`. `readSubmodulePaths` and `grepCached` are the two
+ * local-lane reads of upstream's marketplace submodule selection.
  *
  * NOT exposed:
  *   - sparse checkout (PRD §11 deferred)
@@ -860,6 +861,123 @@ export async function readGitlinkCommit(
     timeoutMs: gitTimeoutMs(),
   });
   return read.exitCode === REF_ABSENT ? undefined : read.stdout.trim();
+}
+
+/** `config --get-regexp` exits 1, printing nothing, when no key matches. */
+const NO_KEY_MATCHES = 1;
+
+/** The operation a failed submodule path read names (AUTH-09). */
+const SUBMODULE_PATHS_READ = "config --blob=HEAD:.gitmodules";
+
+/** A submodule path read whose answer does not read as NUL-ended records. */
+function unreadableSubmodulePaths(): GitCommandError {
+  return new GitCommandError(
+    { kind: "failed" },
+    { operation: SUBMODULE_PATHS_READ },
+    { cause: new SyntaxError("git printed a submodule path record that does not read as one") },
+  );
+}
+
+/**
+ * D-SG-39, upstream `bVi`: the `submodule.<name>.path` values of the
+ * `.gitmodules` that HEAD of the clone `opts.dir` holds, one per record in
+ * file order, from one `config --blob=HEAD:.gitmodules --no-includes -z
+ * --get-regexp` on the local lane. `--blob` reads the committed file, never a
+ * work-tree path, and `--no-includes` follows no `[include]` section of it.
+ * git's stdin stays closed (D-SG-27), so the file never goes through
+ * `config --file -` as upstream sends it. Every record is kept: two records
+ * with one value give that value twice, and an empty value stays. No `path`
+ * record answers `[]`. A record with no value, or a HEAD that holds no
+ * `.gitmodules`, fails the read, which the marketplace step reads as "every
+ * submodule", as upstream reads its `unreadable`. git 2.43 exits 1 for a blob
+ * it cannot resolve as well, so an exit 1 that printed to stderr fails with
+ * what git printed.
+ */
+export async function readSubmodulePaths(
+  opts: { readonly dir: string },
+  gitProcess: GitProcess = NODE_GIT_PROCESS,
+): Promise<readonly string[]> {
+  const read = await gitProcess.run({
+    subcommand: "config",
+    lane: "local",
+    cwd: opts.dir,
+    options: ["--blob=HEAD:.gitmodules", "--no-includes", "-z", "--get-regexp"],
+    operands: [String.raw`^submodule\..*\.path$`],
+    allowExit: [NO_KEY_MATCHES],
+    timeoutMs: gitTimeoutMs(),
+  });
+  if (read.exitCode === NO_KEY_MATCHES && read.stderr !== "") {
+    throw new GitCommandError(
+      { kind: "failed" },
+      {
+        operation: SUBMODULE_PATHS_READ,
+        exitCode: NO_KEY_MATCHES,
+        stderr: redactShownText(read.stderr),
+      },
+    );
+  }
+
+  const records = read.stdout.split("\0");
+  // Every record ends with NUL, so the text after the last one is empty.
+  if (records.pop() !== "") {
+    throw unreadableSubmodulePaths();
+  }
+
+  return records.map((record) => {
+    const newline = record.indexOf("\n");
+    if (newline === -1) {
+      throw unreadableSubmodulePaths();
+    }
+
+    return record.slice(newline + 1);
+  });
+}
+
+/** Upstream `Mvi`'s ceiling on its index search, in milliseconds. */
+const GREP_LIMIT_MS = 10_000;
+
+/** `grep -q` exits 1 when no file holds a pattern. */
+const NO_MATCH = 1;
+
+/**
+ * D-SG-39, upstream `Mvi`: whether a file of the index of the clone
+ * `opts.dir`, among `opts.files`, holds one of `opts.patterns`, as `grep
+ * --cached -q -a -i -F` on the local lane: a fixed string, in any case, in
+ * any file, binary ones included. Each pattern follows its own `-e`, and each
+ * file follows `--` with explicit `:(literal,icase)` magic, under pathspec
+ * variables that are all `0`. The limit is the D-SG-13 limit, capped at
+ * upstream's 10 seconds. A hit answers true and a clean miss false. Like
+ * `listRemotes`, it answers instead of rejecting: any `GitCommandError`
+ * answers undefined, because upstream reads every failure of this search as
+ * "fetch every submodule", which the caller decides.
+ */
+export async function grepCached(
+  opts: {
+    readonly dir: string;
+    readonly patterns: readonly string[];
+    readonly files: readonly string[];
+  },
+  gitProcess: GitProcess = NODE_GIT_PROCESS,
+): Promise<boolean | undefined> {
+  try {
+    const search = await gitProcess.run({
+      subcommand: "grep",
+      lane: "local",
+      cwd: opts.dir,
+      options: ["--cached", "-q", "-a", "-i", "-F"],
+      patterns: opts.patterns,
+      operands: opts.files.map((file) => `:(literal,icase)${file}`),
+      allowExit: [NO_MATCH],
+      timeoutMs: Math.min(gitTimeoutMs(), GREP_LIMIT_MS),
+    });
+    return search.exitCode !== NO_MATCH;
+  } catch (error) {
+    if (error instanceof GitCommandError) {
+      return undefined;
+    }
+
+    throw error;
+  }
 }
 
 /** D-SG-40: a full commit id, as Claude Code checks a marketplace `ref`. */

@@ -168,6 +168,7 @@ export type GitSubcommand =
   | "read-tree"
   | "submodule"
   | "ls-files"
+  | "grep"
   | "version";
 
 /** One git command to run. */
@@ -214,6 +215,14 @@ export interface GitRequest {
    * other request that asks for it is refused before anything starts.
    */
   readonly lazyFetch?: true;
+  /**
+   * D-SG-39, upstream `Mvi`: the patterns of a `grep`, marketplace data such
+   * as submodule paths. The operand rule puts each one after its own `-e`, so
+   * a pattern that starts with `-` stays a pattern. Only a `grep` accepts
+   * them; any other request that carries them is refused before anything
+   * starts.
+   */
+  readonly patterns?: readonly string[];
   /**
    * D-SG-35: the remote a network request reaches, with the raw URL it sends.
    * `settleRun` replaces that URL's credential-bearing spellings in git's
@@ -379,14 +388,21 @@ const NO_PROTOCOL = "/";
 // `checkout` reads the marker as a pathspec, so an operand that starts with
 // `-` is refused and `--` ends the argv, which keeps every operand a ref.
 // `submodule` refuses `--end-of-options` and prints its usage text, so its
-// operands, which are paths (D-SG-39), follow `--`. `ls-files`, which reads
-// a clone's index whole, and `version` take no operands. The marker is added
-// once, and only when operands are present.
+// operands, which are paths (D-SG-39), follow `--`. `grep` reads the operand
+// after `--end-of-options` as a revision (E-P7-17), so each of its patterns
+// follows its own `-e`, where a pattern that starts with `-` stays a pattern,
+// and its paths follow `--`. `ls-files`, which reads a clone's index whole,
+// and `version` take no operands. The marker is added once, and only when
+// operands are present.
 interface OperandRule {
   /** Whether the request's operands may reach git. */
   readonly accepts: (options: readonly string[], operands: readonly string[]) => boolean;
-  /** The words after the subcommand. */
-  readonly words: (options: readonly string[], operands: readonly string[]) => readonly string[];
+  /** The words after the subcommand; only the `grep` rule reads `patterns`. */
+  readonly words: (
+    options: readonly string[],
+    operands: readonly string[],
+    patterns: readonly string[],
+  ) => readonly string[];
 }
 
 function optionsThenMarker(options: readonly string[], operands: readonly string[]): string[] {
@@ -410,6 +426,16 @@ const SEPARATOR_RULE: OperandRule = {
   accepts: () => true,
   words: (options, operands) =>
     operands.length === 0 ? [...options] : [...options, "--", ...operands],
+};
+
+const PATTERNS_RULE: OperandRule = {
+  accepts: () => true,
+  words: (options, operands, patterns) =>
+    SEPARATOR_RULE.words(
+      [...options, ...patterns.flatMap((pattern) => ["-e", pattern])],
+      operands,
+      [],
+    ),
 };
 
 const NO_OPERANDS_RULE: OperandRule = {
@@ -436,6 +462,15 @@ const LITERAL_PATHSPECS = {
   GIT_ICASE_PATHSPECS: "0",
 } as const;
 
+// D-SG-39, upstream `Mvi`: a grep's paths carry their own `:(literal,icase)`
+// magic, so every pathspec variable is off, whatever the user's values say.
+const MAGIC_PATHSPECS = {
+  GIT_LITERAL_PATHSPECS: "0",
+  GIT_GLOB_PATHSPECS: "0",
+  GIT_NOGLOB_PATHSPECS: "0",
+  GIT_ICASE_PATHSPECS: "0",
+} as const;
+
 const SUBCOMMAND_RULES: Readonly<Record<GitSubcommand, SubcommandRule>> = {
   clone: { operands: MARKER_RULE, ssh: true },
   fetch: { operands: MARKER_RULE, ssh: true },
@@ -451,6 +486,7 @@ const SUBCOMMAND_RULES: Readonly<Record<GitSubcommand, SubcommandRule>> = {
   "rev-parse": { operands: VERIFY_MARKER_RULE, ssh: false },
   checkout: { operands: DASH_REFUSED_RULE, ssh: false },
   "ls-files": { operands: NO_OPERANDS_RULE, ssh: false },
+  grep: { operands: PATTERNS_RULE, ssh: false, variables: MAGIC_PATHSPECS },
   version: { operands: NO_OPERANDS_RULE, ssh: false },
 };
 
@@ -683,6 +719,11 @@ function acceptsLazyFetch(request: GitRequest): boolean {
     (request.lane === "network" &&
       (request.subcommand === "read-tree" || request.subcommand === "checkout"))
   );
+}
+
+// D-SG-39: whether `request` may carry `patterns`. Only a `grep` may.
+function acceptsPatterns(request: GitRequest): boolean {
+  return request.patterns === undefined || request.subcommand === "grep";
 }
 
 // D-SG-05, Q14 `nn`: the user's ssh command with the variant's options, run
@@ -934,7 +975,9 @@ function subcommandWords(request: GitRequest): readonly string[] | undefined {
   const rule = SUBCOMMAND_RULES[request.subcommand].operands;
   const options = request.options ?? [];
   const operands = request.operands ?? [];
-  return rule.accepts(options, operands) ? rule.words(options, operands) : undefined;
+  return rule.accepts(options, operands)
+    ? rule.words(options, operands, request.patterns ?? [])
+    : undefined;
 }
 
 // A pure function of the request and the platform.
@@ -1247,7 +1290,12 @@ export function createGitProcess(options: GitProcessOptions): SystemGitProcess {
 
     // A refused request starts nothing, and its error names no operand.
     const words = subcommandWords(request);
-    if (words === undefined || !acceptsSshTail(request) || !acceptsLazyFetch(request)) {
+    if (
+      words === undefined ||
+      !acceptsSshTail(request) ||
+      !acceptsLazyFetch(request) ||
+      !acceptsPatterns(request)
+    ) {
       throw new GitCommandError({ kind: "refused-input" }, { operation });
     }
 

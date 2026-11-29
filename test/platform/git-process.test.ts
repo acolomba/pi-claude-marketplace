@@ -2089,9 +2089,40 @@ describe("createGitProcess operands and lanes", () => {
       request: { subcommand: "checkout", options: ["--quiet"] },
       words: ["checkout", "--quiet"],
     },
+    {
+      label: "grep, whose patterns follow their own -e even when one starts with a dash",
+      request: {
+        subcommand: "grep",
+        options: ["--cached", "-q"],
+        patterns: ["-x", "libs/sub"],
+        operands: [":(literal,icase)-p.json", "--end-of-options"],
+      },
+      words: [
+        "grep",
+        "--cached",
+        "-q",
+        "-e",
+        "-x",
+        "-e",
+        "libs/sub",
+        "--",
+        ":(literal,icase)-p.json",
+        "--end-of-options",
+      ],
+    },
+    {
+      label: "grep without operands",
+      request: { subcommand: "grep", options: ["--cached"], patterns: ["libs/sub"] },
+      words: ["grep", "--cached", "-e", "libs/sub"],
+    },
+    {
+      label: "grep without patterns",
+      request: { subcommand: "grep", options: ["--cached"], operands: ["README.md"] },
+      words: ["grep", "--cached", "--", "README.md"],
+    },
   ] satisfies ReadonlyArray<{
     label: string;
-    request: Pick<GitRequest, "subcommand" | "options" | "operands">;
+    request: Pick<GitRequest, "subcommand" | "options" | "operands" | "patterns">;
     words: readonly string[];
   }>) {
     test(`SG-PRC-01, E7: places the operands of ${label} after Pi's options`, async () => {
@@ -2249,6 +2280,128 @@ describe("createGitProcess operands and lanes", () => {
       return true;
     });
   });
+
+  test("D-SG-39: runs a local-lane grep with every pathspec variable off over the user's values", async () => {
+    // arrange
+    const { git, control, started } = createFakeGit(
+      {
+        PATH: "/usr/bin",
+        GIT_LITERAL_PATHSPECS: "1",
+        GIT_GLOB_PATHSPECS: "1",
+        GIT_NOGLOB_PATHSPECS: "1",
+        GIT_ICASE_PATHSPECS: "1",
+      },
+      { realpaths: { "/work/clone": "/real/clone" } },
+    );
+
+    // act
+    const pending = git.run({
+      subcommand: "grep",
+      lane: "local",
+      options: ["--cached", "-q"],
+      patterns: ["libs/sub"],
+      operands: [":(literal,icase)plugin.json"],
+      cwd: "/work/clone",
+      timeoutMs: 5_000,
+    });
+    await started;
+    control.close(0);
+    await pending;
+
+    // assert
+    const [launch] = control.launches();
+    assert.deepStrictEqual(
+      [launch?.[1], launch?.[2].env],
+      [
+        [
+          ...hardening("/dev/null"),
+          ...LOCAL_LANE,
+          "grep",
+          "--cached",
+          "-q",
+          "-e",
+          "libs/sub",
+          "--",
+          ":(literal,icase)plugin.json",
+        ],
+        {
+          ...POSIX_FORCED,
+          PATH: "/usr/bin",
+          GIT_CEILING_DIRECTORIES: "/real",
+          GIT_ALLOW_PROTOCOL: "/",
+          GIT_SSH_COMMAND: "false",
+          GIT_LITERAL_PATHSPECS: "0",
+          GIT_GLOB_PATHSPECS: "0",
+          GIT_NOGLOB_PATHSPECS: "0",
+          GIT_ICASE_PATHSPECS: "0",
+        },
+      ],
+    );
+  });
+
+  test("D-SG-39, D-SG-33: names a failed grep by its first option and no pattern", async () => {
+    // arrange
+    const { git, control, started } = createFakeGit();
+
+    // act
+    const pending = git.run({
+      subcommand: "grep",
+      lane: "local",
+      options: ["--cached", "-q"],
+      patterns: ["libs/sub"],
+      timeoutMs: 5_000,
+    });
+    await started;
+    control.writeStderr("fatal: not a git repository (or any of the parent directories): .git\n");
+    control.close(128);
+
+    // assert
+    await assert.rejects(pending, (error: unknown) => {
+      assert.ok(error instanceof GitCommandError);
+      assert.deepStrictEqual([error.operation, error.exitCode], ["grep --cached", 128]);
+      return true;
+    });
+  });
+
+  for (const { label, request, operation } of [
+    {
+      label: "a local-lane config",
+      request: { subcommand: "config", lane: "local", options: ["--get-regexp"] },
+      operation: "config --get-regexp",
+    },
+    {
+      label: "a local-lane ls-files",
+      request: { subcommand: "ls-files", lane: "local", options: ["-s"] },
+      operation: "ls-files -s",
+    },
+    {
+      label: "a network-lane fetch",
+      request: { subcommand: "fetch", lane: "network", options: ["--quiet"] },
+      operation: "fetch --quiet",
+    },
+  ] satisfies ReadonlyArray<{
+    label: string;
+    request: Pick<GitRequest, "subcommand" | "lane" | "options">;
+    operation: string;
+  }>) {
+    test(`D-SG-39, D-SG-01: refuses patterns on ${label} before any lookup or spawn`, async () => {
+      // arrange
+      const { git, control, host } = createFakeGit();
+
+      // act & assert
+      await assert.rejects(
+        git.run({ ...request, patterns: ["libs/sub"], timeoutMs: 5_000 }),
+        gitFailure({
+          failure: { kind: "refused-input" },
+          operation,
+          exitCode: null,
+          stderr: "",
+        }),
+      );
+      assert.deepStrictEqual(control.launches(), []);
+      assert.deepStrictEqual(host.probes, []);
+    });
+  }
 
   test("D-SG-36, D-SG-33: names a failed submodule update by its first option and no path", async () => {
     // arrange
