@@ -5,7 +5,7 @@ milestone_name: System Git
 current_phase: 7
 current_phase_name: Submodules and Marketplace Pins
 status: ready_to_discuss
-stopped_at: Phase 6 complete, ready to discuss Phase 7
+stopped_at: Phase 7 context gathered
 last_updated: "2026-11-29T02:06:42.752Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 6 complete, transitioned to Phase 7
@@ -1409,7 +1409,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-11-28T13:25:28.136Z
-Stopped at: Phase 6 complete, ready to discuss Phase 7
+Stopped at: Phase 7 context gathered
 Resume file: .planning/phases/06-failure-message-parity/06-CONTEXT.md
 
 ### Phase 2 completion-helper notes
