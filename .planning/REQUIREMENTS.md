@@ -54,8 +54,8 @@
 
 ### Errors (SG-ERR)
 
-- [ ] **SG-ERR-01**: Clone and fetch failures report Claude Code's message for each failure class (auth, SSH auth, not found, network, timeout, ref missing, both transports failed, git missing, and the rest), adapted only where Pi has no equivalent, with the exact set chosen per discuss (Q4).
-- [ ] **SG-ERR-02**: No message, notice, or debug log shows a credential: userinfo in URLs and secrets in git's stderr are redacted, and git's own output never reaches stdout or stderr directly (IL-2).
+- [x] **SG-ERR-01**: Clone and fetch failures report Claude Code's message for each failure class (auth, SSH auth, not found, network, timeout, ref missing, both transports failed, git missing, and the rest), adapted only where Pi has no equivalent, with the exact set chosen per discuss (Q4).
+- [x] **SG-ERR-02**: No message, notice, or debug log shows a credential: userinfo in URLs and secrets in git's stderr are redacted, and git's own output never reaches stdout or stderr directly (IL-2).
 
 ### Migration (SG-MIG)
 
@@ -125,8 +125,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SG-AUTH-01 | Phase 5 | Complete |
 | SG-AUTH-02 | Phase 5 | Complete |
 | SG-AUTH-03 | Phase 5 | Complete |
-| SG-ERR-01 | Phase 6 | Pending |
-| SG-ERR-02 | Phase 6 | Pending |
+| SG-ERR-01 | Phase 6 | Complete |
+| SG-ERR-02 | Phase 6 | Complete |
 | SG-SUB-01 | Phase 7 | Pending |
 | SG-SUB-02 | Phase 7 | Pending |
 | SG-PIN-01 | Phase 7 | Pending |

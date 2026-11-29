@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 29
+open_count: 32
 waived_count: 53
 fixed_count: 58
-total_count: 140
-last_updated: 2026-11-28T04:09:38.872Z
+total_count: 143
+last_updated: 2026-11-29T02:06:23.647Z
 ---
 
 # Broken Windows Ledger
@@ -155,6 +155,9 @@ last_updated: 2026-11-28T04:09:38.872Z
 | 138 | 4 | deviation | extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts |  | [system-git] An apply or import install whose dependency's rollback failed shows the dependency's row with no clone note (D-SG-22) | fixed |  | 2026-11-26T04:22:27.255Z | 2026-11-26T22:21:50.606Z |
 | 139 | 4 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.messaging.ts |  | [system-git] An enable that re-clones a github plugin whose repository is not owner/repo shows no unsupported source: narrowEnableFailure classifies no clone failure (IN-A-01, D-SG-18) | open |  | 2026-11-26T19:09:36.657Z |  |
 | 140 | 5 | unrun-verify | extensions/pi-claude-marketplace/orchestrators/auth-host.ts |  | [system-git] a real gh or Git Credential Manager credential helper answering a private GitHub clone, with no prompt and no device code, is a manual check on the pull request (05-VALIDATION manual item) | open |  | 2026-11-28T04:09:38.872Z |  |
+| 141 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 real gh or GCM helper on a GitHub HTTPS auth failure: gh auth login remedy shows, retry succeeds | open |  | 2026-11-29T02:06:23.450Z |  |
+| 142 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 real OpenSSH changed-key and unknown-key messages match the remedies | open |  | 2026-11-29T02:06:23.547Z |  |
+| 143 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 a non-GnuTLS git (macOS, Windows) on an unreachable HTTPS host fills the dropped connection error token | open |  | 2026-11-29T02:06:23.647Z |  |
 
 ````json
 [
@@ -1919,6 +1922,45 @@ last_updated: 2026-11-28T04:09:38.872Z
     "status": "open",
     "reason": "",
     "recorded_at": "2026-11-28T04:09:38.872Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 141,
+    "kind": "unrun-verify",
+    "phase": "6",
+    "file": "features/marketplace/failure-messages.feature",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-ERR-01 real gh or GCM helper on a GitHub HTTPS auth failure: gh auth login remedy shows, retry succeeds",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-29T02:06:23.450Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 142,
+    "kind": "unrun-verify",
+    "phase": "6",
+    "file": "features/marketplace/failure-messages.feature",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-ERR-01 real OpenSSH changed-key and unknown-key messages match the remedies",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-29T02:06:23.547Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 143,
+    "kind": "unrun-verify",
+    "phase": "6",
+    "file": "features/marketplace/failure-messages.feature",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-ERR-01 a non-GnuTLS git (macOS, Windows) on an unreachable HTTPS host fills the dropped connection error token",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-29T02:06:23.647Z",
     "resolved_at": null,
     "milestone": null
   }
