@@ -106,7 +106,7 @@ as ARCHITECTURE.md suggests, or Q2 answered early.
 - [x] **Phase 3: System Git Transport and Clone Shape** - Marketplaces and git-source plugins clone, fetch, and update with system git in Claude Code's shape, and clones made before the upgrade keep working (completed 2026-11-24)
 - [x] **Phase 4: SSH Sources and Transport Selection** - A user adds a marketplace or installs a plugin from an SSH URL, and `owner/repo` sources choose SSH or HTTPS as Claude Code does (completed 2026-11-27)
 - [x] **Phase 5: Credential Surface** - Git authenticates only through what the machine holds, Device Flow is removed or kept as discuss decides, and tokens stored through it keep working (completed 2026-11-28)
-- [ ] **Phase 6: Failure-Message Parity** - Clone and fetch failures report Claude Code's message for each failure class, and no output shows a credential
+- [x] **Phase 6: Failure-Message Parity** - Clone and fetch failures report Claude Code's message for each failure class, and no output shows a credential (completed 2026-11-29)
 - [ ] **Phase 7: Submodules and Marketplace Pins** - Plugin clones fetch their submodules, marketplace clones fetch only the submodules that hold plugin files, and a SHA-pinned marketplace follows upstream's path
 - [ ] **Phase 8: Close** - `isomorphic-git` is gone, and the records, READMEs, codebase docs, and CHANGELOG describe the system git transport
 
@@ -461,7 +461,7 @@ Plans:
   1. For each failure class that discuss kept (Q4), such as auth, SSH auth, not found, network, timeout, ref missing, both transports failed, and git missing, `marketplace add`, `marketplace update`, and a git-source plugin install report Claude Code's message, adapted only where Pi has no equivalent; a cucumber scenario pins each class (SG-ERR-01).
   2. The same failure gives the same reason wherever it is reported (the command's own notice, the `apply` and `import` cascades, and the background autoupdate pass), because each reason comes from the typed failure kind (SG-ERR-01).
   3. A failure whose URL carries userinfo, or whose git stderr carries a token or a password, shows neither in the notice, the JSON-mode output, or the debug log, and git's own output never reaches stdout or stderr directly (SG-ERR-02).
-**Plans**: 12/12 plans executed in 10 waves
+**Plans**: 12/12 plans complete in 10 waves
 
 Plans:
 **Wave 1**
@@ -533,7 +533,7 @@ Plans:
 | 3. System Git Transport and Clone Shape | 17/17 | Complete    | 2026-11-24 |
 | 4. SSH Sources and Transport Selection | 26/26 | Complete    | 2026-11-27 |
 | 5. Credential Surface | 13/13 | Complete    | 2026-11-28 |
-| 6. Failure-Message Parity | 12/12 | In Progress | - |
+| 6. Failure-Message Parity | 12/12 | Complete    | 2026-11-29 |
 | 7. Submodules and Marketplace Pins | 0/TBD | Not started | - |
 | 8. Close | 0/TBD | Not started | - |
 

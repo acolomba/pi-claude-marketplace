@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: system-git
 milestone_name: System Git
-current_phase: 6
-current_phase_name: Failure-Message Parity
-status: executing
-stopped_at: Phase 6 planned (12 plans, 10 waves)
-last_updated: "2026-11-28T16:12:45.119Z"
-last_activity: 2026-11-28
-last_activity_desc: Phase 6 execution started
-state_head: cc8e0736330e3b8bd2356c9016399dbc2a5db673
+current_phase: 7
+current_phase_name: Submodules and Marketplace Pins
+status: ready_to_discuss
+stopped_at: Phase 6 complete, ready to discuss Phase 7
+last_updated: "2026-11-29T02:06:42.752Z"
+last_activity: 2026-11-29
+last_activity_desc: Phase 6 complete, transitioned to Phase 7
+state_head: f2a20f81a9f9fae4886e97548f3dfd2bec562314
 progress:
   total_phases: 8
-  completed_phases: 5
+  completed_phases: 6
   total_plans: 84
-  completed_plans: 72
-  percent: 63
+  completed_plans: 84
+  percent: 75
 ---
 
 # Project State
@@ -31,12 +31,12 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 6 (Failure-Message Parity) — EXECUTING
-Plan: 12 of 12
-Status: Executing Phase 6
-Last activity: 2026-11-29 — Phase 6 all 12 plans merged
+Phase: 7 — Submodules and Marketplace Pins
+Plan: Not started
+Status: Ready to discuss Phase 7
+Last activity: 2026-11-29 — Phase 6 complete, transitioned to Phase 7
 
-Progress: [██████░░░░] 63%
+Progress: [████████░░] 75%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -1409,7 +1409,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-11-28T13:25:28.136Z
-Stopped at: Phase 6 planned (12 plans, 10 waves)
+Stopped at: Phase 6 complete, ready to discuss Phase 7
 Resume file: .planning/phases/06-failure-message-parity/06-CONTEXT.md
 
 ### Phase 2 completion-helper notes
