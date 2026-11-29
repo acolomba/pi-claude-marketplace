@@ -209,6 +209,11 @@ async function createProductionGitOps(t: TestContext): Promise<GitOpsContractPar
       const { dir, olderOids } = await shallowFileClone(t);
       return { dir, sha: olderOids[0] };
     },
+    emptyGitmodules: async () => {
+      const repository = await createGitTestRepository(t, { boundary: "local" });
+      await repository.commit([{ filepath: ".gitmodules", contents: "" }], "no submodules");
+      return repository.dir;
+    },
   };
 }
 

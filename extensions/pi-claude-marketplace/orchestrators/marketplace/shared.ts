@@ -2,10 +2,11 @@
 //
 // Cross-subcommand helpers (D-01 -- shared.ts cap ~300 LOC).
 //
-//   - GitOps interface + DEFAULT_GIT_OPS (D-12, D-13). Ten primitives:
+//   - GitOps interface + DEFAULT_GIT_OPS (D-12, D-13). Twelve primitives:
 //     clone + fetchCommit + checkout + checkoutPinnedCommit +
-//     updateSubmodules + listIndexEntries + readGitlinkCommit + resolveRef +
-//     resolveRemoteRef + listRemotes, each on system git (SG-TRN-01). A marketplace checkout and
+//     updateSubmodules + listIndexEntries + readGitlinkCommit +
+//     readSubmodulePaths + grepCached + resolveRef + resolveRemoteRef +
+//     listRemotes, each on system git (SG-TRN-01). A marketplace checkout and
 //     a plugin mirror refresh by D-SG-10's freshness check, re-clone, and swap
 //     (`clone-swap.ts`), never by a fetch and checkout in place.
 //
@@ -143,14 +144,16 @@ export type { GitAuthBundle };
 /**
  * D-12, D-13: marketplace orchestrator git surface.
  *
- * Ten primitives. `clone` and `resolveRemoteRef` carry D-SG-10's refresh:
+ * Twelve primitives. `clone` and `resolveRemoteRef` carry D-SG-10's refresh:
  * the freshness check asks `resolveRemoteRef`, and a stale checkout is cloned
  * again and swapped in. `fetchCommit` (SG-TRN-02) fetches one pinned commit,
  * `checkout` checks it out, and `resolveRef` reads a local commit.
  * `checkoutPinnedCommit` (D-SG-40) checks out the commit a marketplace's
  * `ref` names in a commit-pinned clone. `updateSubmodules` fills a clone's
  * submodules (D-SG-36, D-SG-39), and `listIndexEntries` and
- * `readGitlinkCommit` read what a parent records for them. D-SG-10
+ * `readGitlinkCommit` read what a parent records for them.
+ * `readSubmodulePaths` and `grepCached` are the two reads of D-SG-39's
+ * marketplace submodule selection. D-SG-10
  * removed the D-14 fetch, ref update, and branch read with the in-place
  * refresh that used them.
  * `resolveRemoteRef` (D-77-05) also lets the plugin clone-cache seam pin an
@@ -241,6 +244,24 @@ export interface GitOps {
    */
   readGitlinkCommit(opts: { dir: string; path: string }): Promise<string | undefined>;
   /**
+   * D-SG-39, upstream `bVi`: the `submodule.<name>.path` value of each record
+   * of the `.gitmodules` that HEAD of the clone `dir` holds, in file order,
+   * every record kept; `[]` when none records a path. Rejects when HEAD holds
+   * no `.gitmodules` or git cannot read it.
+   */
+  readSubmodulePaths(opts: { dir: string }): Promise<readonly string[]>;
+  /**
+   * D-SG-39, upstream `Mvi`: whether one of `files` in the index of the clone
+   * `dir` holds one of `patterns`, as a fixed string in any case. Like
+   * `listRemotes`, it answers instead of throwing: a git failure answers
+   * undefined, which the selection reads as "every submodule".
+   */
+  grepCached(opts: {
+    dir: string;
+    patterns: readonly string[];
+    files: readonly string[];
+  }): Promise<boolean | undefined>;
+  /**
    * Resolve a ref name to the commit it names, or undefined when it names no
    * commit.
    */
@@ -286,6 +307,8 @@ export const DEFAULT_GIT_OPS: GitOps = {
   updateSubmodules: defaultGit.updateSubmodules,
   listIndexEntries: defaultGit.listIndexEntries,
   readGitlinkCommit: defaultGit.readGitlinkCommit,
+  readSubmodulePaths: defaultGit.readSubmodulePaths,
+  grepCached: defaultGit.grepCached,
   resolveRef: defaultGit.resolveRef,
   resolveRemoteRef: defaultGit.resolveRemoteRef,
   listRemotes: defaultGit.listRemotes,

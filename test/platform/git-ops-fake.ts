@@ -47,6 +47,10 @@ export interface GitOpsFakeOptions {
    * each path; undefined for any other path.
    */
   readonly gitlinkCommits?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** D-SG-39: the paths `readSubmodulePaths` answers for each directory; `[]` elsewhere. */
+  readonly submodulePaths?: Readonly<Record<string, readonly string[]>>;
+  /** D-SG-39: the answer of `grepCached` for each directory; `false` elsewhere. */
+  readonly grepAnswer?: Readonly<Record<string, boolean | undefined>>;
   /**
    * D-SG-36: the error `updateSubmodules` throws on each lane, so a case can
    * drive the local `protocol-refused` failure and the network fallback. A
@@ -88,6 +92,12 @@ export interface GitOpsFakeCalls {
   readonly updateSubmodules: Array<Parameters<GitOps["updateSubmodules"]>[0]>;
   readonly listIndexEntries: Array<{ readonly dir: string }>;
   readonly readGitlinkCommit: Array<{ readonly dir: string; readonly path: string }>;
+  readonly readSubmodulePaths: Array<{ readonly dir: string }>;
+  readonly grepCached: Array<{
+    readonly dir: string;
+    readonly patterns: readonly string[];
+    readonly files: readonly string[];
+  }>;
   readonly resolveRef: Array<{ readonly dir: string; readonly ref: string }>;
   readonly resolveRemoteRef: Array<{
     readonly url: string;
@@ -206,6 +216,8 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
     updateSubmodules: [],
     listIndexEntries: [],
     readGitlinkCommit: [],
+    readSubmodulePaths: [],
+    grepCached: [],
     resolveRef: [],
     resolveRemoteRef: [],
   };
@@ -352,6 +364,17 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
       calls.readGitlinkCommit.push(structuredClone(readOptions));
       await Promise.resolve();
       return options.gitlinkCommits?.[readOptions.dir]?.[readOptions.path];
+    },
+    async readSubmodulePaths(readOptions) {
+      calls.readSubmodulePaths.push(structuredClone(readOptions));
+      await Promise.resolve();
+      return [...(options.submodulePaths?.[readOptions.dir] ?? [])];
+    },
+    async grepCached(grepOptions) {
+      calls.grepCached.push(structuredClone(grepOptions));
+      await Promise.resolve();
+      const answers = options.grepAnswer ?? {};
+      return Object.hasOwn(answers, grepOptions.dir) ? answers[grepOptions.dir] : false;
     },
     async resolveRef(resolveOptions) {
       calls.resolveRef.push(structuredClone(resolveOptions));

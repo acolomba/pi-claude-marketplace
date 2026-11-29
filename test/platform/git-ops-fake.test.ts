@@ -53,6 +53,10 @@ function createFakeParticipant(): GitOpsContractParticipant {
       await Promise.resolve();
       return { dir: "/memory/worktree", sha: UPDATED_OID };
     },
+    emptyGitmodules: async () => {
+      await Promise.resolve();
+      return "/memory/worktree";
+    },
   };
 }
 
@@ -149,6 +153,8 @@ describe("createGitOpsFake", () => {
       updateSubmodules: [],
       listIndexEntries: [],
       readGitlinkCommit: [],
+      readSubmodulePaths: [],
+      grepCached: [],
       resolveRef: [],
       resolveRemoteRef: [{ url: REMOTE_URL, ref: "main" }],
     });
@@ -227,6 +233,49 @@ describe("createGitOpsFake", () => {
     );
   });
 
+  test("D-SG-39: answers each directory's submodule paths and grep answer and records each read", async () => {
+    // arrange
+    const git = createGitOpsFake({
+      boundary: "memory",
+      submodulePaths: { "/memory/clone": ["libs/sub", "libs/sub"] },
+      grepAnswer: { "/memory/clone": true, "/memory/broken": undefined },
+    });
+    const search = { patterns: ["libs/sub"], files: ["plugin.json"] };
+
+    // act
+    const paths = await git.gitOps.readSubmodulePaths({ dir: "/memory/clone" });
+    const otherPaths = await git.gitOps.readSubmodulePaths({ dir: "/memory/other" });
+    const found = await git.gitOps.grepCached({ dir: "/memory/clone", ...search });
+    const failed = await git.gitOps.grepCached({ dir: "/memory/broken", ...search });
+    const missed = await git.gitOps.grepCached({ dir: "/memory/other", ...search });
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        paths,
+        otherPaths,
+        found,
+        failed,
+        missed,
+        read: git.state.calls.readSubmodulePaths,
+        searched: git.state.calls.grepCached,
+      },
+      {
+        paths: ["libs/sub", "libs/sub"],
+        otherPaths: [],
+        found: true,
+        failed: undefined,
+        missed: false,
+        read: [{ dir: "/memory/clone" }, { dir: "/memory/other" }],
+        searched: [
+          { dir: "/memory/clone", ...search },
+          { dir: "/memory/broken", ...search },
+          { dir: "/memory/other", ...search },
+        ],
+      },
+    );
+  });
+
   test("D-SG-40: answers every pinned checkout with the configured answer and records it", async () => {
     // arrange
     const auth = { host: "git.example.invalid" } satisfies GitAuthBundle;
@@ -293,6 +342,8 @@ describe("createGitOpsFake", () => {
       updateSubmodules: [],
       listIndexEntries: [],
       readGitlinkCommit: [],
+      readSubmodulePaths: [],
+      grepCached: [],
       resolveRef: [],
       resolveRemoteRef: [{ url: REMOTE_URL, ref: "main", auth }],
     });

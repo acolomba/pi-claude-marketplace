@@ -23,6 +23,11 @@ export interface GitOpsContractParticipant {
    * hold it yet. The real participant's origin is a `file://` repository.
    */
   unfetchedCommit(): Promise<{ readonly dir: string; readonly sha: string }>;
+  /**
+   * D-SG-39: returns a repository whose HEAD commits a `.gitmodules` that
+   * records no submodule. The real participant's file is empty.
+   */
+  emptyGitmodules(): Promise<string>;
 }
 
 export type GitOpsFactory = (
@@ -46,6 +51,8 @@ export const GIT_OPS_CASE_NAMES = [
   "lists the index entries of a clone",
   "answers undefined for a path HEAD does not hold",
   "fills no submodule in a repository that has none",
+  "reads no submodule path from a .gitmodules that records none",
+  "finds no match for a pattern the index lacks",
   "resolves a local ref to its commit",
   "answers undefined for a missing local ref",
   "resolves the remote HEAD commit",
@@ -306,6 +313,39 @@ export const gitOpsContractCases = [
 
       // assert
       assert.strictEqual(filling, undefined);
+    },
+  },
+  {
+    // D-SG-39: `--get-regexp` exits 1 for a file with no `path` record.
+    name: "reads no submodule path from a .gitmodules that records none",
+    run: async (createGitOps, t) => {
+      // arrange
+      const participant = await createGitOps(t);
+      const dir = await participant.emptyGitmodules();
+
+      // act
+      const paths = await participant.gitOps.readSubmodulePaths({ dir });
+
+      // assert
+      assert.deepStrictEqual(paths, []);
+    },
+  },
+  {
+    // D-SG-39: a clean `grep -q` exit 1.
+    name: "finds no match for a pattern the index lacks",
+    run: async (createGitOps, t) => {
+      // arrange
+      const participant = await createGitOps(t);
+
+      // act
+      const found = await participant.gitOps.grepCached({
+        dir: participant.worktreeDir,
+        patterns: ["libs/sub"],
+        files: ["README.md"],
+      });
+
+      // assert
+      assert.strictEqual(found, false);
     },
   },
   {

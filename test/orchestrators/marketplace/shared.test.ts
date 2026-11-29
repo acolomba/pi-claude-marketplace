@@ -356,6 +356,8 @@ test("DEFAULT_GIT_OPS exposes each platform git function the orchestrators call 
     updateSubmodules: defaultGit.updateSubmodules,
     listIndexEntries: defaultGit.listIndexEntries,
     readGitlinkCommit: defaultGit.readGitlinkCommit,
+    readSubmodulePaths: defaultGit.readSubmodulePaths,
+    grepCached: defaultGit.grepCached,
     resolveRef: defaultGit.resolveRef,
     resolveRemoteRef: defaultGit.resolveRemoteRef,
     listRemotes: defaultGit.listRemotes,
