@@ -16,9 +16,11 @@ import type { ScenarioWorld } from "../../support/world.ts";
 // Pi prints this only while the hermetic home configures no model provider.
 const MESSAGE_REFUSED = "No API key found for the selected model.";
 
-// How long the debug output step waits for its part, and how often it looks.
+// How long the debug output step waits for the notice's first line.
 const DEBUG_OUTPUT_MS = 30_000;
-const DEBUG_OUTPUT_POLL_MS = 100;
+// Pi writes a debug line in one write, so once its first line shows, the rest
+// of it follows within this quiet window.
+const DEBUG_OUTPUT_QUIET_MS = 250;
 
 // A Pi's environment, PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS included, is
 // fixed when it starts, so the scenario gets a Pi of its own. Its startup load
@@ -134,28 +136,30 @@ Then("the tui session reports no notice", async function (this: ScenarioWorld): 
   this.markTuiNoticesCompared();
 });
 
-// The step checks a part of the debug output, because the TUI's terminal also holds Pi's own
-// screen. Pi's stderr reaches the pty, so the TUI's raw output holds each debug line that the
-// debug variable lets through (OBS-01). The background pass sends its notices only to the debug
-// log (D-PL8-06), and it runs after the message, so the step reads only the output written after
-// the message.
+// D-PL8-06, D-SG-31: the background pass sends its notices only to the debug log, as one
+// tagged line that the notice's other lines follow. Pi's stderr reaches the pty, so the TUI's
+// raw output holds that line whole, among Pi's own screen (OBS-01). The pass runs after the
+// message, so the step reads only the output written after it. It waits for the doc string's
+// first line, then compares as many lines from there as the doc string holds, whole, with the
+// run tokens projected, so a notice that drops, adds, or reorders a line fails.
 Then(
-  "the debug output of the tui session includes {string}",
+  "the debug output of the tui session holds this notice:",
   { timeout: 45_000 },
-  async function (this: ScenarioWorld, part: string): Promise<void> {
+  async function (this: ScenarioWorld, expected: string): Promise<void> {
     const tui = this.requireTuiSession();
     const mark = this.tuiMessageMark;
     assert.ok(mark !== undefined, "no message was sent in the tui session");
-    const shown = (): string => projectTokens("", tui.textAfter(mark), this.tokens);
-    const deadline = Date.now() + DEBUG_OUTPUT_MS;
-    while (!shown().includes(part) && Date.now() < deadline) {
-      await delay(DEBUG_OUTPUT_POLL_MS);
-    }
-
-    assert.ok(
-      shown().includes(part),
-      `the debug output after the message lacks ${part}:\n${shown()}`,
-    );
+    const expectedLines = expected.split("\n");
+    const [first = ""] = expectedLines;
+    assert.match(first, /^\[[\w-]+\] [^{]*$/u, "the notice starts with its tag and no run token");
+    await tui.waitForTextAfter(first, mark, DEBUG_OUTPUT_MS);
+    await tui.waitForQuiet(DEBUG_OUTPUT_QUIET_MS, DEBUG_OUTPUT_MS);
+    const lines = projectTokens("", tui.textAfter(mark), this.tokens)
+      .split(/\r?\n/u)
+      .map((line) => line.trimEnd());
+    const start = lines.indexOf(first);
+    assert.notStrictEqual(start, -1, `no debug output line reads ${first}`);
+    assert.deepStrictEqual(lines.slice(start, start + expectedLines.length), expectedLines);
   },
 );
 
