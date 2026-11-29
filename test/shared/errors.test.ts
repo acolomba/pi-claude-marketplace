@@ -36,6 +36,7 @@ import {
   ManualRecoveryError,
   manualRecoveryLeaks,
   MarketplaceBaselineUnreadableError,
+  MarketplaceCommitRefusedError,
   MarketplaceInBaseLayerOnlyError,
   MarketplaceInLocalLayerOnlyError,
   MarketplaceDuplicateNameError,
@@ -49,6 +50,7 @@ import {
   PluginShapeError,
   PluginUpdateConcurrencyError,
   PluginUpdatePhase3Error,
+  RepositoryRefusedError,
   ReservedMarketplaceNameError,
   rethrowInvalidGitHubBaseUrl,
   serializeCauseChain,
@@ -958,6 +960,68 @@ describe("PinnedCommitMissingError", () => {
         message: "A fresh clone from the git host does not hold the commit 0123abc",
         sha: "0123abc",
         cause: undefined,
+      },
+    );
+  });
+});
+
+describe("MarketplaceCommitRefusedError", () => {
+  test("names a commit no branch or tag holds, with no chained cause", () => {
+    // arrange
+    const sha = "0123456789abcdef0123456789abcdef01234567";
+
+    // act
+    const error = new MarketplaceCommitRefusedError("not-contained", sha);
+
+    // assert
+    assert.ok(error instanceof RepositoryRefusedError);
+    assert.deepStrictEqual(
+      {
+        name: error.name,
+        message: error.message,
+        refusal: error.refusal,
+        sha: error.sha,
+        cause: error.cause,
+      },
+      {
+        name: "MarketplaceCommitRefusedError",
+        message:
+          "This marketplace's ref names commit 0123456789abcdef0123456789abcdef01234567, but no branch or tag of the repository holds that commit. Check the commit id, and check that a branch or tag still holds the commit.",
+        refusal: "not-contained",
+        sha: "0123456789abcdef0123456789abcdef01234567",
+        cause: undefined,
+      },
+    );
+  });
+
+  test("names an id git does not read as a commit, with git's error as its cause", () => {
+    // arrange
+    const sha = "0123456789abcdef0123456789abcdef01234567";
+    const gitError = new GitCommandError(
+      { kind: "failed" },
+      { operation: "update-ref --no-deref", exitCode: 128 },
+    );
+
+    // act
+    const error = new MarketplaceCommitRefusedError("not-a-commit", sha, { cause: gitError });
+
+    // assert
+    assert.ok(error instanceof RepositoryRefusedError);
+    assert.deepStrictEqual(
+      {
+        name: error.name,
+        message: error.message,
+        refusal: error.refusal,
+        sha: error.sha,
+        cause: error.cause,
+      },
+      {
+        name: "MarketplaceCommitRefusedError",
+        message:
+          "This marketplace's ref names 0123456789abcdef0123456789abcdef01234567, but git does not read it as a commit id in this repository. Check that the id has the right length for this repository: 40 characters, or 64.",
+        refusal: "not-a-commit",
+        sha: "0123456789abcdef0123456789abcdef01234567",
+        cause: gitError,
       },
     );
   });

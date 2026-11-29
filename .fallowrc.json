@@ -1,5 +1,11 @@
 {
   "entry": ["extensions/pi-claude-marketplace/index.ts"],
+  "ignoreExports": [
+    {
+      "file": "extensions/pi-claude-marketplace/shared/errors.ts",
+      "exports": ["RepositoryRefusedError"]
+    }
+  ],
   "rulePacks": ["rule-packs/architecture.json"],
   "ignorePatterns": [".pi/**", ".planning/**"],
   "production": {

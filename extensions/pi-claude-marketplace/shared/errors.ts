@@ -1248,6 +1248,53 @@ export class PinnedCommitMissingError extends Error {
 }
 
 /**
+ * D-SG-40, D-SG-36: a clone git made that this extension refuses to use. Only
+ * its subclasses are built, one per refusal, and each message is the whole
+ * cause. When git refused a step, its error is the cause.
+ */
+export abstract class RepositoryRefusedError extends Error {
+  constructor(message: string, options?: { cause?: GitCommandError }) {
+    super(message, options);
+    this.name = "RepositoryRefusedError";
+  }
+}
+
+/**
+ * D-SG-40: the commit that a marketplace's `ref` names cannot be checked out.
+ *   - `not-contained`: no branch or tag of the repository holds the commit,
+ *     or git cannot read the id as an object of the repository.
+ *   - `not-a-commit`: git would not point HEAD at the id, such as the id of an
+ *     annotated tag object, or HEAD then read as another value. When git
+ *     refused, its error is the cause.
+ *
+ * The text states Claude Code's facts in plain words (D-SG-33). It names no
+ * administrator, because Pi has no managed settings.
+ */
+export class MarketplaceCommitRefusedError extends RepositoryRefusedError {
+  readonly refusal: "not-contained" | "not-a-commit";
+  readonly sha: string;
+  constructor(
+    refusal: "not-contained" | "not-a-commit",
+    sha: string,
+    options?: { cause?: GitCommandError },
+  ) {
+    super(commitRefusalMessage(refusal, sha), options);
+    this.name = "MarketplaceCommitRefusedError";
+    this.refusal = refusal;
+    this.sha = sha;
+  }
+}
+
+function commitRefusalMessage(refusal: "not-contained" | "not-a-commit", sha: string): string {
+  switch (refusal) {
+    case "not-contained":
+      return `This marketplace's ref names commit ${sha}, but no branch or tag of the repository holds that commit. Check the commit id, and check that a branch or tag still holds the commit.`;
+    case "not-a-commit":
+      return `This marketplace's ref names ${sha}, but git does not read it as a commit id in this repository. Check that the id has the right length for this repository: 40 characters, or 64.`;
+  }
+}
+
+/**
  * D-SG-10 / SG-TRN-03: a plugin mirror whose new clone could not be swapped
  * in, because the live mirror could not be moved aside. A mirror is never kept
  * on failure, so no stale revision installs: the plugin's row fails as

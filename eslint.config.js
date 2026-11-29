@@ -62,6 +62,8 @@ const NETWORK_SEAMS = [
   "extensions/pi-claude-marketplace/orchestrators/import/execute.ts",
   // NFR-5: adding a git-source marketplace clones it.
   "extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts",
+  // D-SG-40: clones a marketplace attempt in its plain or commit-pinned shape.
+  "extensions/pi-claude-marketplace/orchestrators/marketplace/clone-shape.ts",
   // D-SG-10: refreshes a checkout by ls-remote, re-clone, and swap.
   "extensions/pi-claude-marketplace/orchestrators/marketplace/clone-swap.ts",
   // D-PL5-07: owns the hosted catalog port and its default download.

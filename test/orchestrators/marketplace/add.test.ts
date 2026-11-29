@@ -84,7 +84,10 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/types.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import type { ListRemotesResult } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
+import type {
+  ListRemotesResult,
+  PinnedCommitCheckout,
+} from "../../../extensions/pi-claude-marketplace/platform/git.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { CompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import type { GitFailure } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -139,6 +142,8 @@ interface GitOpsAdapterOptions {
   readonly cloneThrows?: unknown;
   readonly onClone?: (directory: string) => Promise<void>;
   readonly listRemotesResult?: ListRemotesResult;
+  readonly remoteRefs?: Readonly<Record<string, string>>;
+  readonly pinnedCheckoutAnswer?: PinnedCommitCheckout;
 }
 
 // D-2-01: only a `kind: "github"` source gets the `.git` suffix -- every
@@ -203,6 +208,10 @@ function createGitOps(initial: GitOpsAdapterOptions = {}) {
     ...(initial.listRemotesResult === undefined
       ? {}
       : { listRemotesResult: initial.listRemotesResult }),
+    ...(initial.remoteRefs !== undefined && { remoteRefs: initial.remoteRefs }),
+    ...(initial.pinnedCheckoutAnswer !== undefined && {
+      pinnedCheckoutAnswer: initial.pinnedCheckoutAnswer,
+    }),
   });
   const gitOps: GitOps = {
     ...git.gitOps,
@@ -217,6 +226,7 @@ function createGitOps(initial: GitOpsAdapterOptions = {}) {
 
   return {
     gitOps,
+    pinnedCheckoutCalls: git.state.calls.checkoutPinnedCommit,
     state: {
       get cloneCalls() {
         return git.state.calls.clone;
@@ -2789,15 +2799,14 @@ test("SG-TRN-02: the refused add of a commit id ref with capital letters shows t
   });
 });
 
-test("SG-TRN-02: an add of a lower-case commit id ref reaches the clone and fails as source missing", async (t) => {
+test("SG-PIN-01: an add of a lower-case commit id ref clones the whole history and checks the commit out", async (t) => {
   await createHermeticEnvironment(t, "mp-add-commit-ref-home-");
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx(0);
-    const cloneThrows = remoteRefMissingError(LOWER_CASE_COMMIT_REF);
-    const { gitOps, state } = createGitOps({
+    const { gitOps, state, pinnedCheckoutCalls } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
-      cloneThrows,
+      remoteRefs: { pinned: LOWER_CASE_COMMIT_REF },
     });
 
     // act
@@ -2812,23 +2821,31 @@ test("SG-TRN-02: an add of a lower-case commit id ref reaches the clone and fail
     });
 
     // assert
-    assert.deepStrictEqual(outcome, {
-      status: "failed",
-      reason: "source missing",
-      error: cloneThrows,
-      cause: "git clone --depth failed: remote-ref-missing, exit code 128",
-    });
+    assert.deepStrictEqual(outcome, { status: "added", name: "valid-marketplace" });
     assert.deepStrictEqual(notifications, []);
     assert.deepStrictEqual(
-      state.cloneCalls.map(({ url, ref }) => ({ url, ref })),
-      [{ url: "https://gitlab.example.com/team/mp", ref: LOWER_CASE_COMMIT_REF }],
+      state.cloneCalls.map(({ url, ref, singleBranch, commitPin }) => ({
+        url,
+        ref,
+        singleBranch,
+        commitPin,
+      })),
+      [
+        {
+          url: "https://gitlab.example.com/team/mp",
+          ref: undefined,
+          singleBranch: undefined,
+          commitPin: { blobFilter: true },
+        },
+      ],
     );
-    assert.deepStrictEqual(await scopeLeftovers(locations), {
-      state: { schemaVersion: 3, marketplaces: {} },
-      config: false,
-      sources: [],
-      staging: [],
-    });
+    assert.deepStrictEqual(
+      pinnedCheckoutCalls.map(({ sha }) => sha),
+      [LOWER_CASE_COMMIT_REF],
+    );
+    assert.deepStrictEqual(Object.keys((await loadState(locations.extensionRoot)).marketplaces), [
+      "valid-marketplace",
+    ]);
   });
 });
 

@@ -61,6 +61,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { canonicalCloneUrl, networkCloneUrl, originMatchesSource } from "../../domain/clone-key.ts";
+import { isCommitIdRef } from "../../domain/commit-pin.ts";
 import { isScpGitAddress } from "../../domain/git-url.ts";
 import { planMarketplaceClone } from "../../domain/github-transport.ts";
 import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
@@ -128,6 +129,7 @@ import { seedSameRepoPluginMirrors } from "../plugin/clone-cache.ts";
 import { surfaceCascadeStagingDiagnostics } from "../plugin/staging-diagnostics.ts";
 
 import { ADD_CONTEXT } from "./add.messaging.ts";
+import { cloneMarketplaceCheckout } from "./clone-shape.ts";
 import { ownershipMarkerPath, writeOwnershipMarker } from "./clone-swap.ts";
 import {
   DEFAULT_HOSTED_MANIFEST_FETCH,
@@ -758,21 +760,15 @@ class ConfigInvalidError extends InvalidMarketplaceManifestError {
   }
 }
 
-/** A full commit id in lower case: 40 hex digits (SHA-1) or 64 (SHA-256). */
-const LOWER_CASE_COMMIT_ID_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-
 /**
  * SG-TRN-02: whether `ref` looks like a commit id with capital letters: it is
  * not a lower-case commit id, but it is one once lower-cased. Claude Code
  * refuses such a marketplace ref before its clone (`wCn`), because git would
- * read it as a branch name that can move. A lower-case id is left to git.
+ * read it as a branch name that can move. A lower-case id takes the
+ * commit-pinned path (D-SG-40).
  */
 function isCapitalLetterCommitRef(ref: string | undefined): ref is string {
-  return (
-    ref !== undefined &&
-    !LOWER_CASE_COMMIT_ID_RE.test(ref) &&
-    LOWER_CASE_COMMIT_ID_RE.test(ref.toLowerCase())
-  );
+  return ref !== undefined && !isCommitIdRef(ref) && isCommitIdRef(ref.toLowerCase());
 }
 
 /**
@@ -872,10 +868,9 @@ export function parseAddableSource(
   }
 
   // S5c (SG-TRN-02): a github or url ref that looks like a commit id with
-  // capital letters, refused as Claude Code refuses it (03-EVIDENCE, `wCn`).
-  // A lower-case id still reaches git as `--branch=<ref>` until SG-PIN-01
-  // brings upstream's commit path. The wording's parity is a later concern;
-  // the refusal reuses the `unsupported source` reason.
+  // capital letters, refused as Claude Code refuses it (`wCn`), with the
+  // `unsupported source` reason. A lower-case commit id takes the
+  // commit-pinned path (SG-PIN-01, D-SG-40).
   if ((source.kind === "github" || source.kind === "url") && isCapitalLetterCommitRef(source.ref)) {
     throw new CapitalLetterCommitRefError(rawSource, source.ref);
   }
@@ -992,6 +987,10 @@ interface StagingSteps {
  * kinds reach `gitOps.clone`), then write the Q-01 ownership marker before
  * anything can rename the clone into place.
  *
+ * D-SG-40: each transport attempt clones in the shape the source's ref asks
+ * for (`cloneMarketplaceCheckout`), so a commit-id ref runs the commit-pinned
+ * steps inside the attempt the transport loop retries.
+ *
  * MURL-01 / D-76-06: source.url is the stored canonical identity; the wire
  * url derives from the source via `networkCloneUrl` (D-2-01, D-2-03), or, for
  * an `owner/repo` source whose ssh probe found the user's ssh authenticated,
@@ -1025,10 +1024,11 @@ function gitStagingSteps(
         surface: "marketplace",
         beforeRetry: () => clearStagingDir(removalOps, stagingDir),
         attempt: (attempt) =>
-          gitOps.clone({
+          cloneMarketplaceCheckout({
+            gitOps,
             dir: stagingDir,
             url: attempt.url,
-            ...(source.ref !== undefined && { ref: source.ref, singleBranch: true }),
+            ...(source.ref !== undefined && { ref: source.ref }),
             ...(attempt.transport === "https" && { auth }),
           }),
       });
