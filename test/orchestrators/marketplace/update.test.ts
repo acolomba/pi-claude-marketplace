@@ -148,14 +148,15 @@ const OFFICIAL_HTTPS_URL = "https://github.com/anthropics/claude-plugins-officia
 const HTTPS_CLONE_LINE = `  Cloning via HTTPS: ${OFFICIAL_HTTPS_URL}`;
 
 function createGitOps(options: MarketplaceGitOpsSeed = {}) {
+  const remoteHead = options.remoteHead ?? REMOTE_COMMIT;
   const git = createGitOpsFake({
     boundary: "memory",
     initialOid: LOCAL_COMMIT,
+    remoteHead,
     ...(options.origin === undefined
       ? {}
       : { listRemotesResult: { kind: "origin" as const, url: options.origin } }),
   });
-  const remoteHead = options.remoteHead ?? REMOTE_COMMIT;
   const lsRemoteCalls: Parameters<GitOps["resolveRemoteRef"]>[0][] = [];
   const cloneCalls: Parameters<GitOps["clone"]>[0][] = [];
   const gitOps: typeof git.gitOps = {
@@ -2178,12 +2179,19 @@ test("D-SG-10: a github source without a ref asks the remote for its HEAD and cl
   });
 });
 
-for (const { title, sha, expectedClones, cloneLines } of [
-  { title: "equal to HEAD is current", sha: LOCAL_COMMIT, expectedClones: 0, cloneLines: "" },
+for (const { title, sha, expectedClones, expectedPinnedCheckouts, cloneLines } of [
   {
-    title: "other than HEAD is cloned again",
+    title: "equal to HEAD is current",
+    sha: LOCAL_COMMIT,
+    expectedClones: 0,
+    expectedPinnedCheckouts: [],
+    cloneLines: "",
+  },
+  {
+    title: "other than HEAD is cloned again at that commit",
     sha: REMOTE_COMMIT,
     expectedClones: 1,
+    expectedPinnedCheckouts: [REMOTE_COMMIT],
     cloneLines: `\n${HTTPS_CLONE_LINE}`,
   },
 ]) {
@@ -2211,6 +2219,10 @@ for (const { title, sha, expectedClones, cloneLines } of [
       ]);
       assert.deepStrictEqual(state.lsRemoteCalls, []);
       assert.strictEqual(state.cloneCalls.length, expectedClones);
+      assert.deepStrictEqual(
+        state.calls.checkoutPinnedCommit.map((call) => call.sha),
+        expectedPinnedCheckouts,
+      );
     });
   });
 }

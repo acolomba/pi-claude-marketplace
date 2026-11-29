@@ -125,3 +125,37 @@ Feature: Marketplace commit pins
       | marketplace name | marketplace scope | marketplace status | marketplace reasons |
       | tools            | project           | skipped            | up-to-date          |
     Then the git host receives no request
+
+  Scenario: Updating a marketplace pinned to a commit re-clones it at that commit when git cannot read its checkout
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "tools" tags its current commit "first"
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | later | 1.0.0   |
+    Given the user has run "/claude:plugin marketplace add https://{git host}/acme/tools.git#{tools commit first} --scope project"
+    Given the checkout of the marketplace "tools" in the project scope has a head file that git cannot read
+    When the user runs "/claude:plugin marketplace update tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope   | status  | reasons    |
+      | tools | project | skipped | up-to-date |
+    Then the git host receives these requests:
+      | method | path                                              | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status    | reasons | version |
+      | tools            | project           | demo@tools | demo | available |         | 1.0.0   |
