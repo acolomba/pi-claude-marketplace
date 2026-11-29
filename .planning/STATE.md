@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: 6 (Failure-Message Parity) — EXECUTING
 Plan: 12 of 12
 Status: Executing Phase 6
-Last activity: 2026-11-29 — Phase 6 wave 9 (06-11) merged and gated
+Last activity: 2026-11-29 — Phase 6 all 12 plans merged
 
 Progress: [██████░░░░] 63%
 
