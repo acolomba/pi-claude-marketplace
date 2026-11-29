@@ -4,8 +4,8 @@ milestone: system-git
 milestone_name: System Git
 current_phase: 7
 current_phase_name: Submodules and Marketplace Pins
-status: ready_to_discuss
-stopped_at: Phase 7 context gathered
+status: ready_to_execute
+stopped_at: Phase 7 planned, ready to execute
 last_updated: "2026-11-29T02:06:42.752Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 6 complete, transitioned to Phase 7
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 7 — Submodules and Marketplace Pins
-Plan: Not started
-Status: Ready to discuss Phase 7
-Last activity: 2026-11-29 — Phase 6 complete, transitioned to Phase 7
+Plan: 0 of 14
+Status: Ready to execute Phase 7
+Last activity: 2026-11-29 — Phase 7 planned (14 plans, 11 waves)
 
 Progress: [████████░░] 75%
 
@@ -1409,7 +1409,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-11-28T13:25:28.136Z
-Stopped at: Phase 7 context gathered
+Stopped at: Phase 7 planned, ready to execute
 Resume file: .planning/phases/06-failure-message-parity/06-CONTEXT.md
 
 ### Phase 2 completion-helper notes
