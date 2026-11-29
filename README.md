@@ -51,6 +51,8 @@ To clone a private repository, git uses the credentials that your machine alread
 
 The extension never asks you to sign in. It reads no token from an environment variable such as `GITHUB_TOKEN`.
 
+If a clone or a fetch fails, the message shows what git printed, with passwords and tokens removed. It also says how to fix the problem. The extension stops a git command that runs longer than 120 seconds. To set a different limit, start Pi with `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS` set to a number of milliseconds.
+
 #### Tokens from an earlier release
 
 An earlier release of this extension could sign you in to GitHub or GitLab with a one-time code. It stored the token in your git credential helper. The token stays there, and git continues to use it. The extension never deletes it.
