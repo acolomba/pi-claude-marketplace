@@ -508,8 +508,8 @@ Plans:
   1. Installing a git-source plugin whose repository has submodules materializes them shallowly (`--recurse-submodules --shallow-submodules`, and `--no-recurse-submodules` where upstream uses it), and a submodule whose URL uses a refused protocol or resolves outside the plugin's clone root is refused, with nothing from it run or written outside the clone root; cucumber scenarios pin both (SG-SUB-01).
   2. Adding or updating a marketplace whose repository has submodules fetches only the submodules that hold plugin files, as Claude Code 2.1.295 and later do; a cucumber scenario pins it (SG-SUB-02).
   3. A marketplace source pinned to a SHA ref adds and updates through upstream's SHA path and ends at the pinned commit; a cucumber scenario pins it (SG-PIN-01).
-**Plans**: 14 plans
-- [ ] 07-01-PLAN.md — Commit-pin git primitives: the `read-tree` rule, a network-lane `lazyFetch` option, the commit-pin clone with `blobFilter`, and `checkoutPinnedCommit` (wave 1)
+**Plans**: 1/14 plans executed
+- [x] 07-01-PLAN.md — Commit-pin git primitives: the `read-tree` rule, a network-lane `lazyFetch` option, the commit-pin clone with `blobFilter`, and `checkoutPinnedCommit` (wave 1)
 - [ ] 07-02-PLAN.md — `marketplace add` follows the commit-pinned path: `domain/commit-pin.ts`, `clone-shape.ts`, `MarketplaceCommitRefusedError`, and `commit-pins.feature` (wave 2)
 - [ ] 07-03-PLAN.md — The `submodule` and `ls-files` rules, recursive shallow clones, `updateSubmodules` on both lanes, gitlink reads, and the GitHub-base pairs for submodules (wave 2)
 - [ ] 07-04-PLAN.md — Re-clone and swap keeps the clone shape, so update, the PUP-2 sync and apply re-clone a commit-pinned marketplace pinned; the reserved-name refusal for a commit id (wave 3)
@@ -548,7 +548,7 @@ Plans:
 | 4. SSH Sources and Transport Selection | 26/26 | Complete    | 2026-11-27 |
 | 5. Credential Surface | 13/13 | Complete    | 2026-11-28 |
 | 6. Failure-Message Parity | 12/12 | Complete    | 2026-11-29 |
-| 7. Submodules and Marketplace Pins | 0/TBD | Not started | - |
+| 7. Submodules and Marketplace Pins | 1/14 | In Progress | - |
 | 8. Close | 0/TBD | Not started | - |
 
 ## Carried Forward
