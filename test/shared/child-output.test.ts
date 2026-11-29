@@ -32,6 +32,11 @@ describe("compactOutput", () => {
       compacted: "Cloning into 'tools'...; fatal: repository 'https://host/x.git/' not found",
     },
     {
+      situation: "a server's text without its bidirectional and zero-width characters",
+      output: "remote: \u202Eelif\u202C ok\u200B\nremote: \u2066done\u2069\uFEFF\n",
+      compacted: "remote:  elif  ok; remote:  done",
+    },
+    {
       situation: "nothing for output with only blank lines",
       output: " \r\n\t\n",
       compacted: "",

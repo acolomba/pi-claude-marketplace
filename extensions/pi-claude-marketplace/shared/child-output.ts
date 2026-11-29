@@ -17,8 +17,11 @@ const NPM_WARN_LINE = /^npm warn\b/i;
 const NPM_ERROR_PREFIX = /^npm (?:ERR!|error) ?/;
 
 /**
- * D-PL9-10: the output as one line for a note: escape sequences and control
- * characters gone, blank lines dropped, and the lines joined with `"; "`.
+ * D-PL9-10: the output as one line for a note: escape sequences, control
+ * characters, and format characters gone, blank lines dropped, and the lines
+ * joined with `"; "`. A format character, such as a bidirectional override or
+ * a zero-width space, would let the text a server sent, such as git's
+ * `remote:` lines, reorder or hide what the user reads (D-SG-32).
  * npm's own `npm error` and `npm ERR!` prefixes are dropped, and npm's warning
  * lines are left out when anything else was printed, so the error is what the
  * 500-character cut keeps. Another tool's lines match neither npm rule and
@@ -27,7 +30,7 @@ const NPM_ERROR_PREFIX = /^npm (?:ERR!|error) ?/;
 export function compactOutput(output: string): string {
   const lines = stripVTControlCharacters(output)
     .split(/[\r\n]+/)
-    .map((line) => line.replaceAll(/\p{Cc}/gu, " ").trim())
+    .map((line) => line.replaceAll(/[\p{Cc}\p{Cf}]/gu, " ").trim())
     .filter((line) => line !== "");
   const errors = lines.filter((line) => !NPM_WARN_LINE.test(line));
   return (errors.length > 0 ? errors : lines)
