@@ -2,8 +2,9 @@
 //
 // Cross-subcommand helpers (D-01 -- shared.ts cap ~300 LOC).
 //
-//   - GitOps interface + DEFAULT_GIT_OPS (D-12, D-13). Seven primitives:
-//     clone + fetchCommit + checkout + checkoutPinnedCommit + resolveRef +
+//   - GitOps interface + DEFAULT_GIT_OPS (D-12, D-13). Ten primitives:
+//     clone + fetchCommit + checkout + checkoutPinnedCommit +
+//     updateSubmodules + listIndexEntries + readGitlinkCommit + resolveRef +
 //     resolveRemoteRef + listRemotes, each on system git (SG-TRN-01). A marketplace checkout and
 //     a plugin mirror refresh by D-SG-10's freshness check, re-clone, and swap
 //     (`clone-swap.ts`), never by a fetch and checkout in place.
@@ -70,9 +71,11 @@ import type { ExtensionState } from "../../persistence/state-io.ts";
 import type {
   CommitPinClone,
   GitAuthBundle,
+  IndexEntry,
   ListRemotesResult,
   PinnedCommitCheckout,
   SshProbeResult,
+  UpdateSubmodulesOptions,
 } from "../../platform/git.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
@@ -140,12 +143,14 @@ export type { GitAuthBundle };
 /**
  * D-12, D-13: marketplace orchestrator git surface.
  *
- * Seven primitives. `clone` and `resolveRemoteRef` carry D-SG-10's refresh:
+ * Ten primitives. `clone` and `resolveRemoteRef` carry D-SG-10's refresh:
  * the freshness check asks `resolveRemoteRef`, and a stale checkout is cloned
  * again and swapped in. `fetchCommit` (SG-TRN-02) fetches one pinned commit,
  * `checkout` checks it out, and `resolveRef` reads a local commit.
  * `checkoutPinnedCommit` (D-SG-40) checks out the commit a marketplace's
- * `ref` names in a commit-pinned clone. D-SG-10
+ * `ref` names in a commit-pinned clone. `updateSubmodules` fills a clone's
+ * submodules (D-SG-36, D-SG-39), and `listIndexEntries` and
+ * `readGitlinkCommit` read what a parent records for them. D-SG-10
  * removed the D-14 fetch, ref update, and branch read with the in-place
  * refresh that used them.
  * `resolveRemoteRef` (D-77-05) also lets the plugin clone-cache seam pin an
@@ -172,6 +177,11 @@ export interface GitOps {
     ref?: string;
     singleBranch?: boolean;
     noCheckout?: boolean;
+    /**
+     * D-SG-36: clone every submodule level too, each at depth 1. A failed
+     * submodule keeps the superproject, so the caller removes its directory.
+     */
+    recurseSubmodules?: true;
     /** D-SG-40: clone the whole history with no work tree and no submodules. */
     commitPin?: CommitPinClone;
     auth?: GitAuthBundle;
@@ -210,6 +220,26 @@ export interface GitOps {
     sha: string;
     auth?: GitAuthBundle;
   }): Promise<PinnedCommitCheckout>;
+  /**
+   * D-SG-36, D-SG-38: fill the submodules of the clone `dir`, every level.
+   * The `local` lane reaches no host and fills only from the module stores
+   * the clone's git directory holds; a store that lacks a commit fails it as
+   * `protocol-refused`, and the `network` lane at depth 1 is then the
+   * fallback. D-SG-39: a network fill's `select` is `"all"` or a path list;
+   * an empty list fills nothing.
+   */
+  updateSubmodules(opts: UpdateSubmodulesOptions): Promise<void>;
+  /**
+   * D-SG-36, D-SG-39: the mode, object id, and path of each entry of the
+   * index of the clone `dir`, a gitlink as `160000` and a link as `120000`.
+   */
+  listIndexEntries(opts: { dir: string }): Promise<IndexEntry[]>;
+  /**
+   * D-SG-36: the commit the parent clone `dir` records at the gitlink `path`,
+   * read from its HEAD tree with no peel, or undefined when HEAD holds no
+   * entry there.
+   */
+  readGitlinkCommit(opts: { dir: string; path: string }): Promise<string | undefined>;
   /**
    * Resolve a ref name to the commit it names, or undefined when it names no
    * commit.
@@ -253,6 +283,9 @@ export const DEFAULT_GIT_OPS: GitOps = {
   fetchCommit: defaultGit.fetchCommit,
   checkout: defaultGit.checkout,
   checkoutPinnedCommit: defaultGit.checkoutPinnedCommit,
+  updateSubmodules: defaultGit.updateSubmodules,
+  listIndexEntries: defaultGit.listIndexEntries,
+  readGitlinkCommit: defaultGit.readGitlinkCommit,
   resolveRef: defaultGit.resolveRef,
   resolveRemoteRef: defaultGit.resolveRemoteRef,
   listRemotes: defaultGit.listRemotes,

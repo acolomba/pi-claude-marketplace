@@ -769,6 +769,79 @@ export async function resolveRef(
   return read.exitCode === REF_ABSENT ? undefined : read.stdout.trim();
 }
 
+/** One entry of a clone's index. */
+export interface IndexEntry {
+  /** git's octal mode: `160000` for a gitlink, `120000` for a link, `100644` for a file. */
+  readonly mode: string;
+  /** The object id the entry records; for a gitlink, the submodule's commit. */
+  readonly oid: string;
+  /** The entry's path, as git wrote it. */
+  readonly path: string;
+}
+
+/** One `ls-files -s` record: `<mode> <oid> <stage>`, a tab, and the path. */
+const INDEX_RECORD = /^([0-7]{6}) ([0-9a-f]{40}|[0-9a-f]{64}) [0-3]\t([\s\S]+)$/;
+
+/**
+ * D-SG-36, D-SG-39, upstream `nqt`: the entries of the index of the clone
+ * `opts.dir`, in git's order, from one `ls-files -s -z` on the local lane.
+ * `-z` ends each record with NUL and writes each path as it is, so a path
+ * that holds a newline or a quote stays one path. A record that does not
+ * read as mode, id, stage, and path fails the read, and so does an answer
+ * that outgrows the git process module's stdout capture (WR-04).
+ */
+export async function listIndexEntries(
+  opts: { readonly dir: string },
+  gitProcess: GitProcess = NODE_GIT_PROCESS,
+): Promise<IndexEntry[]> {
+  const listed = await gitProcess.run({
+    subcommand: "ls-files",
+    lane: "local",
+    cwd: opts.dir,
+    options: ["-s", "-z"],
+    timeoutMs: gitTimeoutMs(),
+  });
+  const records = listed.stdout.split("\0");
+  // Every record ends with NUL, so the text after the last one is empty.
+  const fields = records.pop() === "" ? records.map((record) => INDEX_RECORD.exec(record)) : [null];
+  return fields.map((field) => {
+    if (field === null) {
+      throw new GitCommandError(
+        { kind: "failed" },
+        { operation: "ls-files -s" },
+        { cause: new SyntaxError("git printed an index entry that does not read as one") },
+      );
+    }
+
+    const [, mode = "", oid = "", entryPath = ""] = field;
+    return { mode, oid, path: entryPath };
+  });
+}
+
+/**
+ * D-SG-36, upstream `o9e`: the commit the parent clone `opts.dir` records at
+ * the gitlink `opts.path`, read as `rev-parse --verify --quiet HEAD:<path>`
+ * on the local lane, or undefined when HEAD holds no entry there. It never
+ * goes through `resolveRef`: its `^{commit}` would ask the parent's object
+ * store for the submodule's commit, which the parent does not hold. For a
+ * path that is no gitlink it answers that entry's object id.
+ */
+export async function readGitlinkCommit(
+  opts: { readonly dir: string; readonly path: string },
+  gitProcess: GitProcess = NODE_GIT_PROCESS,
+): Promise<string | undefined> {
+  const read = await gitProcess.run({
+    subcommand: "rev-parse",
+    lane: "local",
+    cwd: opts.dir,
+    options: ["--verify", "--quiet"],
+    operands: [`HEAD:${opts.path}`],
+    allowExit: [REF_ABSENT],
+    timeoutMs: gitTimeoutMs(),
+  });
+  return read.exitCode === REF_ABSENT ? undefined : read.stdout.trim();
+}
+
 /** D-SG-40: a full commit id, as Claude Code checks a marketplace `ref`. */
 const PINNED_COMMIT_ID_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 

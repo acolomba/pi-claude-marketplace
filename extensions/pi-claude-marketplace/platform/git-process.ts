@@ -167,6 +167,7 @@ export type GitSubcommand =
   | "for-each-ref"
   | "read-tree"
   | "submodule"
+  | "ls-files"
   | "version";
 
 /** One git command to run. */
@@ -378,8 +379,9 @@ const NO_PROTOCOL = "/";
 // `checkout` reads the marker as a pathspec, so an operand that starts with
 // `-` is refused and `--` ends the argv, which keeps every operand a ref.
 // `submodule` refuses `--end-of-options` and prints its usage text, so its
-// operands, which are paths (D-SG-39), follow `--`. `version` takes no
-// operands. The marker is added once, and only when operands are present.
+// operands, which are paths (D-SG-39), follow `--`. `ls-files`, which reads
+// a clone's index whole, and `version` take no operands. The marker is added
+// once, and only when operands are present.
 interface OperandRule {
   /** Whether the request's operands may reach git. */
   readonly accepts: (options: readonly string[], operands: readonly string[]) => boolean;
@@ -448,6 +450,7 @@ const SUBCOMMAND_RULES: Readonly<Record<GitSubcommand, SubcommandRule>> = {
   submodule: { operands: SEPARATOR_RULE, ssh: true, variables: LITERAL_PATHSPECS },
   "rev-parse": { operands: VERIFY_MARKER_RULE, ssh: false },
   checkout: { operands: DASH_REFUSED_RULE, ssh: false },
+  "ls-files": { operands: NO_OPERANDS_RULE, ssh: false },
   version: { operands: NO_OPERANDS_RULE, ssh: false },
 };
 

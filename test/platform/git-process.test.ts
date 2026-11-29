@@ -2042,6 +2042,11 @@ describe("createGitProcess operands and lanes", () => {
       words: ["submodule", "update", "--init"],
     },
     {
+      label: "ls-files",
+      request: { subcommand: "ls-files", options: ["-s", "-z"] },
+      words: ["ls-files", "-s", "-z"],
+    },
+    {
       label: "rev-parse with --verify",
       request: { subcommand: "rev-parse", options: ["--verify", "--quiet"], operands: ["HEAD"] },
       words: ["rev-parse", "--verify", "--quiet", "--end-of-options", "HEAD"],
@@ -2222,6 +2227,29 @@ describe("createGitProcess operands and lanes", () => {
     );
   });
 
+  test("D-SG-36, D-SG-33: names a failed index read ls-files -s", async () => {
+    // arrange
+    const { git, control, started } = createFakeGit();
+
+    // act
+    const pending = git.run({
+      subcommand: "ls-files",
+      lane: "local",
+      options: ["-s", "-z"],
+      timeoutMs: 5_000,
+    });
+    await started;
+    control.writeStderr("fatal: not a git repository (or any of the parent directories): .git\n");
+    control.close(128);
+
+    // assert
+    await assert.rejects(pending, (error: unknown) => {
+      assert.ok(error instanceof GitCommandError);
+      assert.deepStrictEqual([error.operation, error.exitCode], ["ls-files -s", 128]);
+      return true;
+    });
+  });
+
   test("D-SG-36, D-SG-33: names a failed submodule update by its first option and no path", async () => {
     // arrange
     const { git, control, started } = createFakeGit();
@@ -2266,6 +2294,10 @@ describe("createGitProcess operands and lanes", () => {
     {
       label: "version with an operand",
       request: { subcommand: "version", operands: ["--build-options"] },
+    },
+    {
+      label: "ls-files with an operand",
+      request: { subcommand: "ls-files", operands: ["README.md"] },
     },
   ] satisfies ReadonlyArray<{
     label: string;

@@ -19,10 +19,12 @@ import {
   checkoutPinnedCommit,
   clone,
   fetchCommit,
+  listIndexEntries,
   listRemotes,
   listLocalTags,
   listRemoteTags,
   probeGitHubSsh,
+  readGitlinkCommit,
   resolveRef,
   resolveRemoteRef,
   runWithGitAbortSignal,
@@ -1158,6 +1160,127 @@ describe("updateSubmodules", () => {
         [],
       ],
     );
+  });
+});
+
+describe("listIndexEntries and readGitlinkCommit", () => {
+  test("D-SG-36, D-SG-39: lists a gitlink as 160000, a link as 120000, and a path with a newline as written", async (t) => {
+    // arrange
+    const systemGit = await hermeticGitProcess(t);
+    const repository = await createGitTestRepository(t, { boundary: "local" });
+    await fs.promises.symlink("README.md", path.join(repository.dir, "link"));
+    await repository.commit([{ filepath: "two\nlines.txt", contents: "two\n" }], "two lines");
+    await repository.commitPaths("link", ["link"]);
+    await commitSubmodules(repository, [{ path: "libs/sub", url: "../sub.git", oid: OID_MAIN }]);
+
+    // act
+    const entries = await listIndexEntries({ dir: repository.dir }, systemGit);
+
+    // assert
+    assert.deepStrictEqual(
+      entries.map(({ mode, path: entryPath }) => [mode, entryPath]),
+      [
+        ["100644", ".gitmodules"],
+        ["100644", "README.md"],
+        ["160000", "libs/sub"],
+        ["120000", "link"],
+        ["100644", "two\nlines.txt"],
+      ],
+    );
+    assert.strictEqual(entries[2]?.oid, OID_MAIN);
+  });
+
+  test("D-SG-36: reads the commit a parent records at a gitlink, which its own object store lacks", async (t) => {
+    // arrange
+    const systemGit = await hermeticGitProcess(t);
+    const repository = await createGitTestRepository(t, { boundary: "local" });
+    await commitSubmodules(repository, [{ path: "libs/sub", url: "../sub.git", oid: OID_MAIN }]);
+
+    // act
+    const commit = await readGitlinkCommit({ dir: repository.dir, path: "libs/sub" }, systemGit);
+
+    // assert
+    assert.strictEqual(commit, OID_MAIN);
+  });
+
+  test("D-SG-36, D-SG-13: sends one local ls-files -s -z and one raw HEAD:<path> read, each with the configured limit", async (t) => {
+    // arrange
+    setGitTimeoutVariable(t, "4321");
+    const { gitProcess, requests } = sequencedGitProcess([printed(""), printed("", 1)]);
+
+    // act
+    const entries = await listIndexEntries({ dir: "/clone" }, gitProcess);
+    const commit = await readGitlinkCommit({ dir: "/clone", path: "libs/sub" }, gitProcess);
+
+    // assert
+    assert.deepStrictEqual(
+      { entries, commit, requests },
+      {
+        entries: [],
+        commit: undefined,
+        requests: [
+          {
+            subcommand: "ls-files",
+            lane: "local",
+            cwd: "/clone",
+            options: ["-s", "-z"],
+            timeoutMs: 4321,
+          },
+          {
+            subcommand: "rev-parse",
+            lane: "local",
+            cwd: "/clone",
+            options: ["--verify", "--quiet"],
+            operands: ["HEAD:libs/sub"],
+            allowExit: [1],
+            timeoutMs: 4321,
+          },
+        ],
+      },
+    );
+  });
+
+  for (const { label, stdout } of [
+    { label: "a record with no stage", stdout: `100644 ${OID_MAIN}\tREADME.md\0` },
+    { label: "an answer that does not end with NUL", stdout: `100644 ${OID_MAIN} 0\tREADME.md` },
+  ]) {
+    test(`D-SG-36: fails the index read for ${label}`, async () => {
+      // arrange
+      const { gitProcess } = sequencedGitProcess([printed(stdout)]);
+
+      // act
+      const listing = listIndexEntries({ dir: "/clone" }, gitProcess);
+
+      // assert
+      await assert.rejects(listing, (error: unknown) => {
+        assert.ok(error instanceof GitCommandError);
+        assert.deepStrictEqual(
+          {
+            kind: error.kind,
+            operation: error.operation,
+            cause: error.cause instanceof SyntaxError,
+          },
+          { kind: "failed", operation: "ls-files -s", cause: true },
+        );
+        return true;
+      });
+    });
+  }
+
+  test("WR-04: an index read whose answer outgrew the capture propagates its failure", async () => {
+    // arrange
+    const cut = new GitCommandError(
+      { kind: "failed" },
+      { operation: "ls-files -s", exitCode: 0 },
+      { cause: new RangeError("git wrote more than 8388608 characters to stdout") },
+    );
+    const { gitProcess } = sequencedGitProcess([cut]);
+
+    // act
+    const listing = listIndexEntries({ dir: "/clone" }, gitProcess);
+
+    // assert
+    await assert.rejects(listing, (error: unknown) => error === cut);
   });
 });
 

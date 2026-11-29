@@ -1,11 +1,5 @@
 {
   "entry": ["extensions/pi-claude-marketplace/index.ts"],
-  "ignoreExports": [
-    {
-      "file": "extensions/pi-claude-marketplace/platform/git.ts",
-      "exports": ["updateSubmodules", "UpdateSubmodulesOptions"]
-    }
-  ],
   "rulePacks": ["rule-packs/architecture.json"],
   "ignorePatterns": [".pi/**", ".planning/**"],
   "production": {
