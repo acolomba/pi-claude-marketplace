@@ -32,7 +32,8 @@ last_mapped_at: 2026-10-05
 
 **Auth Provider:**
 - No user-account auth for the extension itself, and no sign-in of its own: git authenticates with what the machine holds, ssh keys and the user's git credential helpers (see APIs & External Services above, D-SG-27)
-- Implementation: `extensions/pi-claude-marketplace/orchestrators/auth-host.ts` binds each git request to its host (`authBundleFor`) and holds the D-1-02 hint text (`NO_STORED_CREDENTIAL_CAUSE`); `platform/git.ts` maps a refused credential to `StoredCredentialRejectedError` only for a request to the bundle's host (GAUTH-04)
+- Implementation: `extensions/pi-claude-marketplace/orchestrators/auth-host.ts` binds each git request to its host (`authBundleFor`) and holds no hint text (D-SG-31 removed the D-1-02 hint); `platform/git.ts` maps a refused credential to `StoredCredentialRejectedError`, a `GitCommandError` subclass, only for a request to the bundle's host (GAUTH-04), and every HTTPS authentication failure shows the one HTTPS remedy (D-SG-31, D-SG-33)
+- Credential redaction: every git output a notice, the JSON output, or the debug log shows goes through one pass, `redactShownText` in `shared/redact-absolute-paths.ts` (D-SG-35)
 - Credential-leak discipline: no credential field (access token, etc.) is ever interpolated into an `Error` or `notify()` call; enforced by `test/architecture/no-credential-leak.test.ts`
 
 ## Monitoring & Observability
