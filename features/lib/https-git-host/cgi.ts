@@ -10,6 +10,10 @@
  * that no ref advertises (SG-HRN-02). Its upload-pack settings reach the
  * backend as `-c` arguments of `git http-backend`, so no `GIT_CONFIG_*`
  * variable is ever in a CGI environment (DRV-03).
+ *
+ * D-SG-40: the host serves partial clones under either policy, as GitHub
+ * does: it honors a clone's `--filter=blob:none`, and a later fetch of the
+ * files the clone lacks gets them.
  */
 
 import { spawn } from "node:child_process";
@@ -47,17 +51,26 @@ export type ShaWantPolicy = "allow-reachable" | "refuse";
 /**
  * Returns the arguments of the git that runs `git http-backend` under
  * `policy`: its upload-pack settings as `-c` arguments, then `http-backend`.
+ * D-SG-40: both policies allow a blob filter.
  */
 export function httpBackendArguments(policy: ShaWantPolicy): string[] {
   switch (policy) {
     case "allow-reachable":
-      return ["-c", "uploadpack.allowReachableSHA1InWant=true", "http-backend"];
+      return [
+        "-c",
+        "uploadpack.allowReachableSHA1InWant=true",
+        "-c",
+        "uploadpack.allowFilter=true",
+        "http-backend",
+      ];
     case "refuse":
       return [
         "-c",
         "uploadpack.allowReachableSHA1InWant=false",
         "-c",
         "uploadpack.allowAnySHA1InWant=false",
+        "-c",
+        "uploadpack.allowFilter=true",
         "http-backend",
       ];
   }

@@ -330,18 +330,27 @@ describe("runHttpBackend", () => {
 describe("httpBackendArguments", () => {
   for (const { title, policy, expectedArguments } of [
     {
-      title: "allows a want of a reachable commit under the allow-reachable policy",
+      title:
+        "allows a want of a reachable commit and a blob filter under the allow-reachable policy",
       policy: "allow-reachable",
-      expectedArguments: ["-c", "uploadpack.allowReachableSHA1InWant=true", "http-backend"],
+      expectedArguments: [
+        "-c",
+        "uploadpack.allowReachableSHA1InWant=true",
+        "-c",
+        "uploadpack.allowFilter=true",
+        "http-backend",
+      ],
     },
     {
-      title: "turns off both SHA-want allow keys under the refuse policy",
+      title: "turns off both SHA-want allow keys and allows a blob filter under the refuse policy",
       policy: "refuse",
       expectedArguments: [
         "-c",
         "uploadpack.allowReachableSHA1InWant=false",
         "-c",
         "uploadpack.allowAnySHA1InWant=false",
+        "-c",
+        "uploadpack.allowFilter=true",
         "http-backend",
       ],
     },

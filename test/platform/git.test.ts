@@ -41,7 +41,7 @@ import { HttpsGitHost } from "../../features/lib/https-git-host/server.ts";
 import { setGitHubBaseUrl } from "../shared/github-base-url-environment.ts";
 
 import { captureDebugLog } from "./debug-log-capture.ts";
-import { registerGitOpsContract } from "./git-ops-contract.ts";
+import { MISSING_OID, registerGitOpsContract } from "./git-ops-contract.ts";
 import {
   createGitTestDirectory,
   createGitTestRepository,
@@ -1158,7 +1158,145 @@ async function movedOrigin(t: TestContext): Promise<{
   return { url: `file://${origin.dir}`, pinnedOid: origin.initialOid };
 }
 
+/**
+ * D-SG-40: the https git host serving `acme/tools`, which honors blob filters
+ * as GitHub does. Its `main` has moved past the first commit, and its
+ * annotated tag `v1` names that commit. The git process trusts the host's
+ * certificate.
+ */
+async function filteringHost(t: TestContext): Promise<{
+  readonly url: string;
+  readonly pinnedOid: string;
+  readonly headOid: string;
+  readonly tagObjectOid: string;
+  readonly gitProcess: GitProcess;
+}> {
+  const root = await realpath(await createGitTestDirectory(t, { boundary: "local" }));
+  const host = await HttpsGitHost.start(root);
+  t.after(() => host.close());
+  const served = await createGitTestRepository(t, { boundary: "local" });
+  const headOid = await served.commit(
+    [
+      { filepath: "README.md", contents: "# moved\n" },
+      { filepath: "two.txt", contents: "two\n" },
+    ],
+    "moved",
+  );
+  await served.run("tag", "-a", "-m", "v1", "v1", served.initialOid);
+  const tagObjectOid = await served.run("rev-parse", "refs/tags/v1");
+  await served.cloneBare(host.repositoryPath("tools"));
+  return {
+    url: host.repositoryUrl("tools"),
+    pinnedOid: served.initialOid,
+    headOid,
+    tagObjectOid,
+    gitProcess: await hermeticGitProcess(t, { GIT_SSL_CAINFO: host.certificatePath }),
+  };
+}
+
+/** The commands of a pinned checkout up to its containment check of `sha`. */
+function pinnedCheckoutCommands(sha: string): string[] {
+  return [
+    ORIGIN_READ,
+    "fetch --upload-pack=git-upload-pack --no-tags --no-recurse-submodules origin +refs/heads/*:refs/marketplace-pin/heads/* +refs/tags/*:refs/marketplace-pin/tags/*",
+    `for-each-ref --count=1 --contains=${sha} refs/marketplace-pin/`,
+  ];
+}
+
 describe("checkoutPinnedCommit", () => {
+  test("D-SG-40: a blob-filtered clone from a filtering host fetches the pinned commit's files during the tree write", async (t) => {
+    // arrange
+    const host = await filteringHost(t);
+    const dir = await cloneTarget(t);
+    await clone({ dir, url: host.url, commitPin: { blobFilter: true } }, host.gitProcess);
+    const promisor = await gitTestCheckout(dir).run("config", "--get", "remote.origin.promisor");
+
+    // act
+    const checkedOut = await checkoutPinnedCommit({ dir, sha: host.pinnedOid }, host.gitProcess);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        promisor,
+        checkedOut,
+        head: await resolveRef({ dir, ref: "HEAD" }, host.gitProcess),
+        readme: await readFile(path.join(dir, "README.md"), "utf8"),
+      },
+      {
+        promisor: "true",
+        checkedOut: { kind: "checked-out" },
+        head: host.pinnedOid,
+        readme: "# local\n",
+      },
+    );
+  });
+
+  for (const { label, sha } of [
+    { label: "a 40-digit id that names no commit here", sha: MISSING_OID },
+    { label: "a 64-digit id in a SHA-1 repository", sha: "ab".repeat(32) },
+  ]) {
+    test(`D-SG-40: answers not-contained for ${label}, which for-each-ref refuses with exit 129`, async (t) => {
+      // arrange
+      const host = await filteringHost(t);
+      const dir = await cloneTarget(t);
+      await clone({ dir, url: host.url, commitPin: { blobFilter: true } }, host.gitProcess);
+      const recorded = recordingGitProcess(host.gitProcess);
+
+      // act
+      const checkedOut = await checkoutPinnedCommit({ dir, sha }, recorded.gitProcess);
+
+      // assert
+      assert.deepStrictEqual(
+        {
+          checkedOut,
+          commands: recorded.commands,
+          head: await resolveRef({ dir, ref: "HEAD" }, host.gitProcess),
+        },
+        {
+          checkedOut: { kind: "not-contained" },
+          commands: pinnedCheckoutCommands(sha),
+          head: host.headOid,
+        },
+      );
+    });
+  }
+
+  test("D-SG-40: answers head-refused with git's error for the id of an annotated tag object, and writes no tree", async (t) => {
+    // arrange
+    const host = await filteringHost(t);
+    const dir = await cloneTarget(t);
+    await clone({ dir, url: host.url, commitPin: { blobFilter: true } }, host.gitProcess);
+    const recorded = recordingGitProcess(host.gitProcess);
+
+    // act
+    const checkedOut = await checkoutPinnedCommit(
+      { dir, sha: host.tagObjectOid },
+      recorded.gitProcess,
+    );
+
+    // assert
+    assert.ok(checkedOut.kind === "head-refused" && checkedOut.cause instanceof GitCommandError);
+    assert.deepStrictEqual(
+      {
+        failure: checkedOut.cause.failure,
+        operation: checkedOut.cause.operation,
+        exitCode: checkedOut.cause.exitCode,
+        commands: recorded.commands,
+        entries: await readdir(dir),
+      },
+      {
+        failure: { kind: "failed" },
+        operation: "update-ref --no-deref",
+        exitCode: 128,
+        commands: [
+          ...pinnedCheckoutCommands(host.tagObjectOid),
+          `update-ref --no-deref HEAD ${host.tagObjectOid}`,
+        ],
+        entries: [".git"],
+      },
+    );
+  });
+
   test("D-SG-40: checks out a commit that main has moved past, with HEAD detached at it and its files in the work tree", async (t) => {
     // arrange
     const origin = await movedOrigin(t);
