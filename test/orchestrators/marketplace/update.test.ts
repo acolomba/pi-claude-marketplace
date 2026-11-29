@@ -6219,6 +6219,43 @@ test("UPD-12: a non-Error remote rejection on a GitHub update under the override
   });
 });
 
+test("GAUTH-04, D-SG-33: a GitHub update without the override that git found no credential for names the GitHub remedy", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({ cwd, name: "private-mp", ref: "main" });
+    const { ctx, run, notifications } = makeCtx();
+    const authError = new GitCommandError(
+      { kind: "https-auth", detail: "no-credential" },
+      {
+        operation: "ls-remote",
+        exitCode: 128,
+        remote: { url: "https://github.com/anthropics/claude-plugins-official.git", gitHub: true },
+      },
+    );
+    const { gitOps } = createGitOps({ remoteThrows: authError });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "private-mp",
+      scope: "project",
+      cwd,
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          'Some operations have failed.\n\n⊘ private-mp [project] (failed)\n  Cloning via HTTPS: https://github.com/anthropics/claude-plugins-official.git\n  ⊘ private-mp (failed) {authentication required}\n    cause: Failed to update marketplace "private-mp". -> git ls-remote failed: https-auth, exit code 128 -> HTTPS authentication with GitHub failed. Make sure that your git credential helper is set up, for example with gh auth login. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds.',
+        severity: "error",
+      },
+    ]);
+  });
+});
+
 test("GHB-03: updating a GitHub marketplace on an invalid base fails the command instead of rendering a row", async (t) => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
