@@ -197,8 +197,11 @@ test("prune removes an orphan dependency through the registered command", async 
       checkoutPinnedCommit: [],
       clone: [],
       fetchCommit: [],
+      listIndexEntries: [],
+      readGitlinkCommit: [],
       resolveRef: [],
       resolveRemoteRef: [],
+      updateSubmodules: [],
     });
   });
 });
@@ -237,8 +240,11 @@ test("prune --dry-run previews the orphan without writing current state", async 
       checkoutPinnedCommit: [],
       clone: [],
       fetchCommit: [],
+      listIndexEntries: [],
+      readGitlinkCommit: [],
       resolveRef: [],
       resolveRemoteRef: [],
+      updateSubmodules: [],
     });
   });
 });

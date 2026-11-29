@@ -32,6 +32,11 @@
 // helpers, and proxies. A request's own `-c` pairs (D-SG-16), such as an
 // `insteadOf` rewrite, come before the module's pairs. git keeps the last
 // value of a single-valued key, so no request pair can undo the hardening.
+// D-SG-38: git passes the `-c` pairs on to the git commands that a recursive
+// clone or a `submodule update` starts for each submodule, so every level
+// gets the same hardening. `submodule.recurse=false` stays on those commands
+// too: it blocks neither `--recurse-submodules` nor `submodule update
+// --recursive`, and it keeps the other commands from recursing.
 //
 // SG-PRC-03: a request without a working directory runs in the neutral
 // directory, a private, empty directory that platform/git-neutral-directory.ts
@@ -161,6 +166,8 @@ export type GitSubcommand =
   | "update-ref"
   | "for-each-ref"
   | "read-tree"
+  | "submodule"
+  | "ls-files"
   | "version";
 
 /** One git command to run. */
@@ -371,8 +378,10 @@ const NO_PROTOCOL = "/";
 // `--verify` and otherwise prints it back, so its operands need `--verify`.
 // `checkout` reads the marker as a pathspec, so an operand that starts with
 // `-` is refused and `--` ends the argv, which keeps every operand a ref.
-// `version` takes no operands. The marker is added once, and
-// only when operands are present.
+// `submodule` refuses `--end-of-options` and prints its usage text, so its
+// operands, which are paths (D-SG-39), follow `--`. `ls-files`, which reads
+// a clone's index whole, and `version` take no operands. The marker is added
+// once, and only when operands are present.
 interface OperandRule {
   /** Whether the request's operands may reach git. */
   readonly accepts: (options: readonly string[], operands: readonly string[]) => boolean;
@@ -397,16 +406,35 @@ const DASH_REFUSED_RULE: OperandRule = {
     operands.length === 0 ? [...options] : [...options, ...operands, "--"],
 };
 
+const SEPARATOR_RULE: OperandRule = {
+  accepts: () => true,
+  words: (options, operands) =>
+    operands.length === 0 ? [...options] : [...options, "--", ...operands],
+};
+
 const NO_OPERANDS_RULE: OperandRule = {
   accepts: (_options, operands) => operands.length === 0,
   words: (options) => options,
 };
 
-// A subcommand's operand rule, and whether it can reach a remote over ssh.
+// A subcommand's operand rule, whether it can reach a remote over ssh, and
+// the variables its commands get.
 interface SubcommandRule {
   readonly operands: OperandRule;
   readonly ssh: boolean;
+  /** Set over the user's values, every spelling replaced, after the lane's variables. */
+  readonly variables?: Readonly<Record<string, string>>;
 }
+
+// D-SG-38, upstream `GRt`: git reads a submodule path operand as a literal
+// path, so `*`, `?`, `[`, and a leading `:(` are plain characters, whatever
+// the user's pathspec variables say.
+const LITERAL_PATHSPECS = {
+  GIT_LITERAL_PATHSPECS: "1",
+  GIT_GLOB_PATHSPECS: "0",
+  GIT_NOGLOB_PATHSPECS: "0",
+  GIT_ICASE_PATHSPECS: "0",
+} as const;
 
 const SUBCOMMAND_RULES: Readonly<Record<GitSubcommand, SubcommandRule>> = {
   clone: { operands: MARKER_RULE, ssh: true },
@@ -417,8 +445,12 @@ const SUBCOMMAND_RULES: Readonly<Record<GitSubcommand, SubcommandRule>> = {
   "update-ref": { operands: MARKER_RULE, ssh: false },
   "for-each-ref": { operands: MARKER_RULE, ssh: false },
   "read-tree": { operands: MARKER_RULE, ssh: false },
+  // A submodule's URL may be an ssh address, so a network-lane update reads
+  // the user's ssh choice.
+  submodule: { operands: SEPARATOR_RULE, ssh: true, variables: LITERAL_PATHSPECS },
   "rev-parse": { operands: VERIFY_MARKER_RULE, ssh: false },
   checkout: { operands: DASH_REFUSED_RULE, ssh: false },
+  "ls-files": { operands: NO_OPERANDS_RULE, ssh: false },
   version: { operands: NO_OPERANDS_RULE, ssh: false },
 };
 
@@ -842,8 +874,9 @@ function searchPath(env: NodeJS.ProcessEnv, rules: PlatformRules): SearchPath {
 }
 
 // D-SG-05: a pure function of the base environment, the platform, the
-// request's lane and lazy-fetch flag, the ssh change, and the real working
-// directory; the base stays unchanged. D-SG-40: a request that may fetch
+// request's subcommand, lane, and lazy-fetch flag, the ssh change, and the
+// real working directory; the base stays unchanged. D-SG-38: a subcommand's
+// own variables, such as the literal pathspecs of `submodule`, come last. D-SG-40: a request that may fetch
 // missing objects gets no GIT_NO_LAZY_FETCH default.
 function gitEnvironment(
   base: NodeJS.ProcessEnv,
@@ -870,7 +903,12 @@ function gitEnvironment(
   }
 
   const laneVariables = { ...LANES[lane].variables, ...LANES[lane].derived(base, rules) };
-  for (const [name, value] of Object.entries({ ...laneVariables, ...ssh.variables })) {
+  const subcommandVariables = SUBCOMMAND_RULES[request.subcommand].variables;
+  for (const [name, value] of Object.entries({
+    ...laneVariables,
+    ...ssh.variables,
+    ...subcommandVariables,
+  })) {
     setVariable(env, name, value, rules);
   }
 

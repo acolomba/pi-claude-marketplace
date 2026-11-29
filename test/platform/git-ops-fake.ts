@@ -8,6 +8,7 @@ import type {
 } from "../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type {
   CommitPinClone,
+  IndexEntry,
   ListRemotesResult,
   PinnedCommitCheckout,
 } from "../../extensions/pi-claude-marketplace/platform/git.ts";
@@ -39,6 +40,21 @@ export interface GitOpsFakeOptions {
    * change to the fake's state, so a case can drive `head-refused`.
    */
   readonly pinnedCheckoutAnswer?: PinnedCommitCheckout;
+  /** D-SG-36: the index entries `listIndexEntries` answers for each directory; none elsewhere. */
+  readonly indexEntries?: Readonly<Record<string, readonly IndexEntry[]>>;
+  /**
+   * D-SG-36: for each directory, the commit `readGitlinkCommit` answers for
+   * each path; undefined for any other path.
+   */
+  readonly gitlinkCommits?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /**
+   * D-SG-36: the error `updateSubmodules` throws on each lane, so a case can
+   * drive the local `protocol-refused` failure and the network fallback. A
+   * lane with no error resolves.
+   */
+  readonly updateSubmodulesErrors?: Partial<
+    Readonly<Record<Parameters<GitOps["updateSubmodules"]>[0]["lane"], Error>>
+  >;
 }
 
 export interface GitOpsFakeCalls {
@@ -48,6 +64,7 @@ export interface GitOpsFakeCalls {
     readonly ref?: string;
     readonly singleBranch?: boolean;
     readonly noCheckout?: boolean;
+    readonly recurseSubmodules?: true;
     readonly commitPin?: CommitPinClone;
     readonly auth?: GitAuthBundle;
   }>;
@@ -68,6 +85,9 @@ export interface GitOpsFakeCalls {
     readonly sha: string;
     readonly auth?: GitAuthBundle;
   }>;
+  readonly updateSubmodules: Array<Parameters<GitOps["updateSubmodules"]>[0]>;
+  readonly listIndexEntries: Array<{ readonly dir: string }>;
+  readonly readGitlinkCommit: Array<{ readonly dir: string; readonly path: string }>;
   readonly resolveRef: Array<{ readonly dir: string; readonly ref: string }>;
   readonly resolveRemoteRef: Array<{
     readonly url: string;
@@ -142,6 +162,18 @@ function snapshotPinnedCheckoutCall(
   return auth === undefined ? snapshot : { ...snapshot, auth };
 }
 
+function snapshotUpdateSubmodulesCall(
+  options: Parameters<GitOps["updateSubmodules"]>[0],
+): GitOpsFakeCalls["updateSubmodules"][number] {
+  if (options.lane === "local") {
+    return structuredClone(options);
+  }
+
+  const { auth, ...dataOptions } = options;
+  const snapshot = structuredClone(dataOptions);
+  return auth === undefined ? snapshot : { ...snapshot, auth };
+}
+
 function snapshotRemoteRefCall(
   options: Parameters<GitOps["resolveRemoteRef"]>[0],
 ): GitOpsFakeCalls["resolveRemoteRef"][number] {
@@ -171,6 +203,9 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
     fetchCommit: [],
     checkout: [],
     checkoutPinnedCommit: [],
+    updateSubmodules: [],
+    listIndexEntries: [],
+    readGitlinkCommit: [],
     resolveRef: [],
     resolveRemoteRef: [],
   };
@@ -298,6 +333,25 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
       state.branch = undefined;
       updateWorktree(pinnedOptions.dir, pinnedOptions.sha);
       return { kind: "checked-out" };
+    },
+    // D-SG-36: a fill resolves unless the case gave its lane an error.
+    async updateSubmodules(updateOptions) {
+      calls.updateSubmodules.push(snapshotUpdateSubmodulesCall(updateOptions));
+      await Promise.resolve();
+      const error = options.updateSubmodulesErrors?.[updateOptions.lane];
+      if (error !== undefined) {
+        throw error;
+      }
+    },
+    async listIndexEntries(listOptions) {
+      calls.listIndexEntries.push(structuredClone(listOptions));
+      await Promise.resolve();
+      return [...(options.indexEntries?.[listOptions.dir] ?? [])];
+    },
+    async readGitlinkCommit(readOptions) {
+      calls.readGitlinkCommit.push(structuredClone(readOptions));
+      await Promise.resolve();
+      return options.gitlinkCommits?.[readOptions.dir]?.[readOptions.path];
     },
     async resolveRef(resolveOptions) {
       calls.resolveRef.push(structuredClone(resolveOptions));

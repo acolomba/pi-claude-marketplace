@@ -10,9 +10,12 @@ import {
   checkoutPinnedCommit,
   clone,
   fetchCommit,
+  listIndexEntries,
   listRemotes,
+  readGitlinkCommit,
   resolveRef,
   resolveRemoteRef,
+  updateSubmodules,
 } from "../../extensions/pi-claude-marketplace/platform/git.ts";
 import { hermeticGitEnvironment } from "../../features/lib/hermetic-git.ts";
 
@@ -77,6 +80,9 @@ export function systemGitOps(systemGit: GitProcess): GitOps {
     fetchCommit: (options) => fetchCommit(options, systemGit),
     checkout: (options) => checkout(options, systemGit),
     checkoutPinnedCommit: (options) => checkoutPinnedCommit(options, systemGit),
+    updateSubmodules: (options) => updateSubmodules(options, systemGit),
+    listIndexEntries: (options) => listIndexEntries(options, systemGit),
+    readGitlinkCommit: (options) => readGitlinkCommit(options, systemGit),
     resolveRef: (options) => resolveRef(options, systemGit),
     resolveRemoteRef: (options) => resolveRemoteRef(options, systemGit),
     listRemotes: (options) => listRemotes(options, systemGit),

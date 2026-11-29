@@ -43,6 +43,9 @@ export const GIT_OPS_CASE_NAMES = [
   "rejects a checkout of a commit the clone does not hold",
   "checks out a pinned commit a branch holds",
   "answers not-contained for a commit no branch or tag holds",
+  "lists the index entries of a clone",
+  "answers undefined for a path HEAD does not hold",
+  "fills no submodule in a repository that has none",
   "resolves a local ref to its commit",
   "answers undefined for a missing local ref",
   "resolves the remote HEAD commit",
@@ -253,6 +256,56 @@ export const gitOpsContractCases = [
         oid: participant.updatedOid,
         contents: null,
       });
+    },
+  },
+  {
+    // D-SG-36: the mode and path of a regular file; its blob id is the
+    // participant's own, so parity covers only these two fields.
+    name: "lists the index entries of a clone",
+    run: async (createGitOps, t) => {
+      // arrange
+      const participant = await createGitOps(t);
+      await participant.gitOps.clone({ dir: participant.cloneDir, url: participant.remoteUrl });
+
+      // act
+      const entries = await participant.gitOps.listIndexEntries({ dir: participant.cloneDir });
+
+      // assert
+      assert.deepStrictEqual(
+        entries.map(({ mode, path }) => ({ mode, path })),
+        [{ mode: "100644", path: "README.md" }],
+      );
+    },
+  },
+  {
+    name: "answers undefined for a path HEAD does not hold",
+    run: async (createGitOps, t) => {
+      // arrange
+      const participant = await createGitOps(t);
+
+      // act
+      const commit = await participant.gitOps.readGitlinkCommit({
+        dir: participant.worktreeDir,
+        path: "libs/missing",
+      });
+
+      // assert
+      assert.strictEqual(commit, undefined);
+    },
+  },
+  {
+    name: "fills no submodule in a repository that has none",
+    run: async (createGitOps, t) => {
+      // arrange
+      const participant = await createGitOps(t);
+
+      // act
+      const filling = await observeVoid(
+        participant.gitOps.updateSubmodules({ dir: participant.worktreeDir, lane: "local" }),
+      );
+
+      // assert
+      assert.strictEqual(filling, undefined);
     },
   },
   {

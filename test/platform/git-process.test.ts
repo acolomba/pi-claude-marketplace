@@ -339,6 +339,14 @@ const LOCAL_LANE = [
   "protocol.file.allow=never",
 ].flatMap((pair) => ["-c", pair]);
 
+// D-SG-38, upstream `GRt`: the pathspec variables of every submodule command.
+const LITERAL_PATHSPECS = {
+  GIT_LITERAL_PATHSPECS: "1",
+  GIT_GLOB_PATHSPECS: "0",
+  GIT_NOGLOB_PATHSPECS: "0",
+  GIT_ICASE_PATHSPECS: "0",
+} as const;
+
 // The user's own git configuration, which every lane keeps.
 const USER_CONFIG = {
   HOME: "/home/user",
@@ -2020,6 +2028,25 @@ describe("createGitProcess operands and lanes", () => {
       words: ["read-tree", "-u", "--reset", "--end-of-options", "HEAD"],
     },
     {
+      label: "submodule",
+      request: {
+        subcommand: "submodule",
+        options: ["update", "--init"],
+        operands: ["libs/sub", "-x", "--end-of-options"],
+      },
+      words: ["submodule", "update", "--init", "--", "libs/sub", "-x", "--end-of-options"],
+    },
+    {
+      label: "submodule without operands",
+      request: { subcommand: "submodule", options: ["update", "--init"] },
+      words: ["submodule", "update", "--init"],
+    },
+    {
+      label: "ls-files",
+      request: { subcommand: "ls-files", options: ["-s", "-z"] },
+      words: ["ls-files", "-s", "-z"],
+    },
+    {
       label: "rev-parse with --verify",
       request: { subcommand: "rev-parse", options: ["--verify", "--quiet"], operands: ["HEAD"] },
       words: ["rev-parse", "--verify", "--quiet", "--end-of-options", "HEAD"],
@@ -2157,6 +2184,100 @@ describe("createGitProcess operands and lanes", () => {
     );
   });
 
+  test("D-SG-36, D-SG-38: runs a local-lane submodule update with the literal pathspecs over the user's values", async () => {
+    // arrange
+    const { git, control, started } = createFakeGit(
+      {
+        PATH: "/usr/bin",
+        GIT_LITERAL_PATHSPECS: "0",
+        GIT_GLOB_PATHSPECS: "1",
+        GIT_NOGLOB_PATHSPECS: "1",
+        GIT_ICASE_PATHSPECS: "1",
+      },
+      { realpaths: { "/work/clone": "/real/clone" } },
+    );
+
+    // act
+    const pending = git.run({
+      subcommand: "submodule",
+      lane: "local",
+      options: ["update", "--init", "--recursive"],
+      cwd: "/work/clone",
+      timeoutMs: 5_000,
+    });
+    await started;
+    control.close(0);
+    await pending;
+
+    // assert
+    const [launch] = control.launches();
+    assert.deepStrictEqual(
+      [launch?.[1], launch?.[2].env],
+      [
+        [...hardening("/dev/null"), ...LOCAL_LANE, "submodule", "update", "--init", "--recursive"],
+        {
+          ...POSIX_FORCED,
+          PATH: "/usr/bin",
+          GIT_CEILING_DIRECTORIES: "/real",
+          GIT_ALLOW_PROTOCOL: "/",
+          GIT_SSH_COMMAND: "false",
+          ...LITERAL_PATHSPECS,
+        },
+      ],
+    );
+  });
+
+  test("D-SG-36, D-SG-33: names a failed index read ls-files -s", async () => {
+    // arrange
+    const { git, control, started } = createFakeGit();
+
+    // act
+    const pending = git.run({
+      subcommand: "ls-files",
+      lane: "local",
+      options: ["-s", "-z"],
+      timeoutMs: 5_000,
+    });
+    await started;
+    control.writeStderr("fatal: not a git repository (or any of the parent directories): .git\n");
+    control.close(128);
+
+    // assert
+    await assert.rejects(pending, (error: unknown) => {
+      assert.ok(error instanceof GitCommandError);
+      assert.deepStrictEqual([error.operation, error.exitCode], ["ls-files -s", 128]);
+      return true;
+    });
+  });
+
+  test("D-SG-36, D-SG-33: names a failed submodule update by its first option and no path", async () => {
+    // arrange
+    const { git, control, started } = createFakeGit();
+
+    // act
+    const pending = git.run({
+      subcommand: "submodule",
+      lane: "local",
+      options: ["update", "--init", "--recursive"],
+      operands: ["libs/sub"],
+      timeoutMs: 5_000,
+    });
+    await started;
+    control.writeStderr("fatal: transport 'https' not allowed\n");
+    control.close(1);
+
+    // assert
+    await assert.rejects(
+      pending,
+      gitFailure({
+        failure: { kind: "protocol-refused" },
+        operation: "submodule update",
+        exitCode: 1,
+        stderr: "fatal: transport 'https' not allowed\n",
+      }),
+    );
+  });
+
   for (const { label, request } of [
     {
       label: "rev-parse with an operand and no --verify",
@@ -2173,6 +2294,10 @@ describe("createGitProcess operands and lanes", () => {
     {
       label: "version with an operand",
       request: { subcommand: "version", operands: ["--build-options"] },
+    },
+    {
+      label: "ls-files with an operand",
+      request: { subcommand: "ls-files", operands: ["README.md"] },
     },
   ] satisfies ReadonlyArray<{
     label: string;
@@ -3522,6 +3647,66 @@ describe("createGitProcess ssh", () => {
       assert.deepStrictEqual(host.probes, []);
     });
   }
+
+  test("D-SG-36, D-SG-38, D-SG-39: runs a network-lane submodule update with its paths after --, the user's ssh in batch mode, and the literal pathspecs", async () => {
+    // arrange
+    const request: GitRequest = {
+      subcommand: "submodule",
+      lane: "network",
+      options: ["update", "--init", "--recursive", "--depth", "1"],
+      operands: ["plugins/a", "plugins/*"],
+      cwd: "/work/clone",
+      timeoutMs: 5_000,
+    };
+
+    // act
+    const launches = await runAfterSshRead(
+      { PATH: "/usr/bin", GIT_GLOB_PATHSPECS: "1" },
+      NO_SSH_CONFIG,
+      request,
+      { realpaths: { "/work/clone": "/real/clone" } },
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      launches.map(([, args, options]) => [args, options.env]),
+      [
+        [
+          SSH_READ,
+          {
+            ...POSIX_FORCED,
+            PATH: "/usr/bin",
+            GIT_GLOB_PATHSPECS: "1",
+            GIT_CEILING_DIRECTORIES: "/",
+            GIT_ALLOW_PROTOCOL: "/",
+            GIT_SSH_COMMAND: "false",
+          },
+        ],
+        [
+          [
+            ...hardening("/dev/null"),
+            "submodule",
+            "update",
+            "--init",
+            "--recursive",
+            "--depth",
+            "1",
+            "--",
+            "plugins/a",
+            "plugins/*",
+          ],
+          {
+            ...POSIX_FORCED,
+            PATH: "/usr/bin",
+            GIT_CEILING_DIRECTORIES: "/real",
+            GIT_SSH_VARIANT: "ssh",
+            GIT_SSH_COMMAND: fromNeutral(`ssh ${BATCH_OPTIONS}`),
+            ...LITERAL_PATHSPECS,
+          },
+        ],
+      ],
+    );
+  });
 
   for (const { label, request, sshCommand } of [
     { label: "a network-lane version", request: VERSION, sshCommand: "ssh -i /home/user/key" },

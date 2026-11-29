@@ -20,6 +20,7 @@ const INITIAL_OID = "1111111111111111111111111111111111111111";
 const UPDATED_OID = "2222222222222222222222222222222222222222";
 /** The commit a fake made with no `updatedOid` holds as its remote HEAD. */
 const UPDATED_OID_OF_FAKE = "0000000000000000000000000000000000000002";
+const README_BLOB_OID = "3333333333333333333333333333333333333333";
 
 function createFakeParticipant(): GitOpsContractParticipant {
   const git = createGitOpsFake({
@@ -31,6 +32,9 @@ function createFakeParticipant(): GitOpsContractParticipant {
     worktreeDir: "/memory/worktree",
     listRemotesResult: { kind: "origin", url: REMOTE_URL },
     absentCommits: [MISSING_OID],
+    indexEntries: {
+      "/memory/clone": [{ mode: "100644", oid: README_BLOB_OID, path: "README.md" }],
+    },
   });
 
   return {
@@ -142,9 +146,85 @@ describe("createGitOpsFake", () => {
       fetchCommit: [{ dir: "/memory/worktree", sha: UPDATED_OID_OF_FAKE }],
       checkout: [{ dir: "/memory/copy", ref: "feature", fromCopiedGitDir: true }],
       checkoutPinnedCommit: [],
+      updateSubmodules: [],
+      listIndexEntries: [],
+      readGitlinkCommit: [],
       resolveRef: [],
       resolveRemoteRef: [{ url: REMOTE_URL, ref: "main" }],
     });
+  });
+
+  test("D-SG-36: fails a submodule fill on the lane the case names and records each fill", async () => {
+    // arrange
+    const auth = { host: "git.example.invalid" } satisfies GitAuthBundle;
+    const refused = new GitCommandError(
+      { kind: "protocol-refused" },
+      { operation: "submodule update", exitCode: 1 },
+    );
+    const git = createGitOpsFake({
+      boundary: "memory",
+      updateSubmodulesErrors: { local: refused },
+    });
+
+    // act
+    const local = git.gitOps.updateSubmodules({ dir: "/memory/copy", lane: "local" });
+    await assert.rejects(local, (error: unknown) => error === refused);
+    await git.gitOps.updateSubmodules({
+      dir: "/memory/copy",
+      lane: "network",
+      select: ["plugins/a"],
+      auth,
+    });
+
+    // assert
+    assert.deepStrictEqual(git.state.calls.updateSubmodules, [
+      { dir: "/memory/copy", lane: "local" },
+      { dir: "/memory/copy", lane: "network", select: ["plugins/a"], auth },
+    ]);
+    const [, network] = git.state.calls.updateSubmodules;
+    assert.strictEqual(network?.lane === "network" ? network.auth : undefined, auth);
+  });
+
+  test("D-SG-36: answers each directory's index entries and gitlink commits and records each read", async () => {
+    // arrange
+    const gitlink = { mode: "160000", oid: UPDATED_OID, path: "libs/sub" };
+    const git = createGitOpsFake({
+      boundary: "memory",
+      indexEntries: { "/memory/clone": [gitlink] },
+      gitlinkCommits: { "/memory/clone": { "libs/sub": UPDATED_OID } },
+    });
+
+    // act
+    const entries = await git.gitOps.listIndexEntries({ dir: "/memory/clone" });
+    const otherEntries = await git.gitOps.listIndexEntries({ dir: "/memory/other" });
+    const commit = await git.gitOps.readGitlinkCommit({ dir: "/memory/clone", path: "libs/sub" });
+    const otherCommit = await git.gitOps.readGitlinkCommit({
+      dir: "/memory/other",
+      path: "libs/sub",
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        entries,
+        otherEntries,
+        commit,
+        otherCommit,
+        listed: git.state.calls.listIndexEntries,
+        read: git.state.calls.readGitlinkCommit,
+      },
+      {
+        entries: [gitlink],
+        otherEntries: [],
+        commit: UPDATED_OID,
+        otherCommit: undefined,
+        listed: [{ dir: "/memory/clone" }, { dir: "/memory/other" }],
+        read: [
+          { dir: "/memory/clone", path: "libs/sub" },
+          { dir: "/memory/other", path: "libs/sub" },
+        ],
+      },
+    );
   });
 
   test("D-SG-40: answers every pinned checkout with the configured answer and records it", async () => {
@@ -210,6 +290,9 @@ describe("createGitOpsFake", () => {
       ],
       checkout: [],
       checkoutPinnedCommit: [],
+      updateSubmodules: [],
+      listIndexEntries: [],
+      readGitlinkCommit: [],
       resolveRef: [],
       resolveRemoteRef: [{ url: REMOTE_URL, ref: "main", auth }],
     });
