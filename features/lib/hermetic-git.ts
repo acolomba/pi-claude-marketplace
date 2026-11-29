@@ -63,3 +63,27 @@ export async function runGit(cwd: string, home: string, ...args: string[]): Prom
   );
   return stdout.trim();
 }
+
+/**
+ * Runs git with `args` in `cwd`, the environment of `home`, and the named
+ * `variables`, requires it to fail, and returns its standard error. Like
+ * `runGit`, it never blocks.
+ */
+export async function runFailingGit(
+  cwd: string,
+  home: string,
+  variables: HermeticGitVariables,
+  ...args: string[]
+): Promise<string> {
+  try {
+    await execFileAsync("git", args, { cwd, env: hermeticGitEnvironment(home, variables) });
+  } catch (error: unknown) {
+    if (error instanceof Error && "stderr" in error && typeof error.stderr === "string") {
+      return error.stderr;
+    }
+
+    throw error;
+  }
+
+  throw new Error(`git ${args.join(" ")} succeeded, but it was expected to fail`);
+}

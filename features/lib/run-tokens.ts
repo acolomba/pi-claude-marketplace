@@ -21,7 +21,10 @@
  * digits, so a result is projected through the commit tokens first. An error
  * token such as `{mcp-adapter.json read error}` stands for the message this
  * Node gives a file call that a step set up to fail, which differs between Node
- * majors; the step reads it back by making the same call. An error token also
+ * majors; the step reads it back by making the same call.
+ * `{dropped connection error}` is an error token of the same kind: the words
+ * this machine's git prints for a connection the git host dropped, which
+ * depend on the libcurl and TLS library git links. An error token also
  * stands for its message with each quoted path cut to its last segment, which
  * is how import and apply show a redacted cause. Only
  * `{read-only skill directory removal error}` also stands for its message with

@@ -35,7 +35,7 @@ import {
   readRedirectLog,
   writeRedirectConfig,
 } from "../lib/github-redirect/extension.ts";
-import { runGit } from "../lib/hermetic-git.ts";
+import { runFailingGit, runGit } from "../lib/hermetic-git.ts";
 import { armedStatus } from "../lib/https-git-host/server.ts";
 import { expandTokens } from "../lib/run-tokens.ts";
 import { harnessDirectory } from "../lib/turn-records.ts";
@@ -148,10 +148,47 @@ Given(
   },
 );
 
+/**
+ * The words that this machine's git prints after `fatal: unable to access
+ * '<url>': ` when the git host drops the connection to `url`. They come from
+ * the libcurl that git links and its TLS library, so they differ between git
+ * builds, and the step reads them back by making the same request.
+ */
+async function droppedConnectionWords(world: ScenarioWorld, url: string): Promise<string> {
+  const { gitHost } = world;
+  const stderr = await runFailingGit(
+    gitHost.gitHome,
+    gitHost.gitHome,
+    { GIT_SSL_CAINFO: gitHost.certificatePath },
+    "ls-remote",
+    url,
+  );
+  const prefix = `fatal: unable to access '${url}/': `;
+  const line = stderr.split("\n").find((printed) => printed.startsWith(prefix));
+  assert.ok(line !== undefined, `git printed no dropped connection line: ${stderr}`);
+  const words = line.slice(prefix.length);
+  assert.notStrictEqual(words, "", "git named no reason for the dropped connection");
+  return words;
+}
+
+// D-SG-32: a dropped connection's line comes from the libcurl and TLS library
+// that git links, so a result shows it as `{dropped connection error}`. The
+// step records it from the same request; a hosted catalog is read without
+// git, so its arm records nothing.
 Given(
   "the git host drops the connection for the {git repository}",
   async function (this: ScenarioWorld, reference: GitRepositoryReference): Promise<void> {
     await armRepository(this, reference, { kind: "drop" });
+    if (
+      reference.subject === "marketplace" &&
+      this.requirePublished(reference.name).kind === "hosted"
+    ) {
+      return;
+    }
+
+    const { owner, directory } = servedRepository(this, reference);
+    const url = `https://${this.tokens.gitHost}/${owner}/${directory}.git`;
+    this.recordErrorMessage("{dropped connection error}", await droppedConnectionWords(this, url));
   },
 );
 
