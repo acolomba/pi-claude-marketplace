@@ -45,26 +45,32 @@ export function redactShownText(text: string, urls: readonly string[] = []): str
  * anchor means a path embedded in a `file://` URL is left alone; nothing in
  * this extension composes one, and a mangled URL is worse for diagnosis than
  * an unredacted one.
+ *
+ * The four rules that name a path between a fixed prefix and a fixed end read
+ * at most 4096 characters of path, the POSIX `PATH_MAX`. An unbounded lazy
+ * path made each rule quadratic in the text's length when the end never
+ * came, and every debug line runs this pass (D-SG-35). A longer path is left
+ * to the general rule at the end.
  */
 export function redactAbsolutePaths(text: string): string {
   const stateLock = text
     .replace(
-      /(Another pi-claude-marketplace operation is in progress for (?:user|project) scope \()((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).*?[\\/]\.state-lock)(\)\. Retry after it completes\.)/gs,
+      /(Another pi-claude-marketplace operation is in progress for (?:user|project) scope \()((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).{0,4096}?[\\/]\.state-lock)(\)\. Retry after it completes\.)/gs,
       (_match: string, prefix: string, lockPath: string, suffix: string) =>
         prefix + pathBasename(lockPath) + suffix,
     )
     .replace(
-      /(The (?:user|project) scope state lock \()((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).*?[\\/]\.state-lock)(\) was lost before the operation finished\. Run the command again\.)/gs,
+      /(The (?:user|project) scope state lock \()((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).{0,4096}?[\\/]\.state-lock)(\) was lost before the operation finished\. Run the command again\.)/gs,
       (_match: string, prefix: string, lockPath: string, suffix: string) =>
         prefix + pathBasename(lockPath) + suffix,
     );
   const unquoted = stateLock
     .replace(
-      /(\bstate\.json at )((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).*?[\\/]state\.json)(?= (?:is not valid JSON|has an unsupported schema version|failed schema validation))/gs,
+      /(\bstate\.json at )((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).{0,4096}?[\\/]state\.json)(?= (?:is not valid JSON|has an unsupported schema version|failed schema validation))/gs,
       (_match: string, prefix: string, filePath: string) => prefix + pathBasename(filePath),
     )
     .replace(
-      /(\bFailed to (?:read|write) )((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).*?)(?=: )/gs,
+      /(\bFailed to (?:read|write) )((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).{0,4096}?)(?=: )/gs,
       (_match: string, prefix: string, filePath: string) => prefix + pathBasename(filePath),
     );
   // Node errno messages end with one quoted path or two separated by "' -> '".
