@@ -2015,6 +2015,11 @@ describe("createGitProcess operands and lanes", () => {
       words: ["for-each-ref", "--format=%(refname:strip=2)", "--end-of-options", "refs/tags"],
     },
     {
+      label: "read-tree",
+      request: { subcommand: "read-tree", options: ["-u", "--reset"], operands: ["HEAD"] },
+      words: ["read-tree", "-u", "--reset", "--end-of-options", "HEAD"],
+    },
+    {
       label: "rev-parse with --verify",
       request: { subcommand: "rev-parse", options: ["--verify", "--quiet"], operands: ["HEAD"] },
       words: ["rev-parse", "--verify", "--quiet", "--end-of-options", "HEAD"],
@@ -3353,6 +3358,162 @@ describe("createGitProcess ssh", () => {
         gitFailure({
           failure: { kind: "refused-input" },
           operation: request.subcommand,
+          exitCode: null,
+          stderr: "",
+        }),
+      );
+      assert.deepStrictEqual(control.launches(), []);
+      assert.deepStrictEqual(host.probes, []);
+    });
+  }
+
+  for (const subcommand of ["read-tree", "checkout"] as const) {
+    test(`D-SG-40: runs a network-lane ${subcommand} that asks for lazy fetch with no GIT_NO_LAZY_FETCH and the user's ssh in batch mode`, async () => {
+      // arrange
+      const request: GitRequest = {
+        subcommand,
+        lane: "network",
+        options: ["--quiet"],
+        cwd: "/work/clone",
+        lazyFetch: true,
+        timeoutMs: 5_000,
+      };
+      const { GIT_NO_LAZY_FETCH: _default, ...forcedWithoutLazyFetch } = POSIX_FORCED;
+
+      // act
+      const launches = await runAfterSshRead({ PATH: "/usr/bin" }, NO_SSH_CONFIG, request, {
+        realpaths: { "/work/clone": "/real/clone" },
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        launches.map(([, args, options]) => [args, options.env]),
+        [
+          [
+            SSH_READ,
+            {
+              ...POSIX_FORCED,
+              PATH: "/usr/bin",
+              GIT_CEILING_DIRECTORIES: "/",
+              GIT_ALLOW_PROTOCOL: "/",
+              GIT_SSH_COMMAND: "false",
+            },
+          ],
+          [
+            [...hardening("/dev/null"), subcommand, "--quiet"],
+            {
+              ...forcedWithoutLazyFetch,
+              PATH: "/usr/bin",
+              GIT_CEILING_DIRECTORIES: "/real",
+              GIT_SSH_VARIANT: "ssh",
+              GIT_SSH_COMMAND: fromNeutral(`ssh ${BATCH_OPTIONS}`),
+            },
+          ],
+        ],
+      );
+    });
+  }
+
+  test("D-SG-40: keeps the user's own GIT_NO_LAZY_FETCH on a request that asks for lazy fetch", async () => {
+    // arrange
+    const request: GitRequest = {
+      subcommand: "read-tree",
+      lane: "network",
+      options: ["-u", "--reset"],
+      operands: ["HEAD"],
+      lazyFetch: true,
+      timeoutMs: 5_000,
+    };
+
+    // act
+    const launches = await runAfterSshRead(
+      { PATH: "/usr/bin", GIT_NO_LAZY_FETCH: "0" },
+      NO_SSH_CONFIG,
+      request,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      launches.map(([, , options]) => options.env.GIT_NO_LAZY_FETCH),
+      ["1", "0"],
+    );
+  });
+
+  test("D-SG-40: runs a network-lane read-tree that does not ask for lazy fetch with GIT_NO_LAZY_FETCH and no ssh read", async () => {
+    // arrange
+    const { git, launches } = createSequencedGit();
+
+    // act
+    const pending = git.run({
+      subcommand: "read-tree",
+      lane: "network",
+      options: ["-u", "--reset"],
+      operands: ["HEAD"],
+      timeoutMs: 5_000,
+    });
+    (await launches.at(0)).close(0);
+    await pending;
+
+    // assert
+    assert.deepStrictEqual(
+      launches.all().map(([, args, options]) => [args, options.env]),
+      [
+        [
+          [...hardening("/dev/null"), "read-tree", "-u", "--reset", "--end-of-options", "HEAD"],
+          { ...POSIX_FORCED, PATH: "/usr/bin", GIT_CEILING_DIRECTORIES: "/" },
+        ],
+      ],
+    );
+  });
+
+  for (const { label, request, operation } of [
+    {
+      label: "a local-lane read-tree",
+      request: {
+        subcommand: "read-tree",
+        lane: "local",
+        options: ["-u", "--reset"],
+        operands: ["HEAD"],
+        lazyFetch: true,
+        timeoutMs: 5_000,
+      },
+      operation: "read-tree -u",
+    },
+    {
+      label: "a local-lane checkout",
+      request: {
+        subcommand: "checkout",
+        lane: "local",
+        options: ["-f"],
+        operands: ["main"],
+        lazyFetch: true,
+        timeoutMs: 5_000,
+      },
+      operation: "checkout -f",
+    },
+    {
+      label: "a network-lane fetch",
+      request: {
+        subcommand: "fetch",
+        lane: "network",
+        options: ["--no-tags"],
+        operands: ["origin"],
+        lazyFetch: true,
+        timeoutMs: 5_000,
+      },
+      operation: "fetch --no-tags",
+    },
+  ] satisfies ReadonlyArray<{ label: string; request: GitRequest; operation: string }>) {
+    test(`D-SG-40: refuses lazy fetch on ${label} before any lookup or spawn`, async () => {
+      // arrange
+      const { git, control, host } = createFakeGit();
+
+      // act & assert
+      await assert.rejects(
+        git.run(request),
+        gitFailure({
+          failure: { kind: "refused-input" },
+          operation,
           exitCode: null,
           stderr: "",
         }),

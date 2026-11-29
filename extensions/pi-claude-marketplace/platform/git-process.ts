@@ -57,10 +57,14 @@
 // The network lane keeps the user's GIT_ALLOW_PROTOCOL without ext, fd, git,
 // ftp, and ftps. The user's list still decides every other transport,
 // remote helpers included, as git's allow-list does, and no config can
-// re-allow a transport the list leaves out (D-SG-05).
+// re-allow a transport the list leaves out (D-SG-05). D-SG-40: git fetches
+// missing objects from a partial clone's remote only for a network-lane
+// read-tree or checkout that asks for it; every other command runs with
+// GIT_NO_LAZY_FETCH=1 unless the user set a value of their own.
 //
-// D-SG-05, SG-PRC-02, Q14 `nn`: a network-lane clone, fetch, or ls-remote
-// runs the user's own ssh in batch mode. The module first reads
+// D-SG-05, SG-PRC-02, Q14 `nn`: a network-lane clone, fetch, or ls-remote,
+// and a read-tree or checkout that may fetch missing objects, runs the user's
+// own ssh in batch mode. The module first reads
 // `core.sshCommand` and `ssh.variant` with one local-lane `git config` in the
 // neutral directory. The user's command is a non-empty GIT_SSH_COMMAND, else
 // that `core.sshCommand`, else GIT_SSH quoted for `sh`, else `ssh`. The
@@ -156,6 +160,7 @@ export type GitSubcommand =
   | "tag"
   | "update-ref"
   | "for-each-ref"
+  | "read-tree"
   | "version";
 
 /** One git command to run. */
@@ -194,6 +199,14 @@ export interface GitRequest {
    * that asks for it is refused before anything starts.
    */
   readonly sshTail?: "print-config";
+  /**
+   * D-SG-40, upstream `Bxn`: lets git fetch the objects a partial clone lacks
+   * from its remote, so the module adds no GIT_NO_LAZY_FETCH and a user's own
+   * value stays. git then starts a fetch, so the request gets the batch-mode
+   * ssh command. Only a network-lane `read-tree` or `checkout` accepts it; any
+   * other request that asks for it is refused before anything starts.
+   */
+  readonly lazyFetch?: true;
   /**
    * D-SG-35: the remote a network request reaches, with the raw URL it sends.
    * `settleRun` replaces that URL's credential-bearing spellings in git's
@@ -351,9 +364,10 @@ const BANNED_PROTOCOLS: ReadonlySet<string> = new Set(["ext", "fd", "git", "ftp"
 const NO_PROTOCOL = "/";
 
 // SG-PRC-01, E7: how a subcommand takes operands, from git 2.43's answers.
-// `clone`, `fetch`, `ls-remote`, `config`, `tag`, `update-ref`, and
-// `for-each-ref` accept `--end-of-options` before the operands; D-SG-09 reads
-// the local tag list with `for-each-ref`. `rev-parse` accepts it only with
+// `clone`, `fetch`, `ls-remote`, `config`, `tag`, `update-ref`,
+// `for-each-ref`, and `read-tree` accept `--end-of-options` before the
+// operands; D-SG-09 reads the local tag list with `for-each-ref`, and D-SG-40
+// writes a pinned commit's tree with `read-tree`. `rev-parse` accepts it only with
 // `--verify` and otherwise prints it back, so its operands need `--verify`.
 // `checkout` reads the marker as a pathspec, so an operand that starts with
 // `-` is refused and `--` ends the argv, which keeps every operand a ref.
@@ -402,6 +416,7 @@ const SUBCOMMAND_RULES: Readonly<Record<GitSubcommand, SubcommandRule>> = {
   tag: { operands: MARKER_RULE, ssh: false },
   "update-ref": { operands: MARKER_RULE, ssh: false },
   "for-each-ref": { operands: MARKER_RULE, ssh: false },
+  "read-tree": { operands: MARKER_RULE, ssh: false },
   "rev-parse": { operands: VERIFY_MARKER_RULE, ssh: false },
   checkout: { operands: DASH_REFUSED_RULE, ssh: false },
   version: { operands: NO_OPERANDS_RULE, ssh: false },
@@ -627,6 +642,17 @@ function acceptsSshTail(request: GitRequest): boolean {
   );
 }
 
+// D-SG-40: whether `request` may carry `lazyFetch`. Only a network-lane
+// `read-tree` or `checkout` may, because only they write a work tree from
+// objects a partial clone may lack.
+function acceptsLazyFetch(request: GitRequest): boolean {
+  return (
+    request.lazyFetch === undefined ||
+    (request.lane === "network" &&
+      (request.subcommand === "read-tree" || request.subcommand === "checkout"))
+  );
+}
+
 // D-SG-05, Q14 `nn`: the user's ssh command with the variant's options, run
 // from the neutral directory. GIT_SSH_COMMAND outranks every config scope,
 // so a repository's own `core.sshCommand` never runs, and GIT_SSH goes.
@@ -815,15 +841,18 @@ function searchPath(env: NodeJS.ProcessEnv, rules: PlatformRules): SearchPath {
   return { value, directories: absoluteEntries(value, rules) };
 }
 
-// D-SG-05: a pure function of the base environment, the platform, the lane,
-// the ssh change, and the real working directory; the base stays unchanged.
+// D-SG-05: a pure function of the base environment, the platform, the
+// request's lane and lazy-fetch flag, the ssh change, and the real working
+// directory; the base stays unchanged. D-SG-40: a request that may fetch
+// missing objects gets no GIT_NO_LAZY_FETCH default.
 function gitEnvironment(
   base: NodeJS.ProcessEnv,
   rules: PlatformRules,
-  lane: GitLane,
+  request: GitRequest,
   ssh: EnvironmentChange,
   cwd: string,
 ): NodeJS.ProcessEnv {
+  const { lane } = request;
   const env = { ...base };
   for (const name of [...REMOVED_VARIABLES, ...LANES[lane].removed, ...ssh.removed]) {
     removeVariable(env, name, rules);
@@ -834,7 +863,8 @@ function gitEnvironment(
   }
 
   for (const [name, value] of Object.entries(DEFAULT_VARIABLES)) {
-    if (spellingsOf(env, name, rules).length === 0) {
+    const lazyFetchAllowed = request.lazyFetch === true && name === "GIT_NO_LAZY_FETCH";
+    if (!lazyFetchAllowed && spellingsOf(env, name, rules).length === 0) {
       env[name] = value;
     }
   }
@@ -1179,7 +1209,7 @@ export function createGitProcess(options: GitProcessOptions): SystemGitProcess {
 
     // A refused request starts nothing, and its error names no operand.
     const words = subcommandWords(request);
-    if (words === undefined || !acceptsSshTail(request)) {
+    if (words === undefined || !acceptsSshTail(request) || !acceptsLazyFetch(request)) {
       throw new GitCommandError({ kind: "refused-input" }, { operation });
     }
 
@@ -1199,7 +1229,7 @@ export function createGitProcess(options: GitProcessOptions): SystemGitProcess {
         command: git,
         args: gitArguments(request, rules, words),
         cwd,
-        env: gitEnvironment(options.env, rules, request.lane, ssh, cwd),
+        env: gitEnvironment(options.env, rules, request, ssh, cwd),
         timeoutMs,
         killGraceMs: options.killGraceMs,
         signal: request.signal,
@@ -1217,15 +1247,17 @@ export function createGitProcess(options: GitProcessOptions): SystemGitProcess {
   }
 
   // D-SG-05: a network-lane command that can use ssh first reads the user's
-  // ssh choice, under the request's deadline and cancellation. No debug log
-  // names the command or the read, because a user's ssh arguments can name
-  // key files.
+  // ssh choice, under the request's deadline and cancellation. D-SG-40: a
+  // lazy-fetch request can, because git fetches from the clone's remote. No
+  // debug log names the command or the read, because a user's ssh arguments
+  // can name key files.
   async function sshChange(
     request: GitRequest,
     rules: PlatformRules,
     deadline: number,
   ): Promise<EnvironmentChange> {
-    if (request.lane === "local" || !SUBCOMMAND_RULES[request.subcommand].ssh) {
+    const reachesSsh = SUBCOMMAND_RULES[request.subcommand].ssh || request.lazyFetch === true;
+    if (request.lane === "local" || !reachesSsh) {
       return NO_CHANGE;
     }
 

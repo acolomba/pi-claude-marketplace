@@ -16,6 +16,7 @@ import { describe, test, type TestContext } from "node:test";
 
 import {
   checkout,
+  checkoutPinnedCommit,
   clone,
   fetchCommit,
   listRemotes,
@@ -748,6 +749,54 @@ describe("clone", () => {
       return true;
     });
   });
+
+  for (const { label, blobFilter, filter } of [
+    { label: "with the blob filter", blobFilter: true, filter: ["--filter=blob:none"] },
+    { label: "without the blob filter", blobFilter: false, filter: [] },
+  ]) {
+    test(`D-SG-40: a commit-pin clone ${label} asks for the whole history with no checkout, branch, or depth`, async () => {
+      // arrange
+      const requests: GitRequest[] = [];
+      const stubGit: GitProcess = {
+        locate: () => Promise.resolve("/usr/bin/git"),
+        run: (request) => {
+          requests.push(request);
+          return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" });
+        },
+      };
+
+      // act
+      await clone(
+        {
+          dir: "/staging",
+          url: REMOTE_URL,
+          ref: "dev",
+          singleBranch: true,
+          noCheckout: false,
+          commitPin: { blobFilter },
+        },
+        stubGit,
+      );
+
+      // assert
+      assert.deepStrictEqual(
+        requests.map((request) => [
+          request.subcommand,
+          request.lane,
+          request.options,
+          request.operands,
+        ]),
+        [
+          [
+            "clone",
+            "network",
+            ["--no-checkout", "--no-recurse-submodules", "--origin", "origin", ...filter],
+            [REMOTE_URL, "/staging"],
+          ],
+        ],
+      );
+    });
+  }
 });
 
 const ORIGIN_READ = "config --local --get remote.origin.url";
@@ -1057,6 +1106,279 @@ describe("fetchCommit", () => {
     await assert.rejects(fetching, (error: unknown) => error === firstFailure);
     assert.deepStrictEqual(subcommands, ["config", "fetch", "rev-parse"]);
   });
+});
+
+/** A git process that answers its runs in order from `answers`, keeping each request. */
+function sequencedGitProcess(answers: ReadonlyArray<GitResult | Error>): {
+  readonly gitProcess: GitProcess;
+  readonly requests: GitRequest[];
+} {
+  const requests: GitRequest[] = [];
+  return {
+    requests,
+    gitProcess: {
+      locate: () => Promise.resolve("/usr/bin/git"),
+      run: (request) => {
+        const answer = answers[requests.length] ?? new Error(`no answer for ${request.subcommand}`);
+        requests.push(request);
+        return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+      },
+    },
+  };
+}
+
+/** A run that exited with `exitCode` and printed `stdout`. */
+function printed(stdout: string, exitCode = 0): GitResult {
+  return { exitCode, stdout, stderr: "" };
+}
+
+/** The runs of a pinned checkout up to its containment check, answered as git does. */
+function pinnedCheckoutReads(containment: GitResult): GitResult[] {
+  return [printed(`${REMOTE_URL}\n`), printed(""), containment];
+}
+
+const PIN_REF_LINE = `${OID_MAIN} commit\trefs/marketplace-pin/heads/main\n`;
+
+/**
+ * D-SG-40: a repository whose `main` holds a second commit past the first, so
+ * the first commit is one a branch holds but not the branch's tip.
+ */
+async function movedOrigin(t: TestContext): Promise<{
+  readonly url: string;
+  readonly pinnedOid: string;
+}> {
+  const origin = await createGitTestRepository(t, { boundary: "local" });
+  await origin.commit(
+    [
+      { filepath: "README.md", contents: "# moved\n" },
+      { filepath: "two.txt", contents: "two\n" },
+    ],
+    "moved",
+  );
+  return { url: `file://${origin.dir}`, pinnedOid: origin.initialOid };
+}
+
+describe("checkoutPinnedCommit", () => {
+  test("D-SG-40: checks out a commit that main has moved past, with HEAD detached at it and its files in the work tree", async (t) => {
+    // arrange
+    const origin = await movedOrigin(t);
+    const systemGit = await hermeticGitProcess(t);
+    const dir = await cloneTarget(t);
+    await clone({ dir, url: origin.url, commitPin: { blobFilter: false } }, systemGit);
+
+    // act
+    const checkedOut = await checkoutPinnedCommit({ dir, sha: origin.pinnedOid }, systemGit);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        checkedOut,
+        head: await resolveRef({ dir, ref: "HEAD" }, systemGit),
+        branch: await checkedOutBranch(dir),
+        entries: (await readdir(dir)).sort(),
+        readme: await readFile(path.join(dir, "README.md"), "utf8"),
+      },
+      {
+        checkedOut: { kind: "checked-out" },
+        head: origin.pinnedOid,
+        branch: undefined,
+        entries: [".git", "README.md"],
+        readme: "# local\n",
+      },
+    );
+  });
+
+  test("D-SG-40, D-SG-13, D-PL8-24: sends the pin-ref fetch and the lazy tree write to the recorded origin, with the limit and the scope's signal", async (t) => {
+    // arrange
+    setGitTimeoutVariable(t, "4321");
+    const signal = new AbortController().signal;
+    const { gitProcess, requests } = sequencedGitProcess([
+      ...pinnedCheckoutReads(printed(PIN_REF_LINE)),
+      printed(""),
+      printed(`${OID_MAIN}\n`),
+      printed(""),
+    ]);
+
+    // act
+    const checkedOut = await runWithGitAbortSignal(signal, () =>
+      checkoutPinnedCommit({ dir: "/clone", sha: OID_MAIN }, gitProcess),
+    );
+
+    // assert
+    assert.deepStrictEqual(checkedOut, { kind: "checked-out" });
+    assert.deepStrictEqual(requests, [
+      {
+        subcommand: "config",
+        lane: "local",
+        cwd: "/clone",
+        options: ["--local", "--get"],
+        operands: ["remote.origin.url"],
+        allowExit: [1],
+        timeoutMs: 4321,
+      },
+      {
+        subcommand: "fetch",
+        lane: "network",
+        options: ["--upload-pack=git-upload-pack", "--no-tags", "--no-recurse-submodules"],
+        operands: [
+          "origin",
+          "+refs/heads/*:refs/marketplace-pin/heads/*",
+          "+refs/tags/*:refs/marketplace-pin/tags/*",
+        ],
+        config: [],
+        cwd: "/clone",
+        timeoutMs: 4321,
+        signal,
+        remote: { url: REMOTE_URL, gitHub: false },
+      },
+      {
+        subcommand: "for-each-ref",
+        lane: "local",
+        cwd: "/clone",
+        options: ["--count=1", `--contains=${OID_MAIN}`],
+        operands: ["refs/marketplace-pin/"],
+        allowExit: [129],
+        timeoutMs: 4321,
+      },
+      {
+        subcommand: "update-ref",
+        lane: "local",
+        cwd: "/clone",
+        options: ["--no-deref"],
+        operands: ["HEAD", OID_MAIN],
+        timeoutMs: 4321,
+      },
+      {
+        subcommand: "rev-parse",
+        lane: "local",
+        cwd: "/clone",
+        options: ["--verify", "--quiet"],
+        operands: ["HEAD"],
+        allowExit: [1],
+        timeoutMs: 4321,
+      },
+      {
+        subcommand: "read-tree",
+        lane: "network",
+        options: ["-u", "--reset"],
+        operands: ["HEAD"],
+        config: [],
+        cwd: "/clone",
+        lazyFetch: true,
+        timeoutMs: 4321,
+        signal,
+        remote: { url: REMOTE_URL, gitHub: false },
+      },
+    ]);
+  });
+
+  for (const { label, containment } of [
+    { label: "a containment check that prints no ref", containment: printed("") },
+    { label: "a containment check that exits 129", containment: printed("", 129) },
+  ]) {
+    test(`D-SG-40: answers not-contained after ${label}, and moves no HEAD`, async () => {
+      // arrange
+      const { gitProcess, requests } = sequencedGitProcess(pinnedCheckoutReads(containment));
+
+      // act
+      const checkedOut = await checkoutPinnedCommit({ dir: "/clone", sha: OID_MAIN }, gitProcess);
+
+      // assert
+      assert.deepStrictEqual(
+        [checkedOut, requests.map((request) => request.subcommand)],
+        [{ kind: "not-contained" }, ["config", "fetch", "for-each-ref"]],
+      );
+    });
+  }
+
+  test("D-SG-40: answers head-refused with git's error when the HEAD update exits with an error code, and writes no tree", async () => {
+    // arrange
+    const refused = new GitCommandError(
+      { kind: "failed" },
+      { operation: "update-ref --no-deref", exitCode: 128 },
+    );
+    const { gitProcess, requests } = sequencedGitProcess([
+      ...pinnedCheckoutReads(printed(PIN_REF_LINE)),
+      refused,
+    ]);
+
+    // act
+    const checkedOut = await checkoutPinnedCommit({ dir: "/clone", sha: OID_MAIN }, gitProcess);
+
+    // assert
+    assert.deepStrictEqual(
+      [checkedOut, requests.map((request) => request.subcommand)],
+      [{ kind: "head-refused", cause: refused }, ["config", "fetch", "for-each-ref", "update-ref"]],
+    );
+  });
+
+  test("D-SG-40: answers head-refused with no cause when HEAD reads another commit after the update, and writes no tree", async () => {
+    // arrange
+    const { gitProcess, requests } = sequencedGitProcess([
+      ...pinnedCheckoutReads(printed(PIN_REF_LINE)),
+      printed(""),
+      printed(`${OID_TAG}\n`),
+    ]);
+
+    // act
+    const checkedOut = await checkoutPinnedCommit({ dir: "/clone", sha: OID_MAIN }, gitProcess);
+
+    // assert
+    assert.deepStrictEqual(
+      [checkedOut, requests.map((request) => request.subcommand)],
+      [{ kind: "head-refused" }, ["config", "fetch", "for-each-ref", "update-ref", "rev-parse"]],
+    );
+  });
+
+  test("D-SG-40, D-SG-13: a timed-out HEAD update propagates as git reported it", async () => {
+    // arrange
+    const timedOut = new GitCommandError(
+      { kind: "timeout", timeoutMs: 120_000 },
+      { operation: "update-ref --no-deref" },
+    );
+    const { gitProcess } = sequencedGitProcess([
+      ...pinnedCheckoutReads(printed(PIN_REF_LINE)),
+      timedOut,
+    ]);
+
+    // act & assert
+    await assert.rejects(
+      checkoutPinnedCommit({ dir: "/clone", sha: OID_MAIN }, gitProcess),
+      (error) => {
+        assert.strictEqual(error, timedOut);
+        return true;
+      },
+    );
+  });
+
+  for (const { label, sha } of [
+    { label: "an upper-case id", sha: "A".repeat(40) },
+    { label: "a short id", sha: OID_MAIN.slice(0, 12) },
+    { label: "an id of 41 digits", sha: `${OID_MAIN}1` },
+  ]) {
+    test(`D-SG-40: refuses ${label} as refused-input before any git runs`, async (t) => {
+      // arrange
+      const recorded = recordingGitProcess(await hermeticGitProcess(t));
+
+      // act & assert
+      await assert.rejects(
+        checkoutPinnedCommit({ dir: "/clone", sha }, recorded.gitProcess),
+        (error: unknown) => {
+          assert.ok(error instanceof GitCommandError);
+          assert.deepStrictEqual(
+            { failure: error.failure, operation: error.operation, exitCode: error.exitCode },
+            {
+              failure: { kind: "refused-input" },
+              operation: "for-each-ref --count=1",
+              exitCode: null,
+            },
+          );
+          return true;
+        },
+      );
+      assert.deepStrictEqual(recorded.commands, []);
+    });
+  }
 });
 
 /**

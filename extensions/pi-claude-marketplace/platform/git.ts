@@ -27,7 +27,8 @@ import type { GitProcess, GitRequest, GitResult, SshRun, SystemGitProcess } from
  *
  * SG-TRN-01, D-SG-01 (reverses D-21): every operation runs system git
  * through `platform/git-process.ts`, the one git transport. The network
- * verbs `clone`, `fetchCommit`, `resolveRemoteRef`, and `listRemoteTags`
+ * verbs `clone`, `fetchCommit`, `resolveRemoteRef`, and `listRemoteTags`,
+ * and the fetch and the tree write of `checkoutPinnedCommit` (D-SG-40),
  * send their requests through `runRemote`, the one network request path of
  * this module: the network lane, the D-SG-13 limit, the D-PL8-24 abort
  * signal, the D-SG-16 `insteadOf` pair, and the GAUTH-04 failure mapping. A
@@ -104,12 +105,28 @@ export interface CloneOptions {
    */
   noCheckout?: boolean;
   /**
+   * D-SG-40, upstream `bqo`: clone the whole history with no work tree, as
+   * Claude Code clones a marketplace whose `ref` is a commit id, so
+   * `checkoutPinnedCommit` can check the commit out afterwards. With it,
+   * `ref`, `singleBranch`, and `noCheckout` do not apply.
+   */
+  commitPin?: CommitPinClone;
+  /**
    * Optional auth bundle. git asks the user's credential helpers itself; the
    * bundle decides what an auth failure of the clone leads to (GAUTH-04).
    * A public clone never fails on auth, so the bundle is not
    * consulted.
    */
   auth?: GitAuthBundle;
+}
+
+/** D-SG-40: the shape of a commit-pinned clone. */
+export interface CommitPinClone {
+  /**
+   * Pass `--filter=blob:none`, so the clone downloads no file contents and
+   * the tree write fetches those it needs.
+   */
+  blobFilter: boolean;
 }
 
 export interface FetchCommitOptions {
@@ -155,6 +172,33 @@ export interface ResolveRefOptions {
   dir: string;
   ref: string;
 }
+
+export interface CheckoutPinnedCommitOptions {
+  /** A clone made with `CloneOptions.commitPin`. */
+  dir: string;
+  /** The commit id the marketplace's `ref` names: 40 or 64 lower-case hex digits. */
+  sha: string;
+  /**
+   * Optional auth bundle. Same shape as `CloneOptions.auth`; it maps an auth
+   * failure of the fetch or the tree write (GAUTH-04).
+   */
+  auth?: GitAuthBundle;
+}
+
+/**
+ * D-SG-40: what `checkoutPinnedCommit` did.
+ *   - `checked-out`: HEAD is detached at the commit and the work tree holds
+ *     its files.
+ *   - `not-contained`: no branch or tag holds the commit, or git cannot read
+ *     the id as an object of this repository.
+ *   - `head-refused`: git would not point HEAD at the id, such as the id of an
+ *     annotated tag object, with git's error as `cause`; or HEAD then read as
+ *     another value, with no cause.
+ */
+export type PinnedCommitCheckout =
+  | { readonly kind: "checked-out" }
+  | { readonly kind: "not-contained" }
+  | { readonly kind: "head-refused"; readonly cause?: GitCommandError };
 
 export interface ResolveRemoteRefOptions {
   /** Remote URL. */
@@ -279,7 +323,7 @@ type RemoteGitRequest = GitRequest & { readonly config: readonly string[] };
 
 /** One remote request that `runRemote` sends with system git. */
 interface RemoteRequest {
-  readonly subcommand: "clone" | "fetch" | "ls-remote";
+  readonly subcommand: "clone" | "fetch" | "ls-remote" | "read-tree" | "checkout";
   /** Pi-owned flags; the first one names the operation in a failure (`operationOf`). */
   readonly options: readonly string[];
   readonly operands: readonly string[];
@@ -292,6 +336,8 @@ interface RemoteRequest {
   readonly url: string;
   /** The caller's auth bundle, which decides what an auth failure leads to. */
   readonly auth?: GitAuthBundle | undefined;
+  /** D-SG-40: let git fetch the objects a partial clone lacks. */
+  readonly lazyFetch?: true;
 }
 
 /**
@@ -323,6 +369,7 @@ async function runRemote(remote: RemoteRequest, gitProcess: GitProcess): Promise
     operands: remote.operands,
     config,
     ...(remote.cwd !== undefined && { cwd: remote.cwd }),
+    ...(remote.lazyFetch !== undefined && { lazyFetch: remote.lazyFetch }),
     timeoutMs: gitTimeoutMs(),
     ...(signal !== undefined && { signal }),
     remote: { url: wireUrl, gitHub: gitHubAddressOf(wireUrl) !== undefined },
@@ -411,6 +458,11 @@ function advertisedRefs(stdout: string): Map<string, string> {
  * `--branch=<ref>` is one argv word, so git never reads the ref as an option
  * of its own (SG-PRC-01).
  *
+ * D-SG-40: a clone with `commitPin` takes Claude Code's commit-pin shape
+ * instead, `clone --no-checkout --no-recurse-submodules --origin origin
+ * [--filter=blob:none] --end-of-options <url> <dir>`, with the whole history
+ * and no branch, so its failure names the operation `clone --no-checkout`.
+ *
  * D-SG-16: git records the URL it was given as the clone's origin, so a
  * github.com clone keeps its canonical identity under the base override and
  * needs no second config write. A clone that fails removes the directory git
@@ -424,20 +476,37 @@ export async function clone(
   await runRemote(
     {
       subcommand: "clone",
-      options: [
-        "--depth",
-        "1",
-        "--no-recurse-submodules",
-        ...(opts.noCheckout === true ? ["--no-checkout"] : []),
-        ...(opts.ref === undefined ? [] : [`--branch=${opts.ref}`]),
-        ...(opts.singleBranch === true ? ["--single-branch"] : []),
-      ],
+      options:
+        opts.commitPin === undefined ? shallowCloneOptions(opts) : commitPinOptions(opts.commitPin),
       operands: [opts.url, opts.dir],
       url: opts.url,
       auth: opts.auth,
     },
     gitProcess,
   );
+}
+
+/** C5: the options of a depth-1 clone. */
+function shallowCloneOptions(opts: CloneOptions): readonly string[] {
+  return [
+    "--depth",
+    "1",
+    "--no-recurse-submodules",
+    ...(opts.noCheckout === true ? ["--no-checkout"] : []),
+    ...(opts.ref === undefined ? [] : [`--branch=${opts.ref}`]),
+    ...(opts.singleBranch === true ? ["--single-branch"] : []),
+  ];
+}
+
+/** D-SG-40: the options of a commit-pinned clone. */
+function commitPinOptions(pin: CommitPinClone): readonly string[] {
+  return [
+    "--no-checkout",
+    "--no-recurse-submodules",
+    "--origin",
+    "origin",
+    ...(pin.blobFilter ? ["--filter=blob:none"] : []),
+  ];
 }
 
 /** `git config --get` and `--get-all` exit 1 when the key has no value. */
@@ -595,6 +664,137 @@ export async function resolveRef(
     timeoutMs: gitTimeoutMs(),
   });
   return read.exitCode === REF_ABSENT ? undefined : read.stdout.trim();
+}
+
+/** D-SG-40: a full commit id, as Claude Code checks a marketplace `ref`. */
+const PINNED_COMMIT_ID_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** `for-each-ref --contains` exits 129 for an id git cannot read as a commit. */
+const CONTAINS_UNREADABLE = 129;
+
+/**
+ * D-SG-40, upstream `Bxn`: checks the commit `opts.sha` out in `opts.dir`, a
+ * clone made with `CloneOptions.commitPin`, in Claude Code's steps:
+ *   1. a `sha` that is not 40 or 64 lower-case hex digits fails as
+ *      `refused-input` before any git runs, so `--contains=<sha>` below is one
+ *      Pi-checked word;
+ *   2. `fetch --upload-pack=git-upload-pack --no-tags --no-recurse-submodules
+ *      origin` of every branch and tag into `refs/marketplace-pin/`, through
+ *      `runRemote` with the recorded origin as its URL, so the D-SG-16 pair
+ *      and GAUTH-04 apply. `--upload-pack` keeps a repository's own
+ *      `remote.origin.uploadpack` from running another program;
+ *   3. `for-each-ref --count=1 --contains=<sha>` of those refs, on the local
+ *      lane. No ref, or exit 129, which git gives for an id it cannot read as
+ *      a commit of this repository, answers `not-contained`: here 129 is that
+ *      answer, never `git-too-old`;
+ *   4. `update-ref --no-deref HEAD <sha>`, whose exit with an error code
+ *      answers `head-refused` with git's error, then `rev-parse --verify
+ *      --quiet` of HEAD, which must read `sha`;
+ *   5. `read-tree -u --reset HEAD` through `runRemote` with lazy fetch
+ *      allowed, so a blob-filtered clone downloads the files it lacks.
+ * Each step reads its own `gitTimeoutMs()` (D-SG-13). Any other failure, such
+ * as one of the fetch or of the tree write, propagates as git reported it.
+ */
+export async function checkoutPinnedCommit(
+  opts: CheckoutPinnedCommitOptions,
+  gitProcess: GitProcess = NODE_GIT_PROCESS,
+): Promise<PinnedCommitCheckout> {
+  if (!PINNED_COMMIT_ID_RE.test(opts.sha)) {
+    throw new GitCommandError({ kind: "refused-input" }, { operation: "for-each-ref --count=1" });
+  }
+
+  const url = await recordedOriginUrl(opts.dir, gitProcess);
+  await runRemote(
+    {
+      subcommand: "fetch",
+      cwd: opts.dir,
+      options: ["--upload-pack=git-upload-pack", "--no-tags", "--no-recurse-submodules"],
+      operands: [
+        "origin",
+        "+refs/heads/*:refs/marketplace-pin/heads/*",
+        "+refs/tags/*:refs/marketplace-pin/tags/*",
+      ],
+      url,
+      auth: opts.auth,
+    },
+    gitProcess,
+  );
+  if (!(await pinRefsContain(opts.dir, opts.sha, gitProcess))) {
+    return { kind: "not-contained" };
+  }
+
+  const head = await detachHead(opts.dir, opts.sha, gitProcess);
+  if (head.kind !== "checked-out") {
+    return head;
+  }
+
+  await runRemote(
+    {
+      subcommand: "read-tree",
+      cwd: opts.dir,
+      options: ["-u", "--reset"],
+      operands: ["HEAD"],
+      url,
+      auth: opts.auth,
+      lazyFetch: true,
+    },
+    gitProcess,
+  );
+  return head;
+}
+
+/** D-SG-40: whether a branch or tag under `refs/marketplace-pin/` holds `sha`. */
+async function pinRefsContain(dir: string, sha: string, gitProcess: GitProcess): Promise<boolean> {
+  const read = await gitProcess.run({
+    subcommand: "for-each-ref",
+    lane: "local",
+    cwd: dir,
+    options: ["--count=1", `--contains=${sha}`],
+    operands: ["refs/marketplace-pin/"],
+    allowExit: [CONTAINS_UNREADABLE],
+    timeoutMs: gitTimeoutMs(),
+  });
+  return read.exitCode !== CONTAINS_UNREADABLE && read.stdout.trim() !== "";
+}
+
+/**
+ * D-SG-40: points HEAD at `sha` with no branch and confirms it. `checked-out`
+ * here means HEAD reads `sha`; the caller then writes the tree.
+ */
+async function detachHead(
+  dir: string,
+  sha: string,
+  gitProcess: GitProcess,
+): Promise<PinnedCommitCheckout> {
+  try {
+    await gitProcess.run({
+      subcommand: "update-ref",
+      lane: "local",
+      cwd: dir,
+      options: ["--no-deref"],
+      operands: ["HEAD", sha],
+      timeoutMs: gitTimeoutMs(),
+    });
+  } catch (error: unknown) {
+    // A git that exited with a code refused the id; a timeout, an abort, or a
+    // missing git is no answer about the id, so it propagates.
+    if (error instanceof GitCommandError && error.exitCode !== null) {
+      return { kind: "head-refused", cause: error };
+    }
+
+    throw error;
+  }
+
+  const read = await gitProcess.run({
+    subcommand: "rev-parse",
+    lane: "local",
+    cwd: dir,
+    options: ["--verify", "--quiet"],
+    operands: ["HEAD"],
+    allowExit: [REF_ABSENT],
+    timeoutMs: gitTimeoutMs(),
+  });
+  return read.stdout.trim() === sha ? { kind: "checked-out" } : { kind: "head-refused" };
 }
 
 /**
