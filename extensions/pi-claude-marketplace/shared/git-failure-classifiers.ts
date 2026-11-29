@@ -19,14 +19,17 @@
 // A `GitHubTransportsFailedError` from a GitHub clone that failed over both
 // transports takes its last attempt's rung (OQ-8), and an
 // `InvalidGitHubRepositoryError` from a plugin clone plan that refused a
-// `github` repository is `unsupported source` (IN-A-01). Any other error
-// reaches only the `rule.unknown` fallback.
+// `github` repository is `unsupported source` (IN-A-01). A
+// `MarketplaceCommitRefusedError` from the commit-pinned marketplace clone
+// takes the reason of its refusal (D-SG-40). Any other error reaches only the
+// `rule.unknown` fallback.
 
 import {
   GitCommandError,
   GitHubTransportsFailedError,
   HostedManifestHttpError,
   InvalidGitHubRepositoryError,
+  MarketplaceCommitRefusedError,
   PinnedCommitMissingError,
   withoutCleanupLeaks,
   type GitFailure,
@@ -61,6 +64,11 @@ const SOURCE_MISSING_HTTP_STATUSES = new Set([404, 410]);
  *   - a `GitHubTransportsFailedError`, a GitHub clone that failed over both
  *     transports -> the classification of its last attempt, with that
  *     attempt's URL as `remoteUrl` when the caller passes one (OQ-8);
+ *   - a `MarketplaceCommitRefusedError`, a commit-pinned marketplace clone
+ *     that refused the commit its ref names -> `source missing` when no
+ *     branch or tag holds the commit, as a pin the fresh clone does not hold
+ *     reads, and `unsupported source` when git does not read the id as a
+ *     commit (D-SG-40);
  *   - a `GitCommandError` from the system git process -> the reason of its
  *     kind (`classifyGitCommandFailure`, SG-PRC-05), a refused stored
  *     credential (GAUTH-04) included, which reads `authentication required`;
@@ -114,6 +122,10 @@ export function classifyGitFailure(
     // OQ-8: the last attempt decides, and a frame names the URL it sent.
     const [, last] = error.attempts;
     return classifyGitFailure(last.error, rule, remoteUrl === undefined ? undefined : last.url);
+  }
+
+  if (error instanceof MarketplaceCommitRefusedError) {
+    return { reason: error.refusal === "not-contained" ? "source missing" : "unsupported source" };
   }
 
   if (error instanceof GitCommandError) {

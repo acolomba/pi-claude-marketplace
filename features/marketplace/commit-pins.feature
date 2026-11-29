@@ -83,6 +83,28 @@ Feature: Marketplace commit pins
       | source kind | source     |
       | github      | acme/tools |
 
+  Scenario: Adding a marketplace whose ref is a commit id that no branch or tag holds is refused
+    Given the marketplace "tools" is published as a url source
+    When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git#0123456789abcdef0123456789abcdef01234567 --scope project"
+    Then the result has these fields:
+      | kind         | cascade                      |
+      | severity     | error                        |
+      | needs reload | false                        |
+      | summary      | Some operations have failed. |
+    Then the result lists these plugins:
+      | marketplace name                                                           | marketplace scope | marketplace status | id                                                                         | name                                                                       | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                         | cause truncated |
+      | https://{git host}/acme/tools.git#0123456789abcdef0123456789abcdef01234567 | project           | failed             | https://{git host}/acme/tools.git#0123456789abcdef0123456789abcdef01234567 | https://{git host}/acme/tools.git#0123456789abcdef0123456789abcdef01234567 | failed | source missing | project |       |                  | This marketplace's ref names commit 0123456789abcdef0123456789abcdef01234567, but no branch or tag of the repository holds that commit. Check the commit id, and check that a branch or tag still holds the commit. | false           |
+    Then the project scope holds no marketplace record
+    Then the project scope holds no marketplace checkout
+    Then the "claude-plugins.json" file of the project scope does not exist
+    Then the git host receives these requests:
+      | method | path                                              | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+
   Scenario: Updating a marketplace pinned to a commit asks the git host nothing
     Given the marketplace "tools" is published as a url source
     Given the marketplace "tools" offers these plugins:

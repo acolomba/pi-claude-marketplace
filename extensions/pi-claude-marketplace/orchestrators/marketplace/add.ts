@@ -78,6 +78,7 @@ import {
   HostedManifestFetchError,
   InvalidMarketplaceManifestError,
   MarketplaceDuplicateNameError,
+  RepositoryRefusedError,
   ReservedMarketplaceNameError,
   StaleSourceCloneError,
   StateLockHeldError,
@@ -332,7 +333,8 @@ export interface AddMarketplaceOptions {
  * A `HostedManifestFetchError` carries the connection error as its cause, so
  * it is returned as it is too (D-PL5-10). A `GitCommandError` is the failure
  * itself, and its cause (a spawn error, an abort reason) must not replace it
- * (SG-PRC-05).
+ * (SG-PRC-05). So is a `RepositoryRefusedError`, a clone this extension
+ * refused to use, whose cause is git's refusal (D-SG-40).
  */
 function unwrapAddError(err: unknown): unknown {
   if (
@@ -344,7 +346,8 @@ function unwrapAddError(err: unknown): unknown {
     err instanceof ManifestReadDeniedError ||
     err instanceof HostedManifestFetchError ||
     err instanceof GitCommandError ||
-    err instanceof GitHubTransportsFailedError
+    err instanceof GitHubTransportsFailedError ||
+    err instanceof RepositoryRefusedError
   ) {
     return err;
   }
@@ -1519,7 +1522,10 @@ function failedAddRow(
  * command, `StoredCredentialRejectedError` included, whose cause shows the
  * typed line, the remedy of its class, and git's output (D-SG-31). A
  * `git-missing` failure is one of these, and its cause names the git
- * requirement (D-SG-07, SG-PRC-06).
+ * requirement (D-SG-07, SG-PRC-06). So is a clone this extension refused to
+ * use (`RepositoryRefusedError`), whose cause line names the refusal and,
+ * when git refused a step, then shows git's typed line and output (D-SG-40,
+ * D-SG-31, D-SG-32).
  */
 function showsAddCause(unwrapped: unknown): boolean {
   return (
@@ -1527,7 +1533,8 @@ function showsAddCause(unwrapped: unknown): boolean {
     unwrapped instanceof HostedManifestFetchError ||
     unwrapped instanceof CapitalLetterCommitRefError ||
     unwrapped instanceof GitHubTransportsFailedError ||
-    unwrapped instanceof GitCommandError
+    unwrapped instanceof GitCommandError ||
+    unwrapped instanceof RepositoryRefusedError
   );
 }
 

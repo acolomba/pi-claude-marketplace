@@ -2849,6 +2849,94 @@ test("SG-PIN-01: an add of a lower-case commit id ref clones the whole history a
   });
 });
 
+/** D-SG-40: the refusal of a pinned commit that no branch or tag holds. */
+const NOT_CONTAINED_REFUSAL =
+  `This marketplace's ref names commit ${LOWER_CASE_COMMIT_REF}, but no branch or tag of the ` +
+  "repository holds that commit. Check the commit id, and check that a branch or tag still " +
+  "holds the commit.";
+
+/** D-SG-40: the refusal of a commit id git does not read as a commit. */
+const NOT_A_COMMIT_REFUSAL =
+  `This marketplace's ref names ${LOWER_CASE_COMMIT_REF}, but git does not read it as a ` +
+  "commit id in this repository. Check that the id has the right length for this " +
+  "repository: 40 characters, or 64.";
+
+test("SG-PIN-01: an add of a commit no branch or tag holds renders {source missing} with the refusal on its cause line and records nothing", async (t) => {
+  await createHermeticEnvironment(t, "mp-add-commit-not-contained-home-");
+  await withTmpScope(async ({ cwd, locations }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const rawSource = `https://gitlab.example.com/team/mp#${LOWER_CASE_COMMIT_REF}`;
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      pinnedCheckoutAnswer: { kind: "not-contained" },
+    });
+
+    // act
+    await addMarketplace({ ctx, run, scope: "project", cwd, rawSource, gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          `⊘ ${rawSource} [project] (failed)\n` +
+          `  ⊘ ${rawSource} (failed) {source missing}\n` +
+          `    cause: ${NOT_CONTAINED_REFUSAL}`,
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(await scopeLeftovers(locations), {
+      state: { schemaVersion: 3, marketplaces: {} },
+      config: false,
+      sources: [],
+      staging: [],
+    });
+  });
+});
+
+test("SG-PIN-01: an add of a commit id git refuses renders {unsupported source} with the refusal and git's typed line", async (t) => {
+  await createHermeticEnvironment(t, "mp-add-commit-refused-home-");
+  await withTmpScope(async ({ cwd, locations }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const rawSource = `https://gitlab.example.com/team/mp#${LOWER_CASE_COMMIT_REF}`;
+    const updateRefError = new GitCommandError(
+      { kind: "failed" },
+      {
+        operation: "update-ref --no-deref",
+        exitCode: 128,
+        stderr: "fatal: update-ref refused the id\n",
+      },
+    );
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      pinnedCheckoutAnswer: { kind: "head-refused", cause: updateRefError },
+    });
+
+    // act
+    await addMarketplace({ ctx, run, scope: "project", cwd, rawSource, gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          `⊘ ${rawSource} [project] (failed)\n` +
+          `  ⊘ ${rawSource} (failed) {unsupported source}\n` +
+          `    cause: ${NOT_A_COMMIT_REFUSAL} -> git update-ref --no-deref failed: failed, exit code 128 -> git printed: fatal: update-ref refused the id`,
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(await scopeLeftovers(locations), {
+      state: { schemaVersion: 3, marketplaces: {} },
+      config: false,
+      sources: [],
+      staging: [],
+    });
+  });
+});
+
 test("NFR-5: path-source add never calls gitOps", async () => {
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange

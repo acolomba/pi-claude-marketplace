@@ -7,6 +7,7 @@ import {
   GitHubTransportsFailedError,
   HostedManifestHttpError,
   InvalidGitHubRepositoryError,
+  MarketplaceCommitRefusedError,
   PinnedCommitMissingError,
   StoredCredentialRejectedError,
 } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -40,6 +41,16 @@ const MARKETPLACE_ADD_RULE = { notFound: "source missing", missingRef: "source m
 const MARKETPLACE_REFRESH_RULE = { notFound: "network error" } as const;
 const UNKNOWN_RULE = { notFound: "source missing", unknown: "network error" } as const;
 const REMOTE_URL = "https://git.example.com/acme/mp.git";
+const PINNED_COMMIT = "0123456789abcdef0123456789abcdef01234567";
+
+function refusedCommitId(): MarketplaceCommitRefusedError {
+  return new MarketplaceCommitRefusedError("not-a-commit", PINNED_COMMIT, {
+    cause: new GitCommandError(
+      { kind: "failed" },
+      { operation: "update-ref --no-deref", exitCode: 128 },
+    ),
+  });
+}
 
 describe("classifyGitFailure", () => {
   for (const { title, createFailure, rule, remoteUrl, expected } of [
@@ -126,6 +137,44 @@ describe("classifyGitFailure", () => {
         title: `IN-A-01, INR-02: classifies a refused github repository behind a cleanup leak under ${label}`,
         createFailure: () =>
           appendLeakToError(new InvalidGitHubRepositoryError("evil:x/ghp"), "staging leaked"),
+        rule,
+        remoteUrl: undefined,
+        expected: { reason: "unsupported source" },
+      },
+    ]),
+    ...[
+      { label: "the marketplace add rule", rule: MARKETPLACE_ADD_RULE },
+      { label: "the plugin-clone rule", rule: PLUGIN_CLONE_RULE },
+      { label: "the marketplace refresh rule", rule: MARKETPLACE_REFRESH_RULE },
+    ].flatMap(({ label, rule }) => [
+      {
+        title: `D-SG-40: classifies a pinned commit no branch or tag holds as source missing under ${label}`,
+        createFailure: () => new MarketplaceCommitRefusedError("not-contained", PINNED_COMMIT),
+        rule,
+        remoteUrl: REMOTE_URL,
+        expected: { reason: "source missing" },
+      },
+      {
+        title: `D-SG-40: classifies a commit id git refuses as unsupported source under ${label}`,
+        createFailure: refusedCommitId,
+        rule,
+        remoteUrl: REMOTE_URL,
+        expected: { reason: "unsupported source" },
+      },
+      {
+        title: `D-SG-40, INR-02: classifies a pinned commit no branch or tag holds behind a cleanup leak under ${label}`,
+        createFailure: () =>
+          appendLeakToError(
+            new MarketplaceCommitRefusedError("not-contained", PINNED_COMMIT),
+            "staging leaked",
+          ),
+        rule,
+        remoteUrl: undefined,
+        expected: { reason: "source missing" },
+      },
+      {
+        title: `D-SG-40, INR-02: classifies a commit id git refuses behind a cleanup leak under ${label}`,
+        createFailure: () => appendLeakToError(refusedCommitId(), "staging leaked"),
         rule,
         remoteUrl: undefined,
         expected: { reason: "unsupported source" },
