@@ -20,7 +20,7 @@
 // its sha as the pin; an unpinned source takes the mirror path (D-77-05).
 
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, readFile, rename, rm } from "node:fs/promises";
+import { cp, lstat, mkdir, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -45,6 +45,7 @@ import {
   cleanupStaging,
   createRemovalOps,
   pathExists,
+  readDirEntriesTolerant,
   resolveGitSubdirRoot,
   type RemovalOps,
 } from "../../shared/fs-utils.ts";
@@ -227,6 +228,37 @@ function asPinnedCommitMissing(err: unknown, pin: string): unknown {
 }
 
 /**
+ * Reach `pin` in a new staging directory by the `cloneAtPin` ladder and return
+ * that directory. A throw removes the staging directory and rethrows with the
+ * cleanup leak appended (MA-9).
+ */
+async function cloneCommitIntoStaging(
+  gitOps: GitOps,
+  removalOps: RemovalOps,
+  args: {
+    readonly locations: ScopedLocations;
+    readonly transport: CloneTransport;
+    readonly pin: string;
+    readonly ref?: string;
+    readonly auth: GitAuthBundle;
+  },
+): Promise<string> {
+  const stagingDir = await args.locations.sourcesStagingDir(randomUUID());
+  try {
+    await cloneAtPin(
+      gitOps,
+      { transport: args.transport, auth: args.auth, stagingDir, removalOps },
+      args,
+    );
+  } catch (err) {
+    const leak = await cleanupStaging(removalOps, stagingDir, "plugin clone staging");
+    throw appendLeakToError(err, leak);
+  }
+
+  return stagingDir;
+}
+
+/**
  * PURL-02 / PURL-04: materialize a plugin clone at the exact pin into
  * `plugin-clones/<key>/`, returning the clone root.
  *
@@ -286,34 +318,41 @@ export async function materializePluginClone(args: {
     return cloneRoot;
   }
 
-  const cold = { ...args, auth: args.resolveAuth() };
-  const stagingDir = await args.locations.sourcesStagingDir(randomUUID());
-
   // The recorded commit is the pin even when a moving tag/branch ref is given.
-  try {
-    await cloneAtPin(
-      gitOps,
-      { transport: args.transport, auth: cold.auth, stagingDir, removalOps },
-      cold,
-    );
-  } catch (err) {
-    const leak = await cleanupStaging(removalOps, stagingDir, "plugin clone staging");
-    throw appendLeakToError(err, leak);
-  }
+  const stagingDir = await cloneCommitIntoStaging(gitOps, removalOps, {
+    ...args,
+    auth: args.resolveAuth(),
+  });
+  return promoteAndReport(removalOps, stagingDir, {
+    dest: cloneRoot,
+    key,
+    label: "plugin clone staging",
+    ...(args.onCloneCreated !== undefined && { onCloneCreated: args.onCloneCreated }),
+  });
+}
 
-  // A `raced` promotion means a concurrent install of the same url+sha won;
-  // its tree is byte-equivalent, so the existing root is a warm cache win.
-  const promotion = await promoteStagingToClone(
-    removalOps,
-    stagingDir,
-    cloneRoot,
-    "plugin clone staging",
-  );
+/**
+ * Promote `staging` to `target.dest` (`promoteStagingToClone`) and return
+ * that root. Only a rename this call made reports `target.key` as created: a
+ * `raced` promotion means a concurrent materialization of the same key won,
+ * and its tree is byte-equivalent, so the existing root is a warm cache win.
+ */
+async function promoteAndReport(
+  ops: RemovalOps,
+  staging: string,
+  target: {
+    readonly dest: string;
+    readonly key: string;
+    readonly label: string;
+    readonly onCloneCreated?: (key: string) => void;
+  },
+): Promise<string> {
+  const promotion = await promoteStagingToClone(ops, staging, target.dest, target.label);
   if (promotion === "renamed") {
-    args.onCloneCreated?.(key);
+    target.onCloneCreated?.(target.key);
   }
 
-  return cloneRoot;
+  return target.dest;
 }
 
 /**
@@ -344,20 +383,54 @@ async function checkoutGitDirCopy(
 /**
  * The copy half of `checkoutGitDirCopy`: `gitDir` copied into the empty
  * staging dir `staging`, symlinks verbatim, with its index dropped.
+ *
+ * D-SG-36: the index of every module git directory under `.git/modules`,
+ * nested ones included, is dropped too, so a later local submodule fill
+ * checks each submodule out of its copied store as written, with no stat data
+ * of the source's submodule work trees. Nothing else in a module git
+ * directory changes.
  */
 async function copyGitDir(gitDir: string, staging: string): Promise<void> {
   await mkdir(staging, { recursive: true });
-  await cp(gitDir, path.join(staging, ".git"), { recursive: true, verbatimSymlinks: true });
-  await rm(path.join(staging, ".git", "index"), { force: true });
+  const copiedGitDir = path.join(staging, ".git");
+  await cp(gitDir, copiedGitDir, { recursive: true, verbatimSymlinks: true });
+  await rm(path.join(copiedGitDir, "index"), { force: true });
+  await dropModuleIndexes(path.join(copiedGitDir, "modules"));
 }
 
 /**
- * GIT-01: check out `sha` into `dest` from the URL-keyed mirror of
- * `cloneUrl`, local only. Returns false when there is no mirror or the mirror
- * does not hold `sha`, so the caller clones instead. A checkout failure other
- * than a missing commit propagates with the staging leak appended (MA-9).
+ * D-SG-36: drop the `index` of each module git directory under `dir`. A
+ * directory that holds `HEAD` is a module git directory, whose own nested
+ * modules live in its `modules` directory; any other directory is a step of a
+ * submodule name that holds a slash, such as `.git/modules/libs/sub`. A
+ * missing directory holds none.
  */
-async function copyMirrorAtCommit(
+async function dropModuleIndexes(dir: string): Promise<void> {
+  const isModuleGitDir = await pathExists(path.join(dir, "HEAD"));
+  if (isModuleGitDir) {
+    await rm(path.join(dir, "index"), { force: true });
+  }
+
+  const walked = isModuleGitDir ? path.join(dir, "modules") : dir;
+  const entries = await readDirEntriesTolerant(walked);
+  await Promise.all(
+    entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => dropModuleIndexes(path.join(walked, entry.name))),
+  );
+}
+
+/** The staging label of a per-commit copy. */
+const COMMIT_COPY_STAGING = "plugin commit copy staging";
+
+/**
+ * GIT-01: check out `sha` from the URL-keyed mirror of `cloneUrl` into a new
+ * staging directory, local only, and return that directory. Returns undefined
+ * when there is no mirror or the mirror does not hold `sha`, so the caller
+ * clones instead. A checkout failure other than a missing commit propagates
+ * with the staging leak appended (MA-9).
+ */
+async function checkoutMirrorIntoStaging(
   ops: RemovalOps,
   args: {
     readonly locations: ScopedLocations;
@@ -365,8 +438,7 @@ async function copyMirrorAtCommit(
     readonly sha: string;
     readonly gitOps: GitOps;
   },
-  dest: string,
-): Promise<"renamed" | "raced" | undefined> {
+): Promise<string | undefined> {
   const mirrorRoot = await args.locations.pluginCloneDir(pluginMirrorKey(args.cloneUrl));
   if (!(await pathExists(mirrorRoot))) {
     return undefined;
@@ -376,7 +448,7 @@ async function copyMirrorAtCommit(
   try {
     await checkoutGitDirCopy(args.gitOps, path.join(mirrorRoot, ".git"), staging, args.sha);
   } catch (err) {
-    const leak = await cleanupStaging(ops, staging, "plugin commit copy staging");
+    const leak = await cleanupStaging(ops, staging, COMMIT_COPY_STAGING);
     if (isGitFailureOf(err, ["commit-missing", "local-ref-missing"])) {
       return undefined;
     }
@@ -384,7 +456,87 @@ async function copyMirrorAtCommit(
     throw appendLeakToError(err, leak);
   }
 
-  return promoteStagingToClone(ops, staging, dest, "plugin commit copy staging");
+  return staging;
+}
+
+/** Whether the checked-out tree at `dir` holds a regular `.gitmodules` file. */
+async function holdsGitmodulesFile(dir: string): Promise<boolean> {
+  const file = path.join(dir, ".gitmodules");
+  return (await pathExists(file)) && (await lstat(file)).isFile();
+}
+
+/**
+ * D-SG-36: fill the submodules of the checked-out copy at `dir`, every level,
+ * when its tree holds a regular `.gitmodules` file, and answer whether it
+ * did. The fill runs on the local lane first, from the module stores the
+ * copied `.git` holds, with no transport. Only a `protocol-refused` local
+ * run, which means a store lacks a commit, falls back to the network lane at
+ * depth 1 with the source's bundle; any other failure propagates.
+ */
+async function fillCopySubmodules(
+  gitOps: GitOps,
+  dir: string,
+  resolveAuth: () => GitAuthBundle,
+): Promise<boolean> {
+  if (!(await holdsGitmodulesFile(dir))) {
+    return false;
+  }
+
+  try {
+    await gitOps.updateSubmodules({ dir, lane: "local" });
+  } catch (err) {
+    if (!isGitFailureOf(err, ["protocol-refused"])) {
+      throw err;
+    }
+
+    await gitOps.updateSubmodules({ dir, lane: "network", auth: resolveAuth() });
+  }
+
+  return true;
+}
+
+/**
+ * D-SG-36: the per-commit copy of a source that wants its submodules. The
+ * commit's tree is staged from the mirror, or, when the mirror lacks the
+ * commit, by the `cloneAtPin` ladder in a staging directory of its own; the
+ * staged tree's submodules are filled there (`fillCopySubmodules`), and only
+ * then is it promoted. A failed fill removes the staging directory and
+ * rethrows with the cleanup leak appended (MA-9).
+ */
+async function materializeSubmoduleCopy(
+  removalOps: RemovalOps,
+  args: Parameters<typeof materializePluginCommitCopy>[0] & { readonly gitOps: GitOps },
+  target: Parameters<typeof promoteAndReport>[2],
+): Promise<string> {
+  const staging =
+    (await checkoutMirrorIntoStaging(removalOps, args)) ??
+    (await cloneCommitIntoStaging(args.gitOps, removalOps, {
+      ...args,
+      pin: args.sha,
+      auth: args.resolveAuth(),
+    }));
+  try {
+    await fillCopySubmodules(args.gitOps, staging, args.resolveAuth);
+  } catch (err) {
+    const leak = await cleanupStaging(removalOps, staging, COMMIT_COPY_STAGING);
+    throw appendLeakToError(err, leak);
+  }
+
+  return promoteAndReport(removalOps, staging, target);
+}
+
+/** The promotion target of the per-commit copy `key` at `dest`. */
+function copyTarget(
+  args: { readonly onCloneCreated?: (key: string) => void },
+  dest: string,
+  key: string,
+): Parameters<typeof promoteAndReport>[2] {
+  return {
+    dest,
+    key,
+    label: COMMIT_COPY_STAGING,
+    ...(args.onCloneCreated !== undefined && { onCloneCreated: args.onCloneCreated }),
+  };
 }
 
 /**
@@ -397,6 +549,13 @@ async function copyMirrorAtCommit(
  * holds `sha`, is copied and checked out at `sha` with no network access;
  * failing that, `materializePluginClone` clones the commit over `transport`
  * (D-SG-18).
+ *
+ * D-SG-36: with `submodules`, the copy also gets the submodules its tree
+ * declares, filled in staging before the copy is promoted
+ * (`materializeSubmoduleCopy`): from the copied module stores with no
+ * network, and over the network only when a store lacks a commit. That
+ * fallback, like the clone of a commit the mirror lacks, runs only in the
+ * commands that already clone on a cache miss (NFR-5).
  */
 export async function materializePluginCommitCopy(args: {
   locations: ScopedLocations;
@@ -406,6 +565,7 @@ export async function materializePluginCommitCopy(args: {
   resolveAuth: () => GitAuthBundle;
   onCloneCreated?: (key: string) => void;
   transport: CloneTransport;
+  submodules?: boolean;
 }): Promise<string> {
   const gitOps = args.gitOps ?? DEFAULT_GIT_OPS;
   const key = pluginCloneKey(args.cloneUrl, args.sha);
@@ -414,16 +574,29 @@ export async function materializePluginCommitCopy(args: {
     return dest;
   }
 
-  const promotion = await copyMirrorAtCommit(createRemovalOps(), { ...args, gitOps }, dest);
-  if (promotion !== undefined) {
-    if (promotion === "renamed") {
-      args.onCloneCreated?.(key);
-    }
-
-    return dest;
+  const removalOps = createRemovalOps();
+  const target = copyTarget(args, dest, key);
+  if (args.submodules === true) {
+    return materializeSubmoduleCopy(removalOps, { ...args, gitOps }, target);
   }
 
-  return materializePluginClone({ ...args, gitOps, pin: args.sha });
+  const staging = await checkoutMirrorIntoStaging(removalOps, { ...args, gitOps });
+  if (staging === undefined) {
+    return materializePluginClone({ ...args, gitOps, pin: args.sha });
+  }
+
+  return promoteAndReport(removalOps, staging, target);
+}
+
+/**
+ * D-SG-36, upstream `QHi`: whether the per-commit copy of `source` gets its
+ * submodules. A `github` or `url` source does; a `git-subdir` source, whose
+ * plugin is one directory of its repository, does not. A source pinned to a
+ * commit never reaches the copy: it takes the pin ladder, whose clone passes
+ * `--no-recurse-submodules` and runs no submodule step.
+ */
+function sourceWantsSubmodules(source: GitBackedSource): boolean {
+  return source.kind !== "git-subdir";
 }
 
 /** The two clone-cache steps an unpinned source materializes through. */
@@ -444,6 +617,11 @@ export interface UnpinnedSourceSteps {
  *
  * D-SG-18: the `transport` reaches both steps, so a cold mirror and a copy
  * that must clone both run their clone step over its plan.
+ *
+ * D-SG-36: the copy of a `github` or `url` source gets its submodules
+ * (`sourceWantsSubmodules`), filled from the mirror's module stores, and over
+ * the network only when a store lacks a commit, inside these commands, which
+ * already clone on a cache miss (NFR-5).
  */
 export async function materializeUnpinnedSource(
   steps: UnpinnedSourceSteps,
@@ -474,6 +652,7 @@ export async function materializeUnpinnedSource(
     resolveAuth: () => auth,
     ...(args.onCloneCreated !== undefined && { onCloneCreated: args.onCloneCreated }),
     transport,
+    submodules: sourceWantsSubmodules(source),
   });
   return resolveGitPluginRootWithSubdir(source, copyRoot, mirror.resolvedSha);
 }

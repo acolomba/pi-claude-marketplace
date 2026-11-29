@@ -351,6 +351,7 @@ test("sends the unpinned mirror the identity url and the typed wire url", async 
       locations,
       sha: SHA,
       transport: { ...planned, note: undefined },
+      submodules: true,
     },
   ]);
 });

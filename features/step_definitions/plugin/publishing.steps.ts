@@ -1,8 +1,8 @@
 /**
  * @fileoverview Steps that publish plugins, shared by every plugin verb: the
  * plugins a git repository on the git host holds, the plugins a marketplace
- * offers from those repositories, and the changes to a plugin a marketplace
- * already offers.
+ * offers from those repositories, the skill repositories a repository holds
+ * as submodules, and the changes to a plugin a marketplace already offers.
  *
  * The first statement of a git repository's plugins publishes it, and each
  * later one publishes a new revision. A marketplace offers git plugins after
@@ -40,6 +40,11 @@ import {
   readRepositoryPlugins,
   repositoryPluginRoot,
 } from "../../lib/git-plugin.ts";
+import {
+  attachSubmodule,
+  publishSkillRepository,
+  readRepositorySkills,
+} from "../../lib/git-submodules.ts";
 import { runGit } from "../../lib/hermetic-git.ts";
 import { LINKED_SKILL_TARGET } from "../../lib/path-marketplace.ts";
 import {
@@ -122,6 +127,57 @@ Given(
       pushed,
       plugins.map(() => ""),
       `a plugin of ${name} still has a pushed manifest`,
+    );
+  },
+);
+
+// D-SG-36: a skill repository is published once, beside the plugin
+// repositories, and recorded with them, so a later step can attach it.
+Given(
+  "the git repository {string} holds these skills:",
+  async function (this: ScenarioWorld, name: string, table: DataTable) {
+    assert.strictEqual(this.gitRepository(name), undefined, `${name} is already published`);
+    const workTree = path.join(this.tokens.home, PLUGIN_REPOSITORIES_DIRECTORY, name);
+    this.onRelease(() => rm(workTree, { recursive: true, force: true }));
+    const skills = readRepositorySkills(table);
+    const repository = await publishSkillRepository(this.gitHost, workTree, name, skills);
+    this.recordGitRepository(repository);
+    const pushed = await runGit(
+      repository.bareRepository,
+      repository.gitHome,
+      "ls-tree",
+      "-r",
+      "--name-only",
+      "main",
+    );
+    assert.deepStrictEqual(
+      pushed.split("\n").sort(),
+      skills.map((skill) => path.posix.join(skill.path, "SKILL.md")).sort(),
+    );
+  },
+);
+
+Given(
+  "the git repository {string} holds the git repository {string} as a submodule at {string}",
+  async function (this: ScenarioWorld, parent: string, child: string, at: string) {
+    const attached = this.requireGitRepository(child);
+    const repository = await attachSubmodule(this.requireGitRepository(parent), attached, at);
+    this.recordGitRepository(repository);
+    const { bareRepository, gitHome } = repository;
+    assert.strictEqual(
+      await runGit(bareRepository, gitHome, "ls-tree", "main", "--", at),
+      `160000 commit ${attached.revisions.at(-1)}\t${at}`,
+    );
+    assert.strictEqual(
+      await runGit(
+        bareRepository,
+        gitHome,
+        "config",
+        "--blob",
+        "main:.gitmodules",
+        `submodule.${at}.url`,
+      ),
+      `../${child}.git`,
     );
   },
 );

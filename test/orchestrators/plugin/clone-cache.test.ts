@@ -3901,6 +3901,424 @@ void test("GIT-01: a mirror that cannot be copied fails the copy and leaves no s
   assert.deepStrictEqual(await readdir(path.join(locations.extensionRoot, "sources-staging")), []);
 });
 
+/** D-SG-36: the failure of a local fill whose module store lacks a commit. */
+const PROTOCOL_REFUSED = new GitCommandError(
+  { kind: "protocol-refused" },
+  { operation: "submodule update" },
+);
+
+/**
+ * D-SG-36: a fake whose every checkout leaves `.gitmodules` in the tree it
+ * checked out, as a regular file or as a directory, and whose fills record
+ * their options, run `duringFill`, and throw the error given for their lane.
+ */
+function submoduleGitOps(args: {
+  readonly gitmodules: "file" | "directory";
+  readonly fillErrors?: Partial<Record<"local" | "network", Error>>;
+  readonly duringFill?: () => Promise<void>;
+}): {
+  readonly gitOps: GitOps;
+  readonly state: ReturnType<typeof createGitOps>["state"];
+  readonly fills: Array<Parameters<GitOps["updateSubmodules"]>[0]>;
+} {
+  const { gitOps: inner, state } = createGitOps({ remoteRefs: { [PIN_40]: PIN_40 } });
+  const fills: Array<Parameters<GitOps["updateSubmodules"]>[0]> = [];
+  return {
+    gitOps: {
+      ...inner,
+      async checkout(options) {
+        await inner.checkout(options);
+        const file = path.join(options.dir, ".gitmodules");
+        await (args.gitmodules === "file"
+          ? writeFile(file, '[submodule "skills"]\n')
+          : mkdir(file, { recursive: true }));
+      },
+      async updateSubmodules(options) {
+        fills.push(options);
+        await args.duringFill?.();
+        const error = args.fillErrors?.[options.lane];
+        if (error !== undefined) {
+          throw error;
+        }
+      },
+    },
+    state,
+    fills,
+  };
+}
+
+/** The staging root every copy is staged under. */
+function stagingRoot(locations: ScopedLocations): string {
+  return path.join(locations.extensionRoot, "sources-staging");
+}
+
+void test("D-SG-36: a copy that wants submodules fills them from the mirror's stores on the local lane and asks the network nothing", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  await seedMirror(locations, cloneUrl);
+  const { gitOps, state, fills } = submoduleGitOps({ gitmodules: "file" });
+  const created: string[] = [];
+
+  // act
+  const result = await materializePluginCommitCopy({
+    locations,
+    cloneUrl,
+    transport: oneAttempt(cloneUrl),
+    sha: PIN_40,
+    gitOps,
+    resolveAuth: () => assert.fail("a local fill never builds clone auth"),
+    onCloneCreated: (key) => created.push(key),
+    submodules: true,
+  });
+
+  // assert
+  assert.strictEqual(result, await locations.pluginCloneDir(pluginCloneKey(cloneUrl, PIN_40)));
+  assert.deepStrictEqual(
+    fills.map((fill) => ({ ...fill, dir: path.dirname(fill.dir) })),
+    [{ dir: stagingRoot(locations), lane: "local" }],
+  );
+  assert.strictEqual(fills[0]?.dir, state.checkoutCalls[0]?.dir);
+  assert.strictEqual(state.cloneCalls.length, 0);
+  assert.strictEqual(await pathExists(path.join(result, ".gitmodules")), true);
+  assert.deepStrictEqual(await readdir(stagingRoot(locations)), []);
+  assert.deepStrictEqual(created, [pluginCloneKey(cloneUrl, PIN_40)]);
+});
+
+void test("D-SG-36: a local fill refused for a missing commit falls back to the network fill with the source's bundle", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  await seedMirror(locations, cloneUrl);
+  const { gitOps, fills } = submoduleGitOps({
+    gitmodules: "file",
+    fillErrors: { local: PROTOCOL_REFUSED },
+  });
+
+  // act
+  await materializePluginCommitCopy({
+    locations,
+    cloneUrl,
+    transport: oneAttempt(cloneUrl),
+    sha: PIN_40,
+    gitOps,
+    resolveAuth: publicCloneAuth,
+    submodules: true,
+  });
+
+  // assert
+  const [local, network] = fills;
+  assert.deepStrictEqual(
+    [local?.lane, network],
+    ["local", { dir: local?.dir, lane: "network", auth: publicCloneAuth() }],
+  );
+  assert.strictEqual(fills.length, 2);
+});
+
+void test("D-SG-36, MA-9: a local fill that fails another way propagates, runs no network fill, and leaves no staging", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  await seedMirror(locations, cloneUrl);
+  const failure = new GitCommandError({ kind: "network" }, { operation: "submodule update" });
+  const { gitOps, fills } = submoduleGitOps({ gitmodules: "file", fillErrors: { local: failure } });
+
+  // act & assert
+  await assert.rejects(
+    materializePluginCommitCopy({
+      locations,
+      cloneUrl,
+      transport: oneAttempt(cloneUrl),
+      sha: PIN_40,
+      gitOps,
+      resolveAuth: publicCloneAuth,
+      submodules: true,
+    }),
+    (error: unknown) => error === failure,
+  );
+  assert.deepStrictEqual(
+    fills.map((fill) => fill.lane),
+    ["local"],
+  );
+  assert.deepStrictEqual(await readdir(stagingRoot(locations)), []);
+  assert.strictEqual(
+    await pathExists(await locations.pluginCloneDir(pluginCloneKey(cloneUrl, PIN_40))),
+    false,
+  );
+});
+
+void test("D-SG-36, MA-9: a failed network fill leaves no staging and no copy", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  await seedMirror(locations, cloneUrl);
+  const failure = new GitCommandError({ kind: "network" }, { operation: "submodule update" });
+  const { gitOps } = submoduleGitOps({
+    gitmodules: "file",
+    fillErrors: { local: PROTOCOL_REFUSED, network: failure },
+  });
+
+  // act & assert
+  await assert.rejects(
+    materializePluginCommitCopy({
+      locations,
+      cloneUrl,
+      transport: oneAttempt(cloneUrl),
+      sha: PIN_40,
+      gitOps,
+      resolveAuth: publicCloneAuth,
+      submodules: true,
+    }),
+    (error: unknown) => error === failure,
+  );
+  assert.deepStrictEqual(await readdir(stagingRoot(locations)), []);
+});
+
+void test("D-SG-36: a copy whose mirror lacks the commit clones it by the pin ladder and fills it in that staging directory", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  const { gitOps, state, fills } = submoduleGitOps({ gitmodules: "file" });
+
+  // act
+  const result = await materializePluginCommitCopy({
+    locations,
+    cloneUrl,
+    transport: oneAttempt(cloneUrl),
+    sha: PIN_40,
+    gitOps,
+    resolveAuth: publicCloneAuth,
+    submodules: true,
+  });
+
+  // assert
+  assert.strictEqual(result, await locations.pluginCloneDir(pluginCloneKey(cloneUrl, PIN_40)));
+  assert.deepStrictEqual(
+    state.cloneCalls.map((call) => ({ noCheckout: call.noCheckout, auth: call.auth })),
+    [{ noCheckout: true, auth: publicCloneAuth() }],
+  );
+  assert.deepStrictEqual(
+    fills.map((fill) => fill.dir),
+    [state.cloneCalls[0]?.dir],
+  );
+  assert.deepStrictEqual(await readdir(stagingRoot(locations)), []);
+});
+
+void test("D-SG-36: a pin ladder clone that fails leaves no staging and fills nothing", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  const failure = new GitCommandError({ kind: "network" }, { operation: "clone --depth" });
+  const { gitOps: inner } = submoduleGitOps({ gitmodules: "file" });
+  const fills: unknown[] = [];
+  const gitOps: GitOps = {
+    ...inner,
+    clone: () => Promise.reject(failure),
+    updateSubmodules: (options) => {
+      fills.push(options);
+      return Promise.resolve();
+    },
+  };
+
+  // act & assert
+  await assert.rejects(
+    materializePluginCommitCopy({
+      locations,
+      cloneUrl,
+      transport: oneAttempt(cloneUrl),
+      sha: PIN_40,
+      gitOps,
+      resolveAuth: publicCloneAuth,
+      submodules: true,
+    }),
+    (error: unknown) => error === failure,
+  );
+  assert.deepStrictEqual(fills, []);
+  assert.strictEqual(await pathExists(stagingRoot(locations)), false);
+});
+
+void test("D-SG-36: a copy that wants submodules runs no submodule step for a tree whose .gitmodules is not a regular file", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  await seedMirror(locations, cloneUrl);
+  const { gitOps, fills } = submoduleGitOps({ gitmodules: "directory" });
+
+  // act
+  const result = await materializePluginCommitCopy({
+    locations,
+    cloneUrl,
+    transport: oneAttempt(cloneUrl),
+    sha: PIN_40,
+    gitOps,
+    resolveAuth: publicCloneAuth,
+    submodules: true,
+  });
+
+  // assert
+  assert.strictEqual(result, await locations.pluginCloneDir(pluginCloneKey(cloneUrl, PIN_40)));
+  assert.deepStrictEqual(fills, []);
+});
+
+void test("D-SG-36: a copy that wants submodules runs no submodule step for a tree with no .gitmodules", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  await seedMirror(locations, cloneUrl);
+  const { gitOps: inner, state } = createGitOps({ remoteRefs: { [PIN_40]: PIN_40 } });
+  const fills: unknown[] = [];
+  const gitOps: GitOps = {
+    ...inner,
+    updateSubmodules: (options) => {
+      fills.push(options);
+      return Promise.resolve();
+    },
+  };
+
+  // act
+  const result = await materializePluginCommitCopy({
+    locations,
+    cloneUrl,
+    transport: oneAttempt(cloneUrl),
+    sha: PIN_40,
+    gitOps,
+    resolveAuth: publicCloneAuth,
+    submodules: true,
+  });
+
+  // assert
+  assert.strictEqual(result, await locations.pluginCloneDir(pluginCloneKey(cloneUrl, PIN_40)));
+  assert.deepStrictEqual(fills, []);
+  assert.strictEqual(state.checkoutCalls.length, 1);
+});
+
+void test("D-SG-36: a copy without submodules runs no submodule step for a tree that has .gitmodules", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  await seedMirror(locations, cloneUrl);
+  const { gitOps, fills } = submoduleGitOps({ gitmodules: "file" });
+
+  // act
+  const result = await materializePluginCommitCopy({
+    locations,
+    cloneUrl,
+    transport: oneAttempt(cloneUrl),
+    sha: PIN_40,
+    gitOps,
+    resolveAuth: publicCloneAuth,
+  });
+
+  // assert
+  assert.strictEqual(await pathExists(path.join(result, ".gitmodules")), true);
+  assert.deepStrictEqual(fills, []);
+});
+
+void test("D-SG-36: a filled copy that a concurrent install of the same key promoted first is that install's copy", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  await seedMirror(locations, cloneUrl);
+  const dest = await locations.pluginCloneDir(pluginCloneKey(cloneUrl, PIN_40));
+  const { gitOps } = submoduleGitOps({
+    gitmodules: "file",
+    duringFill: async () => {
+      await mkdir(dest, { recursive: true });
+      await writeFile(path.join(dest, "winner"), "peer");
+    },
+  });
+  const created: string[] = [];
+
+  // act
+  const result = await materializePluginCommitCopy({
+    locations,
+    cloneUrl,
+    transport: oneAttempt(cloneUrl),
+    sha: PIN_40,
+    gitOps,
+    resolveAuth: publicCloneAuth,
+    onCloneCreated: (key) => created.push(key),
+    submodules: true,
+  });
+
+  // assert
+  assert.strictEqual(result, dest);
+  assert.strictEqual(await readFile(path.join(dest, "winner"), "utf8"), "peer");
+  assert.deepStrictEqual(created, []);
+  assert.deepStrictEqual(await readdir(stagingRoot(locations)), []);
+});
+
+void test("D-SG-36: a present copy that wants submodules is returned with no git call", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  const dest = await locations.pluginCloneDir(pluginCloneKey(cloneUrl, PIN_40));
+  await mkdir(dest, { recursive: true });
+  const { gitOps, state, fills } = submoduleGitOps({ gitmodules: "file" });
+
+  // act
+  const result = await materializePluginCommitCopy({
+    locations,
+    cloneUrl,
+    transport: oneAttempt(cloneUrl),
+    sha: PIN_40,
+    gitOps,
+    resolveAuth: () => assert.fail("a present copy never builds clone auth"),
+    submodules: true,
+  });
+
+  // assert
+  assert.strictEqual(result, dest);
+  assert.deepStrictEqual([state.checkoutCalls.length, fills.length], [0, 0]);
+});
+
+void test("D-SG-36: a copy drops the index of every module git directory, nested ones included, and nothing else", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  const mirrorRoot = await seedMirror(locations, cloneUrl);
+  const modules = path.join(mirrorRoot, ".git", "modules");
+  const moduleGitDirs = ["skills", "skills/modules/beta", "libs/sub"];
+  await Promise.all(
+    moduleGitDirs.map(async (moduleGitDir) => {
+      const dir = path.join(modules, moduleGitDir);
+      await mkdir(path.join(dir, "refs", "heads"), { recursive: true });
+      await writeFile(path.join(dir, "HEAD"), "ref: refs/heads/index\n");
+      await writeFile(path.join(dir, "index"), "module index");
+      await writeFile(path.join(dir, "refs", "heads", "index"), `${PIN_40}\n`);
+    }),
+  );
+  await writeFile(path.join(modules, "libs", "index"), "not a module git directory");
+  const { gitOps } = createGitOps({ remoteRefs: { [PIN_40]: PIN_40 } });
+
+  // act
+  const result = await materializePluginCommitCopy({
+    locations,
+    cloneUrl,
+    transport: oneAttempt(cloneUrl),
+    sha: PIN_40,
+    gitOps,
+    resolveAuth: publicCloneAuth,
+  });
+
+  // assert
+  const copied = path.join(result, ".git", "modules");
+  assert.deepStrictEqual(
+    await Promise.all(
+      moduleGitDirs.map(async (moduleGitDir) => [
+        await pathExists(path.join(copied, moduleGitDir, "index")),
+        await readFile(path.join(copied, moduleGitDir, "refs", "heads", "index"), "utf8"),
+      ]),
+    ),
+    moduleGitDirs.map(() => [false, `${PIN_40}\n`]),
+  );
+  assert.strictEqual(
+    await readFile(path.join(copied, "libs", "index"), "utf8"),
+    "not a module git directory",
+  );
+  assert.strictEqual(await pathExists(path.join(modules, "skills", "index")), true);
+});
+
 void test("GIT-04: a tag clone checks out a directory that holds only a symlink", async (t) => {
   // arrange
   const locations = await freshLocations(t);
@@ -3959,7 +4377,12 @@ void test("GIT-04: an unpinned source copies the mirror's commit and anchors its
       return Promise.resolve({ pluginRoot: "unused", resolvedSha: PIN_40 });
     },
     materializePluginCommitCopy: (args: Parameters<typeof materializePluginCommitCopy>[0]) => {
-      calls.push({ step: "copy", sha: args.sha, auth: args.resolveAuth() });
+      calls.push({
+        step: "copy",
+        sha: args.sha,
+        auth: args.resolveAuth(),
+        submodules: args.submodules,
+      });
       args.onCloneCreated?.("copy");
       return Promise.resolve(copyRoot);
     },
@@ -3991,7 +4414,41 @@ void test("GIT-04: an unpinned source copies the mirror's commit and anchors its
   });
   assert.deepStrictEqual(calls, [
     { step: "mirror", ref: "main", refresh: false, auth },
-    { step: "copy", sha: PIN_40, auth },
+    { step: "copy", sha: PIN_40, auth, submodules: false },
   ]);
   assert.deepStrictEqual(created, ["mirror", "copy"]);
+});
+
+void test("D-SG-36: an unpinned github or url source asks its copy for its submodules", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const copyRoot = path.join(locations.extensionRoot, "copy");
+  const sources: GitBackedSource[] = [
+    githubSource("owner/repo"),
+    { kind: "url", raw: "https://example.com/repo.git", url: "https://example.com/repo" },
+  ];
+  const asked: unknown[] = [];
+  const steps = {
+    materializeOrRefreshPluginMirror: () =>
+      Promise.resolve({ pluginRoot: "unused", resolvedSha: PIN_40 }),
+    materializePluginCommitCopy: (args: Parameters<typeof materializePluginCommitCopy>[0]) => {
+      asked.push(args.submodules);
+      return Promise.resolve(copyRoot);
+    },
+  };
+
+  // act
+  await Promise.all(
+    sources.map((source) =>
+      materializeUnpinnedSource(steps, {
+        locations,
+        source,
+        auth: publicCloneAuth(),
+        transport: asWritten(source),
+      }),
+    ),
+  );
+
+  // assert
+  assert.deepStrictEqual(asked, [true, true]);
 });
