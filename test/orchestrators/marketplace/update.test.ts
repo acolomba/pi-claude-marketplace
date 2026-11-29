@@ -7031,6 +7031,54 @@ test("D-PL5-27: a github refresh from the anthropics organization keeps a reserv
   });
 });
 
+const SHA_REF_REFUSAL =
+  "The name 'claude-plugins-official' is reserved for official Anthropic marketplaces, which follow a branch or tag. Remove `ref`, or use a branch or tag.";
+
+test("MKT-01 / D-SG-40: a refresh at a commit id from the anthropics organization refuses a reserved name and leaves the record unstamped", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({ cwd, name: "claude-plugins-official", ref: REMOTE_COMMIT });
+    const extensionRoot = locationsFor("project", cwd).extensionRoot;
+    const recordBefore = (await loadState(extensionRoot)).marketplaces["claude-plugins-official"];
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps: renamingGitOps, state } = createGitOps({
+      async onRefresh(dir): Promise<void> {
+        await writeFile(
+          path.join(dir, ".claude-plugin", "marketplace.json"),
+          RESERVED_MANIFEST_JSON,
+        );
+      },
+    });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "claude-plugins-official",
+      scope: "project",
+      cwd,
+      gitOps: renamingGitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: `Some operations have failed.\n\n⊘ claude-plugins-official [project] (failed)\n${HTTPS_CLONE_LINE}\n  ⊘ claude-plugins-official (failed) {invalid manifest}\n    cause: Failed to update marketplace "claude-plugins-official". -> ${SHA_REF_REFUSAL}`,
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(
+      state.calls.checkoutPinnedCommit.map((call) => call.sha),
+      [REMOTE_COMMIT],
+    );
+    assert.deepStrictEqual(
+      (await loadState(extensionRoot)).marketplaces["claude-plugins-official"],
+      recordBefore,
+    );
+  });
+});
+
 const UNTRUSTED_RECORD_REFUSAL = (reserved: string): string =>
   `Marketplace "claude-plugins-official" is registered from an untrusted source: ${reserved} To fix it, remove the marketplace and re-add it from the official source.`;
 

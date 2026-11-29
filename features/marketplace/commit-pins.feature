@@ -1,6 +1,7 @@
 Feature: Marketplace commit pins
 
-  A marketplace whose ref is a full commit id is checked out at that commit and stays there.
+  A marketplace whose ref is a full commit id is checked out at that commit and stays there
+  through every update, and no marketplace can pin a reserved official name to a commit.
   The scenarios run the real extension in a headless Pi against a loopback https git host.
 
   Scenario Outline: Adding a marketplace whose ref is a commit id checks out that commit
@@ -240,3 +241,28 @@ Feature: Marketplace commit pins
       | marketplace name | marketplace scope | id          | name  | status    | reasons | version |
       | tools            | project           | demo@tools  | demo  | available |         | 1.0.0   |
       | tools            | project           | later@tools | later | available |         | 1.0.0   |
+
+  Scenario: Adding a reserved marketplace name at a commit id is refused even from the anthropics organization
+    Given the marketplace "claude-plugins-official" is published as the official marketplace
+    Given the marketplace "claude-plugins-official" tags its current commit "first"
+    When the user runs "/claude:plugin marketplace add anthropics/claude-plugins-official#{claude-plugins-official commit first} --scope project"
+    Then the result has these fields:
+      | kind         | cascade                      |
+      | severity     | error                        |
+      | needs reload | false                        |
+      | summary      | Some operations have failed. |
+    Then the result lists these plugins:
+      | marketplace name                                                          | marketplace scope | marketplace status | id                                                                        | name                                                                      | status | reasons          | scope   | leaks | rollback partial | cause chain                                                                                                                                             | cause truncated | marketplace clone note | marketplace clone url                                     |
+      | anthropics/claude-plugins-official#{claude-plugins-official commit first} | project           | failed             | anthropics/claude-plugins-official#{claude-plugins-official commit first} | anthropics/claude-plugins-official#{claude-plugins-official commit first} | failed | invalid manifest | project |       |                  | The name 'claude-plugins-official' is reserved for official Anthropic marketplaces, which follow a branch or tag. Remove `ref`, or use a branch or tag. | false           | via-https              | https://github.com/anthropics/claude-plugins-official.git |
+    Then the project scope holds no marketplace record
+    Then the project scope holds no marketplace checkout
+    Then the "claude-plugins.json" file of the project scope does not exist
+    Then the git host receives these requests:
+      | method | path                                                                      | status |
+      | GET    | /anthropics/claude-plugins-official.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /anthropics/claude-plugins-official.git/git-upload-pack                   | 200    |
+      | POST   | /anthropics/claude-plugins-official.git/git-upload-pack                   | 200    |
+      | GET    | /anthropics/claude-plugins-official.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /anthropics/claude-plugins-official.git/git-upload-pack                   | 200    |
+      | GET    | /anthropics/claude-plugins-official.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /anthropics/claude-plugins-official.git/git-upload-pack                   | 200    |

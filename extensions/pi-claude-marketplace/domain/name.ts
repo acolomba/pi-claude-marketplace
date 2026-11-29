@@ -13,6 +13,7 @@ import {
   UnsafeGeneratedNameError,
 } from "../shared/errors.ts";
 
+import { isCommitIdRef } from "./commit-pin.ts";
 import { OFFICIAL_MARKETPLACE_NAMES } from "./official-marketplaces.ts";
 import { gitHubRepositoryOf } from "./source.ts";
 
@@ -119,11 +120,39 @@ export function reservedMarketplaceNameRefusal(
 }
 
 /**
+ * MKT-01 / D-SG-40: Claude Code's refusal of a reserved marketplace `name`
+ * whose source `ref` is a commit id, or undefined when the name is not
+ * reserved or `ref` is not a commit id once lower-cased (upstream `Z_r`, which
+ * runs `z4s ?? Gmt`). An official marketplace follows a branch or tag, so no
+ * repository may pin a reserved name to a commit, and the anthropics
+ * organization gets no exception. The sentence is Claude Code's, word for
+ * word: it is the one refusal that D-SG-33's rewording leaves as upstream
+ * wrote it.
+ */
+export function reservedShaRefRefusal(name: string, ref: string | undefined): string | undefined {
+  if (
+    !RESERVED_MARKETPLACE_NAMES.has(name.toLowerCase()) ||
+    ref === undefined ||
+    !isCommitIdRef(ref.toLowerCase())
+  ) {
+    return undefined;
+  }
+
+  return `The name '${name}' is reserved for official Anthropic marketplaces, which follow a branch or tag. Remove \`ref\`, or use a branch or tag.`;
+}
+
+/** The `ref` a marketplace source declares: a github or url source has one, any other kind none. */
+export function marketplaceSourceRef(source: ParsedSource): string | undefined {
+  return source.kind === "github" || source.kind === "url" ? source.ref : undefined;
+}
+
+/**
  * MKT-01 / D-PL5-28: Claude Code's refusal of the marketplace `name` a
  * manifest declares to `marketplace add`, or undefined when Claude Code 2.1.310
  * accepts it. The rules run in Claude Code's add order: a look-alike or one of
- * Claude Code's own names, the reserved set (D-PL5-01), the `claudeai-` prefix,
- * another spelling of a reserved name, and an `Object.prototype` member.
+ * Claude Code's own names, the reserved set (D-PL5-01), a reserved name pinned
+ * to a commit (D-SG-40), the `claudeai-` prefix, another spelling of a
+ * reserved name, and an `Object.prototype` member.
  *
  * `repairedName` is the record a re-materialized checkout repairs (D-PL5-17),
  * which grandfathers a soft look-alike that keeps its name. `recorded` says the
@@ -137,6 +166,7 @@ export function addedMarketplaceNameRefusal(
   return (
     catalogMarketplaceNameRefusal(name, registration.repairedName) ??
     reservedMarketplaceNameRefusal(name, source) ??
+    reservedShaRefRefusal(name, marketplaceSourceRef(source)) ??
     claudeaiPrefixRefusal(name) ??
     spellingRefusal(name) ??
     objectMemberRefusal(name, registration.recorded)
