@@ -115,6 +115,7 @@ import {
 } from "../../shared/notify-context.ts";
 import { ownValue, setOwn } from "../../shared/own-key.ts";
 import { narrowProbeError } from "../../shared/probe-classifiers.ts";
+import { redactedGitFailure } from "../../shared/redact-absolute-paths.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
 import { authBundleFor } from "../auth-host.ts";
 import {
@@ -1468,7 +1469,12 @@ function failedAddRow(
   hostFrame: string | undefined,
   cloneNote: CloneTransportNote | undefined,
 ): MarketplaceRows<PluginFailedMessage> {
-  const cause = hostFrame === undefined ? error : new Error(hostFrame, { cause: error });
+  // NFR-9 / SG-ERR-02: a git failure's chain can end in git's spawn error,
+  // which names the absolute path of the git that was found, so the row shows
+  // the chain with every path cut, as the apply, import, and install rows
+  // show it. The checks below still read the raw `error`.
+  const shown = redactedGitFailure(error) ?? error;
+  const cause = hostFrame === undefined ? shown : new Error(hostFrame, { cause: shown });
   const unwrapped = unwrapAddError(error);
   if (hostFrame === undefined && !hasFetchedUrlCause(error) && !showsAddCause(unwrapped)) {
     // D-03: a failed marketplace add -> error.

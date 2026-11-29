@@ -6087,6 +6087,47 @@ test("D-SG-31: a host lookup failure shows its typed line, the network remedy, a
   });
 });
 
+test("NFR-9, SG-ERR-02: a git that went missing before it started shows its spawn error with no absolute path", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      cloneThrows: new GitCommandError(
+        { kind: "git-missing", detail: "not-found" },
+        { operation: "clone" },
+        {
+          cause: Object.assign(new Error("spawn /home/alice/.local/bin/git ENOENT"), {
+            code: "ENOENT",
+          }),
+        },
+      ),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "https://gitlab.example.com/team/private-mp",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/private-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/private-mp (failed) {git missing}\n" +
+          "    cause: Git is required to install marketplaces. -> spawn git ENOENT",
+        severity: "error",
+      },
+    ]);
+  });
+});
+
 test("SG-PRC-05: a git failure with a cause is classified itself, not by its cause", async (t) => {
   await createHermeticEnvironment(t, "mp-add-git-missing-cause-home-");
   await withTmpScope(async ({ cwd }) => {
