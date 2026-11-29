@@ -42,6 +42,24 @@ export function pluginCloneKey(canonicalUrl: string, fullSha: string): string {
 }
 
 /**
+ * D-SG-36: the key of a per-commit copy whose submodules are filled,
+ * `pluginCloneKey(canonicalUrl, fullSha)` followed by `-submodules`.
+ *
+ * A copy's tree is identified by its clone URL, its commit, and whether its
+ * submodules are filled. Only the copy of a `github` or `url` source whose
+ * tree has `.gitmodules` is filled, so only that copy takes this key, and a
+ * pinned or `git-subdir` copy of the same commit, whose submodule directories
+ * stay empty, keeps `pluginCloneKey`'s. The two trees never share a
+ * directory, and a plain copy made before submodules were filled is never
+ * read as a filled one. The read-only presence probe never computes this
+ * key: it looks for the mirror of an unpinned source and the plain key of a
+ * pinned one.
+ */
+export function pluginSubmoduleCopyKey(canonicalUrl: string, fullSha: string): string {
+  return `${pluginCloneKey(canonicalUrl, fullSha)}-submodules`;
+}
+
+/**
  * MIRR-01 / D-79.1-01: the URL-only mirror key for an unpinned git plugin
  * source.
  *

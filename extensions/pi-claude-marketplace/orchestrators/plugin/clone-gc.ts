@@ -28,8 +28,11 @@ import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
 
-/** A per-commit clone key, `pluginCloneKey`'s shape; group 1 is its mirror key. */
-const PER_COMMIT_KEY = /^([0-9a-f]{12})-[0-9a-f]{12}$/;
+/**
+ * A per-commit clone key, `pluginCloneKey`'s shape, or `pluginSubmoduleCopyKey`'s,
+ * which adds `-submodules` (D-SG-36); group 1 is its mirror key.
+ */
+const PER_COMMIT_KEY = /^([0-9a-f]{12})-[0-9a-f]{12}(?:-submodules)?$/;
 
 /**
  * D-78-01 Option A: derive the set of still-referenced clone keys from the
@@ -41,8 +44,10 @@ const PER_COMMIT_KEY = /^([0-9a-f]{12})-[0-9a-f]{12}$/;
  * `resolvedSource` outside `pluginClonesDir` yields a leading ".." (or empty)
  * segment and protects no cache dir.
  *
- * GIT-02 / D-16-07: a live per-commit key `<url12>-<sha12>` also keeps the
- * URL-keyed mirror `<url12>` of the same URL, the download cache a later
+ * GIT-02 / D-16-07: a live per-commit key `<url12>-<sha12>`, or the
+ * `<url12>-<sha12>-submodules` key of a copy whose submodules are filled
+ * (D-SG-36), also keeps the URL-keyed mirror `<url12>` of the same URL, the
+ * download cache a later
  * `update` of that plugin fetches into. A mirror no installed plugin's URL
  * shares, such as one `fetch` warmed for a plugin that is not installed, is
  * not live.

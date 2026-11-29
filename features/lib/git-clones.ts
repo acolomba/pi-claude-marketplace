@@ -5,7 +5,8 @@
  * `plugin-clones/`, and a clone of each git marketplace under `sources/`. A
  * plugin clone's directory name is its key: 12 hex digits of a hash of the
  * clone URL, followed by `-` and the first 12 hex digits of the commit for a
- * clone pinned to a commit (PURL-04, D-77-04), and alone for the mirror of an
+ * clone pinned to a commit (PURL-04, D-77-04), then `-submodules` for a copy
+ * whose submodules are filled (D-SG-36), and alone for the mirror of an
  * unpinned source (MIRR-01). The URL hash covers the git host's random port,
  * so a clone is told apart by the `origin` URL its checkout records instead.
  *
@@ -31,7 +32,7 @@ export interface GitClone {
 }
 
 const MIRROR_KEY = /^[0-9a-f]{12}$/u;
-const PINNED_KEY = /^[0-9a-f]{12}-([0-9a-f]{12})$/u;
+const PINNED_KEY = /^[0-9a-f]{12}-([0-9a-f]{12})(?:-submodules)?$/u;
 
 // The directories `directory` holds; an absent directory holds none. Any
 // other entry fails, so a stray file shows up.

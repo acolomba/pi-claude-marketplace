@@ -8,6 +8,7 @@ import {
   originMatchesSource,
   pluginCloneKey,
   pluginMirrorKey,
+  pluginSubmoduleCopyKey,
 } from "../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { setGitHubBaseUrl } from "../shared/github-base-url-environment.ts";
 
@@ -80,6 +81,44 @@ describe("pluginCloneKey", () => {
 
     // assert
     assert.strictEqual(cloneKey, "bc3fbd4dd8db-a1b2c3d4e5f6");
+  });
+});
+
+describe("pluginSubmoduleCopyKey", () => {
+  test("D-SG-36: is the per-commit key of the same URL and commit followed by -submodules", () => {
+    // arrange
+    const canonicalUrl = "https://github.com/o/r";
+    const fullSha = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+
+    // act
+    const keys = {
+      plain: pluginCloneKey(canonicalUrl, fullSha),
+      submodules: pluginSubmoduleCopyKey(canonicalUrl, fullSha),
+    };
+
+    // assert
+    assert.deepStrictEqual(keys, {
+      plain: "97393e7e6b5a-a1b2c3d4e5f6",
+      submodules: "97393e7e6b5a-a1b2c3d4e5f6-submodules",
+    });
+  });
+
+  test("D-SG-36: changes with the URL and with the commit, as the plain key does", () => {
+    // arrange
+    const fullSha = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+    const adjacentFullSha = "a1b2c3d4e5f7a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+
+    // act
+    const keys = [
+      pluginSubmoduleCopyKey("https://github.com/o/s", fullSha),
+      pluginSubmoduleCopyKey("https://github.com/o/r", adjacentFullSha),
+    ];
+
+    // assert
+    assert.deepStrictEqual(keys, [
+      "360941761bef-a1b2c3d4e5f6-submodules",
+      "97393e7e6b5a-a1b2c3d4e5f7-submodules",
+    ]);
   });
 });
 

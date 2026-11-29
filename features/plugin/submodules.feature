@@ -87,3 +87,32 @@ Feature: Plugin submodules
       | command                | description       |
       | /skill:ghp-alpha-skill | A skill of alpha. |
       | /skill:ghp-beta-skill  | A skill of beta.  |
+
+  Scenario: A git-subdir plugin installs without the submodules of its repository
+    Given the git repository "toolkit" holds these skills:
+      | name        | description       | path        |
+      | alpha-skill | A skill of alpha. | alpha-skill |
+    Given the git repository "mono" holds these plugins:
+      | name | version | path         |
+      | subp | 1.0.0   | plugins/subp |
+    Given the git repository "mono" holds the git repository "toolkit" as a submodule at "plugins/subp/skills"
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | subp | git-subdir  | mono       | false  |
+    Given the marketplace "gits" is added to the project scope
+    When the user runs "/claude:plugin install subp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons | scope   | version |
+      | gits             | project           | subp@gits | subp | installed |         | project | 1.0.0   |
+    Then the git host receives these requests:
+      | method | path                                             | status |
+      | GET    | /acme/mono.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/mono.git/git-upload-pack                   | 200    |
+      | POST   | /acme/mono.git/git-upload-pack                   | 200    |
+    When the user reloads pi
+    Then the session offers no skills

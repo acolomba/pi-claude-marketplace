@@ -486,6 +486,34 @@ describe("collectPluginClonesLocked", () => {
     assert.deepStrictEqual(await cloneEntries(locations), ["aaaaaaaaaaaa", installedCopy]);
   });
 
+  test("GIT-02, D-SG-36: keeps a live copy with submodules and its mirror, and removes an orphan one", async (t) => {
+    // arrange
+    const locations = await freshLocations(t);
+    const installedCopy = "aaaaaaaaaaaa-111111111111-submodules";
+    await seedState(locations, {
+      alpha: marketplace(locations, "alpha", {
+        copied: pluginRecord({
+          resolvedSource: path.join(locations.pluginClonesDir, installedCopy),
+          resolvedSha: SHA_ALPHA,
+        }),
+      }),
+    });
+    await seedCloneDirectories(locations, [
+      installedCopy,
+      "aaaaaaaaaaaa",
+      "aaaaaaaaaaaa-111111111111",
+      "bbbbbbbbbbbb-222222222222-submodules",
+      "bbbbbbbbbbbb",
+    ]);
+
+    // act
+    const leaks = await collectPluginClonesLocked(locations);
+
+    // assert
+    assert.deepStrictEqual(leaks, []);
+    assert.deepStrictEqual(await cloneEntries(locations), ["aaaaaaaaaaaa", installedCopy]);
+  });
+
   test("UPD-DEP-D1: keeps an unreferenced clone the caller names", async (t) => {
     // arrange
     const locations = await freshLocations(t);

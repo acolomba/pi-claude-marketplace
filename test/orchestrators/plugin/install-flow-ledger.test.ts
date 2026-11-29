@@ -28,6 +28,7 @@ import {
 import {
   pluginCloneKey,
   pluginMirrorKey,
+  pluginSubmoduleCopyKey,
 } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
@@ -12710,6 +12711,56 @@ test("GIT-01: an unpinned url source installs a per-commit copy at the mirror HE
         gitState.resolveRemoteRefCalls.length,
         0,
         "unpinned mirror install does not resolve a remote ref (mirror reads HEAD)",
+      );
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+test("D-SG-36: a cold unpinned url root whose copy has filled submodules installs from that copy", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "install-submodule-copy-"));
+    try {
+      // arrange
+      const fixtureRepoDir = path.join(cwd, "repo-fixture");
+      await seedGitSourceMarketplace({
+        cwd,
+        marketplaceRoot: path.join(cwd, "mp-src"),
+        marketplaceName: "mp",
+        pluginName: "gp",
+        source: { source: "url", url: "https://example.com/org/repo" },
+        fixtureRepoDir,
+      });
+      const headSha = "0f1e2d3c4b5a69788796a5b4c3d2e1f0aabbccdd";
+      const { gitOps } = createGitOps({
+        fixtureSourceDir: fixtureRepoDir,
+        head: headSha,
+        localRefs: { "refs/heads/main": headSha },
+        remoteRefs: { "refs/remotes/origin/main": headSha },
+      });
+      const locations = locationsFor("project", cwd);
+      const cloneUrl = "https://example.com/org/repo";
+      const filledRoot = await locations.pluginCloneDir(pluginSubmoduleCopyKey(cloneUrl, headSha));
+      await cp(fixtureRepoDir, filledRoot, { recursive: true });
+      const { ctx, run } = makeCtx();
+
+      // act
+      await installPlugin({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "gp",
+        cloneCacheSeam: seamWith(gitOps),
+      });
+
+      // assert
+      const record = (await loadState(locations.extensionRoot)).marketplaces["mp"]?.plugins["gp"];
+      assert.deepStrictEqual(
+        { resolvedSource: record?.resolvedSource, resolvedSha: record?.resolvedSha },
+        { resolvedSource: filledRoot, resolvedSha: headSha },
       );
     } finally {
       await rm(cwd, { recursive: true, force: true });

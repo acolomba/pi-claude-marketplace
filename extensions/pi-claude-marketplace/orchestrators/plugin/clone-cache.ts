@@ -28,6 +28,7 @@ import {
   gitHubRepositoriesMatch,
   pluginCloneKey,
   pluginMirrorKey,
+  pluginSubmoduleCopyKey,
 } from "../../domain/clone-key.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { parsePluginSource, urlPathIdentity } from "../../domain/source.ts";
@@ -496,18 +497,36 @@ async function fillCopySubmodules(
 }
 
 /**
- * D-SG-36: the per-commit copy of a source that wants its submodules. The
- * commit's tree is staged from the mirror, or, when the mirror lacks the
- * commit, by the `cloneAtPin` ladder in a staging directory of its own; the
- * staged tree's submodules are filled there (`fillCopySubmodules`), and only
- * then is it promoted. A failed fill removes the staging directory and
- * rethrows with the cleanup leak appended (MA-9).
+ * D-SG-36: the per-commit copy of a source that wants its submodules.
+ *
+ * A present `-submodules` copy (`pluginSubmoduleCopyKey`) is returned as it
+ * is, and so is a present plain copy whose tree has no `.gitmodules`, which
+ * has nothing to fill. A present plain copy that has one is left alone: it
+ * may be a pinned or `git-subdir` copy of the commit, or a copy made before
+ * submodules were filled, and its submodule directories are empty.
+ *
+ * Otherwise the commit's tree is staged from the mirror, or, when the mirror
+ * lacks the commit, by the `cloneAtPin` ladder in a staging directory of its
+ * own; the staged tree's submodules are filled there (`fillCopySubmodules`),
+ * and only then is it promoted: under the `-submodules` key when it was
+ * filled, and under `plain`'s key otherwise. A failed fill removes the
+ * staging directory and rethrows with the cleanup leak appended (MA-9).
  */
 async function materializeSubmoduleCopy(
   removalOps: RemovalOps,
   args: Parameters<typeof materializePluginCommitCopy>[0] & { readonly gitOps: GitOps },
-  target: Parameters<typeof promoteAndReport>[2],
+  plain: { readonly key: string; readonly dest: string },
 ): Promise<string> {
+  const filledKey = pluginSubmoduleCopyKey(args.cloneUrl, args.sha);
+  const filledDest = await args.locations.pluginCloneDir(filledKey);
+  if (await pathExists(filledDest)) {
+    return filledDest;
+  }
+
+  if ((await pathExists(plain.dest)) && !(await holdsGitmodulesFile(plain.dest))) {
+    return plain.dest;
+  }
+
   const staging =
     (await checkoutMirrorIntoStaging(removalOps, args)) ??
     (await cloneCommitIntoStaging(args.gitOps, removalOps, {
@@ -515,14 +534,17 @@ async function materializeSubmoduleCopy(
       pin: args.sha,
       auth: args.resolveAuth(),
     }));
-  try {
-    await fillCopySubmodules(args.gitOps, staging, args.resolveAuth);
-  } catch (err) {
-    const leak = await cleanupStaging(removalOps, staging, COMMIT_COPY_STAGING);
-    throw appendLeakToError(err, leak);
-  }
-
-  return promoteAndReport(removalOps, staging, target);
+  const filled = await fillCopySubmodules(args.gitOps, staging, args.resolveAuth).catch(
+    async (err: unknown) => {
+      const leak = await cleanupStaging(removalOps, staging, COMMIT_COPY_STAGING);
+      throw appendLeakToError(err, leak);
+    },
+  );
+  return promoteAndReport(
+    removalOps,
+    staging,
+    filled ? copyTarget(args, filledDest, filledKey) : copyTarget(args, plain.dest, plain.key),
+  );
 }
 
 /** The promotion target of the per-commit copy `key` at `dest`. */
@@ -551,9 +573,10 @@ function copyTarget(
  * (D-SG-18).
  *
  * D-SG-36: with `submodules`, the copy also gets the submodules its tree
- * declares, filled in staging before the copy is promoted
- * (`materializeSubmoduleCopy`): from the copied module stores with no
- * network, and over the network only when a store lacks a commit. That
+ * declares, filled in staging before the copy is promoted under its own
+ * `-submodules` key (`materializeSubmoduleCopy`): from the copied module
+ * stores with no network, and over the network only when a store lacks a
+ * commit. `onCloneCreated` reports the key the copy took. That
  * fallback, like the clone of a commit the mirror lacks, runs only in the
  * commands that already clone on a cache miss (NFR-5).
  */
@@ -570,14 +593,13 @@ export async function materializePluginCommitCopy(args: {
   const gitOps = args.gitOps ?? DEFAULT_GIT_OPS;
   const key = pluginCloneKey(args.cloneUrl, args.sha);
   const dest = await args.locations.pluginCloneDir(key);
-  if (await pathExists(dest)) {
-    return dest;
+  const removalOps = createRemovalOps();
+  if (args.submodules === true) {
+    return materializeSubmoduleCopy(removalOps, { ...args, gitOps }, { key, dest });
   }
 
-  const removalOps = createRemovalOps();
-  const target = copyTarget(args, dest, key);
-  if (args.submodules === true) {
-    return materializeSubmoduleCopy(removalOps, { ...args, gitOps }, target);
+  if (await pathExists(dest)) {
+    return dest;
   }
 
   const staging = await checkoutMirrorIntoStaging(removalOps, { ...args, gitOps });
@@ -585,7 +607,7 @@ export async function materializePluginCommitCopy(args: {
     return materializePluginClone({ ...args, gitOps, pin: args.sha });
   }
 
-  return promoteAndReport(removalOps, staging, target);
+  return promoteAndReport(removalOps, staging, copyTarget(args, dest, key));
 }
 
 /**
@@ -597,6 +619,30 @@ export async function materializePluginCommitCopy(args: {
  */
 function sourceWantsSubmodules(source: GitBackedSource): boolean {
   return source.kind !== "git-subdir";
+}
+
+/**
+ * D-SG-36: the per-commit copy of `source` at `sha` whose submodules the copy
+ * step filled, read from disk with no git and no network, or undefined when
+ * the source gets no submodules or no such copy is present. A caller that
+ * reads the copy an unpinned install just made reads this first and the
+ * plain per-commit key after it, the order the copy step keys them in.
+ */
+export async function filledCommitCopy(
+  locations: ScopedLocations,
+  source: GitBackedSource,
+  sha: string,
+): Promise<GitPluginRootResult | undefined> {
+  if (!sourceWantsSubmodules(source)) {
+    return undefined;
+  }
+
+  const copyRoot = await locations.pluginCloneDir(
+    pluginSubmoduleCopyKey(canonicalCloneUrl(source), sha),
+  );
+  return (await pathExists(copyRoot))
+    ? resolveGitPluginRootWithSubdir(source, copyRoot, sha)
+    : undefined;
 }
 
 /** The two clone-cache steps an unpinned source materializes through. */

@@ -24,6 +24,7 @@ import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 import { cascadeUnstagePlugin, crossScopeFlag, foldUnstageNotices } from "../marketplace/shared.ts";
 
 import { carryUnsavedAdds } from "./carried-marketplace-adds.ts";
+import { filledCommitCopy } from "./clone-cache.ts";
 import { makePresenceProbe } from "./git-source-probe.ts";
 import { CASCADE_CONTEXT, composeCascadeMemberRows } from "./install-cascade.messaging.ts";
 import { runInstallCascade, runInstallCascadeOrPlanMoves } from "./install-cascade.ts";
@@ -319,12 +320,18 @@ async function needsRootDeclarationPreview(
   return (await makePresenceProbe(locations)(source)).kind === "not-cached";
 }
 
-/** Reads the clone that the root preview just materialized without another network call. */
+/**
+ * Reads the clone that the root preview just materialized without another
+ * network call: the copy with filled submodules when the preview made one
+ * (D-SG-36), else the per-commit copy or clone at the commit.
+ */
 function previewedRootCloneProbe(
   resolvedSha: string,
 ): NonNullable<InstallLedgerOptions["cloneProbe"]> {
   return async ({ source, locations }) => {
-    const result = await makePresenceProbe(locations)({ ...source, sha: resolvedSha });
+    const result =
+      (await filledCommitCopy(locations, source, resolvedSha)) ??
+      (await makePresenceProbe(locations)({ ...source, sha: resolvedSha }));
     return { result, resolvedSha };
   };
 }
