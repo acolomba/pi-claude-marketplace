@@ -9,6 +9,11 @@
   - A GitLab token from the old sign-in expires after about two hours. Set up `glab auth setup-git`, Git Credential Manager, or an ssh key before then.
   - JSON and RPC output no longer has the `device-flow-prompt` kind, and `schemaVersion` stays 1.
   - The background autoupdate now moves a git dependency with a version range to the newest release tag that the range allows, as `update` does.
+  - A failed clone, fetch, or update now shows what git printed, with passwords and tokens removed.
+  - The message also says how to fix an authentication, SSH host key, network, or timeout failure, and a git that printed nothing.
+  - `apply` and `import` show the same message as the command that they run. The background autoupdate writes it to the debug log.
+  - `enable` now gives the same reason as `install` when its new clone of a git plugin fails, for example `{source missing}` for a missing repository.
+  - With `PI_CLAUDE_MARKETPLACE_DEBUG=1`, the debug log names each git command that failed. No line of the debug log shows a password or a token.
 
 - `/claude:plugin reload` now reloads Pi, also over RPC, where Pi has no `/reload`, and plugin `SessionStart` hooks now behave more like Claude Code. (#332)
 

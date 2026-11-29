@@ -51,6 +51,8 @@ Para clonar un repositorio privado, git usa las credenciales que tu máquina ya 
 
 La extensión nunca te pide iniciar sesión. No lee ningún token de una variable de entorno como `GITHUB_TOKEN`.
 
+Si falla una clonación o una descarga con fetch, el mensaje muestra lo que git imprimió, sin las contraseñas ni los tokens. También dice cómo resolver el problema. La extensión detiene un comando de git que tarda más de 120 segundos. Para fijar otro límite, inicia Pi con `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS` igual a un número de milisegundos.
+
 #### Tokens de una versión anterior
 
 Una versión anterior de esta extensión podía iniciar tu sesión en GitHub o GitLab con un código de un solo uso. Guardaba el token en tu asistente de credenciales de git. El token sigue ahí, y git lo sigue usando. La extensión nunca lo borra.
