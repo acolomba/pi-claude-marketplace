@@ -99,3 +99,30 @@ Feature: Plugin failure messages
       | gits             | project           | urlp@gits | urlp | failed |         | project |       |                  | git clone --depth failed: no-stderr, exit code 1, git exited with code 1 and printed no error output. To see the git command that failed, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1. Then run the command again. | false           |
     Then the git host receives no request
     Then the project scope has no installed plugins
+
+  Scenario Outline: Installing a url-source plugin whose git host <refusal> fails as <reason> and shows git's answer
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | urlp | url         | urlp       | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the git host <refusal> for the plugin "urlp"
+    When the user runs "/claude:plugin install urlp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status | reasons  | scope   | leaks | rollback partial | cause chain   | cause truncated |
+      | gits             | project           | urlp@gits | urlp | failed | <reason> | project |       |                  | <cause chain> | false           |
+    Then the project scope has no installed plugins
+
+    Examples:
+      | refusal                                               | reason                  | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+      | answers 404                                           | source missing          | git clone --depth failed: repository-not-found, exit code 128, git printed: Cloning into 'mirror-{clone key}'...; fatal: repository 'https://{git host}/acme/urlp.git/' not found                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+      | drops the connection                                  | network unreachable     | git clone --depth failed: network, exit code 128, git printed: Cloning into 'mirror-{clone key}'...; fatal: unable to access 'https://{git host}/acme/urlp.git/': {dropped connection error}                                                                                                                                                                                                                                                                                                                                                                                                                       |
+      | requires the user "alice" with the password "pw-word" | authentication required | git clone --depth failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: Cloning into 'mirror-{clone key}'...; fatal: could not read Username for 'https://{git host}': terminal prompts disabled |

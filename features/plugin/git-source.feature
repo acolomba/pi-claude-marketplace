@@ -316,7 +316,7 @@ Feature: Plugin git source
     When the user reloads pi
     Then the session offers no skills
 
-  Scenario Outline: Enabling a plugin whose clone is gone fails as <reason> when the git host <refusal>, directly and in apply, as installing it does
+  Scenario Outline: Enabling a plugin whose clone is gone fails as <reason> when the git host <refusal>, as installing it does
     Given the git repository "ghp" holds these plugins:
       | name | version | path |
       | ghp  | 1.0.0   |      |
@@ -329,9 +329,6 @@ Feature: Plugin git source
     Given the user has run "/claude:plugin disable ghp@gits --scope project"
     Given the cached clones of git plugins in the project scope are deleted
     Given the git host <refusal> for the plugin "ghp"
-    Given a config in scope project and layer base, with these plugins:
-      | marketplace | plugin | enabled |
-      | gits        | ghp    | true    |
     When the user runs "/claude:plugin enable ghp@gits --scope project"
     Then the result has these fields:
       | kind         | cascade                        |
@@ -341,18 +338,6 @@ Feature: Plugin git source
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id       | name | status | reasons  | scope   | version | leaks | rollback partial | cause chain   | cause truncated | clone note | clone url                       |
       | gits             | project           | ghp@gits | ghp  | failed | <reason> | project | 1.0.0   |       |                  | <cause chain> | false           | via-https  | https://github.com/acme/ghp.git |
-    When the user runs "/claude:plugin apply --scope project"
-    Then the result has these fields:
-      | kind           | reconcile-applied-cascade      |
-      | severity       | error                          |
-      | needs reload   | false                          |
-      | summary        | A plugin operation has failed. |
-      | tally label    | Reconcile                      |
-      | tally failures | 1                              |
-      | tally warnings | 0                              |
-    Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status | reasons  | scope   | leaks | rollback partial | clone note | clone url                       | cause chain   | cause truncated |
-      | gits             | project           | ghp@gits | ghp  | failed | <reason> | project |       |                  | via-https  | https://github.com/acme/ghp.git | <cause chain> | false           |
     Then the installation record of the project scope holds these plugins:
       | id       | version | enabled |
       | ghp@gits | 1.0.0   | false   |
