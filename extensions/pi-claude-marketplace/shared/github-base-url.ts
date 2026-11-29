@@ -21,7 +21,9 @@
 // SSH forms included, and git's `ssh+git://` alias, which the identity fold
 // below leaves out. Such an address gets its own pair, whose prefix is the
 // address's text before `owner/repo`, because git's insteadOf is a
-// case-sensitive prefix match.
+// case-sensitive prefix match. A request that fetches submodules also
+// carries a pair for each spelling GitHub shows, because a submodule's URL
+// comes from the repository, not from the request.
 //
 // D-SG-23: `gitHubAddressOf` folds every spelling of a GitHub repository to
 // one lower-cased `owner/repo`, as Claude Code does. It lives here, beside the
@@ -352,6 +354,33 @@ export function gitHubInsteadOfPairs(url: string): readonly string[] {
 
   const base = readGitHubBase();
   return base === undefined ? [] : [`url.${base.url}/.insteadOf=${prefix}`];
+}
+
+/** The rewrite prefixes of the three spellings GitHub shows for a repository. */
+const GITHUB_SHOWN_PREFIXES = [
+  `${GITHUB_ORIGIN}/`,
+  `git@${GITHUB_HOST}:`,
+  `ssh://git@${GITHUB_HOST}/`,
+] as const;
+
+/**
+ * D-SG-21: every GitHub form reaches the base, a submodule's URL included.
+ * A submodule's URL is the repository's data, read by git from `.gitmodules`
+ * after the request starts, not the request's URL, so the request's own pair
+ * from `gitHubInsteadOfPairs` cannot cover it: a parent outside GitHub may
+ * name an absolute github.com submodule. So a request that fetches
+ * submodules also carries, while the variable is set, one
+ * `url.<base>/.insteadOf=<prefix>` pair for each of `https://github.com/`,
+ * `git@github.com:`, and `ssh://git@github.com/`, the spellings GitHub shows,
+ * and none while it is unset. Unlike `gitHubInsteadOfPairs`, it has no URL
+ * to match first, so it reads the variable on every call and throws
+ * `InvalidGitHubBaseUrlError` for an invalid value.
+ */
+export function gitHubSubmoduleInsteadOfPairs(): readonly string[] {
+  const base = readGitHubBase();
+  return base === undefined
+    ? []
+    : GITHUB_SHOWN_PREFIXES.map((prefix) => `url.${base.url}/.insteadOf=${prefix}`);
 }
 
 /**

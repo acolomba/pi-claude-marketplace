@@ -1163,6 +1163,120 @@ describe("updateSubmodules", () => {
   });
 });
 
+describe("D-SG-21: the GitHub base pairs of a request that fetches submodules", () => {
+  test("a recursive clone of a parent outside GitHub fills its absolute github.com submodule from the base", async (t) => {
+    // arrange
+    const root = await realpath(await createGitTestDirectory(t, { boundary: "local" }));
+    const host = await HttpsGitHost.start(root);
+    t.after(() => host.close());
+    const subOid = await servedRepository(t, host, "sub");
+    await servedRepository(t, host, "parent", [
+      { path: "libs/sub", url: "https://github.com/acme/sub.git", oid: subOid },
+    ]);
+    setGitHubBaseUrl(t, `https://${host.address}`);
+    // A request the base misses fails at this unreachable proxy, on this machine.
+    const systemGit = await hermeticGitProcess(t, {
+      GIT_SSL_CAINFO: host.certificatePath,
+      https_proxy: "http://127.0.0.1:9",
+      no_proxy: "127.0.0.1",
+    });
+    const recorded = recordingGitProcess(systemGit);
+    const dir = await cloneTarget(t);
+
+    // act
+    await clone(
+      { dir, url: host.repositoryUrl("parent"), recurseSubmodules: true },
+      recorded.gitProcess,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        config: recorded.requests.map((request) => request.config),
+        sub: await submoduleHead(path.join(dir, "libs", "sub")),
+      },
+      {
+        config: [
+          [
+            `url.https://${host.address}/.insteadOf=https://github.com/`,
+            `url.https://${host.address}/.insteadOf=git@github.com:`,
+            `url.https://${host.address}/.insteadOf=ssh://git@github.com/`,
+          ],
+        ],
+        sub: subOid,
+      },
+    );
+  });
+
+  for (const { label, run, expected } of [
+    {
+      label: "a recursive clone of a github.com URL carries its own pair once, then the other two",
+      run: (gitProcess: GitProcess) =>
+        clone({ dir: "/staging", url: GITHUB_TOOLS_URL, recurseSubmodules: true }, gitProcess),
+      expected: [
+        [
+          "url.https://mirror.example/.insteadOf=https://github.com/",
+          "url.https://mirror.example/.insteadOf=git@github.com:",
+          "url.https://mirror.example/.insteadOf=ssh://git@github.com/",
+        ],
+      ],
+    },
+    {
+      label:
+        "a network fill of a clone with an scp GitHub origin carries its own pair once, the other two, then submodule.active",
+      run: (gitProcess: GitProcess) =>
+        updateSubmodules({ dir: "/clone", lane: "network", select: "all" }, gitProcess),
+      expected: [
+        undefined,
+        [
+          "url.https://mirror.example/.insteadOf=git@github.com:",
+          "url.https://mirror.example/.insteadOf=https://github.com/",
+          "url.https://mirror.example/.insteadOf=ssh://git@github.com/",
+          "submodule.active=.",
+        ],
+      ],
+    },
+    {
+      label: "a clone that fetches no submodules keeps its one pair",
+      run: (gitProcess: GitProcess) =>
+        clone({ dir: "/staging", url: GITHUB_TOOLS_URL }, gitProcess),
+      expected: [["url.https://mirror.example/.insteadOf=https://github.com/"]],
+    },
+    {
+      label: "a commit-pin clone that asks for submodules fetches none and keeps its one pair",
+      run: (gitProcess: GitProcess) =>
+        clone(
+          {
+            dir: "/staging",
+            url: GITHUB_TOOLS_URL,
+            recurseSubmodules: true,
+            commitPin: { blobFilter: false },
+          },
+          gitProcess,
+        ),
+      expected: [["url.https://mirror.example/.insteadOf=https://github.com/"]],
+    },
+  ]) {
+    test(label, async (t) => {
+      // arrange
+      setGitHubBaseUrl(t, "https://mirror.example");
+      const { gitProcess, requests } = sequencedGitProcess([
+        printed("git@github.com:acme/tools.git\n"),
+        printed(""),
+      ]);
+
+      // act
+      await run(gitProcess);
+
+      // assert
+      assert.deepStrictEqual(
+        requests.map((request) => request.config),
+        expected,
+      );
+    });
+  }
+});
+
 describe("listIndexEntries and readGitlinkCommit", () => {
   test("D-SG-36, D-SG-39: lists a gitlink as 160000, a link as 120000, and a path with a newline as written", async (t) => {
     // arrange

@@ -13,6 +13,7 @@ import {
   GITHUB_HOST,
   gitHubAddressOf,
   gitHubInsteadOfPairs,
+  gitHubSubmoduleInsteadOfPairs,
   gitHubWireUrl,
 } from "../shared/github-base-url.ts";
 import { redactAbsolutePaths } from "../shared/redact-absolute-paths.ts";
@@ -339,8 +340,14 @@ interface RemoteRequest {
   /** Pi-owned flags; the first one names the operation in a failure (`operationOf`). */
   readonly options: readonly string[];
   readonly operands: readonly string[];
-  /** Pi-owned `-c` pairs of this request, after the D-SG-16 pair. */
+  /** Pi-owned `-c` pairs of this request, after the D-SG-16 pairs. */
   readonly config?: readonly string[];
+  /**
+   * D-SG-21: git fetches submodules for this request, from URLs it reads
+   * from `.gitmodules`, so the request also carries the base's pairs for
+   * every spelling GitHub shows.
+   */
+  readonly fetchesSubmodules?: true;
   /** The clone the command runs in; omitted, git runs in the neutral directory. */
   readonly cwd?: string;
   /**
@@ -362,7 +369,9 @@ interface RemoteRequest {
  * `gitTimeoutMs()` read for this command (D-SG-13), the signal of the abort
  * scope it runs in (D-PL8-24), and the D-SG-16 pair of
  * `gitHubInsteadOfPairs(remote.url)`, which throws `InvalidGitHubBaseUrlError`
- * before anything starts, then the request's own pairs. An auth failure goes to `runWithAuthBundle`. A
+ * before anything starts. A request that fetches submodules then carries the
+ * pairs of `gitHubSubmoduleInsteadOfPairs()` that the first pair does not
+ * repeat (D-SG-21), and every request then its own pairs. An auth failure goes to `runWithAuthBundle`. A
  * failure of a request the base rewrote gains the `FetchedUrlCause` of the URL
  * git fetched (GHB-01).
  *
@@ -373,7 +382,12 @@ interface RemoteRequest {
  * (D-SG-33).
  */
 async function runRemote(remote: RemoteRequest, gitProcess: GitProcess): Promise<GitResult> {
-  const config = [...gitHubInsteadOfPairs(remote.url), ...(remote.config ?? [])];
+  const ownPairs = gitHubInsteadOfPairs(remote.url);
+  const submodulePairs =
+    remote.fetchesSubmodules === true
+      ? gitHubSubmoduleInsteadOfPairs().filter((pair) => !ownPairs.includes(pair))
+      : [];
+  const config = [...ownPairs, ...submodulePairs, ...(remote.config ?? [])];
   const signal = gitAbortScope.getStore();
   const wireUrl = gitHubWireUrl(remote.url);
   const request: RemoteGitRequest = {
@@ -480,7 +494,9 @@ function advertisedRefs(stdout: string): Map<string, string> {
  * D-SG-36, upstream `GHi`: a clone with `recurseSubmodules` passes
  * `--recurse-submodules --shallow-submodules` in place of
  * `--no-recurse-submodules`, after `--depth 1`, so git also clones every
- * submodule level at depth 1.
+ * submodule level at depth 1. D-SG-21: it carries the base's pairs for every
+ * spelling GitHub shows, so a GitHub submodule reaches the base however its
+ * parent is spelled.
  *
  * D-SG-16: git records the URL it was given as the clone's origin, so a
  * github.com clone keeps its canonical identity under the base override and
@@ -502,6 +518,8 @@ export async function clone(
       operands: [opts.url, opts.dir],
       url: opts.url,
       auth: opts.auth,
+      ...(opts.commitPin === undefined &&
+        opts.recurseSubmodules === true && { fetchesSubmodules: true }),
     },
     gitProcess,
   );
@@ -700,8 +718,9 @@ export type UpdateSubmodulesOptions =
  *
  * The network fill reads the clone's recorded origin first, as `fetchCommit`
  * does, and runs through `runRemote`, so it has the D-SG-13 limit, the
- * scope's abort signal, the D-SG-16 pair of that origin, and the GAUTH-04
- * mapping. git resolves a relative submodule URL against that origin.
+ * scope's abort signal, the D-SG-16 pair of that origin, the D-SG-21 pairs
+ * of a request that fetches submodules, and the GAUTH-04 mapping. git
+ * resolves a relative submodule URL against that origin.
  *
  * D-SG-39, upstream `H1o`: `select: "all"` adds the request pair
  * `submodule.active=.` and passes no path; a path list passes the paths after
@@ -739,6 +758,7 @@ export async function updateSubmodules(
       config: select === "all" ? ["submodule.active=."] : [],
       url,
       auth: opts.auth,
+      fetchesSubmodules: true,
     },
     gitProcess,
   );

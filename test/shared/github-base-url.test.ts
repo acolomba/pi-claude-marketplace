@@ -6,6 +6,7 @@ import {
   gitHubAddressOf,
   gitHubInsteadOfPairs,
   gitHubOverrideHost,
+  gitHubSubmoduleInsteadOfPairs,
   gitHubWireUrl,
 } from "../../extensions/pi-claude-marketplace/shared/github-base-url.ts";
 
@@ -354,6 +355,51 @@ describe("gitHubInsteadOfPairs", () => {
       );
     });
   }
+});
+
+describe("gitHubSubmoduleInsteadOfPairs", () => {
+  test("D-SG-21: gives one pair for each spelling GitHub shows while the variable is set", (t) => {
+    // arrange
+    setGitHubBaseUrl(t, "https://127.0.0.1:4443/base/");
+
+    // act
+    const pairs = gitHubSubmoduleInsteadOfPairs();
+
+    // assert
+    assert.deepStrictEqual(pairs, [
+      "url.https://127.0.0.1:4443/base/.insteadOf=https://github.com/",
+      "url.https://127.0.0.1:4443/base/.insteadOf=git@github.com:",
+      "url.https://127.0.0.1:4443/base/.insteadOf=ssh://git@github.com/",
+    ]);
+  });
+
+  for (const value of [undefined, ""]) {
+    test(`D-SG-21: gives no pair while the variable is ${value === undefined ? "unset" : "empty"}`, (t) => {
+      // arrange
+      setGitHubBaseUrl(t, value);
+
+      // act
+      const pairs = gitHubSubmoduleInsteadOfPairs();
+
+      // assert
+      assert.deepStrictEqual(pairs, []);
+    });
+  }
+
+  test("GHB-03: refuses an invalid base, with no URL to match first", (t) => {
+    // arrange
+    setGitHubBaseUrl(t, "http://mirror.example");
+
+    // act & assert
+    assert.throws(
+      () => gitHubSubmoduleInsteadOfPairs(),
+      (error: unknown) => {
+        assert.ok(error instanceof InvalidGitHubBaseUrlError);
+        assert.strictEqual(error.problem, "scheme");
+        return true;
+      },
+    );
+  });
 });
 
 describe("gitHubAddressOf", () => {
