@@ -1,8 +1,8 @@
 Feature: Plugin submodules
 
-  A plugin whose repository holds submodules installs with the files of every submodule level,
-  as Claude Code's plugin clone does (D-SG-36). A loopback https git host serves the plugin
-  repository, and each submodule comes from its own repository on that host.
+  A plugin whose repository holds submodules installs with the files of every submodule level, as
+  Claude Code's plugin clone does (D-SG-36), and a git-subdir or commit-pinned plugin gets none (D-SG-37).
+  A loopback https git host serves the plugin repository, and each submodule comes from its own repository there.
 
   Scenario: Installing a plugin from a url source whose repository has submodules offers the skills inside them
     Given the git repository "beta" holds these skills:
@@ -114,5 +114,69 @@ Feature: Plugin submodules
       | GET    | /acme/mono.git/info/refs?service=git-upload-pack | 200    |
       | POST   | /acme/mono.git/git-upload-pack                   | 200    |
       | POST   | /acme/mono.git/git-upload-pack                   | 200    |
+    When the user reloads pi
+    Then the session offers no skills
+
+  Scenario: A plugin pinned to a commit installs without its submodules, as Claude Code's commit path does
+    Given the git repository "toolkit" holds these skills:
+      | name        | description       | path        |
+      | alpha-skill | A skill of alpha. | alpha-skill |
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 1.0.0   |      |
+    Given the git repository "urlp" holds the git repository "toolkit" as a submodule at "skills"
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | urlp | url         | urlp       | true   |
+    Given the marketplace "gits" is added to the project scope
+    When the user runs "/claude:plugin install urlp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons | scope   | version |
+      | gits             | project           | urlp@gits | urlp | installed |         | project | 1.0.0   |
+    Then the git host receives these requests:
+      | method | path                                             | status |
+      | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+      | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+    When the user reloads pi
+    Then the session offers no skills
+
+  Scenario: A pinned plugin of the plugin directory installs without its submodules
+    Given the git repository "toolkit" holds these skills:
+      | name        | description       | path        |
+      | alpha-skill | A skill of alpha. | alpha-skill |
+    Given the git repository "dirp" holds these plugins:
+      | name | version | path |
+      | dirp | 1.0.0   |      |
+    Given the git repository "dirp" holds the git repository "toolkit" as a submodule at "skills"
+    Given the marketplace "anthropic-plugin-directory" is published by the anthropics organization
+    Given the marketplace "anthropic-plugin-directory" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | dirp | url         | dirp       | true   |
+    Given the marketplace "anthropic-plugin-directory" is added to the project scope
+    When the user runs "/claude:plugin install dirp@anthropic-plugin-directory --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name           | marketplace scope | id                              | name | status    | reasons | scope   | version                 |
+      | anthropic-plugin-directory | project           | dirp@anthropic-plugin-directory | dirp | installed |         | project | 1.0.0-{dirp revision 2} |
+    Then the git host receives these requests:
+      | method | path                                             | status |
+      | GET    | /acme/dirp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/dirp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/dirp.git/git-upload-pack                   | 200    |
+      | GET    | /acme/dirp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/dirp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/dirp.git/git-upload-pack                   | 200    |
     When the user reloads pi
     Then the session offers no skills
