@@ -29,6 +29,7 @@ import {
   sshShowsDirectGitHub,
   sshShowsDirectGitHubThroughGit,
   sshUrlRewritten,
+  updateSubmodules,
   userSshOverride,
 } from "../../extensions/pi-claude-marketplace/platform/git.ts";
 import {
@@ -62,6 +63,7 @@ import type {
   SshProbeResult,
 } from "../../extensions/pi-claude-marketplace/platform/git.ts";
 import type { GitOpsContractParticipant } from "./git-ops-contract.ts";
+import type { GitTestRepository } from "./git-test-repository.ts";
 
 // SG-TRN-01: the in-process authentication callbacks left with the second git
 // transport; git asks its credential helpers itself. Restoring the export
@@ -750,6 +752,44 @@ describe("clone", () => {
     });
   });
 
+  test("D-SG-36: a recursive clone swaps --no-recurse-submodules for the shallow recursive pair after --depth 1", async () => {
+    // arrange
+    const { gitProcess, requests } = sequencedGitProcess([printed("")]);
+
+    // act
+    await clone(
+      { dir: "/staging", url: REMOTE_URL, ref: "dev", recurseSubmodules: true },
+      gitProcess,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      requests.map((request) => [request.subcommand, request.options, request.operands]),
+      [
+        [
+          "clone",
+          ["--depth", "1", "--recurse-submodules", "--shallow-submodules", "--branch=dev"],
+          [REMOTE_URL, "/staging"],
+        ],
+      ],
+    );
+  });
+
+  test("D-SG-36: a recursive clone fills a submodule and its nested submodule, each at depth 1", async (t) => {
+    // arrange
+    const fixture = await submoduleHost(t);
+    const dir = await cloneTarget(t);
+
+    // act
+    await clone({ dir, url: fixture.url, recurseSubmodules: true }, fixture.gitProcess);
+
+    // assert
+    assert.deepStrictEqual(await submoduleLevels(dir), {
+      heads: [fixture.subOid, fixture.deepOid, fixture.bigOid],
+      shallow: [true, true, true, true],
+    });
+  });
+
   for (const { label, blobFilter, filter } of [
     { label: "with the blob filter", blobFilter: true, filter: ["--filter=blob:none"] },
     { label: "without the blob filter", blobFilter: false, filter: [] },
@@ -800,6 +840,326 @@ describe("clone", () => {
 });
 
 const ORIGIN_READ = "config --local --get remote.origin.url";
+
+/** One submodule a fixture commit adds: its path, its relative URL, and the commit it records. */
+interface FixtureSubmodule {
+  readonly path: string;
+  readonly url: string;
+  readonly oid: string;
+}
+
+/**
+ * Commits `.gitmodules` and a gitlink for each of `submodules` in
+ * `repository`, with no clone of any submodule, and returns the commit.
+ */
+async function commitSubmodules(
+  repository: GitTestRepository,
+  submodules: readonly FixtureSubmodule[],
+): Promise<string> {
+  for (const submodule of submodules) {
+    await repository.run(
+      "config",
+      "-f",
+      ".gitmodules",
+      `submodule.${submodule.path}.path`,
+      submodule.path,
+    );
+    await repository.run(
+      "config",
+      "-f",
+      ".gitmodules",
+      `submodule.${submodule.path}.url`,
+      submodule.url,
+    );
+    await repository.run(
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `160000,${submodule.oid},${submodule.path}`,
+    );
+  }
+
+  return repository.commitPaths("submodules", [".gitmodules"]);
+}
+
+/** A repository with a second commit, so a depth-1 clone of it is shallow; returns its tip. */
+async function servedRepository(
+  t: TestContext,
+  host: HttpsGitHost,
+  name: string,
+  submodules: readonly FixtureSubmodule[] = [],
+): Promise<string> {
+  const repository = await createGitTestRepository(t, { boundary: "local" });
+  const oid =
+    submodules.length === 0
+      ? await repository.commit([{ filepath: `${name}.txt`, contents: `${name}\n` }], name)
+      : await commitSubmodules(repository, submodules);
+  await repository.cloneBare(host.repositoryPath(name));
+  return oid;
+}
+
+/**
+ * D-SG-36: the https git host serving `acme/tools`, whose submodule `libs/sub`
+ * has the nested submodule `deep`, and whose second submodule is `vendor/big`.
+ * Every URL is relative, so git resolves it against the parent's URL.
+ */
+async function submoduleHost(t: TestContext): Promise<{
+  readonly host: HttpsGitHost;
+  readonly url: string;
+  readonly subOid: string;
+  readonly deepOid: string;
+  readonly bigOid: string;
+  readonly gitProcess: GitProcess;
+}> {
+  const root = await realpath(await createGitTestDirectory(t, { boundary: "local" }));
+  const host = await HttpsGitHost.start(root);
+  t.after(() => host.close());
+  const deepOid = await servedRepository(t, host, "deep");
+  const subOid = await servedRepository(t, host, "sub", [
+    { path: "deep", url: "../deep.git", oid: deepOid },
+  ]);
+  const bigOid = await servedRepository(t, host, "big");
+  await servedRepository(t, host, "tools", [
+    { path: "libs/sub", url: "../sub.git", oid: subOid },
+    { path: "vendor/big", url: "../big.git", oid: bigOid },
+  ]);
+  return {
+    host,
+    url: host.repositoryUrl("tools"),
+    subOid,
+    deepOid,
+    bigOid,
+    gitProcess: await hermeticGitProcess(t, { GIT_SSL_CAINFO: host.certificatePath }),
+  };
+}
+
+/** The checked-out commit of `dir`, or `empty` when it holds no file. */
+async function submoduleHead(dir: string): Promise<string> {
+  const entries = await readdir(dir);
+  return entries.length === 0 ? "empty" : gitTestCheckout(dir).run("rev-parse", "HEAD");
+}
+
+/**
+ * The heads of `libs/sub`, `libs/sub/deep`, and `vendor/big` in the clone
+ * `dir`, and whether the clone and each filled submodule are shallow.
+ */
+async function submoduleLevels(dir: string): Promise<{
+  readonly heads: readonly string[];
+  readonly shallow: readonly boolean[];
+}> {
+  const levels = [
+    path.join(dir, "libs", "sub"),
+    path.join(dir, "libs", "sub", "deep"),
+    path.join(dir, "vendor", "big"),
+  ];
+  const heads = await Promise.all(
+    levels.map((level) => submoduleHead(level).catch(() => "absent")),
+  );
+  const filled = levels.filter(
+    (_level, index) => heads[index] !== "empty" && heads[index] !== "absent",
+  );
+  return {
+    heads,
+    shallow: await Promise.all([dir, ...filled].map((level) => isShallowCheckout(level))),
+  };
+}
+
+/**
+ * D-SG-36: copies the `.git` of the clone `dir` into a new directory without
+ * its index or any module store's index, as the clone cache's copy step does,
+ * checks the copy out at the clone's HEAD on the local lane, and returns it.
+ */
+async function checkedOutCopy(
+  t: TestContext,
+  dir: string,
+  gitProcess: GitProcess,
+): Promise<string> {
+  const copyDir = await createGitTestDirectory(t, { boundary: "local" });
+  await cp(path.join(dir, ".git"), path.join(copyDir, ".git"), {
+    recursive: true,
+    verbatimSymlinks: true,
+  });
+  const entries = await readdir(path.join(copyDir, ".git"), { recursive: true });
+  await Promise.all(
+    entries
+      .filter((entry) => path.basename(entry) === "index")
+      .map((entry) => rm(path.join(copyDir, ".git", entry))),
+  );
+  const head = await resolveRef({ dir, ref: "HEAD" }, gitProcess);
+  assert.ok(head !== undefined);
+  await checkout({ dir: copyDir, ref: head, fromCopiedGitDir: true }, gitProcess);
+  return copyDir;
+}
+
+describe("updateSubmodules", () => {
+  test("D-SG-36: a local fill of a copied recursive clone checks out every level with no request to the host", async (t) => {
+    // arrange
+    const fixture = await submoduleHost(t);
+    const mirror = await cloneTarget(t);
+    await clone({ dir: mirror, url: fixture.url, recurseSubmodules: true }, fixture.gitProcess);
+    const copyDir = await checkedOutCopy(t, mirror, fixture.gitProcess);
+    const window = fixture.host.mark();
+
+    // act
+    await updateSubmodules({ dir: copyDir, lane: "local" }, fixture.gitProcess);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        levels: await submoduleLevels(copyDir),
+        traffic: fixture.host.requestsSince(window),
+      },
+      {
+        levels: {
+          heads: [fixture.subOid, fixture.deepOid, fixture.bigOid],
+          shallow: [true, true, true, true],
+        },
+        traffic: { requests: [], connections: 0 },
+      },
+    );
+  });
+
+  test("D-SG-36: a local fill of a copy whose module stores lack the commits fails as protocol-refused, and the network fill then fills every level", async (t) => {
+    // arrange
+    const fixture = await submoduleHost(t);
+    const mirror = await cloneTarget(t);
+    await clone({ dir: mirror, url: fixture.url }, fixture.gitProcess);
+    const copyDir = await checkedOutCopy(t, mirror, fixture.gitProcess);
+
+    // act
+    const local = updateSubmodules({ dir: copyDir, lane: "local" }, fixture.gitProcess);
+    await assert.rejects(local, (error: unknown) => {
+      assert.ok(error instanceof GitCommandError);
+      assert.deepStrictEqual(
+        { kind: error.kind, operation: error.operation },
+        { kind: "protocol-refused", operation: "submodule update" },
+      );
+      return true;
+    });
+    await updateSubmodules({ dir: copyDir, lane: "network" }, fixture.gitProcess);
+
+    // assert
+    assert.deepStrictEqual(await submoduleLevels(copyDir), {
+      heads: [fixture.subOid, fixture.deepOid, fixture.bigOid],
+      shallow: [true, true, true, true],
+    });
+  });
+
+  for (const { label, select, heads } of [
+    {
+      label: "a path list fills the listed submodule and its nested one only",
+      select: ["libs/sub"],
+      heads: (fixture: Awaited<ReturnType<typeof submoduleHost>>) => [
+        fixture.subOid,
+        fixture.deepOid,
+        "empty",
+      ],
+    },
+    {
+      label: "all fills every submodule",
+      select: "all",
+      heads: (fixture: Awaited<ReturnType<typeof submoduleHost>>) => [
+        fixture.subOid,
+        fixture.deepOid,
+        fixture.bigOid,
+      ],
+    },
+  ] as const) {
+    test(`D-SG-39: ${label}`, async (t) => {
+      // arrange
+      const fixture = await submoduleHost(t);
+      const dir = await cloneTarget(t);
+      await clone({ dir, url: fixture.url }, fixture.gitProcess);
+
+      // act
+      await updateSubmodules({ dir, lane: "network", select }, fixture.gitProcess);
+
+      // assert
+      assert.deepStrictEqual((await submoduleLevels(dir)).heads, heads(fixture));
+    });
+  }
+
+  test("D-SG-38: a path list entry with a glob character names a literal path, so it matches no submodule", async (t) => {
+    // arrange
+    const fixture = await submoduleHost(t);
+    const dir = await cloneTarget(t);
+    await clone({ dir, url: fixture.url }, fixture.gitProcess);
+
+    // act
+    const filling = updateSubmodules(
+      { dir, lane: "network", select: ["libs/*"] },
+      fixture.gitProcess,
+    );
+
+    // assert
+    await assert.rejects(filling, GitCommandError);
+    assert.deepStrictEqual((await submoduleLevels(dir)).heads, ["empty", "absent", "empty"]);
+  });
+
+  test("D-SG-36, D-SG-39, D-SG-13, D-PL8-24: sends each fill with its lane, the recorded origin, the limit, and the scope's signal", async (t) => {
+    // arrange
+    setGitTimeoutVariable(t, "4321");
+    const signal = new AbortController().signal;
+    const originRead: GitRequest = {
+      subcommand: "config",
+      lane: "local",
+      cwd: "/clone",
+      options: ["--local", "--get"],
+      operands: ["remote.origin.url"],
+      allowExit: [1],
+      timeoutMs: 4321,
+    };
+    const fill = (operands: readonly string[], config: readonly string[]): GitRequest => ({
+      subcommand: "submodule",
+      lane: "network",
+      cwd: "/clone",
+      options: ["update", "--init", "--recursive", "--depth", "1"],
+      operands,
+      config,
+      timeoutMs: 4321,
+      signal,
+      remote: { url: REMOTE_URL, gitHub: false },
+    });
+    const answers = [printed(`${REMOTE_URL}\n`), printed("")];
+    const local = sequencedGitProcess([printed("")]);
+    const plain = sequencedGitProcess(answers);
+    const all = sequencedGitProcess(answers);
+    const listed = sequencedGitProcess(answers);
+    const none = sequencedGitProcess([]);
+
+    // act
+    await runWithGitAbortSignal(signal, async () => {
+      await updateSubmodules({ dir: "/clone", lane: "local" }, local.gitProcess);
+      await updateSubmodules({ dir: "/clone", lane: "network" }, plain.gitProcess);
+      await updateSubmodules({ dir: "/clone", lane: "network", select: "all" }, all.gitProcess);
+      await updateSubmodules(
+        { dir: "/clone", lane: "network", select: ["plugins/a", "-x"] },
+        listed.gitProcess,
+      );
+      await updateSubmodules({ dir: "/clone", lane: "network", select: [] }, none.gitProcess);
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      [local, plain, all, listed, none].map((run) => run.requests),
+      [
+        [
+          {
+            subcommand: "submodule",
+            lane: "local",
+            cwd: "/clone",
+            options: ["update", "--init", "--recursive"],
+            timeoutMs: 4321,
+          },
+        ],
+        [originRead, fill([], [])],
+        [originRead, fill([], ["submodule.active=."])],
+        [originRead, fill(["plugins/a", "-x"], [])],
+        [],
+      ],
+    );
+  });
+});
 
 describe("fetchCommit", () => {
   test("SG-TRN-02: fetches an older commit into a depth-1 clone with one depth-1 fetch", async (t) => {

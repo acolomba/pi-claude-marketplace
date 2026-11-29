@@ -47,9 +47,14 @@ import type { GitProcess, GitRequest, GitResult, SshRun, SystemGitProcess } from
  * own settings only. SG-SSH-05: `sshShowsDirectGitHubThroughGit` is the
  * Windows form of the last check, through git.
  *
+ * D-SG-36, D-SG-39: submodules come only when a caller asks. A clone passes
+ * `--no-recurse-submodules` (C5) unless it asks for `recurseSubmodules`, and
+ * `updateSubmodules` fills a clone's submodules on the local lane, from the
+ * module stores its git directory already holds, or on the network lane
+ * through `runRemote`.
+ *
  * NOT exposed:
  *   - sparse checkout (PRD §11 deferred)
- *   - submodules (a clone passes `--no-recurse-submodules`, C5)
  *   - an auth surface beyond the optional `opts.auth` bundle, the
  *     `GitAuthBundle` declared in this module. git asks the user's
  *     credential helpers itself; the bundle decides what an auth failure
@@ -105,10 +110,17 @@ export interface CloneOptions {
    */
   noCheckout?: boolean;
   /**
+   * D-SG-36, upstream `GHi`: pass `--recurse-submodules --shallow-submodules`
+   * in place of `--no-recurse-submodules`, so the clone also fills every
+   * submodule level, each at depth 1.
+   */
+  recurseSubmodules?: true;
+  /**
    * D-SG-40, upstream `bqo`: clone the whole history with no work tree, as
    * Claude Code clones a marketplace whose `ref` is a commit id, so
    * `checkoutPinnedCommit` can check the commit out afterwards. With it,
-   * `ref`, `singleBranch`, and `noCheckout` do not apply.
+   * `ref`, `singleBranch`, `noCheckout`, and `recurseSubmodules` do not
+   * apply.
    */
   commitPin?: CommitPinClone;
   /**
@@ -323,10 +335,12 @@ type RemoteGitRequest = GitRequest & { readonly config: readonly string[] };
 
 /** One remote request that `runRemote` sends with system git. */
 interface RemoteRequest {
-  readonly subcommand: "clone" | "fetch" | "ls-remote" | "read-tree" | "checkout";
+  readonly subcommand: "clone" | "fetch" | "ls-remote" | "read-tree" | "checkout" | "submodule";
   /** Pi-owned flags; the first one names the operation in a failure (`operationOf`). */
   readonly options: readonly string[];
   readonly operands: readonly string[];
+  /** Pi-owned `-c` pairs of this request, after the D-SG-16 pair. */
+  readonly config?: readonly string[];
   /** The clone the command runs in; omitted, git runs in the neutral directory. */
   readonly cwd?: string;
   /**
@@ -348,7 +362,7 @@ interface RemoteRequest {
  * `gitTimeoutMs()` read for this command (D-SG-13), the signal of the abort
  * scope it runs in (D-PL8-24), and the D-SG-16 pair of
  * `gitHubInsteadOfPairs(remote.url)`, which throws `InvalidGitHubBaseUrlError`
- * before anything starts. An auth failure goes to `runWithAuthBundle`. A
+ * before anything starts, then the request's own pairs. An auth failure goes to `runWithAuthBundle`. A
  * failure of a request the base rewrote gains the `FetchedUrlCause` of the URL
  * git fetched (GHB-01).
  *
@@ -359,7 +373,7 @@ interface RemoteRequest {
  * (D-SG-33).
  */
 async function runRemote(remote: RemoteRequest, gitProcess: GitProcess): Promise<GitResult> {
-  const config = gitHubInsteadOfPairs(remote.url);
+  const config = [...gitHubInsteadOfPairs(remote.url), ...(remote.config ?? [])];
   const signal = gitAbortScope.getStore();
   const wireUrl = gitHubWireUrl(remote.url);
   const request: RemoteGitRequest = {
@@ -463,11 +477,18 @@ function advertisedRefs(stdout: string): Map<string, string> {
  * [--filter=blob:none] --end-of-options <url> <dir>`, with the whole history
  * and no branch, so its failure names the operation `clone --no-checkout`.
  *
+ * D-SG-36, upstream `GHi`: a clone with `recurseSubmodules` passes
+ * `--recurse-submodules --shallow-submodules` in place of
+ * `--no-recurse-submodules`, after `--depth 1`, so git also clones every
+ * submodule level at depth 1.
+ *
  * D-SG-16: git records the URL it was given as the clone's origin, so a
  * github.com clone keeps its canonical identity under the base override and
- * needs no second config write. A clone that fails removes the directory git
- * made, or empties one that already existed, so a clone into the same target
- * starts from an empty one (measured on git 2.43.0).
+ * needs no second config write. A clone whose own fetch fails removes the
+ * directory git made, or empties one that already existed, so a clone into
+ * the same target starts from an empty one (measured on git 2.43.0). A
+ * recursive clone whose submodule fails also exits non-zero, but it keeps the
+ * superproject it cloned, so the caller removes its staging directory.
  */
 export async function clone(
   opts: CloneOptions,
@@ -486,12 +507,14 @@ export async function clone(
   );
 }
 
-/** C5: the options of a depth-1 clone. */
+/** C5, D-SG-36: the options of a depth-1 clone. */
 function shallowCloneOptions(opts: CloneOptions): readonly string[] {
   return [
     "--depth",
     "1",
-    "--no-recurse-submodules",
+    ...(opts.recurseSubmodules === true
+      ? ["--recurse-submodules", "--shallow-submodules"]
+      : ["--no-recurse-submodules"]),
     ...(opts.noCheckout === true ? ["--no-checkout"] : []),
     ...(opts.ref === undefined ? [] : [`--branch=${opts.ref}`]),
     ...(opts.singleBranch === true ? ["--single-branch"] : []),
@@ -639,6 +662,86 @@ export async function checkout(
     operands: [opts.ref],
     timeoutMs: gitTimeoutMs(),
   });
+}
+
+/** `submodule update`'s options shared by both lanes. */
+const SUBMODULE_UPDATE = ["update", "--init", "--recursive"] as const;
+
+/**
+ * D-SG-36, D-SG-39: a submodule fill of the clone `opts.dir`.
+ *   - `local`: from the module stores the clone's git directory holds, with
+ *     no request to any host.
+ *   - `network`: from each submodule's remote, at depth 1. `select` omitted
+ *     passes no path; `"all"` fills every submodule `.gitmodules` names, as
+ *     upstream's selected form does; a path list fills those paths only, and
+ *     an empty list fills nothing.
+ */
+export type UpdateSubmodulesOptions =
+  | { readonly dir: string; readonly lane: "local" }
+  | {
+      readonly dir: string;
+      readonly lane: "network";
+      readonly select?: "all" | readonly string[];
+      /**
+       * Optional auth bundle. Same shape as `CloneOptions.auth`; it maps an
+       * auth failure of the fill (GAUTH-04).
+       */
+      readonly auth?: GitAuthBundle;
+    };
+
+/**
+ * D-SG-36: fills the submodules of the clone `opts.dir`, every level, in the
+ * order Claude Code's plugin clone tries: first `submodule update --init
+ * --recursive` on the local lane, which reaches no transport, so it succeeds
+ * only when the copied module stores hold every commit the parents record and
+ * fails as `protocol-refused` when one lacks a commit; then, as the fallback,
+ * `submodule update --init --recursive --depth 1` on the network lane. The
+ * caller chooses the lane.
+ *
+ * The network fill reads the clone's recorded origin first, as `fetchCommit`
+ * does, and runs through `runRemote`, so it has the D-SG-13 limit, the
+ * scope's abort signal, the D-SG-16 pair of that origin, and the GAUTH-04
+ * mapping. git resolves a relative submodule URL against that origin.
+ *
+ * D-SG-39, upstream `H1o`: `select: "all"` adds the request pair
+ * `submodule.active=.` and passes no path; a path list passes the paths after
+ * `--`, where the git process module's literal pathspecs keep each one a
+ * plain path; an empty list runs nothing, because a fill with no path would
+ * fill them all. Each command reads its own `gitTimeoutMs()`.
+ */
+export async function updateSubmodules(
+  opts: UpdateSubmodulesOptions,
+  gitProcess: GitProcess = NODE_GIT_PROCESS,
+): Promise<void> {
+  if (opts.lane === "local") {
+    await gitProcess.run({
+      subcommand: "submodule",
+      lane: "local",
+      cwd: opts.dir,
+      options: SUBMODULE_UPDATE,
+      timeoutMs: gitTimeoutMs(),
+    });
+    return;
+  }
+
+  const { select } = opts;
+  if (select !== undefined && select !== "all" && select.length === 0) {
+    return;
+  }
+
+  const url = await recordedOriginUrl(opts.dir, gitProcess);
+  await runRemote(
+    {
+      subcommand: "submodule",
+      cwd: opts.dir,
+      options: [...SUBMODULE_UPDATE, "--depth", "1"],
+      operands: select === undefined || select === "all" ? [] : select,
+      config: select === "all" ? ["submodule.active=."] : [],
+      url,
+      auth: opts.auth,
+    },
+    gitProcess,
+  );
 }
 
 /** `rev-parse --verify --quiet` exits 1, printing nothing, for a name that names no object. */
