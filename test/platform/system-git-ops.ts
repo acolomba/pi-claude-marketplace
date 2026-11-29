@@ -7,6 +7,7 @@ import {
 } from "../../extensions/pi-claude-marketplace/platform/git-process.ts";
 import {
   checkout,
+  checkoutPinnedCommit,
   clone,
   fetchCommit,
   listRemotes,
@@ -75,6 +76,7 @@ export function systemGitOps(systemGit: GitProcess): GitOps {
     clone: (options) => clone(options, systemGit),
     fetchCommit: (options) => fetchCommit(options, systemGit),
     checkout: (options) => checkout(options, systemGit),
+    checkoutPinnedCommit: (options) => checkoutPinnedCommit(options, systemGit),
     resolveRef: (options) => resolveRef(options, systemGit),
     resolveRemoteRef: (options) => resolveRemoteRef(options, systemGit),
     listRemotes: (options) => listRemotes(options, systemGit),

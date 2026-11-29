@@ -352,6 +352,7 @@ test("DEFAULT_GIT_OPS exposes each platform git function the orchestrators call 
     clone: defaultGit.clone,
     fetchCommit: defaultGit.fetchCommit,
     checkout: defaultGit.checkout,
+    checkoutPinnedCommit: defaultGit.checkoutPinnedCommit,
     resolveRef: defaultGit.resolveRef,
     resolveRemoteRef: defaultGit.resolveRemoteRef,
     listRemotes: defaultGit.listRemotes,

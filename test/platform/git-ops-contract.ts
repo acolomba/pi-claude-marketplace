@@ -41,6 +41,8 @@ export const GIT_OPS_CASE_NAMES = [
   "checks out the requested branch and worktree",
   "checks out a commit into a copied git directory",
   "rejects a checkout of a commit the clone does not hold",
+  "checks out a pinned commit a branch holds",
+  "answers not-contained for a commit no branch or tag holds",
   "resolves a local ref to its commit",
   "answers undefined for a missing local ref",
   "resolves the remote HEAD commit",
@@ -60,6 +62,26 @@ export const MISSING_OID = "0123456789abcdef0123456789abcdef01234567";
 
 function observeVoid(promise: Promise<void>): Promise<unknown> {
   return promise;
+}
+
+/**
+ * D-SG-40: makes a commit-pinned clone of the participant's remote, asks for
+ * the pinned checkout of `sha`, then reads the clone's HEAD and `README.md`.
+ */
+async function checkOutPinned(
+  participant: GitOpsContractParticipant,
+  sha: string,
+): Promise<{ readonly pinned: unknown; readonly oid: unknown; readonly contents: unknown }> {
+  const dir = participant.cloneDir;
+  await participant.gitOps.clone({
+    dir,
+    url: participant.remoteUrl,
+    commitPin: { blobFilter: false },
+  });
+  const pinned = await participant.gitOps.checkoutPinnedCommit({ dir, sha });
+  const oid = await participant.gitOps.resolveRef({ dir, ref: "HEAD" });
+  const contents = await participant.readFile(dir, "README.md");
+  return { pinned, oid, contents };
 }
 
 /** Clones with `options`, then reads the clone's HEAD and its `README.md`. */
@@ -196,6 +218,40 @@ export const gitOpsContractCases = [
           { kind: "commit-missing", operation: "checkout -f" },
         );
         return true;
+      });
+    },
+  },
+  {
+    name: "checks out a pinned commit a branch holds",
+    run: async (createGitOps, t) => {
+      // arrange
+      const participant = await createGitOps(t);
+
+      // act
+      const checkedOut = await checkOutPinned(participant, participant.updatedOid);
+
+      // assert
+      assert.deepStrictEqual(checkedOut, {
+        pinned: { kind: "checked-out" },
+        oid: participant.updatedOid,
+        contents: "# updated\n",
+      });
+    },
+  },
+  {
+    name: "answers not-contained for a commit no branch or tag holds",
+    run: async (createGitOps, t) => {
+      // arrange
+      const participant = await createGitOps(t);
+
+      // act
+      const checkedOut = await checkOutPinned(participant, MISSING_OID);
+
+      // assert
+      assert.deepStrictEqual(checkedOut, {
+        pinned: { kind: "not-contained" },
+        oid: participant.updatedOid,
+        contents: null,
       });
     },
   },

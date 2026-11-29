@@ -6,7 +6,11 @@ import type {
   GitAuthBundle,
   GitOps,
 } from "../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
-import type { ListRemotesResult } from "../../extensions/pi-claude-marketplace/platform/git.ts";
+import type {
+  CommitPinClone,
+  ListRemotesResult,
+  PinnedCommitCheckout,
+} from "../../extensions/pi-claude-marketplace/platform/git.ts";
 
 export interface GitOpsFakeOptions {
   readonly boundary: "memory";
@@ -30,6 +34,11 @@ export interface GitOpsFakeOptions {
    * `commit-missing`; a checkout of any other 40-hex SHA succeeds.
    */
   readonly absentCommits?: readonly string[];
+  /**
+   * D-SG-40: the answer of every `checkoutPinnedCommit`, given as is with no
+   * change to the fake's state, so a case can drive `head-refused`.
+   */
+  readonly pinnedCheckoutAnswer?: PinnedCommitCheckout;
 }
 
 export interface GitOpsFakeCalls {
@@ -39,6 +48,7 @@ export interface GitOpsFakeCalls {
     readonly ref?: string;
     readonly singleBranch?: boolean;
     readonly noCheckout?: boolean;
+    readonly commitPin?: CommitPinClone;
     readonly auth?: GitAuthBundle;
   }>;
   readonly fetchCommit: Array<{
@@ -52,6 +62,11 @@ export interface GitOpsFakeCalls {
     readonly dir: string;
     readonly ref: string;
     readonly fromCopiedGitDir?: boolean;
+  }>;
+  readonly checkoutPinnedCommit: Array<{
+    readonly dir: string;
+    readonly sha: string;
+    readonly auth?: GitAuthBundle;
   }>;
   readonly resolveRef: Array<{ readonly dir: string; readonly ref: string }>;
   readonly resolveRemoteRef: Array<{
@@ -119,6 +134,14 @@ function snapshotFetchCommitCall(
   return auth === undefined ? snapshot : { ...snapshot, auth };
 }
 
+function snapshotPinnedCheckoutCall(
+  options: Parameters<GitOps["checkoutPinnedCommit"]>[0],
+): GitOpsFakeCalls["checkoutPinnedCommit"][number] {
+  const { auth, ...dataOptions } = options;
+  const snapshot = structuredClone(dataOptions);
+  return auth === undefined ? snapshot : { ...snapshot, auth };
+}
+
 function snapshotRemoteRefCall(
   options: Parameters<GitOps["resolveRemoteRef"]>[0],
 ): GitOpsFakeCalls["resolveRemoteRef"][number] {
@@ -147,6 +170,7 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
     clone: [],
     fetchCommit: [],
     checkout: [],
+    checkoutPinnedCommit: [],
     resolveRef: [],
     resolveRemoteRef: [],
   };
@@ -173,12 +197,21 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
   }
 
   const absentCommits = new Set(options.absentCommits ?? []);
-  // SG-TRN-02: a `noCheckout` clone writes no work tree; its fixture files
-  // arrive with the first checkout of that directory.
+  // SG-TRN-02: a `noCheckout` clone writes no work tree, and neither does a
+  // D-SG-40 commit-pin clone; its fixture files arrive with the first checkout
+  // of that directory.
   const unchecked = new Map<string, string>();
 
   function updateWorktree(dir: string, oid: string): void {
     files.set(`${dir}/README.md`, oid === updatedOid ? "# updated\n" : "# local\n");
+  }
+
+  async function drainUnchecked(dir: string): Promise<void> {
+    const fixture = unchecked.get(dir);
+    if (fixture !== undefined) {
+      unchecked.delete(dir);
+      await cp(fixture, dir, { recursive: true });
+    }
   }
 
   const gitOps: GitOps = {
@@ -189,19 +222,20 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
         throw options.cloneError;
       }
 
+      const writesTree = cloneOptions.noCheckout !== true && cloneOptions.commitPin === undefined;
       if (options.cloneFixture !== undefined) {
         await mkdir(cloneOptions.dir, { recursive: true });
-        if (cloneOptions.noCheckout === true) {
-          unchecked.set(cloneOptions.dir, options.cloneFixture.sourceDir);
-        } else {
+        if (writesTree) {
           await cp(options.cloneFixture.sourceDir, cloneOptions.dir, { recursive: true });
+        } else {
+          unchecked.set(cloneOptions.dir, options.cloneFixture.sourceDir);
         }
       }
 
       state.localRefs["refs/heads/main"] = remoteHead;
       state.head = remoteHead;
       state.branch = "main";
-      if (cloneOptions.noCheckout !== true) {
+      if (writesTree) {
         updateWorktree(cloneOptions.dir, remoteHead);
       }
     },
@@ -239,16 +273,31 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
         throw checkoutFailure(checkoutOptions.ref);
       }
 
-      const fixture = unchecked.get(checkoutOptions.dir);
-      if (fixture !== undefined) {
-        unchecked.delete(checkoutOptions.dir);
-        await cp(fixture, checkoutOptions.dir, { recursive: true });
-      }
-
+      await drainUnchecked(checkoutOptions.dir);
       state.head = oid;
       state.branch =
         branchOid === undefined ? undefined : checkoutOptions.ref.replace("refs/heads/", "");
       updateWorktree(checkoutOptions.dir, oid);
+    },
+    // D-SG-40: a commit the fake remote holds, its HEAD or a ref's value, is
+    // checked out with HEAD detached at it; any other commit is not contained.
+    async checkoutPinnedCommit(pinnedOptions) {
+      calls.checkoutPinnedCommit.push(snapshotPinnedCheckoutCall(pinnedOptions));
+      await Promise.resolve();
+      if (options.pinnedCheckoutAnswer !== undefined) {
+        return options.pinnedCheckoutAnswer;
+      }
+
+      const remoteCommits = new Set([remoteHead, ...Object.values(state.remoteRefs)]);
+      if (!remoteCommits.has(pinnedOptions.sha)) {
+        return { kind: "not-contained" };
+      }
+
+      await drainUnchecked(pinnedOptions.dir);
+      state.head = pinnedOptions.sha;
+      state.branch = undefined;
+      updateWorktree(pinnedOptions.dir, pinnedOptions.sha);
+      return { kind: "checked-out" };
     },
     async resolveRef(resolveOptions) {
       calls.resolveRef.push(structuredClone(resolveOptions));

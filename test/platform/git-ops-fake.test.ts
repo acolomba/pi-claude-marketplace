@@ -141,9 +141,41 @@ describe("createGitOpsFake", () => {
       clone: [],
       fetchCommit: [{ dir: "/memory/worktree", sha: UPDATED_OID_OF_FAKE }],
       checkout: [{ dir: "/memory/copy", ref: "feature", fromCopiedGitDir: true }],
+      checkoutPinnedCommit: [],
       resolveRef: [],
       resolveRemoteRef: [{ url: REMOTE_URL, ref: "main" }],
     });
+  });
+
+  test("D-SG-40: answers every pinned checkout with the configured answer and records it", async () => {
+    // arrange
+    const auth = { host: "git.example.invalid" } satisfies GitAuthBundle;
+    const refusal = new GitCommandError(
+      { kind: "failed" },
+      { operation: "update-ref --no-deref", exitCode: 128 },
+    );
+    const git = createGitOpsFake({
+      boundary: "memory",
+      pinnedCheckoutAnswer: { kind: "head-refused", cause: refusal },
+    });
+
+    // act
+    const pinned = await git.gitOps.checkoutPinnedCommit({
+      dir: "/memory/clone",
+      sha: UPDATED_OID_OF_FAKE,
+      auth,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      { pinned, head: git.state.head, calls: git.state.calls.checkoutPinnedCommit },
+      {
+        pinned: { kind: "head-refused", cause: refusal },
+        head: "0000000000000000000000000000000000000001",
+        calls: [{ dir: "/memory/clone", sha: UPDATED_OID_OF_FAKE, auth }],
+      },
+    );
+    assert.strictEqual(git.state.calls.checkoutPinnedCommit[0]?.auth, auth);
   });
 
   test("records the auth bundle of every remote operation", async () => {
@@ -177,6 +209,7 @@ describe("createGitOpsFake", () => {
         },
       ],
       checkout: [],
+      checkoutPinnedCommit: [],
       resolveRef: [],
       resolveRemoteRef: [{ url: REMOTE_URL, ref: "main", auth }],
     });

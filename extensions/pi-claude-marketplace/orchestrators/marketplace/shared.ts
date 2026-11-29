@@ -2,9 +2,9 @@
 //
 // Cross-subcommand helpers (D-01 -- shared.ts cap ~300 LOC).
 //
-//   - GitOps interface + DEFAULT_GIT_OPS (D-12, D-13). Six primitives:
-//     clone + fetchCommit + checkout + resolveRef + resolveRemoteRef +
-//     listRemotes, each on system git (SG-TRN-01). A marketplace checkout and
+//   - GitOps interface + DEFAULT_GIT_OPS (D-12, D-13). Seven primitives:
+//     clone + fetchCommit + checkout + checkoutPinnedCommit + resolveRef +
+//     resolveRemoteRef + listRemotes, each on system git (SG-TRN-01). A marketplace checkout and
 //     a plugin mirror refresh by D-SG-10's freshness check, re-clone, and swap
 //     (`clone-swap.ts`), never by a fetch and checkout in place.
 //
@@ -67,7 +67,13 @@ import type { UnstageWorkflowFailure } from "../../bridges/workflows/types.ts";
 import type { ConfigLoadResult, ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
-import type { GitAuthBundle, ListRemotesResult, SshProbeResult } from "../../platform/git.ts";
+import type {
+  CommitPinClone,
+  GitAuthBundle,
+  ListRemotesResult,
+  PinnedCommitCheckout,
+  SshProbeResult,
+} from "../../platform/git.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type {
@@ -134,10 +140,12 @@ export type { GitAuthBundle };
 /**
  * D-12, D-13: marketplace orchestrator git surface.
  *
- * Six primitives. `clone` and `resolveRemoteRef` carry D-SG-10's refresh:
+ * Seven primitives. `clone` and `resolveRemoteRef` carry D-SG-10's refresh:
  * the freshness check asks `resolveRemoteRef`, and a stale checkout is cloned
  * again and swapped in. `fetchCommit` (SG-TRN-02) fetches one pinned commit,
- * `checkout` checks it out, and `resolveRef` reads a local commit. D-SG-10
+ * `checkout` checks it out, and `resolveRef` reads a local commit.
+ * `checkoutPinnedCommit` (D-SG-40) checks out the commit a marketplace's
+ * `ref` names in a commit-pinned clone. D-SG-10
  * removed the D-14 fetch, ref update, and branch read with the in-place
  * refresh that used them.
  * `resolveRemoteRef` (D-77-05) also lets the plugin clone-cache seam pin an
@@ -164,6 +172,8 @@ export interface GitOps {
     ref?: string;
     singleBranch?: boolean;
     noCheckout?: boolean;
+    /** D-SG-40: clone the whole history with no work tree and no submodules. */
+    commitPin?: CommitPinClone;
     auth?: GitAuthBundle;
   }): Promise<void>;
   /**
@@ -187,6 +197,19 @@ export interface GitOps {
    * extension carries are unset before the checkout.
    */
   checkout(opts: { dir: string; ref: string; fromCopiedGitDir?: boolean }): Promise<void>;
+  /**
+   * D-SG-40: in a clone made with `commitPin`, fetch every branch and tag,
+   * then check `sha` out with HEAD detached at it. Answers `checked-out`;
+   * `not-contained` when no branch or tag holds `sha` or git cannot read it as
+   * a commit; or `head-refused` when git would not point HEAD at it. An id
+   * that is not 40 or 64 lower-case hex digits fails as `refused-input`
+   * before any git runs.
+   */
+  checkoutPinnedCommit(opts: {
+    dir: string;
+    sha: string;
+    auth?: GitAuthBundle;
+  }): Promise<PinnedCommitCheckout>;
   /**
    * Resolve a ref name to the commit it names, or undefined when it names no
    * commit.
@@ -229,6 +252,7 @@ export const DEFAULT_GIT_OPS: GitOps = {
   clone: defaultGit.clone,
   fetchCommit: defaultGit.fetchCommit,
   checkout: defaultGit.checkout,
+  checkoutPinnedCommit: defaultGit.checkoutPinnedCommit,
   resolveRef: defaultGit.resolveRef,
   resolveRemoteRef: defaultGit.resolveRemoteRef,
   listRemotes: defaultGit.listRemotes,
