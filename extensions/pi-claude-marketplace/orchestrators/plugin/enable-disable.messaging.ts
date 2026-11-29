@@ -247,7 +247,7 @@ export function staleGateDropped(cause: Error): readonly ContentReason[] | undef
  * `outcomeToTypedResult` reads it as `unreadable`, as `apply`'s install row
  * reads an unclassified failure.
  */
-export function narrowEnableFailure(cause: Error): readonly ContentReason[] {
+function narrowEnableFailure(cause: Error): readonly ContentReason[] {
   const gitReason = classifyGitHostFailure(cause);
   if (gitReason !== undefined) {
     return [gitReason];
@@ -279,6 +279,21 @@ export function narrowEnableFailure(cause: Error): readonly ContentReason[] {
   // Defensive: an empty reasons array lets the renderer suppress the brace
   // while still surfacing the cause via the 4-space-indent trailer.
   return [];
+}
+
+/**
+ * The reasons of the root's row for an enable branch that failed with no
+ * rollback partial. When a cascade member's phase failed, the root's row
+ * reads `dependency failed`, as install's root row does for the same
+ * failure: the member's own reason, such as the git reason of its clone,
+ * names the member, not the plugin the user asked for (D-PL3-15, D-PL7-01).
+ * Otherwise the root's own cause is narrowed.
+ */
+export function enableFailureReasons(
+  cause: Error,
+  failingMember: string | undefined,
+): readonly ContentReason[] {
+  return failingMember === undefined ? narrowEnableFailure(cause) : ["dependency failed"];
 }
 
 /**

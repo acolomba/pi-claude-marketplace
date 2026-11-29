@@ -8,8 +8,8 @@ import {
   composeEnableMissingDependencyCause,
   DISABLE_CONTEXT,
   ENABLE_CONTEXT,
+  enableFailureReasons,
   narrowDisableFailure,
-  narrowEnableFailure,
   staleGateDropped,
   type DisableMsg,
   type EnableCascadeMemberRow,
@@ -358,7 +358,7 @@ test("narrowDisableFailure classifies a nested errno by the outer Error fallback
   assert.deepStrictEqual(reasons, ["unreadable"]);
 });
 
-test("narrowEnableFailure gives a direct ENOENT precedence over its nested cause", () => {
+test("enableFailureReasons gives a direct ENOENT precedence over its nested cause", () => {
   // arrange
   const nested: NodeJS.ErrnoException = new Error("access denied");
   nested.code = "EACCES";
@@ -366,73 +366,73 @@ test("narrowEnableFailure gives a direct ENOENT precedence over its nested cause
   cause.code = "ENOENT";
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, ["source missing"]);
 });
 
-test("narrowEnableFailure classifies a nested ENOENT as source missing", () => {
+test("enableFailureReasons classifies a nested ENOENT as source missing", () => {
   // arrange
   const nested: NodeJS.ErrnoException = new Error("source gone");
   nested.code = "ENOENT";
   const cause = new Error("enable failed", { cause: nested });
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, ["source missing"]);
 });
 
-test("narrowEnableFailure keeps an unsupported direct errno brace-less", () => {
+test("enableFailureReasons keeps an unsupported direct errno brace-less", () => {
   // arrange
   const cause: NodeJS.ErrnoException = new Error("access denied");
   cause.code = "EACCES";
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, []);
 });
 
-test("narrowEnableFailure keeps an unsupported nested errno brace-less", () => {
+test("enableFailureReasons keeps an unsupported nested errno brace-less", () => {
   // arrange
   const nested: NodeJS.ErrnoException = new Error("input output failure");
   nested.code = "EIO";
   const cause = new Error("enable failed", { cause: nested });
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, []);
 });
 
-test("narrowEnableFailure keeps a non-Error nested throw brace-less", () => {
+test("enableFailureReasons keeps a non-Error nested throw brace-less", () => {
   // arrange
   const cause = new Error("enable failed", { cause: "thrown string" });
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, []);
 });
 
-test("narrowEnableFailure keeps a plain Error brace-less", () => {
+test("enableFailureReasons keeps a plain Error brace-less", () => {
   // arrange
   const cause = new Error("enable failed");
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, []);
 });
 
-test("narrowEnableFailure classifies a missing clone directory as source missing", () => {
+test("enableFailureReasons classifies a missing clone directory as source missing", () => {
   // arrange
   const cause = new PluginShapeError({
     kind: "not-installable",
@@ -443,13 +443,13 @@ test("narrowEnableFailure classifies a missing clone directory as source missing
   });
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, ["source missing"]);
 });
 
-test("narrowEnableFailure keeps an unrelated not-installable shape brace-less", () => {
+test("enableFailureReasons keeps an unrelated not-installable shape brace-less", () => {
   // arrange
   const cause = new PluginShapeError({
     kind: "not-installable",
@@ -460,7 +460,7 @@ test("narrowEnableFailure keeps an unrelated not-installable shape brace-less", 
   });
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, []);
@@ -548,17 +548,39 @@ for (const { failure, createCause, expectedReasons } of [
   readonly createCause: () => Error;
   readonly expectedReasons: readonly ContentReason[];
 }[]) {
-  test(`D-PL7-01: narrowEnableFailure reads ${failure} as install does: [${expectedReasons.join(", ")}]`, () => {
+  test(`D-PL7-01: enableFailureReasons reads ${failure} as install does: [${expectedReasons.join(", ")}]`, () => {
     // arrange
     const cause = createCause();
 
     // act
-    const reasons = narrowEnableFailure(cause);
+    const reasons = enableFailureReasons(cause, undefined);
 
     // assert
     assert.deepStrictEqual(reasons, expectedReasons);
   });
 }
+
+test("D-PL3-15: enableFailureReasons reads a cascade member's git failure as dependency failed", () => {
+  // arrange
+  const cause = gitCommandFailure({ kind: "https-auth", detail: "no-credential" });
+
+  // act
+  const reasons = enableFailureReasons(cause, "ghp@gits");
+
+  // assert
+  assert.deepStrictEqual(reasons, ["dependency failed"]);
+});
+
+test("D-PL7-01: enableFailureReasons narrows the root's own failure as install does", () => {
+  // arrange
+  const cause = gitCommandFailure({ kind: "repository-not-found", httpStatus: 404 });
+
+  // act
+  const reasons = enableFailureReasons(cause, undefined);
+
+  // assert
+  assert.deepStrictEqual(reasons, ["source missing"]);
+});
 
 test("staleGateDropped ignores an empty unsupported-kind list", () => {
   // arrange

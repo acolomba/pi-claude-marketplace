@@ -95,8 +95,8 @@ import {
   composeEnableMissingDependencyCause,
   DISABLE_CONTEXT,
   ENABLE_CONTEXT,
+  enableFailureReasons,
   narrowDisableFailure,
-  narrowEnableFailure,
   staleGateDropped,
   type DisableMsg,
   type EnableCascadeMemberRow,
@@ -3090,7 +3090,7 @@ function outcomeToTypedResult(args: {
       const reason: ContentReason =
         partials.length > 0
           ? "rollback partial"
-          : (narrowEnableFailure(outcome.cause)[0] ?? "unreadable");
+          : (enableFailureReasons(outcome.cause, outcome.failingMember)[0] ?? "unreadable");
       return {
         status: "failed",
         reason,
@@ -3335,9 +3335,16 @@ function enableFailedRow(
   outcome: Extract<SetEnabledOutcome, { kind: "enable-failed" }>,
 ): PluginFailedMessage {
   const partials = outcome.rollbackPartials ?? [];
-  const staleGate = partials.length > 0 ? undefined : staleGateDropped(outcome.cause);
+  // A member's failure is the member's fact, so the root's stale gate is not
+  // read from it: the root's row reads `dependency failed` (D-PL3-15).
+  const staleGate =
+    partials.length > 0 || outcome.failingMember !== undefined
+      ? undefined
+      : staleGateDropped(outcome.cause);
   const baseReasons =
-    partials.length > 0 ? (["rollback partial"] as const) : narrowEnableFailure(outcome.cause);
+    partials.length > 0
+      ? (["rollback partial"] as const)
+      : enableFailureReasons(outcome.cause, outcome.failingMember);
   return {
     status: "failed",
     name: plugin,
