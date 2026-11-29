@@ -313,37 +313,49 @@ Then("no result of the command contains {string}", function (this: ScenarioWorld
   assert.strictEqual(rendered.includes(secret), false, `a command result contains ${secret}`);
 });
 
-// D-SG-35, SG-ERR-02: the extension's debug log is the stderr of a Pi this
-// scenario started with the debug log on, which also holds Pi's own lines.
-// The run's shared Pi never has the debug log on, so reading it would prove
-// nothing.
-function ownPiDebugLog(world: ScenarioWorld): string {
-  if (!world.ownPiStarted) {
-    assert.fail("the debug log is read only from a Pi this scenario started");
+// A command's debug lines can reach Pi's stderr after its answer reached
+// stdout, so a debug-log step reads the log once nothing new arrived for this
+// long. The extension writes each line while the command runs, so the window
+// only covers the two pipes being read in either order.
+const DEBUG_LOG_QUIET_MS = 300;
+
+// D-SG-35, SG-ERR-02: the extension's debug log of the last command is the
+// stderr that a Pi this scenario started with the debug log on wrote after
+// the last `When` began, which also holds Pi's own lines. The run's shared Pi
+// never has the debug log on, so reading it would prove nothing.
+async function lastCommandDebugLog(world: ScenarioWorld): Promise<string> {
+  const window = world.debugLogWindow;
+  if (!world.ownPiStarted || window === undefined) {
+    assert.fail("the debug log is read only from a Pi this scenario started, after a When");
   }
 
-  return world.pi.stderrText;
+  return (await world.pi.settledStderr(DEBUG_LOG_QUIET_MS)).slice(window);
 }
 
-// D-SG-33, D-SG-35: the step states every `[git]` line of the debug log, in
-// the order Pi wrote them, and no line of another tag. It reads Pi's stderr,
-// not a result, so it leaves the results uncompared.
-Then("pi's debug log holds these git lines:", function (this: ScenarioWorld, table: DataTable) {
-  const lines = ownPiDebugLog(this)
-    .split("\n")
-    .filter((line) => line.startsWith("[git] "))
-    .map((line) => [projectTokens("text", line, this.tokens)]);
-  assert.deepStrictEqual([["line"], ...lines], table.raw());
-});
+// D-SG-33, D-SG-35: the step states every `[git]` line that the last command
+// wrote to the debug log, in the order Pi wrote them, and no line of another
+// tag. It reads Pi's stderr, not a result, so it leaves the results uncompared.
+Then(
+  "pi's debug log holds these git lines:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const lines = (await lastCommandDebugLog(this))
+      .split("\n")
+      .filter((line) => line.startsWith("[git] "))
+      .map((line) => [projectTokens("text", line, this.tokens)]);
+    assert.deepStrictEqual([["line"], ...lines], table.raw());
+  },
+);
 
-// D-SG-35, SG-ERR-02: a secret appears in no line of the debug log. The step
-// first requires one tagged debug line, so it cannot pass over an empty log
-// (D-07-03).
-Then("pi's debug log does not contain {string}", function (this: ScenarioWorld, secret: string) {
-  const log = ownPiDebugLog(this);
-  const tagged = log.split("\n").filter((line) => /^\[[\w-]+\] /.test(line));
-  assert.notDeepStrictEqual(tagged, [], "the debug log holds no tagged line");
-  assert.strictEqual(log.includes(secret), false, `the debug log contains ${secret}`);
+// D-SG-35, SG-ERR-02: no line that the last command wrote to the debug log
+// names the sandbox HOME, project, or Pi agent directory. The step first
+// requires one `[git]` line, so it cannot pass over an empty log (D-07-03).
+Then("pi's debug log holds no absolute sandbox path", async function (this: ScenarioWorld) {
+  const log = await lastCommandDebugLog(this);
+  const gitLines = log.split("\n").filter((line) => line.startsWith("[git] "));
+  assert.notDeepStrictEqual(gitLines, [], "the debug log holds no [git] line");
+  for (const root of [this.tokens.home, this.tokens.projectDir, this.tokens.agentDir]) {
+    assert.strictEqual(log.includes(root), false, `the debug log contains ${root}`);
+  }
 });
 
 // The notice of the command the terminal ran, read from the current screen

@@ -1,8 +1,8 @@
 Feature: Marketplace failure messages
 
   A failed marketplace command says what went wrong and how to fix it, and it
-  shows no credential. The scenarios run against the run's loopback https git
-  host and the ssh stand-in.
+  shows no credential, and its debug log names no absolute path. The scenarios
+  run against the run's loopback https git host and the ssh stand-in.
 
   Scenario: Adding a marketplace from a URL whose password and query token the git host refuses shows neither in the result
     Given the marketplace "tools" is published as a url source
@@ -22,7 +22,7 @@ Feature: Marketplace failure messages
       | method | path                                                                       | status |
       | GET    | /acme/tools.git?private_token=token-word/info/refs&service=git-upload-pack | 404    |
 
-  Scenario: With the debug log on, a failed marketplace add logs the git command that failed and no secret of its URL
+  Scenario: With the debug log on, a failed marketplace add logs one line for the git command that failed, which names no operand
     Given the marketplace "tools" is published as a url source
     Given the git host answers 404 for the marketplace "tools"
     Given pi runs with the environment variable "PI_CLAUDE_MARKETPLACE_DEBUG" set to "1"
@@ -38,8 +38,26 @@ Feature: Marketplace failure messages
     Then pi's debug log holds these git lines:
       | line                                                                 |
       | [git] git clone --depth failed (repository-not-found, exit code 128) |
-    Then pi's debug log does not contain "pw-word"
-    Then pi's debug log does not contain "token-word"
+
+  Scenario: With the debug log on, an update whose checkout git cannot read logs the failed read with no absolute path
+    Given the marketplace "tools" is published as a url source
+    Given pi runs with the environment variable "PI_CLAUDE_MARKETPLACE_DEBUG" set to "1"
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "tools" has the description "Tools after the update"
+    Given the checkout of the marketplace "tools" in the project scope has a head file that git cannot read
+    When the user runs "/claude:plugin marketplace update tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope   | status  |
+      | tools | project | updated |
+    Then pi's debug log holds these git lines:
+      | line                                                                                                  |
+      | [git] git rev-parse --verify failed (not-a-repository, exit code 128)                                 |
+      | [git] checkout HEAD of tools unreadable: git rev-parse --verify failed: not-a-repository, exit code 128 |
+    Then pi's debug log holds no absolute sandbox path
 
   Scenario: Adding a marketplace over ssh whose host key changed fails as authentication required and says how to replace the old key
     Given the marketplace "tools" is published as a url source

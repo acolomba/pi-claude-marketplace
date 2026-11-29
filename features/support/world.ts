@@ -359,6 +359,10 @@ export class ScenarioWorld extends World {
   npmRequestWindow: number | undefined = undefined;
   // The ssh stand-in's launch count when the last `When` step started; `support/ssh-git-host.ts` sets it.
   sshLaunchWindow: number | undefined = undefined;
+  // The length of the stderr of the scenario's own Pi when the last `When`
+  // step started, so a debug-log step reads only that command's lines;
+  // `support/pi-debug-log.ts` sets it.
+  debugLogWindow: number | undefined = undefined;
   // The line count of each log in the profile Pi's harness directory when the
   // last `When` step started; `support/github-redirect.ts` sets it.
   harnessLogWindow: ReadonlyMap<string, number> | undefined = undefined;

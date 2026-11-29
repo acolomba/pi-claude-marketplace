@@ -34,7 +34,7 @@ import {
   giveEarlierVersionGitSettings,
   readEarlierVersionGitSettings,
 } from "../../lib/git-clones.ts";
-import { runGit } from "../../lib/hermetic-git.ts";
+import { runFailingGit, runGit } from "../../lib/hermetic-git.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -167,6 +167,28 @@ Given(
     );
     assert.deepStrictEqual([renameError.code, renameError.syscall], ["EACCES", "rename"]);
     this.recordErrorMessage("{read-only checkout folder rename error}", renameError.message);
+  },
+);
+
+// D-SG-10: an update reads the commit of the checkout's HEAD first. With a
+// HEAD file that names no ref and no commit, git no longer reads the checkout
+// as a repository, so that read fails, and the update logs the failure and
+// clones the marketplace again. The step makes the same read, so a checkout
+// that git still reads fails here.
+Given(
+  "the checkout of the marketplace {string} in the {word} scope has a head file that git cannot read",
+  async function (this: ScenarioWorld, name: string, scope: string) {
+    const checkout = checkoutOf(this, scope, name);
+    await writeFile(path.join(checkout, ".git", "HEAD"), "not a ref\n");
+    const stderr = await runFailingGit(
+      checkout,
+      this.gitHost.gitHome,
+      {},
+      "rev-parse",
+      "--verify",
+      "HEAD",
+    );
+    assert.match(stderr, /^fatal: not a git repository/mu);
   },
 );
 
