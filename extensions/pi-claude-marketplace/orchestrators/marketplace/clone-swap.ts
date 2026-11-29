@@ -55,6 +55,8 @@ import {
   type GitHubCloneNotes,
 } from "../github-transport.ts";
 
+import { cloneMarketplaceCheckout, type MarketplaceCheckoutInput } from "./clone-shape.ts";
+
 import type { TransportAttempt, TransportPlan } from "../../domain/github-transport.ts";
 import type { GitHubSource, UrlSource } from "../../domain/source.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
@@ -88,8 +90,11 @@ export async function writeOwnershipMarker(stagingDir: string): Promise<void> {
 /** D-SG-10: the file whose presence makes a marketplace checkout valid. */
 export const MARKETPLACE_MANIFEST_MARKER = path.join(".claude-plugin", "marketplace.json");
 
-/** The two plans of a refresh: the freshness check's and the re-clone's. */
-export type RefreshPlans = Pick<CloneSwapArgs, "freshness" | "reclone">;
+/**
+ * The two plans of a refresh, the freshness check's and the re-clone's, and
+ * the clone shape the re-clone makes each attempt with.
+ */
+export type RefreshPlans = Pick<CloneSwapArgs, "freshness" | "reclone" | "cloneShape">;
 
 /** The live checkout of a marketplace refresh, as `legacyCloneUrl` reads it. */
 export interface RefreshCheckout {
@@ -129,7 +134,10 @@ async function legacyCloneUrl(
  * (CONTEXT [Probe]), and a url source lists and clones its clone URL alone;
  * the checkout's recorded origin picks no URL, except for the legacy url
  * record `legacyCloneUrl` names. Only a github source reads what forces HTTPS,
- * so a url refresh never reads the GitHub base (GHB-02).
+ * so a url refresh never reads the GitHub base (GHB-02). D-SG-40: the re-clone
+ * makes each attempt with `cloneMarketplaceCheckout`, the shape `marketplace
+ * add` clones with, so a marketplace pinned to a commit is cloned again at
+ * that commit.
  */
 export function marketplaceRefreshPlans(
   source: GitHubSource | UrlSource,
@@ -149,7 +157,7 @@ export function marketplaceRefreshPlans(
     });
   };
 
-  return { freshness: plan, reclone: plan };
+  return { freshness: plan, reclone: plan, cloneShape: cloneMarketplaceCheckout };
 }
 
 /** One attempt of `url`, with no note, over the transport git uses for it. */
@@ -213,6 +221,14 @@ export interface CloneSwapArgs {
   readonly freshness: () => Promise<TransportPlan>;
   /** SG-SSH-02: the plan the re-clone runs over, made only when a clone runs. */
   readonly reclone: () => Promise<TransportPlan>;
+  /**
+   * D-SG-10, D-SG-40: makes the staging clone of one re-clone attempt, from
+   * the staging directory, the attempt's URL, `ref`, and the auth bundle on
+   * an HTTPS attempt. It runs inside the attempt the transport loop retries,
+   * so a retried attempt makes the whole shape again: a marketplace pinned to
+   * a commit repeats its commit-pinned steps over the other transport.
+   */
+  readonly cloneShape: (input: MarketplaceCheckoutInput) => Promise<void>;
   /** D-SG-22: the collector the re-clone records its note into, under `subject`. */
   readonly notes?: GitHubCloneNotes;
   /** The subject of the row that reports the re-clone; the plan's first URL by default. */
@@ -454,8 +470,9 @@ function refreshFailure(freshness: Freshness, cloneFailure: unknown): unknown {
 }
 
 /**
- * D-SG-10 / MA-12: clone into the staging directory over the re-clone plan
- * and mark it as this extension's own. SG-SSH-02: the staging directory is
+ * D-SG-10 / MA-12: clone into the staging directory over the re-clone plan,
+ * each attempt in the caller's clone shape, and mark it as this extension's
+ * own. SG-SSH-02: the staging directory is
  * removed before the plan's next attempt, so each attempt starts with none
  * (NFR-1), and the plan's note goes to `notes` under `subject`. A failed clone
  * removes the staging directory and leaves the live checkout untouched (MA-9:
@@ -468,10 +485,11 @@ async function cloneIntoStaging(args: CloneSwapArgs, freshness: Freshness): Prom
     await cloneOverGitHubTransports({
       plan,
       attempt: (attempt) =>
-        args.gitOps.clone({
+        args.cloneShape({
+          gitOps: args.gitOps,
           dir: stagingDir,
           url: attempt.url,
-          ...(args.ref !== undefined && { ref: args.ref, singleBranch: true }),
+          ...(args.ref !== undefined && { ref: args.ref }),
           ...attemptAuth(args, attempt),
         }),
       beforeRetry: () => removalOps.rm(stagingDir, { recursive: true, force: true }),

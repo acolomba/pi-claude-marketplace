@@ -33,12 +33,13 @@ import {
   GitCommandError,
   GitHubTransportsFailedError,
   InvalidGitHubBaseUrlError,
+  MarketplaceCommitRefusedError,
   StoredCredentialRejectedError,
   type GitFailure,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
-import { createGitOpsFake } from "../../platform/git-ops-fake.ts";
+import { createGitOpsFake, recordedCalls } from "../../platform/git-ops-fake.ts";
 
 import type { TransportPlan } from "../../../extensions/pi-claude-marketplace/domain/github-transport.ts";
 import type {
@@ -131,6 +132,15 @@ function gitAt(options: {
   });
 }
 
+/** A clone shape that makes the depth-1 clone of the ref, or of the default branch. */
+const plainCloneShape: CloneSwapArgs["cloneShape"] = ({ gitOps, dir, url, ref, auth }) =>
+  gitOps.clone({
+    dir,
+    url,
+    ...(ref !== undefined && { ref, singleBranch: true }),
+    ...(auth !== undefined && { auth }),
+  });
+
 /**
  * OQ-4: the plans of a refresh that lists and clones `url` once, with no
  * note, over the transport git uses for it.
@@ -141,7 +151,16 @@ function oneAttemptPlans(url: string): RefreshPlans {
       first: { transport: addressTransport(url), url },
       after: () => Promise.resolve(undefined),
     });
-  return { freshness: plan, reclone: plan };
+  return { freshness: plan, reclone: plan, cloneShape: plainCloneShape };
+}
+
+/** D-SG-40: the refresh plans of the url marketplace at `REMOTE_URL`, whose checkout is `liveDir`. */
+function remoteUrlRefreshPlans(liveDir: string, gitOps: GitOps): RefreshPlans {
+  return marketplaceRefreshPlans(
+    parsePluginSource(REMOTE_URL) as UrlSource,
+    { probe: () => Promise.resolve("configured") },
+    { liveDir, gitOps },
+  );
 }
 
 function swapArgs(
@@ -160,6 +179,7 @@ function swapArgs(
       | "carryOver"
       | "freshness"
       | "reclone"
+      | "cloneShape"
       | "notes"
       | "subject"
       | "surface"
@@ -333,6 +353,97 @@ for (const { title, ref, expectedKind, cloneCount } of [
     assert.strictEqual(git.state.calls.clone.length, cloneCount);
   });
 }
+
+test("D-SG-40: a stale checkout pinned to a commit is cloned again at that commit and asks the remote nothing", async (t) => {
+  // arrange
+  const swap = await swapRoot(t);
+  await writeCheckout(swap.liveDir, MANIFEST_A);
+  const git = gitAt({
+    localHead: COMMIT_A,
+    remoteHead: COMMIT_B,
+    cloneFrom: await remoteTree(t, MANIFEST_B),
+  });
+
+  // act
+  const swapped = await refreshCloneBySwap(
+    swapArgs(swap, git.gitOps, {
+      ...remoteUrlRefreshPlans(swap.liveDir, git.gitOps),
+      ref: COMMIT_B,
+    }),
+  );
+
+  // assert
+  assert.deepStrictEqual(swapped, { kind: "replaced" });
+  assert.strictEqual(await manifestOf(swap.liveDir), MANIFEST_B);
+  assert.strictEqual(await readFile(ownershipMarkerPath(swap.liveDir), "utf8"), OWNERSHIP_MARKER);
+  assert.deepStrictEqual(recordedCalls(git.state.calls), {
+    resolveRef: [{ dir: swap.liveDir, ref: "HEAD" }],
+    clone: [{ dir: swap.stagingDir, url: REMOTE_URL, commitPin: { blobFilter: true }, auth: AUTH }],
+    checkoutPinnedCommit: [{ dir: swap.stagingDir, sha: COMMIT_B, auth: AUTH }],
+  });
+  assert.deepStrictEqual(await entriesOf(swap.stagingRoot), []);
+  assert.deepStrictEqual(await entriesOf(path.dirname(swap.backupDir)), []);
+});
+
+test("D-SG-40: a checkout at the commit it is pinned to is current, and nothing is cloned or asked", async (t) => {
+  // arrange
+  const swap = await swapRoot(t);
+  await writeCheckout(swap.liveDir, MANIFEST_A);
+  const git = gitAt({
+    localHead: COMMIT_A,
+    remoteHead: COMMIT_B,
+    cloneFrom: await remoteTree(t, MANIFEST_B),
+  });
+
+  // act
+  const swapped = await refreshCloneBySwap(
+    swapArgs(swap, git.gitOps, {
+      ...remoteUrlRefreshPlans(swap.liveDir, git.gitOps),
+      ref: COMMIT_A,
+    }),
+  );
+
+  // assert
+  assert.deepStrictEqual(swapped, { kind: "current" });
+  assert.strictEqual(await manifestOf(swap.liveDir), MANIFEST_A);
+  assert.deepStrictEqual(recordedCalls(git.state.calls), {
+    resolveRef: [{ dir: swap.liveDir, ref: "HEAD" }],
+  });
+  assert.deepStrictEqual(await entriesOf(swap.locations.extensionRoot), ["sources"]);
+});
+
+test("D-SG-40, D-SG-10: a pinned re-clone whose commit no branch holds leaves the live checkout and removes its staging", async (t) => {
+  // arrange
+  const swap = await swapRoot(t);
+  await writeCheckout(swap.liveDir, MANIFEST_A);
+  const git = createGitOpsFake({
+    boundary: "memory",
+    allowedRemoteUrls: [REMOTE_URL],
+    initialOid: COMMIT_A,
+    remoteHead: COMMIT_A,
+    cloneFixture: { boundary: "local", sourceDir: await remoteTree(t, MANIFEST_B) },
+    pinnedCheckoutAnswer: { kind: "not-contained" },
+  });
+
+  // act & assert
+  await assert.rejects(
+    refreshCloneBySwap(
+      swapArgs(swap, git.gitOps, {
+        ...remoteUrlRefreshPlans(swap.liveDir, git.gitOps),
+        ref: COMMIT_B,
+      }),
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof MarketplaceCommitRefusedError);
+      assert.strictEqual(error.refusal, "not-contained");
+      assert.strictEqual(error.sha, COMMIT_B);
+      return true;
+    },
+  );
+  assert.strictEqual(await manifestOf(swap.liveDir), MANIFEST_A);
+  assert.deepStrictEqual(await entriesOf(swap.stagingRoot), []);
+  assert.deepStrictEqual(await entriesOf(path.dirname(swap.backupDir)), []);
+});
 
 test("D-SG-10: an unreadable HEAD is stale and asks the remote nothing", async (t) => {
   // arrange
@@ -1158,7 +1269,10 @@ function sshFirstPlans(): { readonly plans: RefreshPlans; readonly made: () => n
     });
   };
 
-  return { plans: { freshness: plan, reclone: plan }, made: () => made };
+  return {
+    plans: { freshness: plan, reclone: plan, cloneShape: plainCloneShape },
+    made: () => made,
+  };
 }
 
 /** An ssh failure of the git host, as GitHub refuses a key it does not know. */

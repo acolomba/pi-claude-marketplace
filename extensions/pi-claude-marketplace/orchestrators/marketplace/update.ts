@@ -105,7 +105,9 @@ import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import {
   assertRecordedMarketplaceName,
   catalogMarketplaceNameRefusal,
+  marketplaceSourceRef,
   reservedMarketplaceNameRefusal,
+  reservedShaRefRefusal,
 } from "../../domain/name.ts";
 import { effectiveMarketplaceAutoupdate } from "../../domain/official-marketplaces.ts";
 import { hasInvalidConfigLayer, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
@@ -531,8 +533,9 @@ async function refreshGitSource(
 /**
  * MKT-01 / D-PL5-27 / D-PL5-28: refuses a refreshed manifest that now declares
  * a look-alike or one of Claude Code's own names, grandfathered against the
- * record's name `recordName`, or a name Claude Code reserves for the anthropics
- * GitHub organization. It runs before the record is stamped, so a refused
+ * record's name `recordName`, a name Claude Code reserves for the anthropics
+ * GitHub organization, or a reserved name pinned to a commit (D-SG-40), as an
+ * add refuses them. It runs before the record is stamped, so a refused
  * refresh keeps its baseline. A hosted catalog was already refused before its
  * rename.
  */
@@ -543,7 +546,8 @@ function refuseReservedRefreshName(
 ): void {
   const refusal =
     catalogMarketplaceNameRefusal(declaredName, recordName) ??
-    reservedMarketplaceNameRefusal(declaredName, source);
+    reservedMarketplaceNameRefusal(declaredName, source) ??
+    reservedShaRefRefusal(declaredName, marketplaceSourceRef(source));
   if (refusal !== undefined) {
     throw new ReservedMarketplaceNameError(refusal);
   }

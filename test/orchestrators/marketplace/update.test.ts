@@ -148,14 +148,15 @@ const OFFICIAL_HTTPS_URL = "https://github.com/anthropics/claude-plugins-officia
 const HTTPS_CLONE_LINE = `  Cloning via HTTPS: ${OFFICIAL_HTTPS_URL}`;
 
 function createGitOps(options: MarketplaceGitOpsSeed = {}) {
+  const remoteHead = options.remoteHead ?? REMOTE_COMMIT;
   const git = createGitOpsFake({
     boundary: "memory",
     initialOid: LOCAL_COMMIT,
+    remoteHead,
     ...(options.origin === undefined
       ? {}
       : { listRemotesResult: { kind: "origin" as const, url: options.origin } }),
   });
-  const remoteHead = options.remoteHead ?? REMOTE_COMMIT;
   const lsRemoteCalls: Parameters<GitOps["resolveRemoteRef"]>[0][] = [];
   const cloneCalls: Parameters<GitOps["clone"]>[0][] = [];
   const gitOps: typeof git.gitOps = {
@@ -2178,12 +2179,19 @@ test("D-SG-10: a github source without a ref asks the remote for its HEAD and cl
   });
 });
 
-for (const { title, sha, expectedClones, cloneLines } of [
-  { title: "equal to HEAD is current", sha: LOCAL_COMMIT, expectedClones: 0, cloneLines: "" },
+for (const { title, sha, expectedClones, expectedPinnedCheckouts, cloneLines } of [
   {
-    title: "other than HEAD is cloned again",
+    title: "equal to HEAD is current",
+    sha: LOCAL_COMMIT,
+    expectedClones: 0,
+    expectedPinnedCheckouts: [],
+    cloneLines: "",
+  },
+  {
+    title: "other than HEAD is cloned again at that commit",
     sha: REMOTE_COMMIT,
     expectedClones: 1,
+    expectedPinnedCheckouts: [REMOTE_COMMIT],
     cloneLines: `\n${HTTPS_CLONE_LINE}`,
   },
 ]) {
@@ -2211,6 +2219,10 @@ for (const { title, sha, expectedClones, cloneLines } of [
       ]);
       assert.deepStrictEqual(state.lsRemoteCalls, []);
       assert.strictEqual(state.cloneCalls.length, expectedClones);
+      assert.deepStrictEqual(
+        state.calls.checkoutPinnedCommit.map((call) => call.sha),
+        expectedPinnedCheckouts,
+      );
     });
   });
 }
@@ -7015,6 +7027,54 @@ test("D-PL5-27: a github refresh from the anthropics organization keeps a reserv
     assert.strictEqual(
       state.marketplaces["claude-plugins-official"]?.lastSuccessfulManifest,
       RESERVED_MANIFEST_JSON,
+    );
+  });
+});
+
+const SHA_REF_REFUSAL =
+  "The name 'claude-plugins-official' is reserved for official Anthropic marketplaces, which follow a branch or tag. Remove `ref`, or use a branch or tag.";
+
+test("MKT-01 / D-SG-40: a refresh at a commit id from the anthropics organization refuses a reserved name and leaves the record unstamped", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({ cwd, name: "claude-plugins-official", ref: REMOTE_COMMIT });
+    const extensionRoot = locationsFor("project", cwd).extensionRoot;
+    const recordBefore = (await loadState(extensionRoot)).marketplaces["claude-plugins-official"];
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps: renamingGitOps, state } = createGitOps({
+      async onRefresh(dir): Promise<void> {
+        await writeFile(
+          path.join(dir, ".claude-plugin", "marketplace.json"),
+          RESERVED_MANIFEST_JSON,
+        );
+      },
+    });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "claude-plugins-official",
+      scope: "project",
+      cwd,
+      gitOps: renamingGitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: `Some operations have failed.\n\n⊘ claude-plugins-official [project] (failed)\n${HTTPS_CLONE_LINE}\n  ⊘ claude-plugins-official (failed) {invalid manifest}\n    cause: Failed to update marketplace "claude-plugins-official". -> ${SHA_REF_REFUSAL}`,
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(
+      state.calls.checkoutPinnedCommit.map((call) => call.sha),
+      [REMOTE_COMMIT],
+    );
+    assert.deepStrictEqual(
+      (await loadState(extensionRoot)).marketplaces["claude-plugins-official"],
+      recordBefore,
     );
   });
 });

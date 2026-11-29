@@ -656,14 +656,22 @@ async function installedRootsInMirror(
 /**
  * OQ-4: the plans of a mirror refresh. The freshness check and the re-clone
  * both run over the caller's `transport`'s plan, and the re-clone records its
- * note under the transport's subject.
+ * note under the transport's subject. D-SG-10: each re-clone attempt makes
+ * the mirror's depth-1 clone of its ref, or of the default branch.
  */
 function mirrorRefreshPlans(
   transport: CloneTransport,
-): Pick<CloneSwapArgs, "freshness" | "reclone" | "notes" | "subject"> {
+): Pick<CloneSwapArgs, "freshness" | "reclone" | "cloneShape" | "notes" | "subject"> {
   return {
     freshness: transport.plan,
     reclone: transport.plan,
+    cloneShape: ({ gitOps, dir, url, ref, auth }) =>
+      gitOps.clone({
+        dir,
+        url,
+        ...(ref !== undefined && { ref, singleBranch: true }),
+        ...(auth !== undefined && { auth }),
+      }),
     notes: transport.notes,
     subject: transport.subject,
   };
