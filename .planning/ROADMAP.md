@@ -461,7 +461,7 @@ Plans:
   1. For each failure class that discuss kept (Q4), such as auth, SSH auth, not found, network, timeout, ref missing, both transports failed, and git missing, `marketplace add`, `marketplace update`, and a git-source plugin install report Claude Code's message, adapted only where Pi has no equivalent; a cucumber scenario pins each class (SG-ERR-01).
   2. The same failure gives the same reason wherever it is reported (the command's own notice, the `apply` and `import` cascades, and the background autoupdate pass), because each reason comes from the typed failure kind (SG-ERR-01).
   3. A failure whose URL carries userinfo, or whose git stderr carries a token or a password, shows neither in the notice, the JSON-mode output, or the debug log, and git's own output never reaches stdout or stderr directly (SG-ERR-02).
-**Plans**: 10/12 plans executed in 10 waves
+**Plans**: 11/12 plans executed in 10 waves
 
 Plans:
 **Wave 1**
@@ -491,7 +491,7 @@ Plans:
 - [x] 06-10-PLAN.md — `enable`'s re-clone failure reads install's reason (direct and through `apply`) (wave 8)
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 06-11-PLAN.md — Background autoupdate and install-versus-`apply` parity scenarios (wave 9)
+- [x] 06-11-PLAN.md — Background autoupdate and install-versus-`apply` parity scenarios (wave 9)
 
 **Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 06-12-PLAN.md — Decision rows D-SG-31..35 and amendments, CHANGELOG, READMEs, codebase docs (wave 10)
@@ -533,7 +533,7 @@ Plans:
 | 3. System Git Transport and Clone Shape | 17/17 | Complete    | 2026-11-24 |
 | 4. SSH Sources and Transport Selection | 26/26 | Complete    | 2026-11-27 |
 | 5. Credential Surface | 13/13 | Complete    | 2026-11-28 |
-| 6. Failure-Message Parity | 10/12 | In Progress | - |
+| 6. Failure-Message Parity | 11/12 | In Progress | - |
 | 7. Submodules and Marketplace Pins | 0/TBD | Not started | - |
 | 8. Close | 0/TBD | Not started | - |
 
