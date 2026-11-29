@@ -50,7 +50,7 @@ This phase adds no new transport and changes no retry rule (D-SG-18, D-SG-22) an
   - Pi adds no `protocol.file.allow=never` override: git's own default already refuses `file://` submodules.
   - Pi does not pre-validate `.gitmodules` URLs.
 - **Containment (NFR-10):** after each submodule update, every submodule path must resolve inside the owning clone root (`assertPathInside`), in addition to the `o9e` walk. Nothing from a refused submodule is used.
-- **Pi's global `-c submodule.recurse=false`** (`platform/git-process.ts`) stays on every command except the submodule-fetching ones, where it would block what upstream does. The research must confirm this on real git.
+- **Pi's global `-c submodule.recurse=false`** (`platform/git-process.ts`) stays on every command (see the follow-up decisions: research showed it blocks nothing).
 - **No git version floor in code** (upstream has none, and distro builds backport fixes, so a version check misjudges them). The README gets a note naming the submodule CVE fix versions, after the research re-checks the November 2026 advisories.
 
 ### Marketplace submodules (SG-SUB-02)
@@ -81,6 +81,19 @@ This phase adds no new transport and changes no retry rule (D-SG-18, D-SG-22) an
   Messages follow D-SG-33.
 - **Full-history download** on this path stays, as upstream: the containment check needs the commit history.
 - New git subcommands (`submodule`, `ls-files`, `grep`, `read-tree`, `update-ref`, `for-each-ref`) each get an operand rule in `platform/git-process.ts`, as every subcommand does (D-SG-01).
+
+### Follow-up decisions after research (2026-11-29)
+
+- **Reason for refused submodule URLs and `update-ref` failures (maintainer):** a `protocol-refused` git failure (a submodule URL git refuses, such as `file://` or `ext::`) and an `update-ref` failure on the SHA marketplace path read `{unsupported source}` on every surface: add, install, update, reinstall, enable, apply, import, and autoupdate. These failures had no reason before, so no existing row changes. A standalone `marketplace add` must render its row instead of rethrowing.
+- **Reserved-name SHA refusal wording (maintainer):** keep upstream's sentence word for word, as MKT-01 does for the existing reserved-name refusal. This is the one exception to D-SG-33's rewording.
+- **`submodule.recurse=false` stays on every command (research, 07-RESEARCH.md):** it does not block `clone --recurse-submodules --shallow-submodules` or `submodule update --recursive` on git 2.43. This replaces the earlier bullet's premise that it had to be dropped.
+- **Claude's calls (logged in the decisions record):**
+  - Per-commit copies that carry submodules get a distinct copy key, and `clone-gc.ts`'s `PER_COMMIT_KEY` widens to match, so a submodule copy and a pinned or git-subdir copy of the same commit never collide.
+  - Upstream's repair-path discard has no Pi call site: Pi changes nothing at load (APL-D1), and its own missing-copy repair already re-materializes through the clone cache. Recorded, not ported.
+  - The D-SG-09 tag copy of a marketplace gets the same D-SG-39 submodule step as any marketplace checkout, and the lazy-fetch fix below.
+  - `GIT_NO_LAZY_FETCH=1` is lifted only for the `read-tree` (and checkout) steps of a `--filter=blob:none` clone, on the network lane, so the SHA path works against a filtering server; the test host turns on `uploadpack.allowFilter` so scenarios exercise it.
+  - `for-each-ref --contains` exit 129 is allowed on that request and reads as the "no branch or tag contains the commit" refusal, not `git-too-old`.
+  - The README submodule-security note lands in this phase, without the unverified November 2026 advisory line; an open window records that line for Phase 8 or the PR.
 
 ### Claude's Discretion
 

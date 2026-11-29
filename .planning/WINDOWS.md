@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 32
+open_count: 33
 waived_count: 53
 fixed_count: 58
-total_count: 143
-last_updated: 2026-11-29T02:06:23.647Z
+total_count: 144
+last_updated: 2026-11-29T18:10:00.305Z
 ---
 
 # Broken Windows Ledger
@@ -158,6 +158,7 @@ last_updated: 2026-11-29T02:06:23.647Z
 | 141 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 real gh or GCM helper on a GitHub HTTPS auth failure: gh auth login remedy shows, retry succeeds | open |  | 2026-11-29T02:06:23.450Z |  |
 | 142 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 real OpenSSH changed-key and unknown-key messages match the remedies | open |  | 2026-11-29T02:06:23.547Z |  |
 | 143 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 a non-GnuTLS git (macOS, Windows) on an unreachable HTTPS host fills the dropped connection error token | open |  | 2026-11-29T02:06:23.647Z |  |
+| 144 | 7 | unrun-verify | README.md |  | [system-git] Verify the November 2026 git submodule advisory batch (github.blog, openwall, NVD unreachable from the sandbox) and add its fix versions to the README note | open |  | 2026-11-29T18:10:00.305Z |  |
 
 ````json
 [
@@ -1961,6 +1962,19 @@ last_updated: 2026-11-29T02:06:23.647Z
     "status": "open",
     "reason": "",
     "recorded_at": "2026-11-29T02:06:23.647Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 144,
+    "kind": "unrun-verify",
+    "phase": "7",
+    "file": "README.md",
+    "line": null,
+    "description": "[system-git] Verify the November 2026 git submodule advisory batch (github.blog, openwall, NVD unreachable from the sandbox) and add its fix versions to the README note",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-29T18:10:00.305Z",
     "resolved_at": null,
     "milestone": null
   }
