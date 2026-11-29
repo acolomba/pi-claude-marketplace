@@ -676,14 +676,16 @@ test("D-18-04 / NFR-5 / SRC-01: a cold git source is a cache miss, so reinstall 
   await reinstallHandler("far@mp", ctx, runWithNothingLoaded());
 
   // assert
-  // curl names the milliseconds it waited, so that number alone may vary.
+  // git's own line ends with curl's words for the refused connection, which
+  // differ across curl versions and TLS backends, so only the part up to them
+  // is pinned.
   assert.deepStrictEqual(
     notifications.map(({ severity }) => severity),
     ["error"],
   );
   assert.match(
     notifications[0]?.message ?? "",
-    /^A plugin operation has failed\.\n\n● mp \[project\]\n {2}⊘ far v1\.0\.0 \(failed\) \{network unreachable\}\n {4}cause: git clone --depth failed: network, exit code 128 -> git printed: Cloning into 'mirror-691e110704a7'\.\.\.; fatal: unable to access 'https:\/\/127\.0\.0\.1:9\/far\.git\/': Failed to connect to 127\.0\.0\.1 port 9 after \d+ ms: Couldn't connect to server$/u,
+    /^A plugin operation has failed\.\n\n● mp \[project\]\n {2}⊘ far v1\.0\.0 \(failed\) \{network unreachable\}\n {4}cause: git clone --depth failed: network, exit code 128 -> git printed: Cloning into 'mirror-691e110704a7'\.\.\.; fatal: unable to access 'https:\/\/127\.0\.0\.1:9\/far\.git\/': [^\n]+$/u,
   );
   assert.deepStrictEqual(await readFootprint(workspace), NOTHING_REINSTALLED);
   assert.strictEqual(workspace.transportCalls(), 0);
