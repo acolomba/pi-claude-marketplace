@@ -38,7 +38,7 @@ last_mapped_at: 2026-10-05
 
 **Linting:**
 
-- ESLint 10 flat config: `eslint.config.js` at repo root (`npm run lint` runs `eslint extensions tests scripts eslint.config.js --max-warnings 0` with a content cache, so any warning fails it)
+- ESLint 10 flat config: `eslint.config.js` at repo root (`npm run lint` runs `eslint extensions test features scripts eslint.config.js --max-warnings 0` with a content cache, so any warning fails it)
 - Extends `tseslint.configs.strictTypeChecked` + `stylisticTypeChecked` (full type-aware strict linting)
 - Plugins: `@stylistic`, `import-x`, `sonarjs`
 - Key rules:
