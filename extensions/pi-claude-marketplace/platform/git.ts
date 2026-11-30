@@ -180,6 +180,19 @@ export interface CheckoutOptions {
    * (D-SG-12).
    */
   fromCopiedGitDir?: boolean;
+  /**
+   * D-SG-40, CONTEXT follow-up: set for the checkout of a clone made with a
+   * blob filter, which lacks the files of every commit it has not checked
+   * out. The checkout then runs on the network lane with lazy fetch allowed,
+   * so git downloads those files from the clone's recorded origin. Every
+   * other checkout runs on the local lane, where lazy fetch stays off.
+   */
+  lazyFetch?: true;
+  /**
+   * The auth bundle of a `lazyFetch` checkout, which decides what an auth
+   * failure of its download leads to (GAUTH-04). A local checkout sends none.
+   */
+  auth?: GitAuthBundle;
 }
 
 export interface ResolveRefOptions {
@@ -645,6 +658,9 @@ const COPIED_CLONE_KEYS = ["core.symlinks", "core.ignorecase", "core.filemode"] 
 /** `git config --unset-all` exits 5 when the key is not set. */
 const CONFIG_KEY_ABSENT = 5;
 
+/** `checkout`'s options on both lanes: force the target's files, print nothing. */
+const CHECKOUT_OPTIONS = ["-f", "--quiet"] as const;
+
 /**
  * SG-TRN-01: checks `opts.ref` out in `opts.dir` with `checkout -f`, so the
  * work tree gets the target commit's files even when the current branch's ref
@@ -654,6 +670,11 @@ const CONFIG_KEY_ABSENT = 5;
  * With `fromCopiedGitDir`, the D-SG-11 keys are unset first, one command per
  * key, because each `git config` write takes the config file's lock. A key
  * that is not set is no failure, so a second run of the same copy succeeds.
+ *
+ * D-SG-40: with `lazyFetch`, the recorded origin is read, and the checkout
+ * runs through `runRemote` with lazy fetch allowed, the D-SG-16 pair of that
+ * origin, and `opts.auth`, so a blob-filtered clone downloads the files the
+ * commit needs. Without it, the checkout runs on the local lane.
  */
 export async function checkout(
   opts: CheckoutOptions,
@@ -674,11 +695,28 @@ export async function checkout(
     }
   }
 
+  if (opts.lazyFetch === true) {
+    const url = await recordedOriginUrl(opts.dir, gitProcess);
+    await runRemote(
+      {
+        subcommand: "checkout",
+        cwd: opts.dir,
+        options: CHECKOUT_OPTIONS,
+        operands: [opts.ref],
+        url,
+        auth: opts.auth,
+        lazyFetch: true,
+      },
+      gitProcess,
+    );
+    return;
+  }
+
   await gitProcess.run({
     subcommand: "checkout",
     lane: "local",
     cwd: opts.dir,
-    options: ["-f", "--quiet"],
+    options: CHECKOUT_OPTIONS,
     operands: [opts.ref],
     timeoutMs: gitTimeoutMs(),
   });

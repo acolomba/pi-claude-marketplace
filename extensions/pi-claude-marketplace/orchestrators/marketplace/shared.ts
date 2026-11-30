@@ -207,9 +207,19 @@ export interface GitOps {
    * Move HEAD to ref/SHA and write its tree. D-SG-11: set
    * `fromCopiedGitDir` when `dir/.git` is a copy of another clone's git
    * directory, so the clone keys a clone made by an earlier version of this
-   * extension carries are unset before the checkout.
+   * extension carries are unset before the checkout. D-SG-40: set
+   * `lazyFetch` for the checkout of a blob-filtered clone, which then runs on
+   * the network lane and downloads the files it lacks from the recorded
+   * origin, with `auth` deciding what an auth failure leads to; every other
+   * checkout runs on the local lane.
    */
-  checkout(opts: { dir: string; ref: string; fromCopiedGitDir?: boolean }): Promise<void>;
+  checkout(opts: {
+    dir: string;
+    ref: string;
+    fromCopiedGitDir?: boolean;
+    lazyFetch?: true;
+    auth?: GitAuthBundle;
+  }): Promise<void>;
   /**
    * D-SG-40: in a clone made with `commitPin`, fetch every branch and tag,
    * then check `sha` out with HEAD detached at it. Answers `checked-out`;

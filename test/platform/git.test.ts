@@ -2451,6 +2451,136 @@ describe("checkoutPinnedCommit", () => {
 });
 
 /**
+ * D-SG-40, E-P7-14: a `.git` copy of a blob-filtered commit-pin clone of the
+ * filtering host, taken after the clone checked out the host's `main`, so the
+ * copy lacks the files of the older commit the tag `v1` names.
+ */
+async function filteredCloneCopy(t: TestContext): Promise<{
+  readonly copyDir: string;
+  readonly host: Awaited<ReturnType<typeof filteringHost>>;
+}> {
+  const host = await filteringHost(t);
+  const dir = await cloneTarget(t);
+  await clone({ dir, url: host.url, commitPin: { blobFilter: true } }, host.gitProcess);
+  await checkoutPinnedCommit({ dir, sha: host.headOid }, host.gitProcess);
+  return { copyDir: await copyOfGitDir(t, dir), host };
+}
+
+describe("checkout with lazy fetch", () => {
+  test("D-SG-40: a copy of a blob-filtered clone checks an older tagged commit out, downloading its files", async (t) => {
+    // arrange
+    const { copyDir, host } = await filteredCloneCopy(t);
+
+    // act
+    await checkout(
+      { dir: copyDir, ref: host.pinnedOid, fromCopiedGitDir: true, lazyFetch: true },
+      host.gitProcess,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        head: await resolveRef({ dir: copyDir, ref: "HEAD" }, host.gitProcess),
+        entries: (await readdir(copyDir)).sort(),
+        readme: await readFile(path.join(copyDir, "README.md"), "utf8"),
+      },
+      { head: host.pinnedOid, entries: [".git", "README.md"], readme: "# local\n" },
+    );
+  });
+
+  test("D-SG-40, E-P7-14: without lazy fetch, the same checkout fails as git reports it", async (t) => {
+    // arrange
+    const { copyDir, host } = await filteredCloneCopy(t);
+
+    // act
+    const checkingOut = checkout(
+      { dir: copyDir, ref: host.pinnedOid, fromCopiedGitDir: true },
+      host.gitProcess,
+    );
+
+    // assert
+    await assert.rejects(checkingOut, (error: unknown) => {
+      assert.ok(error instanceof GitCommandError);
+      assert.deepStrictEqual(
+        { failure: error.failure, operation: error.operation, exitCode: error.exitCode },
+        { failure: { kind: "failed" }, operation: "checkout -f", exitCode: 128 },
+      );
+      return true;
+    });
+  });
+
+  test("D-SG-40, D-SG-13, D-PL8-24: sends the key drops, the origin read, and one network checkout with lazy fetch, the limit, and the scope's signal", async (t) => {
+    // arrange
+    setGitTimeoutVariable(t, "4321");
+    const signal = new AbortController().signal;
+    const { gitProcess, requests } = sequencedGitProcess([
+      printed(""),
+      printed(""),
+      printed(""),
+      printed(`${REMOTE_URL}\n`),
+      printed(""),
+    ]);
+
+    // act
+    await runWithGitAbortSignal(signal, () =>
+      checkout(
+        { dir: "/copy", ref: OID_MAIN, fromCopiedGitDir: true, lazyFetch: true, auth: boundAuth() },
+        gitProcess,
+      ),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      requests.map((request) => [request.subcommand, request.lane, ...(request.operands ?? [])]),
+      [
+        ["config", "local", "core.symlinks"],
+        ["config", "local", "core.ignorecase"],
+        ["config", "local", "core.filemode"],
+        ["config", "local", "remote.origin.url"],
+        ["checkout", "network", OID_MAIN],
+      ],
+    );
+    assert.deepStrictEqual(requests[4], {
+      subcommand: "checkout",
+      lane: "network",
+      options: ["-f", "--quiet"],
+      operands: [OID_MAIN],
+      config: [],
+      cwd: "/copy",
+      lazyFetch: true,
+      timeoutMs: 4321,
+      signal,
+      remote: { url: REMOTE_URL, gitHub: false },
+    });
+  });
+
+  test("GAUTH-04: a refused credential of a lazy checkout in a clone of the bundle's host throws StoredCredentialRejectedError", async () => {
+    // arrange
+    const failing = failingAuthGitProcess("rejected");
+
+    // act
+    const checkingOut = checkout(
+      { dir: "/copy", ref: OID_MAIN, lazyFetch: true, auth: boundAuth() },
+      failing.gitProcess,
+    );
+
+    // assert
+    await assert.rejects(checkingOut, (error: unknown) => {
+      assert.ok(error instanceof StoredCredentialRejectedError);
+      assert.deepStrictEqual(
+        { host: error.host, failure: error.failure, operation: error.operation },
+        { host: HOST, failure: failing.failures[0]?.failure, operation: "checkout" },
+      );
+      return true;
+    });
+    assert.deepStrictEqual(
+      failing.requests.map((request) => request.subcommand),
+      ["config", "checkout"],
+    );
+  });
+});
+
+/**
  * SG-TRN-01: a repository served at a `file://` URL. `main` holds the initial
  * commit, which the lightweight tag `light`, the annotated tag `v1`, and an
  * annotated tag named `dev` name; the branch `dev` is one commit past it.
