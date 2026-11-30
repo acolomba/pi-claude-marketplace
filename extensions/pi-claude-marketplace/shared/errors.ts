@@ -1250,10 +1250,10 @@ export class PinnedCommitMissingError extends Error {
 /**
  * D-SG-40, D-SG-36: a clone git made that this extension refuses to use. Only
  * its subclasses are built, one per refusal, and each message is the whole
- * cause. When git refused a step, its error is the cause.
+ * cause. When git or the filesystem refused a step, its error is the cause.
  */
 export abstract class RepositoryRefusedError extends Error {
-  constructor(message: string, options?: { cause?: GitCommandError }) {
+  constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
     this.name = "RepositoryRefusedError";
   }
@@ -1291,6 +1291,66 @@ function commitRefusalMessage(refusal: "not-contained" | "not-a-commit", sha: st
       return `This marketplace's ref names commit ${sha}, but no branch or tag of the repository holds that commit. Check the commit id, and check that a branch or tag still holds the commit.`;
     case "not-a-commit":
       return `This marketplace's ref names ${sha}, but git does not read it as a commit id in this repository. Check that the id has the right length for this repository: 40 characters, or 64.`;
+  }
+}
+
+/**
+ * D-SG-36, upstream `o9e`: a submodule of a clone is checked out at another
+ * commit than the one its parent repository records. Its remote may no
+ * longer have the recorded commit, or a branch there may have the commit's
+ * name. `path` is the submodule's path from the clone root, `actual` its
+ * HEAD, and `recorded` the commit its parent records.
+ *
+ * D-SG-33: the text states Claude Code's facts in plain words. The path and
+ * both commits are compacted to one line first (`compactOutput`), so a
+ * repository cannot put a line break or a terminal control sequence into the
+ * notice.
+ */
+export class SubmoduleCommitMismatchError extends RepositoryRefusedError {
+  readonly path: string;
+  readonly actual: string;
+  readonly recorded: string;
+  constructor(path: string, actual: string, recorded: string, options?: { cause?: unknown }) {
+    super(
+      `The submodule ${compactOutput(path)} is at commit ${compactOutput(actual)}, but its parent repository records commit ${compactOutput(recorded)}. The submodule's remote may no longer have the recorded commit, or it may have a branch with the same name as the commit. This extension does not use the repository. Ask the repository's maintainer to fix the submodule.`,
+      options,
+    );
+    this.name = "SubmoduleCommitMismatchError";
+    this.path = path;
+    this.actual = actual;
+    this.recorded = recorded;
+  }
+}
+
+/**
+ * D-SG-36, upstream `o9e` and `_vi`: the submodules of a clone could not be
+ * confirmed at the commits the clone records.
+ *   - `blocked`: the submodule path is, or sits under, a symlink or a file,
+ *     or it does not resolve inside the clone root (NFR-10).
+ *   - `untracked`: the submodule directory holds files but no `.git` entry.
+ *   - `unreadable`: a listing, a commit, or the directory could not be read.
+ *
+ * `path` is the submodule's path from the clone root, empty for the clone's
+ * own submodule list. D-SG-33: the text names no path; it tells the user to
+ * start Pi with `PI_CLAUDE_MARKETPLACE_DEBUG=1`, where the debug log holds
+ * the detail. When git or the filesystem refused a read, its error is the
+ * cause.
+ */
+export class SubmoduleCheckError extends RepositoryRefusedError {
+  readonly detail: "blocked" | "untracked" | "unreadable";
+  readonly path: string;
+  constructor(
+    detail: "blocked" | "untracked" | "unreadable",
+    path: string,
+    options?: { cause?: unknown },
+  ) {
+    super(
+      "This extension could not confirm that the repository's submodules are at the commits the repository records, so it does not use the repository. To see why, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1. Then run the command again.",
+      options,
+    );
+    this.name = "SubmoduleCheckError";
+    this.detail = detail;
+    this.path = path;
   }
 }
 

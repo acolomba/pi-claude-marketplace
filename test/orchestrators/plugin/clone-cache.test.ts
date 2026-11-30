@@ -49,6 +49,7 @@ import {
   GitHubTransportsFailedError,
   PinnedCommitMissingError,
   PluginMirrorInUseError,
+  SubmoduleCheckError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { MISSING_OID } from "../../platform/git-ops-contract.ts";
@@ -4775,5 +4776,145 @@ void test("D-SG-36, MA-9: a cold recursive mirror clone whose submodule fails ke
       mirror: await pathExists(await locations.pluginCloneDir(pluginMirrorKey(url))),
     },
     { keptSuperproject: [true], staging: [], mirror: false },
+  );
+});
+
+/**
+ * D-SG-36: `inner` whose clones and submodule fills leave a `.git/modules`,
+ * so the submodule commit check runs, and whose submodule listing fails with
+ * `failure`, so the check refuses.
+ */
+function refusedSubmoduleListing(inner: GitOps, failure: Error): GitOps {
+  const addModuleStores = (dir: string) =>
+    mkdir(path.join(dir, ".git", "modules"), { recursive: true });
+  return {
+    ...inner,
+    async clone(options) {
+      await inner.clone(options);
+      await addModuleStores(options.dir);
+    },
+    async updateSubmodules(options) {
+      await inner.updateSubmodules(options);
+      await addModuleStores(options.dir);
+    },
+    listIndexEntries: () => Promise.reject(failure),
+  };
+}
+
+/** Whether `error` is the check's unreadable refusal with `failure` as its cause. */
+function isListingRefusal(error: unknown, failure: Error): boolean {
+  return (
+    error instanceof SubmoduleCheckError && error.detail === "unreadable" && error.cause === failure
+  );
+}
+
+void test("D-SG-36, MA-9: a filled copy that the submodule commit check refuses leaves no staging and no copy", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  await seedMirror(locations, cloneUrl);
+  const failure = new Error("listing refused");
+  const gitOps = refusedSubmoduleListing(submoduleGitOps({ gitmodules: "file" }).gitOps, failure);
+
+  // act & assert
+  await assert.rejects(
+    materializePluginCommitCopy({
+      locations,
+      cloneUrl,
+      transport: oneAttempt(cloneUrl),
+      sha: PIN_40,
+      gitOps,
+      resolveAuth: publicCloneAuth,
+      submodules: true,
+    }),
+    (error: unknown) => isListingRefusal(error, failure),
+  );
+  assert.deepStrictEqual(
+    {
+      staging: await readdir(stagingRoot(locations)),
+      filled: await pathExists(
+        await locations.pluginCloneDir(pluginSubmoduleCopyKey(cloneUrl, PIN_40)),
+      ),
+      plain: await pathExists(await locations.pluginCloneDir(pluginCloneKey(cloneUrl, PIN_40))),
+    },
+    { staging: [], filled: false, plain: false },
+  );
+});
+
+void test("D-SG-36, MA-9: a cold recursive mirror clone that the submodule commit check refuses is removed from staging and never promoted", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  const failure = new Error("listing refused");
+  const gitOps = refusedSubmoduleListing(mirrorGitOps().gitOps, failure);
+  const stagingDir = await locations.pluginMirrorStagingDir(pluginMirrorKey(cloneUrl));
+
+  // act & assert
+  await assert.rejects(
+    materializeOrRefreshPluginMirror({
+      auth: publicCloneAuth(),
+      locations,
+      cloneUrl,
+      ref: "main",
+      transport: oneAttempt(cloneUrl),
+      gitOps,
+      submodules: true,
+    }),
+    (error: unknown) => isListingRefusal(error, failure),
+  );
+  assert.deepStrictEqual(
+    {
+      staging: await entriesOf(path.dirname(stagingDir)),
+      mirror: await pathExists(await locations.pluginCloneDir(pluginMirrorKey(cloneUrl))),
+    },
+    { staging: [], mirror: false },
+  );
+});
+
+void test("D-SG-36: a plain mirror clone runs no submodule commit check", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  const gitOps = refusedSubmoduleListing(mirrorGitOps().gitOps, new Error("listing refused"));
+
+  // act
+  const mirror = await materializeOrRefreshPluginMirror({
+    auth: publicCloneAuth(),
+    locations,
+    cloneUrl,
+    ref: "main",
+    transport: oneAttempt(cloneUrl),
+    gitOps,
+    submodules: false,
+  });
+
+  // assert
+  assert.deepStrictEqual(mirror, {
+    pluginRoot: await locations.pluginCloneDir(pluginMirrorKey(cloneUrl)),
+    resolvedSha: MIRROR_HEAD,
+  });
+});
+
+void test("D-SG-36, D-SG-10: a re-clone that the submodule commit check refuses is never swapped in", async (t) => {
+  // arrange
+  const mirror = await warmMirror(t, { remoteHead: MIRROR_COMMIT_B });
+  const failure = new Error("listing refused");
+  const gitOps = refusedSubmoduleListing(mirror.git.gitOps, failure);
+  const stagingDir = await mirror.locations.pluginMirrorStagingDir(
+    pluginMirrorKey("https://example.com/repo"),
+  );
+
+  // act & assert
+  await assert.rejects(
+    materializeOrRefreshPluginMirror({ ...warmMirrorArgs(mirror), gitOps, submodules: true }),
+    (error: unknown) => isListingRefusal(error, failure),
+  );
+  assert.deepStrictEqual(
+    {
+      tree: await treeOf(mirror.mirrorRoot),
+      staging: await pathExists(stagingDir),
+      backup: await pathExists(mirror.backupDir),
+    },
+    { tree: "A\n", staging: false, backup: false },
   );
 });

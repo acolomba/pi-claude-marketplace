@@ -92,6 +92,8 @@ const NETWORK_SEAMS = [
   "extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts",
   // DIFF-01: declares the optional gitOps seam that apply.ts passes on.
   "extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts",
+  // D-SG-36: checks a clone's submodule commits and paths through gitOps (upstream o9e).
+  "extensions/pi-claude-marketplace/orchestrators/submodule-check.ts",
 ];
 
 // NFR-5 / D-PL5-07: the names of the git seam, of the default ssh probe

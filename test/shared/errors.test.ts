@@ -58,6 +58,8 @@ import {
   StateLockCompromisedError,
   StateLockHeldError,
   StoredCredentialRejectedError,
+  SubmoduleCheckError,
+  SubmoduleCommitMismatchError,
   UnreadableSourceCloneError,
   UnremovableLeftoverCloneError,
   UnsupportedSourceError,
@@ -1025,6 +1027,93 @@ describe("MarketplaceCommitRefusedError", () => {
       },
     );
   });
+});
+
+describe("SubmoduleCommitMismatchError", () => {
+  test("names the submodule, its commit, and the commit its parent records", () => {
+    // arrange
+    const actual = "1111111111111111111111111111111111111111";
+    const recorded = "2222222222222222222222222222222222222222";
+
+    // act
+    const error = new SubmoduleCommitMismatchError("libs/sub", actual, recorded);
+
+    // assert
+    assert.ok(error instanceof RepositoryRefusedError);
+    assert.deepStrictEqual(
+      {
+        name: error.name,
+        message: error.message,
+        path: error.path,
+        actual: error.actual,
+        recorded: error.recorded,
+        cause: error.cause,
+      },
+      {
+        name: "SubmoduleCommitMismatchError",
+        message:
+          "The submodule libs/sub is at commit 1111111111111111111111111111111111111111, but its parent repository records commit 2222222222222222222222222222222222222222. The submodule's remote may no longer have the recorded commit, or it may have a branch with the same name as the commit. This extension does not use the repository. Ask the repository's maintainer to fix the submodule.",
+        path: "libs/sub",
+        actual,
+        recorded,
+        cause: undefined,
+      },
+    );
+  });
+
+  test("puts a path or commit with line breaks and control sequences on one plain line", () => {
+    // arrange
+    const path = "libs/\u001b[31msub\nfake line";
+    const actual = "1111\r\n\u202eabc";
+    const recorded = "2222\u0007";
+
+    // act
+    const error = new SubmoduleCommitMismatchError(path, actual, recorded);
+
+    // assert
+    assert.deepStrictEqual(
+      { message: error.message, path: error.path, actual: error.actual, recorded: error.recorded },
+      {
+        message:
+          "The submodule libs/sub; fake line is at commit 1111; abc, but its parent repository records commit 2222. The submodule's remote may no longer have the recorded commit, or it may have a branch with the same name as the commit. This extension does not use the repository. Ask the repository's maintainer to fix the submodule.",
+        path,
+        actual,
+        recorded,
+      },
+    );
+  });
+});
+
+describe("SubmoduleCheckError", () => {
+  for (const detail of ["blocked", "untracked", "unreadable"] as const) {
+    test(`reads the generic refusal that names the debug variable for a ${detail} submodule`, () => {
+      // arrange
+      const readFailure = new Error("read refused");
+
+      // act
+      const error = new SubmoduleCheckError(detail, "libs/sub", { cause: readFailure });
+
+      // assert
+      assert.ok(error instanceof RepositoryRefusedError);
+      assert.deepStrictEqual(
+        {
+          name: error.name,
+          message: error.message,
+          detail: error.detail,
+          path: error.path,
+          cause: error.cause,
+        },
+        {
+          name: "SubmoduleCheckError",
+          message:
+            "This extension could not confirm that the repository's submodules are at the commits the repository records, so it does not use the repository. To see why, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1. Then run the command again.",
+          detail,
+          path: "libs/sub",
+          cause: readFailure,
+        },
+      );
+    });
+  }
 });
 
 describe("PluginMirrorInUseError", () => {

@@ -60,6 +60,7 @@ import {
   type RenameOps,
 } from "../marketplace/clone-swap.ts";
 import { DEFAULT_GIT_OPS, type GitAuthBundle, type GitOps } from "../marketplace/shared.ts";
+import { checkSubmoduleCommits } from "../submodule-check.ts";
 
 import type { GitPluginRootResult } from "../../domain/resolver-types.ts";
 import type {
@@ -157,16 +158,25 @@ async function runCloneStep(
  * `--no-recurse-submodules` as before. A recursive clone whose submodule
  * fails keeps the superproject it cloned, so each caller removes its staging
  * directory on every failure (MA-9).
+ *
+ * D-SG-36, upstream `o9e`: a recursive clone then runs the submodule commit
+ * check (`checkSubmoduleCommits`), so a clone whose submodules are off their
+ * recorded commits, or outside the clone, fails in staging and is never
+ * promoted or swapped in.
  */
 function mirrorCloneShape(submodules: boolean): CloneSwapArgs["cloneShape"] {
-  return ({ gitOps, dir, url, ref, auth }) =>
-    gitOps.clone({
+  return async ({ gitOps, dir, url, ref, auth }) => {
+    await gitOps.clone({
       dir,
       url,
       ...(ref !== undefined && { ref, singleBranch: true }),
       ...(submodules && { recurseSubmodules: true }),
       ...(auth !== undefined && { auth }),
     });
+    if (submodules) {
+      await checkSubmoduleCommits(gitOps, dir);
+    }
+  };
 }
 
 /**
@@ -478,7 +488,9 @@ async function holdsGitmodulesFile(dir: string): Promise<boolean> {
  * did. The fill runs on the local lane first, from the module stores the
  * copied `.git` holds, with no transport. Only a `protocol-refused` local
  * run, which means a store lacks a commit, falls back to the network lane at
- * depth 1 with the source's bundle; any other failure propagates.
+ * depth 1 with the source's bundle; any other failure propagates. A filled
+ * copy then runs the submodule commit check (`checkSubmoduleCommits`,
+ * upstream `o9e`), whose refusal propagates too.
  */
 async function fillCopySubmodules(
   gitOps: GitOps,
@@ -499,6 +511,7 @@ async function fillCopySubmodules(
     await gitOps.updateSubmodules({ dir, lane: "network", auth: resolveAuth() });
   }
 
+  await checkSubmoduleCommits(gitOps, dir);
   return true;
 }
 
@@ -515,8 +528,9 @@ async function fillCopySubmodules(
  * lacks the commit, by the `cloneAtPin` ladder in a staging directory of its
  * own; the staged tree's submodules are filled there (`fillCopySubmodules`),
  * and only then is it promoted: under the `-submodules` key when it was
- * filled, and under `plain`'s key otherwise. A failed fill removes the
- * staging directory and rethrows with the cleanup leak appended (MA-9).
+ * filled, and under `plain`'s key otherwise. A failed fill, or a filled copy
+ * the submodule commit check refuses, removes the staging directory and
+ * rethrows with the cleanup leak appended (MA-9), so nothing of it is used.
  */
 async function materializeSubmoduleCopy(
   removalOps: RemovalOps,
