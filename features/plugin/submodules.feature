@@ -1,8 +1,8 @@
 Feature: Plugin submodules
 
-  A plugin whose repository holds submodules installs every submodule level from its mirror, as Claude Code's
-  plugin clone does (D-SG-36); a git-subdir or commit-pinned plugin gets none (D-SG-37); a submodule URL that names
-  a path on disk or a command is refused whatever GIT_ALLOW_PROTOCOL says (D-SG-38). A loopback https git host serves them.
+  A plugin whose repository holds git submodules installs with them, as Claude Code's plugin clone does
+  (D-SG-36), and refuses a submodule URL that names a path on disk or a command (D-SG-38). A loopback
+  https git host serves the plugin and each submodule repository.
 
   Scenario: Installing a plugin from a url source whose repository has submodules offers the skills inside them
     Given the git repository "beta" holds these skills:

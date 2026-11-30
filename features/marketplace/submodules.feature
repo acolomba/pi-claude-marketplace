@@ -1,9 +1,8 @@
 Feature: Marketplace submodules
 
-  A marketplace whose plugins live in git submodules fetches only the submodules that hold its plugin files, as
-  Claude Code's marketplace clone does (D-SG-39), on every add and every update. A marketplace that is itself one
-  plugin fetches every submodule when its files name a path inside one, and none otherwise. A loopback https git
-  host serves the marketplace and each submodule repository.
+  A marketplace whose plugins live in git submodules fetches only the submodules that hold its plugin files,
+  as Claude Code's marketplace clone does (D-SG-39). A loopback https git host serves the marketplace and
+  each submodule repository.
 
   Scenario: Adding a marketplace fetches only the submodule that holds its plugin
     Given the git repository "alpha" holds these plugins:
