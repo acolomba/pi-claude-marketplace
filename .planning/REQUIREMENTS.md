@@ -63,12 +63,12 @@
 
 ### Submodules (SG-SUB)
 
-- [ ] **SG-SUB-01**: A plugin clone fetches its submodules shallowly (`--recurse-submodules --shallow-submodules`, and `--no-recurse-submodules` where upstream uses it), with submodule URLs held to the same protocol and containment rules as the parent.
-- [ ] **SG-SUB-02**: A marketplace clone skips submodules, then fetches only the submodules that hold plugin files, as Claude Code 2.1.295 and later do.
+- [x] **SG-SUB-01**: A plugin clone fetches its submodules shallowly (`--recurse-submodules --shallow-submodules`, and `--no-recurse-submodules` where upstream uses it), with submodule URLs held to the same protocol and containment rules as the parent.
+- [x] **SG-SUB-02**: A marketplace clone skips submodules, then fetches only the submodules that hold plugin files, as Claude Code 2.1.295 and later do.
 
 ### Marketplace pins (SG-PIN)
 
-- [ ] **SG-PIN-01**: A marketplace source pinned to a SHA ref clones and updates through the SHA path upstream uses for it.
+- [x] **SG-PIN-01**: A marketplace source pinned to a SHA ref clones and updates through the SHA path upstream uses for it.
 
 ### Close (SG-CLS)
 
@@ -127,9 +127,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SG-AUTH-03 | Phase 5 | Complete |
 | SG-ERR-01 | Phase 6 | Complete |
 | SG-ERR-02 | Phase 6 | Complete |
-| SG-SUB-01 | Phase 7 | Pending |
-| SG-SUB-02 | Phase 7 | Pending |
-| SG-PIN-01 | Phase 7 | Pending |
+| SG-SUB-01 | Phase 7 | Complete |
+| SG-SUB-02 | Phase 7 | Complete |
+| SG-PIN-01 | Phase 7 | Complete |
 | SG-CLS-01 | Phase 8 | Pending |
 | SG-CLS-02 | Phase 8 | Pending |
 | SG-CLS-03 | Phase 8 | Pending |

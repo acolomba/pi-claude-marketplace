@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 33
+open_count: 37
 waived_count: 53
 fixed_count: 58
-total_count: 144
-last_updated: 2026-11-29T18:10:00.305Z
+total_count: 148
+last_updated: 2026-11-30T09:04:41.412Z
 ---
 
 # Broken Windows Ledger
@@ -159,6 +159,10 @@ last_updated: 2026-11-29T18:10:00.305Z
 | 142 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 real OpenSSH changed-key and unknown-key messages match the remedies | open |  | 2026-11-29T02:06:23.547Z |  |
 | 143 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 a non-GnuTLS git (macOS, Windows) on an unreachable HTTPS host fills the dropped connection error token | open |  | 2026-11-29T02:06:23.647Z |  |
 | 144 | 7 | unrun-verify | README.md |  | [system-git] Verify the November 2026 git submodule advisory batch (github.blog, openwall, NVD unreachable from the sandbox) and add its fix versions to the README note | open |  | 2026-11-29T18:10:00.305Z |  |
+| 145 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-PIN-01 real github.com SHA-pinned marketplace: add, update, and apply with a changed id through GitHub's partial-clone server and lazy fetch | open |  | 2026-11-30T09:04:40.955Z |  |
+| 146 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01 real GitHub plugin with submodules on the same and another host, over SSH and HTTPS: an auth failure names the submodule's host | open |  | 2026-11-30T09:04:41.106Z |  |
+| 147 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01/SG-SUB-02 Windows (Git for Windows): a submodule plugin install and a submodule marketplace add | open |  | 2026-11-30T09:04:41.271Z |  |
+| 148 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01 a non-GnuTLS or other-distribution git on the refused submodule URL cases (cells pin Ubuntu git 2.43 wording) | open |  | 2026-11-30T09:04:41.412Z |  |
 
 ````json
 [
@@ -1975,6 +1979,58 @@ last_updated: 2026-11-29T18:10:00.305Z
     "status": "open",
     "reason": "",
     "recorded_at": "2026-11-29T18:10:00.305Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 145,
+    "kind": "unrun-verify",
+    "phase": "7",
+    "file": ".planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-PIN-01 real github.com SHA-pinned marketplace: add, update, and apply with a changed id through GitHub's partial-clone server and lazy fetch",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-30T09:04:40.955Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 146,
+    "kind": "unrun-verify",
+    "phase": "7",
+    "file": ".planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-SUB-01 real GitHub plugin with submodules on the same and another host, over SSH and HTTPS: an auth failure names the submodule's host",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-30T09:04:41.106Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 147,
+    "kind": "unrun-verify",
+    "phase": "7",
+    "file": ".planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-SUB-01/SG-SUB-02 Windows (Git for Windows): a submodule plugin install and a submodule marketplace add",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-30T09:04:41.271Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 148,
+    "kind": "unrun-verify",
+    "phase": "7",
+    "file": ".planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-SUB-01 a non-GnuTLS or other-distribution git on the refused submodule URL cases (cells pin Ubuntu git 2.43 wording)",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-30T09:04:41.412Z",
     "resolved_at": null,
     "milestone": null
   }
