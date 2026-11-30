@@ -5,7 +5,7 @@ milestone_name: System Git
 current_phase: 8
 current_phase_name: Close
 status: ready_to_discuss
-stopped_at: Phase 7 complete, ready to discuss Phase 8
+stopped_at: Phase 8 context gathered
 last_updated: "2026-11-30T09:05:28.168Z"
 last_activity: 2026-11-30
 last_activity_desc: Phase 7 complete, transitioned to Phase 8
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: 8 — Close
 Plan: Not started
 Status: Ready to discuss Phase 8
-Last activity: 2026-11-30 — Phase 7 complete, transitioned to Phase 8
+Last activity: 2026-11-30 — Phase 8 context gathered (auto)
 
 Progress: [█████████░] 88%
 
@@ -1409,7 +1409,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-11-28T13:25:28.136Z
-Stopped at: Phase 7 complete, ready to discuss Phase 8
+Stopped at: Phase 8 context gathered
 Resume file: .planning/phases/06-failure-message-parity/06-CONTEXT.md
 
 ### Phase 2 completion-helper notes
