@@ -280,9 +280,12 @@ export interface GitOps {
    * D-77-05 / PURL-09: resolve a remote ref (or the default-branch HEAD) to
    * its full commit SHA WITHOUT a full clone. Used by the plugin clone-cache
    * seam to pin an unpinned source at install time, or undefined when the
-   * remote advertises no such ref, or no HEAD. An optional `auth` bundle
-   * threads through to `listServerRefs` so an unpinned PRIVATE-repo HEAD
-   * resolution can authenticate (PROV-03); omitted = public-only.
+   * remote advertises no such ref, or no HEAD. It runs one `ls-remote` and
+   * makes no clone. git asks the user's own credential helpers whether or not
+   * `auth` is given (D-SG-27), so an unpinned private repository resolves with
+   * the credentials the user already has (PROV-03). A given `auth` bundle binds
+   * the request to its host: a credential that host refuses fails as
+   * `StoredCredentialRejectedError` (GAUTH-03, GAUTH-04).
    */
   resolveRemoteRef(opts: {
     url: string;

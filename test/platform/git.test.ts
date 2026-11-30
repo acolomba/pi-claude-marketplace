@@ -116,8 +116,8 @@ async function copyOfGitDir(t: TestContext, dir: string): Promise<string> {
 
 /**
  * D-SG-11: a repository whose last commit adds the relative symlink `link`,
- * with the clone keys an `isomorphic-git` clone writes (03-EVIDENCE Q5), and a
- * copy of its `.git` taken after the keys were set.
+ * with the clone keys an `isomorphic-git` clone writes, and a copy of its
+ * `.git` taken after the keys were set.
  */
 async function copyOfOldClone(
   t: TestContext,
@@ -3354,9 +3354,10 @@ describe("listRemotes", () => {
     assert.deepStrictEqual(remotes, { kind: "origin", url: REMOTE_URL });
   });
 
-  // The not-a-repo and no-origin arms are distinguished by the wrapper's own
-  // `.git/config` read, not by anything isomorphic-git reports -- kept
-  // adjacent so a future reader sees both cases the probe read exists for.
+  // The wrapper reads `.git/config` itself before it runs git, and a missing
+  // file is `not-a-repo`. With the file present, git's exit status for an
+  // absent `remote.origin.url` is `no-origin`. The two cases sit side by side
+  // so a reader sees both arms of the probe.
   test("reports not-a-repo for a directory with no .git", async (t) => {
     // arrange
     const directory = await createGitTestDirectory(t, { boundary: "local" });
