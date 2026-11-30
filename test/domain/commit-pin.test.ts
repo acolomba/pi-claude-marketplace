@@ -66,12 +66,13 @@ describe("acceptsBlobFilter", () => {
 
   test("reads the platform Node runs on when none is given", () => {
     // arrange
-    const url = "https://git.example/acme/tools.git";
+    const url = "C:/repos/tools";
+    const expectedFiltered = process.platform !== "win32";
 
     // act
     const accepts = acceptsBlobFilter(url);
 
     // assert
-    assert.strictEqual(accepts, true);
+    assert.strictEqual(accepts, expectedFiltered);
   });
 });
