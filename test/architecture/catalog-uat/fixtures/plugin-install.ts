@@ -518,8 +518,9 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
       },
     },
 
-    // D-SG-36, upstream `o9e`: a submodule of the plugin's clone is checked
-    // out at another commit than the one its parent repository records.
+    // D-SG-36, upstream's submodule commit check: a submodule of the plugin's
+    // clone is checked out at another commit than the one its parent
+    // repository records.
     "failure-submodule-commit-mismatch": {
       pi: piWithBothLoaded(),
       expectedSeverity: "error",

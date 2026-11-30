@@ -4817,7 +4817,7 @@ void test("D-SG-36: a present plain copy whose tree has .gitmodules is left alon
   assert.strictEqual(await readFile(path.join(plain, ".gitmodules"), "utf8"), "plain copy\n");
 });
 
-void test("D-SG-36, upstream QHi: a git-subdir copy and a url copy of one commit keep their own directories", async (t) => {
+void test("D-SG-36: a git-subdir copy and a url copy of one commit keep their own directories", async (t) => {
   // arrange
   const locations = await freshLocations(t);
   const cloneUrl = "https://example.com/repo";
@@ -5066,7 +5066,7 @@ void test("D-SG-36: an unpinned github or url source asks its copy for its submo
   assert.deepStrictEqual(asked, [true, true]);
 });
 
-void test("D-SG-36, upstream GHi: a cold mirror that wants submodules clones them, and one that does not keeps the plain clone", async (t) => {
+void test("D-SG-36: a cold mirror that wants submodules clones them, and one that does not keeps the plain clone", async (t) => {
   // arrange
   const clonesOf = async (submodules: boolean) => {
     const { gitOps, state } = mirrorGitOps();
@@ -5125,7 +5125,7 @@ void test("D-SG-36, D-SG-10: the re-clone of a stale mirror that wants submodule
   );
 });
 
-void test("D-SG-36, upstream QHi: an unpinned github or url source asks its mirror for submodules, and a git-subdir source does not", async (t) => {
+void test("D-SG-36: an unpinned github or url source asks its mirror for submodules, and a git-subdir source does not", async (t) => {
   // arrange
   const locations = await freshLocations(t);
   const copyRoot = path.join(locations.extensionRoot, "copy");

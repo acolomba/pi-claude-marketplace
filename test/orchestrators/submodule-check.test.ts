@@ -161,7 +161,7 @@ for (const { label, plant, path: shown, actual, recorded } of [
     recorded: (clone: SubmoduleClone) => clone.deepOid,
   },
 ]) {
-  test(`D-SG-36, upstream o9e: refuses ${label} as a commit mismatch`, async (t) => {
+  test(`D-SG-36: refuses ${label} as a commit mismatch`, async (t) => {
     // arrange
     const clone = await twoLevelClone(t);
     await gitTestCheckout(plant(clone)).run("checkout", "-q", "--detach", "HEAD~1");
@@ -208,7 +208,7 @@ for (const { label, plant, detail, path: shown, line } of [
     line: "submodule libs/sub holds files but has no .git entry",
   },
 ]) {
-  test(`D-SG-36, upstream o9e: refuses ${label} and writes the detail to the debug log`, async (t) => {
+  test(`D-SG-36: refuses ${label} and writes the detail to the debug log`, async (t) => {
     // arrange
     const clone = await twoLevelClone(t);
     await plant(clone.dir);
@@ -238,7 +238,7 @@ for (const { label, plant } of [
     plant: (dir: string) => rm(path.join(dir, "libs", "sub", "deep"), { recursive: true }),
   },
 ]) {
-  test(`D-SG-36, upstream o9e: skips ${label}`, async (t) => {
+  test(`D-SG-36: skips ${label}`, async (t) => {
     // arrange
     const clone = await twoLevelClone(t);
     await plant(clone.dir);
