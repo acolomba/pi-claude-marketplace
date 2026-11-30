@@ -25,13 +25,14 @@
 // renders from the notification run the case hands the handler, so no emission
 // probes the tool inventory.
 //
-// Every case also installs a fail-fast replacement of `https.request`, the door
-// the git transport opens. NO CASE ASSERTS A CALL COUNT AGAINST IT, and the
+// Every case also installs a fail-fast replacement of `https.request`, Node's
+// in-process HTTPS client. NO CASE ASSERTS A CALL COUNT AGAINST IT, and the
 // replacement is NOT an offline proof: the import closure of
-// `edge/handlers/marketplace/info.ts` reaches no HTTP client at all -- neither
-// `platform/git.ts` nor `isomorphic-git` nor `node:https` -- so a zero here
-// could not rise whatever this surface did. What it is, is a hermeticity
-// device: a dial-out this path acquires later fails the case where it happens
+// `edge/handlers/marketplace/info.ts` reaches neither `platform/git.ts` nor
+// `node:https`, so a zero here could not rise whatever this surface did. git
+// runs as a child process that `platform/git-process.ts` starts (D-SG-01),
+// which the replacement does not see. What it is, is a hermeticity device: an
+// in-process dial-out this path acquires later fails the case where it happens
 // instead of passing silently. That is the half of NFR-5 the architecture suite
 // cannot cover here, since it names orchestrator files only. See
 // `installNetworkTrap`.
@@ -81,8 +82,8 @@ interface HermeticWorkspace {
 }
 
 /**
- * Replace the door the git transport opens with a fail-fast throw owned by the
- * test context, which restores it after the case.
+ * Replace `https.request`, Node's in-process HTTPS client, with a fail-fast
+ * throw owned by the test context, which restores it after the case.
  *
  * A HERMETICITY DEVICE, not an offline proof: nothing in this handler's import
  * closure can open a connection, so no count asserted against it could ever
