@@ -3,6 +3,7 @@
 - **Analysis date:** 2026-08-10.
 - **Subject:** repository `nklisch/pi-extensions`, commit `175142c7f6029f8676e5d9fcea3037520ff90b86`, package `@nklisch/pi-plugins` v0.3.5, MIT, author Nathan Klisch.
 - **Baseline:** `pi-claude-marketplace` v0.13.0, MIT.
+- **Since the baseline:** the extension now runs the system `git` instead of `isomorphic-git`, accepts SSH git addresses, and fetches git submodules (D-SG-01, D-SG-17, D-SG-36). The claims below about its git transport, SSH, and submodules describe v0.13.0.
 - **Path convention:** competitor paths are relative to `packages/pi-plugins/`. Our paths are relative to the repository root.
 - **Snapshot rule:** every claim about `@nklisch/pi-plugins` describes that one commit. A later release can differ.
 - **Market signals:** the counts in the competitor overview come from the GitHub and npm APIs, queried on 2026-08-10 for the 30-day window that ends 2026-08-09.
@@ -609,7 +610,7 @@ Do not adopt their SQLite, lease, and journal state machinery. Copy the outcomes
 
 Their Node `>=24` floor is a direct consequence of `node:sqlite`. Our `>=20.19.0` floor is worth more than the state machinery that raising it would buy.
 
-Their dependency on the `git` binary buys submodule fidelity and credential-helper fidelity, at the cost of portability. Our `isomorphic-git` choice is a deliberate trade and not an oversight.
+Their dependency on the `git` binary buys submodule fidelity and credential-helper fidelity, at the cost of portability. Our `isomorphic-git` choice is a deliberate trade and not an oversight. We have since reversed that choice. The extension now runs the system `git`, as Claude Code does (D-SG-01).
 
 The evidence for the first caution is their own release history, which is unusually candid:
 
