@@ -370,6 +370,271 @@ test("D-SG-39: a failed fill fails the step and runs no commit check", async (t)
   assert.deepStrictEqual(git.state.calls.listIndexEntries, [{ dir }]);
 });
 
+/** A manifest whose one plugin is the clone root. */
+const ROOT_MANIFEST = JSON.stringify({ name: "tools", plugins: [{ name: "root", source: "./" }] });
+
+/** The index search a root plugin with no path in the fake's submodules asks. */
+function rootSearchOf(dir: string): {
+  readonly dir: string;
+  readonly patterns: readonly string[];
+  readonly files: readonly string[];
+} {
+  return {
+    dir,
+    patterns: [
+      "plugins/a",
+      "plugins\\a",
+      "plugins\\\\a",
+      "vendor/big",
+      "vendor\\big",
+      "vendor\\\\big",
+    ],
+    files: [
+      ".claude-plugin",
+      "plugin.json",
+      ".mcp.json",
+      ".lsp.json",
+      "hooks",
+      "monitors",
+      "commands",
+      "skills",
+      "agents",
+      "themes",
+      "output-styles",
+      "workflows",
+      "bin",
+      "hljs",
+    ],
+  };
+}
+
+test("D-SG-39: a root plugin whose files name no submodule searches the index and fetches none", async (t) => {
+  // arrange
+  const dir = await cloneWith(t, ROOT_MANIFEST);
+  const git = gitFor(dir);
+  const logged = captureDebugLog(t);
+
+  // act
+  await runMarketplaceSubmoduleStep(git.gitOps, { dir });
+
+  // assert
+  assert.deepStrictEqual(
+    { calls: recordedCalls(git.state.calls), logged },
+    {
+      calls: {
+        readSubmodulePaths: [{ dir }],
+        listIndexEntries: [{ dir }],
+        grepCached: [rootSearchOf(dir)],
+      },
+      logged: ["[git] marketplace clone: 2 submodules recorded, fetching 0"],
+    },
+  );
+});
+
+test("D-SG-39: a root plugin whose index names a submodule fetches every submodule", async (t) => {
+  // arrange
+  const dir = await cloneWith(t, ROOT_MANIFEST);
+  const git = createGitOpsFake({
+    boundary: "memory",
+    submodulePaths: { [dir]: ["plugins/a", "vendor/big"] },
+    indexEntries: { [dir]: [gitlink("plugins/a"), gitlink("vendor/big")] },
+    grepAnswer: { [dir]: true },
+  });
+
+  // act
+  await runMarketplaceSubmoduleStep(git.gitOps, { dir });
+
+  // assert
+  assert.deepStrictEqual(
+    { searches: git.state.calls.grepCached, fills: git.state.calls.updateSubmodules },
+    { searches: [rootSearchOf(dir)], fills: [{ dir, lane: "network", select: "all" }] },
+  );
+});
+
+for (const { label, plant } of [
+  { label: "a file", plant: (dir: string) => writeIn(dir, "SKILL.md", "# root\n") },
+  { label: "a directory", plant: (dir: string) => mkdir(path.join(dir, "SKILL.md")) },
+  { label: "a dangling link", plant: (dir: string) => symlink("gone", path.join(dir, "SKILL.md")) },
+]) {
+  test(`D-SG-39: a root SKILL.md that is ${label} fetches every submodule without searching the index`, async (t) => {
+    // arrange
+    const dir = await cloneWith(t, ROOT_MANIFEST);
+    await plant(dir);
+    const git = gitFor(dir);
+
+    // act
+    await runMarketplaceSubmoduleStep(git.gitOps, { dir });
+
+    // assert
+    assert.deepStrictEqual(
+      { searches: git.state.calls.grepCached, fills: git.state.calls.updateSubmodules },
+      { searches: [], fills: [{ dir, lane: "network", select: "all" }] },
+    );
+  });
+}
+
+/** A plugin.json that names no path. */
+const QUIET_PLUGIN_JSON = JSON.stringify({ name: "root" });
+
+/** The lane and selection of one submodule fill, without its directory. */
+interface FillRow {
+  readonly lane: "network";
+  readonly select: "all";
+}
+
+/** The one fill of every submodule. */
+const FILL_ALL: readonly FillRow[] = [{ lane: "network", select: "all" }];
+
+/** No fill. */
+const NO_FILL: readonly FillRow[] = [];
+
+for (const { label, plant, outcome, fills } of [
+  {
+    label: "a plugin.json that names a path inside a submodule",
+    plant: (dir: string) => writeIn(dir, "plugin.json", '{"run": "./vendor/big/run.sh"}'),
+    outcome: "fetches every submodule",
+    fills: FILL_ALL,
+  },
+  {
+    label: "a .claude-plugin/plugin.json that is a link",
+    plant: async (dir: string) => {
+      await writeIn(dir, "real.json", QUIET_PLUGIN_JSON);
+      await symlink(path.join(dir, "real.json"), path.join(dir, ".claude-plugin", "plugin.json"));
+    },
+    outcome: "fetches every submodule",
+    fills: FILL_ALL,
+  },
+  {
+    label: "a hooks.json under a linked hooks folder",
+    plant: async (dir: string) => {
+      await writeIn(dir, path.join("real", "hooks.json"), "{}");
+      await symlink(path.join(dir, "real"), path.join(dir, "hooks"));
+    },
+    outcome: "fetches every submodule",
+    fills: FILL_ALL,
+  },
+  {
+    label: "a hooks.json under a hooks file",
+    plant: (dir: string) => writeIn(dir, "hooks", "{}"),
+    outcome: "fetches none",
+    fills: NO_FILL,
+  },
+  {
+    label: "a plugin.json that is a directory",
+    plant: (dir: string) => mkdir(path.join(dir, "plugin.json")),
+    outcome: "fetches every submodule",
+    fills: FILL_ALL,
+  },
+  {
+    label: "a plugin.json over 1 MiB",
+    plant: (dir: string) =>
+      writeIn(dir, "plugin.json", QUIET_PLUGIN_JSON.padEnd(1024 * 1024 + 1, " ")),
+    outcome: "fetches every submodule",
+    fills: FILL_ALL,
+  },
+  {
+    label: "a plugin.json of exactly 1 MiB",
+    plant: (dir: string) => writeIn(dir, "plugin.json", QUIET_PLUGIN_JSON.padEnd(1024 * 1024, " ")),
+    outcome: "fetches none",
+    fills: NO_FILL,
+  },
+  {
+    label: "a .mcp.json that names a path inside a submodule",
+    plant: (dir: string) =>
+      writeIn(dir, ".mcp.json", '{"command": "${CLAUDE_PLUGIN_ROOT}/plugins/a/server"}'),
+    outcome: "fetches every submodule",
+    fills: FILL_ALL,
+  },
+] satisfies readonly {
+  label: string;
+  plant: (dir: string) => Promise<void>;
+  outcome: string;
+  fills: readonly FillRow[];
+}[]) {
+  test(`D-SG-39, T-07-27: a root plugin with ${label} ${outcome}`, async (t) => {
+    // arrange
+    const dir = await cloneWith(t, ROOT_MANIFEST);
+    await plant(dir);
+    const git = gitFor(dir);
+
+    // act
+    await runMarketplaceSubmoduleStep(git.gitOps, { dir });
+
+    // assert
+    assert.deepStrictEqual(
+      git.state.calls.updateSubmodules,
+      fills.map((fill) => ({ dir, ...fill })),
+    );
+  });
+}
+
+/** `gitOps` with a fill that records its requests and fetches nothing. */
+function withRecordedFill(gitOps: GitOps): {
+  readonly gitOps: GitOps;
+  readonly fills: Parameters<GitOps["updateSubmodules"]>[0][];
+} {
+  const fills: Parameters<GitOps["updateSubmodules"]>[0][] = [];
+  return {
+    gitOps: {
+      ...gitOps,
+      updateSubmodules: (request) => {
+        fills.push(request);
+        return Promise.resolve();
+      },
+    },
+    fills,
+  };
+}
+
+/**
+ * D-SG-39: a repository whose work tree is a root plugin marketplace with the
+ * submodules `vendor/lib` and `docs` and the hooks file `hooks`, committed.
+ */
+async function rootPluginRepository(t: TestContext, hooks: string): Promise<string> {
+  const repository = await createGitTestRepository(t, { boundary: "local" });
+  for (const at of ["vendor/lib", "docs"]) {
+    await repository.run("config", "-f", ".gitmodules", `submodule.${at}.path`, at);
+    await repository.run("config", "-f", ".gitmodules", `submodule.${at}.url`, `../${at}.git`);
+    await repository.run(
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `160000,${repository.initialOid},${at}`,
+    );
+  }
+
+  await repository.commit(
+    [
+      { filepath: ".claude-plugin/marketplace.json", contents: ROOT_MANIFEST },
+      { filepath: "hooks/hooks.json", contents: hooks },
+    ],
+    "root plugin",
+  );
+  await repository.commitPaths("submodules", [".gitmodules"]);
+  return realpath(repository.dir);
+}
+
+for (const { command, outcome, fills } of [
+  { command: "bash Vendor\\Lib/start.sh", outcome: "fetches every submodule", fills: FILL_ALL },
+  { command: "bash scripts/start.sh", outcome: "fetches none", fills: NO_FILL },
+]) {
+  test(`D-SG-39: on system git, a root plugin whose hook runs ${JSON.stringify(command)} ${outcome}`, async (t) => {
+    // arrange
+    const hooks = JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ command }] }] } });
+    const dir = await rootPluginRepository(t, hooks);
+    const recorded = withRecordedFill(systemGitOps(await hermeticGitProcess(t)));
+
+    // act
+    await runMarketplaceSubmoduleStep(recorded.gitOps, { dir });
+
+    // assert
+    assert.deepStrictEqual(
+      recorded.fills,
+      fills.map((fill) => ({ dir, ...fill })),
+    );
+  });
+}
+
 /**
  * D-SG-39: the https git host serving `acme/tools`, whose manifest offers
  * `./plugins/a`, with the submodule `plugins/a` from `alpha` and the submodule

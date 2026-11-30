@@ -1,8 +1,9 @@
 Feature: Marketplace submodules
 
   A marketplace whose plugins live in git submodules fetches only the submodules that hold its plugin files, as
-  Claude Code's marketplace clone does (D-SG-39), on every add and every update. A loopback https git host serves
-  the marketplace and each submodule repository.
+  Claude Code's marketplace clone does (D-SG-39), on every add and every update. A marketplace that is itself one
+  plugin fetches every submodule when its files name a path inside one, and none otherwise. A loopback https git
+  host serves the marketplace and each submodule repository.
 
   Scenario Outline: Adding a marketplace fetches only the submodule that holds its plugin
     Given the git repository "alpha" holds these plugins:
@@ -91,6 +92,93 @@ Feature: Marketplace submodules
     Examples:
       | source kind | source     |
       | github      | acme/tools |
+
+  Scenario: A root plugin whose plugin.json names a path inside a submodule fetches every submodule
+    Given the git repository "lib" holds these skills:
+      | name      | description     | path |
+      | lib-skill | A skill of lib. |      |
+    Given the git repository "docs" holds these skills:
+      | name       | description      | path |
+      | docs-skill | A skill of docs. |      |
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name": "tools", "owner": {"name": "features"}, "plugins": [{"name": "root", "source": "./", "version": "1.0.0"}]}
+      """
+    Given the marketplace "tools" has the file ".claude-plugin/plugin.json" at its root with this text:
+      """
+      {"name": "root", "version": "1.0.0", "commands": "./vendor/lib/commands"}
+      """
+    Given the marketplace "tools" holds the git repository "lib" as a submodule at "vendor/lib"
+    Given the marketplace "tools" holds the git repository "docs" as a submodule at "docs"
+    When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope   | status |
+      | tools | project | added  |
+    Then the git host receives these requests:
+      | method | path                                              | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | GET    | /acme/docs.git/info/refs?service=git-upload-pack  | 200    |
+      | POST   | /acme/docs.git/git-upload-pack                    | 200    |
+      | POST   | /acme/docs.git/git-upload-pack                    | 200    |
+      | GET    | /acme/lib.git/info/refs?service=git-upload-pack   | 200    |
+      | POST   | /acme/lib.git/git-upload-pack                     | 200    |
+      | POST   | /acme/lib.git/git-upload-pack                     | 200    |
+
+  Scenario: A root plugin whose files name no path inside a submodule fetches none
+    Given the git repository "lib" holds these skills:
+      | name      | description     | path |
+      | lib-skill | A skill of lib. |      |
+    Given the git repository "docs" holds these skills:
+      | name       | description      | path |
+      | docs-skill | A skill of docs. |      |
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name": "tools", "owner": {"name": "features"}, "plugins": [{"name": "root", "source": "./", "version": "1.0.0"}]}
+      """
+    Given the marketplace "tools" has the file ".claude-plugin/plugin.json" at its root with this text:
+      """
+      {"name": "root", "version": "1.0.0", "description": "A plugin at the marketplace root."}
+      """
+    Given the marketplace "tools" has the file "skills/notes/SKILL.md" at its root with this text:
+      """
+      ---
+      name: notes
+      description: Notes of the root plugin.
+      ---
+
+      The notes skill.
+      """
+    Given the marketplace "tools" holds the git repository "lib" as a submodule at "vendor/lib"
+    Given the marketplace "tools" holds the git repository "docs" as a submodule at "docs"
+    When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope   | status |
+      | tools | project | added  |
+    Then the git host receives these requests:
+      | method | path                                              | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+    When the user runs "/claude:plugin install root@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status    | reasons | scope   | version |
+      | tools            | project           | root@tools | root | installed |         | project | 1.0.0   |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description               |
+      | /skill:root-notes | Notes of the root plugin. |
 
   Scenario: Updating a marketplace after a plugin moves into another submodule fetches that submodule
     Given the git repository "old" holds these plugins:

@@ -12,8 +12,14 @@
 // submodule, runs no submodule command. A `.gitmodules` that is not a regular
 // file, a failed read of it or of the index, and a manifest that cannot be
 // read (missing, not a regular file, reached through a link or a file, or
-// over 5 MiB) select every submodule. After a fill, the submodule commit
-// check (`checkSubmoduleCommits`, upstream `o9e`) runs.
+// over 5 MiB) select every submodule. For a root plugin, the step also checks
+// for a `SKILL.md` at the clone root with `lstat` only, reads each
+// `plugin.json` and config file the rule names under the same guards and at
+// most 1 MiB each, as upstream reads them, and gives the rule an index search
+// through `gitOps.grepCached`, which reads the index on the local lane. A
+// file that is missing, or that sits under a file, is absent; any other file
+// the guards refuse is unreadable. After a fill, the submodule commit check
+// (`checkSubmoduleCommits`, upstream `o9e`) runs.
 //
 // A failed fill or a refused check throws, so the clone attempt fails: an add
 // records nothing and leaves no checkout, and an update keeps the checkout it
@@ -38,7 +44,11 @@ import { GitCommandError } from "../../shared/errors.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { checkSubmoduleCommits } from "../submodule-check.ts";
 
-import type { SubmoduleSelection } from "../../domain/submodule-selection.ts";
+import type {
+  RootPluginFileRead,
+  RootPluginReads,
+  SubmoduleSelection,
+} from "../../domain/submodule-selection.ts";
 import type { GitAuthBundle, GitOps } from "./shared.ts";
 
 /** The inputs of the step: the clone to fill and the attempt's auth bundle. */
@@ -57,10 +67,13 @@ const GITLINK_MODE = "160000";
  * `clone-swap.ts` names it; that module reaches this one, so it is spelled
  * here.
  */
-const MANIFEST_PATH = path.join(".claude-plugin", "marketplace.json");
+const MANIFEST_PATH = ".claude-plugin/marketplace.json";
 
 /** Upstream's ceiling on a manifest read, in bytes (5 MiB). */
 const MANIFEST_READ_LIMIT = 5 * 1024 * 1024;
+
+/** Upstream's ceiling on a read of a root plugin's file, in bytes (1 MiB). */
+const PLUGIN_FILE_READ_LIMIT = 1024 * 1024;
 
 /** The errno codes of a path that is not there. */
 const MISSING_CODES = new Set(["ENOENT", "ENOTDIR"]);
@@ -85,7 +98,7 @@ export async function runMarketplaceSubmoduleStep(
   }
 
   const candidates = recorded === "unknown" ? undefined : await gitlinkPaths(gitOps, dir, recorded);
-  const selection = candidates === undefined ? "all" : await selectionOf(dir, candidates);
+  const selection = candidates === undefined ? "all" : await selectionOf(gitOps, dir, candidates);
   hookDebugLog(
     `marketplace clone: ${candidates?.length ?? "an unknown number of"} submodules recorded, fetching ${fetchedCount(selection)}`,
     "git",
@@ -151,39 +164,68 @@ async function gitlinkPaths(
 
 /** The pure rule's selection among `candidates`, reading the manifest only when one exists. */
 async function selectionOf(
+  gitOps: GitOps,
   dir: string,
   candidates: readonly string[],
 ): Promise<SubmoduleSelection> {
   const manifest = candidates.length === 0 ? undefined : await manifestText(dir);
-  return selectMarketplaceSubmodules({ submodules: candidates, manifest });
+  return selectMarketplaceSubmodules({
+    submodules: candidates,
+    manifest,
+    rootPlugin: rootPluginReads(dir),
+    searchIndex: (patterns, files) => gitOps.grepCached({ dir, patterns, files }),
+  });
+}
+
+/** The reads of the clone `dir` that the rule makes for a root plugin. */
+function rootPluginReads(dir: string): RootPluginReads {
+  return {
+    holdsSkill: () => holdsEntry(path.join(dir, "SKILL.md")),
+    readFile: (file) => guardedRead(dir, file, PLUGIN_FILE_READ_LIMIT),
+  };
+}
+
+/** Whether something is at `file`, read with `lstat` only: anything but a missing path counts. */
+async function holdsEntry(file: string): Promise<boolean> {
+  return lstat(file).then(
+    () => true,
+    (err: unknown) => !isMissing(err),
+  );
+}
+
+/** T-07-24: the text of the clone's manifest, or undefined when it cannot be read safely. */
+async function manifestText(dir: string): Promise<string | undefined> {
+  const read = await guardedRead(dir, MANIFEST_PATH, MANIFEST_READ_LIMIT);
+  return typeof read === "string" ? undefined : read.text;
 }
 
 /**
- * T-07-24: the text of the clone's manifest, or undefined when it cannot be
- * read safely. The path must stay inside `dir` with no link or file on the
- * way (`assertPathInside` refuses a link and fails on a path through a
- * file), and the file must be a regular file of at most 5 MiB, opened
- * without following a link.
+ * T-07-24, T-07-27: the file at the POSIX path `file` inside `dir`, read
+ * safely. The path must stay inside `dir` with no link on the way
+ * (`assertPathInside` refuses a link), and the file must be a regular file
+ * of at most `limit` bytes, opened without following a link. A missing path,
+ * or one through a file, is absent; any other refusal is unreadable.
  */
-async function manifestText(dir: string): Promise<string | undefined> {
-  const manifest = path.join(dir, MANIFEST_PATH);
+async function guardedRead(dir: string, file: string, limit: number): Promise<RootPluginFileRead> {
+  const target = path.join(dir, ...file.split("/"));
   try {
-    await assertPathInside(dir, manifest, "marketplace manifest");
-    return await readBoundedFile(manifest);
-  } catch {
-    return undefined;
+    await assertPathInside(dir, target, "marketplace clone file");
+    const text = await readBoundedFile(target, limit);
+    return text === undefined ? "unreadable" : { text };
+  } catch (err) {
+    return isMissing(err) ? "absent" : "unreadable";
   }
 }
 
 /**
  * The text of the regular file `file`, or undefined when it is not one or is
- * over the limit.
+ * over `limit` bytes.
  */
-async function readBoundedFile(file: string): Promise<string | undefined> {
+async function readBoundedFile(file: string, limit: number): Promise<string | undefined> {
   const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const stats = await handle.stat();
-    if (!stats.isFile() || stats.size > MANIFEST_READ_LIMIT) {
+    if (!stats.isFile() || stats.size > limit) {
       return undefined;
     }
 
