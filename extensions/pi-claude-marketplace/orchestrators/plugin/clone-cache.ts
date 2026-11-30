@@ -61,6 +61,7 @@ import {
   type RenameOps,
 } from "../marketplace/clone-swap.ts";
 import { DEFAULT_GIT_OPS, type GitAuthBundle, type GitOps } from "../marketplace/shared.ts";
+import { runMarketplaceSubmoduleStep } from "../marketplace/submodule-step.ts";
 import { checkSubmoduleCommits } from "../submodule-check.ts";
 
 import type { GitPluginRootResult } from "../../domain/resolver-types.ts";
@@ -1114,6 +1115,13 @@ function gitMarketplaceSource(storedSource: unknown): GitHubSource | UrlSource |
  * marketplace pinned to a commit holds the commit but maybe not its files, so
  * the checkout asks for lazy fetch with the host's bundle. Any other git
  * marketplace first fetches the one commit, then checks it out locally.
+ *
+ * D-SG-39, CONTEXT follow-up: the checkout of a git marketplace's tag copy is
+ * a marketplace checkout, so the marketplace submodule step then runs on the
+ * copy with the host's bundle, as after the marketplace's own clone: it
+ * fetches the submodules that hold the tag's plugin files and checks their
+ * commits. A directory marketplace's copy runs none, because it is not a
+ * checkout of a git source.
  */
 async function checkOutMarketplaceTagCopy(
   gitOps: GitOps,
@@ -1137,11 +1145,12 @@ async function checkOutMarketplaceTagCopy(
       lazyFetch: true,
       ...authOption,
     });
-    return;
+  } else {
+    await gitOps.fetchCommit({ dir: staging, sha: tagOid, unshallow: false, ...authOption });
+    await gitOps.checkout({ dir: staging, ref: tagOid, fromCopiedGitDir: true });
   }
 
-  await gitOps.fetchCommit({ dir: staging, sha: tagOid, unshallow: false, ...authOption });
-  await gitOps.checkout({ dir: staging, ref: tagOid, fromCopiedGitDir: true });
+  await runMarketplaceSubmoduleStep(gitOps, { dir: staging, ...authOption });
 }
 
 /**
@@ -1395,7 +1404,11 @@ export async function resolveGitPluginRootWithSubdir(
  * holds every tag's commit, often with a blob filter, so the copy fetches
  * nothing and checks the tag out with lazy fetch and the host's bundle, and
  * git downloads the tag's files from the marketplace's recorded origin; a
- * failed checkout cleans the staging dir and fails the copy. The tag is checked
+ * failed checkout cleans the staging dir and fails the copy. D-SG-39: after
+ * the checkout, a git marketplace's copy runs the marketplace submodule step
+ * in staging, before promotion, so the tag's plugin files that live in a
+ * submodule arrive as they do in the marketplace's own checkout; a failed
+ * step cleans the staging dir and fails the copy. The tag is checked
  * out inside a COPY's own gitdir, never against a `gitdir` naming the
  * marketplace clone: a checkout writes the index of the gitdir it runs
  * against, which would silently desync the marketplace clone's own index. Copying `.git` alone (not the work tree) means every index read and
