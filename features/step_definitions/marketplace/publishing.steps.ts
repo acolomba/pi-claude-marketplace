@@ -34,8 +34,9 @@ import {
 } from "../../lib/git-plugin.ts";
 import {
   assertPushedSubmodule,
-  attachMarketplaceSubmodule,
   latestRevision,
+  siblingUrl,
+  writeMarketplaceSubmodule,
 } from "../../lib/git-submodules.ts";
 import { runGit } from "../../lib/hermetic-git.ts";
 import {
@@ -448,15 +449,62 @@ function requireGitPublication(world: ScenarioWorld, name: string): GitPublicati
   return published;
 }
 
+/**
+ * Writes a submodule of the git marketplace `name` at `at` with the
+ * `.gitmodules` URL `url` and a gitlink to `commit`, and checks that the
+ * marketplace's repository holds it.
+ */
+async function writeSubmoduleOf(
+  world: ScenarioWorld,
+  name: string,
+  at: string,
+  submodule: { readonly url: string; readonly commit: string },
+): Promise<void> {
+  const published = requireGitPublication(world, name);
+  await writeMarketplaceSubmodule(published, at, submodule.url, submodule.commit);
+  await assertPushedSubmodule(published, at, submodule.url, submodule.commit);
+}
+
 // D-SG-39: the marketplace's `.gitmodules` names the repository by the
 // relative URL `../<name>.git`, which git resolves against the marketplace's
 // own URL, under a url source and under the GitHub base override alike.
 Given(
   "the marketplace {string} holds the git repository {string} as a submodule at {string}",
   async function (this: ScenarioWorld, name: string, child: string, at: string) {
-    const published = requireGitPublication(this, name);
     const attached = this.requireGitRepository(child);
-    const url = await attachMarketplaceSubmodule(published, attached, at);
-    await assertPushedSubmodule(published, at, url, latestRevision(attached));
+    assert.strictEqual(attached.owner, requireGitPublication(this, name).owner);
+    await writeSubmoduleOf(this, name, at, {
+      url: siblingUrl(child),
+      commit: latestRevision(attached),
+    });
+  },
+);
+
+// D-SG-38, D-SG-39: the `.gitmodules` URL is the absolute path of the child's
+// bare repository on disk, which git refuses for a submodule.
+Given(
+  "the marketplace {string} holds the git repository {string} as a submodule at {string}, named by its absolute path",
+  async function (this: ScenarioWorld, name: string, child: string, at: string) {
+    const attached = this.requireGitRepository(child);
+    await writeSubmoduleOf(this, name, at, {
+      url: attached.bareRepository,
+      commit: latestRevision(attached),
+    });
+  },
+);
+
+// D-SG-39: the gitlink names, by its relative URL, a repository of the
+// marketplace's owner that the git host does not serve, at the marketplace's
+// own current commit.
+Given(
+  "the marketplace {string} holds a submodule at {string} from the git repository {string}, which the git host does not have",
+  async function (this: ScenarioWorld, name: string, at: string, child: string) {
+    assert.strictEqual(this.gitRepository(child), undefined);
+    await assert.rejects(stat(this.gitHost.repositoryPath(child)), { code: "ENOENT" });
+    const { root, gitHome } = requireGitPublication(this, name);
+    await writeSubmoduleOf(this, name, at, {
+      url: siblingUrl(child),
+      commit: await runGit(root, gitHome, "rev-parse", "HEAD"),
+    });
   },
 );

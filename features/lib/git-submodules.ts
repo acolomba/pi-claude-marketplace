@@ -291,33 +291,29 @@ export async function assertPushedSubmodule(
 /** A git marketplace's work tree and the HOME of the git that publishes it. */
 export interface MarketplaceWorkTree {
   readonly root: string;
-  readonly owner: string;
   readonly gitHome: string;
 }
 
 /**
- * Attaches the latest revision of `child` to the published git marketplace
- * `marketplace` as a submodule at `submodulePath`, named by the relative URL
- * `../<child>.git` as {@link attachSubmodule} names it, and pushes the result
- * as a new commit of the marketplace. An empty directory stays at the path,
- * as a clone leaves an unfilled submodule, so a later publish of the
- * marketplace keeps the gitlink. Returns the URL it wrote.
+ * Writes a submodule of the published git marketplace `marketplace` at
+ * `submodulePath` whose `.gitmodules` URL is `url`, exactly as given, and
+ * whose gitlink records `commit`, then pushes the result as a new commit of
+ * the marketplace. An empty directory stays at the path, as a clone leaves an
+ * unfilled submodule, so a later publish of the marketplace keeps the gitlink.
  */
-export async function attachMarketplaceSubmodule(
+export async function writeMarketplaceSubmodule(
   marketplace: MarketplaceWorkTree,
-  child: GitPluginRepository,
   submodulePath: string,
-): Promise<string> {
-  assert.strictEqual(child.owner, marketplace.owner, `${child.name} has another owner`);
-  const url = siblingUrl(child.name);
+  url: string,
+  commit: string,
+): Promise<void> {
   await commitSubmodule(
     { workTree: marketplace.root, gitHome: marketplace.gitHome },
     submodulePath,
     url,
-    latestRevision(child),
+    commit,
   );
   await mkdir(path.join(marketplace.root, submodulePath), { recursive: true });
-  return url;
 }
 
 /**

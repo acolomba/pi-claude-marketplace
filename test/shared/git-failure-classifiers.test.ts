@@ -31,6 +31,10 @@ function gitCommandFailure(failure: GitFailure): GitCommandError {
   return new GitCommandError(failure, { operation: "clone", exitCode: 128 });
 }
 
+function submoduleFillFailure(failure: GitFailure): GitCommandError {
+  return new GitCommandError(failure, { operation: "submodule update", exitCode: 1 });
+}
+
 function refusedCredential(): StoredCredentialRejectedError {
   return new StoredCredentialRejectedError(
     "git.example.com",
@@ -463,6 +467,21 @@ describe("classifyGitFailure", () => {
       rule: MARKETPLACE_ADD_RULE,
       remoteUrl: REMOTE_URL,
       expected: { reason: "source missing", frame: "404 on https://git.example.com/acme/mp.git" },
+    },
+    {
+      title:
+        "D-SG-39: frames nothing for a submodule fill's missing repository, whose status another remote answered",
+      createFailure: () => submoduleFillFailure({ kind: "repository-not-found", httpStatus: 404 }),
+      rule: MARKETPLACE_REFRESH_RULE,
+      remoteUrl: REMOTE_URL,
+      expected: { reason: "network error" },
+    },
+    {
+      title: "D-SG-39: frames nothing for a submodule fill's network HTTP status",
+      createFailure: () => submoduleFillFailure({ kind: "network", httpStatus: 503 }),
+      rule: MARKETPLACE_ADD_RULE,
+      remoteUrl: REMOTE_URL,
+      expected: { reason: "network error" },
     },
     {
       title: "ADD-10: frames nothing for a missing repository's HTTP status without a URL",

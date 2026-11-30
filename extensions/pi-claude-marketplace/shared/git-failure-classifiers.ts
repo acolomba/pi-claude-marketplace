@@ -93,7 +93,9 @@ const SOURCE_MISSING_HTTP_STATUSES = new Set([404, 410]);
  * `frame` is `{status} on {url}` for a classified non-auth HTTP status, set
  * only when `remoteUrl` is passed, because a reason token cannot carry either
  * (UPD-11, ADD-10). `remoteUrl` is rebuilt to the URL the fetch sent: the
- * fetch already went out, so the GitHub base override is valid here. Returns
+ * fetch already went out, so the GitHub base override is valid here. A
+ * submodule fill's status answers a submodule's own remote, not `remoteUrl`,
+ * so it has no frame (D-SG-39). Returns
  * undefined for non-Errors and errors with an unrecognized code, so
  * each caller keeps its own filesystem fallthrough. The error behind a
  * cleanup leak is the one classified (INR-02).
@@ -140,7 +142,7 @@ export function classifyGitFailure(
   }
 
   if (error instanceof GitCommandError) {
-    return classifyGitCommandFailure(error.failure, rule, remoteUrl);
+    return classifyGitCommandFailure(error.failure, rule, framedUrl(error, remoteUrl));
   }
 
   if (error instanceof PinnedCommitMissingError) {
@@ -157,6 +159,17 @@ export function classifyGitFailure(
 }
 
 type GitFailureRule = Parameters<typeof classifyGitFailure>[1];
+
+/** The operation a submodule fill names (`updateSubmodules`). */
+const SUBMODULE_FILL_OPERATION = "submodule update";
+
+/**
+ * D-SG-39: the URL a frame of `error` may name: `remoteUrl`, unless `error`
+ * is a submodule fill, whose HTTP status a submodule's own remote answered.
+ */
+function framedUrl(error: GitCommandError, remoteUrl: string | undefined): string | undefined {
+  return error.operation === SUBMODULE_FILL_OPERATION ? undefined : remoteUrl;
+}
 
 /**
  * D-SG-40, D-SG-36: the reason of a clone this extension refused to use, the

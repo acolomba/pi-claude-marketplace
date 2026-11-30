@@ -161,6 +161,10 @@ export const CREDENTIAL_LEAK_TARGETS = [
   // so no existing positional binding in no-credential-leak.test.ts is
   // re-aimed.
   "extensions/pi-claude-marketplace/orchestrators/submodule-check.ts",
+  // AUTH-09 / D-SG-39: the marketplace submodule step, whose debug line
+  // follows a fill that reaches each submodule's remote with the attempt's
+  // auth bundle. Appended last for the reason given above.
+  "extensions/pi-claude-marketplace/orchestrators/marketplace/submodule-step.ts",
 ] as const;
 
 /**
