@@ -358,19 +358,22 @@ describe("gitHubInsteadOfPairs", () => {
 });
 
 describe("gitHubSubmoduleInsteadOfPairs", () => {
-  test("D-SG-21: gives one pair for each spelling GitHub shows while the variable is set", (t) => {
+  const OUTSIDE_URL = "https://git.example/acme/tools.git";
+
+  test("D-SG-21: gives one pair for each spelling GitHub shows while the variable is set, inside GitHub or outside", (t) => {
     // arrange
     setGitHubBaseUrl(t, "https://127.0.0.1:4443/base/");
 
     // act
-    const pairs = gitHubSubmoduleInsteadOfPairs();
+    const pairs = [GITHUB_URL, OUTSIDE_URL].map((url) => gitHubSubmoduleInsteadOfPairs(url));
 
     // assert
-    assert.deepStrictEqual(pairs, [
+    const shown = [
       "url.https://127.0.0.1:4443/base/.insteadOf=https://github.com/",
       "url.https://127.0.0.1:4443/base/.insteadOf=git@github.com:",
       "url.https://127.0.0.1:4443/base/.insteadOf=ssh://git@github.com/",
-    ]);
+    ];
+    assert.deepStrictEqual(pairs, [shown, shown]);
   });
 
   for (const value of [undefined, ""]) {
@@ -379,26 +382,37 @@ describe("gitHubSubmoduleInsteadOfPairs", () => {
       setGitHubBaseUrl(t, value);
 
       // act
-      const pairs = gitHubSubmoduleInsteadOfPairs();
+      const pairs = gitHubSubmoduleInsteadOfPairs(GITHUB_URL);
 
       // assert
       assert.deepStrictEqual(pairs, []);
     });
   }
 
-  test("GHB-03: refuses an invalid base, with no URL to match first", (t) => {
+  test("GHB-03: refuses an invalid base for a request to a GitHub URL", (t) => {
     // arrange
     setGitHubBaseUrl(t, "http://mirror.example");
 
     // act & assert
     assert.throws(
-      () => gitHubSubmoduleInsteadOfPairs(),
+      () => gitHubSubmoduleInsteadOfPairs(GITHUB_URL),
       (error: unknown) => {
         assert.ok(error instanceof InvalidGitHubBaseUrlError);
         assert.strictEqual(error.problem, "scheme");
         return true;
       },
     );
+  });
+
+  test("GHB-04: gives a request outside GitHub no pair for an invalid base", (t) => {
+    // arrange
+    setGitHubBaseUrl(t, "http://mirror.example");
+
+    // act
+    const pairs = gitHubSubmoduleInsteadOfPairs(OUTSIDE_URL);
+
+    // assert
+    assert.deepStrictEqual(pairs, []);
   });
 });
 

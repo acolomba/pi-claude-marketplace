@@ -372,15 +372,33 @@ const GITHUB_SHOWN_PREFIXES = [
  * submodules also carries, while the variable is set, one
  * `url.<base>/.insteadOf=<prefix>` pair for each of `https://github.com/`,
  * `git@github.com:`, and `ssh://git@github.com/`, the spellings GitHub shows,
- * and none while it is unset. Unlike `gitHubInsteadOfPairs`, it has no URL
- * to match first, so it reads the variable on every call and throws
- * `InvalidGitHubBaseUrlError` for an invalid value.
+ * and none while it is unset.
+ *
+ * GHB-03, GHB-04: `url` is the request's own URL. For a GitHub URL, an
+ * invalid value throws `InvalidGitHubBaseUrlError`, as the request's own pair
+ * does. A request outside GitHub never fails on the variable: an invalid
+ * value gives it no pair, so git fetches its submodules as `.gitmodules`
+ * writes them. A plugin mirror of a `url` source clones its submodules
+ * whether or not the repository has any (D-SG-36), and such an install
+ * ignores an invalid base, as it did before submodules.
  */
-export function gitHubSubmoduleInsteadOfPairs(): readonly string[] {
-  const base = readGitHubBase();
+export function gitHubSubmoduleInsteadOfPairs(url: string): readonly string[] {
+  const base = gitHubRewritePrefix(url) === undefined ? validGitHubBase() : readGitHubBase();
   return base === undefined
     ? []
     : GITHUB_SHOWN_PREFIXES.map((prefix) => `url.${base.url}/.insteadOf=${prefix}`);
+}
+
+/**
+ * The base, or undefined when the variable is unset, empty, or invalid.
+ * `readGitHubBase` throws only `InvalidGitHubBaseUrlError`.
+ */
+function validGitHubBase(): { url: string; host: string } | undefined {
+  try {
+    return readGitHubBase();
+  } catch {
+    return undefined;
+  }
 }
 
 /**

@@ -1282,6 +1282,40 @@ describe("D-SG-21: the GitHub base pairs of a request that fetches submodules", 
       );
     });
   }
+
+  test("GHB-04: a recursive clone outside GitHub runs with no pair under an invalid base", async (t) => {
+    // arrange
+    setGitHubBaseUrl(t, "http://mirror.example");
+    const { gitProcess, requests } = sequencedGitProcess([printed("")]);
+
+    // act
+    await clone(
+      { dir: "/staging", url: "https://git.example/acme/tools.git", recurseSubmodules: true },
+      gitProcess,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      requests.map((request) => request.config),
+      [[]],
+    );
+  });
+
+  test("GHB-03: a recursive clone of a github.com URL refuses an invalid base before git runs", async (t) => {
+    // arrange
+    setGitHubBaseUrl(t, "http://mirror.example");
+    const { gitProcess, requests } = sequencedGitProcess([printed("")]);
+
+    // act
+    const cloning = clone(
+      { dir: "/staging", url: GITHUB_TOOLS_URL, recurseSubmodules: true },
+      gitProcess,
+    );
+
+    // assert
+    await assert.rejects(cloning, InvalidGitHubBaseUrlError);
+    assert.deepStrictEqual(requests, []);
+  });
 });
 
 describe("listIndexEntries and readGitlinkCommit", () => {

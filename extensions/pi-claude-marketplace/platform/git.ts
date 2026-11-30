@@ -371,8 +371,9 @@ interface RemoteRequest {
  * scope it runs in (D-PL8-24), and the D-SG-16 pair of
  * `gitHubInsteadOfPairs(remote.url)`, which throws `InvalidGitHubBaseUrlError`
  * before anything starts. A request that fetches submodules then carries the
- * pairs of `gitHubSubmoduleInsteadOfPairs()` that the first pair does not
- * repeat (D-SG-21), and every request then its own pairs. An auth failure goes to `runWithAuthBundle`. A
+ * pairs of `gitHubSubmoduleInsteadOfPairs(remote.url)` that the first pair
+ * does not repeat (D-SG-21), which an invalid base gives none outside GitHub
+ * (GHB-04), and every request then its own pairs. An auth failure goes to `runWithAuthBundle`. A
  * failure of a request the base rewrote gains the `FetchedUrlCause` of the URL
  * git fetched (GHB-01).
  *
@@ -386,7 +387,7 @@ async function runRemote(remote: RemoteRequest, gitProcess: GitProcess): Promise
   const ownPairs = gitHubInsteadOfPairs(remote.url);
   const submodulePairs =
     remote.fetchesSubmodules === true
-      ? gitHubSubmoduleInsteadOfPairs().filter((pair) => !ownPairs.includes(pair))
+      ? gitHubSubmoduleInsteadOfPairs(remote.url).filter((pair) => !ownPairs.includes(pair))
       : [];
   const config = [...ownPairs, ...submodulePairs, ...(remote.config ?? [])];
   const signal = gitAbortScope.getStore();
