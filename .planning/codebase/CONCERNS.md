@@ -4,21 +4,21 @@ last_mapped_at: 2026-10-05
 ---
 # Codebase Concerns
 
-**Analysis Date:** 2026-10-25
+**Analysis Date:** 2026-11-30
 
 ## Tech Debt
 
 **`.planning/` markdown has no automated formatting or lint gate:**
-- Issue: `.pre-commit-config.yaml` excludes `.planning/` from `mdformat` and `markdownlint-cli2` (`exclude: ^(test/fixtures/|test/bridges/_fixtures/|\.planning/)`), and also from the smartquote/dash/ligature fixers. `npm run format:check` globs only `{extensions,rule-packs,test}/**/*.{js,json,ts}` plus a few root files, so Prettier never touches `.planning/`.
+- Issue: `.pre-commit-config.yaml` excludes `.planning/` from `mdformat` and `markdownlint-cli2` (`exclude: ^(test/fixtures/|test/bridges/_fixtures/|\.planning/)`), and also from the smartquote/dash/ligature fixers. `npm run format:check` globs only `{extensions,features,rule-packs,test}/**/*.{js,json,ts}`, `scripts/**/*.mjs`, `demos/**/*.ts`, and a few root files, so Prettier never touches `.planning/`.
 - Files: `.pre-commit-config.yaml`, `.planning/codebase/*.md`, `.planning/BACKLOG.md`, all phase/plan artifacts under `.planning/`
 - Impact: generated docs are point-in-time snapshots with no verification loop. They drift silently as code lands.
 - Fix approach: none proposed; a periodic `/gsd-map-codebase` re-run is the only refresh.
 
-**`fallow` dead-code classes are near-vacuous under `production: false`:**
-- Issue: `.fallowrc.json` carries a `production` block (see the memory note on branch differences: `false` on main, `{deadCode: true}` on feature branches). Where production mode is off, tests join the reachability graph, so an export used only by a test is not flagged dead (FLOW-04 trade-off).
-- Files: `.fallowrc.json`
-- Impact: a genuinely unused production export with a lingering test reference is not caught by `npm run fallow`. Boundary, coverage, and cycle enforcement are unaffected.
-- Fix approach: none; documented trade-off. Re-read `.fallowrc.json` `production` before relying on this.
+**`fallow` production scoping leaves `test/` and `scripts/` outside the dead-code classes:**
+- Issue: `.fallowrc.json` sets `production: { deadCode: true, health: false, dupes: false }`, so the first `fallow dead-code` run reads only the production entry graph. The second run, `fallow dead-code --no-production --circular-deps --re-export-cycles`, carries the two cycle classes across `test/` and `scripts/` and nothing else.
+- Files: `.fallowrc.json`, `package.json` (`fallow` script)
+- Impact: an unused file or an unused export under `test/` or `scripts/` is reported by no fallow run. Boundary, coverage, and cycle enforcement are unaffected, and an export that only a test uses is reported as dead in production code.
+- Fix approach: none; documented trade-off (see CONVENTIONS.md, Fallow). Re-read `.fallowrc.json` `production` before relying on it.
 
 **Rule pack `rule-packs/architecture.json` has known gaps:**
 - Issue: the pack enforces output discipline (`no-stdio`, `no-console`, `migrate-console-warn-only`, `debug-log-console-error-only`) and import chokepoints (`write-file-atomic-chokepoint`, `no-network-modules`, `fetch-chokepoint`). It does not catch a dynamic `import()` of a banned module or an aliased `fetch` (`const f = fetch; f(...)`).
@@ -53,7 +53,7 @@ last_mapped_at: 2026-10-05
 - Workaround: `hookDebugLog` output is the only trace. This is the largest silent-failure surface in the codebase.
 
 **Orchestrated-mode install failures lose rollback detail across the outcome boundary:**
-- Symptoms: `classifyInstallFailure` (`extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts:681`, called from `orchestrators/plugin/install-flow.ts:1261`) collapses every failure to `{ status: "failed", error, cause }`. Per-phase `RollbackPartial[]` children (from `transaction/phase-ledger.ts`) attached to `PluginFailedMessage` in the standalone path are dropped.
+- Symptoms: `classifyInstallFailure` (`extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts:745`, called from `orchestrators/plugin/install-flow-results.ts:657`) collapses every failure to `{ status: "failed", error, cause }`. Per-phase `RollbackPartial[]` children (from `transaction/phase-ledger.ts`) attached to `PluginFailedMessage` in the standalone path are dropped.
 - Trigger: any install driven through a cascade (reconcile install/update, bulk `import`) that fails mid-ledger
 - Impact: reconcile- or import-driven failures render a bare `(failed)` row where `/claude:plugin install` shows rollback detail.
 
@@ -78,4 +78,4 @@ last_mapped_at: 2026-10-05
 
 ---
 
-*Concerns audit: 2026-10-05*
+*Concerns audit: 2026-11-30*
