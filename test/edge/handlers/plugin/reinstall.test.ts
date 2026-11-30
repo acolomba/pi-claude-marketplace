@@ -168,15 +168,15 @@ interface HermeticWorkspace {
   readonly projectRoot: string;
   /** `<HOME>/.pi/agent` -- the user scope root (SC-1). */
   readonly userRoot: string;
-  /** Calls recorded by the fail-fast git transport door (NFR-5). */
+  /** Calls recorded by the fail-fast `https.request` trap (NFR-5). */
   readonly transportCalls: () => number;
 }
 
 /**
  * One temporary working directory and one temporary home per case, with the
- * agent-directory variable cleared and the git transport door replaced by a
- * counting fail-fast throw. Removal and both environment restores are registered
- * before the handler runs.
+ * agent-directory variable cleared and `https.request` replaced by a counting
+ * fail-fast throw. Removal and both environment restores are registered before
+ * the handler runs.
  */
 async function createHermeticWorkspace(t: TestContext, label: string): Promise<HermeticWorkspace> {
   const { cwd, agentDir } = await createHermeticEnvironment(t, `plugin-reinstall-${label}-`);

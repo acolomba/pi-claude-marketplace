@@ -98,8 +98,8 @@ interface HermeticScope {
 }
 
 /**
- * Replace the door the git transport opens with a fail-fast throw owned by the
- * test context, which restores it after the case.
+ * Replace `https.request` with a fail-fast throw owned by the test context,
+ * which restores it after the case.
  *
  * A HERMETICITY DEVICE, not an offline proof, and no case asserts a call count
  * against it. Every delegating case states the import delegate as a strict mock,
