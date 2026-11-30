@@ -3,6 +3,7 @@
 - **Analysis date:** 2026-08-10.
 - **Subject:** repository `zico20047/zmarketplace`, commit `3e727e5eb2f6ec4db74c4243e23093950181d02c`, package `zmarketplace` v0.7.8, MIT, author zico20047.
 - **Baseline:** `pi-claude-marketplace` v0.13.0, MIT.
+- **Since the baseline:** the extension now runs the system `git` instead of `isomorphic-git`, accepts SSH git addresses, and fetches git submodules (D-SG-01, D-SG-17, D-SG-36). The claims below about its git transport, SSH, and submodules describe v0.13.0.
 - **Path convention:** competitor paths are relative to their repository root. Our paths are relative to the root of this repository.
 - **Snapshot rule:** every claim about `zmarketplace` describes that one commit. A later release can differ.
 - **Market signals:** the counts in the competitor overview come from the GitHub and npm APIs, queried on 2026-08-10 for the 30-day window that ends 2026-08-09.

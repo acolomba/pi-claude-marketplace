@@ -3,6 +3,7 @@
 - **Analysis date:** 2026-08-10.
 - **Subject:** repository `asermax/pi-cc-plugins`, commit `98cb6e51c9f4f8a93220584884a9ec3aee5771d3`, package `@asermax/pi-cc-plugins` v1.6.0, MIT, author asermax.
 - **Baseline:** `pi-claude-marketplace` v0.13.0, MIT.
+- **Since the baseline:** the extension now runs the system `git` instead of `isomorphic-git`, accepts SSH git addresses, and fetches git submodules (D-SG-01, D-SG-17, D-SG-36). The claims below about its git transport, SSH, and submodules describe v0.13.0.
 - **Path convention:** competitor paths are relative to their repository root. Our paths are relative to this repository's root.
 - **Snapshot rule:** every claim about `@asermax/pi-cc-plugins` describes that one commit. A later release can differ.
 - **Market signals:** the counts in the competitor overview come from the GitHub and npm APIs, queried on 2026-08-10 for the 30-day window that ends 2026-08-09.
