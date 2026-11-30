@@ -133,9 +133,7 @@ test("D-SG-36: a clone with no .git/modules runs no git", async (t) => {
   const clone = await twoLevelClone(t);
   const root = await createGitTestDirectory(t, { boundary: "local" });
   const plain = path.join(root, "plain");
-  await gitTestCheckout(root)
-    .run("clone", "-q", path.dirname(clone.dir), plain)
-    .catch(() => gitTestCheckout(root).run(...FILE_ALLOWED, "clone", "-q", clone.dir, plain));
+  await gitTestCheckout(root).run(...FILE_ALLOWED, "clone", "-q", clone.dir, plain);
   const { gitOps, requests } = await recordedGitOps(t);
 
   // act
