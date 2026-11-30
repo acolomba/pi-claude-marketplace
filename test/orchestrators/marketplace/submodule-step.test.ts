@@ -19,6 +19,7 @@ import type {
   GitOps,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type { IndexEntry } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
+import type { GitTestCommitFile } from "../../platform/git-test-repository.ts";
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const PLUGIN_MANIFEST = JSON.stringify({
@@ -568,6 +569,128 @@ for (const { label, plant, outcome, fills } of [
   });
 }
 
+/** The index entry of a tracked link at `entryPath`. */
+function trackedLink(entryPath: string): IndexEntry {
+  return { mode: "120000", oid: COMMIT, path: entryPath };
+}
+
+/** The fake git port whose index also tracks a link at `plugins/x/lib`. */
+function gitWithLink(dir: string): ReturnType<typeof createGitOpsFake> {
+  return gitFor(dir, {
+    entries: [gitlink("plugins/a"), gitlink("vendor/big"), trackedLink("plugins/x/lib")],
+  });
+}
+
+/** The debug line of a tracked link under a folder that is not real. */
+const LINK_NOTE =
+  "[git] a tracked link in the marketplace clone is not under real directories, fetching every submodule";
+
+test("D-SG-39: a tracked link into a submodule selects it beside the manifest's plugin paths", async (t) => {
+  // arrange
+  const dir = await cloneWith(t, PLUGIN_MANIFEST);
+  await mkdir(path.join(dir, "plugins", "x"), { recursive: true });
+  await symlink("../../vendor/big", path.join(dir, "plugins", "x", "lib"));
+  const git = gitWithLink(dir);
+  const logged = captureDebugLog(t);
+
+  // act
+  await runMarketplaceSubmoduleStep(git.gitOps, { dir });
+
+  // assert
+  assert.deepStrictEqual(
+    { fills: git.state.calls.updateSubmodules, logged },
+    {
+      fills: [{ dir, lane: "network", select: ["plugins/a", "vendor/big"] }],
+      logged: ["[git] marketplace clone: 2 submodules recorded, fetching 2"],
+    },
+  );
+});
+
+for (const { label, plant, fills, logged } of [
+  {
+    label: "under a file",
+    plant: (dir: string) => writeIn(dir, path.join("plugins", "x"), "a file"),
+    fills: FILL_ALL,
+    logged: [LINK_NOTE, "[git] marketplace clone: 2 submodules recorded, fetching all"],
+  },
+  {
+    label: "under a linked folder",
+    plant: async (dir: string) => {
+      await mkdir(path.join(dir, "real"));
+      await symlink("../../vendor/big", path.join(dir, "real", "lib"));
+      await mkdir(path.join(dir, "plugins"));
+      await symlink(path.join(dir, "real"), path.join(dir, "plugins", "x"));
+    },
+    fills: FILL_ALL,
+    logged: [LINK_NOTE, "[git] marketplace clone: 2 submodules recorded, fetching all"],
+  },
+  {
+    label: "under a missing folder",
+    plant: async (_dir: string): Promise<void> => {},
+    fills: FILL_ALL,
+    logged: [LINK_NOTE, "[git] marketplace clone: 2 submodules recorded, fetching all"],
+  },
+  {
+    label: "missing from real folders",
+    plant: async (dir: string) => {
+      await mkdir(path.join(dir, "plugins", "x"), { recursive: true });
+    },
+    fills: FILL_ALL,
+    logged: ["[git] marketplace clone: 2 submodules recorded, fetching all"],
+  },
+  {
+    label: "held as a regular file",
+    plant: (dir: string) => writeIn(dir, path.join("plugins", "x", "lib"), "../../vendor/big"),
+    fills: [{ lane: "network", select: ["plugins/a"] }],
+    logged: ["[git] marketplace clone: 2 submodules recorded, fetching 1"],
+  },
+  {
+    label: "to an absolute path",
+    plant: async (dir: string) => {
+      await mkdir(path.join(dir, "plugins", "x"), { recursive: true });
+      await symlink(path.join(dir, "vendor", "big"), path.join(dir, "plugins", "x", "lib"));
+    },
+    fills: [{ lane: "network", select: ["plugins/a"] }],
+    logged: ["[git] marketplace clone: 2 submodules recorded, fetching 1"],
+  },
+] satisfies readonly {
+  label: string;
+  plant: (dir: string) => Promise<void>;
+  fills: readonly { lane: "network"; select: "all" | readonly string[] }[];
+  logged: readonly string[];
+}[]) {
+  test(`D-SG-39, T-07-27: a tracked link ${label} selects as upstream does`, async (t) => {
+    // arrange
+    const dir = await cloneWith(t, PLUGIN_MANIFEST);
+    await plant(dir);
+    const git = gitWithLink(dir);
+    const debugLines = captureDebugLog(t);
+
+    // act
+    await runMarketplaceSubmoduleStep(git.gitOps, { dir });
+
+    // assert
+    assert.deepStrictEqual(
+      { fills: git.state.calls.updateSubmodules, logged: debugLines },
+      { fills: fills.map((fill) => ({ dir, ...fill })), logged },
+    );
+  });
+}
+
+test("D-SG-39: an unreadable manifest selects every submodule without reading the tracked links", async (t) => {
+  // arrange
+  const dir = await cloneWith(t);
+  await writeIn(dir, path.join("plugins", "x"), "a file");
+  const git = gitWithLink(dir);
+  const logged = captureDebugLog(t);
+
+  // act
+  await runMarketplaceSubmoduleStep(git.gitOps, { dir });
+
+  // assert
+  assert.deepStrictEqual(logged, ["[git] marketplace clone: 2 submodules recorded, fetching all"]);
+});
+
 /** `gitOps` with a fill that records its requests and fetches nothing. */
 function withRecordedFill(gitOps: GitOps): {
   readonly gitOps: GitOps;
@@ -587,10 +710,18 @@ function withRecordedFill(gitOps: GitOps): {
 }
 
 /**
- * D-SG-39: a repository whose work tree is a root plugin marketplace with the
- * submodules `vendor/lib` and `docs` and the hooks file `hooks`, committed.
+ * D-SG-39: a repository whose work tree is a marketplace with the manifest
+ * `manifest`, the submodules `vendor/lib` and `docs`, the files `files`, and
+ * the links `links`, committed, so git tracks each link with mode 120000.
  */
-async function rootPluginRepository(t: TestContext, hooks: string): Promise<string> {
+async function marketplaceRepository(
+  t: TestContext,
+  manifest: string,
+  contents: {
+    readonly files?: readonly GitTestCommitFile[];
+    readonly links?: readonly { readonly path: string; readonly target: string }[];
+  },
+): Promise<string> {
   const repository = await createGitTestRepository(t, { boundary: "local" });
   for (const at of ["vendor/lib", "docs"]) {
     await repository.run("config", "-f", ".gitmodules", `submodule.${at}.path`, at);
@@ -603,14 +734,23 @@ async function rootPluginRepository(t: TestContext, hooks: string): Promise<stri
     );
   }
 
+  const links = contents.links ?? [];
+  for (const link of links) {
+    await mkdir(path.dirname(path.join(repository.dir, link.path)), { recursive: true });
+    await symlink(link.target, path.join(repository.dir, link.path));
+  }
+
   await repository.commit(
     [
-      { filepath: ".claude-plugin/marketplace.json", contents: ROOT_MANIFEST },
-      { filepath: "hooks/hooks.json", contents: hooks },
+      { filepath: ".claude-plugin/marketplace.json", contents: manifest },
+      ...(contents.files ?? []),
     ],
-    "root plugin",
+    "marketplace",
   );
-  await repository.commitPaths("submodules", [".gitmodules"]);
+  await repository.commitPaths("submodules and links", [
+    ".gitmodules",
+    ...links.map((link) => link.path),
+  ]);
   return realpath(repository.dir);
 }
 
@@ -621,7 +761,9 @@ for (const { command, outcome, fills } of [
   test(`D-SG-39: on system git, a root plugin whose hook runs ${JSON.stringify(command)} ${outcome}`, async (t) => {
     // arrange
     const hooks = JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ command }] }] } });
-    const dir = await rootPluginRepository(t, hooks);
+    const dir = await marketplaceRepository(t, ROOT_MANIFEST, {
+      files: [{ filepath: "hooks/hooks.json", contents: hooks }],
+    });
     const recorded = withRecordedFill(systemGitOps(await hermeticGitProcess(t)));
 
     // act
@@ -634,6 +776,20 @@ for (const { command, outcome, fills } of [
     );
   });
 }
+
+test("D-SG-39: on system git, a committed link into a submodule selects that submodule", async (t) => {
+  // arrange
+  const dir = await marketplaceRepository(t, PLUGIN_MANIFEST, {
+    links: [{ path: "plugins/a/lib", target: "../../vendor/lib" }],
+  });
+  const recorded = withRecordedFill(systemGitOps(await hermeticGitProcess(t)));
+
+  // act
+  await runMarketplaceSubmoduleStep(recorded.gitOps, { dir });
+
+  // assert
+  assert.deepStrictEqual(recorded.fills, [{ dir, lane: "network", select: ["vendor/lib"] }]);
+});
 
 /**
  * D-SG-39: the https git host serving `acme/tools`, whose manifest offers

@@ -9,6 +9,7 @@ import type {
   SubmoduleIndexSearch,
   SubmoduleSelection,
   SubmoduleSelectionInput,
+  TrackedLink,
 } from "../../extensions/pi-claude-marketplace/domain/submodule-selection.ts";
 
 /** A manifest whose plugin entries have these sources. */
@@ -34,14 +35,20 @@ const unusedRootPlugin = {
 const unusedSearchIndex: SubmoduleIndexSearch = () =>
   Promise.reject(new Error("the rule searched the index"));
 
-/** The selection of `submodules` for a manifest with no root plugin. */
+/** Tracked links that a case expects the rule never to read. */
+const unusedTrackedLinks = (): Promise<readonly TrackedLink[] | undefined> =>
+  Promise.reject(new Error("the rule read the tracked links"));
+
+/** The selection of `submodules` for a manifest with no root plugin, with these tracked links. */
 function selectWithoutRoot(
   submodules: readonly string[],
   manifest: string | undefined,
+  links: readonly TrackedLink[] = [],
 ): Promise<SubmoduleSelection> {
   return selectMarketplaceSubmodules({
     submodules,
     manifest,
+    trackedLinks: () => Promise.resolve(links),
     rootPlugin: unusedRootPlugin,
     searchIndex: unusedSearchIndex,
   });
@@ -118,6 +125,7 @@ async function selectForRoot(
     readonly files?: Readonly<Record<string, RootPluginFileRead>>;
     readonly skill?: boolean;
     readonly answer?: boolean | undefined;
+    readonly links?: readonly TrackedLink[];
   },
 ): Promise<{
   readonly selected: SubmoduleSelection;
@@ -134,6 +142,7 @@ async function selectForRoot(
   const selected = await selectMarketplaceSubmodules({
     submodules: input.submodules ?? ROOT_SUBMODULES,
     manifest: input.manifest ?? rootManifestOf(),
+    trackedLinks: () => Promise.resolve(input.links ?? []),
     rootPlugin,
     searchIndex,
   });
@@ -217,17 +226,121 @@ for (const { label, manifest } of [
   { label: "a manifest with no plugins", manifest: '{"name": "tools"}' },
   { label: "a manifest whose plugins is an object", manifest: '{"plugins": {"a": "./plugins/a"}}' },
 ]) {
-  test(`D-SG-39: selects every submodule for ${label}`, async () => {
+  test(`D-SG-39: selects every submodule for ${label}, without reading the tracked links`, async () => {
     // arrange
     const submodules = CANDIDATES;
 
     // act
-    const selected = await selectWithoutRoot(submodules, manifest);
+    const selected = await selectMarketplaceSubmodules({
+      submodules,
+      manifest,
+      trackedLinks: unusedTrackedLinks,
+      rootPlugin: unusedRootPlugin,
+      searchIndex: unusedSearchIndex,
+    });
 
     // assert
     assert.strictEqual(selected, "all");
   });
 }
+
+for (const { label, link, selection } of [
+  {
+    label: "a relative target, joined to the link's folder",
+    link: { path: "plugins/x/skills/s", target: "../../../vendor/big/s" },
+    selection: ["vendor/big"],
+  },
+  {
+    label: "a link at the clone root",
+    link: { path: "s", target: "vendor/big" },
+    selection: ["vendor/big"],
+  },
+  {
+    label: "a target with backslashes and another case",
+    link: { path: "x/s", target: "..\\Vendor\\Big" },
+    selection: ["vendor/big"],
+  },
+  {
+    label: "a target that contains a submodule",
+    link: { path: "x/s", target: "../vendor" },
+    selection: ["vendor/big"],
+  },
+  {
+    label: "a target to the clone root",
+    link: { path: "x/s", target: ".." },
+    selection: ["plugins/a", "vendor/big"],
+  },
+  { label: "a POSIX absolute target", link: { path: "s", target: "/vendor/big" }, selection: [] },
+  {
+    label: "a Windows drive target",
+    link: { path: "s", target: "C:\\vendor\\big" },
+    selection: [],
+  },
+  {
+    label: "a Windows rooted target",
+    link: { path: "s", target: "\\vendor\\big" },
+    selection: [],
+  },
+  {
+    label: "a target that climbs out",
+    link: { path: "s", target: "../vendor/big" },
+    selection: [],
+  },
+  { label: "a target beside every submodule", link: { path: "s", target: "docs" }, selection: [] },
+] satisfies readonly { label: string; link: TrackedLink; selection: SubmoduleSelection }[]) {
+  test(`D-SG-39: a tracked link with ${label} selects ${JSON.stringify(selection)}`, async () => {
+    // arrange
+    const manifest = manifestOf("./other");
+
+    // act
+    const selected = await selectWithoutRoot(CANDIDATES, manifest, [link]);
+
+    // assert
+    assert.deepStrictEqual(selected, selection);
+  });
+}
+
+test("D-SG-39: the tracked links join the plugin paths of the manifest", async () => {
+  // arrange
+  const links = [{ path: "plugins/x/lib", target: "../../vendor/big" }];
+
+  // act
+  const selected = await selectWithoutRoot(CANDIDATES, manifestOf("./plugins/a"), links);
+
+  // assert
+  assert.deepStrictEqual(selected, ["plugins/a", "vendor/big"]);
+});
+
+test("D-SG-39: tracked links that cannot be read safely select every submodule", async () => {
+  // arrange
+  const trackedLinks = (): Promise<undefined> => Promise.resolve(undefined);
+
+  // act
+  const selected = await selectMarketplaceSubmodules({
+    submodules: CANDIDATES,
+    manifest: manifestOf("./plugins/a"),
+    trackedLinks,
+    rootPlugin: unusedRootPlugin,
+    searchIndex: unusedSearchIndex,
+  });
+
+  // assert
+  assert.strictEqual(selected, "all");
+});
+
+test("D-SG-39: a root plugin with a tracked link into a submodule fetches every submodule without searching the index", async () => {
+  // arrange
+  const links = [{ path: "bin/lib", target: "../vendor/lib" }];
+
+  // act
+  const root = await selectForRoot({ links });
+
+  // assert
+  assert.deepStrictEqual(
+    { selected: root.selected, searches: root.searches },
+    { selected: "all", searches: [] },
+  );
+});
 
 test("D-SG-39: reads a manifest that starts with a byte order mark", async () => {
   // arrange

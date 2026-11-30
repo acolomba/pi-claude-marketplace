@@ -19,12 +19,14 @@
  * on disk, a `file://` URL, or an `ext::` command, or with a commit its
  * repository lacks (D-SG-38). A published git marketplace takes a submodule
  * the same way, and keeps an empty directory at its path, so a later publish
- * of the marketplace's files keeps the gitlink (D-SG-39). No git here clones
- * a submodule, so none needs `protocol.file.allow`.
+ * of the marketplace's files keeps the gitlink (D-SG-39). A published git
+ * marketplace can also track a symbolic link, whose target git records as
+ * written. No git here clones a submodule, so none needs
+ * `protocol.file.allow`.
  */
 
 import assert from "node:assert/strict";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { publishGitRepository } from "./git-marketplace.ts";
@@ -314,6 +316,48 @@ export async function writeMarketplaceSubmodule(
     commit,
   );
   await mkdir(path.join(marketplace.root, submodulePath), { recursive: true });
+}
+
+/**
+ * Writes a symbolic link at `at` in the published git marketplace
+ * `marketplace` whose target is `target`, exactly as given, then commits and
+ * pushes it to `main` and `stable`, so the marketplace's index tracks the
+ * link with mode 120000 (D-SG-39). A later publish of the marketplace's files
+ * keeps it.
+ */
+export async function writeMarketplaceLink(
+  marketplace: MarketplaceWorkTree,
+  at: string,
+  target: string,
+): Promise<void> {
+  const link = insidePath(at);
+  const { root, gitHome } = marketplace;
+  const git = (...args: string[]): Promise<string> => runGit(root, gitHome, ...args);
+  await mkdir(path.dirname(path.join(root, link)), { recursive: true });
+  await symlink(target, path.join(root, link));
+  await git("add", "--", link);
+  await git("commit", "-q", "-m", `link ${link}`);
+  await git("push", "-q", "--atomic", "origin", "main", "main:stable");
+}
+
+/**
+ * Asserts that the `main` branch of the bare repository `published` tracks a
+ * symbolic link at `at` whose target is `target`.
+ */
+export async function assertPushedLink(
+  published: { readonly bareRepository: string; readonly gitHome: string },
+  at: string,
+  target: string,
+): Promise<void> {
+  const { bareRepository, gitHome } = published;
+  const entry = await runGit(bareRepository, gitHome, "ls-tree", "main", "--", at);
+  assert.deepStrictEqual(
+    [
+      entry.slice(0, entry.indexOf(" ")),
+      await runGit(bareRepository, gitHome, "cat-file", "-p", `main:${at}`),
+    ],
+    ["120000", target],
+  );
 }
 
 /**

@@ -12,7 +12,13 @@
 // submodule, runs no submodule command. A `.gitmodules` that is not a regular
 // file, a failed read of it or of the index, and a manifest that cannot be
 // read (missing, not a regular file, reached through a link or a file, or
-// over 5 MiB) select every submodule. For a root plugin, the step also checks
+// over 5 MiB) select every submodule. The same index listing names the
+// tracked links. Once the manifest reads, the step checks with `lstat` that
+// every folder above each link is a real folder, and reads each link's
+// target with `readlink`, never following it: a folder that is not real, or
+// a target it cannot read, selects every submodule, and a tracked link that
+// the work tree holds as a regular file adds nothing. For a root plugin, the
+// step also checks
 // for a `SKILL.md` at the clone root with `lstat` only, reads each
 // `plugin.json` and config file the rule names under the same guards and at
 // most 1 MiB each, as upstream reads them, and gives the rule an index search
@@ -28,14 +34,14 @@
 // Claude Code fetches no submodule for a sparse marketplace. Pi exposes no
 // sparse checkout (`platform/git.ts`), so there is no sparse case here.
 //
-// Each git command takes its own D-SG-13 limit. The one debug line names
-// counts only, and the debug log redacts every line (D-SG-35).
+// Each git command takes its own D-SG-13 limit. The debug lines name counts
+// and the link note only, and the debug log redacts every line (D-SG-35).
 //
 // Gate placement: this module calls the injected `gitOps` itself, and its fill
 // reaches each submodule's remote, so it is listed in `NETWORK_SEAMS` of BLOCK
 // F in `eslint.config.js`.
 
-import { constants, lstat, open } from "node:fs/promises";
+import { constants, lstat, open, readlink } from "node:fs/promises";
 import path from "node:path";
 
 import { selectMarketplaceSubmodules } from "../../domain/submodule-selection.ts";
@@ -48,6 +54,7 @@ import type {
   RootPluginFileRead,
   RootPluginReads,
   SubmoduleSelection,
+  TrackedLink,
 } from "../../domain/submodule-selection.ts";
 import type { GitAuthBundle, GitOps } from "./shared.ts";
 
@@ -61,6 +68,15 @@ export interface MarketplaceSubmoduleStepInput {
 
 /** git's mode of a gitlink, the index entry of a submodule. */
 const GITLINK_MODE = "160000";
+
+/** git's mode of a tracked symbolic link. */
+const LINK_MODE = "120000";
+
+/** The candidate submodules of a clone and the paths of the links its index tracks. */
+interface IndexCandidates {
+  readonly submodules: readonly string[];
+  readonly links: readonly string[];
+}
 
 /**
  * The one manifest path Pi reads, as `MARKETPLACE_MANIFEST_MARKER` of
@@ -97,10 +113,10 @@ export async function runMarketplaceSubmoduleStep(
     return;
   }
 
-  const candidates = recorded === "unknown" ? undefined : await gitlinkPaths(gitOps, dir, recorded);
-  const selection = candidates === undefined ? "all" : await selectionOf(gitOps, dir, candidates);
+  const index = recorded === "unknown" ? undefined : await indexCandidates(gitOps, dir, recorded);
+  const selection = index === undefined ? "all" : await selectionOf(gitOps, dir, index);
   hookDebugLog(
-    `marketplace clone: ${candidates?.length ?? "an unknown number of"} submodules recorded, fetching ${fetchedCount(selection)}`,
+    `marketplace clone: ${index?.submodules.length ?? "an unknown number of"} submodules recorded, fetching ${fetchedCount(selection)}`,
     "git",
   );
   if (selection !== "all" && selection.length === 0) {
@@ -143,14 +159,15 @@ async function recordedPaths(gitOps: GitOps, dir: string): Promise<RecordedPaths
 
 /**
  * Upstream `nqt`: the `recorded` paths that the index of `dir` holds as a
- * gitlink, in their recorded order, or undefined when the index cannot be
+ * gitlink, in their recorded order, and the paths of the links the index
+ * tracks (upstream `Ovi`'s listing), or undefined when the index cannot be
  * listed.
  */
-async function gitlinkPaths(
+async function indexCandidates(
   gitOps: GitOps,
   dir: string,
   recorded: readonly string[],
-): Promise<readonly string[] | undefined> {
+): Promise<IndexCandidates | undefined> {
   const entries = await gitOps.listIndexEntries({ dir }).catch(answerUndefinedOnGitFailure);
   if (entries === undefined) {
     return undefined;
@@ -159,22 +176,92 @@ async function gitlinkPaths(
   const gitlinks = new Set(
     entries.filter((entry) => entry.mode === GITLINK_MODE).map((entry) => entry.path),
   );
-  return recorded.filter((recordedPath) => gitlinks.has(recordedPath));
+  return {
+    submodules: recorded.filter((recordedPath) => gitlinks.has(recordedPath)),
+    links: entries.filter((entry) => entry.mode === LINK_MODE).map((entry) => entry.path),
+  };
 }
 
-/** The pure rule's selection among `candidates`, reading the manifest only when one exists. */
+/** The pure rule's selection among the candidate submodules, reading the manifest only when one exists. */
 async function selectionOf(
   gitOps: GitOps,
   dir: string,
-  candidates: readonly string[],
+  index: IndexCandidates,
 ): Promise<SubmoduleSelection> {
-  const manifest = candidates.length === 0 ? undefined : await manifestText(dir);
+  const manifest = index.submodules.length === 0 ? undefined : await manifestText(dir);
   return selectMarketplaceSubmodules({
-    submodules: candidates,
+    submodules: index.submodules,
     manifest,
+    trackedLinks: () => trackedLinks(dir, index.links),
     rootPlugin: rootPluginReads(dir),
     searchIndex: (patterns, files) => gitOps.grepCached({ dir, patterns, files }),
   });
+}
+
+/**
+ * T-07-27, upstream `Ovi`: the targets of the tracked links `links` of the
+ * clone `dir`, read as text and never followed, or undefined when a folder
+ * above a link is not a real folder, which the debug log notes, or a target
+ * cannot be read. A tracked link that the work tree holds as another kind of
+ * file adds nothing.
+ */
+async function trackedLinks(
+  dir: string,
+  links: readonly string[],
+): Promise<readonly TrackedLink[] | undefined> {
+  if (!(await underRealFolders(dir, links))) {
+    hookDebugLog(
+      "a tracked link in the marketplace clone is not under real directories, fetching every submodule",
+      "git",
+    );
+    return undefined;
+  }
+
+  try {
+    const targets = await Promise.all(links.map((link) => linkTarget(inClone(dir, link))));
+    return links.flatMap((link, index) => {
+      const target = targets[index];
+      return target === undefined ? [] : [{ path: link, target }];
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether every folder above each of `links` inside `dir` is a folder and no link. */
+async function underRealFolders(dir: string, links: readonly string[]): Promise<boolean> {
+  const folders = new Set(links.flatMap((link) => foldersAbove(link)));
+  const real = await Promise.all(
+    [...folders].map((folder) =>
+      lstat(inClone(dir, folder)).then(
+        (stats) => stats.isDirectory(),
+        () => false,
+      ),
+    ),
+  );
+  return real.every((isFolder) => isFolder);
+}
+
+/** The POSIX paths of the folders above `link`, outermost first. */
+function foldersAbove(link: string): readonly string[] {
+  const segments = link.split("/").slice(0, -1);
+  return segments.map((_segment, index) => segments.slice(0, index + 1).join("/"));
+}
+
+/** The target of the link `file`, or undefined when `file` is no link. */
+async function linkTarget(file: string): Promise<string | undefined> {
+  return readlink(file).catch((err: unknown) => {
+    if ((err as NodeJS.ErrnoException | undefined)?.code === "EINVAL") {
+      return undefined;
+    }
+
+    throw err;
+  });
+}
+
+/** The path inside the clone `dir` of the POSIX path `file`. */
+function inClone(dir: string, file: string): string {
+  return path.join(dir, ...file.split("/"));
 }
 
 /** The reads of the clone `dir` that the rule makes for a root plugin. */
@@ -207,7 +294,7 @@ async function manifestText(dir: string): Promise<string | undefined> {
  * or one through a file, is absent; any other refusal is unreadable.
  */
 async function guardedRead(dir: string, file: string, limit: number): Promise<RootPluginFileRead> {
-  const target = path.join(dir, ...file.split("/"));
+  const target = inClone(dir, file);
   try {
     await assertPathInside(dir, target, "marketplace clone file");
     const text = await readBoundedFile(target, limit);

@@ -13,7 +13,8 @@
  * and tag the current commit of a url, github, or git-folder marketplace as a
  * plugin's release, `<plugin>--v<version>`, which a later publish moves past
  * (TAGS-01). A url or github marketplace can also hold a published git
- * repository as a submodule, which a later publish keeps (D-SG-39).
+ * repository as a submodule, or track a symbolic link, which a later publish
+ * keeps (D-SG-39).
  */
 
 import assert from "node:assert/strict";
@@ -33,9 +34,11 @@ import {
   readOwnRepositoryOffers,
 } from "../../lib/git-plugin.ts";
 import {
+  assertPushedLink,
   assertPushedSubmodule,
   latestRevision,
   siblingUrl,
+  writeMarketplaceLink,
   writeMarketplaceSubmodule,
 } from "../../lib/git-submodules.ts";
 import { runGit } from "../../lib/hermetic-git.ts";
@@ -506,5 +509,16 @@ Given(
       url: siblingUrl(child),
       commit: await runGit(root, gitHome, "rev-parse", "HEAD"),
     });
+  },
+);
+
+// D-SG-39: a symbolic link the git marketplace tracks, whose target git
+// records as written, such as a relative path into one of its submodules.
+Given(
+  "the marketplace {string} has a link at {string} to {string}",
+  async function (this: ScenarioWorld, name: string, at: string, target: string) {
+    const published = requireGitPublication(this, name);
+    await writeMarketplaceLink(published, at, target);
+    await assertPushedLink(published, at, target);
   },
 );

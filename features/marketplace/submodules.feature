@@ -180,6 +180,45 @@ Feature: Marketplace submodules
       | command           | description               |
       | /skill:root-notes | Notes of the root plugin. |
 
+  Scenario: A plugin that links a skill into a submodule gets that submodule
+    Given the git repository "shared" holds these skills:
+      | name         | description        | path |
+      | shared-skill | A skill of shared. |      |
+    Given the git repository "big" holds these skills:
+      | name      | description     | path |
+      | big-skill | A skill of big. |      |
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the marketplace "tools" holds the git repository "shared" as a submodule at "vendor/shared"
+    Given the marketplace "tools" holds the git repository "big" as a submodule at "vendor/big"
+    Given the marketplace "tools" has a link at "plugins/alpha/skills/alpha-skill/shared" to "../../../../vendor/shared"
+    When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope   | status |
+      | tools | project | added  |
+    Then the git host receives these requests:
+      | method | path                                               | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack  | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                    | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                    | 200    |
+      | GET    | /acme/shared.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/shared.git/git-upload-pack                   | 200    |
+      | POST   | /acme/shared.git/git-upload-pack                   | 200    |
+    When the user runs "/claude:plugin install alpha@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id          | name  | status    | reasons | scope   | version |
+      | tools            | project           | alpha@tools | alpha | installed |         | project | 1.0.0   |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command            | description             |
+      | /skill:alpha-skill | A skill of alpha 1.0.0. |
+
   Scenario: Updating a marketplace after a plugin moves into another submodule fetches that submodule
     Given the git repository "old" holds these plugins:
       | name | version | path |

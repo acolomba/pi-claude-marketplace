@@ -14,11 +14,18 @@
 // and would select other submodules. Like upstream, the JSON read drops a
 // leading byte order mark.
 //
+// The tracked links of the clone add paths too, for every manifest (upstream
+// `Ovi`): a link whose target is relative adds the target's path, which is
+// the link's folder joined with the target and normalized like a plugin
+// path. An absolute target, POSIX or Windows, adds nothing. The rule reads
+// a link's target as text and never follows the link.
+//
 // A submodule is selected when it contains a plugin path or a plugin path
 // contains it, compared without case (upstream `Ivi`). Every submodule is
 // selected (`"all"`) when the manifest cannot be read, does not parse, or has
-// no `plugins` array, when it names more than 10,000 plugin paths, and when
-// the selected paths, joined by spaces, pass 24,000 characters.
+// no `plugins` array, when it names more than 10,000 plugin paths, when the
+// tracked links cannot be read safely, and when the selected paths, joined
+// by spaces, pass 24,000 characters.
 //
 // A root plugin gets every submodule or none (upstream `M1o`, `Cvi`, `Mvi`).
 // A `SKILL.md` at the clone root gives every submodule. Otherwise the plugin
@@ -41,8 +48,9 @@
 // source as written.
 //
 // The module is pure: the caller reads the manifest text and the submodule
-// paths and passes them in, with the reads of a root plugin and the index
-// search as functions, which the rule calls only for a root plugin.
+// paths and passes them in, with the tracked links, the reads of a root
+// plugin, and the index search as functions. The rule reads the links only
+// once the manifest reads, and the rest only for a root plugin.
 
 import path from "node:path";
 
@@ -69,12 +77,20 @@ export type SubmoduleIndexSearch = (
   files: readonly string[],
 ) => Promise<boolean | undefined>;
 
-/** What the selection reads: the candidate submodules, the manifest text, and the root plugin's reads. */
+/** A link the clone's index tracks: its POSIX path and its target, as written. */
+export interface TrackedLink {
+  readonly path: string;
+  readonly target: string;
+}
+
+/** What the selection reads: the candidate submodules, the manifest text, and the clone's reads. */
 export interface SubmoduleSelectionInput {
   /** The submodule paths that both `.gitmodules` and the index record. */
   readonly submodules: readonly string[];
   /** The text of the marketplace manifest, or undefined when it could not be read. */
   readonly manifest: string | undefined;
+  /** The tracked links of the clone, or undefined when they cannot be read safely. */
+  readonly trackedLinks: () => Promise<readonly TrackedLink[] | undefined>;
   /** The reads of a root plugin. */
   readonly rootPlugin: RootPluginReads;
   /** The index search a root plugin with no path in a submodule asks. */
@@ -136,7 +152,7 @@ const PLUGIN_ROOT_PATH = new RegExp(
   "g",
 );
 
-/** A string that is itself a relative path: `.`, or one that starts with `./` or `.\`. */
+/** A string that starts with `./` or `.\`, which is itself a relative path, as `.` is. */
 const RELATIVE_PATH = /^\.[/\\]/;
 
 /** The plugin paths a manifest names, and the values of each root plugin entry. */
@@ -374,14 +390,36 @@ async function pluginPathsOf(
 }
 
 /**
+ * Upstream `Ovi`: the path the tracked link at `link` points to, its folder
+ * joined with `target` and normalized like a plugin path, or undefined for
+ * an absolute target, POSIX or Windows, or one that climbs out of the clone.
+ */
+function linkTargetPath(link: string, target: string): string | undefined {
+  if (path.posix.isAbsolute(target) || path.win32.isAbsolute(target)) {
+    return undefined;
+  }
+
+  return normalizedPluginPath(path.posix.join(path.posix.dirname(link), target));
+}
+
+/** The paths the tracked links `links` point to, each link that adds one once. */
+function linkedPaths(links: readonly TrackedLink[]): readonly string[] {
+  return links.flatMap((link) => {
+    const linked = linkTargetPath(link.path, link.target);
+    return linked === undefined ? [] : [linked];
+  });
+}
+
+/**
  * Upstream `Ivi`: the submodules that contain one of `pluginPaths` or that
- * one of them contains, compared without case, in their recorded order.
+ * one of them contains, compared without case, in their recorded order. The
+ * root path contains every submodule.
  */
 function submodulesHolding(
   submodules: readonly string[],
   pluginPaths: readonly string[],
 ): readonly string[] {
-  const prefixes = pluginPaths.map((pluginPath) => `${pluginPath}/`);
+  const prefixes = pluginPaths.map((pluginPath) => (pluginPath === "" ? "" : `${pluginPath}/`));
   return submodules.filter((submodule) => {
     const prefix = `${submodule.toLowerCase()}/`;
     return prefixes.some(
@@ -459,11 +497,12 @@ async function selectedPaths(
     input.manifest === undefined
       ? undefined
       : await pluginPathsOf(input.manifest, input.rootPlugin);
-  if (plugins === undefined) {
+  const links = plugins === undefined ? undefined : await input.trackedLinks();
+  if (plugins === undefined || links === undefined) {
     return undefined;
   }
 
-  const selected = submodulesHolding(input.submodules, plugins.paths);
+  const selected = submodulesHolding(input.submodules, [...plugins.paths, ...linkedPaths(links)]);
   const answer =
     plugins.searchFiles === undefined || selected.length === input.submodules.length
       ? selected
