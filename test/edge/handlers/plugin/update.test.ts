@@ -73,10 +73,12 @@
 // Neither path reads the tool list: the update renders from the run the case
 // hands the handler (D-05).
 //
-// The network door is `https.request`, not `globalThis.fetch`: the git
-// transport reaches the wire through `simple-get`, and `fetch` has a single
-// production caller elsewhere. It is replaced by a counting fail-fast throw and
-// read back at zero in every case. That zero is a HERMETICITY AND NFR-5
+// The network door is `https.request`, not `globalThis.fetch`:
+// `https.request` is Node's in-process HTTPS client, and `fetch` has a single
+// production caller elsewhere. git runs as a child process that
+// `platform/git-process.ts` starts (D-SG-01), which the trap does not see. The
+// door is replaced by a counting fail-fast throw and read back at zero in every
+// case. That zero is a HERMETICITY AND NFR-5
 // REGRESSION GUARD, not a discriminated measurement -- this handler's
 // orchestrator is the one documented git-operations exemption, so the door is
 // genuinely in its import graph, but no input in this handler's reachable space
@@ -182,14 +184,14 @@ interface HermeticWorkspace {
   readonly projectRoot: string;
   /** `<HOME>/.pi/agent` -- the user scope root (SC-1). */
   readonly userRoot: string;
-  /** How many times the git transport door was opened. */
+  /** How many times the case called the replaced `https.request`. */
   readonly networkCalls: () => number;
 }
 
 /**
  * One temporary working directory and one temporary home per case, with the
- * agent-directory variable cleared and the git transport door replaced by a
- * counting fail-fast throw. Removal and both environment restores are
+ * agent-directory variable cleared and `https.request` replaced by a counting
+ * fail-fast throw. Removal and both environment restores are
  * registered before the handler runs.
  */
 async function createHermeticWorkspace(t: TestContext, label: string): Promise<HermeticWorkspace> {

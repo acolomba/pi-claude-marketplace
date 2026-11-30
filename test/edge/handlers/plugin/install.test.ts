@@ -73,10 +73,12 @@
 // scope declares the SAME three plugins at a different version, so a record
 // written to the wrong scope is visible in the footprint.
 //
-// The git transport door (`https.request`) is replaced by a fail-fast throw for
-// hermeticity. No zero is asserted over it: every fixture here is a path source,
-// which never reaches the transport with or without any flag, so an asserted
-// zero could not fail and would prove the fixture rather than the module.
+// `https.request`, Node's in-process HTTPS client, is replaced by a fail-fast
+// throw for hermeticity. git runs as a child process that
+// `platform/git-process.ts` starts (D-SG-01), which the trap does not see. No
+// zero is asserted over the trap: every fixture here is a path source, which
+// runs no git with or without any flag, so an asserted zero could not fail and
+// would prove the fixture rather than the module.
 //
 // This pair makes no exhaustiveness claim: `edge/handlers/plugin/install.ts`
 // contains no `switch` and no closed-union dispatch, so a missing-arm plant has
@@ -156,9 +158,9 @@ interface HermeticWorkspace {
 
 /**
  * One temporary working directory and one temporary home per case, with the
- * agent-directory variable cleared and the git transport door replaced by a
- * fail-fast throw. Removal and both environment restores are registered before
- * the handler runs.
+ * agent-directory variable cleared and `https.request` replaced by a fail-fast
+ * throw. Removal and both environment restores are registered before the
+ * handler runs.
  */
 async function createHermeticWorkspace(t: TestContext, label: string): Promise<HermeticWorkspace> {
   const { cwd, agentDir } = await createHermeticEnvironment(t, `plugin-install-${label}-`);

@@ -139,8 +139,8 @@ interface HermeticWorkspace {
 }
 
 /**
- * Replace the door the git transport opens with a fail-fast throw owned by the
- * test context, which restores it after the case.
+ * Replace `https.request` with a fail-fast throw owned by the test context,
+ * which restores it after the case.
  *
  * A HERMETICITY DEVICE, not an offline proof, and no case asserts a call count
  * against it. The git transport IS in this handler's import graph -- an enable

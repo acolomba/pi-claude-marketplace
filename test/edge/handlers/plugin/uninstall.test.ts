@@ -217,7 +217,7 @@ interface HermeticWorkspace {
   readonly projectRoot: string;
   /** `<home>/.pi/agent` -- the user scope root (SC-1). */
   readonly userRoot: string;
-  /** How many times the case reached the replaced git transport door. */
+  /** How many times the case called the replaced `https.request`. */
   transportCalls(): number;
 }
 
