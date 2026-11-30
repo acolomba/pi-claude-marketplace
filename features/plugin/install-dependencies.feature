@@ -738,7 +738,7 @@ Feature: Plugin install dependencies
       | app-skill/               |      |
       | app-skill/SKILL.md       | ---\nname: app-skill\ndescription: A skill of app 1.1.0.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/sources/tools/plugins/app","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/app"}\n---\n\nVersion 1.1.0.\n |
       | formatter-skill/         |      |
-      | formatter-skill/SKILL.md | ---\nname: formatter-skill\ndescription: A skill of formatter 1.1.0.\npi-claude-marketplace: {"names":["formatter:formatter-skill","formatter-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/plugin-clones/1969ce50f054-{tools revision formatter--v1.1.0}/plugins/formatter","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/formatter"}\n---\n\nVersion 1.1.0.\n |
+      | formatter-skill/SKILL.md | ---\nname: formatter-skill\ndescription: A skill of formatter 1.1.0.\npi-claude-marketplace: {"names":["formatter:formatter-skill","formatter-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/plugin-clones/1969ce50f054-{tools revision formatter--v1.1.0}-marketplace/plugins/formatter","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/formatter"}\n---\n\nVersion 1.1.0.\n |
 
   Scenario: Installing a plugin whose path-source dependency's version constraint no marketplace tag satisfies installs the dependency's current copy as a note (TAGS-02, D-07-03)
     Given the marketplace "tools" is published as a github source
@@ -840,7 +840,7 @@ Feature: Plugin install dependencies
       | app-skill/               |      |
       | app-skill/SKILL.md       | ---\nname: app-skill\ndescription: A skill of app 1.1.0.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/sources/tools/plugins/app","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/app"}\n---\n\nVersion 1.1.0.\n |
       | formatter-skill/         |      |
-      | formatter-skill/SKILL.md | ---\nname: formatter-skill\ndescription: A skill of formatter 1.0.0.\npi-claude-marketplace: {"names":["formatter:formatter-skill","formatter-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/plugin-clones/1969ce50f054-{tools revision formatter--v1.0.0}/plugins/formatter","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/formatter"}\n---\n\nVersion 1.0.0.\n |
+      | formatter-skill/SKILL.md | ---\nname: formatter-skill\ndescription: A skill of formatter 1.0.0.\npi-claude-marketplace: {"names":["formatter:formatter-skill","formatter-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/plugin-clones/1969ce50f054-{tools revision formatter--v1.0.0}-marketplace/plugins/formatter","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/formatter"}\n---\n\nVersion 1.0.0.\n |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
