@@ -165,10 +165,14 @@ const SUBMODULE_FILL_OPERATION = "submodule update";
 
 /**
  * D-SG-39: the URL a frame of `error` may name: `remoteUrl`, unless `error`
- * is a submodule fill, whose HTTP status a submodule's own remote answered.
+ * is a submodule fill, or a failure that git named on a submodule's remote
+ * (`GitRemote.submodule`, D-SG-36), whose HTTP status a submodule's own
+ * remote answered.
  */
 function framedUrl(error: GitCommandError, remoteUrl: string | undefined): string | undefined {
-  return error.operation === SUBMODULE_FILL_OPERATION ? undefined : remoteUrl;
+  return error.operation === SUBMODULE_FILL_OPERATION || error.remote?.submodule === true
+    ? undefined
+    : remoteUrl;
 }
 
 /**

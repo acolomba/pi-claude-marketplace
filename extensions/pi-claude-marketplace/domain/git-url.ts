@@ -14,7 +14,7 @@
 // its `\u` escape. The `file:` rule keeps the observable part of Claude
 // Code's network-path test: a host, or a path that starts with two slashes
 // or backslashes, is refused (assumption A2). Each rule is a small function
-// with its patterns named, under the cognitive limit (Pitfall 11).
+// with its patterns named, under the cognitive limit.
 
 import { redactCredentials } from "../shared/redact-credentials.ts";
 

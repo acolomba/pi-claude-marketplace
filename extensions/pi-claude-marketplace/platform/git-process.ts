@@ -57,8 +57,10 @@
 // no user config can re-allow one, while a user's `protocol.<name>.allow=
 // always` does beat `-c protocol.allow=never`. GIT_SSH_COMMAND=false, the
 // remote-helper aliases, and the lane's `-c` pairs close the rest. Unlike
-// upstream's lane, it keeps the user's git configuration. No production
-// caller uses the local lane until the clone transport moves to system git.
+// upstream's lane, it keeps the user's git configuration. `platform/git.ts`
+// runs its reads of a clone on this lane, such as `rev-parse`,
+// `ls-files`, `grep --cached`, the `.gitmodules` read, and the local
+// submodule fill.
 // D-SG-38, upstream `nn` and `en()`, amending D-SG-05's lane rule (WR-02):
 // the network lane removes the user's GIT_ALLOW_PROTOCOL, in every spelling,
 // and turns it into `-c protocol.<name>.allow=never` for each of https, http,
@@ -395,7 +397,7 @@ const NO_PROTOCOL = "/";
 // `-` is refused and `--` ends the argv, which keeps every operand a ref.
 // `submodule` refuses `--end-of-options` and prints its usage text, so its
 // operands, which are paths (D-SG-39), follow `--`. `grep` reads the operand
-// after `--end-of-options` as a revision (E-P7-17), so each of its patterns
+// after `--end-of-options` as a revision (D-SG-39), so each of its patterns
 // follows its own `-e`, where a pattern that starts with `-` stays a pattern,
 // and its paths follow `--`. `ls-files`, which reads a clone's index whole,
 // and `version` take no operands. The marker is added once, and only when
@@ -532,7 +534,7 @@ interface LaneRules extends EnvironmentChange {
 // D-SG-38, upstream `nn`, amending D-SG-05's WR-02 rule: a GIT_ALLOW_PROTOCOL
 // in git's environment beats every `-c protocol.<name>.allow` pair, so one
 // that names `ext` would let git run an `ext::` command, and one that names
-// `file` would let a submodule read a repository on disk (E-P7-05, E-P7-06).
+// `file` would let a submodule read a repository on disk.
 // The network lane removes the variable, and this rule keeps what it meant
 // for the transports Pi uses: a ban for each LISTED_PROTOCOLS name that the
 // list leaves out. Names compare exactly, as git compares them, so an empty

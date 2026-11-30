@@ -738,7 +738,7 @@ Feature: Plugin install dependencies
       | app-skill/               |      |
       | app-skill/SKILL.md       | ---\nname: app-skill\ndescription: A skill of app 1.1.0.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/sources/tools/plugins/app","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/app"}\n---\n\nVersion 1.1.0.\n |
       | formatter-skill/         |      |
-      | formatter-skill/SKILL.md | ---\nname: formatter-skill\ndescription: A skill of formatter 1.1.0.\npi-claude-marketplace: {"names":["formatter:formatter-skill","formatter-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/plugin-clones/1969ce50f054-{tools revision formatter--v1.1.0}/plugins/formatter","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/formatter"}\n---\n\nVersion 1.1.0.\n |
+      | formatter-skill/SKILL.md | ---\nname: formatter-skill\ndescription: A skill of formatter 1.1.0.\npi-claude-marketplace: {"names":["formatter:formatter-skill","formatter-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/plugin-clones/1969ce50f054-{tools revision formatter--v1.1.0}-marketplace/plugins/formatter","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/formatter"}\n---\n\nVersion 1.1.0.\n |
 
   Scenario: Installing a plugin whose path-source dependency's version constraint no marketplace tag satisfies installs the dependency's current copy as a note (TAGS-02, D-07-03)
     Given the marketplace "tools" is published as a github source
@@ -840,7 +840,7 @@ Feature: Plugin install dependencies
       | app-skill/               |      |
       | app-skill/SKILL.md       | ---\nname: app-skill\ndescription: A skill of app 1.1.0.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/sources/tools/plugins/app","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/app"}\n---\n\nVersion 1.1.0.\n |
       | formatter-skill/         |      |
-      | formatter-skill/SKILL.md | ---\nname: formatter-skill\ndescription: A skill of formatter 1.0.0.\npi-claude-marketplace: {"names":["formatter:formatter-skill","formatter-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/plugin-clones/1969ce50f054-{tools revision formatter--v1.0.0}/plugins/formatter","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/formatter"}\n---\n\nVersion 1.0.0.\n |
+      | formatter-skill/SKILL.md | ---\nname: formatter-skill\ndescription: A skill of formatter 1.0.0.\npi-claude-marketplace: {"names":["formatter:formatter-skill","formatter-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/plugin-clones/1969ce50f054-{tools revision formatter--v1.0.0}-marketplace/plugins/formatter","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/formatter"}\n---\n\nVersion 1.0.0.\n |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
@@ -929,6 +929,65 @@ Feature: Plugin install dependencies
       | marketplace name | marketplace scope | id              | name      | status  | reasons              | scope   | version                                  | cause chain                                                                                    | cause truncated | leaks | rollback partial |
       | tools            | project           | formatter@tools | formatter | skipped | dependents constrain | project | 1.0.0-{tools revision formatter--v1.0.0} | version 2.0.0 falls outside what the combined range admits (^1.0.0) -- required by "app@tools" | false           |       |                  |
     Then the git host receives no request
+
+  Scenario: Installing a path-source dependency from a release tag ignores the copy of that tag an earlier version made without its submodule (TAGS-01, D-SG-39)
+    Given the git repository "formatter" holds these plugins:
+      | name      | version | path |
+      | formatter | 1.0.0   |      |
+    Given the marketplace "tools" is published as a github source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies     |
+      | app  | 1.0.0   | formatter@^1.0.0 |
+    Given the marketplace "tools" holds the git repository "formatter" as a submodule at "plugins/formatter"
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name": "tools", "owner": {"name": "features"}, "plugins": [{"name": "app", "source": "./plugins/app"}, {"name": "formatter", "source": "./plugins/formatter"}]}
+      """
+    Given the marketplace "tools" tags its current commit "formatter--v1.0.0"
+    Given the git repository "formatter" holds these plugins:
+      | name      | version | path |
+      | formatter | 2.0.0   |      |
+    Given the marketplace "tools" holds the git repository "formatter" as a submodule at "plugins/formatter"
+    Given the marketplace "tools" is added to the project scope
+    Given the release tag "formatter--v1.0.0" of the marketplace "tools" has a copy in the project scope with no submodules, as an earlier version made it
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id              | name            | status    | reasons | scope   | version                                  |
+      | tools            | project           | app@tools       | app             | installed |         | project | 1.0.0                                    |
+      | tools            | project           | formatter@tools | formatter@tools | installed |         | project | 1.0.0-{tools revision formatter--v1.0.0} |
+    Then the git host receives these requests:
+      | method | path                                                  | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack     | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                       | 200    |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack     | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                       | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                       | 200    |
+      | GET    | /acme/formatter.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/formatter.git/git-upload-pack                   | 200    |
+      | POST   | /acme/formatter.git/git-upload-pack                   | 200    |
+      | GET    | /acme/formatter.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/formatter.git/git-upload-pack                   | 200    |
+      | POST   | /acme/formatter.git/git-upload-pack                   | 200    |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command                | description                 |
+      | /skill:app-skill       | A skill of app 1.0.0.       |
+      | /skill:formatter-skill | A skill of formatter 1.0.0. |
+    Then the result has these fields:
+      | kind           | cascade                             |
+      | severity       | warning                             |
+      | needs reload   | false                               |
+      | summary        | A plugin operation needs attention. |
+      | tally label    | Reconcile pending                   |
+      | tally failures | 0                                   |
+      | tally warnings | 1                                   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id              | name      | status  | reasons              | scope   | version                                  | cause chain                                                                                    | cause truncated | leaks | rollback partial |
+      | tools            | project           | formatter@tools | formatter | skipped | dependents constrain | project | 1.0.0-{tools revision formatter--v1.0.0} | version 2.0.0 falls outside what the combined range admits (^1.0.0) -- required by "app@tools" | false           |       |                  |
 
   Scenario: Installing a second plugin that asks for a dependency's range leaves the dependency recorded at its release tag in place
     Given the git repository "lib" holds these plugins:

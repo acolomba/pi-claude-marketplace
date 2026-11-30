@@ -229,6 +229,16 @@ export interface CloneSwapArgs {
    * a commit repeats its commit-pinned steps over the other transport.
    */
   readonly cloneShape: (input: MarketplaceCheckoutInput) => Promise<void>;
+  /**
+   * D-SG-36: checks the staging clone once, after the transport loop made it
+   * and outside every attempt, so a refusal is never retried over the other
+   * transport and reaches the caller as it was thrown. A failed check
+   * removes the staging directory and leaves the live checkout untouched.
+   */
+  readonly checkStaging?: (input: {
+    readonly gitOps: GitOps;
+    readonly dir: string;
+  }) => Promise<void>;
   /** D-SG-22: the collector the re-clone records its note into, under `subject`. */
   readonly notes?: GitHubCloneNotes;
   /** The subject of the row that reports the re-clone; the plan's first URL by default. */
@@ -477,6 +487,8 @@ function refreshFailure(freshness: Freshness, cloneFailure: unknown): unknown {
  * (NFR-1), and the plan's note goes to `notes` under `subject`. A failed clone
  * removes the staging directory and leaves the live checkout untouched (MA-9:
  * a leak is appended, not masked). `refreshFailure` picks what is thrown.
+ * D-SG-36: the caller's `checkStaging` then runs once on the clone; its
+ * failure is thrown as it is.
  */
 async function cloneIntoStaging(args: CloneSwapArgs, freshness: Freshness): Promise<string> {
   const { stagingDir, removalOps } = args;
@@ -501,17 +513,28 @@ async function cloneIntoStaging(args: CloneSwapArgs, freshness: Freshness): Prom
     if (args.ownershipMarker) {
       await writeOwnershipMarker(stagingDir);
     }
-
-    return stagingDir;
   } catch (err) {
-    const failure = refreshFailure(freshness, err);
-    const leak = await cleanupStaging(args.removalOps, stagingDir, "marketplace clone staging");
-    if (leak !== undefined) {
-      throw appendLeakToError(failure, leak);
-    }
-
-    throw failure;
+    throw await removedStaging(args, refreshFailure(freshness, err));
   }
+
+  if (args.checkStaging !== undefined) {
+    try {
+      await args.checkStaging({ gitOps: args.gitOps, dir: stagingDir });
+    } catch (err) {
+      throw await removedStaging(args, err);
+    }
+  }
+
+  return stagingDir;
+}
+
+/**
+ * MA-9: remove the staging clone after `failure` and return what the caller
+ * throws: `failure` itself, or with the cleanup leak appended (not masked).
+ */
+async function removedStaging(args: CloneSwapArgs, failure: unknown): Promise<unknown> {
+  const leak = await cleanupStaging(args.removalOps, args.stagingDir, "marketplace clone staging");
+  return leak === undefined ? failure : appendLeakToError(failure, leak);
 }
 
 /**

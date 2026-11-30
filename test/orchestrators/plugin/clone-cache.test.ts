@@ -17,6 +17,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import {
+  marketplaceTagCopyKey,
   pluginCloneKey,
   pluginMirrorKey,
   pluginSubmoduleCopyKey,
@@ -53,6 +54,7 @@ import {
   SubmoduleCheckError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
+import { classifyGitFailure } from "../../../extensions/pi-claude-marketplace/shared/git-failure-classifiers.ts";
 import { HttpsGitHost } from "../../../features/lib/https-git-host/server.ts";
 import { MISSING_OID } from "../../platform/git-ops-contract.ts";
 import { checkoutFailure, createGitOpsFake } from "../../platform/git-ops-fake.ts";
@@ -3493,6 +3495,53 @@ void test("D-SG-09: a github marketplace's tag copy fetches only the tag's commi
   );
 });
 
+void test("D-SG-39: a github marketplace's tag copy is kept apart from a plain copy of the same commit", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const marketplaceRoot = await buildMarketplaceCheckout(t, {
+    originUrl: GITHUB_REPO_URL,
+    plugins: [{ name: "foo", source: "./plugins/foo" }],
+  });
+  const tagOid = await tagMarketplaceHead(marketplaceRoot, "foo--v1.0.0");
+  const plainCopy = await locations.pluginCloneDir(pluginCloneKey(GITHUB_REPO_URL, tagOid));
+  await mkdir(path.join(plainCopy, "plugins", "foo"), { recursive: true });
+  const recorded = recordingTagCopyGitOps(locations);
+  const created: string[] = [];
+
+  // act
+  const tagClone = await materializeMarketplaceTagClone({
+    locations,
+    marketplaceRoot,
+    marketplaceSource: githubSource("owner/repo"),
+    marketplaceName: "marketplace",
+    pathSource: pathSource("./plugins/foo"),
+    tagOid,
+    gitOps: recorded.gitOps,
+    onCloneCreated: (key) => created.push(key),
+  });
+
+  // assert
+  const tagCopy = await locations.pluginCloneDir(marketplaceTagCopyKey(GITHUB_REPO_URL, tagOid));
+  assert.deepStrictEqual(
+    {
+      tagClone,
+      created,
+      operations: recorded.operations.map(({ op }) => op),
+      plainCopy: await readdir(path.join(plainCopy, "plugins", "foo")),
+    },
+    {
+      tagClone: {
+        kind: "materialized",
+        pluginRoot: path.join(tagCopy, "plugins", "foo"),
+        resolvedSha: tagOid,
+      },
+      created: [marketplaceTagCopyKey(GITHUB_REPO_URL, tagOid)],
+      operations: ["fetchCommit", "checkout"],
+      plainCopy: [],
+    },
+  );
+});
+
 void test("D-SG-09: a url marketplace's tag copy with no auth builder fetches without a bundle", async (t) => {
   // arrange
   const locations = await freshLocations(t);
@@ -5363,5 +5412,101 @@ void test("D-SG-36, D-SG-10: a re-clone that the submodule commit check refuses 
       backup: await pathExists(mirror.backupDir),
     },
     { tree: "A\n", staging: false, backup: false },
+  );
+});
+
+/**
+ * D-SG-18: `inner` whose clones record their URLs in `clones`, and whose
+ * clone of `GITHUB_SSH.url` fails as an ssh key failure, as a retry over SSH
+ * fails when the ssh probe found no configured key.
+ */
+function sshKeyRefusingClones(inner: GitOps): {
+  readonly gitOps: GitOps;
+  readonly clones: string[];
+} {
+  const clones: string[] = [];
+  return {
+    clones,
+    gitOps: {
+      ...inner,
+      async clone(options) {
+        clones.push(options.url);
+        if (options.url === GITHUB_SSH.url) {
+          throw new GitCommandError(
+            { kind: "ssh-auth", detail: "publickey" },
+            { operation: "clone --depth", exitCode: 128 },
+          );
+        }
+
+        await inner.clone(options);
+      },
+    },
+  };
+}
+
+/**
+ * Whether `error` is the check's unreadable refusal with `failure` as its
+ * cause, unwrapped, so the reason it reads is the refusal's own.
+ */
+function isClassifiedListingRefusal(error: unknown, failure: Error): boolean {
+  assert.deepStrictEqual(classifyGitFailure(error, { notFound: "source missing" }), {
+    reason: "unreadable",
+  });
+  return isListingRefusal(error, failure);
+}
+
+void test("D-SG-36, D-SG-18: a cold mirror clone that the submodule commit check refuses is not cloned again over ssh, and reads as the refusal", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const failure = new Error("listing refused");
+  const { gitOps, clones } = sshKeyRefusingClones(
+    refusedSubmoduleListing(mirrorGitOps().gitOps, failure),
+  );
+  const { transport } = cloneTransport(GITHUB_HTTPS, GITHUB_SSH);
+
+  // act & assert
+  await assert.rejects(
+    materializeOrRefreshPluginMirror({
+      auth: publicCloneAuth(),
+      locations,
+      cloneUrl: GITHUB_CLONE_URL,
+      ref: "main",
+      transport,
+      gitOps,
+      submodules: true,
+    }),
+    (error: unknown) => isClassifiedListingRefusal(error, failure),
+  );
+  assert.deepStrictEqual(
+    {
+      clones,
+      mirror: await pathExists(await locations.pluginCloneDir(pluginMirrorKey(GITHUB_CLONE_URL))),
+    },
+    { clones: [GITHUB_HTTPS.url], mirror: false },
+  );
+});
+
+void test("D-SG-36, D-SG-18: a re-clone that the submodule commit check refuses is not cloned again over ssh, and reads as the refusal", async (t) => {
+  // arrange
+  const mirror = await warmMirror(t, { remoteHead: MIRROR_COMMIT_B });
+  const failure = new Error("listing refused");
+  const { gitOps, clones } = sshKeyRefusingClones(
+    refusedSubmoduleListing(mirror.git.gitOps, failure),
+  );
+  const { transport } = cloneTransport(GITHUB_HTTPS, GITHUB_SSH);
+
+  // act & assert
+  await assert.rejects(
+    materializeOrRefreshPluginMirror({
+      ...warmMirrorArgs(mirror),
+      transport,
+      gitOps,
+      submodules: true,
+    }),
+    (error: unknown) => isClassifiedListingRefusal(error, failure),
+  );
+  assert.deepStrictEqual(
+    { clones, tree: await treeOf(mirror.mirrorRoot) },
+    { clones: [GITHUB_HTTPS.url], tree: "A\n" },
   );
 });

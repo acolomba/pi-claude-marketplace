@@ -35,6 +35,15 @@ function submoduleFillFailure(failure: GitFailure): GitCommandError {
   return new GitCommandError(failure, { operation: "submodule update", exitCode: 1 });
 }
 
+/** D-SG-36: a recursive clone's failure that git named on a submodule's remote. */
+function submoduleRemoteFailure(failure: GitFailure): GitCommandError {
+  return new GitCommandError(failure, {
+    operation: "clone --depth",
+    exitCode: 1,
+    remote: { url: "https://modules.example.com/acme/sub.git/", gitHub: false, submodule: true },
+  });
+}
+
 function refusedCredential(): StoredCredentialRejectedError {
   return new StoredCredentialRejectedError(
     "git.example.com",
@@ -482,6 +491,15 @@ describe("classifyGitFailure", () => {
       rule: MARKETPLACE_ADD_RULE,
       remoteUrl: REMOTE_URL,
       expected: { reason: "network error" },
+    },
+    {
+      title:
+        "D-SG-36: frames nothing for a recursive clone's missing repository that git named on a submodule's remote",
+      createFailure: () =>
+        submoduleRemoteFailure({ kind: "repository-not-found", httpStatus: 404 }),
+      rule: PLUGIN_CLONE_RULE,
+      remoteUrl: REMOTE_URL,
+      expected: { reason: "source missing" },
     },
     {
       title: "ADD-10: frames nothing for a missing repository's HTTP status without a URL",

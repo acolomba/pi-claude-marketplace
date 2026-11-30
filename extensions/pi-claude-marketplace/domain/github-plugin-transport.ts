@@ -16,7 +16,7 @@
 //
 // The module is pure: each check is a function the caller passes, called at
 // most once per plan, and only when the plan needs its answer. The marketplace
-// plan, whose probe reads its answer the other way (Pitfall 8), stays in
+// plan, whose probe reads its answer the other way, stays in
 // `github-transport.ts`.
 
 import { GitCommandError } from "../shared/errors.ts";
@@ -117,8 +117,8 @@ async function userKeepsSsh(checks: PluginSshChecks, sshUrl: string): Promise<bo
 /**
  * Upstream `Qmt`, off Windows: whether every check that keeps a GitHub clone
  * on SSH passes, in Claude Code's order: no ssh choice of the user, no
- * rewrite of the ssh URL, a probe that found no configured ssh (Pitfall 8:
- * an unknown answer keeps SSH), and then no ssh at all or an `ssh -G` that
+ * rewrite of the ssh URL, a probe that found no configured ssh (an unknown
+ * answer keeps SSH), and then no ssh at all or an `ssh -G` that
  * shows a direct hop. The first check that decides stops the walk, so no
  * later check runs.
  */

@@ -46,6 +46,31 @@ Feature: Plugin submodules
       | /skill:urlp-alpha-skill | A skill of alpha. |
       | /skill:urlp-beta-skill  | A skill of beta.  |
 
+  @builtin-only
+  Scenario: Pi's built-in MCP registers the mcp server of a plugin whose repository has submodules (D-SG-36, UF-1)
+    Given the git repository "toolkit" holds these skills:
+      | name        | description       | path        |
+      | alpha-skill | A skill of alpha. | alpha-skill |
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 1.0.0   |      |
+    Given the git repository "urlp" adds this .mcp.json to the plugin "urlp":
+      """
+      {"mcpServers": {"tools": {"command": "node", "args": ["server.js"]}}}
+      """
+    Given the git repository "urlp" holds the git repository "toolkit" as a submodule at "skills"
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | urlp | url         | urlp       | false  |
+    Given the marketplace "gits" is added to the user scope
+    Given the user has run "/claude:plugin install urlp@gits --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    When the user lists the mcp tools pi offers
+    Then pi lists these registered mcp servers:
+      | name              |
+      | plugin_urlp_tools |
+
   Scenario: Installing a plugin from a github source whose repository has submodules offers the skills inside them
     Given the git repository "beta" holds these skills:
       | name       | description      | path |
@@ -528,6 +553,34 @@ Feature: Plugin submodules
       | GET    | /acme/missing.git/info/refs?service=git-upload-pack | 404    |
       | GET    | /acme/missing.git/info/refs?service=git-upload-pack | 404    |
     Then the project scope has no installed plugins
+    Then the project scope holds no git clones
+
+  Scenario: Fetching a plugin whose submodule repository is missing names no status of the plugin's own repository
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 1.0.0   |      |
+    Given the git repository "urlp" holds a submodule at "skills" from the git repository "missing", which the git host does not have
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | urlp | url         | urlp       | false  |
+    Given the marketplace "gits" is added to the project scope
+    When the user runs "/claude:plugin fetch urlp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status | reasons        | scope   | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | cause truncated | leaks | rollback partial |
+      | gits             | project           | urlp@gits | urlp | failed | source missing | project | git clone --depth failed: repository-not-found, exit code 1, git printed: for path 'skills'; Cloning into 'skills'...; fatal: repository 'https://{git host}/acme/missing.git/' not found; fatal: clone of 'https://{git host}/acme/missing.git' into submodule path 'skills' failed; Failed to clone 'skills'. Retry scheduled; Cloning into 'skills'...; fatal: repository 'https://{git host}/acme/missing.git/' not found; fatal: clone of 'https://{git host}/acme/missing.git' into submodule path 'skills' failed; Failed to clone 'skills' a second time, aborting | false           |       |                  |
+    Then the git host receives these requests:
+      | method | path                                                | status |
+      | GET    | /acme/urlp.git/info/refs?service=git-upload-pack    | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                      | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                      | 200    |
+      | GET    | /acme/missing.git/info/refs?service=git-upload-pack | 404    |
+      | GET    | /acme/missing.git/info/refs?service=git-upload-pack | 404    |
     Then the project scope holds no git clones
 
   Scenario: Updating a plugin to a revision with a local-path submodule fails as unsupported source and keeps the installed revision

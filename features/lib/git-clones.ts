@@ -6,7 +6,8 @@
  * plugin clone's directory name is its key: 12 hex digits of a hash of the
  * clone URL, followed by `-` and the first 12 hex digits of the commit for a
  * clone pinned to a commit (PURL-04, D-77-04), then `-submodules` for a copy
- * whose submodules are filled (D-SG-36), and alone for the mirror of an
+ * whose submodules are filled (D-SG-36) or `-marketplace` for the release-tag
+ * copy of a git marketplace (D-SG-39), and alone for the mirror of an
  * unpinned source (MIRR-01). The URL hash covers the git host's random port,
  * so a clone is told apart by the `origin` URL its checkout records instead.
  *
@@ -15,10 +16,13 @@
  * repository (SG-HRN-01). The same git gives a clone the local settings an
  * earlier version's clones carry, and reads them back (SG-MIG-01). It also
  * reads the submodules a mirror's work tree holds, and turns a mirror into the
- * one an earlier version cloned without submodules (D-SG-36).
+ * one an earlier version cloned without submodules (D-SG-36). It also makes
+ * the release-tag copy of a git marketplace that an earlier version made,
+ * with no submodules (D-SG-39).
  */
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -34,7 +38,7 @@ export interface GitClone {
 }
 
 const MIRROR_KEY = /^[0-9a-f]{12}$/u;
-const PINNED_KEY = /^[0-9a-f]{12}-([0-9a-f]{12})(?:-submodules)?$/u;
+const PINNED_KEY = /^[0-9a-f]{12}-([0-9a-f]{12})(?:-submodules|-marketplace)?$/u;
 
 // The directories `directory` holds; an absent directory holds none. Any
 // other entry fails, so a stray file shows up.
@@ -268,6 +272,46 @@ export async function giveEarlierVersionSubmoduleState(
     }),
   );
   return readCloneSubmodules(checkout, gitHome);
+}
+
+/**
+ * D-SG-09, D-SG-39: makes the copy of the release-tag commit `commit` of a
+ * git marketplace that an earlier version, which ran no submodule step, left
+ * under the extension root `extensionRoot`. Its key is the per-commit key of
+ * the marketplace's canonical clone URL `canonicalUrl`: 12 hex digits of its
+ * SHA-256, `-`, and the first 12 hex digits of the commit. The copy is a
+ * checkout of the commit, cloned from `repository` with no submodules, so
+ * each submodule directory is empty, and it records `origin`, as the copied
+ * marketplace `.git` did. Returns the submodules it then holds. Each git runs
+ * with the scratch HOME `gitHome`.
+ */
+export async function writeEarlierVersionTagCopy(args: {
+  readonly extensionRoot: string;
+  readonly canonicalUrl: string;
+  readonly repository: string;
+  readonly commit: string;
+  readonly origin: string;
+  readonly gitHome: string;
+}): Promise<CloneSubmodule[]> {
+  const { extensionRoot, canonicalUrl, repository, commit, origin, gitHome } = args;
+  const urlHash = createHash("sha256").update(canonicalUrl).digest("hex").slice(0, 12);
+  const key = `${urlHash}-${commit.slice(0, 12)}`;
+  const clonesDirectory = path.join(extensionRoot, "plugin-clones");
+  const copy = path.join(clonesDirectory, key);
+  await mkdir(clonesDirectory, { recursive: true });
+  await runGit(
+    clonesDirectory,
+    gitHome,
+    "clone",
+    "-q",
+    "--no-checkout",
+    "--no-recurse-submodules",
+    repository,
+    key,
+  );
+  await cloneGit(copy, gitHome, "remote", "set-url", "origin", origin);
+  await cloneGit(copy, gitHome, `--work-tree=${copy}`, "checkout", "-q", "--detach", commit);
+  return readCloneSubmodules(copy, gitHome);
 }
 
 /**

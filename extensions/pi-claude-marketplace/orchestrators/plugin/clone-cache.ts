@@ -26,6 +26,7 @@ import path from "node:path";
 import {
   canonicalCloneUrl,
   gitHubRepositoriesMatch,
+  marketplaceTagCopyKey,
   pluginCloneKey,
   pluginMirrorKey,
   pluginSubmoduleCopyKey,
@@ -126,7 +127,8 @@ async function promoteStagingToClone(
  * carries the auth bundle, an SSH attempt none, because no bundle answers an
  * ssh failure. Before a retry the staging directory is removed, so the next
  * attempt starts as the first did. Only the clone step runs here: a later
- * fetch or checkout never retries (upstream `N1t`).
+ * fetch, checkout, or submodule commit check never retries (upstream `N1t`),
+ * so a clone this extension refused to use reaches the caller as the refusal.
  */
 async function runCloneStep(
   step: {
@@ -160,25 +162,29 @@ async function runCloneStep(
  * `--no-recurse-submodules` as before. A recursive clone whose submodule
  * fails keeps the superproject it cloned, so each caller removes its staging
  * directory on every failure (MA-9).
- *
- * D-SG-36, upstream `o9e`: a recursive clone then runs the submodule commit
- * check (`checkSubmoduleCommits`), so a clone whose submodules are off their
- * recorded commits, or outside the clone, fails in staging and is never
- * promoted or swapped in.
  */
 function mirrorCloneShape(submodules: boolean): CloneSwapArgs["cloneShape"] {
-  return async ({ gitOps, dir, url, ref, auth }) => {
-    await gitOps.clone({
+  return ({ gitOps, dir, url, ref, auth }) =>
+    gitOps.clone({
       dir,
       url,
       ...(ref !== undefined && { ref, singleBranch: true }),
       ...(submodules && { recurseSubmodules: true }),
       ...(auth !== undefined && { auth }),
     });
-    if (submodules) {
-      await checkSubmoduleCommits(gitOps, dir);
-    }
-  };
+}
+
+/**
+ * D-SG-36, upstream `o9e`: after a recursive mirror clone, the submodule
+ * commit check (`checkSubmoduleCommits`), so a clone whose submodules are off
+ * their recorded commits, or outside the clone, fails in staging and is
+ * never promoted or swapped in. It runs once, after the transport loop and
+ * outside every attempt: upstream retries only a failed clone step, so a
+ * refusal is never cloned again over the other transport, and the user reads
+ * the refusal's own reason. A plain clone runs no check.
+ */
+function mirrorCheck(submodules: boolean): CloneSwapArgs["checkStaging"] {
+  return submodules ? ({ gitOps, dir }) => checkSubmoduleCommits(gitOps, dir) : undefined;
 }
 
 /**
@@ -850,6 +856,7 @@ export async function materializeOrRefreshPluginMirror(args: {
             ...(auth !== undefined && { auth }),
           }),
       );
+      await mirrorCheck(args.submodules)?.({ gitOps, dir: stagingDir });
     } catch (err) {
       const leak = await cleanupStaging(removalOps, stagingDir, "plugin mirror staging");
       throw appendLeakToError(err, leak);
@@ -924,16 +931,22 @@ async function installedRootsInMirror(
  * note under the transport's subject. D-SG-10: each re-clone attempt makes
  * the mirror's depth-1 clone of its ref, or of the default branch, and
  * D-SG-36: with `submodules`, a recursive and shallow one
- * (`mirrorCloneShape`).
+ * (`mirrorCloneShape`), which the submodule commit check then checks once,
+ * outside every attempt (`mirrorCheck`).
  */
 function mirrorRefreshPlans(
   transport: CloneTransport,
   submodules: boolean,
-): Pick<CloneSwapArgs, "freshness" | "reclone" | "cloneShape" | "notes" | "subject"> {
+): Pick<
+  CloneSwapArgs,
+  "freshness" | "reclone" | "cloneShape" | "checkStaging" | "notes" | "subject"
+> {
+  const checkStaging = mirrorCheck(submodules);
   return {
     freshness: transport.plan,
     reclone: transport.plan,
     cloneShape: mirrorCloneShape(submodules),
+    ...(checkStaging !== undefined && { checkStaging }),
     notes: transport.notes,
     subject: transport.subject,
   };
@@ -1418,9 +1431,13 @@ export async function resolveGitPluginRootWithSubdir(
  * cannot ride along, because the staging dir never had a work tree to copy
  * one from.
  *
- * Keying: `pluginCloneKey(marketplaceUrl, tagOid)`, the SAME key shape a
- * pinned git-source clone uses, so `clone-gc.ts::deriveLiveCloneKeys` needs no
- * new logic to protect this directory. `marketplaceUrl` is derived through
+ * Keying: a directory marketplace's copy takes `pluginCloneKey(marketplaceUrl,
+ * tagOid)`, the key shape a pinned git-source clone uses, because its tree is
+ * the plain checkout of the tag. D-SG-39: a git marketplace's copy holds the
+ * submodules the step fetched, so it takes `marketplaceTagCopyKey`, and it
+ * never shares a directory with a pinned or filled plugin copy of the same
+ * commit, nor with a copy made before the step ran. `clone-gc.ts` accepts
+ * both key shapes through `perCommitMirrorKey`. `marketplaceUrl` is derived through
  * the EXISTING `deriveMarketplaceUrl` (reused, not reinvented); a marketplace
  * checkout with no discoverable origin remote (RESEARCH assumption A2) still
  * needs a derivable key, so the URL half falls back to the marketplace's own
@@ -1456,7 +1473,11 @@ export async function materializeMarketplaceTagClone(args: {
   const marketplaceUrl =
     (await deriveMarketplaceUrl(args.marketplaceSource, args.marketplaceRoot)) ??
     `marketplace-name:${args.marketplaceName}`;
-  const key = pluginCloneKey(marketplaceUrl, args.tagOid);
+  const remote = gitMarketplaceSource(args.marketplaceSource);
+  const key =
+    remote === undefined
+      ? pluginCloneKey(marketplaceUrl, args.tagOid)
+      : marketplaceTagCopyKey(marketplaceUrl, args.tagOid);
   const dest = await args.locations.pluginCloneDir(key);
 
   // A present key dir is a byte-equivalent warm cache (same key => same tag
@@ -1469,7 +1490,6 @@ export async function materializeMarketplaceTagClone(args: {
     // marketplace is a depth-1 clone, so the copy first fetches the tag's
     // commit, and that commit alone, from the marketplace remote with
     // `fetch --depth 1`; a directory marketplace's repository already holds it.
-    const remote = gitMarketplaceSource(args.marketplaceSource);
     try {
       await copyGitDir(path.join(args.marketplaceRoot, ".git"), staging);
       await checkOutMarketplaceTagCopy(gitOps, staging, args.tagOid, remote, args.resolveAuth);

@@ -4,8 +4,11 @@ import { describe, test } from "node:test";
 import {
   canonicalCloneUrl,
   gitHubRepositoriesMatch,
+  isPluginCloneKey,
+  marketplaceTagCopyKey,
   networkCloneUrl,
   originMatchesSource,
+  perCommitMirrorKey,
   pluginCloneKey,
   pluginMirrorKey,
   pluginSubmoduleCopyKey,
@@ -120,6 +123,105 @@ describe("pluginSubmoduleCopyKey", () => {
       "97393e7e6b5a-a1b2c3d4e5f7-submodules",
     ]);
   });
+});
+
+describe("marketplaceTagCopyKey", () => {
+  test("D-SG-39: is the per-commit key of the same URL and commit followed by -marketplace", () => {
+    // arrange
+    const canonicalUrl = "https://github.com/o/r";
+    const fullSha = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+
+    // act
+    const keys = {
+      plain: pluginCloneKey(canonicalUrl, fullSha),
+      submodules: pluginSubmoduleCopyKey(canonicalUrl, fullSha),
+      marketplace: marketplaceTagCopyKey(canonicalUrl, fullSha),
+    };
+
+    // assert
+    assert.deepStrictEqual(keys, {
+      plain: "97393e7e6b5a-a1b2c3d4e5f6",
+      submodules: "97393e7e6b5a-a1b2c3d4e5f6-submodules",
+      marketplace: "97393e7e6b5a-a1b2c3d4e5f6-marketplace",
+    });
+  });
+});
+
+describe("isPluginCloneKey", () => {
+  for (const key of [
+    "97393e7e6b5a",
+    "97393e7e6b5a-a1b2c3d4e5f6",
+    "97393e7e6b5a-a1b2c3d4e5f6-submodules",
+    "97393e7e6b5a-a1b2c3d4e5f6-marketplace",
+  ]) {
+    test(`UF-1, D-SG-36, D-SG-39: accepts the plugin clone key ${key}`, () => {
+      // arrange
+      const cloneKey = key;
+
+      // act
+      const accepted = isPluginCloneKey(cloneKey);
+
+      // assert
+      assert.strictEqual(accepted, true);
+    });
+  }
+
+  for (const key of [
+    "",
+    "shared",
+    "97393e7e6b5",
+    "97393E7E6B5A",
+    "97393e7e6b5a-",
+    "97393e7e6b5a-a1b2c3d4e5f",
+    "97393e7e6b5a-submodules",
+    "97393e7e6b5a-a1b2c3d4e5f6-",
+    "97393e7e6b5a-a1b2c3d4e5f6-modules",
+    "97393e7e6b5a-a1b2c3d4e5f6-submodules-submodules",
+    "97393e7e6b5a-a1b2c3d4e5f6-submodules-marketplace",
+  ]) {
+    test(`UF-1: refuses ${JSON.stringify(key)} as a plugin clone key`, () => {
+      // arrange
+      const cloneKey = key;
+
+      // act
+      const accepted = isPluginCloneKey(cloneKey);
+
+      // assert
+      assert.strictEqual(accepted, false);
+    });
+  }
+});
+
+describe("perCommitMirrorKey", () => {
+  for (const key of [
+    "97393e7e6b5a-a1b2c3d4e5f6",
+    "97393e7e6b5a-a1b2c3d4e5f6-submodules",
+    "97393e7e6b5a-a1b2c3d4e5f6-marketplace",
+  ]) {
+    test(`GIT-02, D-SG-36, D-SG-39: gives the mirror key of the per-commit key ${key}`, () => {
+      // arrange
+      const cloneKey = key;
+
+      // act
+      const mirrorKey = perCommitMirrorKey(cloneKey);
+
+      // assert
+      assert.strictEqual(mirrorKey, "97393e7e6b5a");
+    });
+  }
+
+  for (const key of ["97393e7e6b5a", "shared", "97393e7e6b5a-a1b2c3d4e5f6-modules"]) {
+    test(`GIT-02: gives no mirror key for ${JSON.stringify(key)}, which is no per-commit key`, () => {
+      // arrange
+      const cloneKey = key;
+
+      // act
+      const mirrorKey = perCommitMirrorKey(cloneKey);
+
+      // assert
+      assert.strictEqual(mirrorKey, undefined);
+    });
+  }
 });
 
 describe("pluginMirrorKey", () => {

@@ -140,6 +140,23 @@ function fires(trigger: Trigger, exitCode: number | null, stderr: string, own: s
   return trigger instanceof RegExp ? trigger.test(own) : trigger.wholeStderr.test(stderr);
 }
 
+// git's own failure lines that name the URL of the remote that failed: a
+// refused credential, a missing credential, a missing repository, and an
+// HTTP or network failure.
+const FAILED_REMOTE_LINE =
+  /^fatal: (?:Authentication failed for|could not read (?:Username|Password) for|repository|unable to access) '([^']+)'/m;
+
+/**
+ * D-SG-36, D-SG-39: the URL that git's first own failure line in `stderr`
+ * names, or undefined when no such line names one. A request that fetches
+ * submodules reaches the remote of each submodule too, so this tells which
+ * remote failed. The lines a server sent (`remote: `) are not read (WR-01).
+ */
+export function failedRemoteUrl(stderr: string): string | undefined {
+  const own = stderr.replace(/\r\n?/g, "\n").replace(REMOTE_LINE, "");
+  return FAILED_REMOTE_LINE.exec(own)?.[1];
+}
+
 /**
  * SG-PRC-05: the failure of a git command that exited with `exitCode` (null
  * when it closed without one) and printed `stderr`. Line ends are folded to LF
