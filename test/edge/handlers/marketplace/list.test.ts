@@ -23,12 +23,14 @@
 // test/orchestrators/marketplace/list.test.ts and are not restated here.
 //
 // The listing is read-only (NFR-5), so every case owns a fail-fast replacement
-// of `https.request`, the door the git transport opens. NO CASE ASSERTS A CALL
+// of `https.request`, Node's in-process HTTPS client. NO CASE ASSERTS A CALL
 // COUNT AGAINST IT, and the replacement is NOT an offline proof: the import
 // closure of `edge/handlers/marketplace/list.ts` reaches no HTTP client at all,
-// so a zero here could not rise whatever this surface did. What it is, is a
-// hermeticity device -- a dial-out this path acquires later fails the case
-// where it happens. See `installNetworkTrap`.
+// so a zero here could not rise whatever this surface did. git runs as a child
+// process that `platform/git-process.ts` starts (D-SG-01), which the
+// replacement does not see. What it is, is a hermeticity device -- an
+// in-process dial-out this path acquires later fails the case where it happens.
+// See `installNetworkTrap`.
 //
 // No exhaustiveness claim: marketplace/list.ts holds no switch and no
 // closed-union dispatch, so a missing-arm plant has no target here. No case
@@ -67,8 +69,8 @@ interface HermeticScope {
 }
 
 /**
- * Replace the door the git transport opens with a fail-fast throw owned by the
- * test context, which restores it after the case.
+ * Replace `https.request`, Node's in-process HTTPS client, with a fail-fast
+ * throw owned by the test context, which restores it after the case.
  *
  * A HERMETICITY DEVICE, not an offline proof: nothing in this handler's import
  * closure can open a connection, so no count asserted against it could ever

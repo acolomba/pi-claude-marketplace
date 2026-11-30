@@ -32,17 +32,18 @@
 // removes it and supplying the flag is refused because the local layer does not
 // declare it (LAYER-02).
 //
-// Every case also installs a fail-fast replacement of `https.request`, the door
-// the git transport opens. NO CASE ASSERTS A CALL COUNT AGAINST IT. The git
-// transport IS in this handler's import graph -- `orchestrators/marketplace/
-// shared.ts` supplies the removal cascade and also re-exports the git
-// operations -- but every fixture here declares a PATH source, which never
-// reaches the transport with or without any flag, so a zero asserted over one
-// would be vacuous even with the door correct. What the replacement is, is a
-// hermeticity device: a dial-out this path acquires later fails the case where
-// it happens. See `installNetworkTrap`. The architecture suite that gates
-// network reach names orchestrator files only and says nothing about the edge
-// tier.
+// Every case also installs a fail-fast replacement of `https.request`, Node's
+// in-process HTTPS client. NO CASE ASSERTS A CALL COUNT AGAINST IT. The git
+// operations ARE in this handler's import graph -- `orchestrators/marketplace/
+// shared.ts` supplies the removal cascade and also re-exports them -- but git
+// runs as a child process that `platform/git-process.ts` starts (D-SG-01),
+// which the replacement does not see. Every fixture here declares a PATH
+// source, which runs no git with or without any flag, so a zero asserted over
+// one would be vacuous even if the replacement saw git. What the replacement
+// is, is a hermeticity device: an in-process dial-out this path acquires later
+// fails the case where it happens. See `installNetworkTrap`. The architecture
+// suite that gates network reach names orchestrator files only and says
+// nothing about the edge tier.
 //
 // No exhaustiveness claim: marketplace/remove.ts holds no switch and no
 // closed-union dispatch, so a missing-arm plant has no target here. No case
@@ -107,8 +108,8 @@ interface HermeticWorkspace {
 }
 
 /**
- * Replace the door the git transport opens with a fail-fast throw owned by the
- * test context, which restores it after the case.
+ * Replace `https.request`, Node's in-process HTTPS client, with a fail-fast
+ * throw owned by the test context, which restores it after the case.
  *
  * A HERMETICITY DEVICE, not an offline proof: every fixture here is a path
  * source, which never reaches the transport, so no count asserted against this

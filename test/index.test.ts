@@ -33,13 +33,15 @@
 // discover event that refuses a chosen working-directory read, and a `Proxy`
 // over the boundary's own context whose notification member throws.
 //
-// NFR-5: every case replaces `https.request`, the door the git transport opens,
+// NFR-5: every case replaces `https.request`, Node's in-process HTTPS client,
 // with a fail-fast throw. NO CASE ASSERTS A CALL COUNT AGAINST IT. The factory
-// statically imports the module that re-exports the git operations, so the
-// transport is in this module's import graph, but no input any case here builds
-// turns it on: the injected operations reach only the subcommand handlers, which
-// no case dispatches. A zero that cannot rise is not a measurement, so none is
-// asserted. What the replacement is, is a hermeticity device: a dial-out reached
+// statically imports the module that re-exports the git operations, so those
+// operations are in this module's import graph, but no input any case here
+// builds turns them on: the injected operations reach only the subcommand
+// handlers, which no case dispatches. git runs as a child process that
+// `platform/git-process.ts` starts (D-SG-01), which the replacement does not
+// see. A zero that cannot rise is not a measurement, so none is asserted. What
+// the replacement is, is a hermeticity device: an in-process dial-out reached
 // from any of these cases fails where it happens.
 
 import assert from "node:assert/strict";
@@ -269,9 +271,9 @@ function refuseEveryNotification(
 }
 
 /**
- * Replace the door the git transport opens with a fail-fast throw owned by the
- * test context, which restores it after the case. See the NFR-5 note in the file
- * header for why no case asserts a count against it.
+ * Replace `https.request`, Node's in-process HTTPS client, with a fail-fast
+ * throw owned by the test context, which restores it after the case. See the
+ * NFR-5 note in the file header for why no case asserts a count against it.
  */
 function installNetworkTrap(t: TestContext): void {
   t.mock.method(https, "request", (): never => {
