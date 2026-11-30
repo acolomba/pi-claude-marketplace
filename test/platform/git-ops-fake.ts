@@ -83,6 +83,8 @@ export interface GitOpsFakeCalls {
     readonly dir: string;
     readonly ref: string;
     readonly fromCopiedGitDir?: boolean;
+    readonly lazyFetch?: true;
+    readonly auth?: GitAuthBundle;
   }>;
   readonly checkoutPinnedCommit: Array<{
     readonly dir: string;
@@ -159,6 +161,14 @@ function snapshotCloneCall(
 function snapshotFetchCommitCall(
   options: Parameters<GitOps["fetchCommit"]>[0],
 ): GitOpsFakeCalls["fetchCommit"][number] {
+  const { auth, ...dataOptions } = options;
+  const snapshot = structuredClone(dataOptions);
+  return auth === undefined ? snapshot : { ...snapshot, auth };
+}
+
+function snapshotCheckoutCall(
+  options: Parameters<GitOps["checkout"]>[0],
+): GitOpsFakeCalls["checkout"][number] {
   const { auth, ...dataOptions } = options;
   const snapshot = structuredClone(dataOptions);
   return auth === undefined ? snapshot : { ...snapshot, auth };
@@ -302,7 +312,7 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
       state.localRefs[fetchOptions.sha] = fetchOptions.sha;
     },
     async checkout(checkoutOptions) {
-      calls.checkout.push(structuredClone(checkoutOptions));
+      calls.checkout.push(snapshotCheckoutCall(checkoutOptions));
       if (options.checkoutError !== undefined) {
         throw options.checkoutError;
       }

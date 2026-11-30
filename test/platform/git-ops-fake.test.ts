@@ -323,6 +323,12 @@ describe("createGitOpsFake", () => {
       ref: "main",
       auth,
     });
+    await git.gitOps.checkout({
+      dir: "/memory/clone",
+      ref: UPDATED_OID_OF_FAKE,
+      lazyFetch: true,
+      auth,
+    });
     const remoteOid = await git.gitOps.resolveRemoteRef({ url: REMOTE_URL, ref: "main", auth });
 
     // assert
@@ -337,7 +343,7 @@ describe("createGitOpsFake", () => {
           auth,
         },
       ],
-      checkout: [],
+      checkout: [{ dir: "/memory/clone", ref: UPDATED_OID_OF_FAKE, lazyFetch: true, auth }],
       checkoutPinnedCommit: [],
       updateSubmodules: [],
       listIndexEntries: [],
@@ -349,6 +355,7 @@ describe("createGitOpsFake", () => {
     });
     assert.strictEqual(git.state.calls.clone[0]?.auth, auth);
     assert.strictEqual(git.state.calls.fetchCommit[0]?.auth, auth);
+    assert.strictEqual(git.state.calls.checkout[0]?.auth, auth);
     assert.strictEqual(git.state.calls.resolveRemoteRef[0]?.auth, auth);
   });
 });

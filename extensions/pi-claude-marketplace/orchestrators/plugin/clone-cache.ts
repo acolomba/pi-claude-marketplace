@@ -30,6 +30,7 @@ import {
   pluginMirrorKey,
   pluginSubmoduleCopyKey,
 } from "../../domain/clone-key.ts";
+import { isCommitIdRef } from "../../domain/commit-pin.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { parsePluginSource, urlPathIdentity } from "../../domain/source.ts";
 import { loadState } from "../../persistence/state-io.ts";
@@ -1097,11 +1098,50 @@ async function deriveMarketplaceUrl(
 /**
  * D-SG-09: the marketplace's own git source when it is a `github` or `url`
  * marketplace, whose checkout is a depth-1 clone that may lack a tag's
- * commit; undefined for a directory marketplace, whose repository holds it.
+ * commit, or, at a commit id (D-SG-40), a whole-history clone that may lack
+ * its files; undefined for a directory marketplace, whose repository holds
+ * both.
  */
 function gitMarketplaceSource(storedSource: unknown): GitHubSource | UrlSource | undefined {
   const source = parsePluginSource(storedSource);
   return source.kind === "github" || source.kind === "url" ? source : undefined;
+}
+
+/**
+ * D-SG-09, D-SG-40: check the tag commit `tagOid` out in `staging`, a copy of
+ * the marketplace's `.git`. A directory marketplace (`remote` undefined) holds
+ * the commit and its files, so the checkout runs on the local lane. A git
+ * marketplace pinned to a commit holds the commit but maybe not its files, so
+ * the checkout asks for lazy fetch with the host's bundle. Any other git
+ * marketplace first fetches the one commit, then checks it out locally.
+ */
+async function checkOutMarketplaceTagCopy(
+  gitOps: GitOps,
+  staging: string,
+  tagOid: string,
+  remote: GitHubSource | UrlSource | undefined,
+  resolveAuth: ((cloneUrl: string, kind: GitBackedSource["kind"]) => GitAuthBundle) | undefined,
+): Promise<void> {
+  if (remote === undefined) {
+    await gitOps.checkout({ dir: staging, ref: tagOid, fromCopiedGitDir: true });
+    return;
+  }
+
+  const auth = resolveAuth?.(canonicalCloneUrl(remote), remote.kind);
+  const authOption = auth === undefined ? {} : { auth };
+  if (remote.ref !== undefined && isCommitIdRef(remote.ref)) {
+    await gitOps.checkout({
+      dir: staging,
+      ref: tagOid,
+      fromCopiedGitDir: true,
+      lazyFetch: true,
+      ...authOption,
+    });
+    return;
+  }
+
+  await gitOps.fetchCommit({ dir: staging, sha: tagOid, unshallow: false, ...authOption });
+  await gitOps.checkout({ dir: staging, ref: tagOid, fromCopiedGitDir: true });
 }
 
 /**
@@ -1350,7 +1390,12 @@ export async function resolveGitPluginRootWithSubdir(
  * there. D-SG-09: a `github` or `url` marketplace is a depth-1 clone, so
  * between the copy and the checkout the copy fetches the tag's commit
  * (`fetch --depth 1 origin <oid>`) with the marketplace host's auth bundle; a
- * failed fetch cleans the staging dir and fails the copy. The tag is checked
+ * failed fetch cleans the staging dir and fails the copy. D-SG-40: a `github`
+ * or `url` marketplace whose ref is a commit id is a whole-history clone that
+ * holds every tag's commit, often with a blob filter, so the copy fetches
+ * nothing and checks the tag out with lazy fetch and the host's bundle, and
+ * git downloads the tag's files from the marketplace's recorded origin; a
+ * failed checkout cleans the staging dir and fails the copy. The tag is checked
  * out inside a COPY's own gitdir, never against a `gitdir` naming the
  * marketplace clone: a checkout writes the index of the gitdir it runs
  * against, which would silently desync the marketplace clone's own index. Copying `.git` alone (not the work tree) means every index read and
@@ -1382,7 +1427,8 @@ export async function materializeMarketplaceTagClone(args: {
   gitOps?: GitOps;
   /**
    * D-SG-09: builds the auth bundle of a git marketplace's host for the tag
-   * commit's fetch. It runs only on a cold key of a git marketplace, so a
+   * commit's fetch, or for the lazy checkout of a marketplace pinned to a
+   * commit (D-SG-40). It runs only on a cold key of a git marketplace, so a
    * warm copy and a directory marketplace build none.
    */
   resolveAuth?: (cloneUrl: string, kind: GitBackedSource["kind"]) => GitAuthBundle;
@@ -1413,18 +1459,7 @@ export async function materializeMarketplaceTagClone(args: {
     const remote = gitMarketplaceSource(args.marketplaceSource);
     try {
       await copyGitDir(path.join(args.marketplaceRoot, ".git"), staging);
-      if (remote !== undefined) {
-        await gitOps.fetchCommit({
-          dir: staging,
-          sha: args.tagOid,
-          unshallow: false,
-          ...(args.resolveAuth !== undefined && {
-            auth: args.resolveAuth(canonicalCloneUrl(remote), remote.kind),
-          }),
-        });
-      }
-
-      await gitOps.checkout({ dir: staging, ref: args.tagOid, fromCopiedGitDir: true });
+      await checkOutMarketplaceTagCopy(gitOps, staging, args.tagOid, remote, args.resolveAuth);
     } catch (err) {
       const leak = await cleanupStaging(removalOps, staging, "marketplace tag clone staging");
       throw appendLeakToError(err, leak);

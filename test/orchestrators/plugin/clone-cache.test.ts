@@ -6,6 +6,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  realpath,
   rename,
   rm,
   stat,
@@ -52,6 +53,7 @@ import {
   SubmoduleCheckError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
+import { HttpsGitHost } from "../../../features/lib/https-git-host/server.ts";
 import { MISSING_OID } from "../../platform/git-ops-contract.ts";
 import { checkoutFailure, createGitOpsFake } from "../../platform/git-ops-fake.ts";
 import {
@@ -3354,7 +3356,21 @@ interface TagCopyOperation {
   readonly ref?: string;
   readonly unshallow?: boolean;
   readonly fromCopiedGitDir?: boolean;
+  readonly lazyFetch?: true;
   readonly auth?: GitAuthBundle;
+}
+
+/**
+ * The production checkout on the local lane, with no lazy fetch: the
+ * marketplace clones of these cases hold every object, so a lazy checkout
+ * would fetch nothing, and no case may reach the network lane.
+ */
+function localCheckout(opts: Parameters<GitOps["checkout"]>[0]): Promise<void> {
+  return DEFAULT_GIT_OPS.checkout({
+    dir: opts.dir,
+    ref: opts.ref,
+    ...(opts.fromCopiedGitDir !== undefined && { fromCopiedGitDir: opts.fromCopiedGitDir }),
+  });
 }
 
 /**
@@ -3364,6 +3380,7 @@ interface TagCopyOperation {
 function recordingTagCopyGitOps(
   locations: ScopedLocations,
   fetchCommit: GitOps["fetchCommit"] = () => Promise.resolve(),
+  checkout: GitOps["checkout"] = localCheckout,
 ): { readonly gitOps: GitOps; readonly operations: TagCopyOperation[] } {
   const operations: TagCopyOperation[] = [];
   const where = async (dir: string): Promise<Pick<TagCopyOperation, "copied" | "inStaging">> => ({
@@ -3390,8 +3407,10 @@ function recordingTagCopyGitOps(
           ...(await where(opts.dir)),
           ref: opts.ref,
           ...(opts.fromCopiedGitDir !== undefined && { fromCopiedGitDir: opts.fromCopiedGitDir }),
+          ...(opts.lazyFetch !== undefined && { lazyFetch: opts.lazyFetch }),
+          ...(opts.auth !== undefined && { auth: opts.auth }),
         });
-        return DEFAULT_GIT_OPS.checkout(opts);
+        return checkout(opts);
       },
     },
   };
@@ -3608,6 +3627,243 @@ void test("D-SG-09: real git gives a depth-1 marketplace clone's tag copy the tr
         "checkout -f",
       ],
       marketplaceHead: await upstream.run("rev-parse", "HEAD"),
+    },
+  );
+});
+
+/** A full lower-case commit id, the ref of a marketplace pinned to a commit (D-SG-40). */
+const MARKETPLACE_PIN = "abcdef0123456789abcdef0123456789abcdef01";
+
+void test("D-SG-40: a github marketplace pinned to a commit checks the tag out of the copy with lazy fetch and its host's bundle, fetching nothing first", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const marketplaceRoot = await buildMarketplaceCheckout(t, {
+    originUrl: GITHUB_REPO_URL,
+    plugins: [],
+  });
+  const tagOid = await tagMarketplaceHead(marketplaceRoot, "foo--v1.0.0");
+  const recorded = recordingTagCopyGitOps(locations, () =>
+    Promise.reject(new Error("a commit-pinned marketplace's tag copy fetches nothing")),
+  );
+  const auth = publicCloneAuth();
+  const authRequests: unknown[] = [];
+
+  // act
+  const tagClone = await materializeMarketplaceTagClone({
+    locations,
+    marketplaceRoot,
+    marketplaceSource: `owner/repo#${MARKETPLACE_PIN}`,
+    marketplaceName: "marketplace",
+    pathSource: pathSource("./plugins/foo"),
+    tagOid,
+    gitOps: recorded.gitOps,
+    resolveAuth: (cloneUrl, kind) => {
+      authRequests.push([cloneUrl, kind]);
+      return auth;
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    { kind: tagClone.kind, operations: recorded.operations, authRequests },
+    {
+      kind: "materialized",
+      operations: [
+        {
+          op: "checkout",
+          inStaging: true,
+          copied: true,
+          ref: tagOid,
+          fromCopiedGitDir: true,
+          lazyFetch: true,
+          auth,
+        },
+      ],
+      authRequests: [[GITHUB_REPO_URL, "github"]],
+    },
+  );
+});
+
+void test("D-SG-40: a url marketplace pinned to a commit with no auth builder checks the tag out with lazy fetch and no bundle", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const marketplaceRoot = await buildMarketplaceCheckout(t, {
+    originUrl: OTHER_REPO_URL,
+    plugins: [],
+  });
+  const tagOid = await tagMarketplaceHead(marketplaceRoot, "foo--v1.0.0");
+  const recorded = recordingTagCopyGitOps(locations);
+
+  // act
+  await materializeMarketplaceTagClone({
+    locations,
+    marketplaceRoot,
+    marketplaceSource: `${OTHER_REPO_URL}.git#${MARKETPLACE_PIN}`,
+    marketplaceName: "marketplace",
+    pathSource: pathSource("./plugins/foo"),
+    tagOid,
+    gitOps: recorded.gitOps,
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    recorded.operations.map(({ op, lazyFetch, auth }) => [op, lazyFetch, auth]),
+    [["checkout", true, undefined]],
+  );
+});
+
+void test("D-SG-40: a marketplace whose ref is a branch name keeps the fetch and the local checkout", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const marketplaceRoot = await buildMarketplaceCheckout(t, {
+    originUrl: GITHUB_REPO_URL,
+    plugins: [],
+  });
+  const tagOid = await tagMarketplaceHead(marketplaceRoot, "foo--v1.0.0");
+  const recorded = recordingTagCopyGitOps(locations);
+
+  // act
+  await materializeMarketplaceTagClone({
+    locations,
+    marketplaceRoot,
+    marketplaceSource: "owner/repo#main",
+    marketplaceName: "marketplace",
+    pathSource: pathSource("./plugins/foo"),
+    tagOid,
+    gitOps: recorded.gitOps,
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    recorded.operations.map(({ op, lazyFetch }) => [op, lazyFetch]),
+    [
+      ["fetchCommit", undefined],
+      ["checkout", undefined],
+    ],
+  );
+});
+
+void test("D-SG-40, MA-9: a failed lazy checkout of a commit-pinned marketplace's tag copy cleans staging and rethrows", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const marketplaceRoot = await buildMarketplaceCheckout(t, {
+    originUrl: GITHUB_REPO_URL,
+    plugins: [],
+  });
+  const tagOid = await tagMarketplaceHead(marketplaceRoot, "foo--v1.0.0");
+  const checkoutError = new GitCommandError({ kind: "network" }, { operation: "checkout -f" });
+  const recorded = recordingTagCopyGitOps(locations, undefined, () =>
+    Promise.reject(checkoutError),
+  );
+
+  // act
+  const materializing = materializeMarketplaceTagClone({
+    locations,
+    marketplaceRoot,
+    marketplaceSource: `owner/repo#${MARKETPLACE_PIN}`,
+    marketplaceName: "marketplace",
+    pathSource: pathSource("./plugins/foo"),
+    tagOid,
+    gitOps: recorded.gitOps,
+  });
+
+  // assert
+  await assert.rejects(materializing, (err: unknown) => err === checkoutError);
+  assert.deepStrictEqual(
+    {
+      operations: recorded.operations.map(({ op, lazyFetch }) => [op, lazyFetch]),
+      staging: await stagingEntries(locations),
+      promoted: await pathExists(
+        await locations.pluginCloneDir(pluginCloneKey(GITHUB_REPO_URL, tagOid)),
+      ),
+    },
+    { operations: [["checkout", true]], staging: [], promoted: false },
+  );
+});
+
+void test("D-SG-40: real git checks an older tag of a blob-filtered marketplace clone pinned to a commit out of the copy, downloading its files", async (t) => {
+  // arrange: a filtering host serves a marketplace whose release tag names an
+  // older commit than the one the marketplace is pinned to, so the pinned
+  // clone holds that commit but not its files.
+  const hostRoot = await realpath(await mkdtemp(path.join(tmpdir(), "clone-cache-host-")));
+  t.after(() => rm(hostRoot, { recursive: true, force: true }));
+  const host = await HttpsGitHost.start(hostRoot);
+  t.after(() => host.close());
+  const upstream = await createGitTestRepository(t, { boundary: "local" });
+  const tagged = await upstream.commit(
+    [
+      {
+        filepath: ".claude-plugin/marketplace.json",
+        contents: '{"name":"marketplace","plugins":[]}',
+      },
+      {
+        filepath: "plugins/foo/.claude-plugin/plugin.json",
+        contents: '{"name":"foo","version":"1.0.0"}',
+      },
+    ],
+    "release foo 1.0.0",
+  );
+  await upstream.run("tag", "-a", "-m", "foo 1.0.0", "foo--v1.0.0", tagged);
+  const pinned = await upstream.commit(
+    [
+      {
+        filepath: "plugins/foo/.claude-plugin/plugin.json",
+        contents: '{"name":"foo","version":"2.0.0"}',
+      },
+    ],
+    "foo 2.0.0",
+  );
+  await upstream.cloneBare(host.repositoryPath("marketplace"));
+  const parent = await mkdtemp(path.join(tmpdir(), "clone-cache-pinned-copy-"));
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  const marketplaceRoot = path.join(parent, "marketplace");
+  const recorded = recordingGitProcess(
+    await hermeticGitProcess(t, { GIT_SSL_CAINFO: host.certificatePath }),
+  );
+  const gitOps = systemGitOps(recorded.gitProcess);
+  const url = host.repositoryUrl("marketplace");
+  await gitOps.clone({ dir: marketplaceRoot, url, commitPin: { blobFilter: true } });
+  assert.deepStrictEqual(await gitOps.checkoutPinnedCommit({ dir: marketplaceRoot, sha: pinned }), {
+    kind: "checked-out",
+  });
+  const locations = await freshLocations(t);
+  recorded.requests.splice(0);
+
+  // act
+  const tagClone = await materializeMarketplaceTagClone({
+    locations,
+    marketplaceRoot,
+    marketplaceSource: `${url}#${pinned}`,
+    marketplaceName: "marketplace",
+    pathSource: pathSource("./plugins/foo"),
+    tagOid: tagged,
+    gitOps,
+    resolveAuth: publicCloneAuth,
+  });
+
+  // assert
+  assert.ok(tagClone.kind === "materialized");
+  assert.deepStrictEqual(
+    {
+      plugin: await readFile(
+        path.join(tagClone.pluginRoot, ".claude-plugin", "plugin.json"),
+        "utf8",
+      ),
+      operations: recorded.requests.map((request) =>
+        [request.lane, request.subcommand, ...(request.options ?? []).slice(0, 1)].join(" "),
+      ),
+      marketplaceHead: await gitTestCheckout(marketplaceRoot).run("rev-parse", "HEAD"),
+    },
+    {
+      plugin: '{"name":"foo","version":"1.0.0"}',
+      operations: [
+        "local config --local",
+        "local config --local",
+        "local config --local",
+        "local config --local",
+        "network checkout -f",
+      ],
+      marketplaceHead: pinned,
     },
   );
 });
