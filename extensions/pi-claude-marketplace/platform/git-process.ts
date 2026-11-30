@@ -397,7 +397,7 @@ const NO_PROTOCOL = "/";
 // `-` is refused and `--` ends the argv, which keeps every operand a ref.
 // `submodule` refuses `--end-of-options` and prints its usage text, so its
 // operands, which are paths (D-SG-39), follow `--`. `grep` reads the operand
-// after `--end-of-options` as a revision (E-P7-17), so each of its patterns
+// after `--end-of-options` as a revision (D-SG-39), so each of its patterns
 // follows its own `-e`, where a pattern that starts with `-` stays a pattern,
 // and its paths follow `--`. `ls-files`, which reads a clone's index whole,
 // and `version` take no operands. The marker is added once, and only when
@@ -534,7 +534,7 @@ interface LaneRules extends EnvironmentChange {
 // D-SG-38, upstream `nn`, amending D-SG-05's WR-02 rule: a GIT_ALLOW_PROTOCOL
 // in git's environment beats every `-c protocol.<name>.allow` pair, so one
 // that names `ext` would let git run an `ext::` command, and one that names
-// `file` would let a submodule read a repository on disk (E-P7-05, E-P7-06).
+// `file` would let a submodule read a repository on disk.
 // The network lane removes the variable, and this rule keeps what it meant
 // for the transports Pi uses: a ban for each LISTED_PROTOCOLS name that the
 // list leaves out. Names compare exactly, as git compares them, so an empty

@@ -1584,7 +1584,7 @@ function hasVariable(env: NodeJS.ProcessEnv, name: string, platform: NodeJS.Plat
 /**
  * D-SG-18, upstream `Qmt`: whether the user chose the command git runs for
  * ssh. `GIT_SSH_COMMAND` or `GIT_SSH` in `user.env` counts when present, an
- * empty value included (Pitfall 4). So does `core.sshCommand` in the user's
+ * empty value included. So does `core.sshCommand` in the user's
  * git config, read as the git process reads the user's ssh choice. `user.env`
  * is the environment Pi started with, never a git child's, which holds Pi's
  * own wrapper (D-SG-05). A config read that fails reads as no setting and
