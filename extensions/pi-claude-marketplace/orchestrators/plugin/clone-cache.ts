@@ -126,7 +126,8 @@ async function promoteStagingToClone(
  * carries the auth bundle, an SSH attempt none, because no bundle answers an
  * ssh failure. Before a retry the staging directory is removed, so the next
  * attempt starts as the first did. Only the clone step runs here: a later
- * fetch or checkout never retries (upstream `N1t`).
+ * fetch, checkout, or submodule commit check never retries (upstream `N1t`),
+ * so a clone this extension refused to use reaches the caller as the refusal.
  */
 async function runCloneStep(
   step: {
@@ -160,25 +161,29 @@ async function runCloneStep(
  * `--no-recurse-submodules` as before. A recursive clone whose submodule
  * fails keeps the superproject it cloned, so each caller removes its staging
  * directory on every failure (MA-9).
- *
- * D-SG-36, upstream `o9e`: a recursive clone then runs the submodule commit
- * check (`checkSubmoduleCommits`), so a clone whose submodules are off their
- * recorded commits, or outside the clone, fails in staging and is never
- * promoted or swapped in.
  */
 function mirrorCloneShape(submodules: boolean): CloneSwapArgs["cloneShape"] {
-  return async ({ gitOps, dir, url, ref, auth }) => {
-    await gitOps.clone({
+  return ({ gitOps, dir, url, ref, auth }) =>
+    gitOps.clone({
       dir,
       url,
       ...(ref !== undefined && { ref, singleBranch: true }),
       ...(submodules && { recurseSubmodules: true }),
       ...(auth !== undefined && { auth }),
     });
-    if (submodules) {
-      await checkSubmoduleCommits(gitOps, dir);
-    }
-  };
+}
+
+/**
+ * D-SG-36, upstream `o9e`: after a recursive mirror clone, the submodule
+ * commit check (`checkSubmoduleCommits`), so a clone whose submodules are off
+ * their recorded commits, or outside the clone, fails in staging and is
+ * never promoted or swapped in. It runs once, after the transport loop and
+ * outside every attempt: upstream retries only a failed clone step, so a
+ * refusal is never cloned again over the other transport, and the user reads
+ * the refusal's own reason. A plain clone runs no check.
+ */
+function mirrorCheck(submodules: boolean): CloneSwapArgs["checkStaging"] {
+  return submodules ? ({ gitOps, dir }) => checkSubmoduleCommits(gitOps, dir) : undefined;
 }
 
 /**
@@ -850,6 +855,7 @@ export async function materializeOrRefreshPluginMirror(args: {
             ...(auth !== undefined && { auth }),
           }),
       );
+      await mirrorCheck(args.submodules)?.({ gitOps, dir: stagingDir });
     } catch (err) {
       const leak = await cleanupStaging(removalOps, stagingDir, "plugin mirror staging");
       throw appendLeakToError(err, leak);
@@ -924,16 +930,22 @@ async function installedRootsInMirror(
  * note under the transport's subject. D-SG-10: each re-clone attempt makes
  * the mirror's depth-1 clone of its ref, or of the default branch, and
  * D-SG-36: with `submodules`, a recursive and shallow one
- * (`mirrorCloneShape`).
+ * (`mirrorCloneShape`), which the submodule commit check then checks once,
+ * outside every attempt (`mirrorCheck`).
  */
 function mirrorRefreshPlans(
   transport: CloneTransport,
   submodules: boolean,
-): Pick<CloneSwapArgs, "freshness" | "reclone" | "cloneShape" | "notes" | "subject"> {
+): Pick<
+  CloneSwapArgs,
+  "freshness" | "reclone" | "cloneShape" | "checkStaging" | "notes" | "subject"
+> {
+  const checkStaging = mirrorCheck(submodules);
   return {
     freshness: transport.plan,
     reclone: transport.plan,
     cloneShape: mirrorCloneShape(submodules),
+    ...(checkStaging !== undefined && { checkStaging }),
     notes: transport.notes,
     subject: transport.subject,
   };

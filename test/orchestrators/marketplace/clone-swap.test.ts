@@ -180,6 +180,7 @@ function swapArgs(
       | "freshness"
       | "reclone"
       | "cloneShape"
+      | "checkStaging"
       | "notes"
       | "subject"
       | "surface"
@@ -510,6 +511,61 @@ test("D-SG-10: a failed clone leaves the live checkout untouched and removes its
   });
   assert.strictEqual(await manifestOf(swap.liveDir), MANIFEST_A);
   assert.deepStrictEqual(await entriesOf(swap.stagingRoot), []);
+});
+
+test("D-SG-36: a re-clone checks its staging clone once before the swap", async (t) => {
+  // arrange
+  const swap = await swapRoot(t);
+  await writeCheckout(swap.liveDir, MANIFEST_A);
+  const git = gitAt({
+    localHead: COMMIT_A,
+    remoteHead: COMMIT_B,
+    cloneFrom: await remoteTree(t, MANIFEST_B),
+  });
+  const checked: string[] = [];
+
+  // act
+  const swapped = await refreshCloneBySwap(
+    swapArgs(swap, git.gitOps, {
+      checkStaging: async ({ gitOps, dir }) => {
+        assert.strictEqual(gitOps, git.gitOps);
+        checked.push(await manifestOf(dir));
+      },
+    }),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { swapped, checked, live: await manifestOf(swap.liveDir) },
+    { swapped: { kind: "replaced" }, checked: [MANIFEST_B], live: MANIFEST_B },
+  );
+});
+
+test("D-SG-36: a re-clone whose check refuses it after an unanswered freshness check throws the refusal and keeps the live checkout", async (t) => {
+  // arrange
+  const swap = await swapRoot(t);
+  await writeCheckout(swap.liveDir, MANIFEST_A);
+  const git = gitAt({
+    localHead: COMMIT_A,
+    remoteHead: COMMIT_B,
+    cloneFrom: await remoteTree(t, MANIFEST_B),
+    lsRemoteError: lsRemoteFailure({ kind: "network" }),
+  });
+  const refusal = new Error("commit check refused");
+
+  // act & assert
+  await assert.rejects(
+    refreshCloneBySwap(swapArgs(swap, git.gitOps, { checkStaging: () => Promise.reject(refusal) })),
+    (error: unknown) => error === refusal,
+  );
+  assert.deepStrictEqual(
+    {
+      clones: git.state.calls.clone.length,
+      live: await manifestOf(swap.liveDir),
+      staging: await entriesOf(swap.stagingRoot),
+    },
+    { clones: 1, live: MANIFEST_A, staging: [] },
+  );
 });
 
 test("MA-9: a failed clone whose staging cannot be removed appends the leak", async (t) => {
