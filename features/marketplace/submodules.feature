@@ -5,21 +5,21 @@ Feature: Marketplace submodules
   plugin fetches every submodule when its files name a path inside one, and none otherwise. A loopback https git
   host serves the marketplace and each submodule repository.
 
-  Scenario Outline: Adding a marketplace fetches only the submodule that holds its plugin
+  Scenario: Adding a marketplace fetches only the submodule that holds its plugin
     Given the git repository "alpha" holds these plugins:
       | name  | version | path |
       | alpha | 1.0.0   |      |
     Given the git repository "big" holds these skills:
       | name      | description     | path |
       | big-skill | A skill of big. |      |
-    Given the marketplace "tools" is published as a <source kind> source
+    Given the marketplace "tools" is published as a url source
     Given the marketplace "tools" publishes this manifest:
       """
       {"name": "tools", "owner": {"name": "features"}, "plugins": [{"name": "alpha", "source": "./plugins/alpha"}]}
       """
     Given the marketplace "tools" holds the git repository "alpha" as a submodule at "plugins/alpha"
     Given the marketplace "tools" holds the git repository "big" as a submodule at "vendor/big"
-    When the user runs "/claude:plugin marketplace add <source> --scope project"
+    When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git --scope project"
     Then the result has these fields:
       | kind         | cascade |
       | severity     | info    |
@@ -44,26 +44,21 @@ Feature: Marketplace submodules
       | command            | description             |
       | /skill:alpha-skill | A skill of alpha 1.0.0. |
 
-    @url
-    Examples:
-      | source kind | source                            |
-      | url         | https://{git host}/acme/tools.git |
-
-  Scenario Outline: Adding a github marketplace fetches only the submodule that holds its plugin and names its clone transport
+  Scenario: Adding a github marketplace fetches only the submodule that holds its plugin and names its clone transport
     Given the git repository "alpha" holds these plugins:
       | name  | version | path |
       | alpha | 1.0.0   |      |
     Given the git repository "big" holds these skills:
       | name      | description     | path |
       | big-skill | A skill of big. |      |
-    Given the marketplace "tools" is published as a <source kind> source
+    Given the marketplace "tools" is published as a github source
     Given the marketplace "tools" publishes this manifest:
       """
       {"name": "tools", "owner": {"name": "features"}, "plugins": [{"name": "alpha", "source": "./plugins/alpha"}]}
       """
     Given the marketplace "tools" holds the git repository "alpha" as a submodule at "plugins/alpha"
     Given the marketplace "tools" holds the git repository "big" as a submodule at "vendor/big"
-    When the user runs "/claude:plugin marketplace add <source> --scope project"
+    When the user runs "/claude:plugin marketplace add acme/tools --scope project"
     Then the result has these fields:
       | kind         | cascade |
       | severity     | info    |
@@ -87,11 +82,6 @@ Feature: Marketplace submodules
     Then the session offers these skills:
       | command            | description             |
       | /skill:alpha-skill | A skill of alpha 1.0.0. |
-
-    @github
-    Examples:
-      | source kind | source     |
-      | github      | acme/tools |
 
   Scenario: A root plugin whose plugin.json names a path inside a submodule fetches every submodule
     Given the git repository "lib" holds these skills:

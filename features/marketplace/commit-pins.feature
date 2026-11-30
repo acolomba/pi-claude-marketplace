@@ -4,8 +4,8 @@ Feature: Marketplace commit pins
   through every update, and no marketplace can pin a reserved official name to a commit.
   The scenarios run the real extension in a headless Pi against a loopback https git host.
 
-  Scenario Outline: Adding a marketplace whose ref is a commit id checks out that commit
-    Given the marketplace "tools" is published as a <source kind> source
+  Scenario: Adding a marketplace whose ref is a commit id checks out that commit
+    Given the marketplace "tools" is published as a url source
     Given the marketplace "tools" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
@@ -14,7 +14,7 @@ Feature: Marketplace commit pins
       | name  | version |
       | demo  | 1.0.0   |
       | later | 1.0.0   |
-    When the user runs "/claude:plugin marketplace add <source>#{tools commit first} --scope project"
+    When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git#{tools commit first} --scope project"
     Then the result has these fields:
       | kind         | cascade |
       | severity     | info    |
@@ -23,8 +23,8 @@ Feature: Marketplace commit pins
       | name  | scope   | status |
       | tools | project | added  |
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
-      | name  | source                        |
-      | tools | <source>#{tools commit first} |
+      | name  | source                                                 |
+      | tools | https://{git host}/acme/tools.git#{tools commit first} |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
@@ -39,13 +39,8 @@ Feature: Marketplace commit pins
       | marketplace name | marketplace scope | id         | name | status    | reasons | version |
       | tools            | project           | demo@tools | demo | available |         | 1.0.0   |
 
-    @url
-    Examples:
-      | source kind | source                            |
-      | url         | https://{git host}/acme/tools.git |
-
-  Scenario Outline: Adding a github marketplace whose ref is a commit id checks out that commit and names its clone transport
-    Given the marketplace "tools" is published as a <source kind> source
+  Scenario: Adding a github marketplace whose ref is a commit id checks out that commit and names its clone transport
+    Given the marketplace "tools" is published as a github source
     Given the marketplace "tools" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
@@ -54,7 +49,7 @@ Feature: Marketplace commit pins
       | name  | version |
       | demo  | 1.0.0   |
       | later | 1.0.0   |
-    When the user runs "/claude:plugin marketplace add <source>#{tools commit first} --scope project"
+    When the user runs "/claude:plugin marketplace add acme/tools#{tools commit first} --scope project"
     Then the result has these fields:
       | kind         | cascade |
       | severity     | info    |
@@ -63,8 +58,8 @@ Feature: Marketplace commit pins
       | name  | scope   | status | clone note | clone url                         |
       | tools | project | added  | via-https  | https://github.com/acme/tools.git |
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
-      | name  | source                        |
-      | tools | <source>#{tools commit first} |
+      | name  | source                          |
+      | tools | acme/tools#{tools commit first} |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
@@ -78,11 +73,6 @@ Feature: Marketplace commit pins
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id         | name | status    | reasons | version |
       | tools            | project           | demo@tools | demo | available |         | 1.0.0   |
-
-    @github
-    Examples:
-      | source kind | source     |
-      | github      | acme/tools |
 
   Scenario: Adding a marketplace whose ref is a commit id that no branch or tag holds is refused
     Given the marketplace "tools" is published as a url source
