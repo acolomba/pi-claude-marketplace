@@ -4,7 +4,11 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { runMarketplaceSubmoduleStep } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/submodule-step.ts";
-import { GitCommandError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import {
+  GitCommandError,
+  SubmoduleCheckError,
+  SubmoduleCommitMismatchError,
+} from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { HttpsGitHost } from "../../../features/lib/https-git-host/server.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createGitOpsFake, recordedCalls } from "../../platform/git-ops-fake.ts";
@@ -369,6 +373,59 @@ test("D-SG-39: a failed fill fails the step and runs no commit check", async (t)
     return true;
   });
   assert.deepStrictEqual(git.state.calls.listIndexEntries, [{ dir }]);
+});
+
+test("D-SG-36, D-SG-39: a filled submodule at another commit than the clone records fails the step", async (t) => {
+  // arrange
+  const dir = await cloneWith(t, PLUGIN_MANIFEST);
+  await mkdir(path.join(dir, ".git", "modules"), { recursive: true });
+  await writeIn(dir, path.join("plugins", "a", ".git"), "gitdir: ../../.git/modules/a\n");
+  const checkedOut = "fedcba9876543210fedcba9876543210fedcba98";
+  const git = createGitOpsFake({
+    boundary: "memory",
+    initialOid: checkedOut,
+    submodulePaths: { [dir]: ["plugins/a"] },
+    indexEntries: { [dir]: [gitlink("plugins/a")] },
+    gitlinkCommits: { [dir]: { "plugins/a": COMMIT } },
+  });
+
+  // act & assert
+  await assert.rejects(runMarketplaceSubmoduleStep(git.gitOps, { dir }), (error: unknown) => {
+    assert.ok(error instanceof SubmoduleCommitMismatchError);
+    assert.deepStrictEqual(
+      { path: error.path, actual: error.actual, recorded: error.recorded },
+      { path: "plugins/a", actual: checkedOut, recorded: COMMIT },
+    );
+    return true;
+  });
+});
+
+test("D-SG-36, D-SG-39: a submodule commit check that cannot list the filled clone fails the step", async (t) => {
+  // arrange
+  const dir = await cloneWith(t, PLUGIN_MANIFEST);
+  await mkdir(path.join(dir, ".git", "modules"), { recursive: true });
+  const git = gitFor(dir);
+  const failure = gitReadFailure();
+  let filled = false;
+  const gitOps: GitOps = {
+    ...git.gitOps,
+    async updateSubmodules(options) {
+      await git.gitOps.updateSubmodules(options);
+      filled = true;
+    },
+    listIndexEntries: (options) =>
+      filled ? Promise.reject(failure) : git.gitOps.listIndexEntries(options),
+  };
+
+  // act & assert
+  await assert.rejects(runMarketplaceSubmoduleStep(gitOps, { dir }), (error: unknown) => {
+    assert.ok(error instanceof SubmoduleCheckError);
+    assert.deepStrictEqual(
+      { detail: error.detail, path: error.path, cause: error.cause },
+      { detail: "unreadable", path: "", cause: failure },
+    );
+    return true;
+  });
 });
 
 /** A manifest whose one plugin is the clone root. */
