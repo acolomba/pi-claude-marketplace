@@ -42,6 +42,11 @@ Out of scope: the version bump (offered to the maintainer before the PR, per AGE
 - **D-CLS-12: CHANGELOG.** The system-git entry under `[Unreleased]` gains a lead line, if missing, that the extension now runs the system `git` (git is required for git sources) and no longer bundles `isomorphic-git`. Follow the `changelog` skill (one entry per PR; sub-bullets ≤ 25 words). The PR number is unknown until the PR opens; leave the entry without one.
 - **D-CLS-13: codebase docs.** `.planning/codebase/*.md` are checked for statements that describe `isomorphic-git` as running, or that predate Phases 6–7, and corrected; their analysis dates are refreshed. No full re-map.
 
+### Orchestrator notes after planning (2026-11-30)
+
+- **D-CLS-07 resolved by D-SG-06:** the planning check found the newest option any command needs is `--end-of-options` (git 2.24). The README names git 2.25 or later, as the recorded D-SG-06 says, rather than amending D-SG-06 to name no version.
+- **Accepted widenings** (each plan's SUMMARY flags them so the maintainer can veto): 08-01 adds "Since the baseline" notes to three `docs/competitive-analysis/` files; 08-04 adds CHANGELOG sub-bullets for the Phase 2–4 transport changes (SG-CLS-03 "describe the new transport"); 08-06 also refreshes the "Key context" and "Open for discuss" bullets of Current Milestone.
+
 ### Claude's discretion
 
 - Section order and wording inside the README, within the `readme`, `simple-english` and `humanizer` skills.
