@@ -72,9 +72,9 @@
 
 ### Close (SG-CLS)
 
-- [ ] **SG-CLS-01**: `isomorphic-git` is no longer a dependency, and no production or test file imports it.
-- [ ] **SG-CLS-02**: `.planning/PROJECT.md` records a decision with its own ID that reverses D-21, and the amendments the milestone makes to NFR-5, NFR-10, D-76-01, D-MF-01, D-PL8-12, and the AAP rules, each citing what it amends.
-- [ ] **SG-CLS-03**: `README.md` and `README.es.md` state the git requirement and the SSH and HTTPS rules, and say what changed for Device Flow users; `.planning/codebase/*.md` and `CHANGELOG.md` describe the new transport.
+- [x] **SG-CLS-01**: `isomorphic-git` is no longer a dependency, and no production or test file imports it.
+- [x] **SG-CLS-02**: `.planning/PROJECT.md` records a decision with its own ID that reverses D-21, and the amendments the milestone makes to NFR-5, NFR-10, D-76-01, D-MF-01, D-PL8-12, and the AAP rules, each citing what it amends.
+- [x] **SG-CLS-03**: `README.md` and `README.es.md` state the git requirement and the SSH and HTTPS rules, and say what changed for Device Flow users; `.planning/codebase/*.md` and `CHANGELOG.md` describe the new transport.
 
 ## Future Requirements
 
@@ -130,9 +130,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SG-SUB-01 | Phase 7 | Complete |
 | SG-SUB-02 | Phase 7 | Complete |
 | SG-PIN-01 | Phase 7 | Complete |
-| SG-CLS-01 | Phase 8 | Pending |
-| SG-CLS-02 | Phase 8 | Pending |
-| SG-CLS-03 | Phase 8 | Pending |
+| SG-CLS-01 | Phase 8 | Complete |
+| SG-CLS-02 | Phase 8 | Complete |
+| SG-CLS-03 | Phase 8 | Complete |
 
 **Coverage:**
 

@@ -108,7 +108,7 @@ as ARCHITECTURE.md suggests, or Q2 answered early.
 - [x] **Phase 5: Credential Surface** - Git authenticates only through what the machine holds, Device Flow is removed or kept as discuss decides, and tokens stored through it keep working (completed 2026-11-28)
 - [x] **Phase 6: Failure-Message Parity** - Clone and fetch failures report Claude Code's message for each failure class, and no output shows a credential (completed 2026-11-29)
 - [x] **Phase 7: Submodules and Marketplace Pins** - Plugin clones fetch their submodules, marketplace clones fetch only the submodules that hold plugin files, and a SHA-pinned marketplace follows upstream's path (completed 2026-11-30)
-- [ ] **Phase 8: Close** - `isomorphic-git` is gone, and the records, READMEs, codebase docs, and CHANGELOG describe the system git transport
+- [x] **Phase 8: Close** - `isomorphic-git` is gone, and the records, READMEs, codebase docs, and CHANGELOG describe the system git transport (completed 2026-11-30)
 
 <details>
 <summary>✅ integration-rescope — Integration Test Rescope — SHIPPED 2026-11-23</summary>
@@ -536,7 +536,7 @@ Plans:
   1. `package.json` and `package-lock.json` no longer list `isomorphic-git`, no production, test, script, or `features/` file imports it, `fallow dead-code --trace-dependency isomorphic-git` is clean, the `isomorphic-git-chokepoint` rule is a total ban or is removed, and `npm run check` passes (SG-CLS-01).
   2. PROJECT.md records the decision that reverses D-21 under its own ID, and its Constraints and Key Decisions carry each amendment the milestone made to NFR-5, NFR-10, D-76-01, D-MF-01, D-PL8-12, and the AAP rules, each citing what it amends (SG-CLS-02).
   3. `README.md` and `README.es.md` state that git is required, give the SSH and HTTPS rules and the variables the extension reads, and tell Device Flow users what changed; `.planning/codebase/*.md` and `CHANGELOG.md` describe the system git transport (SG-CLS-03).
-**Plans**: 6/6 plans executed
+**Plans**: 6/6 plans complete
 - [x] 08-01-PLAN.md — Prove `isomorphic-git` is gone (package files, imports, fallow trace) and fix the stale comments in `git.test.ts` and `orchestrators/marketplace/shared.ts` (wave 1)
 - [x] 08-02-PLAN.md — Stale transport comments and test titles in the marketplace, completion and index edge tests and two marketplace orchestrator tests (wave 1)
 - [x] 08-03-PLAN.md — Stale transport comments and test titles in the plugin edge tests and `update-flow.test.ts` (wave 1)
@@ -555,7 +555,7 @@ Plans:
 | 5. Credential Surface | 13/13 | Complete    | 2026-11-28 |
 | 6. Failure-Message Parity | 12/12 | Complete    | 2026-11-29 |
 | 7. Submodules and Marketplace Pins | 14/14 | Complete    | 2026-11-30 |
-| 8. Close | 6/6 | In Progress | - |
+| 8. Close | 6/6 | Complete    | 2026-11-30 |
 
 ## Carried Forward
 

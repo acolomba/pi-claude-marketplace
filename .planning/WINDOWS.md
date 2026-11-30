@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 37
+open_count: 38
 waived_count: 53
 fixed_count: 58
-total_count: 148
-last_updated: 2026-11-30T09:04:41.412Z
+total_count: 149
+last_updated: 2026-11-30T11:55:57.336Z
 ---
 
 # Broken Windows Ledger
@@ -163,6 +163,7 @@ last_updated: 2026-11-30T09:04:41.412Z
 | 146 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01 real GitHub plugin with submodules on the same and another host, over SSH and HTTPS: an auth failure names the submodule's host | open |  | 2026-11-30T09:04:41.106Z |  |
 | 147 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01/SG-SUB-02 Windows (Git for Windows): a submodule plugin install and a submodule marketplace add | open |  | 2026-11-30T09:04:41.271Z |  |
 | 148 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01 a non-GnuTLS or other-distribution git on the refused submodule URL cases (cells pin Ubuntu git 2.43 wording) | open |  | 2026-11-30T09:04:41.412Z |  |
+| 149 | 8 | unrun-verify | README.es.md |  | [system-git] Deferred to the PR: SG-CLS-03 a human read of the Spanish README text the milestone added (git prerequisite, GitHub transport paragraph, Variables de entorno) | open |  | 2026-11-30T11:55:57.336Z |  |
 
 ````json
 [
@@ -2031,6 +2032,19 @@ last_updated: 2026-11-30T09:04:41.412Z
     "status": "open",
     "reason": "",
     "recorded_at": "2026-11-30T09:04:41.412Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 149,
+    "kind": "unrun-verify",
+    "phase": "8",
+    "file": "README.es.md",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-CLS-03 a human read of the Spanish README text the milestone added (git prerequisite, GitHub transport paragraph, Variables de entorno)",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-30T11:55:57.336Z",
     "resolved_at": null,
     "milestone": null
   }
