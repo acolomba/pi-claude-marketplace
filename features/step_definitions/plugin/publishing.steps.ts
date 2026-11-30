@@ -43,9 +43,13 @@ import {
 } from "../../lib/git-plugin.ts";
 import {
   attachSubmodule,
+  attachSubmoduleByPath,
+  latestRevision,
+  plantSubmodule,
   publishSkillRepository,
   pushSkillRepository,
   readRepositorySkills,
+  siblingUrl,
   submoduleEntries,
 } from "../../lib/git-submodules.ts";
 import { runGit } from "../../lib/hermetic-git.ts";
@@ -183,18 +187,20 @@ Given(
   },
 );
 
-Given(
-  "the git repository {string} holds the git repository {string} as a submodule at {string}",
-  async function (this: ScenarioWorld, parent: string, child: string, at: string) {
-    const attached = this.requireGitRepository(child);
-    const repository = await attachSubmodule(this.requireGitRepository(parent), attached, at);
-    this.recordGitRepository(repository);
-    const { bareRepository, gitHome } = repository;
-    assert.strictEqual(
+/**
+ * Asserts that the `main` branch of `repository` records a gitlink to `commit`
+ * at `at` and the `.gitmodules` URL `url` for it.
+ */
+async function assertPushedSubmodule(
+  repository: GitPluginRepository,
+  at: string,
+  url: string,
+  commit: string,
+): Promise<void> {
+  const { bareRepository, gitHome } = repository;
+  assert.deepStrictEqual(
+    [
       await runGit(bareRepository, gitHome, "ls-tree", "main", "--", at),
-      `160000 commit ${attached.revisions.at(-1)}\t${at}`,
-    );
-    assert.strictEqual(
       await runGit(
         bareRepository,
         gitHome,
@@ -203,8 +209,44 @@ Given(
         "main:.gitmodules",
         `submodule.${at}.url`,
       ),
-      `../${child}.git`,
-    );
+    ],
+    [`160000 commit ${commit}\t${at}`, url],
+  );
+}
+
+Given(
+  "the git repository {string} holds the git repository {string} as a submodule at {string}",
+  async function (this: ScenarioWorld, parent: string, child: string, at: string) {
+    const attached = this.requireGitRepository(child);
+    const repository = await attachSubmodule(this.requireGitRepository(parent), attached, at);
+    this.recordGitRepository(repository);
+    await assertPushedSubmodule(repository, at, siblingUrl(child), latestRevision(attached));
+  },
+);
+
+// D-SG-38: the `.gitmodules` URL is the absolute path of the child's bare
+// repository on disk, which git refuses for a submodule when Pi clones the
+// parent.
+Given(
+  "the git repository {string} holds the git repository {string} as a submodule at {string}, named by its absolute path",
+  async function (this: ScenarioWorld, parent: string, child: string, at: string) {
+    const attached = this.requireGitRepository(child);
+    const repository = await attachSubmoduleByPath(this.requireGitRepository(parent), attached, at);
+    this.recordGitRepository(repository);
+    await assertPushedSubmodule(repository, at, attached.bareRepository, latestRevision(attached));
+  },
+);
+
+// D-SG-38: the `.gitmodules` URL is written as the scenario gives it, and the
+// gitlink records a commit of the parent itself, which no other repository
+// holds.
+Given(
+  "the git repository {string} holds a submodule at {string} with the url {string}",
+  async function (this: ScenarioWorld, parent: string, at: string, url: string) {
+    const published = this.requireGitRepository(parent);
+    const repository = await plantSubmodule(published, at, url);
+    this.recordGitRepository(repository);
+    await assertPushedSubmodule(repository, at, url, latestRevision(published));
   },
 );
 

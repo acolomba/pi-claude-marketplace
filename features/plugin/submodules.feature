@@ -316,3 +316,60 @@ Feature: Plugin submodules
       | command                 | description       |
       | /skill:urlp-alpha-skill | A skill of alpha. |
       | /skill:urlp-beta-skill  | A skill of beta.  |
+
+  Scenario: Installing a plugin whose submodule URL is a file URL is refused
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 1.0.0   |      |
+    Given the git repository "urlp" holds a submodule at "skills" with the url "file:///home/author/toolkit.git"
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | urlp | url         | urlp       | false  |
+    Given the marketplace "gits" is added to the project scope
+    When the user runs "/claude:plugin install urlp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status | reasons            | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | cause truncated |
+      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: 'mirror-{clone key}'...; Submodule 'skills' (file:///home/author/toolkit.git) registered for path 'skills'; Cloning into 'skills'...; fatal: transport 'file' not allowed; fatal: clone of 'file:///home/author/toolkit.git' into submodule path 'skills' failed; Failed to clone 'skills'. Retry scheduled; Cloning into 'skills'...; fatal: transport 'file' not allowed; fatal: clone of 'file:///home/author/toolkit.git' into submodule path 'skills' failed; Failed to clone 'skills' a second time, aborting | false           |
+    Then the git host receives these requests:
+      | method | path                                             | status |
+      | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+    Then the project scope has no installed plugins
+    Then the project scope holds no git clones
+
+  Scenario: Installing a plugin whose submodule URL is the path of a repository on disk is refused
+    Given the git repository "toolkit" holds these skills:
+      | name        | description       | path        |
+      | alpha-skill | A skill of alpha. | alpha-skill |
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 1.0.0   |      |
+    Given the git repository "urlp" holds the git repository "toolkit" as a submodule at "vendored", named by its absolute path
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | urlp | url         | urlp       | false  |
+    Given the marketplace "gits" is added to the project scope
+    When the user runs "/claude:plugin install urlp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status | reasons            | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | cause truncated |
+      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: '...; Submodule 'vendored' (toolkit.git) registered for path 'vendored'; Cloning into 'vendored'...; warning: --depth is ignored in local clones; use file:// instead.; fatal: transport 'file' not allowed; fatal: clone of '[redacted path]; Failed to clone 'vendored'. Retry scheduled; Cloning into 'vendored'...; warning: --depth is ignored in local clones; use file:// instead.; fatal: transport 'file' not allowed; fatal: clone of '[redacted path]; Failed to clone 'vendored' a second time, aborting | false           |
+    Then the git host receives these requests:
+      | method | path                                             | status |
+      | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+    Then the project scope has no installed plugins
+    Then the project scope holds no git clones

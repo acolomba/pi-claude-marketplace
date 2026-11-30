@@ -58,6 +58,10 @@ function offCommitSubmodule(): SubmoduleCommitMismatchError {
   return new SubmoduleCommitMismatchError("libs/sub", "1".repeat(40), "2".repeat(40));
 }
 
+function refusedTransport(): GitCommandError {
+  return gitCommandFailure({ kind: "protocol-refused" });
+}
+
 function uncheckedSubmodules(): SubmoduleCheckError {
   return new SubmoduleCheckError("unreadable", "libs/sub", { cause: new Error("read refused") });
 }
@@ -185,6 +189,20 @@ describe("classifyGitFailure", () => {
       {
         title: `D-SG-40, INR-02: classifies a commit id git refuses behind a cleanup leak under ${label}`,
         createFailure: () => appendLeakToError(refusedCommitId(), "staging leaked"),
+        rule,
+        remoteUrl: undefined,
+        expected: { reason: "unsupported source" },
+      },
+      {
+        title: `D-SG-38: classifies a transport git refused as unsupported source under ${label}`,
+        createFailure: refusedTransport,
+        rule,
+        remoteUrl: REMOTE_URL,
+        expected: { reason: "unsupported source" },
+      },
+      {
+        title: `D-SG-38, INR-02: classifies a transport git refused behind a cleanup leak under ${label}`,
+        createFailure: () => appendLeakToError(refusedTransport(), "staging leaked"),
         rule,
         remoteUrl: undefined,
         expected: { reason: "unsupported source" },
@@ -495,7 +513,6 @@ describe("classifyGitFailure", () => {
         "aborted",
         "proxy-refused",
         "refused-input",
-        "protocol-refused",
         "dubious-ownership",
         "not-a-repository",
         "no-stderr",
@@ -553,6 +570,12 @@ describe("classifyGitFailure", () => {
         "OQ-8: classifies a both-failed GitHub clone whose last attempt was unreachable as network unreachable",
       last: gitCommandFailure({ kind: "network" }),
       expected: { reason: "network unreachable" },
+    },
+    {
+      title:
+        "OQ-8, D-SG-38: classifies a both-failed GitHub clone whose last attempt used a refused transport as unsupported source",
+      last: refusedTransport(),
+      expected: { reason: "unsupported source" },
     },
     {
       title:
@@ -681,6 +704,11 @@ describe("classifyGitHostFailure", () => {
 
   for (const { title, createFailure, expected } of [
     {
+      title: "D-SG-38: classifies a transport git refused as unsupported source",
+      createFailure: refusedTransport,
+      expected: "unsupported source",
+    },
+    {
       title: "D-SG-36: classifies a submodule off its recorded commit as source missing",
       createFailure: offCommitSubmodule,
       expected: "source missing",
@@ -728,6 +756,11 @@ describe("classifyGitSourceAccessFailure", () => {
   });
 
   for (const { title, createFailure, expected } of [
+    {
+      title: "D-SG-38: classifies a transport git refused as unsupported source",
+      createFailure: refusedTransport,
+      expected: "unsupported source",
+    },
     {
       title: "D-SG-36: classifies a submodule off its recorded commit as source missing",
       createFailure: offCommitSubmodule,

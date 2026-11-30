@@ -193,6 +193,9 @@ type GitFailureClassification = ReturnType<typeof classifyGitFailure>;
  *   - `timeout` -> `network unreachable`;
  *   - `remote-error` -> `network error`: the host answered and refused;
  *   - `commit-missing` and `pin-mismatch` -> `source missing` (INR-03);
+ *   - `protocol-refused` -> `unsupported source`: the source, or a submodule
+ *     URL inside it, names a transport git refuses, such as `file://`, a
+ *     local path, or `ext::` (D-SG-38);
  *   - `remote-ref-missing` -> `rule.missingRef`, and `local-ref-missing` stays
  *     unclassified, so a local read that finds no ref on a clone already on
  *     disk is never reported as a repository the host lacks;
@@ -214,7 +217,7 @@ const GIT_FAILURE_ANSWERS = {
   "commit-missing": "source missing",
   "pin-mismatch": "source missing",
   "refused-input": "unknown rule",
-  "protocol-refused": "unknown rule",
+  "protocol-refused": "unsupported source",
   "dubious-ownership": "unknown rule",
   "not-a-repository": "unknown rule",
   "remote-error": "network error",
@@ -268,6 +271,7 @@ function classifyGitCommandFailure(
     case "network unreachable":
     case "network error":
     case "source missing":
+    case "unsupported source":
       return { reason: answer };
   }
 }

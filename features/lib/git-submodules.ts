@@ -13,8 +13,12 @@
  * held at that path, then commits and pushes a new revision of the parent.
  * The gitlink names its repository by the relative URL `../<name>.git`, which
  * git resolves against the parent's own URL, so it reaches the git host under
- * a `url` source and under the GitHub base override alike (D-SG-36). No git
- * here clones a submodule, so none needs `protocol.file.allow`.
+ * a `url` source and under the GitHub base override alike (D-SG-36). A planted
+ * submodule is written the same way with a URL that git refuses or cannot
+ * fetch when Pi clones the parent, such as the absolute path of a repository
+ * on disk, a `file://` URL, or an `ext::` command, or with a commit its
+ * repository lacks (D-SG-38). No git here clones a submodule, so none needs
+ * `protocol.file.allow`.
  */
 
 import assert from "node:assert/strict";
@@ -199,6 +203,49 @@ export async function pushSkillRepository(
   };
 }
 
+/** The latest revision of `repository`, which must have one. */
+export function latestRevision(repository: GitPluginRepository): string {
+  const commit = repository.revisions.at(-1);
+  if (commit === undefined) {
+    assert.fail(`the git repository ${repository.name} has no revision`);
+  }
+
+  return commit;
+}
+
+/** The relative `.gitmodules` URL that names the repository `name` of the parent's owner. */
+export function siblingUrl(name: string): string {
+  return `../${name}.git`;
+}
+
+/**
+ * Writes a submodule of `parent` at `submodulePath` whose `.gitmodules` URL is
+ * `url`, exactly as given, and whose gitlink records `commit`, in place of
+ * whatever `parent` held there, then pushes the result as a new revision of
+ * `parent`. Returns `parent` with that revision appended.
+ */
+async function writeSubmodule(
+  parent: GitPluginRepository,
+  submodulePath: string,
+  url: string,
+  commit: string,
+): Promise<GitPluginRepository> {
+  const at = insidePath(submodulePath);
+  const { workTree, gitHome } = parent;
+  const git = (...args: string[]): Promise<string> => runGit(workTree, gitHome, ...args);
+  await git("rm", "-r", "-q", "--ignore-unmatch", "--", at);
+  await git("config", "-f", ".gitmodules", `submodule.${at}.path`, at);
+  await git("config", "-f", ".gitmodules", `submodule.${at}.url`, url);
+  await git("add", ".gitmodules");
+  await git("update-index", "--add", "--cacheinfo", `160000,${commit},${at}`);
+  await git("commit", "-q", "-m", `attach a submodule at ${at}`);
+  await git("push", "-q", "--atomic", "origin", "main", "main:stable");
+  return {
+    ...parent,
+    revisions: [...parent.revisions, await git("rev-parse", "HEAD")],
+  };
+}
+
 /**
  * Attaches the latest revision of `child` to `parent` as a submodule at
  * `submodulePath`, in place of whatever `parent` held there, and pushes the
@@ -216,23 +263,33 @@ export async function attachSubmodule(
     parent.owner,
     `${child.name} has another owner than ${parent.name}`,
   );
-  const at = insidePath(submodulePath);
-  const commit = child.revisions.at(-1);
-  if (commit === undefined) {
-    assert.fail(`the git repository ${child.name} has no revision`);
-  }
+  return writeSubmodule(parent, submodulePath, siblingUrl(child.name), latestRevision(child));
+}
 
-  const { workTree, gitHome } = parent;
-  const git = (...args: string[]): Promise<string> => runGit(workTree, gitHome, ...args);
-  await git("rm", "-r", "-q", "--ignore-unmatch", "--", at);
-  await git("config", "-f", ".gitmodules", `submodule.${at}.path`, at);
-  await git("config", "-f", ".gitmodules", `submodule.${at}.url`, `../${child.name}.git`);
-  await git("add", ".gitmodules");
-  await git("update-index", "--add", "--cacheinfo", `160000,${commit},${at}`);
-  await git("commit", "-q", "-m", `attach ${child.name} at ${at}`);
-  await git("push", "-q", "--atomic", "origin", "main", "main:stable");
-  return {
-    ...parent,
-    revisions: [...parent.revisions, await git("rev-parse", "HEAD")],
-  };
+/**
+ * Attaches the latest revision of `child` to `parent` at `submodulePath`, as
+ * {@link attachSubmodule} does, with a `.gitmodules` URL that is the absolute
+ * path of the bare repository of `child` on disk. Returns `parent` with the
+ * new revision appended.
+ */
+export async function attachSubmoduleByPath(
+  parent: GitPluginRepository,
+  child: GitPluginRepository,
+  submodulePath: string,
+): Promise<GitPluginRepository> {
+  return writeSubmodule(parent, submodulePath, child.bareRepository, latestRevision(child));
+}
+
+/**
+ * Writes a submodule of `parent` at `submodulePath` whose `.gitmodules` URL is
+ * `url`, exactly as given, and whose gitlink records the latest revision of
+ * `parent` itself, a commit no other repository holds, and pushes the result
+ * as a new revision of `parent`. Returns `parent` with that revision appended.
+ */
+export async function plantSubmodule(
+  parent: GitPluginRepository,
+  submodulePath: string,
+  url: string,
+): Promise<GitPluginRepository> {
+  return writeSubmodule(parent, submodulePath, url, latestRevision(parent));
 }
