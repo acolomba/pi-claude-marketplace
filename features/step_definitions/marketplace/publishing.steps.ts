@@ -12,7 +12,8 @@
  * offers from its own repository, as git-subdir sources at the url it names,
  * and tag the current commit of a url, github, or git-folder marketplace as a
  * plugin's release, `<plugin>--v<version>`, which a later publish moves past
- * (TAGS-01).
+ * (TAGS-01). A url or github marketplace can also hold a published git
+ * repository as a submodule, which a later publish keeps (D-SG-39).
  */
 
 import assert from "node:assert/strict";
@@ -31,6 +32,11 @@ import {
   ownRepositoryEntry,
   readOwnRepositoryOffers,
 } from "../../lib/git-plugin.ts";
+import {
+  assertPushedSubmodule,
+  attachMarketplaceSubmodule,
+  latestRevision,
+} from "../../lib/git-submodules.ts";
 import { runGit } from "../../lib/hermetic-git.ts";
 import {
   readOfferedPlugins,
@@ -429,5 +435,28 @@ Given(
   async function (this: ScenarioWorld, name: string, tag: string) {
     const commit = await tagPublishedCommit(this.requirePublished(name), tag);
     this.recordMarketplaceTag(name, tag, commit);
+  },
+);
+
+/** The git publication of the marketplace `name`, failing for any other kind. */
+function requireGitPublication(world: ScenarioWorld, name: string): GitPublication {
+  const published = world.requirePublished(name);
+  if (published.kind !== "url" && published.kind !== "github") {
+    assert.fail(`the marketplace ${name} is published as a ${published.kind} source, not git`);
+  }
+
+  return published;
+}
+
+// D-SG-39: the marketplace's `.gitmodules` names the repository by the
+// relative URL `../<name>.git`, which git resolves against the marketplace's
+// own URL, under a url source and under the GitHub base override alike.
+Given(
+  "the marketplace {string} holds the git repository {string} as a submodule at {string}",
+  async function (this: ScenarioWorld, name: string, child: string, at: string) {
+    const published = requireGitPublication(this, name);
+    const attached = this.requireGitRepository(child);
+    const url = await attachMarketplaceSubmodule(published, attached, at);
+    await assertPushedSubmodule(published, at, url, latestRevision(attached));
   },
 );

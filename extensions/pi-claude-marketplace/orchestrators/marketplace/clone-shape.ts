@@ -7,9 +7,16 @@
 // at it, and its tree written (upstream `Bxn`). Any other marketplace takes
 // the depth-1 clone of its ref, or of the default branch.
 //
+// D-SG-39: after either shape, the submodule step fetches the submodules that
+// hold the marketplace's plugin files and checks their commits
+// (`runMarketplaceSubmoduleStep`, upstream `H1o`), with the attempt's auth
+// bundle, as upstream's `bqo` runs it after the commit-pinned steps.
+//
 // The shape runs inside one transport attempt, so a GitHub clone that the
-// transport loop retries runs the commit-pinned steps again over the other
-// transport, as upstream's loop repeats `bqo`.
+// transport loop retries runs the commit-pinned steps and the submodule step
+// again over the other transport, as upstream's loop repeats `bqo`. Every
+// add, update, autoupdate pass, PUP-2 sync, and apply or import add reaches
+// this shape, so the selection runs again on every re-clone.
 //
 // A refusal becomes a `MarketplaceCommitRefusedError`. This module builds no
 // message of its own and writes no debug line, so nothing here can show a
@@ -20,6 +27,8 @@
 
 import { acceptsBlobFilter, isCommitIdRef } from "../../domain/commit-pin.ts";
 import { MarketplaceCommitRefusedError } from "../../shared/errors.ts";
+
+import { runMarketplaceSubmoduleStep } from "./submodule-step.ts";
 
 import type { GitAuthBundle, GitOps } from "./shared.ts";
 
@@ -43,19 +52,30 @@ export interface MarketplaceCheckoutInput {
  * commit that no branch or tag holds is refused as `not-contained`, and an id
  * git would not point HEAD at as `not-a-commit`, with git's error as the
  * cause when there is one. Any other ref, or none, makes the depth-1 clone.
+ *
+ * D-SG-39: either shape is followed by the submodule step, with the attempt's
+ * auth bundle, so a failed submodule fill or commit check fails the attempt.
  */
 export async function cloneMarketplaceCheckout(input: MarketplaceCheckoutInput): Promise<void> {
-  const { gitOps, dir, url, ref, auth } = input;
-  if (ref === undefined || !isCommitIdRef(ref)) {
-    await gitOps.clone({
-      dir,
-      url,
-      ...(ref !== undefined && { ref, singleBranch: true }),
-      ...(auth !== undefined && { auth }),
-    });
-    return;
-  }
+  const { gitOps, dir, ref, auth } = input;
+  await (ref === undefined || !isCommitIdRef(ref) ? clonePlain(input) : clonePinned(input, ref));
+  await runMarketplaceSubmoduleStep(gitOps, { dir, ...(auth !== undefined && { auth }) });
+}
 
+/** The depth-1 clone of the source's ref, or of the default branch. */
+async function clonePlain(input: MarketplaceCheckoutInput): Promise<void> {
+  const { gitOps, dir, url, ref, auth } = input;
+  await gitOps.clone({
+    dir,
+    url,
+    ...(ref !== undefined && { ref, singleBranch: true }),
+    ...(auth !== undefined && { auth }),
+  });
+}
+
+/** D-SG-40: the commit-pinned clone of the commit id `sha`, refused as upstream refuses it. */
+async function clonePinned(input: MarketplaceCheckoutInput, sha: string): Promise<void> {
+  const { gitOps, dir, url, auth } = input;
   await gitOps.clone({
     dir,
     url,
@@ -64,18 +84,18 @@ export async function cloneMarketplaceCheckout(input: MarketplaceCheckoutInput):
   });
   const checkout = await gitOps.checkoutPinnedCommit({
     dir,
-    sha: ref,
+    sha,
     ...(auth !== undefined && { auth }),
   });
   switch (checkout.kind) {
     case "checked-out":
       return;
     case "not-contained":
-      throw new MarketplaceCommitRefusedError("not-contained", ref);
+      throw new MarketplaceCommitRefusedError("not-contained", sha);
     case "head-refused":
       throw new MarketplaceCommitRefusedError(
         "not-a-commit",
-        ref,
+        sha,
         checkout.cause === undefined ? undefined : { cause: checkout.cause },
       );
   }

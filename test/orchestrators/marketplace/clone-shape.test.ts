@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
 
 import { cloneMarketplaceCheckout } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/clone-shape.ts";
 import {
@@ -7,6 +9,7 @@ import {
   MarketplaceCommitRefusedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createGitOpsFake, recordedCalls } from "../../platform/git-ops-fake.ts";
+import { createGitTestDirectory } from "../../platform/git-test-repository.ts";
 
 import type { GitAuthBundle } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type { PinnedCommitCheckout } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
@@ -159,4 +162,89 @@ test("D-SG-40: refuses a HEAD that reads another value as not-a-commit, with no 
       return true;
     },
   );
+});
+
+/** A staging directory holding a `.gitmodules` and a manifest that offers `./plugins/a`. */
+async function stagingWithSubmodules(t: TestContext): Promise<string> {
+  const dir = await createGitTestDirectory(t, { boundary: "local" });
+  await writeFile(path.join(dir, ".gitmodules"), "");
+  await mkdir(path.join(dir, ".claude-plugin"));
+  await writeFile(
+    path.join(dir, ".claude-plugin", "marketplace.json"),
+    JSON.stringify({ plugins: [{ source: "./plugins/a" }] }),
+  );
+  return dir;
+}
+
+/** The fake git port whose clone `dir` records the submodules `plugins/a` and `vendor/big`. */
+function submoduleGitFor(
+  dir: string,
+  pinnedCheckoutAnswer?: PinnedCommitCheckout,
+): ReturnType<typeof createGitOpsFake> {
+  return createGitOpsFake({
+    boundary: "memory",
+    allowedRemoteUrls: [HTTPS_URL],
+    remoteRefs: { pinned: PINNED },
+    submodulePaths: { [dir]: ["plugins/a", "vendor/big"] },
+    indexEntries: {
+      [dir]: ["plugins/a", "vendor/big"].map((entryPath) => ({
+        mode: "160000",
+        oid: PINNED,
+        path: entryPath,
+      })),
+    },
+    ...(pinnedCheckoutAnswer !== undefined && { pinnedCheckoutAnswer }),
+  });
+}
+
+test("D-SG-39: fetches the plugin's submodule with the attempt's auth after the depth-1 clone", async (t) => {
+  // arrange
+  const dir = await stagingWithSubmodules(t);
+  const git = submoduleGitFor(dir);
+  const auth = { host: "git.example" } satisfies GitAuthBundle;
+
+  // act
+  await cloneMarketplaceCheckout({ gitOps: git.gitOps, dir, url: HTTPS_URL, auth });
+
+  // assert
+  assert.deepStrictEqual(recordedCalls(git.state.calls), {
+    clone: [{ dir, url: HTTPS_URL, auth }],
+    readSubmodulePaths: [{ dir }],
+    listIndexEntries: [{ dir }],
+    updateSubmodules: [{ dir, lane: "network", select: ["plugins/a"], auth }],
+  });
+});
+
+test("D-SG-39, D-SG-40: fetches the plugin's submodule after the commit-pinned checkout", async (t) => {
+  // arrange
+  const dir = await stagingWithSubmodules(t);
+  const git = submoduleGitFor(dir);
+
+  // act
+  await cloneMarketplaceCheckout({ gitOps: git.gitOps, dir, url: HTTPS_URL, ref: PINNED });
+
+  // assert
+  assert.deepStrictEqual(recordedCalls(git.state.calls), {
+    clone: [{ dir, url: HTTPS_URL, commitPin: { blobFilter: true } }],
+    checkoutPinnedCommit: [{ dir, sha: PINNED }],
+    readSubmodulePaths: [{ dir }],
+    listIndexEntries: [{ dir }],
+    updateSubmodules: [{ dir, lane: "network", select: ["plugins/a"] }],
+  });
+});
+
+test("D-SG-39, D-SG-40: a refused commit runs no submodule step", async (t) => {
+  // arrange
+  const dir = await stagingWithSubmodules(t);
+  const git = submoduleGitFor(dir, { kind: "not-contained" });
+
+  // act & assert
+  await assert.rejects(
+    cloneMarketplaceCheckout({ gitOps: git.gitOps, dir, url: HTTPS_URL, ref: PINNED }),
+    MarketplaceCommitRefusedError,
+  );
+  assert.deepStrictEqual(recordedCalls(git.state.calls), {
+    clone: [{ dir, url: HTTPS_URL, commitPin: { blobFilter: true } }],
+    checkoutPinnedCommit: [{ dir, sha: PINNED }],
+  });
 });

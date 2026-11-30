@@ -70,6 +70,8 @@ const NETWORK_SEAMS = [
   "extensions/pi-claude-marketplace/orchestrators/marketplace/hosted-catalog.ts",
   // D-12 / D-13: owns GitOps and DEFAULT_GIT_OPS.
   "extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts",
+  // D-SG-39: selects and fetches a marketplace clone's plugin submodules through gitOps.
+  "extensions/pi-claude-marketplace/orchestrators/marketplace/submodule-step.ts",
   // NFR-5: updating a git-source marketplace refreshes its clone.
   "extensions/pi-claude-marketplace/orchestrators/marketplace/update.ts",
   // A composer that hands gitOps to the marketplace add it calls.

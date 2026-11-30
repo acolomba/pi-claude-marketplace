@@ -44,6 +44,7 @@ import {
   repositoryPluginRoot,
 } from "../../lib/git-plugin.ts";
 import {
+  assertPushedSubmodule,
   attachSubmodule,
   attachSubmoduleByPath,
   COMMAND_SUBMODULE_URL,
@@ -190,33 +191,6 @@ Given(
     );
   },
 );
-
-/**
- * Asserts that the `main` branch of `repository` records a gitlink to `commit`
- * at `at` and the `.gitmodules` URL `url` for it.
- */
-async function assertPushedSubmodule(
-  repository: GitPluginRepository,
-  at: string,
-  url: string,
-  commit: string,
-): Promise<void> {
-  const { bareRepository, gitHome } = repository;
-  assert.deepStrictEqual(
-    [
-      await runGit(bareRepository, gitHome, "ls-tree", "main", "--", at),
-      await runGit(
-        bareRepository,
-        gitHome,
-        "config",
-        "--blob",
-        "main:.gitmodules",
-        `submodule.${at}.url`,
-      ),
-    ],
-    [`160000 commit ${commit}\t${at}`, url],
-  );
-}
 
 Given(
   "the git repository {string} holds the git repository {string} as a submodule at {string}",

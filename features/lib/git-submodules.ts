@@ -17,8 +17,10 @@
  * submodule is written the same way with a URL that git refuses or cannot
  * fetch when Pi clones the parent, such as the absolute path of a repository
  * on disk, a `file://` URL, or an `ext::` command, or with a commit its
- * repository lacks (D-SG-38). No git here clones a submodule, so none needs
- * `protocol.file.allow`.
+ * repository lacks (D-SG-38). A published git marketplace takes a submodule
+ * the same way, and keeps an empty directory at its path, so a later publish
+ * of the marketplace's files keeps the gitlink (D-SG-39). No git here clones
+ * a submodule, so none needs `protocol.file.allow`.
  */
 
 import assert from "node:assert/strict";
@@ -230,6 +232,22 @@ async function writeSubmodule(
   url: string,
   commit: string,
 ): Promise<GitPluginRepository> {
+  const revision = await commitSubmodule(parent, submodulePath, url, commit);
+  return { ...parent, revisions: [...parent.revisions, revision] };
+}
+
+/**
+ * Writes a submodule at `submodulePath` of the published work tree
+ * `workTree`, whose `.gitmodules` URL is `url` and whose gitlink records
+ * `commit`, in place of whatever the work tree held there, then commits and
+ * pushes the result to `main` and `stable`. Returns the new commit.
+ */
+async function commitSubmodule(
+  parent: { readonly workTree: string; readonly gitHome: string },
+  submodulePath: string,
+  url: string,
+  commit: string,
+): Promise<string> {
   const at = insidePath(submodulePath);
   const { workTree, gitHome } = parent;
   const git = (...args: string[]): Promise<string> => runGit(workTree, gitHome, ...args);
@@ -240,10 +258,66 @@ async function writeSubmodule(
   await git("update-index", "--add", "--cacheinfo", `160000,${commit},${at}`);
   await git("commit", "-q", "-m", `attach a submodule at ${at}`);
   await git("push", "-q", "--atomic", "origin", "main", "main:stable");
-  return {
-    ...parent,
-    revisions: [...parent.revisions, await git("rev-parse", "HEAD")],
-  };
+  return git("rev-parse", "HEAD");
+}
+
+/**
+ * Asserts that the `main` branch of the bare repository `published` records
+ * a gitlink to `commit` at `at` and the `.gitmodules` URL `url` for it.
+ */
+export async function assertPushedSubmodule(
+  published: { readonly bareRepository: string; readonly gitHome: string },
+  at: string,
+  url: string,
+  commit: string,
+): Promise<void> {
+  const { bareRepository, gitHome } = published;
+  assert.deepStrictEqual(
+    [
+      await runGit(bareRepository, gitHome, "ls-tree", "main", "--", at),
+      await runGit(
+        bareRepository,
+        gitHome,
+        "config",
+        "--blob",
+        "main:.gitmodules",
+        `submodule.${at}.url`,
+      ),
+    ],
+    [`160000 commit ${commit}\t${at}`, url],
+  );
+}
+
+/** A git marketplace's work tree and the HOME of the git that publishes it. */
+export interface MarketplaceWorkTree {
+  readonly root: string;
+  readonly owner: string;
+  readonly gitHome: string;
+}
+
+/**
+ * Attaches the latest revision of `child` to the published git marketplace
+ * `marketplace` as a submodule at `submodulePath`, named by the relative URL
+ * `../<child>.git` as {@link attachSubmodule} names it, and pushes the result
+ * as a new commit of the marketplace. An empty directory stays at the path,
+ * as a clone leaves an unfilled submodule, so a later publish of the
+ * marketplace keeps the gitlink. Returns the URL it wrote.
+ */
+export async function attachMarketplaceSubmodule(
+  marketplace: MarketplaceWorkTree,
+  child: GitPluginRepository,
+  submodulePath: string,
+): Promise<string> {
+  assert.strictEqual(child.owner, marketplace.owner, `${child.name} has another owner`);
+  const url = siblingUrl(child.name);
+  await commitSubmodule(
+    { workTree: marketplace.root, gitHome: marketplace.gitHome },
+    submodulePath,
+    url,
+    latestRevision(child),
+  );
+  await mkdir(path.join(marketplace.root, submodulePath), { recursive: true });
+  return url;
 }
 
 /**
