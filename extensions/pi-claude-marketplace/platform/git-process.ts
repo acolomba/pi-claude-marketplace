@@ -57,8 +57,10 @@
 // no user config can re-allow one, while a user's `protocol.<name>.allow=
 // always` does beat `-c protocol.allow=never`. GIT_SSH_COMMAND=false, the
 // remote-helper aliases, and the lane's `-c` pairs close the rest. Unlike
-// upstream's lane, it keeps the user's git configuration. No production
-// caller uses the local lane until the clone transport moves to system git.
+// upstream's lane, it keeps the user's git configuration. `platform/git.ts`
+// runs its reads of a clone on this lane, such as `rev-parse`,
+// `ls-files`, `grep --cached`, the `.gitmodules` read, and the local
+// submodule fill.
 // D-SG-38, upstream `nn` and `en()`, amending D-SG-05's lane rule (WR-02):
 // the network lane removes the user's GIT_ALLOW_PROTOCOL, in every spelling,
 // and turns it into `-c protocol.<name>.allow=never` for each of https, http,
