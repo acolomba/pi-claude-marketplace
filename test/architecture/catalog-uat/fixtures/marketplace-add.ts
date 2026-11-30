@@ -1,8 +1,18 @@
-import { FetchedUrlCause } from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import {
+  FetchedUrlCause,
+  MarketplaceCommitRefusedError,
+  ReservedMarketplaceNameError,
+} from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { fixtureGitFailure } from "../git-failure.ts";
 import { piWithBothLoaded } from "../mock-pi.ts";
 
 import type { FixtureMap } from "../fixture-types.ts";
+
+/** D-SG-40: the commit id a pinned add names. */
+const PINNED_COMMIT = "0123456789abcdef0123456789abcdef01234567";
+
+/** D-SG-40: the id of an annotated tag object, which git does not point HEAD at. */
+const TAG_OBJECT_ID = "89abcdef0123456789abcdef0123456789abcdef";
 
 /** Catalog fixtures for the marketplace add command surface. */
 export const MARKETPLACE_ADD_FIXTURES: FixtureMap = {
@@ -329,6 +339,155 @@ export const MARKETPLACE_ADD_FIXTURES: FixtureMap = {
                     },
                   ),
                 }),
+                severity: "error",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    // D-SG-40: the marketplace's ref names a commit that no branch or tag of
+    // the repository holds. The refusal is the whole cause, and the synthetic
+    // child carries `{source missing}`.
+    "add-commit-not-contained": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        label: "Marketplace add",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: `https://git.example.com/acme/tools#${PINNED_COMMIT}`,
+            scope: "user",
+            status: "failed",
+            severity: "error",
+            needsReload: false,
+            plugins: [
+              {
+                status: "failed",
+                name: `https://git.example.com/acme/tools#${PINNED_COMMIT}`,
+                reasons: ["source missing"],
+                cause: new MarketplaceCommitRefusedError("not-contained", PINNED_COMMIT),
+                severity: "error",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    // D-SG-40: git would not point HEAD at the id the ref names. The refusal
+    // carries git's error as its cause, so the cause line shows the refusal,
+    // then git's typed line and git's output, with no remedy (D-SG-34).
+    "add-commit-refused": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        label: "Marketplace add",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: `https://git.example.com/acme/tools#${TAG_OBJECT_ID}`,
+            scope: "user",
+            status: "failed",
+            severity: "error",
+            needsReload: false,
+            plugins: [
+              {
+                status: "failed",
+                name: `https://git.example.com/acme/tools#${TAG_OBJECT_ID}`,
+                reasons: ["unsupported source"],
+                cause: new MarketplaceCommitRefusedError("not-a-commit", TAG_OBJECT_ID, {
+                  cause: fixtureGitFailure(
+                    { kind: "failed" },
+                    {
+                      operation: "update-ref --no-deref",
+                      exitCode: 128,
+                      stderr: `fatal: update_ref failed for ref 'HEAD': cannot update ref 'HEAD': trying to write non-commit object ${TAG_OBJECT_ID} to branch 'HEAD'`,
+                      url: "https://git.example.com/acme/tools",
+                    },
+                  ),
+                }),
+                severity: "error",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    // D-SG-40, MKT-01: a reserved official name pinned to a commit id is
+    // refused with Claude Code's own sentence, even from the anthropics
+    // organization. The header keeps the clone note of the attempt (D-SG-22).
+    "add-reserved-name-at-commit": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        label: "Marketplace add",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: `anthropics/claude-plugins-official#${PINNED_COMMIT}`,
+            scope: "user",
+            status: "failed",
+            severity: "error",
+            needsReload: false,
+            clone: {
+              note: "ssh-not-configured",
+              url: "https://github.com/anthropics/claude-plugins-official.git",
+            },
+            plugins: [
+              {
+                status: "failed",
+                name: `anthropics/claude-plugins-official#${PINNED_COMMIT}`,
+                reasons: ["invalid manifest"],
+                cause: new ReservedMarketplaceNameError(
+                  "The name 'claude-plugins-official' is reserved for official Anthropic marketplaces, which follow a branch or tag. Remove `ref`, or use a branch or tag.",
+                ),
+                severity: "error",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    // D-SG-38, D-SG-39: git refused the transport of a submodule URL that the
+    // marketplace's `.gitmodules` names. The fill has no frame on the
+    // marketplace URL, and a refused transport has no remedy (D-SG-34).
+    "add-submodule-url-refused": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        label: "Marketplace add",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: "https://git.example.com/acme/tools",
+            scope: "user",
+            status: "failed",
+            severity: "error",
+            needsReload: false,
+            plugins: [
+              {
+                status: "failed",
+                name: "https://git.example.com/acme/tools",
+                reasons: ["unsupported source"],
+                cause: fixtureGitFailure(
+                  { kind: "protocol-refused" },
+                  {
+                    operation: "submodule update",
+                    exitCode: 1,
+                    stderr:
+                      "Cloning into 'demo'...\nfatal: transport 'file' not allowed\nFailed to clone 'plugins/demo'. Retry scheduled\nCloning into 'demo'...\nfatal: transport 'file' not allowed\nFailed to clone 'plugins/demo' a second time, aborting",
+                    url: "https://git.example.com/acme/tools",
+                  },
+                ),
                 severity: "error",
                 needsReload: false,
               },

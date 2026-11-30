@@ -2946,6 +2946,63 @@ Some operations have failed.
     cause: 503 on https://git.example.com/acme/flaky-mp -> git clone --depth failed: network, exit code 128 -> git printed: fatal: unable to access 'https://git.example.com/acme/flaky-mp/': The requested URL returned error: 503
 ```
 
+### Failure -- commit that no branch or tag holds (D-SG-40)
+
+Triggered when a github or url `marketplace add` has a `ref` that is a full lower-case commit id (40 or 64 characters), and no branch or tag of the repository holds that commit (`MarketplaceCommitRefusedError`, refusal `not-contained`). The add clones the whole history for such a ref, as Claude Code does, and checks the commit out only when a branch or tag holds it. The reason is `{source missing}`, as for a ref the repository does not have. The refusal is the whole cause line, on a synthetic-child failed row, as in `add-authentication-required` (SNM-10). The add records nothing, writes no `claude-plugins.json` entry, and leaves no checkout. Pre-name failure: the subject is the user-typed source. Severity `error`; no reload-hint.
+
+<!-- catalog-state: add-commit-not-contained -->
+
+```text
+Some operations have failed.
+
+⊘ https://git.example.com/acme/tools#0123456789abcdef0123456789abcdef01234567 [user] (failed)
+  ⊘ https://git.example.com/acme/tools#0123456789abcdef0123456789abcdef01234567 (failed) {source missing}
+    cause: This marketplace's ref names commit 0123456789abcdef0123456789abcdef01234567, but no branch or tag of the repository holds that commit. Check the commit id, and check that a branch or tag still holds the commit.
+```
+
+### Failure -- commit id that git refuses (D-SG-40)
+
+Triggered when the commit id that a marketplace's `ref` names is in the repository, but git does not point HEAD at it, such as the id of an annotated tag object, or HEAD then reads another value (`MarketplaceCommitRefusedError`, refusal `not-a-commit`). The reason is `{unsupported source}`. The cause line shows the refusal, then, when git refused the step, system git's typed line and `git printed:` with git's own output. A `failed` git command has no remedy, so no remedy entry shows (D-SG-34). The add records nothing, writes no `claude-plugins.json` entry, and leaves no checkout. Pre-name failure: the subject is the user-typed source. Severity `error`; no reload-hint.
+
+<!-- catalog-state: add-commit-refused -->
+
+```text
+Some operations have failed.
+
+⊘ https://git.example.com/acme/tools#89abcdef0123456789abcdef0123456789abcdef [user] (failed)
+  ⊘ https://git.example.com/acme/tools#89abcdef0123456789abcdef0123456789abcdef (failed) {unsupported source}
+    cause: This marketplace's ref names 89abcdef0123456789abcdef0123456789abcdef, but git does not read it as a commit id in this repository. Check that the id has the right length for this repository: 40 characters, or 64. -> git update-ref --no-deref failed: failed, exit code 128 -> git printed: fatal: update_ref failed for ref 'HEAD': cannot update ref 'HEAD': trying to write non-commit object 89abcdef0123456789abcdef0123456789abcdef to branch 'HEAD'
+```
+
+### Failure -- reserved name at a commit id (D-SG-40, MKT-01)
+
+Triggered when the manifest of a marketplace whose `ref` is a commit id declares a name that Claude Code reserves for official Anthropic marketplaces (`ReservedMarketplaceNameError`). The official marketplaces follow a branch or tag, so the name is refused even from the `anthropics` organization. The cause line is Claude Code's own sentence, word for word. The reason is `{invalid manifest}`, as for every reserved-name refusal. The header keeps the clone note of the clone the add made (D-SG-22). The add records nothing, writes no `claude-plugins.json` entry, and leaves no checkout. Pre-name failure: the subject is the user-typed source. Severity `error`; no reload-hint.
+
+<!-- catalog-state: add-reserved-name-at-commit -->
+
+```text
+Some operations have failed.
+
+⊘ anthropics/claude-plugins-official#0123456789abcdef0123456789abcdef01234567 [user] (failed)
+  SSH not configured, cloning via HTTPS: https://github.com/anthropics/claude-plugins-official.git
+  ⊘ anthropics/claude-plugins-official#0123456789abcdef0123456789abcdef01234567 (failed) {invalid manifest}
+    cause: The name 'claude-plugins-official' is reserved for official Anthropic marketplaces, which follow a branch or tag. Remove `ref`, or use a branch or tag.
+```
+
+### Failure -- submodule URL that git refuses (D-SG-38, D-SG-39)
+
+Triggered when a github or url `marketplace add` fetches the submodules that hold its plugins, and git refuses the transport of a submodule URL in the marketplace's `.gitmodules`: a `file://` URL, a path on disk, or an `ext::` command. Git's own protocol rules decide, whatever the user's `GIT_ALLOW_PROTOCOL` says (D-SG-38). The reason is `{unsupported source}`. The cause line holds system git's typed line for the `submodule update` command and `git printed:` with git's own output. The status of a submodule's remote is not a status of the marketplace URL, so the line has no `{status} on {url}` frame, and a refused transport has no remedy entry (D-SG-34). The add records nothing, writes no `claude-plugins.json` entry, and leaves no checkout. Pre-name failure: the subject is the user-typed source. Severity `error`; no reload-hint.
+
+<!-- catalog-state: add-submodule-url-refused -->
+
+```text
+Some operations have failed.
+
+⊘ https://git.example.com/acme/tools [user] (failed)
+  ⊘ https://git.example.com/acme/tools (failed) {unsupported source}
+    cause: git submodule update failed: protocol-refused, exit code 1 -> git printed: Cloning into 'demo'...; fatal: transport 'file' not allowed; Failed to clone 'plugins/demo'. Retry scheduled; Cloning into 'demo'...; fatal: transport 'file' not allowed; Failed to clone 'plugins/demo' a second time, aborting
+```
+
 ______________________________________________________________________
 
 ## `/claude:plugin marketplace info <name>`
