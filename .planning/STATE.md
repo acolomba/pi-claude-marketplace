@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 8 — Close
-Plan: 0 of 6
+Plan: 5 of 6
 Status: Ready to execute Phase 8
-Last activity: 2026-11-30 — Phase 8 planned (6 plans, 2 waves)
+Last activity: 2026-11-30 — Phase 8 wave 1 (08-01..08-05) merged
 
 Progress: [█████████░] 88%
 
