@@ -52,7 +52,21 @@ To clone a private repository, git uses the credentials that your machine alread
 
 The extension never asks you to sign in. It reads no token from an environment variable such as `GITHUB_TOKEN`.
 
+A plugin from a GitHub `owner/repo` source clones over SSH. Off Windows, the extension first runs your own ssh to test the sign-in to github.com. When the test finds that your ssh does not sign in, and you have no ssh setting of your own, the extension clones over HTTPS first and retries over SSH. Your own ssh settings are `GIT_SSH_COMMAND`, `GIT_SSH`, `core.sshCommand`, a git `insteadOf` rule for the address, and an ssh proxy for github.com. On Windows, the extension clones over SSH first. It tries HTTPS only after an SSH key or host key failure, and then tries SSH once more. `update`, `reinstall`, and dependency moves follow the same rules. A GitHub dependency with a version range reads its release tags over SSH. If that read fails for a dependency from a `github` source, the extension reads the tags again over HTTPS. To use HTTPS everywhere, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`. The extension then skips the ssh test, and a source that you write as an SSH address still clones as written. For the full rules, see [Environment variables](docs/env-vars.md#variables-that-choose-the-github-transport).
+
 If a clone or a fetch fails, the message shows what git printed, with passwords and tokens removed. It also says how to fix the problem. The extension stops a git command that runs longer than 120 seconds. To set a different limit, start Pi with `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS` set to a number of milliseconds.
+
+#### Environment variables
+
+These environment variables change how the extension runs git:
+
+- `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS`: the time limit of each git command, in milliseconds. Use a whole number above 0, up to 2147483647. Any other value keeps the default of 120000.
+- `CLAUDE_CODE_PLUGIN_PREFER_HTTPS`: with `1`, `true`, `yes`, or `on`, a GitHub `owner/repo` source and every GitHub tag read use HTTPS, with no ssh test.
+- `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE`: with `1`, `true`, `yes`, or `on`, a marketplace update that cannot reach its remote keeps the current copy and shows a warning, instead of failing.
+- `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL`: a base URL that every GitHub address goes to, SSH addresses included. While it is set, the extension runs no ssh test and makes no SSH attempt.
+- `PI_CLAUDE_MARKETPLACE_DEBUG`: with `1`, the extension writes a debug log to standard error. The log names each git command that failed, and no line shows a password or a token.
+- `GIT_ALLOW_PROTOCOL`: the list of protocols that git may use. The extension blocks each of `https`, `http`, `ssh`, and `file` that your list leaves out.
+- `GIT_SSH_COMMAND` and `GIT_SSH`: your own ssh command. When you set either one, a plugin from a GitHub `owner/repo` source clones over SSH, with no ssh test.
 
 #### Tokens from an earlier release
 
