@@ -433,6 +433,35 @@ Feature: Plugin submodules
     Then the project scope has no installed plugins
     Then the project scope holds no git clones
 
+  Scenario: A submodule URL that runs a command is refused and runs nothing even when GIT_ALLOW_PROTOCOL allows ext
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 1.0.0   |      |
+    Given the git repository "urlp" holds a submodule at "skills" whose url runs a command
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | urlp | url         | urlp       | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given pi runs with the environment variable "GIT_ALLOW_PROTOCOL" set to "https:ext"
+    When the user runs "/claude:plugin install urlp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status | reasons            | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                   | cause truncated |
+      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {cut git output}; fatal: transport 'ext' not allowed; fatal: clone of 'ext::sh -c touch% ~/submodule-command-ran' into submodule path 'skills' failed; Failed to clone 'skills' a second time, aborting | false           |
+    Then the git host receives these requests:
+      | method | path                                             | status |
+      | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+    Then the command of the submodule url has not run
+    Then the project scope has no installed plugins
+    Then the project scope holds no git clones
+
   Scenario: Installing a plugin whose submodule commit its repository lacks fails as source missing
     Given the git repository "toolkit" holds these skills:
       | name        | description       | path        |
