@@ -56,7 +56,7 @@ import {
   SUBMODULE_COMMAND_MARKER,
   submoduleEntries,
 } from "../../lib/git-submodules.ts";
-import { runGit } from "../../lib/hermetic-git.ts";
+import { runFailingGit, runGit } from "../../lib/hermetic-git.ts";
 import { LINKED_SKILL_TARGET } from "../../lib/path-marketplace.ts";
 import {
   linkPublishedManifest,
@@ -264,6 +264,30 @@ Given(
   "the git repository {string} holds a submodule at {string} with the url {string}",
   async function (this: ScenarioWorld, parent: string, at: string, url: string) {
     await plantSubmoduleRevision(this, parent, at, url);
+  },
+);
+
+// E-P7-08: the gitlink names the child by its relative URL, as an attached
+// submodule does, but records a commit of the parent, which the child's
+// repository does not hold.
+Given(
+  "the git repository {string} holds the git repository {string} as a submodule at {string}, at a commit it does not hold",
+  async function (this: ScenarioWorld, parent: string, child: string, at: string) {
+    const attached = this.requireGitRepository(child);
+    const commit = latestRevision(this.requireGitRepository(parent));
+    await runFailingGit(attached.bareRepository, attached.gitHome, {}, "cat-file", "-e", commit);
+    await plantSubmoduleRevision(this, parent, at, siblingUrl(child));
+  },
+);
+
+// E-P7-10: the gitlink names, by its relative URL, a repository of the
+// parent's owner that the git host does not serve.
+Given(
+  "the git repository {string} holds a submodule at {string} from the git repository {string}, which the git host does not have",
+  async function (this: ScenarioWorld, parent: string, at: string, child: string) {
+    assert.strictEqual(this.gitRepository(child), undefined);
+    await assert.rejects(stat(this.gitHost.repositoryPath(child)), { code: "ENOENT" });
+    await plantSubmoduleRevision(this, parent, at, siblingUrl(child));
   },
 );
 
