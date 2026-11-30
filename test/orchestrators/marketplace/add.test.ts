@@ -5915,7 +5915,7 @@ test("MURL-01: after a successful url add, state records source.kind === 'url' a
   });
 });
 
-test("D-76-08: a url clone throwing an HttpError with statusCode 401 renders (failed) {authentication required}", async () => {
+test("D-76-08: a url clone failing https-auth with no credential renders (failed) {authentication required}", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
@@ -5948,7 +5948,7 @@ test("D-76-08: a url clone throwing an HttpError with statusCode 401 renders (fa
   });
 });
 
-test("D-76-08: a url clone HttpError with statusCode 403 also renders (failed) {authentication required}", async () => {
+test("D-76-08: a url clone failing https-auth with a refused credential also renders (failed) {authentication required}", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();

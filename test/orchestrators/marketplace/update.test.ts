@@ -2227,13 +2227,14 @@ for (const { title, sha, expectedClones, expectedPinnedCheckouts, cloneLines } o
   });
 }
 
-test("CR-05 / MU-5: pre-fetch failure (gitOps.fetch throws) does NOT append 'Retry the command.'", async () => {
+test("CR-05 / MU-5: refresh failure before the swap (ls-remote and re-clone throw) does NOT append 'Retry the command.'", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedGithubMarketplace({ cwd, name: "offline", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    // Simulate DNS / network-unreachable on fetch -- cloneAdvanced must
-    // stay false, so the retry hint is suppressed.
+    // Simulate DNS / network-unreachable on the freshness ls-remote and the
+    // re-clone -- the refresh fails before a new clone replaces the checkout,
+    // so cloneAdvanced must stay false and the retry hint is suppressed.
     const { gitOps } = createGitOps({
       remoteThrows: new Error("mock: ENETUNREACH https://github.com"),
     });
@@ -2254,11 +2255,12 @@ test("CR-05 / MU-5: pre-fetch failure (gitOps.fetch throws) does NOT append 'Ret
     const first = notifications[0];
     assert.ok(first !== undefined);
     assert.equal(first.severity, "error");
-    // The fetch-throw cause is surfaced through the synthetic failed-plugin
-    // child's cause-chain trailer so the user sees the network failure. The
-    // retry-hint suppression (cloneAdvanced=false on a pre-fetch throw) is a
-    // property of MarketplaceUpdateError.retryHint, not the notify bytes; the
-    // surfaced cause does not include the "Retry the command." anchor.
+    // The cause of the failed git request is surfaced through the synthetic
+    // failed-plugin child's cause-chain trailer so the user sees the network
+    // failure. The retry-hint suppression (cloneAdvanced=false when the refresh
+    // throws before the swap) is a property of
+    // MarketplaceUpdateError.retryHint, not the notify bytes; the surfaced
+    // cause does not include the "Retry the command." anchor.
     assert.match(first.message, /^⊘ offline \[project\] \(failed\)$/m);
     assert.match(first.message, /cause:.*ENETUNREACH/);
     assert.doesNotMatch(first.message, /Retry the command\./);
@@ -2351,12 +2353,13 @@ test("D-PL10-17: clone advances to an invalid manifest without a retry hint", as
   });
 });
 
-test("CR-05 / MU-5: url-source pre-fetch failure (gitOps.fetch throws) does NOT append 'Retry the command.'", async () => {
+test("CR-05 / MU-5: url-source refresh failure before the swap (ls-remote and re-clone throw) does NOT append 'Retry the command.'", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedUrlMarketplace({ cwd, name: "urloffline" });
     const { ctx, run, notifications } = makeCtx();
-    // cloneAdvanced stays false because onFetchSucceeded never fires.
+    // cloneAdvanced stays false because the refresh never replaces the
+    // checkout, so onReplaced never runs.
     const { gitOps } = createGitOps({
       remoteThrows: remoteFailure({ kind: "network", curlCode: 7 }),
     });
@@ -2390,8 +2393,10 @@ test("D-PL10-17: url-source clone advances to an invalid manifest without a retr
     const { ctx, run, notifications } = makeCtx();
     const { gitOps: brokenGitOps } = createGitOps({
       async onRefresh(dir): Promise<void> {
-        // The fetch succeeded (cloneAdvanced via onFetchSucceeded), then the
-        // working-tree manifest turns INVALID so the POST re-validation throws.
+        // The re-clone wrote the remote's tree and this hook runs before the
+        // swap. It turns the manifest INVALID, so the post-swap validation
+        // throws. onReplaced, which sets cloneAdvanced, runs once the new clone
+        // is the live checkout, before that validation.
         await cp(fixtureMarketplaceDir("invalid-manifest"), dir, { recursive: true });
       },
     });
