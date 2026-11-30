@@ -7,7 +7,9 @@
   - A command that needs git and cannot find it now fails as `{git missing}`.
   - Marketplaces and plugins can now come from an SSH address such as `git@github.com:owner/repo.git`, and git uses your ssh key.
   - A git marketplace or plugin can now use an `http://` URL, as in Claude Code.
-  - A GitHub `owner/repo` source now clones over SSH when your ssh signs in to github.com, and over HTTPS otherwise. To always use HTTPS, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`.
+  - A GitHub `owner/repo` marketplace now clones over SSH when your ssh signs in to github.com, and over HTTPS otherwise.
+  - A GitHub `owner/repo` plugin clones over SSH. Off Windows, it clones over HTTPS first only when your ssh does not sign in and you have no ssh setting of your own.
+  - To always use HTTPS for GitHub sources, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`.
   - The result of a GitHub clone now shows a line such as `Cloning via SSH: <url>`.
   - The extension now stops a git command after 120 seconds, and `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS` changes the limit.
   - With `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE=1`, a marketplace update that cannot reach its remote keeps the current copy and warns.
