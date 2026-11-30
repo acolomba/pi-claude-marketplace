@@ -1207,9 +1207,11 @@ async function detachHead(
       timeoutMs: gitTimeoutMs(),
     });
   } catch (error: unknown) {
-    // A git that exited with a code refused the id; a timeout, an abort, or a
-    // missing git is no answer about the id, so it propagates.
-    if (error instanceof GitCommandError && error.exitCode !== null) {
+    // Only git's own refusal of the update (`failed`, exit 128) is an answer
+    // about the id. A timeout, an abort, a missing or too old git, and any
+    // other kind of failure is no answer about the id, so it propagates with
+    // its own remedy.
+    if (error instanceof GitCommandError && error.failure.kind === "failed") {
       return { kind: "head-refused", cause: error };
     }
 

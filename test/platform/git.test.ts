@@ -2399,6 +2399,36 @@ describe("checkoutPinnedCommit", () => {
     );
   });
 
+  for (const { label, failure, exitCode } of [
+    {
+      label: "a missing git",
+      failure: { kind: "git-missing", detail: "not-found" },
+      exitCode: 127,
+    },
+    { label: "a git too old for an option", failure: { kind: "git-too-old" }, exitCode: 129 },
+  ] as const) {
+    test(`D-SG-40: a HEAD update that fails with ${label} propagates as git reported it`, async () => {
+      // arrange
+      const failed = new GitCommandError(failure, {
+        operation: "update-ref --no-deref",
+        exitCode,
+      });
+      const { gitProcess } = sequencedGitProcess([
+        ...pinnedCheckoutReads(printed(PIN_REF_LINE)),
+        failed,
+      ]);
+
+      // act & assert
+      await assert.rejects(
+        checkoutPinnedCommit({ dir: "/clone", sha: OID_MAIN }, gitProcess),
+        (error) => {
+          assert.strictEqual(error, failed);
+          return true;
+        },
+      );
+    });
+  }
+
   test("D-SG-40, D-SG-13: a timed-out HEAD update propagates as git reported it", async () => {
     // arrange
     const timedOut = new GitCommandError(
