@@ -1,7 +1,7 @@
 ---
 phase: 07-submodules-and-marketplace-pins
 verified: 2026-11-30T12:00:00Z
-status: human_needed
+status: passed
 score: 7/7 must-haves verified
 covered_files:
   - .planning/phases/07-submodules-and-marketplace-pins/07-01-PLAN.md
@@ -199,6 +199,10 @@ Disabled tests on requirements: 0. Circular patterns: 0. Insufficient assertions
 **Test:** Run the refused-URL cases with a git built against OpenSSL or Secure Transport.
 **Expected:** Same `{unsupported source}` refusal; nothing runs.
 **Why human:** The scenario cells pin stock Ubuntu git 2.43 wording.
+
+### Human Validation (2026-11-30)
+
+As in Phases 4 to 6, the four environment checks above are left for the pull request: a real github.com SHA-pinned marketplace, a real GitHub plugin with submodules over SSH and HTTPS, Windows, and a git built without GnuTLS or from another distribution. The maintainer chose this for checks that need a real host or another platform (see "Human Validation" in `.planning/phases/05-credential-surface/05-VERIFICATION.md`). They do not block the phase. The items stay in `human_verification` so the pull request carries them, and the status is `passed`.
 
 ### Gaps Summary
 
