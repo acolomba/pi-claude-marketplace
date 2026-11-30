@@ -293,3 +293,14 @@ export async function plantSubmodule(
 ): Promise<GitPluginRepository> {
   return writeSubmodule(parent, submodulePath, url, latestRevision(parent));
 }
+
+/** The file, in the home directory, that the command of {@link COMMAND_SUBMODULE_URL} writes. */
+export const SUBMODULE_COMMAND_MARKER = "submodule-command-ran";
+
+/**
+ * An `ext::` URL whose command writes {@link SUBMODULE_COMMAND_MARKER} in the
+ * home directory of the git that runs it, which is Pi's home (E-P7-06). git's
+ * `ext` transport splits the URL at spaces and reads `% ` as a space, so the
+ * command is `sh -c 'touch ~/<marker>'`.
+ */
+export const COMMAND_SUBMODULE_URL = `ext::sh -c touch% ~/${SUBMODULE_COMMAND_MARKER}`;

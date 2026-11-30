@@ -2,7 +2,8 @@
  * @fileoverview Steps that publish plugins, shared by every plugin verb: the
  * plugins a git repository on the git host holds, the plugins a marketplace
  * offers from those repositories, the skill repositories a repository holds
- * as submodules, and the changes to a plugin a marketplace already offers.
+ * as submodules, the planted submodules that git refuses or cannot fetch, and
+ * the changes to a plugin a marketplace already offers.
  *
  * The first statement of a git repository's plugins, or of a skill
  * repository's skills, publishes it, and each later one publishes a new
@@ -10,8 +11,9 @@
  * the repositories hold them. A step that changes a plugin the marketplace
  * already offers, such as giving it a component Pi does not support, an
  * agent, or an executable file, follows the plugins the marketplace offers.
- * The one `Then` reads the file outside a marketplace that a published
- * plugin's manifest links to, which only that publishing step writes.
+ * One `Then` reads the file outside a marketplace that a published plugin's
+ * manifest links to, which only that publishing step writes. The other checks
+ * that the command of a planted submodule URL never wrote its file.
  */
 
 import assert from "node:assert/strict";
@@ -44,12 +46,14 @@ import {
 import {
   attachSubmodule,
   attachSubmoduleByPath,
+  COMMAND_SUBMODULE_URL,
   latestRevision,
   plantSubmodule,
   publishSkillRepository,
   pushSkillRepository,
   readRepositorySkills,
   siblingUrl,
+  SUBMODULE_COMMAND_MARKER,
   submoduleEntries,
 } from "../../lib/git-submodules.ts";
 import { runGit } from "../../lib/hermetic-git.ts";
@@ -237,16 +241,41 @@ Given(
   },
 );
 
-// D-SG-38: the `.gitmodules` URL is written as the scenario gives it, and the
-// gitlink records a commit of the parent itself, which no other repository
-// holds.
+/**
+ * Plants a submodule of the git repository `parent` at `at` whose
+ * `.gitmodules` URL is `url` and whose gitlink records a commit of `parent`
+ * itself, which no other repository holds, records the new revision, and
+ * checks that it was pushed.
+ */
+async function plantSubmoduleRevision(
+  world: ScenarioWorld,
+  parent: string,
+  at: string,
+  url: string,
+): Promise<void> {
+  const published = world.requireGitRepository(parent);
+  const repository = await plantSubmodule(published, at, url);
+  world.recordGitRepository(repository);
+  await assertPushedSubmodule(repository, at, url, latestRevision(published));
+}
+
+// D-SG-38: the `.gitmodules` URL is written as the scenario gives it.
 Given(
   "the git repository {string} holds a submodule at {string} with the url {string}",
   async function (this: ScenarioWorld, parent: string, at: string, url: string) {
-    const published = this.requireGitRepository(parent);
-    const repository = await plantSubmodule(published, at, url);
-    this.recordGitRepository(repository);
-    await assertPushedSubmodule(repository, at, url, latestRevision(published));
+    await plantSubmoduleRevision(this, parent, at, url);
+  },
+);
+
+// D-SG-38, E-P7-06: the `.gitmodules` URL is an `ext::` command that would
+// write a file in Pi's home directory. No such file may exist beforehand.
+Given(
+  "the git repository {string} holds a submodule at {string} whose url runs a command",
+  async function (this: ScenarioWorld, parent: string, at: string) {
+    await assert.rejects(stat(path.join(this.tokens.home, SUBMODULE_COMMAND_MARKER)), {
+      code: "ENOENT",
+    });
+    await plantSubmoduleRevision(this, parent, at, COMMAND_SUBMODULE_URL);
   },
 );
 
@@ -546,3 +575,11 @@ Then(
     assert.strictEqual(await readFile(target, "utf8"), text);
   },
 );
+
+// D-SG-38, E-P7-06: the command of a submodule URL never ran, so the file it
+// would write in Pi's home directory does not exist.
+Then("the command of the submodule url has not run", async function (this: ScenarioWorld) {
+  await assert.rejects(stat(path.join(this.tokens.home, SUBMODULE_COMMAND_MARKER)), {
+    code: "ENOENT",
+  });
+});

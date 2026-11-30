@@ -97,6 +97,13 @@ export interface RpcGitEnvironment {
    */
   readonly PI_CLAUDE_MARKETPLACE_DEBUG?: string;
   /**
+   * The user's git transport list, set only for a scenario's own Pi, which
+   * proves that a list naming `file` lets no submodule read a repository on
+   * disk (D-SG-38). The run's shared Pi never sets it, and the shell's value
+   * never reaches a child.
+   */
+  readonly GIT_ALLOW_PROTOCOL?: string;
+  /**
    * Upstream's switch that clones every GitHub address over https with no
    * ssh probe, set only for a scenario's own Pi (D-SG-24). The run's shared
    * Pi never sets it, so its GitHub clones keep the probe's order, and the
@@ -272,6 +279,7 @@ const OPTIONAL_GIT_VARIABLES = [
   "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS",
   "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE",
   "PI_CLAUDE_MARKETPLACE_DEBUG",
+  "GIT_ALLOW_PROTOCOL",
   "CLAUDE_CODE_PLUGIN_PREFER_HTTPS",
   "CLAUDE_CODE_REMOTE",
   "GIT_SSH_COMMAND",

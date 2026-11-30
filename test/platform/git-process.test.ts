@@ -4,6 +4,7 @@ import {
   access,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -60,8 +61,9 @@ const VERSION: GitRequest = {
   timeoutMs: 5_000,
 };
 
-// D-SG-05: the `-c` pairs of every command, in their order.
-function hardening(hooksPath: string): string[] {
+// D-SG-05: the `-c` pairs of every command, in their order. D-SG-38: a
+// network-lane command's protocol bans come before the pin pairs.
+function hardening(hooksPath: string, bans: readonly string[] = []): string[] {
   const pairs = `core.fsmonitor=
 core.hooksPath=${hooksPath}
 core.askPass=
@@ -104,13 +106,13 @@ hook.post-index-change.enabled=false
 protocol.fd.allow=never
 protocol.git.allow=never
 protocol.ftp.allow=never
-protocol.ftps.allow=never
-init.defaultRefFormat=files
+protocol.ftps.allow=never`.split("\n");
+  const pins = `init.defaultRefFormat=files
 core.longpaths=true
 credential.interactive=false
 init.templateDir=
 safe.bareRepository=explicit`.split("\n");
-  return pairs.flatMap((pair) => ["-c", pair]);
+  return [...pairs, ...bans, ...pins].flatMap((pair) => ["-c", pair]);
 }
 
 // The values every child gets on POSIX, besides PATH and the ceiling.
@@ -2844,50 +2846,66 @@ describe("createGitProcess operands and lanes", () => {
     await assert.rejects(access(program.record), { code: "ENOENT" });
   });
 
-  for (const { label, variables, allowed } of [
-    { label: "an unset GIT_ALLOW_PROTOCOL", variables: {}, allowed: {} },
+  const allBans = ["https", "http", "ssh", "file"].map((name) => `protocol.${name}.allow=never`);
+  for (const { label, variables, bans } of [
+    { label: "an unset GIT_ALLOW_PROTOCOL", variables: {}, bans: [] },
     {
       label: "a GIT_ALLOW_PROTOCOL key whose value is undefined",
       variables: { GIT_ALLOW_PROTOCOL: undefined },
-      allowed: {},
+      bans: [],
+    },
+    {
+      label: "GIT_ALLOW_PROTOCOL=https:http:ssh:file, which names every listed transport",
+      variables: { GIT_ALLOW_PROTOCOL: "https:http:ssh:file" },
+      bans: [],
     },
     {
       label: "GIT_ALLOW_PROTOCOL=https:ssh",
       variables: { GIT_ALLOW_PROTOCOL: "https:ssh" },
-      allowed: { GIT_ALLOW_PROTOCOL: "https:ssh" },
+      bans: ["protocol.http.allow=never", "protocol.file.allow=never"],
     },
     {
-      label: "GIT_ALLOW_PROTOCOL=ext:https",
+      label: "GIT_ALLOW_PROTOCOL=https:file",
+      variables: { GIT_ALLOW_PROTOCOL: "https:file" },
+      bans: ["protocol.http.allow=never", "protocol.ssh.allow=never"],
+    },
+    {
+      label: "GIT_ALLOW_PROTOCOL=file",
+      variables: { GIT_ALLOW_PROTOCOL: "file" },
+      bans: ["protocol.https.allow=never", "protocol.http.allow=never", "protocol.ssh.allow=never"],
+    },
+    {
+      label: "GIT_ALLOW_PROTOCOL=ext:https, which names ext",
       variables: { GIT_ALLOW_PROTOCOL: "ext:https" },
-      allowed: { GIT_ALLOW_PROTOCOL: "https" },
+      bans: ["protocol.http.allow=never", "protocol.ssh.allow=never", "protocol.file.allow=never"],
     },
     {
       label: "GIT_ALLOW_PROTOCOL=https:persistent-https:s3, which names remote helpers",
       variables: { GIT_ALLOW_PROTOCOL: "https:persistent-https:s3" },
-      allowed: { GIT_ALLOW_PROTOCOL: "https:persistent-https:s3" },
+      bans: ["protocol.http.allow=never", "protocol.ssh.allow=never", "protocol.file.allow=never"],
     },
     {
-      label: "GIT_ALLOW_PROTOCOL=ext:fd:git:ftp:ftps, which names only banned transports",
+      label: "GIT_ALLOW_PROTOCOL=ext:fd:git:ftp:ftps, which names only always-banned transports",
       variables: { GIT_ALLOW_PROTOCOL: "ext:fd:git:ftp:ftps" },
-      allowed: { GIT_ALLOW_PROTOCOL: "/" },
+      bans: allBans,
     },
     {
       label: "an empty GIT_ALLOW_PROTOCOL",
       variables: { GIT_ALLOW_PROTOCOL: "" },
-      allowed: { GIT_ALLOW_PROTOCOL: "/" },
+      bans: allBans,
     },
     {
       label: "GIT_ALLOW_PROTOCOL=HTTPS, which git matches exactly",
       variables: { GIT_ALLOW_PROTOCOL: "HTTPS" },
-      allowed: { GIT_ALLOW_PROTOCOL: "HTTPS" },
+      bans: allBans,
     },
     {
       label: "GIT_ALLOW_PROTOCOL=https::file, with an empty segment",
       variables: { GIT_ALLOW_PROTOCOL: "https::file" },
-      allowed: { GIT_ALLOW_PROTOCOL: "https:file" },
+      bans: ["protocol.http.allow=never", "protocol.ssh.allow=never"],
     },
   ]) {
-    test(`D-SG-05: passes ${label} to the network lane without the banned transports`, async () => {
+    test(`D-SG-38: turns ${label} into bans of the transports it leaves out and passes no list on`, async () => {
       // arrange
       const { git, control, started } = createFakeGit({ PATH: "/usr/bin", ...variables });
 
@@ -2902,14 +2920,39 @@ describe("createGitProcess operands and lanes", () => {
       assert.deepStrictEqual(
         [launch?.[1], launch?.[2].env],
         [
-          [...hardening("/dev/null"), "version", "--build-options"],
-          { ...POSIX_FORCED, PATH: "/usr/bin", GIT_CEILING_DIRECTORIES: "/", ...allowed },
+          [...hardening("/dev/null", bans), "version", "--build-options"],
+          { ...POSIX_FORCED, PATH: "/usr/bin", GIT_CEILING_DIRECTORIES: "/" },
         ],
       );
     });
   }
 
-  test("D-SG-05: on Windows keeps only the transports every spelling of GIT_ALLOW_PROTOCOL names", async () => {
+  test("D-SG-38: gives a local-lane request no protocol bans under a GIT_ALLOW_PROTOCOL", async () => {
+    // arrange
+    const { git, control, started } = createFakeGit(
+      { PATH: "/usr/bin", GIT_ALLOW_PROTOCOL: "file" },
+      { realpaths: { "/work/clone": "/real/clone" } },
+    );
+
+    // act
+    const pending = git.run(LOCAL_READ);
+    await started;
+    control.close(0);
+    await pending;
+
+    // assert
+    const [launch] = control.launches();
+    assert.deepStrictEqual(launch?.[1], [
+      ...hardening("/dev/null"),
+      ...LOCAL_LANE,
+      "rev-parse",
+      "--verify",
+      "--end-of-options",
+      "HEAD",
+    ]);
+  });
+
+  test("D-SG-38: on Windows bans the transports that some spelling of GIT_ALLOW_PROTOCOL leaves out", async () => {
     // arrange
     const { git, control, started } = createFakeGit(
       {
@@ -2936,12 +2979,18 @@ describe("createGitProcess operands and lanes", () => {
     assert.deepStrictEqual(
       [launch?.[1], launch?.[2].env],
       [
-        [...hardening(String.raw`\\.\NUL`), "version", "--build-options"],
+        [
+          ...hardening(String.raw`\\.\NUL`, [
+            "protocol.http.allow=never",
+            "protocol.file.allow=never",
+          ]),
+          "version",
+          "--build-options",
+        ],
         {
           ...POSIX_FORCED,
           Path: String.raw`C:\Git\cmd`,
           GIT_CEILING_DIRECTORIES: "C:\\",
-          GIT_ALLOW_PROTOCOL: "https:ssh",
         },
       ],
     );
@@ -3005,7 +3054,7 @@ describe("createGitProcess operands and lanes", () => {
     });
   }
 
-  test("D-SG-05: refuses a remote helper that the user's protocol list leaves out and the config allows", async (t) => {
+  test("D-SG-38: leaves a remote helper that the user's protocol list leaves out to the config, as upstream does", async (t) => {
     // arrange
     const fixture = await laneFixture(t);
     const git = await fixture.gitWith(
@@ -3022,10 +3071,45 @@ describe("createGitProcess operands and lanes", () => {
     });
 
     // assert
-    await assert.rejects(listed, rejectsAs("protocol-refused", 128));
+    await assert.rejects(listed, rejectsAs("failed", 128));
   });
 
-  test("D-SG-05: keeps the user's protocol list from allowing a file:// URL it leaves out", async (t) => {
+  test("D-SG-38, E-P7-05: refuses a submodule at an absolute path under a user protocol list that names file", async (t) => {
+    // arrange
+    const fixture = await laneFixture(t);
+    const { repository } = fixture;
+    await repository.run("config", "-f", ".gitmodules", "submodule.sub.path", "sub");
+    await repository.run("config", "-f", ".gitmodules", "submodule.sub.url", fixture.bare);
+    await repository.run("add", ".gitmodules");
+    await repository.run(
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `160000,${repository.initialOid},sub`,
+    );
+    await repository.run("commit", "-q", "-m", "attach sub");
+    const git = await realGit({
+      root: fixture.root,
+      env: { ...hermeticGitEnvironment(fixture.root), GIT_ALLOW_PROTOCOL: "https:file" },
+      config: "",
+    });
+    const clone = path.join(fixture.root, "clone");
+
+    // act
+    const cloned = git.run({
+      subcommand: "clone",
+      lane: "network",
+      options: ["--recurse-submodules"],
+      operands: [repository.dir, clone],
+      timeoutMs: 10_000,
+    });
+
+    // assert
+    await assert.rejects(cloned, rejectsAs("protocol-refused", 1));
+    assert.deepStrictEqual(await readdir(path.join(clone, "sub")), []);
+  });
+
+  test("D-SG-38: bans a file:// URL that the user's protocol list leaves out over a config that allows it", async (t) => {
     // arrange
     const fixture = await laneFixture(t);
     const git = await fixture.gitWith({ GIT_ALLOW_PROTOCOL: "https:ssh" });
@@ -3042,7 +3126,7 @@ describe("createGitProcess operands and lanes", () => {
     await assert.rejects(listed, rejectsAs("protocol-refused", 128));
   });
 
-  test("D-SG-05: lists a file:// URL that the user's protocol list names", async (t) => {
+  test("D-SG-38: lists a file:// URL that the user's protocol list names", async (t) => {
     // arrange
     const fixture = await laneFixture(t);
     const git = await fixture.gitWith({ GIT_ALLOW_PROTOCOL: "file" });

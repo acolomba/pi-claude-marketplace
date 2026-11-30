@@ -263,13 +263,15 @@ const SESSION_KEEPING_RESTARTS: ReadonlySet<PiRestart> = new Set([
 
 // The variables a scenario's own Pi may add to the run's git environment, one
 // at a time: the background update delay (D-PL8-09), upstream's git timeout
-// and keep variables (D-SG-13, D-SG-15), and the debug log switch (OBS-01).
+// and keep variables (D-SG-13, D-SG-15), the debug log switch (OBS-01), and
+// the user's git transport list (D-SG-38).
 type ScenarioPiVariables = Pick<
   RpcGitEnvironment,
   | "PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS"
   | "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS"
   | "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE"
   | "PI_CLAUDE_MARKETPLACE_DEBUG"
+  | "GIT_ALLOW_PROTOCOL"
 >;
 
 /**
@@ -407,7 +409,8 @@ export class ScenarioWorld extends World {
    * The Pi the steps talk to: the one this scenario started with
    * `usePiWithGitHubBaseUrl()`, `usePiWithBackgroundUpdateDelay()`,
    * `usePiWithGitTimeout()`, `usePiWithKeptMarketplaceOnFailure()`,
-   * `usePiWithDebugLog()`, or `usePiWithProfile()`, or else the run's Pi,
+   * `usePiWithDebugLog()`, `usePiWithGitTransports()`, or
+   * `usePiWithProfile()`, or else the run's Pi,
    * which the `Before()` hook has reset for this scenario.
    */
   get pi(): PiProcess {
@@ -922,6 +925,16 @@ export class ScenarioWorld extends World {
    */
   async usePiWithDebugLog(value: string): Promise<void> {
     await this.usePiWithVariables({ PI_CLAUDE_MARKETPLACE_DEBUG: value });
+  }
+
+  /**
+   * Starts a second Pi as `usePiWithBackgroundUpdateDelay()` does, except
+   * that git's `GIT_ALLOW_PROTOCOL` is `value`, the user's own list of the
+   * transports git may use (D-SG-38). The run's Pi never sets that variable,
+   * and no other scenario's Pi sees the value.
+   */
+  async usePiWithGitTransports(value: string): Promise<void> {
+    await this.usePiWithVariables({ GIT_ALLOW_PROTOCOL: value });
   }
 
   /**
