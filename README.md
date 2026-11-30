@@ -71,6 +71,19 @@ A GitLab token from the old sign-in expires after about two hours. Before it exp
 printf 'protocol=https\nhost=gitlab.com\nusername=oauth2\n\n' | git credential reject
 ```
 
+### Git submodules
+
+The extension fetches git submodules when it clones a plugin or a marketplace. A submodule is a git repository that another repository includes at a fixed commit.
+
+Git releases before these versions have known security flaws when they clone a repository that has submodules. Each list names the first fixed version of each release line:
+
+- CVE-2024-32002: 2.39.4, 2.40.2, 2.41.1, 2.42.2, 2.43.4, 2.44.1, and 2.45.1.
+- CVE-2025-48384: 2.43.7, 2.44.4, 2.45.4, 2.46.4, 2.47.3, 2.48.2, 2.49.1, and 2.50.1.
+
+Linux distributions often add these fixes to an older git version and keep its version number. To find out if your git has the fixes, read the changelog of your git package, not the output of `git --version`.
+
+Git refuses a submodule whose URL is a local path or a `file://` URL. The extension turns off submodule URLs that run an `ext::` command. A plugin or a marketplace with such a submodule fails as `{unsupported source}`. `GIT_ALLOW_PROTOCOL` is a git environment variable that lists the protocols git can use. If you set it, the extension blocks each of `https`, `http`, `ssh`, and `file` that your list leaves out.
+
 ## Usage
 
 For scripts, see [JSON output](docs/json-output.md).

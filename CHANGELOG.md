@@ -14,6 +14,12 @@
   - `apply` and `import` show the same message as the command that they run. The background autoupdate writes it to the debug log.
   - `enable` now gives the same reason as `install` when its new clone of a git plugin fails, for example `{source missing}` for a missing repository.
   - With `PI_CLAUDE_MARKETPLACE_DEBUG=1`, the debug log names each git command that failed. No line of the debug log shows a password or a token.
+  - Plugins now install with the git submodules of their repository, as in Claude Code, but a plugin pinned to a commit or a `git-subdir` plugin gets none.
+  - An install now fails as `{source missing}` when a submodule is not at the commit that its repository records.
+  - A marketplace clone now fetches only the submodules that hold its plugins.
+  - A marketplace `ref` can now be the full commit id of a commit that a branch or tag holds.
+  - A submodule URL that is a local path, a `file://` URL, or an `ext::` command now fails as `{unsupported source}`.
+  - `GIT_ALLOW_PROTOCOL` now limits the protocols that git uses, as in Claude Code.
 
 - `/claude:plugin reload` now reloads Pi, also over RPC, where Pi has no `/reload`, and plugin `SessionStart` hooks now behave more like Claude Code. (#332)
 
