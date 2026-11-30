@@ -52,21 +52,9 @@ Para clonar un repositorio privado, git usa las credenciales que tu máquina ya 
 
 La extensión nunca te pide iniciar sesión. No lee ningún token de una variable de entorno como `GITHUB_TOKEN`.
 
-Un complemento de una fuente `owner/repo` de GitHub se clona por SSH. Fuera de Windows, la extensión ejecuta primero tu propio ssh para probar el inicio de sesión en github.com. Cuando la prueba detecta que tu ssh no inicia sesión, y no tienes ningún ajuste de ssh propio, la extensión clona primero por HTTPS y reintenta por SSH. Tus ajustes de ssh propios son `GIT_SSH_COMMAND`, `GIT_SSH`, `core.sshCommand`, una regla `insteadOf` de git para la dirección y un proxy de ssh para github.com. En Windows, la extensión clona primero por SSH. Prueba HTTPS solo después de un fallo de clave SSH o de clave de host, y después prueba SSH una vez más. `update`, `reinstall` y los movimientos de dependencias siguen las mismas reglas. Una dependencia de GitHub con un intervalo de versiones lee sus etiquetas de versión por SSH. Si esa lectura falla en una dependencia de una fuente `github`, la extensión vuelve a leer las etiquetas por HTTPS. Para usar HTTPS en todo, define `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`. Entonces la extensión omite la prueba de ssh, y una fuente que escribes como dirección SSH se clona tal como está escrita. Para las reglas completas, consulta [Variables de entorno](docs/env-vars.md#variables-that-choose-the-github-transport).
+Un complemento de una fuente `owner/repo` de GitHub se clona por SSH. Fuera de Windows, la extensión ejecuta primero tu propio ssh para probar el inicio de sesión en github.com. Cuando la prueba detecta que tu ssh no inicia sesión, y no tienes ningún ajuste de ssh propio, la extensión clona primero por HTTPS y reintenta por SSH. Tus ajustes de ssh propios son `GIT_SSH_COMMAND`, `GIT_SSH`, `core.sshCommand`, una regla `insteadOf` de git para la dirección y un proxy de ssh para github.com. En Windows, la extensión clona primero por SSH. Prueba HTTPS solo después de un fallo de clave SSH o de clave de host, y solo cuando no tienes ningún ajuste de ssh propio. Si HTTPS también falla, prueba SSH una vez más. `update`, `reinstall` y los movimientos de dependencias siguen las mismas reglas. Una dependencia de GitHub con un intervalo de versiones lee sus etiquetas de versión por SSH. Si esa lectura falla en una dependencia de una fuente `github`, la extensión vuelve a leer las etiquetas por HTTPS. Para usar HTTPS en todo, define `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`. Entonces la extensión omite la prueba de ssh, y una fuente que escribes como dirección SSH se clona tal como está escrita. Para las reglas completas, consulta [Variables de entorno](docs/env-vars.md#variables-that-choose-the-github-transport).
 
 Si falla una clonación o una descarga con fetch, el mensaje muestra lo que git imprimió, sin las contraseñas ni los tokens. También dice cómo resolver el problema. La extensión detiene un comando de git que tarda más de 120 segundos. Para fijar otro límite, inicia Pi con `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS` igual a un número de milisegundos.
-
-#### Variables de entorno
-
-Estas variables de entorno cambian cómo la extensión ejecuta git:
-
-- `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS`: el límite de tiempo de cada comando de git, en milisegundos. Usa un número entero mayor que 0, hasta 2147483647. Cualquier otro valor mantiene el valor por defecto de 120000.
-- `CLAUDE_CODE_PLUGIN_PREFER_HTTPS`: con `1`, `true`, `yes` o `on`, una fuente `owner/repo` de GitHub y cada lectura de etiquetas de GitHub usan HTTPS, sin prueba de ssh.
-- `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE`: con `1`, `true`, `yes` o `on`, una actualización de mercado que no puede alcanzar su remoto conserva la copia actual y muestra una advertencia, en lugar de fallar.
-- `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL`: una URL base a la que va cada dirección de GitHub, incluidas las direcciones SSH. Mientras está definida, la extensión no ejecuta la prueba de ssh ni intenta SSH.
-- `PI_CLAUDE_MARKETPLACE_DEBUG`: con `1`, la extensión escribe un registro de depuración en la salida de error estándar. El registro nombra cada comando de git que falló, y ninguna línea muestra una contraseña ni un token.
-- `GIT_ALLOW_PROTOCOL`: la lista de protocolos que git puede usar. La extensión bloquea cada uno de `https`, `http`, `ssh` y `file` que tu lista omite.
-- `GIT_SSH_COMMAND` y `GIT_SSH`: tu propio comando de ssh. Si defines cualquiera de los dos, un complemento de una fuente `owner/repo` de GitHub se clona por SSH, sin prueba de ssh.
 
 #### Tokens de una versión anterior
 
@@ -85,6 +73,18 @@ Un token de GitLab del inicio de sesión antiguo caduca después de unas dos hor
 ```bash
 printf 'protocol=https\nhost=gitlab.com\nusername=oauth2\n\n' | git credential reject
 ```
+
+### Variables de entorno
+
+Estas variables de entorno cambian cómo la extensión ejecuta git:
+
+- `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS`: el límite de tiempo de cada comando de git, en milisegundos. Usa un número entero mayor que 0. Un número mayor que 2147483647 cuenta como 2147483647. Cualquier otro valor mantiene el valor por defecto de 120000.
+- `CLAUDE_CODE_PLUGIN_PREFER_HTTPS`: con `1`, `true`, `yes` o `on`, una fuente `owner/repo` de GitHub y cada lectura de etiquetas de GitHub usan HTTPS, sin prueba de ssh. Una fuente que escribes como dirección SSH se queda como está escrita.
+- `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE`: con `1`, `true`, `yes` o `on`, una actualización de mercado que no puede alcanzar su remoto conserva la copia actual y muestra una advertencia, en lugar de fallar.
+- `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL`: una URL base `https://` a la que va cada dirección de GitHub, incluidas las direcciones SSH. No puede contener un nombre de usuario, una contraseña, una consulta, un fragmento ni `=`. Un valor vacío cuenta como no definido. Una base que incumple estas reglas hace fallar el comando que la lee. Mientras está definida, la extensión no ejecuta la prueba de ssh ni intenta SSH.
+- `PI_CLAUDE_MARKETPLACE_DEBUG`: con `1`, la extensión escribe un registro de depuración en la salida de error estándar. El registro nombra cada comando de git que falló, y ninguna línea muestra una contraseña ni un token.
+- `GIT_ALLOW_PROTOCOL`: la lista de protocolos que git puede usar, con cada nombre separado por `:`. Un nombre debe coincidir exactamente. La extensión bloquea cada uno de `https`, `http`, `ssh` y `file` que tu lista omite.
+- `GIT_SSH_COMMAND` y `GIT_SSH`: tu propio comando de ssh. Si defines cualquiera de los dos, un complemento de una fuente `owner/repo` de GitHub se clona por SSH, sin prueba de ssh. `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` y `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL` tienen prioridad sobre ellos.
 
 ### Submódulos de Git
 
