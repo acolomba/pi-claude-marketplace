@@ -13,7 +13,8 @@
  * Each clone is read with system git, pointed at the clone's own `.git` with
  * `--git-dir`, so a clone without one fails instead of git finding a parent
  * repository (SG-HRN-01). The same git gives a clone the local settings an
- * earlier version's clones carry, and reads them back (SG-MIG-01).
+ * earlier version's clones carry, and reads them back (SG-MIG-01). It also
+ * reads the submodules a mirror's work tree holds (D-SG-36).
  */
 
 import assert from "node:assert/strict";
@@ -149,6 +150,58 @@ export async function giveEarlierVersionGitSettings(
   }
 
   return readEarlierVersionGitSettings(checkout, gitHome);
+}
+
+/** One submodule of a clone's work tree, as `git submodule status --recursive` lists it. */
+export interface CloneSubmodule {
+  readonly path: string;
+  readonly state: "checked out" | "not cloned" | "at another commit" | "conflicted";
+}
+
+const SUBMODULE_STATES: Readonly<Record<string, CloneSubmodule["state"]>> = {
+  " ": "checked out",
+  "-": "not cloned",
+  "+": "at another commit",
+  U: "conflicted",
+};
+
+// One line of `git submodule status`: a state character, the commit, the
+// path, and an optional description in parentheses. The output is trimmed,
+// so the first line loses a leading space.
+const SUBMODULE_STATUS_LINE = /^([ +\-U]?)[0-9a-f]{40,64} (.+?)(?: \(.*\))?$/u;
+
+/**
+ * D-SG-36: the submodules the work tree of the clone at `checkout` holds,
+ * every level that git has cloned, read with `git submodule status
+ * --recursive`, which reads the clone's own module stores and reaches no
+ * remote. A submodule that git never cloned is listed as `not cloned`, and its
+ * own submodules are not listed. Each git runs with the scratch HOME `gitHome`.
+ */
+export async function readCloneSubmodules(
+  checkout: string,
+  gitHome: string,
+): Promise<CloneSubmodule[]> {
+  const status = await runGit(
+    checkout,
+    gitHome,
+    `--git-dir=${path.join(checkout, ".git")}`,
+    `--work-tree=${checkout}`,
+    "submodule",
+    "status",
+    "--recursive",
+  );
+  return status
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [, mark = "", submodulePath = ""] = SUBMODULE_STATUS_LINE.exec(line) ?? [];
+      const state = SUBMODULE_STATES[mark === "" ? " " : mark];
+      if (state === undefined || submodulePath === "") {
+        assert.fail(`git submodule status printed ${JSON.stringify(line)}`);
+      }
+
+      return { path: submodulePath, state };
+    });
 }
 
 /**

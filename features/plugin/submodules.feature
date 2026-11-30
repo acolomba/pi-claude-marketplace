@@ -216,3 +216,57 @@ Feature: Plugin submodules
       | command                 | description       |
       | /skill:urlp-alpha-skill | A skill of alpha. |
       | /skill:urlp-beta-skill  | A skill of beta.  |
+
+  Scenario: Updating a plugin whose repository has submodules re-clones its mirror with them once
+    Given the git repository "beta" holds these skills:
+      | name       | description      | path |
+      | beta-skill | A skill of beta. |      |
+    Given the git repository "toolkit" holds these skills:
+      | name        | description       | path        |
+      | alpha-skill | A skill of alpha. | alpha-skill |
+    Given the git repository "toolkit" holds the git repository "beta" as a submodule at "beta-skill"
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 1.0.0   |      |
+    Given the git repository "urlp" holds the git repository "toolkit" as a submodule at "skills"
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | urlp | url         | urlp       | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install urlp@gits --scope project"
+    Given the git repository "beta" holds these skills:
+      | name       | description            | path |
+      | beta-skill | A moved skill of beta. |      |
+    Given the git repository "toolkit" holds the git repository "beta" as a submodule at "beta-skill"
+    Given the git repository "urlp" holds the git repository "toolkit" as a submodule at "skills"
+    When the user runs "/claude:plugin update urlp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status  | reasons | scope   | from  | to    | from commit     | to commit       |
+      | gits             | project           | urlp@gits | urlp | updated |         | project | 1.0.0 | 1.0.0 | {urlp commit 2} | {urlp commit 3} |
+    Then the git host receives these requests:
+      | method | path                                                | status |
+      | GET    | /acme/urlp.git/info/refs?service=git-upload-pack    | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                      | 200    |
+      | GET    | /acme/urlp.git/info/refs?service=git-upload-pack    | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                      | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                      | 200    |
+      | GET    | /acme/toolkit.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/toolkit.git/git-upload-pack                   | 200    |
+      | POST   | /acme/toolkit.git/git-upload-pack                   | 200    |
+      | GET    | /acme/beta.git/info/refs?service=git-upload-pack    | 200    |
+      | POST   | /acme/beta.git/git-upload-pack                      | 200    |
+      | POST   | /acme/beta.git/git-upload-pack                      | 200    |
+    Then the plugin mirror of the git repository "urlp" in the project scope holds these submodules:
+      | path              | state       |
+      | skills            | checked out |
+      | skills/beta-skill | checked out |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command                 | description            |
+      | /skill:urlp-alpha-skill | A skill of alpha.      |
+      | /skill:urlp-beta-skill  | A moved skill of beta. |

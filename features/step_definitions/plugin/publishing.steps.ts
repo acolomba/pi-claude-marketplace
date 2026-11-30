@@ -4,8 +4,9 @@
  * offers from those repositories, the skill repositories a repository holds
  * as submodules, and the changes to a plugin a marketplace already offers.
  *
- * The first statement of a git repository's plugins publishes it, and each
- * later one publishes a new revision. A marketplace offers git plugins after
+ * The first statement of a git repository's plugins, or of a skill
+ * repository's skills, publishes it, and each later one publishes a new
+ * revision. A marketplace offers git plugins after
  * the repositories hold them. A step that changes a plugin the marketplace
  * already offers, such as giving it a component Pi does not support, an
  * agent, or an executable file, follows the plugins the marketplace offers.
@@ -43,7 +44,9 @@ import {
 import {
   attachSubmodule,
   publishSkillRepository,
+  pushSkillRepository,
   readRepositorySkills,
+  submoduleEntries,
 } from "../../lib/git-submodules.ts";
 import { runGit } from "../../lib/hermetic-git.ts";
 import { LINKED_SKILL_TARGET } from "../../lib/path-marketplace.ts";
@@ -63,6 +66,7 @@ import {
 import { READ_ONLY_SKILL_REMOVAL_ERROR_TOKEN } from "../../lib/run-tokens.ts";
 
 import type { GitPluginRepository, RepositoryPlugin } from "../../lib/git-plugin.ts";
+import type { RepositorySkill } from "../../lib/git-submodules.ts";
 import type { PublishedMarketplace } from "../../lib/published-marketplace.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -131,16 +135,35 @@ Given(
   },
 );
 
-// D-SG-36: a skill repository is published once, beside the plugin
-// repositories, and recorded with them, so a later step can attach it.
+/**
+ * Publishes the skill repository `name` holding `skills` the first time a
+ * scenario names it, in a work tree its release removes, and pushes a new
+ * revision of it every later time.
+ */
+async function publishSkillRevision(
+  world: ScenarioWorld,
+  name: string,
+  skills: readonly RepositorySkill[],
+): Promise<GitPluginRepository> {
+  const recorded = world.gitRepository(name);
+  if (recorded !== undefined) {
+    return pushSkillRepository(recorded, skills);
+  }
+
+  const workTree = path.join(world.tokens.home, PLUGIN_REPOSITORIES_DIRECTORY, name);
+  world.onRelease(() => rm(workTree, { recursive: true, force: true }));
+  return publishSkillRepository(world.gitHost, workTree, name, skills);
+}
+
+// D-SG-36: a skill repository is published beside the plugin repositories
+// and recorded with them, so a later step can attach it. A later statement
+// publishes a new revision that keeps the repository's own submodules, so
+// attaching it again moves the gitlink of its parent.
 Given(
   "the git repository {string} holds these skills:",
   async function (this: ScenarioWorld, name: string, table: DataTable) {
-    assert.strictEqual(this.gitRepository(name), undefined, `${name} is already published`);
-    const workTree = path.join(this.tokens.home, PLUGIN_REPOSITORIES_DIRECTORY, name);
-    this.onRelease(() => rm(workTree, { recursive: true, force: true }));
     const skills = readRepositorySkills(table);
-    const repository = await publishSkillRepository(this.gitHost, workTree, name, skills);
+    const repository = await publishSkillRevision(this, name, skills);
     this.recordGitRepository(repository);
     const pushed = await runGit(
       repository.bareRepository,
@@ -152,7 +175,10 @@ Given(
     );
     assert.deepStrictEqual(
       pushed.split("\n").sort(),
-      skills.map((skill) => path.posix.join(skill.path, "SKILL.md")).sort(),
+      [
+        ...skills.map((skill) => path.posix.join(skill.path, "SKILL.md")),
+        ...(await submoduleEntries(repository)),
+      ].sort(),
     );
   },
 );

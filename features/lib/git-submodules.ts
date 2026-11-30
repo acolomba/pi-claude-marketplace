@@ -4,7 +4,9 @@
  *
  * A skill repository is a work tree under the sandbox HOME that holds skill
  * directories, each at a path inside it or at its root, published as a bare
- * repository the git host serves beside the plugin repositories. Attaching a
+ * repository the git host serves beside the plugin repositories. A later
+ * revision replaces its skill files and keeps its `.gitmodules` and gitlinks,
+ * so a parent that attaches it again moves its gitlink there. Attaching a
  * published repository to another at a path writes the parent's `.gitmodules`
  * with `git config -f`, records the child's latest revision there as a gitlink
  * with `git update-index --cacheinfo 160000`, in place of whatever the parent
@@ -66,6 +68,29 @@ export function readRepositorySkills(table: DataTable): RepositorySkill[] {
   return skills;
 }
 
+/** The file of `skill`, relative to its repository. */
+function skillFile(skill: RepositorySkill): string {
+  return path.posix.join(skill.path, "SKILL.md");
+}
+
+/** Writes each of `skills` in the work tree `workTree` as `<path>/SKILL.md`. */
+async function writeSkills(workTree: string, skills: readonly RepositorySkill[]): Promise<void> {
+  await Promise.all(
+    skills.map(async (skill) => {
+      const directory = path.join(workTree, skill.path);
+      await mkdir(directory, { recursive: true });
+      await writeFile(
+        path.join(directory, "SKILL.md"),
+        skillFileText({
+          name: skill.name,
+          description: skill.description,
+          body: `The skill ${skill.name}.`,
+        }),
+      );
+    }),
+  );
+}
+
 /**
  * Writes `skills` in the work tree `workTree`, each as `<path>/SKILL.md`, and
  * publishes them as the git repository `name` of the host's default owner,
@@ -84,20 +109,7 @@ export async function publishSkillRepository(
     { code: "ENOENT" },
     `the git host already serves ${host.repositoryShorthand(name)}`,
   );
-  await Promise.all(
-    skills.map(async (skill) => {
-      const directory = path.join(workTree, skill.path);
-      await mkdir(directory, { recursive: true });
-      await writeFile(
-        path.join(directory, "SKILL.md"),
-        skillFileText({
-          name: skill.name,
-          description: skill.description,
-          body: `The skill ${skill.name}.`,
-        }),
-      );
-    }),
-  );
+  await writeSkills(workTree, skills);
   await publishGitRepository(workTree, bareRepository, host.gitHome);
   return {
     name,
@@ -107,6 +119,83 @@ export async function publishSkillRepository(
     gitHome: host.gitHome,
     plugins: [],
     revisions: [await runGit(workTree, host.gitHome, "rev-parse", "HEAD")],
+  };
+}
+
+/** The mode git records for a gitlink, the entry of a submodule. */
+const GITLINK_MODE = "160000";
+
+/** One entry of a repository's index: its mode and its path. */
+interface IndexEntry {
+  readonly mode: string;
+  readonly path: string;
+}
+
+/** Reads the index of the work tree `workTree` with `git ls-files -s -z`. */
+async function indexEntries(workTree: string, gitHome: string): Promise<IndexEntry[]> {
+  const listed = await runGit(workTree, gitHome, "ls-files", "-s", "-z");
+  return listed
+    .split("\0")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const tab = line.indexOf("\t");
+      return { mode: line.slice(0, line.indexOf(" ")), path: line.slice(tab + 1) };
+    });
+}
+
+/**
+ * Returns the paths the published repository `repository` holds besides its
+ * skill files: its `.gitmodules` and its gitlinks.
+ */
+export async function submoduleEntries(repository: GitPluginRepository): Promise<string[]> {
+  const entries = await indexEntries(repository.workTree, repository.gitHome);
+  return entries
+    .filter((entry) => entry.mode === GITLINK_MODE || entry.path === ".gitmodules")
+    .map((entry) => entry.path);
+}
+
+/**
+ * Replaces the skill files of the published skill repository `repository`
+ * with `skills`, keeps its `.gitmodules` and its gitlinks, and pushes the
+ * result as a new revision. A skill at or under a gitlink path throws. Returns
+ * `repository` with that revision appended.
+ */
+export async function pushSkillRepository(
+  repository: GitPluginRepository,
+  skills: readonly RepositorySkill[],
+): Promise<GitPluginRepository> {
+  const { workTree, gitHome } = repository;
+  const git = (...args: string[]): Promise<string> => runGit(workTree, gitHome, ...args);
+  const entries = await indexEntries(workTree, gitHome);
+  const gitlinks = entries
+    .filter((entry) => entry.mode === GITLINK_MODE)
+    .map((entry) => entry.path);
+  for (const skill of skills) {
+    const covering = gitlinks.find(
+      (gitlink) => skill.path === gitlink || skill.path.startsWith(`${gitlink}/`),
+    );
+    if (covering !== undefined) {
+      throw new Error(`the skill ${skill.name} is inside the submodule at ${covering}`);
+    }
+  }
+
+  const replaced = entries
+    .filter((entry) => entry.mode !== GITLINK_MODE && entry.path !== ".gitmodules")
+    .map((entry) => entry.path);
+  if (replaced.length > 0) {
+    await git("rm", "-q", "--", ...replaced);
+  }
+
+  await writeSkills(workTree, skills);
+  if (skills.length > 0) {
+    await git("add", "--", ...skills.map(skillFile));
+  }
+
+  await git("commit", "-q", "--allow-empty", "-m", `publish ${repository.name} again`);
+  await git("push", "-q", "--atomic", "origin", "main", "main:stable");
+  return {
+    ...repository,
+    revisions: [...repository.revisions, await git("rev-parse", "HEAD")],
   };
 }
 

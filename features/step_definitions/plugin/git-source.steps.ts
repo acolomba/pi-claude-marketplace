@@ -9,7 +9,8 @@
  * `plugin-clones-backup/` before its new clone moves in (D-SG-10), so the
  * read-only folder steps make that move fail and let it succeed again. The
  * earlier-version step gives a mirror the git settings of a clone that an
- * earlier version made with `isomorphic-git` (SG-MIG-01).
+ * earlier version made with `isomorphic-git` (SG-MIG-01). The submodules
+ * step reads the submodules a mirror holds (D-SG-36).
  */
 
 import assert from "node:assert/strict";
@@ -23,6 +24,7 @@ import {
   EARLIER_VERSION_GIT_SETTINGS,
   giveEarlierVersionGitSettings,
   pluginMirrorOf,
+  readCloneSubmodules,
 } from "../../lib/git-clones.ts";
 import { pushGitRepository } from "../../lib/git-marketplace.ts";
 import { pushTagOnlyRevision, readRepositoryPlugins } from "../../lib/git-plugin.ts";
@@ -40,6 +42,22 @@ const MIRROR_KEY = /^[0-9a-f]{12}$/u;
 // The folder that holds the scope's plugin mirrors and per-commit copies.
 function pluginClonesFolderOf(world: ScenarioWorld, scope: string): string {
   return path.join(world.scopeRoot(scope), "pi-claude-marketplace", "plugin-clones");
+}
+
+// The mirror of the git repository `name` in `scope`, and the scratch HOME its
+// git runs with.
+async function repositoryMirror(
+  world: ScenarioWorld,
+  name: string,
+  scope: string,
+): Promise<{ readonly mirror: string; readonly gitHome: string }> {
+  const repository = world.requireGitRepository(name);
+  const mirror = await pluginMirrorOf(
+    path.join(world.scopeRoot(scope), "pi-claude-marketplace"),
+    world.gitHost.repositoryUrl(repository.name, repository.owner),
+    repository.gitHome,
+  );
+  return { mirror, gitHome: repository.gitHome };
 }
 
 // Asserts that `call` fails with `code` from `syscall`, and returns its message.
@@ -186,14 +204,9 @@ Given(
 Given(
   "the plugin mirror of the git repository {string} in the {word} scope has the git settings an earlier version made",
   async function (this: ScenarioWorld, name: string, scope: string) {
-    const repository = this.requireGitRepository(name);
-    const mirror = await pluginMirrorOf(
-      path.join(this.scopeRoot(scope), "pi-claude-marketplace"),
-      this.gitHost.repositoryUrl(repository.name, repository.owner),
-      repository.gitHome,
-    );
+    const { mirror, gitHome } = await repositoryMirror(this, name, scope);
     assert.deepStrictEqual(
-      await giveEarlierVersionGitSettings(mirror, repository.gitHome),
+      await giveEarlierVersionGitSettings(mirror, gitHome),
       EARLIER_VERSION_GIT_SETTINGS,
     );
   },
@@ -232,6 +245,18 @@ Then(
     assert.strictEqual(
       await runGit(path.join(clonesDirectory, key), repository.gitHome, "rev-parse", "HEAD"),
       repository.revisions[revision - 1],
+    );
+  },
+);
+
+Then(
+  "the plugin mirror of the git repository {string} in the {word} scope holds these submodules:",
+  async function (this: ScenarioWorld, name: string, scope: string, table: DataTable) {
+    const { mirror, gitHome } = await repositoryMirror(this, name, scope);
+    const submodules = await readCloneSubmodules(mirror, gitHome);
+    assert.deepStrictEqual(
+      [["path", "state"], ...submodules.map(({ path: at, state }) => [at, state])],
+      table.raw(),
     );
   },
 );
