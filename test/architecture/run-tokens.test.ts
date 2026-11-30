@@ -1,8 +1,9 @@
 /**
  * @fileoverview Pins the run-token projections of a cause chain entry: the
  * `{uuid}` and `{clone key}` tokens that stand for a clone's random staging
- * folder and a plugin mirror's key, and the recorded error token of a
- * dropped connection.
+ * folder and a plugin mirror's key, the recorded error token of a dropped
+ * connection, and the `{cut git output}` token that stands for the head of a
+ * git output the extension cut.
  */
 
 import assert from "node:assert/strict";
@@ -101,4 +102,58 @@ test("projects the recorded words of a dropped connection in any key", () => {
     projected,
     "fatal: unable to access 'https://{git host}/acme/tools.git/': {dropped connection error}",
   );
+});
+
+// The lines of a submodule clone that git refused, joined as a cause chain
+// entry joins them, with the git host at `host`.
+function refusedCloneLines(host: string): string {
+  return [
+    "Submodule 'a' registered",
+    "Cloning into 'a'...",
+    "fatal: transport 'file' not allowed",
+    `fatal: clone of 'https://${host}/acme/a.git' failed`,
+    "Failed to clone 'a', aborting",
+  ].join("; ");
+}
+
+// Filler that makes the refused clone lines `length` characters long.
+function fillerTo(length: number): string {
+  return "x".repeat(length - refusedCloneLines("127.0.0.1:4443").length);
+}
+
+test("reads the head of a git output cut to 500 characters as the cut and keeps its last three parts", () => {
+  // arrange
+  const entry = `git printed: ${fillerTo(500)}${refusedCloneLines("127.0.0.1:4443")}`;
+
+  // act
+  const projected = projectTokens("causeChain", entry, runTokens());
+
+  // assert
+  assert.strictEqual(
+    projected,
+    "git printed: {cut git output}; fatal: transport 'file' not allowed; " +
+      "fatal: clone of 'https://{git host}/acme/a.git' failed; Failed to clone 'a', aborting",
+  );
+});
+
+test("keeps a git output shorter than the cut as it is", () => {
+  // arrange
+  const entry = `git printed: ${fillerTo(499)}${refusedCloneLines("127.0.0.1:4443")}`;
+
+  // act
+  const projected = projectTokens("causeChain", entry, runTokens());
+
+  // assert
+  assert.strictEqual(projected, `git printed: ${fillerTo(499)}${refusedCloneLines("{git host}")}`);
+});
+
+test("keeps a cut git output under a key other than the cause chain", () => {
+  // arrange
+  const value = `git printed: ${fillerTo(500)}${refusedCloneLines("127.0.0.1:4443")}`;
+
+  // act
+  const projected = projectTokens("text", value, runTokens());
+
+  // assert
+  assert.strictEqual(projected, `git printed: ${fillerTo(500)}${refusedCloneLines("{git host}")}`);
 });
