@@ -10,6 +10,8 @@ import {
   MarketplaceCommitRefusedError,
   PinnedCommitMissingError,
   StoredCredentialRejectedError,
+  SubmoduleCheckError,
+  SubmoduleCommitMismatchError,
 } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
   classifyGitFailure,
@@ -50,6 +52,14 @@ function refusedCommitId(): MarketplaceCommitRefusedError {
       { operation: "update-ref --no-deref", exitCode: 128 },
     ),
   });
+}
+
+function offCommitSubmodule(): SubmoduleCommitMismatchError {
+  return new SubmoduleCommitMismatchError("libs/sub", "1".repeat(40), "2".repeat(40));
+}
+
+function uncheckedSubmodules(): SubmoduleCheckError {
+  return new SubmoduleCheckError("unreadable", "libs/sub", { cause: new Error("read refused") });
 }
 
 describe("classifyGitFailure", () => {
@@ -178,6 +188,34 @@ describe("classifyGitFailure", () => {
         rule,
         remoteUrl: undefined,
         expected: { reason: "unsupported source" },
+      },
+      {
+        title: `D-SG-36: classifies a submodule off its recorded commit as source missing under ${label}`,
+        createFailure: offCommitSubmodule,
+        rule,
+        remoteUrl: REMOTE_URL,
+        expected: { reason: "source missing" },
+      },
+      {
+        title: `D-SG-36: classifies submodules the check could not confirm as unreadable under ${label}`,
+        createFailure: uncheckedSubmodules,
+        rule,
+        remoteUrl: REMOTE_URL,
+        expected: { reason: "unreadable" },
+      },
+      {
+        title: `D-SG-36, INR-02: classifies a submodule off its recorded commit behind a cleanup leak under ${label}`,
+        createFailure: () => appendLeakToError(offCommitSubmodule(), "staging leaked"),
+        rule,
+        remoteUrl: undefined,
+        expected: { reason: "source missing" },
+      },
+      {
+        title: `D-SG-36, INR-02: classifies submodules the check could not confirm behind a cleanup leak under ${label}`,
+        createFailure: () => appendLeakToError(uncheckedSubmodules(), "staging leaked"),
+        rule,
+        remoteUrl: undefined,
+        expected: { reason: "unreadable" },
       },
     ]),
     {
@@ -516,6 +554,18 @@ describe("classifyGitFailure", () => {
       last: gitCommandFailure({ kind: "network" }),
       expected: { reason: "network unreachable" },
     },
+    {
+      title:
+        "OQ-8, D-SG-36: classifies a both-failed GitHub clone whose last attempt found a submodule off its commit as source missing",
+      last: offCommitSubmodule(),
+      expected: { reason: "source missing" },
+    },
+    {
+      title:
+        "OQ-8, D-SG-36: classifies a both-failed GitHub clone whose last attempt could not confirm its submodules as unreadable",
+      last: uncheckedSubmodules(),
+      expected: { reason: "unreadable" },
+    },
   ]) {
     test(title, () => {
       // arrange
@@ -628,6 +678,30 @@ describe("classifyGitHostFailure", () => {
     // assert
     assert.strictEqual(reason, "unsupported source");
   });
+
+  for (const { title, createFailure, expected } of [
+    {
+      title: "D-SG-36: classifies a submodule off its recorded commit as source missing",
+      createFailure: offCommitSubmodule,
+      expected: "source missing",
+    },
+    {
+      title: "D-SG-36: classifies submodules the check could not confirm as unreadable",
+      createFailure: uncheckedSubmodules,
+      expected: "unreadable",
+    },
+  ]) {
+    test(title, () => {
+      // arrange
+      const failure = createFailure();
+
+      // act
+      const reason = classifyGitHostFailure(failure);
+
+      // assert
+      assert.strictEqual(reason, expected);
+    });
+  }
 });
 
 describe("classifyGitSourceAccessFailure", () => {
@@ -652,6 +726,30 @@ describe("classifyGitSourceAccessFailure", () => {
     // assert
     assert.strictEqual(reason, "unsupported source");
   });
+
+  for (const { title, createFailure, expected } of [
+    {
+      title: "D-SG-36: classifies a submodule off its recorded commit as source missing",
+      createFailure: offCommitSubmodule,
+      expected: "source missing",
+    },
+    {
+      title: "D-SG-36: classifies submodules the check could not confirm as unreadable",
+      createFailure: uncheckedSubmodules,
+      expected: "unreadable",
+    },
+  ]) {
+    test(title, () => {
+      // arrange
+      const failure = createFailure();
+
+      // act
+      const reason = classifyGitSourceAccessFailure(failure);
+
+      // assert
+      assert.strictEqual(reason, expected);
+    });
+  }
 });
 
 describe("hostHttpFailureFrame", () => {

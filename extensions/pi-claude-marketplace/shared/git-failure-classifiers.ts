@@ -21,8 +21,9 @@
 // `InvalidGitHubRepositoryError` from a plugin clone plan that refused a
 // `github` repository is `unsupported source` (IN-A-01). A
 // `MarketplaceCommitRefusedError` from the commit-pinned marketplace clone
-// takes the reason of its refusal (D-SG-40). Any other error reaches only the
-// `rule.unknown` fallback.
+// takes the reason of its refusal (D-SG-40), and the two refusals of the
+// submodule commit check take theirs (D-SG-36). Any other error reaches only
+// the `rule.unknown` fallback.
 
 import {
   GitCommandError,
@@ -31,6 +32,8 @@ import {
   InvalidGitHubRepositoryError,
   MarketplaceCommitRefusedError,
   PinnedCommitMissingError,
+  SubmoduleCheckError,
+  SubmoduleCommitMismatchError,
   withoutCleanupLeaks,
   type GitFailure,
   type HostedManifestFetchError,
@@ -69,6 +72,12 @@ const SOURCE_MISSING_HTTP_STATUSES = new Set([404, 410]);
  *     branch or tag holds the commit, as a pin the fresh clone does not hold
  *     reads, and `unsupported source` when git does not read the id as a
  *     commit (D-SG-40);
+ *   - a `SubmoduleCommitMismatchError`, a submodule checked out at another
+ *     commit than its parent records -> `source missing`, as a pin mismatch
+ *     reads (D-SG-36, upstream errorKind `sha_pin_mismatch`);
+ *   - a `SubmoduleCheckError`, any other refusal of the submodule commit
+ *     check -> `unreadable`: this extension could not confirm the
+ *     submodules, and the debug log holds why (D-SG-36);
  *   - a `GitCommandError` from the system git process -> the reason of its
  *     kind (`classifyGitCommandFailure`, SG-PRC-05), a refused stored
  *     credential (GAUTH-04) included, which reads `authentication required`;
@@ -105,7 +114,8 @@ export function classifyGitFailure(
         | "source missing"
         | "network error"
         | "git missing"
-        | "unsupported source";
+        | "unsupported source"
+        | "unreadable";
       readonly frame?: string;
     }
   | undefined {
@@ -124,8 +134,9 @@ export function classifyGitFailure(
     return classifyGitFailure(last.error, rule, remoteUrl === undefined ? undefined : last.url);
   }
 
-  if (error instanceof MarketplaceCommitRefusedError) {
-    return { reason: error.refusal === "not-contained" ? "source missing" : "unsupported source" };
+  const refusal = repositoryRefusalReason(error);
+  if (refusal !== undefined) {
+    return { reason: refusal };
   }
 
   if (error instanceof GitCommandError) {
@@ -146,6 +157,25 @@ export function classifyGitFailure(
 }
 
 type GitFailureRule = Parameters<typeof classifyGitFailure>[1];
+
+/**
+ * D-SG-40, D-SG-36: the reason of a clone this extension refused to use, the
+ * `classifyGitFailure` rungs of a commit-pinned marketplace clone and of the
+ * submodule commit check, or undefined for any other error.
+ */
+function repositoryRefusalReason(
+  error: Error,
+): "source missing" | "unsupported source" | "unreadable" | undefined {
+  if (error instanceof MarketplaceCommitRefusedError) {
+    return error.refusal === "not-contained" ? "source missing" : "unsupported source";
+  }
+
+  if (error instanceof SubmoduleCommitMismatchError) {
+    return "source missing";
+  }
+
+  return error instanceof SubmoduleCheckError ? "unreadable" : undefined;
+}
 
 type GitFailureClassification = ReturnType<typeof classifyGitFailure>;
 
@@ -301,6 +331,7 @@ export function classifyGitHostFailure(
   | "network error"
   | "git missing"
   | "unsupported source"
+  | "unreadable"
   | undefined {
   return classifyGitFailure(error, { notFound: "source missing" })?.reason;
 }
@@ -319,6 +350,7 @@ export function classifyGitSourceAccessFailure(
   | "network error"
   | "git missing"
   | "unsupported source"
+  | "unreadable"
   | undefined {
   return classifyGitFailure(error, { notFound: "source missing", missingRef: "source missing" })
     ?.reason;
