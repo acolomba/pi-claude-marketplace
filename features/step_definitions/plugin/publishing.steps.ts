@@ -241,7 +241,7 @@ Given(
   },
 );
 
-// E-P7-08: the gitlink names the child by its relative URL, as an attached
+// The gitlink names the child by its relative URL, as an attached
 // submodule does, but records a commit of the parent, which the child's
 // repository does not hold.
 Given(
@@ -254,7 +254,7 @@ Given(
   },
 );
 
-// E-P7-10: the gitlink names, by its relative URL, a repository of the
+// The gitlink names, by its relative URL, a repository of the
 // parent's owner that the git host does not serve.
 Given(
   "the git repository {string} holds a submodule at {string} from the git repository {string}, which the git host does not have",
@@ -265,7 +265,7 @@ Given(
   },
 );
 
-// D-SG-38, E-P7-06: the `.gitmodules` URL is an `ext::` command that would
+// D-SG-38: the `.gitmodules` URL is an `ext::` command that would
 // write a file in Pi's home directory. No such file may exist beforehand.
 Given(
   "the git repository {string} holds a submodule at {string} whose url runs a command",
@@ -574,7 +574,7 @@ Then(
   },
 );
 
-// D-SG-38, E-P7-06: the command of a submodule URL never ran, so the file it
+// D-SG-38: the command of a submodule URL never ran, so the file it
 // would write in Pi's home directory does not exist.
 Then("the command of the submodule url has not run", async function (this: ScenarioWorld) {
   await assert.rejects(stat(path.join(this.tokens.home, SUBMODULE_COMMAND_MARKER)), {

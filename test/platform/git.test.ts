@@ -1485,7 +1485,7 @@ describe("readSubmodulePaths", () => {
     assert.deepStrictEqual(paths, ["shared", "shared", ""]);
   });
 
-  test("D-SG-39, T-07-19: reads the committed .gitmodules and follows none of its includes", async (t) => {
+  test("D-SG-39: reads the committed .gitmodules and follows none of its includes", async (t) => {
     // arrange
     const systemGit = await hermeticGitProcess(t);
     const repository = await createGitTestRepository(t, { boundary: "local" });
@@ -1652,7 +1652,7 @@ describe("grepCached", () => {
     assert.strictEqual(found, false);
   });
 
-  test("D-SG-39, T-07-20: reads a file name as a literal path, not a glob", async (t) => {
+  test("D-SG-39: reads a file name as a literal path, not a glob", async (t) => {
     // arrange
     const systemGit = await hermeticGitProcess(t);
     const repository = await indexedPlugin(t, "libs/sub\n");
@@ -2451,7 +2451,7 @@ describe("checkoutPinnedCommit", () => {
 });
 
 /**
- * D-SG-40, E-P7-14: a `.git` copy of a blob-filtered commit-pin clone of the
+ * D-SG-40: a `.git` copy of a blob-filtered commit-pin clone of the
  * filtering host, taken after the clone checked out the host's `main`, so the
  * copy lacks the files of the older commit the tag `v1` names.
  */
@@ -2488,7 +2488,7 @@ describe("checkout with lazy fetch", () => {
     );
   });
 
-  test("D-SG-40, E-P7-14: without lazy fetch, the same checkout fails as git reports it", async (t) => {
+  test("D-SG-40: without lazy fetch, the same checkout fails as git reports it", async (t) => {
     // arrange
     const { copyDir, host } = await filteredCloneCopy(t);
 

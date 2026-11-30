@@ -323,7 +323,7 @@ for (const { label, plant } of [
       ),
   },
 ]) {
-  test(`D-SG-39, T-07-24: a manifest that ${label} fetches every submodule`, async (t) => {
+  test(`D-SG-39: a manifest that ${label} fetches every submodule`, async (t) => {
     // arrange
     const dir = await cloneWith(t);
     await plant(dir);
@@ -552,7 +552,7 @@ for (const { label, plant, outcome, fills } of [
   outcome: string;
   fills: readonly FillRow[];
 }[]) {
-  test(`D-SG-39, T-07-27: a root plugin with ${label} ${outcome}`, async (t) => {
+  test(`D-SG-39: a root plugin with ${label} ${outcome}`, async (t) => {
     // arrange
     const dir = await cloneWith(t, ROOT_MANIFEST);
     await plant(dir);
@@ -659,7 +659,7 @@ for (const { label, plant, fills, logged } of [
   fills: readonly { lane: "network"; select: "all" | readonly string[] }[];
   logged: readonly string[];
 }[]) {
-  test(`D-SG-39, T-07-27: a tracked link ${label} selects as upstream does`, async (t) => {
+  test(`D-SG-39: a tracked link ${label} selects as upstream does`, async (t) => {
     // arrange
     const dir = await cloneWith(t, PLUGIN_MANIFEST);
     await plant(dir);

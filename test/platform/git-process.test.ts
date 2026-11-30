@@ -3074,7 +3074,7 @@ describe("createGitProcess operands and lanes", () => {
     await assert.rejects(listed, rejectsAs("failed", 128));
   });
 
-  test("D-SG-38, E-P7-05: refuses a submodule at an absolute path under a user protocol list that names file", async (t) => {
+  test("D-SG-38: refuses a submodule at an absolute path under a user protocol list that names file", async (t) => {
     // arrange
     const fixture = await laneFixture(t);
     const { repository } = fixture;

@@ -238,7 +238,7 @@ async function submoduleSections(checkout: string, gitHome: string): Promise<str
 }
 
 /**
- * D-SG-36, research A6: turns the plugin mirror at `checkout` into the mirror
+ * D-SG-36: turns the plugin mirror at `checkout` into the mirror
  * that an earlier version, which cloned with `--no-recurse-submodules`, left:
  * no `.git/modules`, no `submodule.*` section in its local config, and an
  * empty directory at each submodule path of its index. Returns the

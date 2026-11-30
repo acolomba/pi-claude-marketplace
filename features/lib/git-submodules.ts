@@ -413,7 +413,7 @@ export const SUBMODULE_COMMAND_MARKER = "submodule-command-ran";
 
 /**
  * An `ext::` URL whose command writes {@link SUBMODULE_COMMAND_MARKER} in the
- * home directory of the git that runs it, which is Pi's home (E-P7-06). git's
+ * home directory of the git that runs it, which is Pi's home. git's
  * `ext` transport splits the URL at spaces and reads `% ` as a space, so the
  * command is `sh -c 'touch ~/<marker>'`.
  */

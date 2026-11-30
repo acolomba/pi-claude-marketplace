@@ -214,7 +214,7 @@ Given(
   },
 );
 
-// D-SG-36, research A6: an earlier version cloned every plugin mirror with
+// D-SG-36: an earlier version cloned every plugin mirror with
 // `--no-recurse-submodules`, so the mirror holds no module store and leaves
 // each submodule directory empty.
 Given(
