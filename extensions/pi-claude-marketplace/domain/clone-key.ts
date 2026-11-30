@@ -60,6 +60,33 @@ export function pluginSubmoduleCopyKey(canonicalUrl: string, fullSha: string): s
 }
 
 /**
+ * Every key a `plugin-clones/` entry can have: a mirror key (`pluginMirrorKey`)
+ * alone, or with the `-<sha12>` of a per-commit copy (`pluginCloneKey`),
+ * optionally followed by `-submodules` (`pluginSubmoduleCopyKey`, D-SG-36).
+ * Group 1 is the mirror key, and group 2 the per-commit part.
+ */
+const PLUGIN_CLONE_KEY = /^([0-9a-f]{12})(-[0-9a-f]{12}(?:-submodules)?)?$/;
+
+/**
+ * UF-1 / NFR-10: whether `key` is the key of a `plugin-clones/` entry, a
+ * mirror or a per-commit copy of any kind. This is the one rule for the key
+ * shapes, so the containment check and the clone GC accept the same entries.
+ */
+export function isPluginCloneKey(key: string): boolean {
+  return PLUGIN_CLONE_KEY.test(key);
+}
+
+/**
+ * GIT-02 / D-16-07: the mirror key of the per-commit copy key `key`, its
+ * left 12 hex digits, or undefined when `key` is a mirror key or no plugin
+ * clone key at all.
+ */
+export function perCommitMirrorKey(key: string): string | undefined {
+  const match = PLUGIN_CLONE_KEY.exec(key);
+  return match?.[2] === undefined ? undefined : match[1];
+}
+
+/**
  * MIRR-01 / D-79.1-01: the URL-only mirror key for an unpinned git plugin
  * source.
  *

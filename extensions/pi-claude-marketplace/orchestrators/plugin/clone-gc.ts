@@ -21,18 +21,13 @@
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
+import { perCommitMirrorKey } from "../../domain/clone-key.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
-
-/**
- * A per-commit clone key, `pluginCloneKey`'s shape, or `pluginSubmoduleCopyKey`'s,
- * which adds `-submodules` (D-SG-36); group 1 is its mirror key.
- */
-const PER_COMMIT_KEY = /^([0-9a-f]{12})-[0-9a-f]{12}(?:-submodules)?$/;
 
 /**
  * D-78-01 Option A: derive the set of still-referenced clone keys from the
@@ -63,7 +58,7 @@ function deriveLiveCloneKeys(state: ExtensionState, pluginClonesDir: string): Se
       const seg = path.relative(pluginClonesDir, record.resolvedSource).split(path.sep)[0];
       if (seg !== undefined && seg !== "" && !seg.startsWith("..")) {
         liveKeys.add(seg);
-        const mirrorKey = PER_COMMIT_KEY.exec(seg)?.[1];
+        const mirrorKey = perCommitMirrorKey(seg);
         if (mirrorKey !== undefined) {
           liveKeys.add(mirrorKey);
         }

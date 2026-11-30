@@ -410,6 +410,27 @@ describe("recordedMcpServers", () => {
     verify(reader);
   });
 
+  test("UF-1, D-SG-36: returns the stored servers of a git record inside its copy whose submodules are filled", async (t) => {
+    // arrange
+    const marketplace = await marketplaceListing(t, undefined, "checkout");
+    const record: PluginInstallRecord = {
+      ...gitRecord(path.join(marketplace.locations.pluginClonesDir, `${CLONE_KEY}-submodules`)),
+      mcpServerConfigs: [{ name: "a", config: { command: "node" } }],
+    };
+    const reader = mock<LegacyServersReader>({ exactParams: true, name: "legacy reader" });
+
+    // act
+    const recorded = await recordedMcpServers(marketplace.sourceFor(record), reader);
+
+    // assert
+    assert.deepStrictEqual(recorded, {
+      kind: "recorded",
+      servers: [{ name: "a", config: { command: "node" } }],
+      bundle: false,
+    });
+    verify(reader);
+  });
+
   test("UF-1 / NFR-10: reads the stored servers of a record whose marketplace record names another scope as unreadable", async (t) => {
     // arrange
     const marketplace = await marketplaceListing(t, undefined);
@@ -593,6 +614,26 @@ describe("readLegacyServers", () => {
       bundle: false,
     });
     assert.deepStrictEqual(await treeOf(marketplace.root), treeBefore);
+  });
+
+  test("D-SG-36: re-resolves a git-source record from its copy whose submodules are filled", async (t) => {
+    // arrange
+    const marketplace = await marketplaceListing(t, [
+      { name: "p1", source: { source: "url", url: "https://git.example.com/p1.git" } },
+    ]);
+    const pluginRoot = path.join(marketplace.locations.pluginClonesDir, `${CLONE_KEY}-submodules`);
+    await writeJson(path.join(pluginRoot, ".mcp.json"), {
+      mcpServers: { filled: { command: "filled" } },
+    });
+
+    // act
+    const legacy = await readLegacyServers(marketplace.sourceFor(gitRecord(pluginRoot)));
+
+    // assert
+    assert.deepStrictEqual(legacy, {
+      servers: [{ name: "filled", config: { command: "filled" } }],
+      bundle: false,
+    });
   });
 
   test("MREC-02: re-resolves a git-source record without a recorded sha from its marketplace", async (t) => {
