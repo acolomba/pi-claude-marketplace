@@ -5,6 +5,7 @@ import {
   canonicalCloneUrl,
   gitHubRepositoriesMatch,
   isPluginCloneKey,
+  marketplaceTagCopyKey,
   networkCloneUrl,
   originMatchesSource,
   perCommitMirrorKey,
@@ -124,13 +125,36 @@ describe("pluginSubmoduleCopyKey", () => {
   });
 });
 
+describe("marketplaceTagCopyKey", () => {
+  test("D-SG-39: is the per-commit key of the same URL and commit followed by -marketplace", () => {
+    // arrange
+    const canonicalUrl = "https://github.com/o/r";
+    const fullSha = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+
+    // act
+    const keys = {
+      plain: pluginCloneKey(canonicalUrl, fullSha),
+      submodules: pluginSubmoduleCopyKey(canonicalUrl, fullSha),
+      marketplace: marketplaceTagCopyKey(canonicalUrl, fullSha),
+    };
+
+    // assert
+    assert.deepStrictEqual(keys, {
+      plain: "97393e7e6b5a-a1b2c3d4e5f6",
+      submodules: "97393e7e6b5a-a1b2c3d4e5f6-submodules",
+      marketplace: "97393e7e6b5a-a1b2c3d4e5f6-marketplace",
+    });
+  });
+});
+
 describe("isPluginCloneKey", () => {
   for (const key of [
     "97393e7e6b5a",
     "97393e7e6b5a-a1b2c3d4e5f6",
     "97393e7e6b5a-a1b2c3d4e5f6-submodules",
+    "97393e7e6b5a-a1b2c3d4e5f6-marketplace",
   ]) {
-    test(`UF-1, D-SG-36: accepts the plugin clone key ${key}`, () => {
+    test(`UF-1, D-SG-36, D-SG-39: accepts the plugin clone key ${key}`, () => {
       // arrange
       const cloneKey = key;
 
@@ -153,6 +177,7 @@ describe("isPluginCloneKey", () => {
     "97393e7e6b5a-a1b2c3d4e5f6-",
     "97393e7e6b5a-a1b2c3d4e5f6-modules",
     "97393e7e6b5a-a1b2c3d4e5f6-submodules-submodules",
+    "97393e7e6b5a-a1b2c3d4e5f6-submodules-marketplace",
   ]) {
     test(`UF-1: refuses ${JSON.stringify(key)} as a plugin clone key`, () => {
       // arrange
@@ -168,8 +193,12 @@ describe("isPluginCloneKey", () => {
 });
 
 describe("perCommitMirrorKey", () => {
-  for (const key of ["97393e7e6b5a-a1b2c3d4e5f6", "97393e7e6b5a-a1b2c3d4e5f6-submodules"]) {
-    test(`GIT-02, D-SG-36: gives the mirror key of the per-commit key ${key}`, () => {
+  for (const key of [
+    "97393e7e6b5a-a1b2c3d4e5f6",
+    "97393e7e6b5a-a1b2c3d4e5f6-submodules",
+    "97393e7e6b5a-a1b2c3d4e5f6-marketplace",
+  ]) {
+    test(`GIT-02, D-SG-36, D-SG-39: gives the mirror key of the per-commit key ${key}`, () => {
       // arrange
       const cloneKey = key;
 

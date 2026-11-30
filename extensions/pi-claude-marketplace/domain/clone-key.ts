@@ -60,12 +60,29 @@ export function pluginSubmoduleCopyKey(canonicalUrl: string, fullSha: string): s
 }
 
 /**
+ * D-SG-09, D-SG-39: the key of the release-tag copy of a `github` or `url`
+ * marketplace, `pluginCloneKey(canonicalUrl, fullSha)` followed by
+ * `-marketplace`.
+ *
+ * The tag copy runs the marketplace submodule step, so it holds the
+ * submodules that hold the tag's plugin files and no other. A pinned plugin
+ * copy of the same repository and commit holds none, and a filled plugin
+ * copy holds every one, so neither tree may serve as the other. A tag copy
+ * made before the step ran also holds none, and it keeps the plain key, so
+ * it is never read as one that has them.
+ */
+export function marketplaceTagCopyKey(canonicalUrl: string, fullSha: string): string {
+  return `${pluginCloneKey(canonicalUrl, fullSha)}-marketplace`;
+}
+
+/**
  * Every key a `plugin-clones/` entry can have: a mirror key (`pluginMirrorKey`)
  * alone, or with the `-<sha12>` of a per-commit copy (`pluginCloneKey`),
- * optionally followed by `-submodules` (`pluginSubmoduleCopyKey`, D-SG-36).
- * Group 1 is the mirror key, and group 2 the per-commit part.
+ * optionally followed by `-submodules` (`pluginSubmoduleCopyKey`, D-SG-36) or
+ * `-marketplace` (`marketplaceTagCopyKey`, D-SG-39). Group 1 is the mirror
+ * key, and group 2 the per-commit part.
  */
-const PLUGIN_CLONE_KEY = /^([0-9a-f]{12})(-[0-9a-f]{12}(?:-submodules)?)?$/;
+const PLUGIN_CLONE_KEY = /^([0-9a-f]{12})(-[0-9a-f]{12}(?:-submodules|-marketplace)?)?$/;
 
 /**
  * UF-1 / NFR-10: whether `key` is the key of a `plugin-clones/` entry, a

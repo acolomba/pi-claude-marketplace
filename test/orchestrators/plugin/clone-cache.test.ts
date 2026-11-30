@@ -17,6 +17,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import {
+  marketplaceTagCopyKey,
   pluginCloneKey,
   pluginMirrorKey,
   pluginSubmoduleCopyKey,
@@ -3490,6 +3491,53 @@ void test("D-SG-09: a github marketplace's tag copy fetches only the tag's commi
         { op: "checkout", inStaging: true, copied: true, ref: tagOid, fromCopiedGitDir: true },
       ],
       authRequests: [[GITHUB_REPO_URL, "github"]],
+    },
+  );
+});
+
+void test("D-SG-39: a github marketplace's tag copy is kept apart from a plain copy of the same commit", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const marketplaceRoot = await buildMarketplaceCheckout(t, {
+    originUrl: GITHUB_REPO_URL,
+    plugins: [{ name: "foo", source: "./plugins/foo" }],
+  });
+  const tagOid = await tagMarketplaceHead(marketplaceRoot, "foo--v1.0.0");
+  const plainCopy = await locations.pluginCloneDir(pluginCloneKey(GITHUB_REPO_URL, tagOid));
+  await mkdir(path.join(plainCopy, "plugins", "foo"), { recursive: true });
+  const recorded = recordingTagCopyGitOps(locations);
+  const created: string[] = [];
+
+  // act
+  const tagClone = await materializeMarketplaceTagClone({
+    locations,
+    marketplaceRoot,
+    marketplaceSource: githubSource("owner/repo"),
+    marketplaceName: "marketplace",
+    pathSource: pathSource("./plugins/foo"),
+    tagOid,
+    gitOps: recorded.gitOps,
+    onCloneCreated: (key) => created.push(key),
+  });
+
+  // assert
+  const tagCopy = await locations.pluginCloneDir(marketplaceTagCopyKey(GITHUB_REPO_URL, tagOid));
+  assert.deepStrictEqual(
+    {
+      tagClone,
+      created,
+      operations: recorded.operations.map(({ op }) => op),
+      plainCopy: await readdir(path.join(plainCopy, "plugins", "foo")),
+    },
+    {
+      tagClone: {
+        kind: "materialized",
+        pluginRoot: path.join(tagCopy, "plugins", "foo"),
+        resolvedSha: tagOid,
+      },
+      created: [marketplaceTagCopyKey(GITHUB_REPO_URL, tagOid)],
+      operations: ["fetchCommit", "checkout"],
+      plainCopy: [],
     },
   );
 });

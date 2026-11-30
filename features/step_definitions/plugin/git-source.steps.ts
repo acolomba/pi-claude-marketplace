@@ -10,8 +10,10 @@
  * read-only folder steps make that move fail and let it succeed again. The
  * earlier-version steps give a mirror the git settings of a clone that an
  * earlier version made with `isomorphic-git` (SG-MIG-01), or take its
- * submodules away, as an earlier version cloned it (D-SG-36). The submodules
- * step reads the submodules a mirror holds.
+ * submodules away, as an earlier version cloned it (D-SG-36), and make the
+ * release-tag copy of a git marketplace that an earlier version made with no
+ * submodules (D-SG-39). The submodules step reads the submodules a mirror
+ * holds.
  */
 
 import assert from "node:assert/strict";
@@ -27,6 +29,7 @@ import {
   giveEarlierVersionSubmoduleState,
   pluginMirrorOf,
   readCloneSubmodules,
+  writeEarlierVersionTagCopy,
 } from "../../lib/git-clones.ts";
 import { pushGitRepository } from "../../lib/git-marketplace.ts";
 import { pushTagOnlyRevision, readRepositoryPlugins } from "../../lib/git-plugin.ts";
@@ -223,6 +226,37 @@ Given(
     const { mirror, gitHome } = await repositoryMirror(this, name, scope);
     const submodules = await giveEarlierVersionSubmoduleState(mirror, gitHome);
     assert.notStrictEqual(submodules.length, 0, `${name} declares no submodule`);
+    assert.deepStrictEqual(
+      submodules.map(({ state }) => state),
+      submodules.map(() => "not cloned"),
+    );
+  },
+);
+
+// D-SG-09, D-SG-39: an earlier version copied a git marketplace's `.git`
+// and checked the tag out with no submodule step, under the per-commit key of
+// the marketplace's canonical clone URL. A github marketplace's canonical URL
+// is `https://github.com/<owner>/<repository>`.
+Given(
+  "the release tag {string} of the marketplace {string} has a copy in the {word} scope with no submodules, as an earlier version made it",
+  async function (this: ScenarioWorld, tag: string, name: string, scope: string) {
+    const published = this.requirePublished(name);
+    if (published.kind !== "github") {
+      assert.fail(`the marketplace ${name} is published as a ${published.kind} source, not github`);
+    }
+
+    const { owner, repository, bareRepository, gitHome } = published;
+    const extensionRoot = path.join(this.scopeRoot(scope), "pi-claude-marketplace");
+    const checkout = path.join(extensionRoot, "sources", name);
+    const submodules = await writeEarlierVersionTagCopy({
+      extensionRoot,
+      canonicalUrl: `https://github.com/${owner}/${repository}`,
+      repository: bareRepository,
+      commit: await runGit(bareRepository, gitHome, "rev-parse", `${tag}^{commit}`),
+      origin: await runGit(checkout, gitHome, "config", "--get", "remote.origin.url"),
+      gitHome,
+    });
+    assert.notStrictEqual(submodules.length, 0, `${name} declares no submodule at ${tag}`);
     assert.deepStrictEqual(
       submodules.map(({ state }) => state),
       submodules.map(() => "not cloned"),

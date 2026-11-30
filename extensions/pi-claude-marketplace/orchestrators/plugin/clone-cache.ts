@@ -26,6 +26,7 @@ import path from "node:path";
 import {
   canonicalCloneUrl,
   gitHubRepositoriesMatch,
+  marketplaceTagCopyKey,
   pluginCloneKey,
   pluginMirrorKey,
   pluginSubmoduleCopyKey,
@@ -1430,9 +1431,13 @@ export async function resolveGitPluginRootWithSubdir(
  * cannot ride along, because the staging dir never had a work tree to copy
  * one from.
  *
- * Keying: `pluginCloneKey(marketplaceUrl, tagOid)`, the SAME key shape a
- * pinned git-source clone uses, so `clone-gc.ts::deriveLiveCloneKeys` needs no
- * new logic to protect this directory. `marketplaceUrl` is derived through
+ * Keying: a directory marketplace's copy takes `pluginCloneKey(marketplaceUrl,
+ * tagOid)`, the key shape a pinned git-source clone uses, because its tree is
+ * the plain checkout of the tag. D-SG-39: a git marketplace's copy holds the
+ * submodules the step fetched, so it takes `marketplaceTagCopyKey`, and it
+ * never shares a directory with a pinned or filled plugin copy of the same
+ * commit, nor with a copy made before the step ran. `clone-gc.ts` accepts
+ * both key shapes through `perCommitMirrorKey`. `marketplaceUrl` is derived through
  * the EXISTING `deriveMarketplaceUrl` (reused, not reinvented); a marketplace
  * checkout with no discoverable origin remote (RESEARCH assumption A2) still
  * needs a derivable key, so the URL half falls back to the marketplace's own
@@ -1468,7 +1473,11 @@ export async function materializeMarketplaceTagClone(args: {
   const marketplaceUrl =
     (await deriveMarketplaceUrl(args.marketplaceSource, args.marketplaceRoot)) ??
     `marketplace-name:${args.marketplaceName}`;
-  const key = pluginCloneKey(marketplaceUrl, args.tagOid);
+  const remote = gitMarketplaceSource(args.marketplaceSource);
+  const key =
+    remote === undefined
+      ? pluginCloneKey(marketplaceUrl, args.tagOid)
+      : marketplaceTagCopyKey(marketplaceUrl, args.tagOid);
   const dest = await args.locations.pluginCloneDir(key);
 
   // A present key dir is a byte-equivalent warm cache (same key => same tag
@@ -1481,7 +1490,6 @@ export async function materializeMarketplaceTagClone(args: {
     // marketplace is a depth-1 clone, so the copy first fetches the tag's
     // commit, and that commit alone, from the marketplace remote with
     // `fetch --depth 1`; a directory marketplace's repository already holds it.
-    const remote = gitMarketplaceSource(args.marketplaceSource);
     try {
       await copyGitDir(path.join(args.marketplaceRoot, ".git"), staging);
       await checkOutMarketplaceTagCopy(gitOps, staging, args.tagOid, remote, args.resolveAuth);
