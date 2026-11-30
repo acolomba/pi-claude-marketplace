@@ -4,6 +4,13 @@
 
 - The extension now clones with your system `git`, as Claude Code does, and no longer bundles `isomorphic-git`. Git sources need git on your `PATH`.
 
+  - A command that needs git and cannot find it now fails as `{git missing}`.
+  - Marketplaces and plugins can now come from an SSH address such as `git@github.com:owner/repo.git`, and git uses your ssh key.
+  - A git marketplace or plugin can now use an `http://` URL, as in Claude Code.
+  - A GitHub `owner/repo` source now clones over SSH when your ssh signs in to github.com, and over HTTPS otherwise. To always use HTTPS, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`.
+  - The result of a GitHub clone now shows a line such as `Cloning via SSH: <url>`.
+  - The extension now stops a git command after 120 seconds, and `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS` changes the limit.
+  - With `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE=1`, a marketplace update that cannot reach its remote keeps the current copy and warns.
   - Private repositories now authenticate only through your machine's own git setup, as in Claude Code, and the GitHub and GitLab sign-in prompt is gone.
   - To set up HTTPS authentication, run `gh auth login`, then `gh auth setup-git`, or install Git Credential Manager. For GitLab, run `glab auth setup-git`.
   - A token that the old sign-in stored keeps working, and the extension never deletes it. To remove it, run `printf 'protocol=https\nhost=github.com\nusername=x-access-token\n\n' | git credential reject`.
