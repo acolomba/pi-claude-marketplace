@@ -536,13 +536,13 @@ Plans:
   1. `package.json` and `package-lock.json` no longer list `isomorphic-git`, no production, test, script, or `features/` file imports it, `fallow dead-code --trace-dependency isomorphic-git` is clean, the `isomorphic-git-chokepoint` rule is a total ban or is removed, and `npm run check` passes (SG-CLS-01).
   2. PROJECT.md records the decision that reverses D-21 under its own ID, and its Constraints and Key Decisions carry each amendment the milestone made to NFR-5, NFR-10, D-76-01, D-MF-01, D-PL8-12, and the AAP rules, each citing what it amends (SG-CLS-02).
   3. `README.md` and `README.es.md` state that git is required, give the SSH and HTTPS rules and the variables the extension reads, and tell Device Flow users what changed; `.planning/codebase/*.md` and `CHANGELOG.md` describe the system git transport (SG-CLS-03).
-**Plans**: 5/6 plans executed
+**Plans**: 6/6 plans executed
 - [x] 08-01-PLAN.md — Prove `isomorphic-git` is gone (package files, imports, fallow trace) and fix the stale comments in `git.test.ts` and `orchestrators/marketplace/shared.ts` (wave 1)
 - [x] 08-02-PLAN.md — Stale transport comments and test titles in the marketplace, completion and index edge tests and two marketplace orchestrator tests (wave 1)
 - [x] 08-03-PLAN.md — Stale transport comments and test titles in the plugin edge tests and `update-flow.test.ts` (wave 1)
 - [x] 08-04-PLAN.md — README and README.es: git 2.25 or later under Prerequisites, the GitHub SSH and HTTPS rules, an environment variable list; the CHANGELOG lead line and transport sub-bullets (wave 1)
 - [x] 08-05-PLAN.md — Correct `.planning/codebase/*.md` against the tree: ssh variables, the git version note, the milestone's new modules, the system-git test harness (wave 1)
-- [ ] 08-06-PLAN.md — PROJECT.md and AGENTS.md: NFR-5 identical in both, two-way amendment citations, NFR-10 with D-SG-03, D-21 pointed at D-SG-01, the close notes, and the Current Milestone status (wave 2)
+- [x] 08-06-PLAN.md — PROJECT.md and AGENTS.md: NFR-5 identical in both, two-way amendment citations, NFR-10 with D-SG-03, D-21 pointed at D-SG-01, the close notes, and the Current Milestone status (wave 2)
 
 ## Progress
 
@@ -555,7 +555,7 @@ Plans:
 | 5. Credential Surface | 13/13 | Complete    | 2026-11-28 |
 | 6. Failure-Message Parity | 12/12 | Complete    | 2026-11-29 |
 | 7. Submodules and Marketplace Pins | 14/14 | Complete    | 2026-11-30 |
-| 8. Close | 5/6 | In Progress | - |
+| 8. Close | 6/6 | In Progress | - |
 
 ## Carried Forward
 
