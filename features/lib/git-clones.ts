@@ -14,12 +14,13 @@
  * `--git-dir`, so a clone without one fails instead of git finding a parent
  * repository (SG-HRN-01). The same git gives a clone the local settings an
  * earlier version's clones carry, and reads them back (SG-MIG-01). It also
- * reads the submodules a mirror's work tree holds (D-SG-36).
+ * reads the submodules a mirror's work tree holds, and turns a mirror into the
+ * one an earlier version cloned without submodules (D-SG-36).
  */
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { runGit } from "./hermetic-git.ts";
@@ -202,6 +203,71 @@ export async function readCloneSubmodules(
 
       return { path: submodulePath, state };
     });
+}
+
+// The `submodule.*` keys of the local config of `checkout`, one per line; a
+// config with none holds none.
+async function submoduleKeys(checkout: string, gitHome: string): Promise<string> {
+  try {
+    return await cloneGit(
+      checkout,
+      gitHome,
+      "config",
+      "--local",
+      "--name-only",
+      "--get-regexp",
+      "^submodule\\.",
+    );
+  } catch (error) {
+    // `git config --get-regexp` exits 1 when no key matches.
+    if (error instanceof Error && "code" in error && error.code === 1) {
+      return "";
+    }
+
+    throw error;
+  }
+}
+
+// The names of the submodule sections in the local config of `checkout`.
+async function submoduleSections(checkout: string, gitHome: string): Promise<string[]> {
+  const sections = (await submoduleKeys(checkout, gitHome))
+    .split("\n")
+    .filter((key) => key !== "")
+    .map((key) => key.slice(0, key.lastIndexOf(".")));
+  return [...new Set(sections)];
+}
+
+/**
+ * D-SG-36, research A6: turns the plugin mirror at `checkout` into the mirror
+ * that an earlier version, which cloned with `--no-recurse-submodules`, left:
+ * no `.git/modules`, no `submodule.*` section in its local config, and an
+ * empty directory at each submodule path of its index. Returns the
+ * submodules the mirror then holds. Each git runs with the scratch HOME
+ * `gitHome`.
+ */
+export async function giveEarlierVersionSubmoduleState(
+  checkout: string,
+  gitHome: string,
+): Promise<CloneSubmodule[]> {
+  await rm(path.join(checkout, ".git", "modules"), { recursive: true, force: true });
+  for (const section of await submoduleSections(checkout, gitHome)) {
+    // One writer at a time: git config refuses a second while one holds the lock.
+    await cloneGit(checkout, gitHome, "config", "--local", "--remove-section", section);
+  }
+
+  const index = await cloneGit(checkout, gitHome, "ls-files", "-s", "-z");
+  const gitlinks = index
+    .split("\0")
+    .filter((line) => line.startsWith("160000 "))
+    .map((line) => line.slice(line.indexOf("\t") + 1));
+  await Promise.all(
+    gitlinks.map(async (gitlink) => {
+      const directory = path.join(checkout, gitlink);
+      await rm(directory, { recursive: true, force: true });
+      await mkdir(directory, { recursive: true });
+    }),
+  );
+  return readCloneSubmodules(checkout, gitHome);
 }
 
 /**

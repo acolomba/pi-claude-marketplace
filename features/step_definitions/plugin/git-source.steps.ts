@@ -8,9 +8,10 @@
  * mirror a fetch refreshes (GIT-01). A refresh moves a stale mirror aside to
  * `plugin-clones-backup/` before its new clone moves in (D-SG-10), so the
  * read-only folder steps make that move fail and let it succeed again. The
- * earlier-version step gives a mirror the git settings of a clone that an
- * earlier version made with `isomorphic-git` (SG-MIG-01). The submodules
- * step reads the submodules a mirror holds (D-SG-36).
+ * earlier-version steps give a mirror the git settings of a clone that an
+ * earlier version made with `isomorphic-git` (SG-MIG-01), or take its
+ * submodules away, as an earlier version cloned it (D-SG-36). The submodules
+ * step reads the submodules a mirror holds.
  */
 
 import assert from "node:assert/strict";
@@ -23,6 +24,7 @@ import { isPlainObject } from "../../lib/field-rows.ts";
 import {
   EARLIER_VERSION_GIT_SETTINGS,
   giveEarlierVersionGitSettings,
+  giveEarlierVersionSubmoduleState,
   pluginMirrorOf,
   readCloneSubmodules,
 } from "../../lib/git-clones.ts";
@@ -208,6 +210,22 @@ Given(
     assert.deepStrictEqual(
       await giveEarlierVersionGitSettings(mirror, gitHome),
       EARLIER_VERSION_GIT_SETTINGS,
+    );
+  },
+);
+
+// D-SG-36, research A6: an earlier version cloned every plugin mirror with
+// `--no-recurse-submodules`, so the mirror holds no module store and leaves
+// each submodule directory empty.
+Given(
+  "the plugin mirror of the git repository {string} in the {word} scope has no submodules, as an earlier version cloned it",
+  async function (this: ScenarioWorld, name: string, scope: string) {
+    const { mirror, gitHome } = await repositoryMirror(this, name, scope);
+    const submodules = await giveEarlierVersionSubmoduleState(mirror, gitHome);
+    assert.notStrictEqual(submodules.length, 0, `${name} declares no submodule`);
+    assert.deepStrictEqual(
+      submodules.map(({ state }) => state),
+      submodules.map(() => "not cloned"),
     );
   },
 );
