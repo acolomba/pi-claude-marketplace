@@ -60,7 +60,7 @@ repository, and the extension needs no git credential of its own.
 - The milestone reverses D-21 ("Adopt `isomorphic-git`; supersede MA-7"),
   whose one recorded reason was the "git not found on PATH" failure. The
   maintainer agreed in principle to reverse it. The reversal is recorded as
-  a new decision with its own ID that cites D-21.
+  a new decision with its own ID that cites D-21 (D-SG-01).
 - It answers issue #325 at the root cause: `isomorphic-git` has no SSH
   transport. It supersedes contributor PRs #326 (a direct `gh auth token`
   fallback ahead of Device Flow, whose rejected-token retry never reaches
@@ -76,12 +76,35 @@ repository, and the extension needs no git credential of its own.
   `GIT_TERMINAL_PROMPT=0` and accepts `git@host:` and `ssh://` URLs, with no
   OAuth.
 - Open for discuss, each with the compat-research option format: git only or
-  an `isomorphic-git` fallback; remove or keep Device Flow (removed,
-  D-SG-27); how often git is missing on the platforms that matter
-  (Windows); error and failure classification parity; migration of existing
-  clones and Device Flow keychain entries (the entries stay and keep
-  working, the docs explain manual removal, and no runtime notice runs,
-  D-SG-28; a GitLab token expires on its own, D-SG-29).
+  an `isomorphic-git` fallback (git only, with no fallback, D-SG-01); remove
+  or keep Device Flow (removed, D-SG-27); how often git is missing on the
+  platforms that matter (Windows) (a missing git fails as `{git missing}`,
+  D-SG-07); error and failure classification parity (it follows Claude Code,
+  D-SG-31 to D-SG-35); migration of existing clones and Device Flow keychain
+  entries (clones an earlier release made are re-cloned on the next network
+  operation, D-SG-11; the keychain entries stay and keep working, the docs
+  explain manual removal, and no runtime notice runs, D-SG-28; a GitLab token
+  expires on its own, D-SG-29).
+
+**Status (2026-11-30):** All eight phases are done, and Phase 8 closed the
+records: NFR-5, NFR-10, and the decision rows cite each amendment both ways,
+and D-21 points to its reversal by D-SG-01. This section is not archived yet.
+What remains before the merge:
+
+- Offer the version bump in `package.json`, `sonar-project.properties`, and
+  `package-lock.json`.
+- The open `[system-git]` windows in `.planning/WINDOWS.md`: 117 to 122,
+  124 to 126, 128, 129, and 139 to 148. Most are checks that wait for the PR
+  or for a Windows or macOS host.
+- The PR number and the issue #325 credit on the CHANGELOG entry, when the PR
+  opens.
+- The test follow-ups that the 08-02 and 08-03 SUMMARYs record for the
+  maintainer: the `https.request` traps that see no git child process, and
+  the `HttpError`-shaped test fakes.
+- The milestone audit and completion on the PR branch (`/gsd-audit-milestone`,
+  then `/gsd-complete-milestone`), which archives this section.
+- Zero new SonarCloud issues on the PR before the merge.
+
 ## Previous Milestone: integration-rescope -- Integration Test Rescope (branch: claude/stoic-shannon-la9q7o, started 2026-11-20, completed 2026-11-23, no PR or npm release yet)
 
 **Goal:** Every file in `test/integration/` either guards something that the
