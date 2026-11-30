@@ -18,8 +18,8 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const CATALOG_PATH = path.join(REPO_ROOT, "docs/output-catalog.md");
 const EXPECTED_MODULE_COUNT = 22;
 const EXPECTED_SECTION_COUNT = 22;
-const EXPECTED_STATE_COUNT = 333;
-const EXPECTED_UTF8_BYTES = 60_298;
+const EXPECTED_STATE_COUNT = 336;
+const EXPECTED_UTF8_BYTES = 61_509;
 
 const FIXTURE_SECTION_ORDER = [
   "/claude:plugin list",
@@ -276,7 +276,7 @@ test("catalog contract rejects equal-key ordering drift", () => {
   }, /Catalog tuple ordering drifted despite equal keys/u);
 });
 
-test("catalog contract matches all 22 fixture modules to 333 exact documented states", async () => {
+test("catalog contract matches all 22 fixture modules to 336 exact documented states", async () => {
   // arrange
   const fixtures = mergeFixtureMaps(FIXTURE_MAPS);
   const examples = loadCatalogExamples(await readFile(CATALOG_PATH, "utf8"));

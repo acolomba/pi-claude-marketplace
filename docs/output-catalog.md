@@ -854,6 +854,48 @@ A plugin operation has failed.
 
 `failed` variant carrying both `cause?` and `rollbackPartial`. The per-plugin `cause:` trailer renders at 4-space indent first; the rollback-partial child rows render at 4-space indent next (one `[<phase>] (rollback failed)` row per phase), each carrying an optional 6-space-indent cause-chain trailer when `phase.cause` is set (D-16-08). Severity: `error`. No reload-hint.
 
+### Failure -- submodule URL that git refuses (D-SG-36, D-SG-38)
+
+Triggered when `install` of a git-source plugin fills the submodules of the plugin's copy, and git refuses the transport of a submodule URL in the plugin repository's `.gitmodules`: a `file://` URL, a path on disk, or an `ext::` command. Git's own protocol rules decide, whatever the user's `GIT_ALLOW_PROTOCOL` says (D-SG-38). The reason is `{unsupported source}`. The cause line holds system git's typed line for the `submodule update` command and `git printed:` with git's own output. A refused transport has no remedy, so no remedy entry shows (D-SG-34). A recursive mirror clone that git refuses for the same reason renders the same row, with `clone --depth` as the command. The install records nothing and leaves no plugin copy. Severity `error`; no reload-hint.
+
+<!-- catalog-state: failure-submodule-url-refused -->
+
+```text
+A plugin operation has failed.
+
+● official [user]
+  ⊘ helper (failed) {unsupported source}
+    cause: git submodule update failed: protocol-refused, exit code 1 -> git printed: Cloning into 'skills'...; fatal: transport 'file' not allowed; Failed to clone 'skills'. Retry scheduled; Cloning into 'skills'...; fatal: transport 'file' not allowed; Failed to clone 'skills' a second time, aborting
+```
+
+### Failure -- submodule at another commit than the one recorded (D-SG-36)
+
+Triggered when the submodule commit check, which always runs after a plugin's submodules arrive, finds a submodule checked out at another commit than the one its parent repository records (`SubmoduleCommitMismatchError`, upstream `o9e`). The submodule's remote may no longer have the recorded commit, or it may have a branch with the commit's name. The reason is `{source missing}`, as for a pinned commit the repository does not have. The cause line names the submodule path and both commits, each on one plain line. The check runs before anything is promoted, so the install records nothing and leaves no plugin copy. Severity `error`; no reload-hint.
+
+<!-- catalog-state: failure-submodule-commit-mismatch -->
+
+```text
+A plugin operation has failed.
+
+● official [user]
+  ⊘ helper (failed) {source missing}
+    cause: The submodule vendor/toolkit is at commit fedcba9876543210fedcba9876543210fedcba98, but its parent repository records commit 0123456789abcdef0123456789abcdef01234567. The submodule's remote may no longer have the recorded commit, or it may have a branch with the same name as the commit. This extension does not use the repository. Ask the repository's maintainer to fix the submodule.
+```
+
+### Failure -- submodules the check cannot confirm (D-SG-36, D-SG-33)
+
+Triggered when the submodule commit check cannot confirm the submodules of a plugin's clone (`SubmoduleCheckError`): a submodule path is, or sits under, a symlink or a file, or does not resolve inside the clone (NFR-10); a submodule directory holds files but no `.git` entry; or a listing, a commit, or a directory could not be read. The reason is `{unreadable}`. The cause line names no path. It tells the user to start Pi with `PI_CLAUDE_MARKETPLACE_DEBUG=1`, and the debug log then holds the detail (D-SG-33). The check runs before anything is promoted, so the install records nothing and leaves no plugin copy. Severity `error`; no reload-hint.
+
+<!-- catalog-state: failure-submodule-unconfirmed -->
+
+```text
+A plugin operation has failed.
+
+● official [user]
+  ⊘ helper (failed) {unreadable}
+    cause: This extension could not confirm that the repository's submodules are at the commits the repository records, so it does not use the repository. To see why, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1. Then run the command again.
+```
+
 ### Failure -- marketplace not added (ATTR-01 / ATTR-08)
 
 Triggered when `install <plugin>@<marketplace>` names a marketplace that is NOT added in the target scope and the CMP-3 project-to-user fallback ALSO misses. The failure subject is the MARKETPLACE, not the plugin: the orchestrator emits the standalone Phase 46 `MarketplaceNotAddedMessage` variant (`kind: "marketplace-not-added"`, `name` set to the marketplace name) -- NOT `{not in manifest}` on a plugin row. This is the ATTR-08 split: "marketplace absent" reads `{marketplace not added}` on the marketplace subject, while "plugin absent from a PRESENT manifest" stays `{not in manifest}` on the plugin row (the `failure-runtime-with-cause` / PI-3 path). install always has a resolved scope (the edge defaults it), so the row always carries the `[scope]` bracket communicating "not added in the scope you asked for" (SCOPE-01). Two-block form: the `A marketplace operation has failed.` summary on the host `Error:` label line, then the bare column-0 detail row as its own block (GRAM-01 / GRAM-02). No cause-chain trailer. Severity `error`; no reload-hint.
