@@ -156,6 +156,11 @@ export const CREDENTIAL_LEAK_TARGETS = [
   // Appended last for the reason given above.
   "extensions/pi-claude-marketplace/orchestrators/auth-host.ts",
   "extensions/pi-claude-marketplace/orchestrators/plugin/update-flow.ts",
+  // AUTH-09 / D-SG-35: the submodule commit check, whose debug lines and
+  // refusal details name repository paths and git's failures. Appended last,
+  // so no existing positional binding in no-credential-leak.test.ts is
+  // re-aimed.
+  "extensions/pi-claude-marketplace/orchestrators/submodule-check.ts",
 ] as const;
 
 /**

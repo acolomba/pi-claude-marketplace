@@ -84,6 +84,7 @@ const [
   GIT_PROCESS_FILE,
   AUTH_HOST_FILE,
   PLUGIN_UPDATE_FLOW_FILE,
+  SUBMODULE_CHECK_FILE,
 ] = CREDENTIAL_LEAK_TARGETS;
 
 /**
@@ -101,6 +102,7 @@ const DECLARED_MODULE_ORDER: ReadonlyArray<string> = [
   "platform/git-process.ts",
   "orchestrators/auth-host.ts",
   "orchestrators/plugin/update-flow.ts",
+  "orchestrators/submodule-check.ts",
 ];
 
 const STATE_WRITE_FILES: ReadonlyArray<string> = [
@@ -241,6 +243,35 @@ test("AUTH-09: platform/git-process.ts never puts a credential or a run's stdout
     [],
     `AUTH-09 violation: a message or debug-log template literal in ${GIT_PROCESS_FILE} interpolates a run's stdout: ${runOutput.join(", ")}`,
   );
+});
+
+/** Every complete template literal of a module. */
+const ANY_TEMPLATE_LITERAL = /(`(?:[^`\\]|\\.)*`)/g;
+
+test("AUTH-09 / D-SG-36: orchestrators/submodule-check.ts puts no credential field in a refusal detail or a debug line", async () => {
+  const absPath = path.join(REPO_ROOT, SUBMODULE_CHECK_FILE);
+  const exists = await access(absPath).then(
+    () => true,
+    () => false,
+  );
+  assert.ok(
+    exists,
+    `D-07-03: ${SUBMODULE_CHECK_FILE} is declared in CREDENTIAL_LEAK_TARGETS but does not resolve, so the scan below would report success having opened nothing.`,
+  );
+
+  // Every template literal of the module is a refusal detail or a debug line.
+  const stripped = stripComments(await readFile(absPath, "utf8"));
+  assert.match(
+    stripped,
+    /hookDebugLog\s*\(\s*`/,
+    `D-07-03: ${SUBMODULE_CHECK_FILE} writes no debug-log template literal, so the scan below misses the line it guards. Re-aim the gate at the module that now writes it.`,
+  );
+  assert.ok(
+    fullTemplateLiteralsAfter(stripped, ANY_TEMPLATE_LITERAL).length > 0,
+    `D-07-03: no template literal exists in ${SUBMODULE_CHECK_FILE}, so the scan below passes over nothing.`,
+  );
+
+  assertNoCredentialInLiterals(SUBMODULE_CHECK_FILE, stripped, ANY_TEMPLATE_LITERAL);
 });
 
 /**
