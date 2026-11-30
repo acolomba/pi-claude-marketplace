@@ -4,6 +4,7 @@ import { describe, test, type TestContext } from "node:test";
 import { GitCommandError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 
 import {
+  GITLINK_OID,
   GIT_OPS_CASE_NAMES,
   MISSING_OID,
   gitOpsContractCases,
@@ -21,6 +22,7 @@ const UPDATED_OID = "2222222222222222222222222222222222222222";
 /** The commit a fake made with no `updatedOid` holds as its remote HEAD. */
 const UPDATED_OID_OF_FAKE = "0000000000000000000000000000000000000002";
 const README_BLOB_OID = "3333333333333333333333333333333333333333";
+const SUBMODULE_DIR = "/memory/submodules";
 
 function createFakeParticipant(): GitOpsContractParticipant {
   const git = createGitOpsFake({
@@ -34,7 +36,17 @@ function createFakeParticipant(): GitOpsContractParticipant {
     absentCommits: [MISSING_OID],
     indexEntries: {
       "/memory/clone": [{ mode: "100644", oid: README_BLOB_OID, path: "README.md" }],
+      [SUBMODULE_DIR]: [
+        { mode: "100644", oid: README_BLOB_OID, path: ".gitmodules" },
+        { mode: "100644", oid: README_BLOB_OID, path: "README.md" },
+        { mode: "160000", oid: GITLINK_OID, path: "libs/sub" },
+        { mode: "120000", oid: README_BLOB_OID, path: "link" },
+        { mode: "100644", oid: README_BLOB_OID, path: "plugin.json" },
+      ],
     },
+    gitlinkCommits: { [SUBMODULE_DIR]: { "libs/sub": GITLINK_OID } },
+    submodulePaths: { [SUBMODULE_DIR]: ["libs/sub", "vendor/big", "libs/sub", ""] },
+    grepAnswer: { [SUBMODULE_DIR]: true },
   });
 
   return {
@@ -56,6 +68,10 @@ function createFakeParticipant(): GitOpsContractParticipant {
     emptyGitmodules: async () => {
       await Promise.resolve();
       return "/memory/worktree";
+    },
+    submoduleRepository: async () => {
+      await Promise.resolve();
+      return SUBMODULE_DIR;
     },
   };
 }

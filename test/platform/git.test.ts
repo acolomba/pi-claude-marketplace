@@ -46,7 +46,12 @@ import { HttpsGitHost } from "../../features/lib/https-git-host/server.ts";
 import { setGitHubBaseUrl } from "../shared/github-base-url-environment.ts";
 
 import { captureDebugLog } from "./debug-log-capture.ts";
-import { MISSING_OID, registerGitOpsContract } from "./git-ops-contract.ts";
+import {
+  GITLINK_OID,
+  MISSING_OID,
+  registerGitOpsContract,
+  SUBMODULE_GITMODULES,
+} from "./git-ops-contract.ts";
 import {
   createGitTestDirectory,
   createGitTestRepository,
@@ -212,6 +217,26 @@ async function createProductionGitOps(t: TestContext): Promise<GitOpsContractPar
     emptyGitmodules: async () => {
       const repository = await createGitTestRepository(t, { boundary: "local" });
       await repository.commit([{ filepath: ".gitmodules", contents: "" }], "no submodules");
+      return repository.dir;
+    },
+    submoduleRepository: async () => {
+      const repository = await createGitTestRepository(t, { boundary: "local" });
+      await repository.commit(
+        [
+          { filepath: ".gitmodules", contents: SUBMODULE_GITMODULES },
+          { filepath: "plugin.json", contents: '{ "source": "./libs/sub" }\n' },
+        ],
+        "plugin",
+      );
+      const linkTarget = await repository.hashObject("README.md");
+      await repository.run(
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        `160000,${GITLINK_OID},libs/sub`,
+      );
+      await repository.run("update-index", "--add", "--cacheinfo", `120000,${linkTarget},link`);
+      await repository.commitPaths("submodule and link", []);
       return repository.dir;
     },
   };

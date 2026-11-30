@@ -28,6 +28,13 @@ export interface GitOpsContractParticipant {
    * records no submodule. The real participant's file is empty.
    */
   emptyGitmodules(): Promise<string>;
+  /**
+   * D-SG-36, D-SG-39: returns a repository whose HEAD commits
+   * {@link SUBMODULE_GITMODULES} and a `plugin.json` that names `./libs/sub`,
+   * and whose index also holds the gitlink `libs/sub` at {@link GITLINK_OID}
+   * and the link `link`.
+   */
+  submoduleRepository(): Promise<string>;
 }
 
 export type GitOpsFactory = (
@@ -49,10 +56,14 @@ export const GIT_OPS_CASE_NAMES = [
   "checks out a pinned commit a branch holds",
   "answers not-contained for a commit no branch or tag holds",
   "lists the index entries of a clone",
+  "lists a gitlink and a link with their modes",
   "answers undefined for a path HEAD does not hold",
+  "reads the commit a gitlink records",
   "fills no submodule in a repository that has none",
   "reads no submodule path from a .gitmodules that records none",
+  "reads each submodule path in file order, a repeat and an empty value included",
   "finds no match for a pattern the index lacks",
+  "finds a pattern that a named file of the index holds",
   "resolves a local ref to its commit",
   "answers undefined for a missing local ref",
   "resolves the remote HEAD commit",
@@ -69,6 +80,25 @@ export const GIT_OPS_CASE_NAMES = [
 
 /** A commit id that neither participant's repositories hold; the fake names it absent. */
 export const MISSING_OID = "0123456789abcdef0123456789abcdef01234567";
+
+/** The commit that the gitlink `libs/sub` of the submodule repository records. */
+export const GITLINK_OID = "4444444444444444444444444444444444444444";
+
+/**
+ * D-SG-39: the `.gitmodules` of the submodule repository. It records
+ * `libs/sub` twice and one empty path, which git reads back as written.
+ */
+export const SUBMODULE_GITMODULES = [
+  '[submodule "sub"]',
+  "\tpath = libs/sub",
+  '[submodule "big"]',
+  "\tpath = vendor/big",
+  '[submodule "again"]',
+  "\tpath = libs/sub",
+  '[submodule "empty"]',
+  "\tpath =",
+  "",
+].join("\n");
 
 function observeVoid(promise: Promise<void>): Promise<unknown> {
   return promise;
@@ -285,6 +315,37 @@ export const gitOpsContractCases = [
     },
   },
   {
+    // D-SG-36, D-SG-39: a gitlink's id is the commit it records; a blob's id
+    // is the participant's own, so parity covers its mode and path only.
+    name: "lists a gitlink and a link with their modes",
+    run: async (createGitOps, t) => {
+      // arrange
+      const participant = await createGitOps(t);
+      const dir = await participant.submoduleRepository();
+
+      // act
+      const entries = await participant.gitOps.listIndexEntries({ dir });
+
+      // assert
+      assert.deepStrictEqual(
+        {
+          entries: entries.map(({ mode, path }) => ({ mode, path })),
+          gitlink: entries.find(({ path }) => path === "libs/sub")?.oid,
+        },
+        {
+          entries: [
+            { mode: "100644", path: ".gitmodules" },
+            { mode: "100644", path: "README.md" },
+            { mode: "160000", path: "libs/sub" },
+            { mode: "120000", path: "link" },
+            { mode: "100644", path: "plugin.json" },
+          ],
+          gitlink: GITLINK_OID,
+        },
+      );
+    },
+  },
+  {
     name: "answers undefined for a path HEAD does not hold",
     run: async (createGitOps, t) => {
       // arrange
@@ -298,6 +359,20 @@ export const gitOpsContractCases = [
 
       // assert
       assert.strictEqual(commit, undefined);
+    },
+  },
+  {
+    name: "reads the commit a gitlink records",
+    run: async (createGitOps, t) => {
+      // arrange
+      const participant = await createGitOps(t);
+      const dir = await participant.submoduleRepository();
+
+      // act
+      const commit = await participant.gitOps.readGitlinkCommit({ dir, path: "libs/sub" });
+
+      // assert
+      assert.strictEqual(commit, GITLINK_OID);
     },
   },
   {
@@ -331,6 +406,20 @@ export const gitOpsContractCases = [
     },
   },
   {
+    name: "reads each submodule path in file order, a repeat and an empty value included",
+    run: async (createGitOps, t) => {
+      // arrange
+      const participant = await createGitOps(t);
+      const dir = await participant.submoduleRepository();
+
+      // act
+      const paths = await participant.gitOps.readSubmodulePaths({ dir });
+
+      // assert
+      assert.deepStrictEqual(paths, ["libs/sub", "vendor/big", "libs/sub", ""]);
+    },
+  },
+  {
     // D-SG-39: a clean `grep -q` exit 1.
     name: "finds no match for a pattern the index lacks",
     run: async (createGitOps, t) => {
@@ -346,6 +435,24 @@ export const gitOpsContractCases = [
 
       // assert
       assert.strictEqual(found, false);
+    },
+  },
+  {
+    name: "finds a pattern that a named file of the index holds",
+    run: async (createGitOps, t) => {
+      // arrange
+      const participant = await createGitOps(t);
+      const dir = await participant.submoduleRepository();
+
+      // act
+      const found = await participant.gitOps.grepCached({
+        dir,
+        patterns: ["libs/sub"],
+        files: ["plugin.json"],
+      });
+
+      // assert
+      assert.strictEqual(found, true);
     },
   },
   {
