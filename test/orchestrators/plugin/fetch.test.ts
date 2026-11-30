@@ -2899,3 +2899,75 @@ test("D-SG-22, OQ-3: a fetch that finds its github mirror current names no clone
     verifyNotifications(boundary);
   });
 });
+
+test("D-SG-36: a fetch refreshes the mirror of a github or url source with its submodules, and of a git-subdir source without", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const marketplace = await marketplaceRecord({
+      cwd,
+      entries: [
+        { name: "hub", source: { source: "github", repo: "acme/hub" } },
+        { name: "web", source: { source: "url", url: "https://example.com/web.git" } },
+        {
+          name: "mono",
+          source: {
+            path: "plugins/mono",
+            source: "git-subdir",
+            url: "https://example.com/mono.git",
+          },
+        },
+      ],
+      name: "marketplace",
+      scope: "project",
+    });
+    await saveMarketplaces(cwd, "project", [marketplace]);
+    const asked: Array<{ readonly cloneUrl: string; readonly submodules: boolean }> = [];
+    const seam: FetchCloneCacheSeam = {
+      materializeOrRefreshPluginMirror(args) {
+        asked.push({ cloneUrl: args.cloneUrl, submodules: args.submodules });
+        return Promise.resolve({
+          pluginRoot: path.join(cwd, "not-written"),
+          resolvedSha: "a".repeat(40),
+        });
+      },
+      materializePluginClone() {
+        return Promise.reject(new Error("unexpected pinned clone"));
+      },
+      resolvePluginPin() {
+        return Promise.reject(new Error("unexpected pin resolution"));
+      },
+    };
+    const boundary = notificationBoundary("submodule mirrors");
+
+    // act
+    await fetchPlugins({
+      cloneCacheSeam: seam,
+      ctx: boundary.ctx,
+      cwd,
+      run: boundary.run,
+      scope: "project",
+      target: { kind: "marketplace", marketplace: "marketplace" },
+      transportContext: httpsFirstContext({ count: 0 }),
+    });
+
+    // assert
+    assert.deepStrictEqual(boundary.notifications, [
+      {
+        message: [
+          "● marketplace [project]",
+          "  ◌ hub (remote)",
+          "  ◌ web (remote)",
+          "  ◌ mono (remote)",
+          "",
+          "Plugin fetch: 3 successes",
+        ].join("\n"),
+      },
+    ]);
+    assert.deepStrictEqual(asked, [
+      { cloneUrl: "https://github.com/acme/hub", submodules: true },
+      { cloneUrl: "https://example.com/web", submodules: true },
+      { cloneUrl: "https://example.com/mono.git", submodules: false },
+    ]);
+    verifyNotifications(boundary);
+  });
+});

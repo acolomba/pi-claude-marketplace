@@ -69,6 +69,7 @@ import {
   materializePluginClone,
   networkCloneUrl,
   resolvePluginPin,
+  sourceWantsSubmodules,
 } from "./clone-cache.ts";
 import { FETCH_CONTEXT, type FetchMsg, withFetchCloneNote } from "./fetch.messaging.ts";
 
@@ -428,6 +429,11 @@ async function fetchOne(target: FetchTargetEntry, deps: FetchOneDeps): Promise<F
  * structure; fetch reaches the git surface only through the seam. OQ-7: the
  * clone and a mirror refresh get `transport`, so they walk one plan; a pinned
  * source's pin is its sha and sends nothing.
+ *
+ * D-SG-36: the mirror of a `github` or `url` source is refreshed with its
+ * submodules (`sourceWantsSubmodules`), so a later install copies them from
+ * the mirror with no network. The submodules come inside this fetch, which
+ * already reaches the network (NFR-5).
  */
 async function materializeThroughSeam(
   gitSource: GitBackedSource,
@@ -444,6 +450,7 @@ async function materializeThroughSeam(
       ...(gitSource.ref !== undefined && { ref: gitSource.ref }),
       auth,
       transport,
+      submodules: sourceWantsSubmodules(gitSource),
     });
     return;
   }

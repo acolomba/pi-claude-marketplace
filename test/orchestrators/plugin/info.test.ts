@@ -12677,3 +12677,77 @@ test("D-SG-22, OQ-3: info --fetch of a github plugin whose pinned clone is warm 
     ]);
   });
 });
+
+test("D-SG-36: info --fetch refreshes the mirror of a github or url source with its submodules, and of a git-subdir source without", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [
+          { name: "hub", source: { source: "github", repo: "acme/hub" }, version: "1.0.0" },
+          {
+            name: "web",
+            source: { source: "url", url: "https://example.com/web.git" },
+            version: "1.0.0",
+          },
+          {
+            name: "mono",
+            source: { source: "git-subdir", url: "https://example.com/mono.git", path: "sub" },
+            version: "1.0.0",
+          },
+        ],
+      },
+    });
+    const asked: Array<{ readonly cloneUrl: string; readonly submodules: boolean }> = [];
+    const cloneCacheSeam: InfoCloneCacheSeam = {
+      resolvePluginPin() {
+        return Promise.reject(new Error("pinned materialization was not expected"));
+      },
+      materializePluginClone() {
+        return Promise.reject(new Error("pinned materialization was not expected"));
+      },
+      materializeOrRefreshPluginMirror(args) {
+        asked.push({ cloneUrl: args.cloneUrl, submodules: args.submodules });
+        return Promise.reject(new Error("the mirror stays cold"));
+      },
+    };
+    const messages: string[] = [];
+
+    // act
+    for (const plugin of ["hub", "web", "mono"]) {
+      const { ctx, run, notifications } = makeCtx();
+      await getPluginInfo({
+        ctx,
+        run,
+        marketplace: "mp",
+        plugin,
+        scope: "user",
+        cwd,
+        fetch: true,
+        cloneCacheSeam,
+      });
+      messages.push(...notifications.map(({ message }) => message));
+    }
+
+    // assert
+    assert.deepStrictEqual(
+      messages,
+      ["hub", "web", "mono"].map(
+        (plugin) =>
+          "● mp [user] <no autoupdate>\n" +
+          `  ◌ ${plugin} v1.0.0 (remote) {unreadable}\n` +
+          "    components: not resolved",
+      ),
+    );
+    assert.deepStrictEqual(asked, [
+      { cloneUrl: "https://github.com/acme/hub", submodules: true },
+      { cloneUrl: "https://example.com/web", submodules: true },
+      { cloneUrl: "https://example.com/mono.git", submodules: false },
+    ]);
+  });
+});

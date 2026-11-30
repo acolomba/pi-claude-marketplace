@@ -1,8 +1,8 @@
 Feature: Plugin submodules
 
   A plugin whose repository holds submodules installs with the files of every submodule level, as
-  Claude Code's plugin clone does (D-SG-36), and a git-subdir or commit-pinned plugin gets none (D-SG-37).
-  A loopback https git host serves the plugin repository, and each submodule comes from its own repository there.
+  Claude Code's plugin clone does, from the submodules its mirror keeps (D-SG-36), and a git-subdir or
+  commit-pinned plugin gets none (D-SG-37). A loopback https git host serves each repository.
 
   Scenario: Installing a plugin from a url source whose repository has submodules offers the skills inside them
     Given the git repository "beta" holds these skills:
@@ -180,3 +180,39 @@ Feature: Plugin submodules
       | POST   | /acme/dirp.git/git-upload-pack                   | 200    |
     When the user reloads pi
     Then the session offers no skills
+
+  Scenario: Installing a plugin after fetching it fills its submodules with no request beyond the freshness check
+    Given the git repository "beta" holds these skills:
+      | name       | description      | path |
+      | beta-skill | A skill of beta. |      |
+    Given the git repository "toolkit" holds these skills:
+      | name        | description       | path        |
+      | alpha-skill | A skill of alpha. | alpha-skill |
+    Given the git repository "toolkit" holds the git repository "beta" as a submodule at "beta-skill"
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 1.0.0   |      |
+    Given the git repository "urlp" holds the git repository "toolkit" as a submodule at "skills"
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | urlp | url         | urlp       | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin fetch urlp@gits --scope project"
+    When the user runs "/claude:plugin install urlp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons | scope   | version |
+      | gits             | project           | urlp@gits | urlp | installed |         | project | 1.0.0   |
+    Then the git host receives these requests:
+      | method | path                                             | status |
+      | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command                 | description       |
+      | /skill:urlp-alpha-skill | A skill of alpha. |
+      | /skill:urlp-beta-skill  | A skill of beta.  |

@@ -135,6 +135,7 @@ import {
   materializePluginClone,
   resolveGitPluginRootWithSubdir,
   resolvePluginPin,
+  sourceWantsSubmodules,
 } from "./clone-cache.ts";
 import { workflowAgentNotes } from "./discover-names.ts";
 import { makePresenceProbe } from "./git-source-probe.ts";
@@ -2504,6 +2505,11 @@ type GitProbe = (source: GitBackedSource) => Promise<GitPluginRootResult>;
  * one locked body (`runFetchLocked`, GLK-05). OQ-7: the clone and the mirror
  * refresh get a transport over the command's context; a pinned source's pin is
  * its sha and sends nothing.
+ *
+ * D-SG-36: the mirror of a `github` or `url` source is refreshed with its
+ * submodules (`sourceWantsSubmodules`), so a later install copies them from
+ * the mirror with no network. The submodules come inside `info --fetch`,
+ * which already reaches the network; plain `info` never refreshes (NFR-5).
  */
 function makeFetchProbe(locations: ScopedLocations, fetchCtx: InfoFetchContext): GitProbe {
   const transportOf = (gitSource: GitBackedSource): CloneTransport =>
@@ -2519,6 +2525,7 @@ function makeFetchProbe(locations: ScopedLocations, fetchCtx: InfoFetchContext):
         ...(gitSource.ref !== undefined && { ref: gitSource.ref }),
         auth: authBundle,
         transport: transportOf(gitSource),
+        submodules: sourceWantsSubmodules(gitSource),
       });
     return resolveGitPluginRootWithSubdir(gitSource, mirrorRoot, resolvedSha);
   }

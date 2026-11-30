@@ -146,21 +146,27 @@ async function runCloneStep(
 }
 
 /**
- * Clone `url` into `stagingDir` at depth 1 (C5): a ref hint clones only that
- * ref's branch, and no ref clones the default branch.
+ * The clone shape of a plugin mirror, which the cold clone and every D-SG-10
+ * re-clone attempt make: a depth-1 clone (C5) of the ref's branch, or of the
+ * default branch when there is no ref.
+ *
+ * D-SG-36, upstream `GHi`: with `submodules`, the clone is recursive and
+ * shallow (`recurseSubmodules`), so the mirror's `.git/modules` holds every
+ * submodule level at depth 1, and a per-commit copy of the mirror fills its
+ * submodules from those stores with no network. Without it, the clone passes
+ * `--no-recurse-submodules` as before. A recursive clone whose submodule
+ * fails keeps the superproject it cloned, so each caller removes its staging
+ * directory on every failure (MA-9).
  */
-async function cloneIntoStaging(
-  gitOps: GitOps,
-  stagingDir: string,
-  url: string,
-  args: { readonly ref?: string; readonly auth: GitAuthBundle | undefined },
-): Promise<void> {
-  await gitOps.clone({
-    dir: stagingDir,
-    url,
-    ...(args.ref !== undefined && { ref: args.ref, singleBranch: true }),
-    ...(args.auth !== undefined && { auth: args.auth }),
-  });
+function mirrorCloneShape(submodules: boolean): CloneSwapArgs["cloneShape"] {
+  return ({ gitOps, dir, url, ref, auth }) =>
+    gitOps.clone({
+      dir,
+      url,
+      ...(ref !== undefined && { ref, singleBranch: true }),
+      ...(submodules && { recurseSubmodules: true }),
+      ...(auth !== undefined && { auth }),
+    });
 }
 
 /**
@@ -612,12 +618,13 @@ export async function materializePluginCommitCopy(args: {
 
 /**
  * D-SG-36, upstream `QHi`: whether the per-commit copy of `source` gets its
- * submodules. A `github` or `url` source does; a `git-subdir` source, whose
- * plugin is one directory of its repository, does not. A source pinned to a
- * commit never reaches the copy: it takes the pin ladder, whose clone passes
+ * submodules, and so whether its mirror is cloned with them. A `github` or
+ * `url` source does; a `git-subdir` source, whose plugin is one directory of
+ * its repository, does not. A source pinned to a commit never reaches the
+ * mirror or the copy: it takes the pin ladder, whose clone passes
  * `--no-recurse-submodules` and runs no submodule step.
  */
-function sourceWantsSubmodules(source: GitBackedSource): boolean {
+export function sourceWantsSubmodules(source: GitBackedSource): boolean {
   return source.kind !== "git-subdir";
 }
 
@@ -664,10 +671,10 @@ export interface UnpinnedSourceSteps {
  * D-SG-18: the `transport` reaches both steps, so a cold mirror and a copy
  * that must clone both run their clone step over its plan.
  *
- * D-SG-36: the copy of a `github` or `url` source gets its submodules
- * (`sourceWantsSubmodules`), filled from the mirror's module stores, and over
- * the network only when a store lacks a commit, inside these commands, which
- * already clone on a cache miss (NFR-5).
+ * D-SG-36: the mirror of a `github` or `url` source is cloned with its
+ * submodules (`sourceWantsSubmodules`), and its copy fills them from the
+ * mirror's module stores, over the network only when a store lacks a commit,
+ * inside these commands, which already clone on a cache miss (NFR-5).
  */
 export async function materializeUnpinnedSource(
   steps: UnpinnedSourceSteps,
@@ -682,6 +689,7 @@ export async function materializeUnpinnedSource(
 ): Promise<GitPluginRootResult> {
   const { locations, source, auth, transport } = args;
   const cloneUrl = canonicalCloneUrl(source);
+  const submodules = sourceWantsSubmodules(source);
   const mirror = await steps.materializeOrRefreshPluginMirror({
     locations,
     cloneUrl,
@@ -690,6 +698,7 @@ export async function materializeUnpinnedSource(
     ...(args.refresh !== undefined && { refresh: args.refresh }),
     ...(args.onCloneCreated !== undefined && { onCloneCreated: args.onCloneCreated }),
     transport,
+    submodules,
   });
   const copyRoot = await steps.materializePluginCommitCopy({
     locations,
@@ -698,7 +707,7 @@ export async function materializeUnpinnedSource(
     resolveAuth: () => auth,
     ...(args.onCloneCreated !== undefined && { onCloneCreated: args.onCloneCreated }),
     transport,
-    submodules: sourceWantsSubmodules(source),
+    submodules,
   });
   return resolveGitPluginRootWithSubdir(source, copyRoot, mirror.resolvedSha);
 }
@@ -766,6 +775,16 @@ export async function materializeUnpinnedSource(
  * `transport`'s plan (`runCloneStep`), and so do a warm refresh's freshness
  * check and re-clone (`mirrorRefreshPlans`); each sends its attempt's wire
  * URL, never the canonical `cloneUrl` the key hashes.
+ *
+ * D-SG-36, upstream `GHi`: the required `submodules` is the source's
+ * `sourceWantsSubmodules`. When it is true, the cold clone and the swap's
+ * re-clone are recursive and shallow (`mirrorCloneShape`), so the download
+ * cache also holds the module store of every submodule level, and a
+ * per-commit copy fills its submodules from those stores with no network. A
+ * current mirror is kept as it is, so a mirror an earlier version cloned
+ * without module stores stays until its remote moves, and each copy of it
+ * fills over the network meanwhile. The submodules are fetched inside the
+ * same network commands that already refresh the mirror (NFR-5).
  */
 export async function materializeOrRefreshPluginMirror(args: {
   locations: ScopedLocations;
@@ -777,6 +796,7 @@ export async function materializeOrRefreshPluginMirror(args: {
   refresh?: boolean;
   onCloneCreated?: (key: string) => void;
   transport: CloneTransport;
+  submodules: boolean;
 }): Promise<{ pluginRoot: string; resolvedSha: string }> {
   const gitOps = args.gitOps ?? DEFAULT_GIT_OPS;
   // D-08-12: this verb owns a staging lifecycle, so it is the composition root
@@ -801,13 +821,17 @@ export async function materializeOrRefreshPluginMirror(args: {
       await removalOps.rm(stagingDir, { recursive: true, force: true });
     }
 
+    const cloneShape = mirrorCloneShape(args.submodules);
     try {
       await runCloneStep(
         { transport: args.transport, auth: args.auth, stagingDir, removalOps },
         (url, auth) =>
-          cloneIntoStaging(gitOps, stagingDir, url, {
+          cloneShape({
+            gitOps,
+            dir: stagingDir,
+            url,
             ...(args.ref !== undefined && { ref: args.ref }),
-            auth,
+            ...(auth !== undefined && { auth }),
           }),
       );
     } catch (err) {
@@ -882,21 +906,18 @@ async function installedRootsInMirror(
  * OQ-4: the plans of a mirror refresh. The freshness check and the re-clone
  * both run over the caller's `transport`'s plan, and the re-clone records its
  * note under the transport's subject. D-SG-10: each re-clone attempt makes
- * the mirror's depth-1 clone of its ref, or of the default branch.
+ * the mirror's depth-1 clone of its ref, or of the default branch, and
+ * D-SG-36: with `submodules`, a recursive and shallow one
+ * (`mirrorCloneShape`).
  */
 function mirrorRefreshPlans(
   transport: CloneTransport,
+  submodules: boolean,
 ): Pick<CloneSwapArgs, "freshness" | "reclone" | "cloneShape" | "notes" | "subject"> {
   return {
     freshness: transport.plan,
     reclone: transport.plan,
-    cloneShape: ({ gitOps, dir, url, ref, auth }) =>
-      gitOps.clone({
-        dir,
-        url,
-        ...(ref !== undefined && { ref, singleBranch: true }),
-        ...(auth !== undefined && { auth }),
-      }),
+    cloneShape: mirrorCloneShape(submodules),
     notes: transport.notes,
     subject: transport.subject,
   };
@@ -908,6 +929,12 @@ function mirrorRefreshPlans(
  * variable of D-SG-15 is for marketplaces only, so an unreachable remote is
  * cloned again, and a mirror that cannot be moved aside fails as
  * `PluginMirrorInUseError`.
+ *
+ * D-SG-36: the mirror is a download cache, and with `submodules` the re-clone
+ * also brings the module store of every submodule level, so a copy of the new
+ * commit fills its submodules offline. A re-clone whose submodule fails keeps
+ * its superproject in staging; the swap removes the staging directory and
+ * leaves the mirror untouched, as on any failed re-clone.
  */
 async function refreshMirrorBySwap(args: {
   readonly locations: ScopedLocations;
@@ -919,12 +946,13 @@ async function refreshMirrorBySwap(args: {
   readonly key: string;
   readonly mirrorRoot: string;
   readonly transport: CloneTransport;
+  readonly submodules: boolean;
 }): Promise<void> {
   const swapped = await refreshCloneBySwap({
     liveDir: args.mirrorRoot,
     backupDir: await args.locations.pluginCloneBackupDir(args.key),
     stagingDir: await args.locations.pluginMirrorStagingDir(args.key),
-    ...mirrorRefreshPlans(args.transport),
+    ...mirrorRefreshPlans(args.transport, args.submodules),
     surface: "plugin",
     ...(args.ref !== undefined && { ref: args.ref }),
     gitOps: args.gitOps,

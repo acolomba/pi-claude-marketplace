@@ -1060,6 +1060,7 @@ void test("MIRR-01: mirror ABSENT materializes into staging then renames to plug
   const created: string[] = [];
 
   const { pluginRoot, resolvedSha } = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: "https://example.com/repo",
@@ -1102,6 +1103,7 @@ void test("D-SG-10 / NFR-3: a cold mirror clone removes the staging directory an
 
   // act
   const { pluginRoot } = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: "https://example.com/repo",
@@ -1133,6 +1135,7 @@ void test("MURL-08 / PURL-04: materializeOrRefreshPluginMirror forwards the call
   const wireUrl = "https://gitlab.example.com/o/r.git";
 
   const { pluginRoot } = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl,
@@ -1159,6 +1162,7 @@ void test("MURL-09: materializeOrRefreshPluginMirror makes exactly one clone att
   await assert.rejects(
     () =>
       materializeOrRefreshPluginMirror({
+        submodules: false,
         auth: publicCloneAuth(),
         locations,
         cloneUrl: "https://example.com/repo",
@@ -1364,6 +1368,7 @@ void test("D-SG-18: a cold mirror over an ssh-only transport clones the ssh url 
 
   // act
   const { pluginRoot } = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: GITHUB_CLONE_URL,
@@ -1385,6 +1390,7 @@ void test("D-SG-18: a cold mirror over an https-first transport removes the fail
 
   // act
   await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: GITHUB_CLONE_URL,
@@ -1441,6 +1447,7 @@ void test("MIRR-02 / D-SG-10: a warm mirror at the remote's commit is checked wi
   const locations = await freshLocations(t);
   const { gitOps, state } = mirrorGitOps();
   const mirrorArgs = {
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: "https://example.com/repo",
@@ -1528,6 +1535,7 @@ function warmMirrorArgs(
   overrides: { readonly renameOps?: RenameOps } = {},
 ): Parameters<typeof materializeOrRefreshPluginMirror>[0] {
   return {
+    submodules: false,
     auth: publicCloneAuth(),
     locations: mirror.locations,
     cloneUrl: "https://example.com/repo",
@@ -1741,6 +1749,7 @@ void test("D-SG-10: an unreachable remote re-clones the mirror, and that clone's
   // act & assert
   await assert.rejects(
     materializeOrRefreshPluginMirror({
+      submodules: false,
       auth: publicCloneAuth(),
       locations,
       cloneUrl: "https://example.com/repo",
@@ -1920,6 +1929,7 @@ void test("D-18-04: a present mirror read with refresh: false keeps its HEAD and
   const locations = await freshLocations(t);
   const { gitOps, state } = mirrorGitOps();
   await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: "https://example.com/repo",
@@ -1930,6 +1940,7 @@ void test("D-18-04: a present mirror read with refresh: false keeps its HEAD and
 
   // act
   const second = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: "https://example.com/repo",
@@ -1972,6 +1983,7 @@ void test("D-18-04 / REI-04: refresh: false answers the declared ref's last fetc
 
   // act
   const mirror = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: "https://example.com/repo",
@@ -2018,6 +2030,7 @@ void test("D-18-04: refresh: false refreshes a declared ref the mirror never fet
 
   // act
   const mirror = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth,
     locations,
     cloneUrl: "https://example.com/repo",
@@ -2051,6 +2064,7 @@ void test("GLK-08 / D-PL7-10: refresh: false answers a declared tag from the mir
 
   // act
   const mirror = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: "https://example.com/repo",
@@ -2095,6 +2109,7 @@ void test("GLK-08 / D-PL7-10: refresh: false refreshes a declared ref the mirror
 
   // act
   const mirror = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth,
     locations,
     cloneUrl: "https://example.com/repo",
@@ -2136,6 +2151,7 @@ void test("GLK-08 / D-PL7-10: refresh: false propagates a local tag read that fa
   // act & assert
   await assert.rejects(
     materializeOrRefreshPluginMirror({
+      submodules: false,
       auth: publicCloneAuth(),
       locations,
       cloneUrl: "https://example.com/repo",
@@ -2176,6 +2192,7 @@ void test("GLK-08 / D-PL7-10: refresh: false with no declared ref and no default
 
   // act
   const mirror = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth,
     locations,
     cloneUrl: "https://example.com/repo",
@@ -2208,6 +2225,7 @@ void test("D-18-04: refresh: false propagates a mirror ref read that fails for a
   // act & assert
   await assert.rejects(
     materializeOrRefreshPluginMirror({
+      submodules: false,
       auth: publicCloneAuth(),
       locations,
       cloneUrl: "https://example.com/repo",
@@ -2236,6 +2254,7 @@ void test("SG-TRN-01: a mirror whose HEAD names no commit fails as a missing loc
   // act & assert
   await assert.rejects(
     materializeOrRefreshPluginMirror({
+      submodules: false,
       auth: publicCloneAuth(),
       locations,
       cloneUrl: "https://example.com/repo",
@@ -2258,6 +2277,7 @@ void test("MIRR-02: two successive calls both succeed; the second refreshes rath
   const { gitOps } = mirrorGitOps();
 
   const first = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: "https://example.com/repo",
@@ -2265,6 +2285,7 @@ void test("MIRR-02: two successive calls both succeed; the second refreshes rath
     gitOps,
   });
   const second = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: "https://example.com/repo",
@@ -2286,6 +2307,7 @@ void test("MIRR-01: ref-set mirror clones singleBranch with the ref hint and tra
   });
 
   const { resolvedSha } = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: "https://example.com/repo",
@@ -2310,6 +2332,7 @@ void test("PROV-03: a private mirror forwards auth through its clone and its fre
   const auth: GitAuthBundle = { host: "gitlab.example.com" };
 
   const mirrorArgs = {
+    submodules: false,
     locations,
     cloneUrl: "https://gitlab.example.com/o/r",
     transport: oneAttempt("https://gitlab.example.com/o/r"),
@@ -2342,6 +2365,7 @@ void test("MIRR-02 / D-SG-10: the default git surface re-clones a warm mirror it
   // act
   try {
     await materializeOrRefreshPluginMirror({
+      submodules: false,
       auth: publicCloneAuth(),
       locations,
       cloneUrl: unreachableUrl,
@@ -2385,6 +2409,7 @@ void test("MIRR-03: a concurrent create losing the rename race treats the winner
   };
 
   const { pluginRoot, resolvedSha } = await materializeOrRefreshPluginMirror({
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: "https://example.com/repo",
@@ -2408,6 +2433,7 @@ void test("MIRR-01/03: a clone failure cleans staging and rethrows the original 
   await assert.rejects(
     () =>
       materializeOrRefreshPluginMirror({
+        submodules: false,
         auth: publicCloneAuth(),
         locations,
         cloneUrl: "https://example.com/repo",
@@ -2430,6 +2456,7 @@ void test("D-SG-10 / D-18-04: real git moves a warm mirror to its branch's new c
   const locations = await freshLocations(t);
   const recorded = recordingGitProcess(await hermeticGitProcess(t));
   const mirrorArgs = {
+    submodules: false,
     auth: publicCloneAuth(),
     locations,
     cloneUrl: remote.url,
@@ -4589,4 +4616,164 @@ void test("D-SG-36: an unpinned github or url source asks its copy for its submo
 
   // assert
   assert.deepStrictEqual(asked, [true, true]);
+});
+
+void test("D-SG-36, upstream GHi: a cold mirror that wants submodules clones them, and one that does not keeps the plain clone", async (t) => {
+  // arrange
+  const clonesOf = async (submodules: boolean) => {
+    const { gitOps, state } = mirrorGitOps();
+    await materializeOrRefreshPluginMirror({
+      auth: publicCloneAuth(),
+      locations: await freshLocations(t),
+      cloneUrl: "https://example.com/repo",
+      ref: "main",
+      transport: oneAttempt("https://example.com/repo"),
+      gitOps,
+      submodules,
+    });
+    return state.cloneCalls.map(({ ref, singleBranch, recurseSubmodules }) => ({
+      ref,
+      singleBranch,
+      recurseSubmodules,
+    }));
+  };
+
+  // act
+  const recursive = await clonesOf(true);
+  const plain = await clonesOf(false);
+
+  // assert
+  assert.deepStrictEqual(
+    { recursive, plain },
+    {
+      recursive: [{ ref: "main", singleBranch: true, recurseSubmodules: true }],
+      plain: [{ ref: "main", singleBranch: true, recurseSubmodules: undefined }],
+    },
+  );
+});
+
+void test("D-SG-36, D-SG-10: the re-clone of a stale mirror that wants submodules clones them before the swap", async (t) => {
+  // arrange
+  const mirror = await warmMirror(t, { remoteHead: MIRROR_COMMIT_B });
+
+  // act
+  const refreshed = await materializeOrRefreshPluginMirror({
+    ...warmMirrorArgs(mirror),
+    submodules: true,
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      refreshed,
+      clones: mirror.git.state.calls.clone.map(({ recurseSubmodules }) => recurseSubmodules),
+      tree: await treeOf(mirror.mirrorRoot),
+    },
+    {
+      refreshed: { pluginRoot: mirror.mirrorRoot, resolvedSha: MIRROR_COMMIT_B },
+      clones: [true],
+      tree: "B\n",
+    },
+  );
+});
+
+void test("D-SG-36, upstream QHi: an unpinned github or url source asks its mirror for submodules, and a git-subdir source does not", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const copyRoot = path.join(locations.extensionRoot, "copy");
+  await mkdir(path.join(copyRoot, "packages", "plugin-a"), { recursive: true });
+  const sources: GitBackedSource[] = [
+    githubSource("owner/repo"),
+    { kind: "url", raw: "https://example.com/repo.git", url: "https://example.com/repo" },
+    {
+      kind: "git-subdir",
+      raw: "https://example.com/mono.git",
+      url: "https://example.com/mono.git",
+      path: "packages/plugin-a",
+    },
+  ];
+  const asked: unknown[] = [];
+  const steps = {
+    materializeOrRefreshPluginMirror: (
+      args: Parameters<typeof materializeOrRefreshPluginMirror>[0],
+    ) => {
+      asked.push(args.submodules);
+      return Promise.resolve({ pluginRoot: "unused", resolvedSha: PIN_40 });
+    },
+    materializePluginCommitCopy: () => Promise.resolve(copyRoot),
+  };
+
+  // act
+  for (const source of sources) {
+    await materializeUnpinnedSource(steps, {
+      locations,
+      source,
+      auth: publicCloneAuth(),
+      transport: asWritten(source),
+    });
+  }
+
+  // assert
+  assert.deepStrictEqual(asked, [true, true, false]);
+});
+
+/**
+ * A file:// repository whose `.gitmodules` names the submodule `sub` at
+ * `../missing.git`, which does not exist, so a recursive clone of it clones
+ * the superproject and then fails on the submodule.
+ */
+async function brokenSubmoduleRemote(t: TestContext): Promise<string> {
+  const repository = await createGitTestRepository(t, { boundary: "local" });
+  const checkout = gitTestCheckout(repository.dir);
+  await writeFile(
+    path.join(repository.dir, ".gitmodules"),
+    '[submodule "sub"]\n\tpath = sub\n\turl = ../missing.git\n',
+  );
+  await checkout.run("add", ".gitmodules");
+  await checkout.run("update-index", "--add", "--cacheinfo", `160000,${PIN_40},sub`);
+  await checkout.run("commit", "-q", "-m", "attach sub");
+  return `file://${repository.dir}`;
+}
+
+void test("D-SG-36, MA-9: a cold recursive mirror clone whose submodule fails keeps its superproject in staging, and the clone step removes it", async (t) => {
+  // arrange
+  const url = await brokenSubmoduleRemote(t);
+  const locations = await freshLocations(t);
+  const systemOps = systemGitOps(await hermeticGitProcess(t));
+  const keptSuperproject: boolean[] = [];
+  const gitOps: GitOps = {
+    ...systemOps,
+    async clone(options) {
+      try {
+        await systemOps.clone(options);
+      } catch (error) {
+        keptSuperproject.push(await pathExists(path.join(options.dir, ".git", "HEAD")));
+        throw error;
+      }
+    },
+  };
+  const stagingDir = await locations.pluginMirrorStagingDir(pluginMirrorKey(url));
+
+  // act
+  await assert.rejects(
+    materializeOrRefreshPluginMirror({
+      auth: publicCloneAuth(),
+      locations,
+      cloneUrl: url,
+      transport: oneAttempt(url),
+      gitOps,
+      submodules: true,
+    }),
+    GitCommandError,
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      keptSuperproject,
+      staging: await entriesOf(path.dirname(stagingDir)),
+      mirror: await pathExists(await locations.pluginCloneDir(pluginMirrorKey(url))),
+    },
+    { keptSuperproject: [true], staging: [], mirror: false },
+  );
 });

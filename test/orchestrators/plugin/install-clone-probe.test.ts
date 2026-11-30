@@ -344,6 +344,7 @@ test("sends the unpinned mirror the identity url and the typed wire url", async 
       locations,
       ref: "main",
       transport: { ...planned, note: undefined },
+      submodules: true,
     },
     {
       auth: { host: "example.com" },

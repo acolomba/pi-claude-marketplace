@@ -14854,8 +14854,20 @@ test("an unpinned ref-only source forwards the moving ref to its cold mirror clo
         version: "9.9.9",
       });
       assert.deepStrictEqual(
-        git.state.cloneCalls.map(({ ref, singleBranch, url }) => ({ ref, singleBranch, url })),
-        [{ ref: "main", singleBranch: true, url: "https://example.com/org/repo" }],
+        git.state.cloneCalls.map(({ ref, singleBranch, recurseSubmodules, url }) => ({
+          ref,
+          singleBranch,
+          recurseSubmodules,
+          url,
+        })),
+        [
+          {
+            ref: "main",
+            singleBranch: true,
+            recurseSubmodules: true,
+            url: "https://example.com/org/repo",
+          },
+        ],
       );
       assert.deepStrictEqual(notifications, []);
       assert.equal(
