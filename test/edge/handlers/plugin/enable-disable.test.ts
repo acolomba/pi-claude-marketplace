@@ -143,11 +143,11 @@ interface HermeticWorkspace {
  * which restores it after the case.
  *
  * A HERMETICITY DEVICE, not an offline proof, and no case asserts a call count
- * against it. The git transport IS in this handler's import graph -- an enable
+ * against it. The git operations ARE in this handler's import graph -- an enable
  * re-materializes through the install ledger -- but every plugin seeded here
  * declares a PATH source, which resolves off disk and never reaches the
- * transport, so a zero asserted over these fixtures could not rise even with
- * the door correct. The value of the replacement is that a dial-out this path
+ * transport, so a zero asserted over these fixtures could not rise even if
+ * the trap saw git. The value of the replacement is that a dial-out this path
  * acquires later fails the case where it happens.
  *
  * The door is `https.request`, Node's in-process HTTPS client. git runs as a

@@ -28,8 +28,9 @@
 // Every case also installs a fail-fast replacement of `https.request`, Node's
 // in-process HTTPS client. NO CASE ASSERTS A CALL COUNT AGAINST IT, and the
 // replacement is NOT an offline proof: the import closure of
-// `edge/handlers/marketplace/info.ts` reaches neither `platform/git.ts` nor
-// `node:https`, so a zero here could not rise whatever this surface did. git
+// `edge/handlers/marketplace/info.ts` reaches the git operations through
+// `orchestrators/marketplace/shared.ts` but no HTTP client, and `info` runs no
+// git, so a zero here could not rise whatever this surface did. git
 // runs as a child process that `platform/git-process.ts` starts (D-SG-01),
 // which the replacement does not see. What it is, is a hermeticity device: an
 // in-process dial-out this path acquires later fails the case where it happens
