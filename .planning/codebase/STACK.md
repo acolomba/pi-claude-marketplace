@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Technology Stack
 
-**Analysis Date:** 2026-11-26
+**Analysis Date:** 2026-11-30
 
 ## Languages
 
@@ -43,9 +43,9 @@ last_mapped_at: 2026-10-05
 
 **Build/Dev:**
 - No bundler/build step -- TypeScript is type-checked only (`tsc --noEmit`); Node runs `.ts` sources natively
-- `eslint` `^10.4.0` with flat config (`eslint.config.js`, ~520 lines; `npm run lint` passes `--max-warnings 0` and covers `extensions tests scripts eslint.config.js`), including the architecture-boundary rules (BLOCK C) and the NFR-5 git-surface rules (BLOCK F); the output and import bans live in the fallow rule pack
+- `eslint` `^10.11.0` with flat config (`eslint.config.js`, ~840 lines; `npm run lint` passes `--max-warnings 0` and covers `extensions tests scripts eslint.config.js`), including the architecture-boundary rules (BLOCK C) and the NFR-5 git-surface rules (BLOCK F); the output and import bans live in the fallow rule pack
 - `prettier` `^3.9.9` for formatting (`npm run format` / `format:check`)
-- `fallow` `^3.41.0` - whole-graph static analysis (`.fallowrc.json`). `npm run fallow` first fails on any rule-pack `WARN` that `fallow rule-pack test` prints, then chains four subcommands, each `--fail-on-issues --format human`:
+- `fallow` `3.44.0` (exact) - whole-graph static analysis (`.fallowrc.json`). `npm run fallow` first fails on any rule-pack `WARN` that `fallow rule-pack test` prints, then chains four subcommands, each `--fail-on-issues --format human`:
   - `fallow dead-code` (entry `extensions/pi-claude-marketplace/index.ts`, the one `entry` in `.fallowrc.json`, which has no `ignoreExports` key), scoped to production reachability by `production.deadCode`
   - `fallow dead-code --no-production --circular-deps --re-export-cycles`, which carries the two cycle classes across `test/` and `scripts/`
   - `fallow health` (`maxCyclomatic: 20`, `maxCognitive: 15`, plus `maxCrap: 0`, which switches CRAP OFF -- see the CRAP note in TESTING.md before touching it)
@@ -59,7 +59,7 @@ last_mapped_at: 2026-10-05
 
 **Critical:**
 - System git (not an npm package) - the one git transport. Every `GitOps` operation in `extensions/pi-claude-marketplace/platform/git.ts` (clone, the SHA fetch, checkout, ref reads, `ls-remote`) runs the user's own `git` from PATH through `platform/git-process.ts`, with no fallback (D-SG-01, SG-TRN-01). A clone has one of three shapes. A plugin mirror of a `github` or `url` source is `--depth 1 --recurse-submodules --shallow-submodules`, its per-commit copy fills its submodules from the mirror's module stores with no network, and only a copy whose stores lack a commit runs `submodule update --init --recursive --depth 1` (D-SG-36); a `git-subdir` mirror and a commit-pinned plugin keep `--no-recurse-submodules` (C5). A marketplace clone is `--depth 1 --no-recurse-submodules`, then the D-SG-39 step fetches only the submodules that hold its plugin files, with `submodule update --init --recursive --depth 1 -- <paths>`. A marketplace pinned to a commit id clones its whole history with `--no-checkout --no-recurse-submodules --origin origin` and `--filter=blob:none` when the URL accepts it, fetches its branches and tags into `refs/marketplace-pin/*`, checks that one holds the commit, and writes the tree with `read-tree -u --reset HEAD`, which fetches files on demand, before the D-SG-39 step (D-SG-40). The commit check of D-SG-36 runs after every submodule fill. `-c submodule.recurse=false` stays on every command. A missing git fails as `{git missing}`. `isomorphic-git` is no longer a dependency, and the rule pack bans it in every extension file. The same module starts the user's own `ssh` (looked up in the absolute PATH entries only) for two fixed launches: the `ssh -T git@github.com` probe of a GitHub clone (TCP 22, 3 seconds) and the `ssh -G git@github.com` settings read of a plugin clone (SG-SSH-02, D-SG-18). A missing ssh starts nothing, and the probe then reads as not configured
-- `typebox` `^1.1.38` (also a peer dep `*`) - runtime schema validation and discriminated-union modeling (e.g. `installable: true | false`)
+- `typebox` `^1.3.34` (also a peer dep `*`) - runtime schema validation and discriminated-union modeling (e.g. `installable: true | false`)
 - `write-file-atomic` `^8.0.0` - atomic JSON writes for `state.json`, `mcp.json`, `agents-index.json` (`atomicWriteJson`), and atomic text writes for saved hook output (`atomicWriteText`), both in `shared/atomic-json.ts`
 - `proper-lockfile` `^4.1.2` - cross-process file locking for `withStateGuard` concurrent-write detection
 
@@ -77,8 +77,9 @@ last_mapped_at: 2026-10-05
 - `PI_CLAUDE_MARKETPLACE_DEBUG` - when `1`, `shared/debug-log.ts` writes the debug log to stderr through its one `console.error`, every line redacted (OBS-01, D-SG-35), with one `[git]` line per failed git run (D-SG-33). The remedy of a git failure that printed nothing names it
 - `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE` - when `1`, `true`, `yes`, or `on`, a marketplace update whose freshness `ls-remote` cannot reach the remote keeps the checkout with a warning instead of failing; `marketplace update` and `plugin update`'s marketplace sync (PUP-2) read it, and a plugin mirror is never kept (D-SG-15)
 - `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL` - when set, each git request to an `https://github.com/` URL carries `-c url.<base>/.insteadOf=https://github.com/`, built by `shared/github-base-url.ts`, and each SSH spelling of a GitHub address (`git@github.com:`, `ssh://git@github.com/`, and the others) gets its own pair to the base; a base that holds `=` is refused; the recorded origin stays canonical (D-SG-16, D-SG-21, keeps D-MF-01). While it is set, a GitHub clone runs no ssh probe and no SSH attempt
-- `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` - when `1`, `true`, `yes`, or `on` (`shared/upstream-flag.ts`, the reader D-SG-15's variable shares), a GitHub `owner/repo` source, a git-subdir `owner/repo` shorthand, and every GitHub tag read go over HTTPS, with no ssh probe and no SSH attempt; a url source spelled with an ssh address still clones as written (D-SG-24). Claude Code's `CLAUDE_CODE_REMOTE`, which has the same effect there, is not read: Pi has no Claude Code remote-session git proxy (capability gap, D-SG-24)
+- `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` - when `1`, `true`, `yes`, or `on` (`shared/upstream-flag.ts`, the reader D-SG-15's variable shares), a GitHub `owner/repo` source, a git-subdir `owner/repo` shorthand, and every GitHub tag read go over HTTPS, with no ssh probe and no SSH attempt; a url source spelled with an ssh address still clones as written (D-SG-24). The `test:e2e`, `test:e2e:nightly`, and `test:coverage:e2e` scripts set it to `1`, so the shell's value never reaches the e2e process. Claude Code's `CLAUDE_CODE_REMOTE`, which has the same effect there, is not read: Pi has no Claude Code remote-session git proxy (capability gap, D-SG-24)
 - `GIT_ALLOW_PROTOCOL` - the user's list of the protocols git may use. The network lane of `platform/git-process.ts` removes it from git's environment and adds `-c protocol.<name>.allow=never` for each of `https`, `http`, `ssh`, and `file` that the list leaves out, as Claude Code does; an empty list bans all four, and the local lane keeps its own `GIT_ALLOW_PROTOCOL=/` (D-SG-38, D-SG-02)
+- `GIT_SSH_COMMAND`, `GIT_SSH`, and `core.sshCommand` - the user's own ssh settings, read by `userSshOverride` in `platform/git.ts` (the first check of a plugin's GitHub clone plan, D-SG-18). With `GIT_SSH_COMMAND` or `GIT_SSH` in the environment Pi started with (an empty value counts), or `core.sshCommand` in the user's git config, a plugin's GitHub `owner/repo` clone skips the ssh probe and clones over SSH only. A failed config read counts as no setting. The extension never sets them for the user: git uses the chosen command for its own ssh, and the network lane builds its own `GIT_SSH_COMMAND` from that command, with batch-mode options, run from the neutral directory (D-SG-05, SG-PRC-02)
 - `GIT_TERMINAL_PROMPT=0`, an empty `GIT_ASKPASS`, `GCM_INTERACTIVE=never`, and `credential.interactive=false` - set by `platform/git-process.ts` on every git command it starts, so git never prompts and asks only the user's own credential helpers (D-SG-05, D-SG-27)
 
 **Build:**
@@ -96,8 +97,9 @@ last_mapped_at: 2026-10-05
 - `pre-commit` (Python-based framework, Python 3.12 in CI) for the git hook pipeline
 
 **Production:**
-- Distributed as an npm package (`pi-claude-marketplace`, currently `0.20.1`) consumed as a Pi extension via `pi.extensions` in `package.json`, pointing at `./extensions/pi-claude-marketplace/index.ts`
+- Distributed as an npm package (`pi-claude-marketplace`, currently `0.23.0`) consumed as a Pi extension via `pi.extensions` in `package.json`, pointing at `./extensions/pi-claude-marketplace/index.ts`
 - Runs inside a host Pi agent process (`@earendil-works/pi-coding-agent`) -- no standalone server or deployment target of its own
+- Git sources need the user's system git on `PATH`; the extension bundles no git. The code has no version probe and no version floor: a missing git fails as `{git missing}`, and an unknown-option failure or exit 129 maps to the `git-too-old` kind (D-SG-06). The README documents git 2.25 or later. The newest option a command passes is `--end-of-options`, which needs git 2.24: it stands before the operands of `clone`, `fetch`, `ls-remote`, `config`, `tag`, `update-ref`, `for-each-ref`, and `read-tree`, and every other option is older. The newer hardening settings (`safe.bareRepository`, `init.defaultRefFormat`, `credential.interactive`, `GIT_NO_LAZY_FETCH`) are ignored by an older git (D-SG-06, D-CLS-07)
 - Published to npm via GitHub Actions on `v*` tags (`.github/workflows/publish.yml`, which calls `ci.yml` as a reusable workflow via `workflow_call` before publishing, `id-token: write` for npm provenance)
 
 ## Check Output
@@ -115,4 +117,4 @@ Five workflow files in `.github/workflows/`:
 
 ---
 
-*Stack analysis: 2026-11-26*
+*Stack analysis: 2026-11-30*
