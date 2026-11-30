@@ -4632,7 +4632,7 @@ test("PUP-1 / UPR-04 pl@mp: no explicit scope + plugin absent -> marketplace-fal
 
 // ─── syncCloneOnce fetch failure -> notifyError ────────────────────────────────
 
-test("syncClone-fail: gitOps.fetch throws -> notifyError fired and updatePlugins returns early", async () => {
+test("syncClone-fail: sync and re-clone throw -> notifyError fired, updatePlugins exits early", async () => {
   await withHermeticHome(async () => {
     // arrange
     const cwd = await createCaseDir("update-syncfail-");
@@ -5540,10 +5540,10 @@ test("CR-01: a later marketplace removed during an earlier refresh aborts before
   });
 });
 
-test("swapState-mp-gone: marketplace removed via gitOps.fetch side-effect -> graceful skipped outcome", async () => {
-  // Uses a github-source marketplace with a custom gitOps. The gitOps.fetch
-  // synchronously writes a modified state.json that removes the marketplace
-  // entry. The modification happens INSIDE syncCloneOnce's github-source
+test("swapState-mp-gone: marketplace removed in the sync's ls-remote -> graceful skipped outcome", async () => {
+  // Uses a github-source marketplace with custom git ops. Their
+  // resolveRemoteRef, the sync's freshness ls-remote, synchronously writes a
+  // modified state.json that removes the marketplace entry. The modification happens INSIDE syncCloneOnce's github-source
   // branch (after syncCloneOnce's loadState found the marketplace) but is
   // written to disk, so subsequent loadState calls (preflightUpdate and
   // withStateGuard) read the modified state.
@@ -5629,10 +5629,10 @@ test("swapState-mp-gone: marketplace removed via gitOps.fetch side-effect -> gra
 // ─── swapStateRecord: plugin concurrently uninstalled ──────────────────────────
 
 test("swapState-plugin-gone: plugin removed from state between enumerateTargets and preflight -> error (not installed)", async () => {
-  // gitOps.fetch removes the plugin record from state.json after
-  // enumerateTargets has already collected "hello" as a target. When
-  // preflightUpdate runs, loadState finds no "hello" in the marketplace
-  // plugins -> returns partition='failed' (notes: "not installed"), the
+  // The wrapped resolveRemoteRef, the sync's freshness ls-remote, removes the
+  // plugin record from state.json after enumerateTargets has already collected
+  // "hello" as a target. When preflightUpdate runs, loadState finds no "hello"
+  // in the marketplace plugins -> returns partition='failed' (notes: "not installed"), the
   // absent-target failure (UPR-04).
   await withHermeticHome(async () => {
     const cwd = await createCaseDir("update-swap-plugin-gone-");
@@ -5722,10 +5722,11 @@ test("swapState-plugin-gone: plugin removed from state between enumerateTargets 
   });
 });
 
-// ─── concurrent version bump via gitOps.fetch side-effect ─────────────────────
+// ─── concurrent version bump via resolveRemoteRef side-effect ─────────────
 
-test("swapState-version-advanced: version advanced during fetch -> update runs against newer fromVersion", async () => {
-  // gitOps.fetch advances hello's version from 0.0.9 to 0.0.10 in state.json.
+test("swapState-version-advanced: version advanced in ls-remote -> update runs against newer fromVersion", async () => {
+  // The wrapped resolveRemoteRef, the sync's freshness ls-remote, advances
+  // hello's version from 0.0.9 to 0.0.10 in state.json.
   // preflightUpdate reads 0.0.10 as fromVersion. The manifest fixture has
   // hello at 1.0.0, which is different -> preflight returns PluginPreflight.
   // withStateGuard then reads state (still 0.0.10) and the guard
