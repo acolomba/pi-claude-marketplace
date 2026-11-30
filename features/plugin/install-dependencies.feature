@@ -889,11 +889,34 @@ Feature: Plugin install dependencies
       | GET    | /acme/formatter.git/info/refs?service=git-upload-pack | 200    |
       | POST   | /acme/formatter.git/git-upload-pack                   | 200    |
       | POST   | /acme/formatter.git/git-upload-pack                   | 200    |
+    Then the staged skills directory of the project scope holds these files:
+      | file                     | text |
+      | app-skill/               |      |
+      | app-skill/SKILL.md       | ---\nname: app-skill\ndescription: A skill of app 1.0.0.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/sources/tools/plugins/app","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/app"}\n---\n\nVersion 1.0.0.\n |
+      | formatter-skill/         |      |
+      | formatter-skill/SKILL.md | ---\nname: formatter-skill\ndescription: A skill of formatter 1.0.0.\npi-claude-marketplace: {"names":["formatter:formatter-skill","formatter-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/plugin-clones/1969ce50f054-{tools revision formatter--v1.0.0}/plugins/formatter","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/formatter"}\n---\n\nVersion 1.0.0.\n |
+
+  Scenario: Loading reports that the dependent's range blocks the move of a dependency from its release tag to its newer marketplace submodule (TAGS-01, D-SG-39)
+    Given the git repository "formatter" holds these plugins:
+      | name      | version | path |
+      | formatter | 1.0.0   |      |
+    Given the marketplace "tools" is published as a github source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies     |
+      | app  | 1.0.0   | formatter@^1.0.0 |
+    Given the marketplace "tools" holds the git repository "formatter" as a submodule at "plugins/formatter"
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name": "tools", "owner": {"name": "features"}, "plugins": [{"name": "app", "source": "./plugins/app"}, {"name": "formatter", "source": "./plugins/formatter"}]}
+      """
+    Given the marketplace "tools" tags its current commit "formatter--v1.0.0"
+    Given the git repository "formatter" holds these plugins:
+      | name      | version | path |
+      | formatter | 2.0.0   |      |
+    Given the marketplace "tools" holds the git repository "formatter" as a submodule at "plugins/formatter"
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
     When the user reloads pi
-    Then the session offers these skills:
-      | command                | description                 |
-      | /skill:app-skill       | A skill of app 1.0.0.       |
-      | /skill:formatter-skill | A skill of formatter 1.0.0. |
     Then the result has these fields:
       | kind           | cascade                             |
       | severity       | warning                             |
@@ -905,6 +928,7 @@ Feature: Plugin install dependencies
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id              | name      | status  | reasons              | scope   | version                                  | cause chain                                                                                    | cause truncated | leaks | rollback partial |
       | tools            | project           | formatter@tools | formatter | skipped | dependents constrain | project | 1.0.0-{tools revision formatter--v1.0.0} | version 2.0.0 falls outside what the combined range admits (^1.0.0) -- required by "app@tools" | false           |       |                  |
+    Then the git host receives no request
 
   Scenario: Installing a second plugin that asks for a dependency's range leaves the dependency recorded at its release tag in place
     Given the git repository "lib" holds these plugins:
