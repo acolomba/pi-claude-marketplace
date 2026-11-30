@@ -1447,10 +1447,17 @@ export type GitFailure =
  * sent, after the D-SG-16 base rewrite, and `gitHub` says whether
  * `gitHubAddressOf` reads it as a GitHub address (D-SG-23). D-SG-33 reads it
  * to name the host in a remedy.
+ *
+ * D-SG-36, D-SG-39: `submodule` marks the remote of a submodule that failed
+ * inside a request to another repository, such as a recursive clone or a
+ * submodule fill. `url` is then the URL git named in its failure line, so a
+ * remedy names the submodule's host, and no status frame or stored credential
+ * of the request's own repository is read from the failure.
  */
 export interface GitRemote {
   readonly url: string;
   readonly gitHub: boolean;
+  readonly submodule?: true;
 }
 
 /**
@@ -1498,7 +1505,11 @@ export class GitCommandError extends Error {
     this.exitCode = exitCode;
     this.stderr = redactCredentials(details.stderr ?? "");
     if (details.remote !== undefined) {
-      this.remote = { url: redactCredentials(details.remote.url), gitHub: details.remote.gitHub };
+      this.remote = {
+        url: redactCredentials(details.remote.url),
+        gitHub: details.remote.gitHub,
+        ...(details.remote.submodule === true && { submodule: true }),
+      };
     }
   }
 }

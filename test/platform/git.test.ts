@@ -2871,6 +2871,32 @@ function failingAuthGitProcess(
   };
 }
 
+/**
+ * D-SG-36: a git process whose every network run fails as git fails after it
+ * printed `stderr`, with `failure` and the request's remote, as the git
+ * process module reports a failure.
+ */
+function failingWithStderr(
+  failure: ConstructorParameters<typeof GitCommandError>[0],
+  stderr: string,
+): GitProcess {
+  return {
+    locate: () => Promise.resolve("/usr/bin/git"),
+    run: (request) =>
+      Promise.reject(
+        new GitCommandError(failure, {
+          operation: [request.subcommand, ...(request.options ?? []).slice(0, 1)].join(" "),
+          exitCode: 128,
+          stderr,
+          ...(request.remote !== undefined && { remote: request.remote }),
+        }),
+      ),
+  };
+}
+
+const SUBMODULE_HOST = "modules.example.invalid";
+const SUBMODULE_URL = `https://${SUBMODULE_HOST}/owner/sub.git/`;
+
 /** The requests of `requests` that ran `git fetch`. */
 function fetchRequests(requests: readonly GitRequest[]): GitRequest[] {
   return requests.filter((request) => request.subcommand === "fetch");
@@ -3026,6 +3052,223 @@ describe("GAUTH-04 and D-1-03: an auth failure of a remote request", () => {
     // assert
     await assert.rejects(fetching, (error: unknown) => error === failing.failures[0]);
     assert.strictEqual(fetchRequests(failing.requests).length, 1);
+  });
+
+  test("D-SG-36: a recursive clone whose submodule host refused the credential names that host and maps no bundle", async (t) => {
+    // arrange
+    const gitProcess = failingWithStderr(
+      { kind: "https-auth", detail: "rejected" },
+      `Cloning into 'sub'...\nfatal: Authentication failed for '${SUBMODULE_URL}'\n`,
+    );
+
+    // act
+    const cloning = clone(
+      { dir: await cloneTarget(t), url: REMOTE_URL, recurseSubmodules: true, auth: boundAuth() },
+      gitProcess,
+    );
+
+    // assert
+    await assert.rejects(cloning, (error: unknown) => {
+      assert.ok(error instanceof GitCommandError);
+      assert.deepStrictEqual(
+        {
+          stored: error instanceof StoredCredentialRejectedError,
+          failure: error.failure,
+          operation: error.operation,
+          remote: error.remote,
+        },
+        {
+          stored: false,
+          failure: { kind: "https-auth", detail: "rejected" },
+          operation: "clone --depth",
+          remote: { url: SUBMODULE_URL, gitHub: false, submodule: true },
+        },
+      );
+      return true;
+    });
+  });
+
+  test("D-SG-36: a recursive clone whose own host refused the credential throws StoredCredentialRejectedError", async (t) => {
+    // arrange
+    const gitProcess = failingWithStderr(
+      { kind: "https-auth", detail: "rejected" },
+      `fatal: Authentication failed for '${REMOTE_URL}/'\n`,
+    );
+
+    // act
+    const cloning = clone(
+      { dir: await cloneTarget(t), url: REMOTE_URL, recurseSubmodules: true, auth: boundAuth() },
+      gitProcess,
+    );
+
+    // assert
+    await assert.rejects(cloning, (error: unknown) => {
+      assert.ok(error instanceof StoredCredentialRejectedError);
+      assert.deepStrictEqual(
+        { host: error.host, remote: error.remote },
+        { host: HOST, remote: { url: REMOTE_URL, gitHub: false } },
+      );
+      return true;
+    });
+  });
+
+  test("D-SG-39: a submodule fill whose submodule on the bundle's host refused the credential throws StoredCredentialRejectedError for that host", async () => {
+    // arrange
+    const sameHostSubmodule = `https://${HOST}/owner/sub.git/`;
+    const failing = failingAuthGitProcess("rejected");
+    const gitProcess: GitProcess = {
+      ...failing.gitProcess,
+      run: (request) =>
+        request.subcommand === "config"
+          ? failing.gitProcess.run(request)
+          : failingWithStderr(
+              { kind: "https-auth", detail: "rejected" },
+              `fatal: Authentication failed for '${sameHostSubmodule}'\n`,
+            ).run(request),
+    };
+
+    // act
+    const filling = updateSubmodules(
+      { dir: "/clone", lane: "network", select: "all", auth: boundAuth() },
+      gitProcess,
+    );
+
+    // assert
+    await assert.rejects(filling, (error: unknown) => {
+      assert.ok(error instanceof StoredCredentialRejectedError);
+      assert.deepStrictEqual(
+        { host: error.host, remote: error.remote },
+        { host: HOST, remote: { url: sameHostSubmodule, gitHub: false, submodule: true } },
+      );
+      return true;
+    });
+  });
+
+  test("D-SG-36: a plain clone keeps its own remote whatever URL git's failure line names", async (t) => {
+    // arrange
+    const gitProcess = failingWithStderr(
+      { kind: "https-auth", detail: "rejected" },
+      `fatal: Authentication failed for '${SUBMODULE_URL}'\n`,
+    );
+
+    // act
+    const cloning = clone(
+      { dir: await cloneTarget(t), url: REMOTE_URL, auth: boundAuth() },
+      gitProcess,
+    );
+
+    // assert
+    await assert.rejects(cloning, (error: unknown) => {
+      assert.ok(error instanceof StoredCredentialRejectedError);
+      assert.deepStrictEqual(error.remote, { url: REMOTE_URL, gitHub: false });
+      return true;
+    });
+  });
+
+  for (const { label, stderr } of [
+    { label: "names no url", stderr: "fatal: clone of 'sub' failed\n" },
+    {
+      label: "names only the host of the request",
+      stderr: `fatal: could not read Username for 'https://${HOST}': terminal prompts disabled\n`,
+    },
+  ]) {
+    test(`D-SG-36: a recursive clone whose failure line ${label} keeps its own remote`, async (t) => {
+      // arrange
+      const gitProcess = failingWithStderr({ kind: "https-auth", detail: "no-credential" }, stderr);
+
+      // act
+      const cloning = clone(
+        { dir: await cloneTarget(t), url: REMOTE_URL, recurseSubmodules: true, auth: boundAuth() },
+        gitProcess,
+      );
+
+      // assert
+      await assert.rejects(cloning, (error: unknown) => {
+        assert.ok(error instanceof GitCommandError);
+        assert.deepStrictEqual(error.remote, { url: REMOTE_URL, gitHub: false });
+        return true;
+      });
+    });
+  }
+
+  test("D-SG-36: a recursive clone of an scp address keeps its own remote when git names that address", async (t) => {
+    // arrange
+    const scpUrl = `git@${HOST}:owner/repo.git`;
+    const gitProcess = failingWithStderr(
+      { kind: "repository-not-found" },
+      `fatal: repository '${scpUrl}' not found\n`,
+    );
+
+    // act
+    const cloning = clone(
+      { dir: await cloneTarget(t), url: scpUrl, recurseSubmodules: true },
+      gitProcess,
+    );
+
+    // assert
+    await assert.rejects(cloning, (error: unknown) => {
+      assert.ok(error instanceof GitCommandError);
+      assert.deepStrictEqual(error.remote, { url: scpUrl, gitHub: false });
+      return true;
+    });
+  });
+
+  test("D-SG-36: a submodule's failure keeps the cause of the failure git reported", async (t) => {
+    // arrange
+    const reason = new Error("stopped");
+    const gitProcess: GitProcess = {
+      locate: () => Promise.resolve("/usr/bin/git"),
+      run: (request) =>
+        Promise.reject(
+          new GitCommandError(
+            { kind: "aborted" },
+            {
+              operation: "clone --depth",
+              stderr: `fatal: unable to access '${SUBMODULE_URL}': Connection reset\n`,
+              ...(request.remote !== undefined && { remote: request.remote }),
+            },
+            { cause: reason },
+          ),
+        ),
+    };
+
+    // act
+    const cloning = clone(
+      { dir: await cloneTarget(t), url: REMOTE_URL, recurseSubmodules: true },
+      gitProcess,
+    );
+
+    // assert
+    await assert.rejects(cloning, (error: unknown) => {
+      assert.ok(error instanceof GitCommandError);
+      assert.deepStrictEqual(
+        { cause: error.cause, exitCode: error.exitCode, remote: error.remote },
+        {
+          cause: reason,
+          exitCode: null,
+          remote: { url: SUBMODULE_URL, gitHub: false, submodule: true },
+        },
+      );
+      return true;
+    });
+  });
+
+  test("D-SG-36: a failure that is no git failure passes through a recursive clone unchanged", async (t) => {
+    // arrange
+    const spawnFailure = new Error("spawn refused");
+    const gitProcess: GitProcess = {
+      locate: () => Promise.resolve("/usr/bin/git"),
+      run: () => Promise.reject(spawnFailure),
+    };
+
+    // act
+    const cloning = clone(
+      { dir: await cloneTarget(t), url: REMOTE_URL, recurseSubmodules: true, auth: boundAuth() },
+      gitProcess,
+    );
+
+    // assert
+    await assert.rejects(cloning, (error: unknown) => error === spawnFailure);
   });
 
   for (const url of [`http://${HOST}/owner/repo.git`, "/srv/git/repo.git"]) {

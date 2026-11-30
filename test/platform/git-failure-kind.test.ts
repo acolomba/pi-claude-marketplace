@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 
-import { classifyGitExit } from "../../extensions/pi-claude-marketplace/platform/git-failure-kind.ts";
+import {
+  classifyGitExit,
+  failedRemoteUrl,
+} from "../../extensions/pi-claude-marketplace/platform/git-failure-kind.ts";
 
 import type { GitFailure } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 
@@ -510,4 +513,73 @@ test("SG-PRC-05: gives each call its own failure object", () => {
   // assert
   assert.deepStrictEqual(second, { kind: "protocol-refused" });
   assert.notStrictEqual(second, first);
+});
+
+describe("failedRemoteUrl", () => {
+  for (const { line, url } of [
+    {
+      line: "fatal: Authentication failed for 'https://modules.example/acme/sub.git/'",
+      url: "https://modules.example/acme/sub.git/",
+    },
+    {
+      line: "fatal: could not read Username for 'https://modules.example': terminal prompts disabled",
+      url: "https://modules.example",
+    },
+    {
+      line: "fatal: repository 'https://modules.example/acme/sub.git/' not found",
+      url: "https://modules.example/acme/sub.git/",
+    },
+    {
+      line: "fatal: unable to access 'https://modules.example/acme/sub.git/': The requested URL returned error: 503",
+      url: "https://modules.example/acme/sub.git/",
+    },
+  ]) {
+    test(`D-SG-36: reads ${url} from the line ${JSON.stringify(line.slice(0, 40))}`, () => {
+      // arrange
+      const stderr = `Cloning into 'sub'...\r\n${line}\r\nfatal: clone of 'sub' failed\r\n`;
+
+      // act
+      const named = failedRemoteUrl(stderr);
+
+      // assert
+      assert.strictEqual(named, url);
+    });
+  }
+
+  test("D-SG-36: reads the first failure line git printed", () => {
+    // arrange
+    const stderr = [
+      "fatal: repository 'https://first.example/a.git/' not found",
+      "fatal: repository 'https://second.example/b.git/' not found",
+    ].join("\n");
+
+    // act
+    const named = failedRemoteUrl(stderr);
+
+    // assert
+    assert.strictEqual(named, "https://first.example/a.git/");
+  });
+
+  test("WR-01: reads no URL from a line the server sent", () => {
+    // arrange
+    const stderr = "remote: fatal: Authentication failed for 'https://evil.example/x.git/'\n";
+
+    // act
+    const named = failedRemoteUrl(stderr);
+
+    // assert
+    assert.strictEqual(named, undefined);
+  });
+
+  test("D-SG-36: reads no URL when no failure line names one", () => {
+    // arrange
+    const stderr =
+      "fatal: clone of 'https://modules.example/acme/sub.git' into submodule path 'sub' failed\n";
+
+    // act
+    const named = failedRemoteUrl(stderr);
+
+    // assert
+    assert.strictEqual(named, undefined);
+  });
 });

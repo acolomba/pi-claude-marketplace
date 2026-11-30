@@ -1304,6 +1304,25 @@ describe("GitCommandError", () => {
     );
   });
 
+  test("D-SG-36: keeps the mark of a submodule's remote", () => {
+    // act
+    const error = new GitCommandError(
+      { kind: "repository-not-found", httpStatus: 404 },
+      {
+        operation: "clone --depth",
+        exitCode: 1,
+        remote: { url: "https://modules.example/acme/sub.git/", gitHub: false, submodule: true },
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(error.remote, {
+      url: "https://modules.example/acme/sub.git/",
+      gitHub: false,
+      submodule: true,
+    });
+  });
+
   test("D-SG-35: holds no remote when the command reached none", () => {
     // act
     const error = new GitCommandError({ kind: "failed" }, { operation: "rev-parse" });

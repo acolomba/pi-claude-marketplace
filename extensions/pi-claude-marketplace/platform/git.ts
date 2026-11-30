@@ -18,6 +18,7 @@ import {
 } from "../shared/github-base-url.ts";
 import { redactAbsolutePaths, redactShownText } from "../shared/redact-absolute-paths.ts";
 
+import { failedRemoteUrl } from "./git-failure-kind.ts";
 import { configValues, NODE_GIT_PROCESS, SSH_CONFIG_READ } from "./git-process.ts";
 import { gitTimeoutMs } from "./git-timeout.ts";
 
@@ -418,7 +419,67 @@ async function runRemote(remote: RemoteRequest, gitProcess: GitProcess): Promise
     remote: { url: wireUrl, gitHub: gitHubAddressOf(wireUrl) !== undefined },
   };
   return withFetchedUrlCause(wireUrl, remote.url, () =>
-    runWithAuthBundle(request, wireUrl, remote.auth, gitProcess),
+    runWithAuthBundle(request, wireUrl, remote.auth, gitProcess, remote.fetchesSubmodules === true),
+  );
+}
+
+/** `text` without the slashes it ends with. */
+function trimmed(text: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "/") {
+    end -= 1;
+  }
+
+  return text.slice(0, end);
+}
+
+/**
+ * Whether git's failure line names `named`, a repository other than the one
+ * at `wireUrl`: another scheme or host, or another path on the same host. A
+ * URL with no path, such as the `https://<host>` of a credential read, names
+ * only its host.
+ */
+function namesOtherRepository(named: string, wireUrl: string): boolean {
+  if (!URL.canParse(named) || !URL.canParse(wireUrl)) {
+    return trimmed(named) !== trimmed(wireUrl);
+  }
+
+  const failed = new URL(named);
+  const requested = new URL(wireUrl);
+  const failedPath = trimmed(failed.pathname);
+  return (
+    failed.protocol !== requested.protocol ||
+    failed.host !== requested.host ||
+    (failedPath !== "" && failedPath !== trimmed(requested.pathname))
+  );
+}
+
+/**
+ * D-SG-36, D-SG-39: a failure of a request that fetches submodules, with the
+ * remote of the submodule that failed when git's failure line names another
+ * repository than the request's, so the remedy, the status frame, and the
+ * stored credential mapping never blame the request's own repository for a
+ * submodule's host. Any other failure is returned as it is.
+ */
+function submoduleFailure(error: unknown, wireUrl: string): unknown {
+  if (!(error instanceof GitCommandError)) {
+    return error;
+  }
+
+  const named = failedRemoteUrl(error.stderr);
+  if (named === undefined || !namesOtherRepository(named, wireUrl)) {
+    return error;
+  }
+
+  return new GitCommandError(
+    error.failure,
+    {
+      operation: error.operation,
+      ...(error.exitCode !== null && { exitCode: error.exitCode }),
+      stderr: error.stderr,
+      remote: { url: named, gitHub: gitHubAddressOf(named) !== undefined, submodule: true },
+    },
+    error.cause === undefined ? undefined : { cause: error.cause },
   );
 }
 
@@ -450,28 +511,45 @@ function bundleOrigin(wireUrl: string, host: string): string | undefined {
  *   - anything else, a missing bundle, a helper miss, and a request to
  *     another host included, is thrown as it failed. The extension erases no
  *     stored credential (git's own helpers may, as under Claude Code).
+ *
+ * D-SG-36, D-SG-39: a request that fetches submodules first takes the
+ * remote of the submodule that failed (`submoduleFailure`), so the bundle
+ * maps a refusal only when the host that refused is its own.
  */
 async function runWithAuthBundle(
   request: RemoteGitRequest,
   wireUrl: string,
   auth: GitAuthBundle | undefined,
   gitProcess: GitProcess,
+  fetchesSubmodules: boolean,
 ): Promise<GitResult> {
   try {
     return await gitProcess.run(request);
-  } catch (error: unknown) {
-    if (
-      auth !== undefined &&
-      error instanceof GitCommandError &&
-      error.failure.kind === "https-auth" &&
-      error.failure.detail === "rejected" &&
-      bundleOrigin(wireUrl, auth.host) !== undefined
-    ) {
+  } catch (thrown: unknown) {
+    const error = fetchesSubmodules ? submoduleFailure(thrown, wireUrl) : thrown;
+    if (auth !== undefined && isRefusedByHost(error, wireUrl, auth.host)) {
       throw new StoredCredentialRejectedError(auth.host, error);
     }
 
     throw error;
   }
+}
+
+/**
+ * Whether `error` is a credential refusal by `host`: the host of `wireUrl`,
+ * or of the submodule remote that `submoduleFailure` gave the error.
+ */
+function isRefusedByHost(error: unknown, wireUrl: string, host: string): error is GitCommandError {
+  if (
+    !(error instanceof GitCommandError) ||
+    error.failure.kind !== "https-auth" ||
+    error.failure.detail !== "rejected"
+  ) {
+    return false;
+  }
+
+  const refusedUrl = error.remote?.submodule === true ? error.remote.url : wireUrl;
+  return bundleOrigin(refusedUrl, host) !== undefined;
 }
 
 /**
