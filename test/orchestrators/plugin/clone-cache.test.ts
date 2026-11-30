@@ -4438,7 +4438,7 @@ void test("D-SG-36: a copy that wants submodules fills them from the mirror's st
   const created: string[] = [];
 
   // act
-  const result = await materializePluginCommitCopy({
+  const commitCopy = await materializePluginCommitCopy({
     locations,
     cloneUrl,
     transport: oneAttempt(cloneUrl),
@@ -4451,7 +4451,7 @@ void test("D-SG-36: a copy that wants submodules fills them from the mirror's st
 
   // assert
   assert.strictEqual(
-    result,
+    commitCopy,
     await locations.pluginCloneDir(pluginSubmoduleCopyKey(cloneUrl, PIN_40)),
   );
   assert.deepStrictEqual(
@@ -4460,7 +4460,7 @@ void test("D-SG-36: a copy that wants submodules fills them from the mirror's st
   );
   assert.strictEqual(fills[0]?.dir, state.checkoutCalls[0]?.dir);
   assert.strictEqual(state.cloneCalls.length, 0);
-  assert.strictEqual(await pathExists(path.join(result, ".gitmodules")), true);
+  assert.strictEqual(await pathExists(path.join(commitCopy, ".gitmodules")), true);
   assert.deepStrictEqual(await readdir(stagingRoot(locations)), []);
   assert.deepStrictEqual(created, [pluginSubmoduleCopyKey(cloneUrl, PIN_40)]);
 });
@@ -4561,7 +4561,7 @@ void test("D-SG-36: a copy whose mirror lacks the commit clones it by the pin la
   const { gitOps, state, fills } = submoduleGitOps({ gitmodules: "file" });
 
   // act
-  const result = await materializePluginCommitCopy({
+  const commitCopy = await materializePluginCommitCopy({
     locations,
     cloneUrl,
     transport: oneAttempt(cloneUrl),
@@ -4573,7 +4573,7 @@ void test("D-SG-36: a copy whose mirror lacks the commit clones it by the pin la
 
   // assert
   assert.strictEqual(
-    result,
+    commitCopy,
     await locations.pluginCloneDir(pluginSubmoduleCopyKey(cloneUrl, PIN_40)),
   );
   assert.deepStrictEqual(
@@ -4628,7 +4628,7 @@ void test("D-SG-36: a copy that wants submodules runs no submodule step for a tr
   const { gitOps, fills } = submoduleGitOps({ gitmodules: "directory" });
 
   // act
-  const result = await materializePluginCommitCopy({
+  const commitCopy = await materializePluginCommitCopy({
     locations,
     cloneUrl,
     transport: oneAttempt(cloneUrl),
@@ -4639,7 +4639,7 @@ void test("D-SG-36: a copy that wants submodules runs no submodule step for a tr
   });
 
   // assert
-  assert.strictEqual(result, await locations.pluginCloneDir(pluginCloneKey(cloneUrl, PIN_40)));
+  assert.strictEqual(commitCopy, await locations.pluginCloneDir(pluginCloneKey(cloneUrl, PIN_40)));
   assert.deepStrictEqual(fills, []);
 });
 
@@ -4660,7 +4660,7 @@ void test("D-SG-36: a copy that wants submodules runs no submodule step for a tr
   const created: string[] = [];
 
   // act
-  const result = await materializePluginCommitCopy({
+  const commitCopy = await materializePluginCommitCopy({
     locations,
     cloneUrl,
     transport: oneAttempt(cloneUrl),
@@ -4672,7 +4672,7 @@ void test("D-SG-36: a copy that wants submodules runs no submodule step for a tr
   });
 
   // assert
-  assert.strictEqual(result, await locations.pluginCloneDir(pluginCloneKey(cloneUrl, PIN_40)));
+  assert.strictEqual(commitCopy, await locations.pluginCloneDir(pluginCloneKey(cloneUrl, PIN_40)));
   assert.deepStrictEqual(fills, []);
   assert.strictEqual(state.checkoutCalls.length, 1);
   assert.deepStrictEqual(created, [pluginCloneKey(cloneUrl, PIN_40)]);
@@ -4686,7 +4686,7 @@ void test("D-SG-36: a copy without submodules runs no submodule step for a tree 
   const { gitOps, fills } = submoduleGitOps({ gitmodules: "file" });
 
   // act
-  const result = await materializePluginCommitCopy({
+  const commitCopy = await materializePluginCommitCopy({
     locations,
     cloneUrl,
     transport: oneAttempt(cloneUrl),
@@ -4696,7 +4696,7 @@ void test("D-SG-36: a copy without submodules runs no submodule step for a tree 
   });
 
   // assert
-  assert.strictEqual(await pathExists(path.join(result, ".gitmodules")), true);
+  assert.strictEqual(await pathExists(path.join(commitCopy, ".gitmodules")), true);
   assert.deepStrictEqual(fills, []);
 });
 
@@ -4716,7 +4716,7 @@ void test("D-SG-36: a filled copy that a concurrent install of the same key prom
   const created: string[] = [];
 
   // act
-  const result = await materializePluginCommitCopy({
+  const commitCopy = await materializePluginCommitCopy({
     locations,
     cloneUrl,
     transport: oneAttempt(cloneUrl),
@@ -4728,7 +4728,7 @@ void test("D-SG-36: a filled copy that a concurrent install of the same key prom
   });
 
   // assert
-  assert.strictEqual(result, dest);
+  assert.strictEqual(commitCopy, dest);
   assert.strictEqual(await readFile(path.join(dest, "winner"), "utf8"), "peer");
   assert.deepStrictEqual(created, []);
   assert.deepStrictEqual(await readdir(stagingRoot(locations)), []);
@@ -4744,7 +4744,7 @@ void test("D-SG-36: a present copy with submodules is returned with no git call"
   const { gitOps, state, fills } = submoduleGitOps({ gitmodules: "file" });
 
   // act
-  const result = await materializePluginCommitCopy({
+  const commitCopy = await materializePluginCommitCopy({
     locations,
     cloneUrl,
     transport: oneAttempt(cloneUrl),
@@ -4755,7 +4755,7 @@ void test("D-SG-36: a present copy with submodules is returned with no git call"
   });
 
   // assert
-  assert.strictEqual(result, dest);
+  assert.strictEqual(commitCopy, dest);
   assert.deepStrictEqual([state.checkoutCalls.length, fills.length], [0, 0]);
 });
 
@@ -4768,7 +4768,7 @@ void test("D-SG-36: a present plain copy whose tree has no .gitmodules is return
   const { gitOps, state, fills } = submoduleGitOps({ gitmodules: "file" });
 
   // act
-  const result = await materializePluginCommitCopy({
+  const commitCopy = await materializePluginCommitCopy({
     locations,
     cloneUrl,
     transport: oneAttempt(cloneUrl),
@@ -4779,7 +4779,7 @@ void test("D-SG-36: a present plain copy whose tree has no .gitmodules is return
   });
 
   // assert
-  assert.strictEqual(result, dest);
+  assert.strictEqual(commitCopy, dest);
   assert.deepStrictEqual([state.checkoutCalls.length, fills.length], [0, 0]);
 });
 
@@ -4795,7 +4795,7 @@ void test("D-SG-36: a present plain copy whose tree has .gitmodules is left alon
   const created: string[] = [];
 
   // act
-  const result = await materializePluginCommitCopy({
+  const commitCopy = await materializePluginCommitCopy({
     locations,
     cloneUrl,
     transport: oneAttempt(cloneUrl),
@@ -4808,7 +4808,7 @@ void test("D-SG-36: a present plain copy whose tree has .gitmodules is left alon
 
   // assert
   assert.strictEqual(
-    result,
+    commitCopy,
     await locations.pluginCloneDir(pluginSubmoduleCopyKey(cloneUrl, PIN_40)),
   );
   assert.strictEqual(fills.length, 1);
@@ -4878,7 +4878,7 @@ void test("D-SG-36: a copy drops the index of every module git directory, nested
   const { gitOps } = createGitOps({ remoteRefs: { [PIN_40]: PIN_40 } });
 
   // act
-  const result = await materializePluginCommitCopy({
+  const commitCopy = await materializePluginCommitCopy({
     locations,
     cloneUrl,
     transport: oneAttempt(cloneUrl),
@@ -4888,7 +4888,7 @@ void test("D-SG-36: a copy drops the index of every module git directory, nested
   });
 
   // assert
-  const copied = path.join(result, ".git", "modules");
+  const copied = path.join(commitCopy, ".git", "modules");
   assert.deepStrictEqual(
     await Promise.all(
       moduleGitDirs.map(async (moduleGitDir) => [

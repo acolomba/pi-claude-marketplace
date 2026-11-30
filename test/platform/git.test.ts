@@ -831,7 +831,7 @@ describe("clone", () => {
     test(`D-SG-40: a commit-pin clone ${label} asks for the whole history with no checkout, branch, or depth`, async () => {
       // arrange
       const requests: GitRequest[] = [];
-      const stubGit: GitProcess = {
+      const gitProcess: GitProcess = {
         locate: () => Promise.resolve("/usr/bin/git"),
         run: (request) => {
           requests.push(request);
@@ -849,7 +849,7 @@ describe("clone", () => {
           noCheckout: false,
           commitPin: { blobFilter },
         },
-        stubGit,
+        gitProcess,
       );
 
       // assert
