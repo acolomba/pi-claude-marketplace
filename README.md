@@ -36,7 +36,7 @@ The `/claude:plugin` command manages Claude marketplaces and plugins, like Claud
 ## Prerequisites
 
 - [Pi Coding Agent](https://pi.dev) 1.5.1 or newer
-- [Git](https://git-scm.com) 2.25 or newer, on your `PATH`. A marketplace or plugin that comes from a git repository needs it: a GitHub `owner/repo`, a git URL, an SSH address, or a `git-subdir` source. A marketplace from a local path, its local plugins, and a marketplace from a hosted `marketplace.json` URL need no git. A command that needs git and cannot find it fails as `{git missing}`.
+- [Git](https://git-scm.com) 2.25 or newer.
 - [pi-subagents](https://pi.dev/packages/pi-subagents) 0.87.0 or newer (optional but recommended, `pi install npm:pi-subagents`)
   - Ambient direct MCP tools in unrestricted and exclusion-only background agents require pi-subagents 0.88.1 or newer.
 - [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) 7.0.1 or a later 7.x release (optional, `pi install npm:pi-mcp-adapter`). It supports more MCP features than Pi's built-in MCP.
