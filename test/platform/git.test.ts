@@ -4001,7 +4001,7 @@ describe("userSshOverride", () => {
       platform: "win32",
     },
   ] satisfies ReadonlyArray<{ label: string; env: NodeJS.ProcessEnv; platform: NodeJS.Platform }>) {
-    test(`D-SG-18, Pitfall 4: reads ${label} as the user's choice without a config read`, async () => {
+    test(`D-SG-18: reads ${label} as the user's choice without a config read`, async () => {
       // arrange
       const gitProcess = failingGitProcess(new Error("the variable answers first"));
 

@@ -219,6 +219,7 @@ test("AUTH-09: no credential field name appears in any state-write code path", a
 });
 
 test("AUTH-09: platform/git-process.ts never puts a credential or a run's stdout in a message or a debug line", async () => {
+  // arrange
   const absPath = path.join(REPO_ROOT, GIT_PROCESS_FILE);
   const exists = await access(absPath).then(
     () => true,
@@ -232,7 +233,11 @@ test("AUTH-09: platform/git-process.ts never puts a credential or a run's stdout
   // A run's stdout is what git printed, which no message or debug line repeats.
   const stripped = stripComments(await readFile(absPath, "utf8"));
   const messageCallSite = /(?:new\s+(?:GitCommand)?Error|hookDebugLog)\s*\(\s*(`(?:[^`\\]|\\.)*`)/g;
+
+  // act
   const literals = fullTemplateLiteralsAfter(stripped, messageCallSite);
+
+  // assert
   assert.ok(
     literals.length > 0,
     `D-07-03: no message or debug-log template literal exists in ${GIT_PROCESS_FILE}, so the scan below passes over nothing. Re-aim the gate at the module that now builds them.`,

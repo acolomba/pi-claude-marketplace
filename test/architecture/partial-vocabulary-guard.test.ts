@@ -510,8 +510,7 @@ test("D-75-01 guard: the component-level ` (unsupported)` hook-event suffix surv
 test("D-75-01 guard: overwrite `force: true` semantics survive (rm / staging)", () => {
   // act
   // node-fs `rm({ force: true })` is a DIFFERENT `force` than the degrade flag;
-  // it must stay byte-identical. The git ref-write homonym left with the last
-  // `writeRef` call, when D-SG-10 replaced the in-place refresh.
+  // it must stay byte-identical.
   const rmForce = filesMatching(/force:\s*true/, EXT_SOURCES).filter((f) =>
     f.includes("/bridges/"),
   );

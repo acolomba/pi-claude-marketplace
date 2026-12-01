@@ -176,6 +176,11 @@ describe("redactAbsolutePaths", () => {
       expected: "invalid secret.json detail",
     },
     {
+      name: "D-SG-35: redacts a path past the 4096-character bound of a prefixed rule",
+      input: `Failed to read /${"ab/".repeat(2000)}secret.json: EACCES`,
+      expected: "Failed to read secret.json: EACCES",
+    },
+    {
       name: "preserves a safe relative path",
       input: "invalid configs/local.json detail",
       expected: "invalid configs/local.json detail",
@@ -1176,11 +1181,8 @@ describe("redactOnwardChain", () => {
     },
   ]) {
     test(`RESV-06 has no onward chain for ${name}`, () => {
-      // arrange
-      const failure = error;
-
       // act
-      const onward = redactOnwardChain(failure);
+      const onward = redactOnwardChain(error);
 
       // assert
       assert.strictEqual(onward, undefined);
@@ -1291,12 +1293,9 @@ describe("redactShownText", () => {
     { name: "an empty text", text: "" },
     { name: "a credential-free text", text: "fatal: not a git repository" },
   ]) {
-    test(`D-SG-35 empty edge: ${name} passes through unchanged`, () => {
-      // arrange
-      const stderr = text;
-
+    test(`D-SG-35 passes ${name} through unchanged`, () => {
       // act
-      const shown = redactShownText(stderr, ["https://alice:pw@host/x.git"]);
+      const shown = redactShownText(text, ["https://alice:pw@host/x.git"]);
 
       // assert
       assert.strictEqual(shown, text);

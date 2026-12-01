@@ -5,11 +5,10 @@
  * `Reason`, `StatusToken`, `PluginStatus`, `MarketplaceStatus`,
  * `McpServerStatus`, and `CloneNoteKind` are the closed sets the renderer, the
  * catalog, and the per-command `satisfies CommandContext` checks are written
- * against. The compile-time proofs
- * (`notify-reasons.ts`'s partition gate, the renderer's exhaustive switches) catch
- * a member that is REMOVED or RENAMED, but an ADDITIVE drift -- a new literal
- * appended to a set and given a home everywhere the type system looks -- is
- * silently absorbed.
+ * against. The compile-time proofs (`notify-reasons.ts`'s partition gate, the
+ * renderer's exhaustive switches) catch a member that is REMOVED or RENAMED,
+ * but an ADDITIVE drift -- a new literal appended to a set and given a home
+ * everywhere the type system looks -- is silently absorbed.
  *
  * These exact-length assertions are the deliberate-bump tripwire for that case:
  * appending a closed-set member forces a conscious update here, which is the
@@ -231,7 +230,7 @@ const NOTIFICATION_KIND_ENROLLMENT: Record<
   "reconcile-applied-cascade": true,
 };
 
-test("OUT-08: Reason is the closed 81-entry reason set", () => {
+test("OUT-08: Reason is the closed 82-entry reason set", () => {
   // The set is append-only and its declared order is catalog-stable, so this
   // length is a tripwire: an additive drift has to be a deliberate bump made
   // here, in the same edit as the member. The MEMBERSHIP is pinned separately by

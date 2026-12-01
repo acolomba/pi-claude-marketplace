@@ -1504,13 +1504,13 @@ describe("installFailedOutcomes", () => {
   test("D-SG-22, T-04-72: a dependency whose undo could not finish names its own clone, and the requested plugin keeps its own", () => {
     // arrange
     const notes = notesOf({ "app@mp": APP_CLONE, "lib@mp": LIB_CLONE });
-    const result = {
+    const failedInstall = {
       error: cascadeError("lib@mp"),
       rollbackPartials: [{ phase: "skills", cause: new Error(`EACCES ${SECRET}`) }],
     };
 
     // act
-    const outcomes = installFailedOutcomes(op, result, [], notes);
+    const outcomes = installFailedOutcomes(op, failedInstall, [], notes);
 
     // assert
     assert.deepStrictEqual(summary(outcomes), [
@@ -1534,13 +1534,13 @@ describe("installFailedOutcomes", () => {
 
   test("D-SG-22, OQ-3: an install call that cloned nothing gives neither row a clone", () => {
     // arrange
-    const result = {
+    const failedInstall = {
       error: cascadeError("lib@mp"),
       rollbackPartials: [{ phase: "skills" }],
     };
 
     // act
-    const outcomes = installFailedOutcomes(op, result, [], notesOf({}));
+    const outcomes = installFailedOutcomes(op, failedInstall, [], notesOf({}));
 
     // assert
     assert.deepStrictEqual(summary(outcomes), [
@@ -1552,10 +1552,13 @@ describe("installFailedOutcomes", () => {
   test("D-PL6-15: the dependency's row of another marketplace keeps the name order, under its own marketplace", () => {
     // arrange
     const notes = notesOf({ "app@mp": APP_CLONE, "aaa@other": LIB_CLONE });
-    const result = { error: cascadeError("aaa@other"), rollbackPartials: [{ phase: "skills" }] };
+    const failedInstall = {
+      error: cascadeError("aaa@other"),
+      rollbackPartials: [{ phase: "skills" }],
+    };
 
     // act
-    const outcomes = installFailedOutcomes(op, result, [], notes);
+    const outcomes = installFailedOutcomes(op, failedInstall, [], notes);
 
     // assert
     assert.deepStrictEqual(summary(outcomes), [
@@ -1592,12 +1595,15 @@ describe("installFailedOutcomes", () => {
       { ...shown, marketplace: "other" },
       { ...shown, plugin: "lab" },
     ];
-    const result = { error: cascadeError("lib@mp"), rollbackPartials: [{ phase: "skills" }] };
+    const failedInstall = {
+      error: cascadeError("lib@mp"),
+      rollbackPartials: [{ phase: "skills" }],
+    };
     const notes = notesOf({});
 
     // act
-    const beside = installFailedOutcomes(op, result, nearMisses, notes);
-    const after = installFailedOutcomes(op, result, [...nearMisses, shown], notes);
+    const beside = installFailedOutcomes(op, failedInstall, nearMisses, notes);
+    const after = installFailedOutcomes(op, failedInstall, [...nearMisses, shown], notes);
 
     // assert
     assert.deepStrictEqual(
@@ -1613,14 +1619,14 @@ describe("installFailedOutcomes", () => {
   test("MIM-03: the undo steps of another member ride the requested plugin's row", () => {
     // arrange
     const notes = notesOf({ "app@mp": APP_CLONE, "lib@mp": LIB_CLONE });
-    const result = {
+    const failedInstall = {
       error: cascadeError("lib@mp"),
       rollbackPartials: [{ phase: "other@mp", cause: new Error(`EACCES ${SECRET}`) }],
       mcpConfigNotices: [{ kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" }],
     } as const;
 
     // act
-    const outcomes = installFailedOutcomes(op, result, [], notes);
+    const outcomes = installFailedOutcomes(op, failedInstall, [], notes);
 
     // assert
     assert.deepStrictEqual(summary(outcomes), [
@@ -1632,7 +1638,7 @@ describe("installFailedOutcomes", () => {
       requested.rollbackPartials?.map((partial) => partial.phase),
       ["other@mp"],
     );
-    assert.deepStrictEqual(requested.mcpConfigNotices, result.mcpConfigNotices);
+    assert.deepStrictEqual(requested.mcpConfigNotices, failedInstall.mcpConfigNotices);
   });
 
   test("RESV-06: a failure with no unfinished undo is one row, with the cause a cascade or a pin carries", () => {
@@ -1774,13 +1780,13 @@ describe("installFailedOutcomes", () => {
   test("MIM-03 / D-PL6-12: an undo of the plugin's own that could not finish reads rollback partial, redacted", () => {
     // arrange
     const notes = notesOf({ "app@mp": APP_CLONE });
-    const result = {
+    const failedInstall = {
       error: new Error(`read ${SECRET}`),
       rollbackPartials: [{ phase: "skills", cause: new Error(`EACCES ${SECRET}`) }],
     };
 
     // act
-    const outcomes = installFailedOutcomes(op, result, [], notes);
+    const outcomes = installFailedOutcomes(op, failedInstall, [], notes);
 
     // assert
     assert.deepStrictEqual(summary(outcomes), [

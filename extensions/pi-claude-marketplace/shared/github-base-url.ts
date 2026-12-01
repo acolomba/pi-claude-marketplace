@@ -380,7 +380,7 @@ const GITHUB_SHOWN_PREFIXES = [
  * value gives it no pair, so git fetches its submodules as `.gitmodules`
  * writes them. A plugin mirror of a `url` source clones its submodules
  * whether or not the repository has any (D-SG-36), and such an install
- * ignores an invalid base, as it did before submodules.
+ * ignores an invalid base.
  */
 export function gitHubSubmoduleInsteadOfPairs(url: string): readonly string[] {
   const base = gitHubRewritePrefix(url) === undefined ? validGitHubBase() : readGitHubBase();
@@ -406,8 +406,8 @@ function validGitHubBase(): { url: string; host: string } | undefined {
  * bound to while the variable is set, or undefined when it is unset or empty.
  * WHATWG drops a default port and keeps IPv6 brackets, which is the form a
  * stored credential's host takes. Like `gitHubWireUrl`, it reads the
- * variable on every call
- * and throws `InvalidGitHubBaseUrlError` for an invalid value.
+ * variable on every call and throws `InvalidGitHubBaseUrlError` for an
+ * invalid value.
  */
 export function gitHubOverrideHost(): string | undefined {
   return readGitHubBase()?.host;

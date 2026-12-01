@@ -300,7 +300,14 @@ describe("parseSshLaunch", () => {
 
   for (const { title, argv, expected } of cases) {
     test(title, () => {
-      assert.deepStrictEqual(parseSshLaunch(argv), expected);
+      // arrange
+      const expectedLaunch = expected;
+
+      // act
+      const launch = parseSshLaunch(argv);
+
+      // assert
+      assert.deepStrictEqual(launch, expectedLaunch);
     });
   }
 });
@@ -322,19 +329,29 @@ describe("servedRepository", () => {
 
   for (const [requested, expected] of cases) {
     test(`maps ${JSON.stringify(requested)} to ${String(expected)}`, () => {
-      assert.strictEqual(servedRepository(root, requested), expected);
+      // arrange
+      const expectedPath = expected;
+
+      // act
+      const served = servedRepository(root, requested);
+
+      // assert
+      assert.strictEqual(served, expectedPath);
     });
   }
 });
 
 describe("SshGitHost with system git", () => {
   test("clones a repository over an scp-like SSH URL through the stub first on PATH", async (t) => {
+    // arrange
     const { host, tip } = await startHost(t);
     const client = await sshClient(t, host);
     const window = await host.mark();
 
+    // act
     await runSystemGit(client.call, "clone", "-q", `git@${HOST}:acme/tools.git`, "tools");
 
+    // assert
     assert.strictEqual(await runSystemGit(client.inClone("tools"), "rev-parse", "HEAD"), tip);
     const launches = await host.launchesSince(window);
     assert.strictEqual(launches.length, 1);
@@ -348,10 +365,12 @@ describe("SshGitHost with system git", () => {
   });
 
   test("clones over an ssh:// URL with a port, and records the port", async (t) => {
+    // arrange
     const { host, tip } = await startHost(t);
     const client = await sshClient(t, host);
     const window = await host.mark();
 
+    // act
     await runSystemGit(
       client.call,
       "clone",
@@ -360,6 +379,7 @@ describe("SshGitHost with system git", () => {
       "tools",
     );
 
+    // assert
     assert.strictEqual(await runSystemGit(client.inClone("tools"), "rev-parse", "HEAD"), tip);
     const [launch] = await host.launchesSince(window);
     const argv = launch?.argv ?? [];
@@ -368,10 +388,12 @@ describe("SshGitHost with system git", () => {
   });
 
   test("clones with Claude Code's pinned core.sshCommand, whose options come first", async (t) => {
+    // arrange
     const { host, tip } = await startHost(t);
     const client = await sshClient(t, host);
     const window = await host.mark();
 
+    // act
     await runSystemGit(
       client.call,
       "-c",
@@ -382,6 +404,7 @@ describe("SshGitHost with system git", () => {
       "tools",
     );
 
+    // assert
     assert.strictEqual(await runSystemGit(client.inClone("tools"), "rev-parse", "HEAD"), tip);
     const [launch] = await host.launchesSince(window);
     assert.deepStrictEqual(launch?.argv.slice(0, 4), [
@@ -393,6 +416,7 @@ describe("SshGitHost with system git", () => {
   });
 
   test("fetches a commit no ref names by its SHA into a shallow SSH clone", async (t) => {
+    // arrange
     const { host, first } = await startHost(t);
     const client = await sshClient(t, host);
     await runSystemGit(
@@ -404,17 +428,21 @@ describe("SshGitHost with system git", () => {
       `git@${HOST}:acme/tools.git`,
       "tools",
     );
-
     const clone = client.inClone("tools");
+
+    // act
     await runSystemGit(clone, "fetch", "-q", "--depth", "1", "origin", first);
 
+    // assert
     assert.strictEqual(await runSystemGit(clone, "rev-parse", "FETCH_HEAD"), first);
   });
 
   test("fails a clone from a host the run did not register as an unreachable host", async (t) => {
+    // arrange
     const { host } = await startHost(t);
     const client = await sshClient(t, host);
 
+    // act & assert
     await assert.rejects(
       runSystemGit(client.call, "clone", "-q", "git@unregistered.test:acme/tools.git", "tools"),
       (error: unknown) =>
@@ -423,23 +451,29 @@ describe("SshGitHost with system git", () => {
   });
 
   test("never serves a repository outside the repositories root", async (t) => {
+    // arrange
     const { host, repositoriesRoot } = await startHost(t);
     await publish(t, path.join(repositoriesRoot, "..", "outside.git"));
 
+    // act
     const run = await runSsh(host, [`git@${HOST}`, "git-upload-pack '../outside.git'"]);
 
+    // assert
     assert.strictEqual(run.exitCode, 128);
     assert.strictEqual(run.stdout, "");
     assert.ok(run.stderr.includes("does not appear to be a git repository"), run.stderr);
   });
 
   test("holds no host and no launch after a reset", async (t) => {
+    // arrange
     const { host } = await startHost(t);
     const client = await sshClient(t, host);
     await runSystemGit(client.call, "clone", "-q", `git@${HOST}:acme/tools.git`, "tools");
 
+    // act
     await host.reset();
 
+    // assert
     assert.deepStrictEqual(await host.snapshot(), { hosts: [], launches: [] });
   });
 });
@@ -472,6 +506,7 @@ describe("SshGitHost answers to Claude Code's probe", () => {
 
   for (const { host: name, exitCode, fragments } of cases) {
     test(`answers a probe of ${name} with exit ${exitCode}`, async (t) => {
+      // arrange
       const { host } = await startHost(t);
       await host.register("authenticated.test", { probe: { kind: "authenticated", user: "acme" } });
       await host.register("denied.test", { probe: { kind: "denied" } });
@@ -480,8 +515,10 @@ describe("SshGitHost answers to Claude Code's probe", () => {
         probe: { kind: "host-key-changed", knownHosts: KNOWN_HOSTS },
       });
 
+      // act
       const run = await runSsh(host, [...PROBE_OPTIONS, `git@${name}`]);
 
+      // assert
       assert.strictEqual(run.exitCode, exitCode);
       for (const fragment of fragments) {
         assert.ok(run.stderr.includes(fragment), run.stderr);
@@ -490,15 +527,19 @@ describe("SshGitHost answers to Claude Code's probe", () => {
   }
 
   test("names the destination's user and host in a denied answer", async (t) => {
+    // arrange
     const { host } = await startHost(t);
     await host.register("denied.test", { probe: { kind: "denied" } });
 
+    // act
     const run = await runSsh(host, [...PROBE_OPTIONS, "git@denied.test"]);
 
+    // assert
     assert.ok(run.stderr.includes("git@denied.test: Permission denied (publickey)."), run.stderr);
   });
 
   test("holds a probe until its caller kills it, leaving no stub", async (t) => {
+    // arrange
     const { host } = await startHost(t);
     await host.register("hold.test", { probe: { kind: "hold" } });
     const window = await host.mark();
@@ -506,9 +547,11 @@ describe("SshGitHost answers to Claude Code's probe", () => {
     const launch = await firstLaunchSince(host, window);
     await delay(ANSWER_WAIT_MS);
 
+    // act
     child.kill("SIGTERM");
     const exit = await exited;
 
+    // assert
     assert.deepStrictEqual(exit, { exitCode: null, signal: "SIGTERM" });
     assert.strictEqual(launch.pid, child.pid);
     assert.ok(!isRunning(launch.pid));
@@ -516,12 +559,14 @@ describe("SshGitHost answers to Claude Code's probe", () => {
   });
 
   test("fails a reset, naming the pid, while a held probe still runs", async (t) => {
+    // arrange
     const { host } = await startHost(t);
     await host.register("hold.test", { probe: { kind: "hold" } });
     const window = await host.mark();
     const { child, exited } = startHeldProbe(t, host);
     const launch = await firstLaunchSince(host, window);
 
+    // act & assert
     await assert.rejects(
       host.reset(),
       (error: unknown) => error instanceof Error && error.message.includes(String(launch.pid)),
@@ -532,6 +577,7 @@ describe("SshGitHost answers to Claude Code's probe", () => {
   });
 
   test("ends a held probe on its own once its caller dies", async (t) => {
+    // arrange
     const { host } = await startHost(t);
     await host.register("hold.test", { probe: { kind: "hold" } });
     const window = await host.mark();
@@ -555,9 +601,11 @@ describe("SshGitHost answers to Claude Code's probe", () => {
     });
     const launch = await firstLaunchSince(host, window);
 
+    // act
     caller.kill("SIGKILL");
     await exited;
 
+    // assert
     try {
       await waitUntilProcessesExit([launch.pid], LAUNCH_TIMEOUT_MS);
     } finally {
@@ -570,16 +618,25 @@ describe("SshGitHost answers to Claude Code's probe", () => {
   });
 
   test("records two probes started at once as two whole launches", async (t) => {
+    // arrange
     const { host } = await startHost(t);
     const window = await host.mark();
 
+    // act
     await Promise.all([
       runSsh(host, [...PROBE_OPTIONS, `git@${HOST}`]),
       runSsh(host, [...PROBE_OPTIONS, `git@${HOST}`]),
     ]);
 
+    // assert
     const launches = await host.launchesSince(window);
-    assert.strictEqual(launches.length, 2);
+    assert.deepStrictEqual(
+      launches.map((launch) => launch.argv),
+      [
+        [...PROBE_OPTIONS, `git@${HOST}`],
+        [...PROBE_OPTIONS, `git@${HOST}`],
+      ],
+    );
     assert.notStrictEqual(launches[0]?.pid, launches[1]?.pid);
   });
 });
@@ -588,11 +645,14 @@ describe("SshGitHost answers to a transport launch", () => {
   const UPLOAD_PACK = "git-upload-pack 'acme/tools.git'";
 
   test("authenticates a probe of a host without repository access", async (t) => {
+    // arrange
     const { host } = await startHost(t);
     await host.register("no-repository.test", { probe: { kind: "no-repository", user: "acme" } });
 
+    // act
     const run = await runSsh(host, [...PROBE_OPTIONS, "git@no-repository.test"]);
 
+    // assert
     assert.deepStrictEqual(run, {
       exitCode: 1,
       stdout: "",
@@ -602,11 +662,14 @@ describe("SshGitHost answers to a transport launch", () => {
   });
 
   test("refuses a git-upload-pack launch to a host without repository access as GitHub does", async (t) => {
+    // arrange
     const { host } = await startHost(t);
     await host.register("no-repository.test", { probe: { kind: "no-repository", user: "acme" } });
 
+    // act
     const run = await runSsh(host, ["git@no-repository.test", UPLOAD_PACK]);
 
+    // assert
     assert.deepStrictEqual(run, {
       exitCode: 1,
       stdout: "",
@@ -647,32 +710,40 @@ describe("SshGitHost answers to a transport launch", () => {
     },
   ] as const) {
     test(`refuses a git-upload-pack launch to ${name} with its probe's answer and exit 255`, async (t) => {
+      // arrange
       const { host } = await startHost(t);
       await host.register(name, { probe });
       const probed = await runSsh(host, [...PROBE_OPTIONS, `git@${name}`]);
 
+      // act
       const run = await runSsh(host, [`git@${name}`, UPLOAD_PACK]);
 
+      // assert
       assert.deepStrictEqual(run, { exitCode: 255, stdout: "", stderr });
       assert.deepStrictEqual(run, probed);
     });
   }
 
   test("serves a clone from a host that holds only its probes", async (t) => {
+    // arrange
     const { host, tip } = await startHost(t);
     await host.register("hold.test", { probe: { kind: "hold" } });
     const client = await sshClient(t, host);
 
+    // act
     await runSystemGit(client.call, "clone", "-q", "git@hold.test:acme/tools.git", "tools");
 
+    // assert
     assert.strictEqual(await runSystemGit(client.inClone("tools"), "rev-parse", "HEAD"), tip);
   });
 
   test("fails a system git clone from a host without repository access", async (t) => {
+    // arrange
     const { host } = await startHost(t);
     await host.register("no-repository.test", { probe: { kind: "no-repository", user: "acme" } });
     const client = await sshClient(t, host);
 
+    // act & assert
     await assert.rejects(
       runSystemGit(client.call, "clone", "-q", "git@no-repository.test:acme/tools.git", "tools"),
       (error: unknown) =>
@@ -685,11 +756,14 @@ describe("SshGitHost answers to a transport launch", () => {
 
 describe("SshGitHost answers to ssh -G", () => {
   test("prints the host's config with no proxy line", async (t) => {
+    // arrange
     const { host } = await startHost(t);
     await host.register("github.com", { probe: { kind: "denied" } });
 
+    // act
     const run = await runSsh(host, ["-G", "git@github.com"]);
 
+    // assert
     assert.strictEqual(run.exitCode, 0);
     const lines = run.stdout.split("\n");
     assert.ok(lines.includes("hostname github.com"), run.stdout);
@@ -697,21 +771,26 @@ describe("SshGitHost answers to ssh -G", () => {
   });
 
   test("prints the proxy line the host's arm names", async (t) => {
+    // arrange
     const { host } = await startHost(t);
     await host.register("proxied.test", {
       probe: { kind: "denied" },
       proxy: "proxycommand nc %h %p",
     });
 
+    // act
     const run = await runSsh(host, ["-G", "git@proxied.test"]);
 
+    // assert
     assert.strictEqual(run.exitCode, 0);
     assert.ok(run.stdout.split("\n").includes("proxycommand nc %h %p"), run.stdout);
   });
 
   test("refuses a proxy that is not one proxy line", async (t) => {
+    // arrange
     const { host } = await startHost(t);
 
+    // act & assert
     await assert.rejects(
       host.register("proxied.test", { probe: { kind: "denied" }, proxy: "user root" }),
       /not one proxy line/,
@@ -721,6 +800,7 @@ describe("SshGitHost answers to ssh -G", () => {
 
 describe("SshGitHost beside HttpsGitHost", () => {
   test("serves a repository the https host publishes with the same HEAD over both", async (t) => {
+    // arrange
     const { root, closeLater } = await caseRoot(t);
     const https = await HttpsGitHost.start(path.join(root, "git-host"));
     closeLater(https);
@@ -733,9 +813,11 @@ describe("SshGitHost beside HttpsGitHost", () => {
     const client = await sshClient(t, ssh);
     const overHttps = { ...client.call, variables: { GIT_SSL_CAINFO: https.certificatePath } };
 
+    // act
     await runSystemGit(overHttps, "clone", "-q", https.repositoryUrl("tools"), "over-https");
     await runSystemGit(client.call, "clone", "-q", `git@${HOST}:acme/tools.git`, "over-ssh");
 
+    // assert
     const heads = await Promise.all(
       ["over-https", "over-ssh"].map((clone) =>
         runSystemGit(client.inClone(clone), "rev-parse", "HEAD"),
