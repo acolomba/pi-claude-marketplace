@@ -42,27 +42,6 @@ El comando `/claude:plugin` gestiona los mercados y complementos de Claude, como
 - [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) 7.0.1 o una versión 7.x posterior (opcional, `pi install npm:pi-mcp-adapter`). Admite más funciones de MCP que el MCP integrado de Pi.
 - [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows) 3.15.0 o posterior (opcional pero recomendado, `pi install npm:@quintinshaw/pi-dynamic-workflows`)
 
-### Submódulos de Git
-
-La extensión descarga los submódulos de git cuando clona un complemento o un mercado. Un submódulo es un repositorio de git que otro repositorio incluye en una confirmación fija.
-
-Las versiones de git anteriores a estas tienen fallos de seguridad conocidos cuando clonan un repositorio que tiene submódulos. Cada lista nombra la primera versión corregida de cada serie de versiones:
-
-- CVE-2024-32002: 2.39.4, 2.40.2, 2.41.1, 2.42.2, 2.43.4, 2.44.1 y 2.45.1.
-- CVE-2025-48384: 2.43.7, 2.44.4, 2.45.4, 2.46.4, 2.47.3, 2.48.2, 2.49.1 y 2.50.1.
-
-Las distribuciones de Linux a menudo añaden estas correcciones a una versión anterior de git y mantienen su número de versión. Por ejemplo, Debian 12 incluye git 2.39.5 con la corrección de CVE-2025-48384. Por eso, la salida de `git --version` no te dice si tu git tiene una corrección. Para saberlo, lee el registro de cambios de tu paquete de git o los avisos de seguridad de tu sistema.
-
-Las actualizaciones de tu propio sistema son las que mantienen git seguro. Instálalas con regularidad:
-
-- En Debian y Ubuntu, `apt` actualiza el paquete `git`.
-- En macOS, Actualización de Software instala nuevas Command Line Tools, que contienen `/usr/bin/git`.
-- En Windows, `git update-git-for-windows` actualiza Git for Windows.
-
-Si instalaste git de otra forma, por ejemplo con Homebrew, actualízalo de esa forma.
-
-Git rechaza un submódulo cuya URL es una ruta local o una URL `file://`. La extensión desactiva las URL de submódulo que ejecutan un comando `ext::`. Un complemento o un mercado con un submódulo así falla como `{unsupported source}`. `GIT_ALLOW_PROTOCOL` es una variable de entorno de git que lista los protocolos que git puede usar. Si la defines, la extensión bloquea cada uno de `https`, `http`, `ssh` y `file` que tu lista omite.
-
 ## Uso
 
 Para scripts, consulta [Salida JSON](docs/json-output.md).
