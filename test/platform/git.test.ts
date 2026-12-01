@@ -3743,6 +3743,29 @@ describe("listLocalTags", () => {
     assert.deepStrictEqual(tags, []);
   });
 
+  test("D-SG-09: resolves a tag that for-each-ref peeled only to an inner tag with one rev-parse", async () => {
+    // arrange
+    const inner = "1".repeat(40);
+    const commit = "2".repeat(40);
+    const { gitProcess, requests } = sequencedGitProcess([
+      printed(`tot tag ${"3".repeat(40)} tag ${inner}\n`),
+      printed(`${commit}\n`),
+    ]);
+
+    // act
+    const tags = await listLocalTags({ dir: "/repo" }, gitProcess);
+
+    // assert
+    assert.deepStrictEqual(tags, [{ name: "tot", oid: commit }]);
+    assert.deepStrictEqual(
+      requests.map(({ subcommand, operands }) => [subcommand, operands]),
+      [
+        ["for-each-ref", ["refs/tags"]],
+        ["rev-parse", ["refs/tags/tot^{commit}"]],
+      ],
+    );
+  });
+
   test("D-SG-09, D-SG-13: lists with one local for-each-ref and peels again only a tag of a tag that git left at its inner tag", async (t) => {
     // arrange
     setGitTimeoutVariable(t, "4321");
