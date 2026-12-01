@@ -20,8 +20,10 @@ import {
   parseCgiResponse,
   runHttpBackend,
 } from "../../features/lib/https-git-host/cgi.ts";
+import { useAllowlistedProcessEnvironment } from "../platform/process-environment.ts";
 
 import type { CgiRequest, CgiResponse } from "../../features/lib/https-git-host/cgi.ts";
+import type { TestContext } from "node:test";
 
 describe("parseCgiResponse", () => {
   for (const { title, output, expectedResponse } of [
@@ -159,10 +161,18 @@ describe("parseCgiResponse", () => {
   }
 });
 
+const SHELL_PATH = "/shell/bin";
+
+/** Leaves only the shell's PATH in `process.env` until the case `t` ends. */
+function useShellPath(t: TestContext): void {
+  t.mock.property(process, "platform", "linux");
+  useAllowlistedProcessEnvironment(t, [], { PATH: SHELL_PATH });
+}
+
 /** The keys every CGI environment of the host at `/run/repositories` holds. */
 function serverEnvironment(): NodeJS.ProcessEnv {
   return {
-    PATH: process.env.PATH ?? "",
+    PATH: SHELL_PATH,
     HOME: "/run/cgi-home",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
@@ -201,8 +211,41 @@ function protocolV2PostEnvironment(): NodeJS.ProcessEnv {
 }
 
 describe("cgiEnvironment", () => {
-  test("passes the Git-Protocol header and the length of the buffered body", () => {
+  test("builds the environment from scratch, without an inherited git variable", (t) => {
     // arrange
+    t.mock.property(process, "platform", "linux");
+    useAllowlistedProcessEnvironment(t, [], {
+      PATH: SHELL_PATH,
+      GIT_DIR: "/worker/repo/.git",
+      GIT_INDEX_FILE: "/worker/repo/.git/index",
+      GIT_CONFIG_SYSTEM: "/worker/gitconfig",
+      GIT_CONFIG_GLOBAL: "/worker/home/.gitconfig",
+      GIT_ASKPASS: "/worker/askpass",
+    });
+    const request = {
+      method: "GET",
+      url: new URL("https://127.0.0.1:4443/acme/tools.git/info/refs?service=git-upload-pack"),
+      headers: {},
+      body: Buffer.alloc(0),
+    } satisfies CgiRequest;
+
+    // act
+    const environment = cgiEnvironment(request, "/run/repositories", "/run/cgi-home");
+
+    // assert
+    assert.deepStrictEqual(environment, {
+      ...serverEnvironment(),
+      PATH_INFO: "/acme/tools.git/info/refs",
+      QUERY_STRING: "service=git-upload-pack",
+      REQUEST_METHOD: "GET",
+      CONTENT_TYPE: "",
+      CONTENT_LENGTH: "0",
+    });
+  });
+
+  test("passes the Git-Protocol header and the length of the buffered body", (t) => {
+    // arrange
+    useShellPath(t);
     const request = protocolV2Post();
 
     // act
@@ -227,8 +270,9 @@ describe("cgiEnvironment", () => {
       expectedProtocol: {},
     },
   ] as const) {
-    test(title, () => {
+    test(title, (t) => {
       // arrange
+      useShellPath(t);
       const request = protocolV2Post();
 
       // act
@@ -242,8 +286,9 @@ describe("cgiEnvironment", () => {
     });
   }
 
-  test("passes the Content-Encoding header of a compressed request", () => {
+  test("passes the Content-Encoding header of a compressed request", (t) => {
     // arrange
+    useShellPath(t);
     const request = {
       method: "POST",
       url: new URL("https://127.0.0.1:4443/acme/tools.git/git-upload-pack"),

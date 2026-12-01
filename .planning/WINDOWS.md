@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 38
+open_count: 39
 waived_count: 53
 fixed_count: 58
-total_count: 149
-last_updated: 2026-11-30T11:55:57.336Z
+total_count: 150
+last_updated: 2026-12-01T19:28:13.846Z
 ---
 
 # Broken Windows Ledger
@@ -164,6 +164,7 @@ last_updated: 2026-11-30T11:55:57.336Z
 | 147 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01/SG-SUB-02 Windows (Git for Windows): a submodule plugin install and a submodule marketplace add | open |  | 2026-11-30T09:04:41.271Z |  |
 | 148 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01 a non-GnuTLS or other-distribution git on the refused submodule URL cases (cells pin Ubuntu git 2.43 wording) | open |  | 2026-11-30T09:04:41.412Z |  |
 | 149 | 8 | unrun-verify | README.es.md |  | [system-git] Deferred to the PR: SG-CLS-03 a human read of the Spanish README text the milestone added (git prerequisite, GitHub transport paragraph, Variables de entorno) | open |  | 2026-11-30T11:55:57.336Z |  |
+| 150 | 261120-i6p | unrun-verify | test/bridges/hooks/dispatch-exec.test.ts |  | [quick] the env -i runs of the portable dispatch case and of the integration hook and fork tests were not run: the session's permission classifier denied env -i | open |  | 2026-12-01T19:28:13.846Z |  |
 
 ````json
 [
@@ -2045,6 +2046,19 @@ last_updated: 2026-11-30T11:55:57.336Z
     "status": "open",
     "reason": "",
     "recorded_at": "2026-11-30T11:55:57.336Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 150,
+    "kind": "unrun-verify",
+    "phase": "261120-i6p",
+    "file": "test/bridges/hooks/dispatch-exec.test.ts",
+    "line": null,
+    "description": "[quick] the env -i runs of the portable dispatch case and of the integration hook and fork tests were not run: the session's permission classifier denied env -i",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-01T19:28:13.846Z",
     "resolved_at": null,
     "milestone": null
   }

@@ -32,6 +32,8 @@
   - `GIT_ALLOW_PROTOCOL` now limits the protocols that git uses, as in Claude Code.
   - A plugin pinned to a commit that its repository lacks still fails as `{source missing}`, and the message now shows git's own checkout error, as in Claude Code.
 
+- Internal: tests now give each child process only the environment variables it needs, so a large or unusual shell environment no longer breaks them. (#331)
+
 - A plugin with no component that Pi supports, such as an LSP-only plugin, is now `unavailable`, and `--partial` cannot install it. (#339)
 
 - `/claude:plugin reload` now reloads Pi, also over RPC, where Pi has no `/reload`, and plugin `SessionStart` hooks now behave more like Claude Code. (#332)

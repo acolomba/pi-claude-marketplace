@@ -14,8 +14,8 @@
  * `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE` (SG-TRN-06), then asserts
  * the exact key set of
  * `hermeticGitEnvironment` in each form the suites use, `cgiEnvironment`
- * under both SHA-want policies, `uploadPackEnvironment`, `rpcChildEnvironment`,
- * and `ipcChildEnvironment`, so a key a builder inherits fails one case.
+ * under both SHA-want policies, `uploadPackEnvironment`, and
+ * `rpcChildEnvironment`, so a key a builder inherits fails one case.
  *
  * Pi gets the run's GitHub base override, never the
  * shell's (GHB-01), and none when the run's environment has none (D-BG-01).
@@ -50,12 +50,12 @@ import { HttpsGitHost } from "../../features/lib/https-git-host/server.ts";
 import { rpcChildEnvironment } from "../../features/lib/pi-rpc.ts";
 import { SshGitHost } from "../../features/lib/ssh-git-host/host.ts";
 import { uploadPackEnvironment } from "../../features/lib/ssh-git-host/launch.ts";
-import { ipcChildEnvironment } from "../integration/ipc-child-environment.ts";
 import {
   createGitTestRepository,
   initGitTestCheckout,
   runSystemGit,
 } from "../platform/git-test-repository.ts";
+import { useAllowlistedProcessEnvironment } from "../platform/process-environment.ts";
 
 import type { HermeticGitVariables } from "../../features/lib/hermetic-git.ts";
 import type { CgiRequest, ShaWantPolicy } from "../../features/lib/https-git-host/cgi.ts";
@@ -66,7 +66,7 @@ import type {
 } from "../../features/lib/pi-rpc.ts";
 import type { TestContext } from "node:test";
 
-const INHERITED_VARIABLES = {
+const SHELL_ONLY_VARIABLES = {
   GIT_DIR: "/shell/repo/.git",
   GIT_INDEX_FILE: "/shell/repo/.git/index",
   GIT_CONFIG_SYSTEM: "/shell/etc/gitconfig",
@@ -124,37 +124,17 @@ const INHERITED_VARIABLES = {
   PI_CM_HOOK_GATE: "shell-gate",
 } as const;
 
-/** Sets `name` in `process.env` to `value`, or removes it when `value` is undefined. */
-function setVariable(name: string, value: string | undefined): void {
-  if (value === undefined) {
-    Reflect.deleteProperty(process.env, name);
-  } else {
-    process.env[name] = value;
-  }
-}
+// The one variable of the shell that a suite child is meant to inherit.
+const SHELL_PATH = "/shell/bin";
 
 /**
- * Sets each of `planted` in `process.env` until the case `t` ends, removing a
- * name whose value is undefined, then restores what the runner had.
+ * Sets the shell's PATH and the shell-only variables in `process.env` until the
+ * case `t` ends, as if the Linux shell that runs the suite had set them. The
+ * cases then prove that a suite child does not receive the shell-only ones.
  */
-function plantVariables(
-  t: TestContext,
-  planted: Readonly<Record<string, string | undefined>>,
-): void {
-  const saved = Object.keys(planted).map((name) => [name, process.env[name]] as const);
-  t.after(() => {
-    for (const [name, value] of saved) {
-      setVariable(name, value);
-    }
-  });
-  for (const [name, value] of Object.entries(planted)) {
-    setVariable(name, value);
-  }
-}
-
-/** Sets the inherited variables in `process.env` until the case `t` ends. */
-function inheritVariables(t: TestContext): void {
-  plantVariables(t, INHERITED_VARIABLES);
+function setShellVariables(t: TestContext): void {
+  t.mock.property(process, "platform", "linux");
+  useAllowlistedProcessEnvironment(t, [], { ...SHELL_ONLY_VARIABLES, PATH: SHELL_PATH });
 }
 
 /** A fresh root for one case, and a way to close a host in it before the root goes. */
@@ -197,10 +177,10 @@ const sandbox = {
   cwd: "/sandbox/project",
 } satisfies RpcSandbox;
 
-/** The eight keys of every suite git whose HOME is `home`, with the runner's PATH. */
+/** The eight keys of every suite git whose HOME is `home`, with the shell's PATH. */
 function suiteGitKeys(home: string): NodeJS.ProcessEnv {
   return {
-    PATH: process.env.PATH ?? "",
+    PATH: SHELL_PATH,
     HOME: home,
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
@@ -244,7 +224,7 @@ describe("hermeticGitEnvironment", () => {
   }>) {
     test(title, (t) => {
       // arrange
-      inheritVariables(t);
+      setShellVariables(t);
 
       // act
       const environment = hermeticGitEnvironment("/scratch/home", variables);
@@ -274,7 +254,7 @@ describe("cgiEnvironment", () => {
   }>) {
     test(title, (t) => {
       // arrange
-      inheritVariables(t);
+      setShellVariables(t);
       const request = {
         method: "GET",
         url: new URL("https://127.0.0.1:4443/acme/tools.git/info/refs?service=git-upload-pack"),
@@ -320,7 +300,7 @@ describe("uploadPackEnvironment", () => {
   }>) {
     test(title, (t) => {
       // arrange
-      inheritVariables(t);
+      setShellVariables(t);
 
       // act
       const environment = uploadPackEnvironment("/run/ssh-host/home", gitProtocol);
@@ -334,68 +314,10 @@ describe("uploadPackEnvironment", () => {
   }
 });
 
-describe("ipcChildEnvironment", () => {
-  // The runner's own values, which the child must keep: the preload's test
-  // home always, and the coverage directory only when the runner collects.
-  const testHome = process.env.PI_CM_TEST_HOME;
-  const coverage = process.env.NODE_V8_COVERAGE;
-  const runnerKeys = {
-    PATH: process.env.PATH ?? "",
-    PI_CM_TEST_HOME: testHome,
-    ...(coverage === undefined ? {} : { NODE_V8_COVERAGE: coverage }),
-  };
-
-  for (const { title, options, expectedEnvironment } of [
-    {
-      title: "returns PATH, HOME, the runner's test home and coverage, and no inherited variable",
-      options: { home: "/run/child-home" },
-      expectedEnvironment: { ...runnerKeys, HOME: "/run/child-home" },
-    },
-    {
-      title: "adds the named agent directory and no inherited variable",
-      options: { home: "/run/child-home", agentDir: "/run/child-agent" },
-      expectedEnvironment: {
-        ...runnerKeys,
-        HOME: "/run/child-home",
-        PI_CODING_AGENT_DIR: "/run/child-agent",
-      },
-    },
-  ] satisfies ReadonlyArray<{
-    title: string;
-    options: Parameters<typeof ipcChildEnvironment>[0];
-    expectedEnvironment: NodeJS.ProcessEnv;
-  }>) {
-    test(title, (t) => {
-      // arrange
-      inheritVariables(t);
-
-      // act
-      const environment = ipcChildEnvironment(options);
-
-      // assert
-      assert.deepStrictEqual(environment, expectedEnvironment);
-    });
-  }
-
-  test("throws when the runner has no test home, so a forked child cannot move its HOME", (t) => {
-    // arrange
-    inheritVariables(t);
-    plantVariables(t, { PI_CM_TEST_HOME: undefined });
-
-    // act & assert
-    assert.throws(() => ipcChildEnvironment({ home: "/run/child-home" }), {
-      name: "Error",
-      message:
-        "PI_CM_TEST_HOME is not set: run the integration suite through " +
-        "`node --import scripts/isolated-pi-home.mjs`, or a forked child moves its HOME",
-    });
-  });
-});
-
 describe("rpcChildEnvironment", () => {
   test("adds the four git keys, the run's PATH and GitHub base override, and no inherited variable", (t) => {
     // arrange
-    inheritVariables(t);
+    setShellVariables(t);
     const git = {
       NODE_EXTRA_CA_CERTS: "/run/cert.pem",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -424,7 +346,7 @@ describe("rpcChildEnvironment", () => {
 
   test("adds the run's background update delay, not the shell's", (t) => {
     // arrange
-    inheritVariables(t);
+    setShellVariables(t);
     const git = {
       NODE_EXTRA_CA_CERTS: "/run/cert.pem",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -455,7 +377,7 @@ describe("rpcChildEnvironment", () => {
 
   test("D-SG-13, D-SG-15: adds a scenario Pi's git timeout and keep variables, not the shell's", (t) => {
     // arrange
-    inheritVariables(t);
+    setShellVariables(t);
     const git = {
       NODE_EXTRA_CA_CERTS: "/run/cert.pem",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -486,7 +408,7 @@ describe("rpcChildEnvironment", () => {
 
   test("D-SG-38: adds a scenario Pi's GIT_ALLOW_PROTOCOL, not the shell's", (t) => {
     // arrange
-    inheritVariables(t);
+    setShellVariables(t);
     const git = {
       NODE_EXTRA_CA_CERTS: "/run/cert.pem",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -515,7 +437,7 @@ describe("rpcChildEnvironment", () => {
 
   test("D-SG-24: adds a scenario Pi's CLAUDE_CODE_PLUGIN_PREFER_HTTPS and CLAUDE_CODE_REMOTE, not the shell's", (t) => {
     // arrange
-    inheritVariables(t);
+    setShellVariables(t);
     const git = {
       NODE_EXTRA_CA_CERTS: "/run/cert.pem",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -546,7 +468,7 @@ describe("rpcChildEnvironment", () => {
 
   test("D-SG-18: adds a scenario Pi's GIT_SSH_COMMAND and GIT_SSH, not the shell's", (t) => {
     // arrange
-    inheritVariables(t);
+    setShellVariables(t);
     const git = {
       NODE_EXTRA_CA_CERTS: "/run/cert.pem",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -577,7 +499,7 @@ describe("rpcChildEnvironment", () => {
 
   test("SG-AUTH-01: adds a scenario Pi's GITHUB_TOKEN and GH_TOKEN, not the shell's", (t) => {
     // arrange
-    inheritVariables(t);
+    setShellVariables(t);
     const git = {
       NODE_EXTRA_CA_CERTS: "/run/cert.pem",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -608,7 +530,7 @@ describe("rpcChildEnvironment", () => {
 
   test("omits the GitHub base override when the run's git environment has none", (t) => {
     // arrange
-    inheritVariables(t);
+    setShellVariables(t);
     const git = {
       NODE_EXTRA_CA_CERTS: "/run/cert.pem",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -635,7 +557,7 @@ describe("rpcChildEnvironment", () => {
 
   test("adds the profile's TMPDIR, not the shell's, to the git environment", (t) => {
     // arrange
-    inheritVariables(t);
+    setShellVariables(t);
     const git = {
       NODE_EXTRA_CA_CERTS: "/run/cert.pem",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -666,7 +588,7 @@ describe("rpcChildEnvironment", () => {
 
   test("adds the profile's background-child marker, not the shell's", (t) => {
     // arrange
-    inheritVariables(t);
+    setShellVariables(t);
     const git = {
       NODE_EXTRA_CA_CERTS: "/run/cert.pem",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -701,7 +623,7 @@ describe("rpcChildEnvironment", () => {
 
   test("adds the profile's hook gate, not the shell's", (t) => {
     // arrange
-    inheritVariables(t);
+    setShellVariables(t);
     const git = {
       NODE_EXTRA_CA_CERTS: "/run/cert.pem",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -736,7 +658,7 @@ describe("rpcChildEnvironment", () => {
 
   test("D-BG-01: adds the routed profile's https_proxy and no_proxy, not the shell's", (t) => {
     // arrange
-    inheritVariables(t);
+    setShellVariables(t);
     const git = {
       NODE_EXTRA_CA_CERTS: "/run/cert.pem",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -767,7 +689,7 @@ describe("rpcChildEnvironment", () => {
 
   test("returns only the allowlist, with the worker's PATH, without a git environment", (t) => {
     // arrange
-    inheritVariables(t);
+    setShellVariables(t);
 
     // act
     const environment = rpcChildEnvironment(sandbox);
@@ -777,7 +699,7 @@ describe("rpcChildEnvironment", () => {
       HOME: "/sandbox/home",
       PI_CODING_AGENT_DIR: "/sandbox/agent",
       PI_OFFLINE: "1",
-      PATH: process.env.PATH ?? "",
+      PATH: SHELL_PATH,
     });
   });
 });
@@ -802,7 +724,7 @@ describe("system git under the runner's planted git variables", () => {
     };
     const window = host.mark();
     const rewrite = `url.${CLOSED_PORT_URL}.insteadOf`;
-    plantVariables(t, {
+    useAllowlistedProcessEnvironment(t, ["PATH"], {
       GIT_CONFIG_COUNT: "1",
       GIT_CONFIG_KEY_0: rewrite,
       GIT_CONFIG_VALUE_0: `https://${host.address}/`,
@@ -857,7 +779,7 @@ describe("system git under the runner's planted git variables", () => {
       variables: { PATH: sshHost.searchPath() },
     };
     const window = await sshHost.mark();
-    plantVariables(t, {
+    useAllowlistedProcessEnvironment(t, ["PATH"], {
       GIT_SSH_COMMAND: "/bin/false",
       GIT_SSH: "/bin/false",
       GIT_SSH_VARIANT: "simple",

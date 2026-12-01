@@ -12,6 +12,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+import { hostVariables } from "./child-environment.ts";
+
 const execFileAsync = promisify(execFile);
 
 /**
@@ -38,7 +40,7 @@ export function hermeticGitEnvironment(
   variables: HermeticGitVariables = {},
 ): NodeJS.ProcessEnv {
   return {
-    PATH: process.env.PATH ?? "",
+    ...hostVariables(["PATH"]),
     HOME: home,
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
