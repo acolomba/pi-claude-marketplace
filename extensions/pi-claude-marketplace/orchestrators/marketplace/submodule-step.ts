@@ -46,7 +46,7 @@ import path from "node:path";
 
 import { selectMarketplaceSubmodules } from "../../domain/submodule-selection.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { GitCommandError } from "../../shared/errors.ts";
+import { errorMessage, GitCommandError } from "../../shared/errors.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { checkSubmoduleCommits } from "../submodule-check.ts";
 
@@ -143,9 +143,14 @@ function fetchedCount(selection: SubmoduleSelection): string {
  * regular file or a read fails.
  */
 async function recordedPaths(gitOps: GitOps, dir: string): Promise<RecordedPaths> {
-  const entry = await lstat(path.join(dir, ".gitmodules")).catch((err: unknown) =>
-    isMissing(err) ? null : undefined,
-  );
+  const entry = await lstat(path.join(dir, ".gitmodules")).catch((err: unknown) => {
+    if (isMissing(err)) {
+      return null;
+    }
+
+    logSwallowed("the .gitmodules of the marketplace clone could not be inspected", err);
+    return undefined;
+  });
   if (entry === null) {
     return [];
   }
@@ -223,8 +228,9 @@ async function trackedLinks(
       const target = targets[index];
       return target === undefined ? [] : [{ path: link, target }];
     });
-  } catch {
+  } catch (err) {
     // An unreadable link or folder makes the whole read undefined, as the doc above says.
+    logSwallowed("a tracked link of the marketplace clone could not be read", err);
     return undefined;
   }
 }
@@ -335,6 +341,7 @@ function isMissing(err: unknown): boolean {
 /** A failed git read answers `"unknown"`; any other error propagates. */
 function answerUnknownOnGitFailure(err: unknown): "unknown" {
   if (err instanceof GitCommandError) {
+    logSwallowed("the .gitmodules paths of the marketplace clone could not be read", err);
     return "unknown";
   }
 
@@ -344,8 +351,18 @@ function answerUnknownOnGitFailure(err: unknown): "unknown" {
 /** A failed git read answers undefined; any other error propagates. */
 function answerUndefinedOnGitFailure(err: unknown): undefined {
   if (err instanceof GitCommandError) {
+    logSwallowed("the index of the marketplace clone could not be listed", err);
     return undefined;
   }
 
   throw err;
+}
+
+/** Debug-log a failure the step answers by fetching every submodule (fail-open by design). */
+function logSwallowed(what: string, err: unknown): void {
+  const reason =
+    err instanceof GitCommandError
+      ? `git ${err.operation} failed (${err.kind})`
+      : errorMessage(err);
+  hookDebugLog(`${what}, fetching every submodule: ${reason}`, "git");
 }

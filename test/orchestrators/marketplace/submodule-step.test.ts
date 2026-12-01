@@ -222,15 +222,25 @@ test("D-SG-39: a .gitmodules that lstat cannot read fetches every submodule", as
   await symlink("loop", path.join(root, "loop"));
   const dir = path.join(root, "loop");
   const git = gitFor(dir, { entries: [] });
+  const logged = captureDebugLog(t);
 
   // act
   await runMarketplaceSubmoduleStep(git.gitOps, { dir });
 
   // assert
-  assert.deepStrictEqual(recordedCalls(git.state.calls), {
-    updateSubmodules: [{ dir, lane: "network", select: "all" }],
-    listIndexEntries: [{ dir }],
-  });
+  assert.deepStrictEqual(
+    { calls: recordedCalls(git.state.calls), logged },
+    {
+      calls: {
+        updateSubmodules: [{ dir, lane: "network", select: "all" }],
+        listIndexEntries: [{ dir }],
+      },
+      logged: [
+        "[git] the .gitmodules of the marketplace clone could not be inspected, fetching every submodule: ELOOP: too many symbolic links encountered, lstat '.gitmodules'",
+        "[git] marketplace clone: an unknown number of submodules recorded, fetching all",
+      ],
+    },
+  );
 });
 
 test("D-SG-39: a failed read of the .gitmodules paths fetches every submodule without listing the index", async (t) => {
@@ -238,14 +248,22 @@ test("D-SG-39: a failed read of the .gitmodules paths fetches every submodule wi
   const dir = await cloneWith(t, PLUGIN_MANIFEST);
   const git = gitFor(dir);
   const gitOps = failingRead(git.gitOps, "readSubmodulePaths", gitReadFailure());
+  const logged = captureDebugLog(t);
 
   // act
   await runMarketplaceSubmoduleStep(gitOps, { dir });
 
   // assert
-  assert.deepStrictEqual(recordedCalls(git.state.calls), {
-    updateSubmodules: [{ dir, lane: "network", select: "all" }],
-  });
+  assert.deepStrictEqual(
+    { calls: recordedCalls(git.state.calls), logged },
+    {
+      calls: { updateSubmodules: [{ dir, lane: "network", select: "all" }] },
+      logged: [
+        "[git] the .gitmodules paths of the marketplace clone could not be read, fetching every submodule: git ls-files -s failed (failed)",
+        "[git] marketplace clone: an unknown number of submodules recorded, fetching all",
+      ],
+    },
+  );
 });
 
 test("D-SG-39: a failed index listing fetches every submodule", async (t) => {
@@ -266,7 +284,10 @@ test("D-SG-39: a failed index listing fetches every submodule", async (t) => {
         readSubmodulePaths: [{ dir }],
         updateSubmodules: [{ dir, lane: "network", select: "all" }],
       },
-      logged: ["[git] marketplace clone: an unknown number of submodules recorded, fetching all"],
+      logged: [
+        "[git] the index of the marketplace clone could not be listed, fetching every submodule: git ls-files -s failed (failed)",
+        "[git] marketplace clone: an unknown number of submodules recorded, fetching all",
+      ],
     },
   );
 });
@@ -693,7 +714,10 @@ for (const { label, plant, fills, logged } of [
       await mkdir(path.join(dir, "plugins", "x"), { recursive: true });
     },
     fills: FILL_ALL,
-    logged: ["[git] marketplace clone: 2 submodules recorded, fetching all"],
+    logged: [
+      "[git] a tracked link of the marketplace clone could not be read, fetching every submodule: ENOENT: no such file or directory, readlink 'lib'",
+      "[git] marketplace clone: 2 submodules recorded, fetching all",
+    ],
   },
   {
     label: "held as a regular file",

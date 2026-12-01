@@ -1674,7 +1674,11 @@ export async function sshShowsDirectGitHub(
   let run: SshRun;
   try {
     run = await gitProcess.ssh("github-config");
-  } catch {
+  } catch (error: unknown) {
+    hookDebugLog(
+      `could not read the user's ssh settings: ${redactAbsolutePaths(errorMessage(error))}`,
+      "git",
+    );
     return { kind: "ran", direct: false, exitCode: null };
   }
 
@@ -1718,6 +1722,10 @@ export async function sshShowsDirectGitHubThroughGit(
     ({ stderr } = run);
   } catch (error: unknown) {
     if (!(error instanceof GitCommandError) || error.kind === "timeout") {
+      hookDebugLog(
+        `could not read the ssh settings through git, treating them as not direct: ${redactAbsolutePaths(errorMessage(error))}`,
+        "git",
+      );
       return false;
     }
 

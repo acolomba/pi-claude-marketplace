@@ -461,6 +461,10 @@ async function checkoutMirrorIntoStaging(
   } catch (err) {
     const leak = await cleanupStaging(ops, staging, COMMIT_COPY_STAGING);
     if (isGitFailureOf(err, ["commit-missing", "local-ref-missing"])) {
+      if (leak !== undefined) {
+        hookDebugLog(leak, "git");
+      }
+
       return undefined;
     }
 

@@ -4207,17 +4207,21 @@ describe("sshShowsDirectGitHub", () => {
     assert.deepStrictEqual(checked, { kind: "missing" });
   });
 
-  test("D-SG-18: reads a launch that throws as not direct with no exit code", async () => {
+  test("D-SG-18: reads a launch that throws as not direct with no exit code", async (t) => {
     // arrange
     const { gitProcess } = sshAnsweringGitProcess(() =>
       Promise.reject(new Error("spawn ssh EACCES")),
     );
+    const logged = captureDebugLog(t);
 
     // act
     const checked = await sshShowsDirectGitHub(gitProcess);
 
     // assert
     assert.deepStrictEqual(checked, { kind: "ran", direct: false, exitCode: null });
+    assert.deepStrictEqual(logged, [
+      "[git] could not read the user's ssh settings: spawn ssh EACCES",
+    ]);
   });
 });
 
@@ -4311,30 +4315,38 @@ describe("sshShowsDirectGitHubThroughGit", () => {
     });
   }
 
-  test("SG-SSH-05: reads a run that timed out as not direct, whatever it printed", async () => {
+  test("SG-SSH-05: reads a run that timed out as not direct, whatever it printed", async (t) => {
     // arrange
     const failure = new GitCommandError(
       { kind: "timeout", timeoutMs: 5_000 },
       { operation: "ls-remote", stderr: DIRECT },
     );
     const { gitProcess } = answeringGitProcess(() => Promise.reject(failure));
+    const logged = captureDebugLog(t);
 
     // act
     const direct = await sshShowsDirectGitHubThroughGit(SSH_URL, gitProcess);
 
     // assert
     assert.strictEqual(direct, false);
+    assert.deepStrictEqual(logged, [
+      "[git] could not read the ssh settings through git, treating them as not direct: git ls-remote timed out after 5000 ms",
+    ]);
   });
 
-  test("SG-SSH-05: reads a failure that is not git's as not direct", async () => {
+  test("SG-SSH-05: reads a failure that is not git's as not direct", async (t) => {
     // arrange
-    const { gitProcess } = answeringGitProcess(() => Promise.reject(new Error(DIRECT)));
+    const { gitProcess } = answeringGitProcess(() => Promise.reject(new Error("spawn git EACCES")));
+    const logged = captureDebugLog(t);
 
     // act
     const direct = await sshShowsDirectGitHubThroughGit(SSH_URL, gitProcess);
 
     // assert
     assert.strictEqual(direct, false);
+    assert.deepStrictEqual(logged, [
+      "[git] could not read the ssh settings through git, treating them as not direct: spawn git EACCES",
+    ]);
   });
 });
 

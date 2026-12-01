@@ -395,6 +395,37 @@ test("NFR-10: refuses a submodule whose path leaves the clone through a link mad
   });
 });
 
+test("NFR-10: names a containment read that fails for another reason in the debug detail", async (t) => {
+  // arrange
+  const clone = await twoLevelClone(t);
+  const { gitOps: ops } = await recordedGitOps(t);
+  const gitOps: GitOps = {
+    ...ops,
+    async resolveRef(opts) {
+      const head = await ops.resolveRef(opts);
+      await rm(path.join(clone.dir, "libs"), { recursive: true, force: true });
+      await writeFile(path.join(clone.dir, "libs"), "a file\n");
+      return head;
+    },
+  };
+  const logged = captureDebugLog(t);
+
+  // act
+  await assert.rejects(checkSubmoduleCommits(gitOps, clone.dir), (error: unknown) => {
+    assert.ok(error instanceof SubmoduleCheckError);
+    assert.deepStrictEqual(
+      { detail: error.detail, path: error.path },
+      { detail: "blocked", path: "libs/sub" },
+    );
+    return true;
+  });
+
+  // assert
+  assert.deepStrictEqual(logged, [
+    "[git] could not check the submodules of a clone: submodule libs/sub could not be checked for containment: ENOTDIR: not a directory, lstat 'sub'",
+  ]);
+});
+
 test("D-SG-36: a clone whose .git/modules cannot be read for another reason is still checked", async (t) => {
   // arrange
   const root = await createGitTestDirectory(t, { boundary: "local" });

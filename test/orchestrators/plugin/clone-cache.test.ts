@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
-import {
+import fsPromises, {
   chmod,
   mkdir,
   mkdtemp,
@@ -55,6 +55,7 @@ import {
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { classifyGitFailure } from "../../../extensions/pi-claude-marketplace/shared/git-failure-classifiers.ts";
 import { HttpsGitHost } from "../../../features/lib/https-git-host/server.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { MISSING_OID } from "../../platform/git-ops-contract.ts";
 import { checkoutFailure, createGitOpsFake } from "../../platform/git-ops-fake.ts";
 import {
@@ -4352,6 +4353,43 @@ void test("GIT-01: a mirror that lacks the commit falls back to a clone of it", 
 
   // assert
   assert.strictEqual(state.cloneCalls.length, 1);
+});
+
+void test("GIT-01: a mirror that lacks the commit logs the staging it could not remove and clones instead", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const cloneUrl = "https://example.com/repo";
+  await seedMirror(locations, cloneUrl);
+  const { gitOps, state } = failingFirstCheckout(checkoutFailure(PIN_40));
+  const realRm = fsPromises.rm.bind(fsPromises);
+  let refused = false;
+  t.mock.method(fsPromises, "rm", (target: string, options?: Parameters<typeof rm>[1]) => {
+    if (!refused) {
+      refused = true;
+      return Promise.reject(Object.assign(new Error("resource busy"), { code: "EBUSY" }));
+    }
+
+    return realRm(target, options);
+  });
+  const logged = captureDebugLog(t);
+
+  // act
+  await materializePluginCommitCopy({
+    locations,
+    cloneUrl,
+    transport: oneAttempt(cloneUrl),
+    sha: PIN_40,
+    gitOps,
+    resolveAuth: publicCloneAuth,
+  });
+
+  // assert
+  assert.strictEqual(state.cloneCalls.length, 1);
+  assert.strictEqual(logged.length, 1);
+  assert.match(
+    logged[0]!,
+    /^\[git\] failed to clean up plugin commit copy staging at [^ ]+: resource busy$/,
+  );
 });
 
 void test("GIT-01: any other checkout failure propagates without a clone", async (t) => {

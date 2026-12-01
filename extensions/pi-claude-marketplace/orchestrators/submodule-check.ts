@@ -34,7 +34,7 @@ import {
   SubmoduleCheckError,
   SubmoduleCommitMismatchError,
 } from "../shared/errors.ts";
-import { assertPathInside } from "../shared/path-safety.ts";
+import { assertPathInside, PathContainmentError } from "../shared/path-safety.ts";
 
 import type { GitOps } from "./marketplace/shared.ts";
 import type { Stats } from "node:fs";
@@ -166,11 +166,18 @@ async function checkSubmodule(
     throw refusal(
       "blocked",
       shown,
-      `submodule ${compactOutput(shown)} is, or is under, a symlink or a file: ${errorMessage(err)}`,
+      `submodule ${compactOutput(shown)} ${containmentDetail(err)}: ${errorMessage(err)}`,
       err,
     );
   });
   await checkLevel(gitOps, cloneRoot, submoduleDir, `${shown}/`);
+}
+
+/** The debug detail of a refused submodule path: a link or file only for a containment refusal. */
+function containmentDetail(err: unknown): string {
+  return err instanceof PathContainmentError
+    ? "is, or is under, a symlink or a file"
+    : "could not be checked for containment";
 }
 
 /**
