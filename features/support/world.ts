@@ -183,8 +183,9 @@ export interface PiProfile {
    * `extraExtensions` (D-BG-01). `usePiWithProfile()` refuses it when
    * `extraExtensions` lacks the GitHub redirect, or when `httpsProxy` names no
    * CONNECT proxy, because such a Pi or its system git would reach GitHub's
-   * real address with nothing to keep its requests on this machine (03-SECURITY
-   * F-5). It also refuses it with `leadingExtensions`, which the terminal
+   * real address with nothing to keep its requests on this machine
+   * (SG-HRN-01).
+   * It also refuses it with `leadingExtensions`, which the terminal
    * session cannot load ahead of the real extension.
    */
   readonly withoutGitHubBaseOverride?: true;
@@ -964,7 +965,7 @@ export class ScenarioWorld extends World {
     }
 
     if (profile.withoutGitHubBaseOverride === true) {
-      // 03-SECURITY F-5: without the CONNECT proxy, the system git of a Pi
+      // SG-HRN-01: without the CONNECT proxy, the system git of a Pi
       // that has no base override would reach the real github.com.
       if (profile.httpsProxy === undefined) {
         throw new Error(

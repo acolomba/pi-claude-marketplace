@@ -7,7 +7,7 @@ const execFileAsync = promisify(execFile);
  * Returns the pids of the members of the process group `pgid` that are not
  * zombies, from one `ps` run. A zombie runs nothing, but it stays in its
  * group until its parent reaps it: after a group kill, a `git` that nothing
- * has reaped yet stays a zombie for about 2 s (E9). So a check for leftover
+ * has reaped yet stays a zombie for about 2 s. So a check for leftover
  * processes leaves zombies out. POSIX only: Windows has no `ps` and no
  * process groups.
  */

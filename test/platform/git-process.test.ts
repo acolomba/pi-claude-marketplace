@@ -4412,44 +4412,40 @@ exit 255
     await assert.rejects(listed, rejectsAs("ssh-host-key-unknown", 128));
   });
 
-  test(
-    "SG-PRC-02, E9: leaves no process of a timed-out https command",
-    PROCESS_GROUPS,
-    async (t) => {
-      // arrange
-      const fixture = await httpsFixture(t);
-      await fixture.host.arm("tools", { kind: "hold" });
-      const launcher = pidRecordingSpawn();
-      const git = await realGit({
-        root: fixture.root,
-        env: fixture.env,
-        config: "",
-        spawn: launcher.spawn,
-        killGraceMs: 500,
-      });
-      const window = fixture.host.mark();
+  test("SG-PRC-02: leaves no process of a timed-out https command", PROCESS_GROUPS, async (t) => {
+    // arrange
+    const fixture = await httpsFixture(t);
+    await fixture.host.arm("tools", { kind: "hold" });
+    const launcher = pidRecordingSpawn();
+    const git = await realGit({
+      root: fixture.root,
+      env: fixture.env,
+      config: "",
+      spawn: launcher.spawn,
+      killGraceMs: 500,
+    });
+    const window = fixture.host.mark();
 
-      // act
-      const listed = git.run({
-        subcommand: "ls-remote",
-        lane: "network",
-        operands: [fixture.url],
-        timeoutMs: 1_500,
-      });
+    // act
+    const listed = git.run({
+      subcommand: "ls-remote",
+      lane: "network",
+      operands: [fixture.url],
+      timeoutMs: 1_500,
+    });
 
-      // assert
-      await assert.rejects(listed, rejectsWithTimeout(1_500));
-      await fixture.host.waitForRequestsSettledAfter(window);
-      assert.deepStrictEqual(fixture.host.requestsSince(window).requests, [
-        {
-          method: "GET",
-          path: "/acme/tools.git/info/refs?service=git-upload-pack",
-          status: "dropped",
-        },
-      ]);
-      assert.deepStrictEqual(await livingGroupMembers(launcher.pidOf("ls-remote")), []);
-    },
-  );
+    // assert
+    await assert.rejects(listed, rejectsWithTimeout(1_500));
+    await fixture.host.waitForRequestsSettledAfter(window);
+    assert.deepStrictEqual(fixture.host.requestsSince(window).requests, [
+      {
+        method: "GET",
+        path: "/acme/tools.git/info/refs?service=git-upload-pack",
+        status: "dropped",
+      },
+    ]);
+    assert.deepStrictEqual(await livingGroupMembers(launcher.pidOf("ls-remote")), []);
+  });
 
   test(
     "SG-PRC-02, E8: leaves no process of a timed-out ssh command whose ssh never answers",

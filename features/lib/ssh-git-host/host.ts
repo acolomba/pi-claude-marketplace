@@ -50,6 +50,13 @@ function shellQuoted(text: string): string {
   return `'${text}'`;
 }
 
+async function awaitExits(launches: readonly SshLaunchRecord[]): Promise<void> {
+  await waitUntilProcessesExit(
+    launches.map((launch) => launch.pid),
+    STUB_EXIT_GRACE_MS,
+  );
+}
+
 /**
  * The SSH stand-in. Start one with `SshGitHost.start()`, put `searchPath()`
  * on the PATH of every git and Pi that must reach it, register the hosts a
@@ -136,19 +143,12 @@ export class SshGitHost {
     this.hosts.clear();
     await this.writeHosts();
     await writeFile(this.launchesPath, "");
-    await SshGitHost.awaitExits(launches);
+    await awaitExits(launches);
   }
 
   /** Fails, naming the pids, when a stub the stand-in recorded still runs after a short grace. */
   async close(): Promise<void> {
-    await SshGitHost.awaitExits(await this.readLaunches());
-  }
-
-  private static async awaitExits(launches: readonly SshLaunchRecord[]): Promise<void> {
-    await waitUntilProcessesExit(
-      launches.map((launch) => launch.pid),
-      STUB_EXIT_GRACE_MS,
-    );
+    await awaitExits(await this.readLaunches());
   }
 
   /** Writes the hosts file whole through a temporary file and a rename, so a stub never reads half. */

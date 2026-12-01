@@ -192,28 +192,6 @@ Given(
   },
 );
 
-When(
-  "the folder that holds the checkout of the marketplace {string} in the {word} scope becomes writable again",
-  async function (this: ScenarioWorld, name: string, scope: string) {
-    const folder = checkoutsFolderOf(this, scope);
-    await chmod(folder, 0o755);
-    assert.strictEqual((await stat(folder)).mode & 0o777, 0o755);
-    assert.equal((await stat(path.join(folder, name))).isDirectory(), true);
-  },
-);
-
-// APL-D1, NFR-5: a load repairs no clone, so the settings stay until an update
-// clones the marketplace again.
-Then(
-  "the checkout of the marketplace {string} in the {word} scope keeps the git settings an earlier version made",
-  async function (this: ScenarioWorld, name: string, scope: string) {
-    assert.deepStrictEqual(
-      await readEarlierVersionGitSettings(checkoutOf(this, scope, name), this.gitHost.gitHome),
-      EARLIER_VERSION_GIT_SETTINGS,
-    );
-  },
-);
-
 // Q-01 / MA-12: plants at `sources/<name>` the checkout an interrupted add
 // leaves: a clone of the published marketplace whose `origin` is `origin`,
 // with the ownership marker `marketplace add` writes into every clone it
@@ -271,6 +249,28 @@ Given(
     await mkdir(checkout, { recursive: true });
     await writeFile(path.join(checkout, "notes.txt"), "the user's notes");
     assert.deepStrictEqual(await readdir(checkout), ["notes.txt"]);
+  },
+);
+
+When(
+  "the folder that holds the checkout of the marketplace {string} in the {word} scope becomes writable again",
+  async function (this: ScenarioWorld, name: string, scope: string) {
+    const folder = checkoutsFolderOf(this, scope);
+    await chmod(folder, 0o755);
+    assert.strictEqual((await stat(folder)).mode & 0o777, 0o755);
+    assert.equal((await stat(path.join(folder, name))).isDirectory(), true);
+  },
+);
+
+// APL-D1, NFR-5: a load repairs no clone, so the settings stay until an update
+// clones the marketplace again.
+Then(
+  "the checkout of the marketplace {string} in the {word} scope keeps the git settings an earlier version made",
+  async function (this: ScenarioWorld, name: string, scope: string) {
+    assert.deepStrictEqual(
+      await readEarlierVersionGitSettings(checkoutOf(this, scope, name), this.gitHost.gitHome),
+      EARLIER_VERSION_GIT_SETTINGS,
+    );
   },
 );
 

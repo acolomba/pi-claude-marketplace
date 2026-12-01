@@ -200,11 +200,16 @@ export async function pushSkillRepository(
   }
 
   await git("commit", "-q", "--allow-empty", "-m", `publish ${repository.name} again`);
-  await git("push", "-q", "--atomic", "origin", "main", "main:stable");
+  await pushMainAndStable(git);
   return {
     ...repository,
     revisions: [...repository.revisions, await git("rev-parse", "HEAD")],
   };
+}
+
+// Pushes `main` and `stable` together, so the two never differ on the host.
+async function pushMainAndStable(git: (...args: string[]) => Promise<string>): Promise<void> {
+  await git("push", "-q", "--atomic", "origin", "main", "main:stable");
 }
 
 /** The latest revision of `repository`, which must have one. */
@@ -257,9 +262,9 @@ async function commitSubmodule(
   await git("config", "-f", ".gitmodules", `submodule.${at}.path`, at);
   await git("config", "-f", ".gitmodules", `submodule.${at}.url`, url);
   await git("add", ".gitmodules");
-  await git("update-index", "--add", "--cacheinfo", `160000,${commit},${at}`);
+  await git("update-index", "--add", "--cacheinfo", `${GITLINK_MODE},${commit},${at}`);
   await git("commit", "-q", "-m", `attach a submodule at ${at}`);
-  await git("push", "-q", "--atomic", "origin", "main", "main:stable");
+  await pushMainAndStable(git);
   return git("rev-parse", "HEAD");
 }
 
@@ -337,7 +342,7 @@ export async function writeMarketplaceLink(
   await symlink(target, path.join(root, link));
   await git("add", "--", link);
   await git("commit", "-q", "-m", `link ${link}`);
-  await git("push", "-q", "--atomic", "origin", "main", "main:stable");
+  await pushMainAndStable(git);
 }
 
 /**

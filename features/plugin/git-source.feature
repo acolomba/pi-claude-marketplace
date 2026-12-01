@@ -4,37 +4,59 @@ Feature: Plugin git source
   and the git host's request log shows when Pi reaches the network.
   A loopback https git host serves the plugin repositories.
 
-  Scenario Outline: Installing a plugin from a <plugin source kind> source clones its repository from the git host
-    Given the git repository "<repository>" holds these plugins:
-      | name     | version | path   |
-      | <plugin> | 1.0.0   | <path> |
+  Scenario: Installing a plugin from a url source clones its repository from the git host
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 1.0.0   |      |
     Given the marketplace "gits" is published as a dir source
     Given the marketplace "gits" offers these plugins from git repositories:
-      | name     | source kind          | repository   | pinned |
-      | <plugin> | <plugin source kind> | <repository> | false  |
+      | name | source kind | repository | pinned |
+      | urlp | url         | urlp       | false  |
     Given the marketplace "gits" is added to the project scope
-    When the user runs "/claude:plugin install <plugin>@gits --scope project"
+    When the user runs "/claude:plugin install urlp@gits --scope project"
     Then the result has these fields:
       | kind         | cascade |
       | severity     | info    |
       | needs reload | true    |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name     | status    | reasons | scope   | version |
-      | gits             | project           | <plugin>@gits | <plugin> | installed |         | project | 1.0.0   |
+      | marketplace name | marketplace scope | id        | name | status    | reasons | scope   | version |
+      | gits             | project           | urlp@gits | urlp | installed |         | project | 1.0.0   |
     Then the git host receives these requests:
-      | method | path                                                     | status |
-      | GET    | /acme/<repository>.git/info/refs?service=git-upload-pack | 200    |
-      | POST   | /acme/<repository>.git/git-upload-pack                   | 200    |
-      | POST   | /acme/<repository>.git/git-upload-pack                   | 200    |
+      | method | path                                             | status |
+      | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
     When the user reloads pi
     Then the session offers these skills:
-      | command               | description                |
-      | /skill:<plugin>-skill | A skill of <plugin> 1.0.0. |
+      | command           | description            |
+      | /skill:urlp-skill | A skill of urlp 1.0.0. |
 
-    Examples:
-      | plugin source kind | plugin | repository | path         |
-      | url                | urlp   | urlp       |              |
-      | git-subdir         | subp   | mono       | plugins/subp |
+  Scenario: Installing a plugin from a git-subdir source clones its repository from the git host
+    Given the git repository "mono" holds these plugins:
+      | name | version | path         |
+      | subp | 1.0.0   | plugins/subp |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | subp | git-subdir  | mono       | false  |
+    Given the marketplace "gits" is added to the project scope
+    When the user runs "/claude:plugin install subp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons | scope   | version |
+      | gits             | project           | subp@gits | subp | installed |         | project | 1.0.0   |
+    Then the git host receives these requests:
+      | method | path                                             | status |
+      | GET    | /acme/mono.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/mono.git/git-upload-pack                   | 200    |
+      | POST   | /acme/mono.git/git-upload-pack                   | 200    |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:subp-skill | A skill of subp 1.0.0. |
 
   Scenario: Installing a plugin from a url source outside github ignores an invalid github base address
     Given pi runs with the github base address "http://example.invalid"

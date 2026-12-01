@@ -7,9 +7,9 @@
  * git child never passes through it. git keys a credential by its request
  * host, so a credential stored for `github.com`, as a scenario's credential
  * step stores one, is found only when git still asks for `github.com`. Through
- * this proxy, git sends `CONNECT
- * github.com:443` and runs TLS inside the tunnel with the host name
- * `github.com`, and the git host's certificate names `github.com`, so git
+ * this proxy, git sends `CONNECT github.com:443` and runs TLS inside the
+ * tunnel with the host name `github.com`, and the git host's certificate names
+ * `github.com`, so git
  * verifies it with the harness CA alone. The proxy tunnels `github.com:443`
  * only, and only to the git host's loopback address. It answers every other
  * CONNECT target, and every plain proxy request, with 403 before it opens any

@@ -42,7 +42,7 @@ Feature: Plugin update
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id           | name    | status | reasons       | cause chain                                                                                                                                                | cause truncated | leaks | rollback partial | scope   |
+      | marketplace name | marketplace scope | id           | name    | status | reasons       | cause chain                                                                | cause truncated | leaks | rollback partial | scope   |
       | gits             | project           | unknown@gits | unknown | failed | network error | git clone --depth failed: failed, exit code 128, git printed: {git output} | false           |       |                  | project |
     When the git host serves the plugin "unknown" again
     When the git host sends an invalid response for the marketplace "gits"
@@ -53,7 +53,7 @@ Feature: Plugin update
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id        | name | status | reasons       | cause chain                                                                                                      | cause truncated | leaks | rollback partial | scope   |
+      | marketplace name | marketplace scope | id        | name | status | reasons       | cause chain                                                            | cause truncated | leaks | rollback partial | scope   |
       | gits             | project           | gits@gits | gits | failed | network error | git ls-remote failed: failed, exit code 128, git printed: {git output} | false           |       |                  | project |
 
   Scenario: An invalid cloned manifest does not suggest retrying

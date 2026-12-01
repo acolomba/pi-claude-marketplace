@@ -203,7 +203,7 @@ Feature: Marketplace commit pins
       | newest | 1.0.0   |
     Given the user has run "/claude:plugin marketplace add https://{git host}/acme/tools.git#{tools commit first} --scope project"
     Given a config in scope project and layer base, with these marketplaces:
-      | name  | source                                                   | autoupdate |
+      | name  | source                                                  | autoupdate |
       | tools | https://{git host}/acme/tools.git#{tools commit second} |            |
     When the user runs "/claude:plugin apply --scope project"
     Then the result has these fields:

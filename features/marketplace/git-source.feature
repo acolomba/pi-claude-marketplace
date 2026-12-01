@@ -31,32 +31,47 @@ Feature: Marketplace git source
       | url         | project | https://{git host}/acme/tools.git | /acme/tools.git |
       | url         | user    | https://{git host}/acme/tools.git | /acme/tools.git |
 
-  Scenario Outline: A removed github marketplace can be added again from the same source and names its clone transport
-    Given the marketplace "tools" is published as a <source kind> source
-    Given the marketplace "tools" is added to the <scope> scope
-    Given the user has run "/claude:plugin marketplace remove tools --scope <scope>"
-    When the user runs "/claude:plugin marketplace add <source> --scope <scope>"
+  Scenario: A removed github marketplace can be added again from the same source and names its clone transport in the project scope
+    Given the marketplace "tools" is published as a github source
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin marketplace remove tools --scope project"
+    When the user runs "/claude:plugin marketplace add acme/tools --scope project"
     Then the result has these fields:
       | kind         | cascade |
       | severity     | info    |
       | needs reload | false   |
     Then the result lists these marketplaces:
       | name  | scope   | status | clone note | clone url                         |
-      | tools | <scope> | added  | via-https  | https://github.com/acme/tools.git |
-    Then the "claude-plugins.json" file of the <scope> scope declares these marketplaces:
-      | name  | source   |
-      | tools | <source> |
+      | tools | project | added  | via-https  | https://github.com/acme/tools.git |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source     |
+      | tools | acme/tools |
     Then the git host receives these requests:
-      | method | path                                                | status |
-      | GET    | <repository path>/info/refs?service=git-upload-pack | 200    |
-      | POST   | <repository path>/git-upload-pack                   | 200    |
-      | POST   | <repository path>/git-upload-pack                   | 200    |
+      | method | path                                              | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
 
-    @github
-    Examples:
-      | source kind | scope   | source     | repository path |
-      | github      | project | acme/tools | /acme/tools.git |
-      | github      | user    | acme/tools | /acme/tools.git |
+  Scenario: A removed github marketplace can be added again from the same source and names its clone transport in the user scope
+    Given the marketplace "tools" is published as a github source
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin marketplace remove tools --scope user"
+    When the user runs "/claude:plugin marketplace add acme/tools --scope user"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope | status | clone note | clone url                         |
+      | tools | user  | added  | via-https  | https://github.com/acme/tools.git |
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source     |
+      | tools | acme/tools |
+    Then the git host receives these requests:
+      | method | path                                              | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
 
   Scenario Outline: Listing git marketplaces makes no request to the git host
     Given the marketplace "tools" is published as a <source kind> source
@@ -250,11 +265,11 @@ Feature: Marketplace git source
       | source kind | source                            |
       | url         | https://{git host}/acme/tools.git |
 
-  Scenario Outline: Adding a github marketplace with a stored credential clones it and names its clone transport
-    Given the marketplace "tools" is published as a <source kind> source
+  Scenario: Adding a github marketplace with a stored credential clones it and names its clone transport from the owner/repo shorthand
+    Given the marketplace "tools" is published as a github source
     Given the git host requires the user "alice" with the password "s3cret" for the marketplace "tools"
     Given the user has stored a credential for the git host with the user "alice" and the password "s3cret"
-    When the user runs "/claude:plugin marketplace add <source> --scope project"
+    When the user runs "/claude:plugin marketplace add acme/tools --scope project"
     Then the result has these fields:
       | kind         | cascade |
       | severity     | info    |
@@ -263,8 +278,8 @@ Feature: Marketplace git source
       | name  | scope   | status | clone note | clone url                         |
       | tools | project | added  | via-https  | https://github.com/acme/tools.git |
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
-      | name  | source   |
-      | tools | <source> |
+      | name  | source     |
+      | tools | acme/tools |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 401    |
@@ -272,11 +287,27 @@ Feature: Marketplace git source
       | POST   | /acme/tools.git/git-upload-pack                   | 200    |
       | POST   | /acme/tools.git/git-upload-pack                   | 200    |
 
-    @github
-    Examples:
-      | source kind | source                        |
-      | github      | acme/tools                    |
-      | github      | https://github.com/acme/tools |
+  Scenario: Adding a github marketplace with a stored credential clones it and names its clone transport from a github.com URL
+    Given the marketplace "tools" is published as a github source
+    Given the git host requires the user "alice" with the password "s3cret" for the marketplace "tools"
+    Given the user has stored a credential for the git host with the user "alice" and the password "s3cret"
+    When the user runs "/claude:plugin marketplace add https://github.com/acme/tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope   | status | clone note | clone url                         |
+      | tools | project | added  | via-https  | https://github.com/acme/tools.git |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                        |
+      | tools | https://github.com/acme/tools |
+    Then the git host receives these requests:
+      | method | path                                              | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 401    |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
 
   Scenario Outline: Updating a git marketplace whose host now needs a credential fails as authentication required
     Given the marketplace "tools" is published as a <source kind> source
@@ -304,9 +335,9 @@ Feature: Marketplace git source
       | source kind | source                            | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
       | url         | https://{git host}/acme/tools.git | Failed to update marketplace "tools"., git ls-remote failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output} |
 
-  Scenario Outline: Updating a github marketplace whose host now needs a credential fails as authentication required and names the clone it tried
-    Given the marketplace "tools" is published as a <source kind> source
-    Given the user has run "/claude:plugin marketplace add <source> --scope project"
+  Scenario: Updating a github marketplace whose host now needs a credential fails as authentication required and names the clone it tried from the owner/repo shorthand
+    Given the marketplace "tools" is published as a github source
+    Given the user has run "/claude:plugin marketplace add acme/tools --scope project"
     Given the git host requires the user "alice" with the password "s3cret" for the marketplace "tools"
     When the user runs "/claude:plugin marketplace update tools --scope project"
     Then the result has these fields:
@@ -315,21 +346,36 @@ Feature: Marketplace git source
       | needs reload | false                        |
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | marketplace status | id    | name  | status | reasons                 | scope   | leaks | rollback partial | cause chain   | cause truncated | marketplace clone note | marketplace clone url             |
-      | tools            | project           | failed             | tools | tools | failed | authentication required | project |       |                  | <cause chain> | false           | via-https              | https://github.com/acme/tools.git |
+      | marketplace name | marketplace scope | marketplace status | id    | name  | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | cause truncated | marketplace clone note | marketplace clone url             |
+      | tools            | project           | failed             | tools | tools | failed | authentication required | project |       |                  | Failed to update marketplace "tools"., git ls-remote failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/tools.git | false           | via-https              | https://github.com/acme/tools.git |
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
-      | name  | source   |
-      | tools | <source> |
+      | name  | source     |
+      | tools | acme/tools |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 401    |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 401    |
 
-    @github
-    Examples:
-      | source kind | source                        | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-      | github      | acme/tools                    | Failed to update marketplace "tools"., git ls-remote failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/tools.git |
-      | github      | https://github.com/acme/tools | Failed to update marketplace "tools"., git ls-remote failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/tools.git |
+  Scenario: Updating a github marketplace whose host now needs a credential fails as authentication required and names the clone it tried from a github.com URL
+    Given the marketplace "tools" is published as a github source
+    Given the user has run "/claude:plugin marketplace add https://github.com/acme/tools --scope project"
+    Given the git host requires the user "alice" with the password "s3cret" for the marketplace "tools"
+    When the user runs "/claude:plugin marketplace update tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                      |
+      | severity     | error                        |
+      | needs reload | false                        |
+      | summary      | Some operations have failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | id    | name  | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | cause truncated | marketplace clone note | marketplace clone url             |
+      | tools            | project           | failed             | tools | tools | failed | authentication required | project |       |                  | Failed to update marketplace "tools"., git ls-remote failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/tools.git | false           | via-https              | https://github.com/acme/tools.git |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                        |
+      | tools | https://github.com/acme/tools |
+    Then the git host receives these requests:
+      | method | path                                              | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 401    |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 401    |
 
   Scenario Outline: Updating a git marketplace whose host rejects the stored credential fails as authentication required
     Given the marketplace "tools" is published as a <source kind> source
@@ -359,9 +405,9 @@ Feature: Marketplace git source
       | source kind | source                            | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
       | url         | https://{git host}/acme/tools.git | Failed to update marketplace "tools"., git ls-remote failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output} |
 
-  Scenario Outline: Updating a github marketplace whose host rejects the stored credential fails as authentication required and names the clone it tried
-    Given the marketplace "tools" is published as a <source kind> source
-    Given the user has run "/claude:plugin marketplace add <source> --scope project"
+  Scenario: Updating a github marketplace whose host rejects the stored credential fails as authentication required and names the clone it tried from the owner/repo shorthand
+    Given the marketplace "tools" is published as a github source
+    Given the user has run "/claude:plugin marketplace add acme/tools --scope project"
     Given the git host requires the user "alice" with the password "s3cret" for the marketplace "tools"
     Given the user has stored a credential for the git host with the user "alice" and the password "expired"
     When the user runs "/claude:plugin marketplace update tools --scope project"
@@ -371,22 +417,39 @@ Feature: Marketplace git source
       | needs reload | false                        |
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | marketplace status | id    | name  | status | reasons                 | scope   | leaks | rollback partial | cause chain   | cause truncated | marketplace clone note | marketplace clone url             |
-      | tools            | project           | failed             | tools | tools | failed | authentication required | project |       |                  | <cause chain> | false           | via-https              | https://github.com/acme/tools.git |
+      | marketplace name | marketplace scope | marketplace status | id    | name  | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | cause truncated | marketplace clone note | marketplace clone url             |
+      | tools            | project           | failed             | tools | tools | failed | authentication required | project |       |                  | Failed to update marketplace "tools"., git ls-remote failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/tools.git | false           | via-https              | https://github.com/acme/tools.git |
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
-      | name  | source   |
-      | tools | <source> |
+      | name  | source     |
+      | tools | acme/tools |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 401    |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 401    |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 401    |
 
-    @github
-    Examples:
-      | source kind | source                        | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-      | github      | acme/tools                    | Failed to update marketplace "tools"., git ls-remote failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/tools.git |
-      | github      | https://github.com/acme/tools | Failed to update marketplace "tools"., git ls-remote failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/tools.git |
+  Scenario: Updating a github marketplace whose host rejects the stored credential fails as authentication required and names the clone it tried from a github.com URL
+    Given the marketplace "tools" is published as a github source
+    Given the user has run "/claude:plugin marketplace add https://github.com/acme/tools --scope project"
+    Given the git host requires the user "alice" with the password "s3cret" for the marketplace "tools"
+    Given the user has stored a credential for the git host with the user "alice" and the password "expired"
+    When the user runs "/claude:plugin marketplace update tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                      |
+      | severity     | error                        |
+      | needs reload | false                        |
+      | summary      | Some operations have failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | id    | name  | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | cause truncated | marketplace clone note | marketplace clone url             |
+      | tools            | project           | failed             | tools | tools | failed | authentication required | project |       |                  | Failed to update marketplace "tools"., git ls-remote failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/tools.git | false           | via-https              | https://github.com/acme/tools.git |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                        |
+      | tools | https://github.com/acme/tools |
+    Then the git host receives these requests:
+      | method | path                                              | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 401    |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 401    |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 401    |
 
   Scenario Outline: Updating a git marketplace whose host answers 403 before any credential is sent fails as authentication required and says how to give git a credential
     Given the marketplace "tools" is published as a <source kind> source

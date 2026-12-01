@@ -55,6 +55,11 @@ async function subdirectories(directory: string): Promise<readonly string[]> {
   return entries.map((entry) => entry.name);
 }
 
+// Whether `error` is a git that exited with 1, as `git config` does for an unset key.
+function exitedWithOne(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === 1;
+}
+
 // Runs system git on the repository in the `.git` of `checkout` alone.
 function cloneGit(checkout: string, gitHome: string, ...args: string[]): Promise<string> {
   return runGit(checkout, gitHome, `--git-dir=${path.join(checkout, ".git")}`, ...args);
@@ -66,7 +71,7 @@ async function originUrl(checkout: string, gitHome: string): Promise<string> {
     return await cloneGit(checkout, gitHome, "config", "--get", "remote.origin.url");
   } catch (error) {
     // `git config --get` exits 1 when the key is unset.
-    if (error instanceof Error && "code" in error && error.code === 1) {
+    if (exitedWithOne(error)) {
       assert.fail(`${path.join(checkout, ".git", "config")} has no origin url`);
     }
 
@@ -117,7 +122,7 @@ async function localSetting(checkout: string, gitHome: string, key: string): Pro
     return await cloneGit(checkout, gitHome, "config", "--local", "--get-all", key);
   } catch (error) {
     // `git config --get-all` exits 1 when the key is unset.
-    if (error instanceof Error && "code" in error && error.code === 1) {
+    if (exitedWithOne(error)) {
       return "";
     }
 
@@ -224,7 +229,7 @@ async function submoduleKeys(checkout: string, gitHome: string): Promise<string>
     );
   } catch (error) {
     // `git config --get-regexp` exits 1 when no key matches.
-    if (error instanceof Error && "code" in error && error.code === 1) {
+    if (exitedWithOne(error)) {
       return "";
     }
 

@@ -43,9 +43,9 @@ import { runGit } from "./hermetic-git.ts";
 import {
   writeDependencyAllowance,
   writeInvalidManifest,
+  writeLinkedSkillFile,
   writeMalformedManifest,
   writeManifestText,
-  writeLinkedSkillFile,
   writeMarketplace,
   writeMarketplaceDescription,
 } from "./path-marketplace.ts";

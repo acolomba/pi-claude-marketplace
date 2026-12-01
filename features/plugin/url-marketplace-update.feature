@@ -27,11 +27,11 @@ Feature: Plugin url marketplace update
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | <status> |
 
     Examples:
-      | status | kind                 | git output                                                                                          |
-      | 500    | network              | fatal: unable to access 'https://{git host}/acme/tools.git/': The requested URL returned error: 500 |
-      | 502    | network              | fatal: unable to access 'https://{git host}/acme/tools.git/': The requested URL returned error: 502 |
-      | 503    | network              | fatal: unable to access 'https://{git host}/acme/tools.git/': The requested URL returned error: 503 |
-      | 404    | repository-not-found | fatal: repository 'https://{git host}/acme/tools.git/' not found                                    |
+      | status | kind                 |
+      | 500    | network              |
+      | 502    | network              |
+      | 503    | network              |
+      | 404    | repository-not-found |
 
   Scenario: Updating a plugin while another process holds the state lock fails as lock held and does not refresh its url marketplace
     Given the marketplace "tools" is published as a url source

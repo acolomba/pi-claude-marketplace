@@ -316,26 +316,35 @@ Feature: Marketplace state lock
       | project | url         | https://{git host}/acme/tools.git |
       | user    | url         | https://{git host}/acme/tools.git |
 
-  Scenario Outline: Adding a github marketplace while a process that died left the state lock of the scope adds it and names its clone transport
-    Given the marketplace "tools" is published as a <source kind> source
-    Given a process that died left the state lock of the <scope> scope
-    When the user runs "/claude:plugin marketplace add <source> --scope <scope>"
+  Scenario: Adding a github marketplace while a process that died left the state lock of the project scope adds it and names its clone transport
+    Given the marketplace "tools" is published as a github source
+    Given a process that died left the state lock of the project scope
+    When the user runs "/claude:plugin marketplace add acme/tools --scope project"
     Then the result has these fields:
       | kind         | cascade |
       | severity     | info    |
       | needs reload | false   |
     Then the result lists these marketplaces:
       | name  | scope   | status | clone note | clone url                         |
-      | tools | <scope> | added  | via-https  | https://github.com/acme/tools.git |
-    Then the "claude-plugins.json" file of the <scope> scope declares these marketplaces:
-      | name  | source   |
-      | tools | <source> |
+      | tools | project | added  | via-https  | https://github.com/acme/tools.git |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source     |
+      | tools | acme/tools |
 
-    @github
-    Examples:
-      | scope   | source kind | source     |
-      | project | github      | acme/tools |
-      | user    | github      | acme/tools |
+  Scenario: Adding a github marketplace while a process that died left the state lock of the user scope adds it and names its clone transport
+    Given the marketplace "tools" is published as a github source
+    Given a process that died left the state lock of the user scope
+    When the user runs "/claude:plugin marketplace add acme/tools --scope user"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope | status | clone note | clone url                         |
+      | tools | user  | added  | via-https  | https://github.com/acme/tools.git |
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source     |
+      | tools | acme/tools |
 
   Scenario Outline: Changing autoupdate while a process that died left the state lock of the scope changes it
     Given the marketplace "tools" is published as a dir source

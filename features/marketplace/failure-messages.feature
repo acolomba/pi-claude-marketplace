@@ -14,7 +14,7 @@ Feature: Marketplace failure messages
       | needs reload | false                        |
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
-      | marketplace name                                        | marketplace scope | marketplace status | id                                                      | name                                                    | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                                                                                                            | cause truncated |
+      | marketplace name                                        | marketplace scope | marketplace status | id                                                      | name                                                    | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                              | cause truncated |
       | https://***@{git host}/acme/tools.git?private_token=*** | project           | failed             | https://***@{git host}/acme/tools.git?private_token=*** | https://***@{git host}/acme/tools.git?private_token=*** | failed | source missing | project |       |                  | git clone --depth failed: repository-not-found, exit code 128, git printed: {git output} | false           |
     Then no result of the command contains "pw-word"
     Then no result of the command contains "token-word"
@@ -33,7 +33,7 @@ Feature: Marketplace failure messages
       | needs reload | false                        |
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
-      | marketplace name                                        | marketplace scope | marketplace status | id                                                      | name                                                    | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                                                                                                            | cause truncated |
+      | marketplace name                                        | marketplace scope | marketplace status | id                                                      | name                                                    | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                              | cause truncated |
       | https://***@{git host}/acme/tools.git?private_token=*** | project           | failed             | https://***@{git host}/acme/tools.git?private_token=*** | https://***@{git host}/acme/tools.git?private_token=*** | failed | source missing | project |       |                  | git clone --depth failed: repository-not-found, exit code 128, git printed: {git output} | false           |
     Then pi's debug log holds these git lines:
       | line                                                                 |
@@ -54,8 +54,8 @@ Feature: Marketplace failure messages
       | name  | scope   | status  |
       | tools | project | updated |
     Then pi's debug log holds these git lines:
-      | line                                                                                                  |
-      | [git] git rev-parse --verify failed (not-a-repository, exit code 128)                                 |
+      | line                                                                                                    |
+      | [git] git rev-parse --verify failed (not-a-repository, exit code 128)                                   |
       | [git] checkout HEAD of tools unreadable: git rev-parse --verify failed: not-a-repository, exit code 128 |
     Then pi's debug log holds no absolute sandbox path
 
@@ -69,7 +69,7 @@ Feature: Marketplace failure messages
       | needs reload | false                        |
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
-      | marketplace name             | marketplace scope | marketplace status | id                           | name                         | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | cause truncated |
+      | marketplace name             | marketplace scope | marketplace status | id                           | name                         | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                          | cause truncated |
       | git@127.0.0.1:acme/tools.git | project           | failed             | git@127.0.0.1:acme/tools.git | git@127.0.0.1:acme/tools.git | failed | authentication required | project |       |                  | git clone --depth failed: ssh-host-key-changed, exit code 128, The SSH host key of 127.0.0.1 does not match the key in your known_hosts file. Either the server has a new key, or another computer acts as the server. To remove the old key, run ssh-keygen -R 127.0.0.1. Then connect to the server once by hand, make sure that the new key is correct, and accept it., git printed: {git output} | false           |
     Then the command result contains no absolute sandbox path
     Then the user's ssh receives these launches:
@@ -88,7 +88,7 @@ Feature: Marketplace failure messages
       | needs reload | false                        |
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
-      | marketplace name             | marketplace scope | marketplace status | id                           | name                         | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | cause truncated |
+      | marketplace name             | marketplace scope | marketplace status | id                           | name                         | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                   | cause truncated |
       | git@127.0.0.1:acme/tools.git | project           | failed             | git@127.0.0.1:acme/tools.git | git@127.0.0.1:acme/tools.git | failed | authentication required | project |       |                  | git clone --depth failed: ssh-host-key-unknown, exit code 128, The SSH host key of 127.0.0.1 is not in your known_hosts file. To add it, run ssh -T git@127.0.0.1 once, and make sure that the fingerprint it shows is correct. You can also use an HTTPS URL, which is the better choice for a public repository., git printed: {git output} | false           |
     Then the user's ssh receives these launches:
       | argv                                                                                                                 |
@@ -104,10 +104,10 @@ Feature: Marketplace failure messages
       | needs reload | false                        |
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
-      | marketplace name                       | marketplace scope | marketplace status | id                                     | name                                   | status | reasons             | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                           | cause truncated |
+      | marketplace name                       | marketplace scope | marketplace status | id                                     | name                                   | status | reasons             | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                               | cause truncated |
       | git@git.example.invalid:acme/tools.git | project           | failed             | git@git.example.invalid:acme/tools.git | git@git.example.invalid:acme/tools.git | failed | network unreachable | project |       |                  | git clone --depth failed: network, exit code 128, A network error or a network timeout stopped git. Make sure that your internet connection works. Then run the command again., git printed: {git output} | false           |
     Then the user's ssh receives these launches:
-      | argv                                                                                                                          |
+      | argv                                                                                                                           |
       | -o BatchMode=yes -o StrictHostKeyChecking=yes -o SendEnv=GIT_PROTOCOL git@git.example.invalid git-upload-pack 'acme/tools.git' |
     Then the git host receives no request
     Then the project scope holds no marketplace record
@@ -123,7 +123,7 @@ Feature: Marketplace failure messages
       | needs reload | false                        |
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | marketplace status | id         | name       | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | cause truncated | marketplace clone note | marketplace clone url             |
+      | marketplace name | marketplace scope | marketplace status | id         | name       | status | reasons                 | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                       | cause truncated | marketplace clone note | marketplace clone url             |
       | acme/tools       | project           | failed             | acme/tools | acme/tools | failed | authentication required | project |       |                  | git clone --depth failed: https-auth, exit code 128, HTTPS authentication with GitHub failed. Make sure that your git credential helper is set up, for example with gh auth login. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output} | false           | via-https              | https://github.com/acme/tools.git |
     Then the git host receives these requests:
       | method | path                                              | status |
@@ -158,7 +158,7 @@ Feature: Marketplace failure messages
       | kind    | severity | needs reload | summary                      |
       | cascade | error    | false        | Some operations have failed. |
     Then the results list these marketplaces and plugins:
-      | marketplace name                                        | marketplace scope | marketplace status | id                                                      | name                                                    | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                                                                                                            | cause truncated |
+      | marketplace name                                        | marketplace scope | marketplace status | id                                                      | name                                                    | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                              | cause truncated |
       | https://***@{git host}/acme/tools.git?private_token=*** | project           | failed             | https://***@{git host}/acme/tools.git?private_token=*** | https://***@{git host}/acme/tools.git?private_token=*** | failed | source missing | project |       |                  | git clone --depth failed: repository-not-found, exit code 128, git printed: {git output} | false           |
     Then no result of the command contains "pw-word"
     Then no result of the command contains "token-word"

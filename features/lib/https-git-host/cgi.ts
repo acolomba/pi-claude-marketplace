@@ -148,7 +148,8 @@ function headerLine(line: string): readonly [string, string] {
   return [line.slice(0, colon), line.slice(colon + 1).trim()];
 }
 
-// Node refuses to send a status outside 100-999.
+// Node refuses to send a status outside 100-999. The value may carry a reason
+// phrase (`404 Not Found`), so `Number.parseInt` reads its leading digits.
 function statusCode(value: string): number {
   const status = Number.parseInt(value, 10);
   if (!Number.isInteger(status) || status < 100 || status > 999) {

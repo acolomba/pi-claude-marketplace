@@ -7,18 +7,18 @@
  * as a bare repository the git host serves. Stating its plugins again commits
  * and pushes a new revision, as does turning a plugin's manifest into a link or
  * linking a file of its skill to another. A plugin may also be published with
- * no manifest at all. A marketplace offers a
- * plugin of such a repository as a `github` source, which the GitHub base
- * override sends to the git host, or as a `url` or `git-subdir` source that
- * names the host's loopback address, unpinned or pinned to the repository's
- * latest revision, and its entry may declare dependencies. The `ssh` kind is a
- * `url` source whose url is the scp address `git@127.0.0.1:<owner>/<name>.git`,
- * which the ssh stand-in serves from the git host's repositories (D-SG-17). The
- * `github ssh` kind is a `url` source whose url is the scp address
- * `git@github.com:<owner>/<name>.git`, which the GitHub base override sends to
- * the git host over https (D-SG-21). A url marketplace
- * can also offer a plugin of its own repository as a `git-subdir` source,
- * unpinned or pinned to the marketplace's latest commit (D-SEED-01).
+ * no manifest at all. A marketplace offers a plugin of such a repository as a
+ * `github` source, which the GitHub base override sends to the git host, or as
+ * a `url` or `git-subdir` source that names the host's loopback address,
+ * unpinned or pinned to the repository's latest revision, and its entry may
+ * declare dependencies. The `ssh` kind is a `url` source whose url is the scp
+ * address `git@127.0.0.1:<owner>/<name>.git`, which the ssh stand-in serves
+ * from the git host's repositories (D-SG-17). The `github ssh` kind is a `url`
+ * source whose url is the scp address `git@github.com:<owner>/<name>.git`,
+ * which the GitHub base override sends to the git host over https (D-SG-21). A
+ * url marketplace can also offer a plugin of its own repository as a
+ * `git-subdir` source, unpinned or pinned to the marketplace's latest commit
+ * (D-SEED-01).
  */
 
 import assert from "node:assert/strict";
@@ -134,7 +134,7 @@ export function readRepositoryPlugins(table: DataTable): RepositoryPlugin[] {
       name: String(row.name),
       version: String(row.version),
       path: pluginPath,
-      ...(dependencies.length > 0 && { dependencies }),
+      ...(dependencies.length > 0 ? { dependencies } : {}),
     };
   });
   const paths = plugins.map((plugin) => plugin.path);
@@ -358,9 +358,9 @@ function latestRevision(repository: GitPluginRepository): string {
 
 /**
  * Returns the marketplace entry that offers the plugin of `offer` from
- * `repository` on `host`. A github, url, ssh, or github ssh source clones the whole
- * repository, so it needs the plugin at the root; a git-subdir source names the plugin's
- * path. A pinned offer carries the repository's latest revision as its `sha`,
+ * `repository` on `host`. A github, url, ssh, or github ssh source clones the
+ * whole repository, so it needs the plugin at the root; a git-subdir source
+ * names the plugin's path. A pinned offer carries the repository's latest revision as its `sha`,
  * and an offer that declares dependencies carries them on the entry.
  */
 export function gitPluginEntry(

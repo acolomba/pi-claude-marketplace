@@ -11,12 +11,12 @@
  * connections, so a scenario can state the exact traffic of a command
  * (HOST-04). A scenario can arm one repository to answer an error status, to
  * drop the connection, to require one credential, or to refuse a fetch by
- * SHA, and the other repositories keep serving (HOST-03, SG-HRN-02). An arm lasts until it is disarmed or
- * the host is reset. The host also serves the catalog files of hosted
- * marketplaces, such as `/acme/tools/marketplace.json`, from memory, and an arm
- * of `owner/directory` applies to the files under `/owner/directory/` too.
- * Before each scenario the run resets it to an empty host with no arm and no
- * file.
+ * SHA, and the other repositories keep serving (HOST-03, SG-HRN-02). An arm
+ * lasts until it is disarmed or the host is reset. The host also serves the
+ * catalog files of hosted marketplaces, such as `/acme/tools/marketplace.json`,
+ * from memory, and an arm of `owner/directory` applies to the files under
+ * `/owner/directory/` too. Before each scenario the run resets it to an empty
+ * host with no arm and no file.
  */
 
 import { execFile } from "node:child_process";
