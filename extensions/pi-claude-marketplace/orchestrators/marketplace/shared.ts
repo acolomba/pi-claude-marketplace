@@ -134,11 +134,10 @@ export class WorkflowsUnstageFailureError extends Error {
  * The optional auth bundle of the network-lane GitOps verbs (`clone`,
  * `fetchCommit`, `checkout` with `lazyFetch`, `checkoutPinnedCommit`,
  * `updateSubmodules` on the network lane, and `resolveRemoteRef`), declared in
- * `platform/git.ts`: the host whose
- * stored credential a request uses. git asks the user's own credential helpers
- * for it, and the bundle decides only what a refused credential leads to
- * (GAUTH-04); when it is undefined, every call site behaves identically to the
- * public-only path. The marketplace and plugin orchestrators import it from
+ * `platform/git.ts`: the host whose stored credential a request uses. git
+ * asks the user's own credential helpers for it, and the bundle decides only
+ * what a refused credential leads to (GAUTH-04); when it is undefined, every
+ * call site behaves identically to the public-only path. The marketplace and plugin orchestrators import it from
  * here, beside the git surface that takes it.
  */
 export type { GitAuthBundle };
@@ -299,10 +298,9 @@ export interface GitOps {
    * D-3-03 / MA-12 / MA-13: report whether `dir` is a readable git clone and,
    * if so, what its `origin` remote names. Used by the `marketplace add`
    * leftover-clone guard to recognize its own leftover clone before removing
-   * it. With `grepCached`, it is one of the two members of this interface that
-   * answer instead of throwing on a git failure: the caller must tell a foreign tree apart from a directory it
-   * could not read, and a throw-and-catch shape would collapse both into one
-   * outcome.
+   * it. It answers instead of throwing on a git failure: the caller must tell
+   * a foreign tree apart from a directory it could not read, and a
+   * throw-and-catch shape would collapse both into one outcome.
    */
   listRemotes(opts: { dir: string }): Promise<ListRemotesResult>;
 }
