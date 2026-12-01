@@ -267,8 +267,6 @@ The default is `false`. When `autoapply` is on, the load runs `/claude:plugin ap
 
 Any config can set `autoapply`. The most specific config that sets it wins, in this order: the project local config, the project base config, the user local config, and the user base config. If a config is not valid, for example because `autoapply` is not `true` or `false`, the load does not apply anything and reports the config.
 
-A user config cannot turn off a project's `autoapply`, because the project configs are more specific. To stop it on your machine, set `"autoapply": false` in the project local config. A load never asks you for a credential. If a clone needs a credential that your machine does not have, its row fails as `{authentication required}`. Set up [Git authentication](#git-authentication), then run `/claude:plugin apply`.
-
 > [!WARNING]
 > A project's base config is usually in version control. If it sets `autoapply` to `true`, starting `pi` in that project installs its plugins, hooks and MCP servers included, with no prompt. Read `.pi/claude-plugins.json` before you start `pi` in a project that you cloned. Claude Code has no such setting: it does not install a plugin that only a project's settings enable, and you install it with a command.
 
