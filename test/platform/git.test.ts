@@ -3957,6 +3957,17 @@ describe("probeGitHubSsh", () => {
   });
 
   test("T-04-15: probes the refusing ssh that the test run puts first on this process's PATH", async () => {
+    // arrange
+    // SG-SSH-02: only scripts/isolated-pi-home.mjs makes the first ssh on the
+    // PATH a refusing stand-in. Without it this probe would run the machine's
+    // own ssh against github.com, so the case refuses to run.
+    const home = process.env.PI_CM_TEST_HOME;
+    const firstEntry = (process.env.PATH ?? "").split(path.delimiter)[0] ?? "";
+    assert.ok(
+      home !== undefined && firstEntry === path.join(path.dirname(home), "bin"),
+      "run this test through the npm scripts, which load scripts/isolated-pi-home.mjs",
+    );
+
     // act
     const probed = await probeGitHubSsh();
 
