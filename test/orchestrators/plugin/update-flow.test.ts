@@ -216,7 +216,7 @@ function createGitOps(
   const localHead = options.head ?? options.remoteHead ?? remoteRefs["main"];
   const cloneError = options.cloneThrows ?? options.syncThrows;
   const resolveRemoteRefError = options.syncThrows ?? options.resolveRemoteRefThrows;
-  const fake = createGitOpsFake({
+  const gitHandle = createGitOpsFake({
     boundary: "memory",
     allowedRemoteUrls: UPDATE_REMOTE_URLS,
     ...(options.fixtureSourceDir !== undefined && {
@@ -232,33 +232,33 @@ function createGitOps(
     ...(options.checkoutThrows !== undefined && { checkoutError: options.checkoutThrows }),
     ...(resolveRemoteRefError !== undefined && { resolveRemoteRefError }),
   });
-  const gitOps: typeof fake.gitOps = {
-    ...fake.gitOps,
+  const gitOps: typeof gitHandle.gitOps = {
+    ...gitHandle.gitOps,
     async clone(cloneOptions) {
-      await fake.gitOps.clone(cloneOptions);
+      await gitHandle.gitOps.clone(cloneOptions);
     },
     async resolveRef(resolveOptions) {
       if (resolveOptions.ref === "refs/remotes/origin/HEAD") {
-        const remoteMain = fake.state.localRefs["refs/remotes/origin/main"];
+        const remoteMain = gitHandle.state.localRefs["refs/remotes/origin/main"];
         if (remoteMain !== undefined) {
           return remoteMain;
         }
       }
 
-      return fake.gitOps.resolveRef(resolveOptions);
+      return gitHandle.gitOps.resolveRef(resolveOptions);
     },
     async resolveRemoteRef(resolveOptions) {
-      return fake.gitOps.resolveRemoteRef(resolveOptions);
+      return gitHandle.gitOps.resolveRemoteRef(resolveOptions);
     },
   };
   return {
     gitOps,
     state: {
-      cloneCalls: fake.state.calls.clone,
-      fetchCommitCalls: fake.state.calls.fetchCommit,
-      checkoutCalls: fake.state.calls.checkout,
-      resolveRefCalls: fake.state.calls.resolveRef,
-      resolveRemoteRefCalls: fake.state.calls.resolveRemoteRef,
+      cloneCalls: gitHandle.state.calls.clone,
+      fetchCommitCalls: gitHandle.state.calls.fetchCommit,
+      checkoutCalls: gitHandle.state.calls.checkout,
+      resolveRefCalls: gitHandle.state.calls.resolveRef,
+      resolveRemoteRefCalls: gitHandle.state.calls.resolveRemoteRef,
     },
   };
 }
@@ -1606,11 +1606,11 @@ test("CONTEXT [Identity]: the sync of a github marketplace checks the declared s
     try {
       // arrange
       await seedGithubMarketplaceForSync(cwd);
-      const fake = createGitOps({
+      const gitHandle = createGitOps({
         remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000001" },
       });
       const gitOps: GitOps = {
-        ...fake.gitOps,
+        ...gitHandle.gitOps,
         listRemotes: () =>
           Promise.resolve({ kind: "origin", url: "https://github.com/test/earlier-name.git" }),
       };
@@ -1628,7 +1628,7 @@ test("CONTEXT [Identity]: the sync of a github marketplace checks the declared s
 
       // assert
       assert.deepStrictEqual(
-        fake.state.resolveRemoteRefCalls.map(({ url }) => url),
+        gitHandle.state.resolveRemoteRefCalls.map(({ url }) => url),
         ["https://github.com/test/repo.git"],
       );
     } finally {
@@ -2218,7 +2218,7 @@ test("PUP-2 / D-PL9-10: the sync carries the packages of every plugin the state 
       const remoteTree = path.join(cwd, "remote-tree");
       await cp(path.dirname(path.dirname(manifestPath)), remoteTree, { recursive: true });
       await rm(path.join(remoteTree, "late-plugin", "node_modules"), { recursive: true });
-      const fake = createGitOps({
+      const gitHandle = createGitOps({
         head: SYNC_LOCAL_COMMIT,
         remoteRefs: { "refs/remotes/origin/main": SYNC_REMOTE_COMMIT },
         fixtureSourceDir: remoteTree,
@@ -2247,13 +2247,13 @@ test("PUP-2 / D-PL9-10: the sync carries the packages of every plugin the state 
         scope: "project",
         cwd,
         target: { kind: "plugin", plugin: "hello", marketplace: "mp" },
-        gitOps: fake.gitOps,
+        gitOps: gitHandle.gitOps,
       });
 
       // assert
       assert.deepStrictEqual(
         {
-          clones: fake.state.cloneCalls.length,
+          clones: gitHandle.state.cloneCalls.length,
           carried: await readFile(path.join(lateRoot, "node_modules", "pkg", "index.js"), "utf8"),
         },
         { clones: 1, carried: "late package\n" },

@@ -42,10 +42,9 @@ import type { ExtensionState } from "../../persistence/state-io.ts";
  * GIT-02 / D-16-07: a live per-commit key `<url12>-<sha12>`, or the
  * `<url12>-<sha12>-submodules` key of a copy whose submodules are filled
  * (D-SG-36), also keeps the URL-keyed mirror `<url12>` of the same URL, the
- * download cache a later
- * `update` of that plugin fetches into. A mirror no installed plugin's URL
- * shares, such as one `fetch` warmed for a plugin that is not installed, is
- * not live.
+ * download cache a later `update` of that plugin fetches into. A mirror no
+ * installed plugin's URL shares, such as one `fetch` warmed for a plugin that
+ * is not installed, is not live.
  */
 function deriveLiveCloneKeys(state: ExtensionState, pluginClonesDir: string): Set<string> {
   const liveKeys = new Set<string>();

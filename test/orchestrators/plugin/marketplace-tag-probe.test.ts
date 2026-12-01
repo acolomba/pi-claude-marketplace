@@ -10,6 +10,7 @@ import type { ReleaseTagCandidate } from "../../../extensions/pi-claude-marketpl
 import type {
   MarketplaceTagListingSeam,
   MarketplaceTagProbeOptions,
+  MarketplaceTagProbeResult,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/marketplace-tag-probe.ts";
 import type {
   ListLocalTagsOptions,
@@ -365,6 +366,7 @@ describe("probeMarketplaceTags on a git marketplace", () => {
   });
 
   test("D-SG-09, D-10-18: two probes of one marketplace URL list once, keyed by the URL", async () => {
+    // arrange
     const fake = createFakeSeam({
       tags: [
         { name: "formatter--v2.0.0", oid: "oid-2" },
@@ -372,14 +374,16 @@ describe("probeMarketplaceTags on a git marketplace", () => {
       ],
     });
     const tagMemo = new Map<string, readonly ReleaseTagCandidate[]>();
-    const probe = (pluginName: string) =>
+    const probe = (pluginName: string): Promise<MarketplaceTagProbeResult> =>
       probeMarketplaceTags(
         options({ pluginName, seam: fake.seam, marketplaceSource: URL_SOURCE, tagMemo }),
       );
 
+    // act
     await probe("formatter");
     await probe("linter");
 
+    // assert
     assert.deepStrictEqual(
       { calls: fake.remoteCalls.length, keys: [...tagMemo.keys()] },
       { calls: 1, keys: [URL_SOURCE] },
@@ -387,14 +391,17 @@ describe("probeMarketplaceTags on a git marketplace", () => {
   });
 
   test("D-10-18: a failed remote listing writes no memo entry", async () => {
+    // arrange
     const err = new Error("network");
     const fake = createFakeSeam({ listingThrows: err });
     const tagMemo = new Map<string, readonly ReleaseTagCandidate[]>();
 
+    // act
     const result = await probeMarketplaceTags(
       options({ seam: fake.seam, marketplaceSource: URL_SOURCE, tagMemo }),
     );
 
+    // assert
     assert.deepStrictEqual(
       { result, memo: [...tagMemo] },
       { result: { kind: "tag-listing-failed", cause: err }, memo: [] },
@@ -402,6 +409,7 @@ describe("probeMarketplaceTags on a git marketplace", () => {
   });
 
   test("GHB-03: an invalid GitHub base from the listing rethrows instead of folding into the fallback", async () => {
+    // arrange
     const invalid = new InvalidGitHubBaseUrlError(
       "PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL",
       "not-a-url",
@@ -410,14 +418,15 @@ describe("probeMarketplaceTags on a git marketplace", () => {
       listingThrows: new Error("listing failed", { cause: invalid }),
     });
 
-    const probing = probeMarketplaceTags(
-      options({ seam: fake.seam, marketplaceSource: GITHUB_SOURCE }),
+    // act & assert
+    await assert.rejects(
+      probeMarketplaceTags(options({ seam: fake.seam, marketplaceSource: GITHUB_SOURCE })),
+      (error: unknown) => error === invalid,
     );
-
-    await assert.rejects(probing, (error: unknown) => error === invalid);
   });
 
   test("SG-TRN-04: the highest satisfying version wins whatever order the listing prints, a tag at the bound included", async () => {
+    // arrange
     const fake = createFakeSeam({
       tags: [
         { name: "formatter--v3.0.0", oid: "oid-3" },
@@ -427,6 +436,7 @@ describe("probeMarketplaceTags on a git marketplace", () => {
       ],
     });
 
+    // act
     const highest = await probeMarketplaceTags(
       options({ seam: fake.seam, marketplaceSource: URL_SOURCE, range: ">=2.0.0 <3.0.0" }),
     );
@@ -434,6 +444,7 @@ describe("probeMarketplaceTags on a git marketplace", () => {
       options({ seam: fake.seam, marketplaceSource: URL_SOURCE, range: "<=1.9.0" }),
     );
 
+    // assert
     assert.deepStrictEqual(
       [highest, atBound],
       [
@@ -446,8 +457,10 @@ describe("probeMarketplaceTags on a git marketplace", () => {
 
 describe("probeMarketplaceTags on a hosted marketplace", () => {
   test("TAGS-02: a hosted catalog has no repository, so it fails the listing and calls nothing", async () => {
+    // arrange
     const fake = createFakeSeam();
 
+    // act
     const result = await probeMarketplaceTags(
       options({
         seam: fake.seam,
@@ -455,6 +468,7 @@ describe("probeMarketplaceTags on a hosted marketplace", () => {
       }),
     );
 
+    // assert
     assert.deepStrictEqual(
       { result, calls: fake.remoteCalls.length + fake.localCalls.length },
       {

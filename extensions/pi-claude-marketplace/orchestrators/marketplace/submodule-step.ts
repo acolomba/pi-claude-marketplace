@@ -224,6 +224,7 @@ async function trackedLinks(
       return target === undefined ? [] : [{ path: link, target }];
     });
   } catch {
+    // An unreadable link or folder makes the whole read undefined, as the doc above says.
     return undefined;
   }
 }

@@ -4809,6 +4809,8 @@ async function seedInstalledGitSourcePlugin(opts: {
     marketplace: opts.marketplaceName,
     plugin: opts.pluginName,
     cloneCacheSeam: installSeamWith(gitOps),
+    // D-SG-24: one HTTPS attempt, so the seed runs no ssh probe or check.
+    transportContext: unplannedTransportContext({ CLAUDE_CODE_PLUGIN_PREFER_HTTPS: "true" }),
   });
 }
 
@@ -4967,6 +4969,8 @@ test("plugin reinstall authentication: a cold GitHub cache threads one provider 
         plugin: "gp",
         render: "none",
         cloneCacheSeam: seam,
+        // D-SG-24: one HTTPS attempt, so no ssh probe or check runs.
+        transportContext: unplannedTransportContext({ CLAUDE_CODE_PLUGIN_PREFER_HTTPS: "true" }),
       });
 
       // assert

@@ -1506,14 +1506,14 @@ const NOTED_OUTCOMES: readonly (readonly [UpdateRowMsg["status"], PluginUpdateOu
 
 for (const [status, outcome] of NOTED_OUTCOMES) {
   test(`D-SG-22: the ${status} row of an autoupdate outcome in partition ${outcome.partition} carries its clone note`, () => {
+    // arrange
+    const expectedRow = { status, clone: AUTOUPDATE_CLONE };
+
     // act
     const message = outcomeToCascadePluginMessage(outcome, "project");
 
     // assert
-    assert.deepStrictEqual(
-      { status: message.status, clone: message.clone },
-      { status, clone: AUTOUPDATE_CLONE },
-    );
+    assert.deepStrictEqual({ status: message.status, clone: message.clone }, expectedRow);
   });
 }
 

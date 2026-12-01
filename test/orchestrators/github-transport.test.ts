@@ -87,13 +87,13 @@ describe("createGitHubCloneNotes", () => {
 });
 
 describe("transportForce", () => {
-  for (const value of ["1", "true", "yes", "on", " ON "]) {
-    test(`D-SG-24: forces https first for CLAUDE_CODE_PLUGIN_PREFER_HTTPS=${JSON.stringify(value)}, before the base override`, (t) => {
+  for (const preferHttps of ["1", "true", "yes", "on", " ON "]) {
+    test(`D-SG-24: forces https first for CLAUDE_CODE_PLUGIN_PREFER_HTTPS=${JSON.stringify(preferHttps)}, before the base override`, (t) => {
       // arrange
       setGitHubBaseUrl(t, "https://mirror.example/git");
 
       // act
-      const force = transportForce({ CLAUDE_CODE_PLUGIN_PREFER_HTTPS: value });
+      const force = transportForce({ CLAUDE_CODE_PLUGIN_PREFER_HTTPS: preferHttps });
 
       // assert
       assert.strictEqual(force, "prefer-https");

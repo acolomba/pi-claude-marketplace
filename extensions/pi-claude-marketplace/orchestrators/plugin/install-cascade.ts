@@ -792,10 +792,10 @@ function toIntersectionFailure(
  * Where a member's release tags would live: the git-backed source's own
  * repository, or -- for a `path` source -- its marketplace repository's tags,
  * read from the marketplace remote for a git marketplace and from the
- * checkout for a directory marketplace (TAGS-01, D-SG-09). The SOURCE comes from the member's own marketplace entry,
- * never from the declaration that named it -- a dependency declaration
- * carries a version, and a version may select among a source's tags but may
- * never change which source is read.
+ * checkout for a directory marketplace (TAGS-01, D-SG-09). The SOURCE comes
+ * from the member's own marketplace entry, never from the declaration that
+ * named it -- a dependency declaration carries a version, and a version may
+ * select among a source's tags but may never change which source is read.
  *
  * A member whose source carries no tags at all (`npm` / `unknown`, or an
  * absent marketplace record / manifest entry) is the `absent` arm. It reports

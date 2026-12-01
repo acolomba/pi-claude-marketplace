@@ -132,7 +132,7 @@ test("D-SG-18: stays on ssh only when the user's git config rewrites the ssh url
 });
 
 for (const probe of ["configured", "unknown"] as const) {
-  test(`D-SG-18, Pitfall 8: stays on ssh only when the probe answers ${probe}`, async () => {
+  test(`D-SG-18: stays on ssh only when the probe answers ${probe}`, async () => {
     // arrange
     const { checks, calls } = checksAnswering({ userOverride: false, urlRewritten: false, probe });
 

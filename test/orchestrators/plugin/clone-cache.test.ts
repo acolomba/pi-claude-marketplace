@@ -849,7 +849,7 @@ void test("PROV-03: materializePluginClone with an auth bundle threads it to git
   );
 });
 
-void test("Pitfall: an EEXIST/ENOTEMPTY rename is a warm-cache win (no rethrow)", async (t) => {
+void test("an EEXIST/ENOTEMPTY rename is a warm-cache win (no rethrow)", async (t) => {
   const locations = await freshLocations(t);
   const { pluginCloneKey } =
     await import("../../../extensions/pi-claude-marketplace/domain/clone-key.ts");
