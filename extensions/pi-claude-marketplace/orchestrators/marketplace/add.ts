@@ -1,7 +1,8 @@
 // orchestrators/marketplace/add.ts
 //
-// MA-1..6, MA-8..11 (MA-7 does not apply per D-21 -- isomorphic-git
-// eliminates the "git not found on PATH" failure mode entirely).
+// MA-1..6, MA-8..11. D-21 set MA-7 (git not found on PATH) aside; under
+// the system git transport a missing git fails as `git missing` (D-SG-01,
+// D-SG-07).
 //
 // Flow (D-04 outer guard wraps the ENTIRE flow including network IO):
 //
@@ -59,20 +60,25 @@ import { mkdir, rename, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { networkCloneUrl, originMatchesSource } from "../../domain/clone-key.ts";
+import { canonicalCloneUrl, networkCloneUrl, originMatchesSource } from "../../domain/clone-key.ts";
+import { isCommitIdRef } from "../../domain/commit-pin.ts";
+import { isScpGitAddress } from "../../domain/git-url.ts";
+import { planMarketplaceClone } from "../../domain/github-transport.ts";
 import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import { addedMarketplaceNameRefusal, isReservedRecordKey } from "../../domain/name.ts";
 import { parsePluginSource, samePlannedSource } from "../../domain/source.ts";
 import { loadConfig } from "../../persistence/config-io.ts";
 import { writeMarketplaceConfigEntry } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { atomicWriteJson } from "../../shared/atomic-json.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
   FetchedUrlCause,
+  GitCommandError,
+  GitHubTransportsFailedError,
   HostedManifestFetchError,
   InvalidMarketplaceManifestError,
   MarketplaceDuplicateNameError,
+  RepositoryRefusedError,
   ReservedMarketplaceNameError,
   StaleSourceCloneError,
   StateLockHeldError,
@@ -99,6 +105,7 @@ import {
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
 import { composeLeftoverRemovalAdvisories } from "../../shared/notification-summary.ts";
 import {
+  type CloneTransportNote,
   type ContentReason,
   type PluginFailedMessage,
   type Reason,
@@ -109,20 +116,22 @@ import {
   type Single,
 } from "../../shared/notify-context.ts";
 import { ownValue, setOwn } from "../../shared/own-key.ts";
-import { assertPathInside } from "../../shared/path-safety.ts";
 import { narrowProbeError } from "../../shared/probe-classifiers.ts";
+import { redactedGitFailure } from "../../shared/redact-absolute-paths.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
+import { authBundleFor } from "../auth-host.ts";
 import {
-  DEFAULT_CREDENTIAL_OPS,
-  buildAuthForHost,
-  buildGitHubAuth,
-  hostFromCloneUrl,
-  type AuthAttemptResult,
-} from "../auth-host.ts";
+  cloneOverGitHubTransports,
+  createGitHubCloneNotes,
+  transportForce,
+  type GitHubCloneNotes,
+} from "../github-transport.ts";
 import { seedSameRepoPluginMirrors } from "../plugin/clone-cache.ts";
 import { surfaceCascadeStagingDiagnostics } from "../plugin/staging-diagnostics.ts";
 
 import { ADD_CONTEXT } from "./add.messaging.ts";
+import { cloneMarketplaceCheckout } from "./clone-shape.ts";
+import { ownershipMarkerPath, writeOwnershipMarker } from "./clone-swap.ts";
 import {
   DEFAULT_HOSTED_MANIFEST_FETCH,
   downloadHostedCatalog,
@@ -131,14 +140,15 @@ import {
 } from "./hosted-catalog.ts";
 import {
   DEFAULT_GIT_OPS,
+  DEFAULT_GITHUB_SSH_OPS,
   fsErrnoReason,
   marketplaceFailureRows,
   recordedManifestPath,
   type GitAuthBundle,
+  type GitHubSshOps,
   type GitOps,
 } from "./shared.ts";
 
-import type { DeviceFlowHttp } from "../../domain/github-auth.ts";
 import type {
   GitHubSource,
   HostedManifestSource,
@@ -149,7 +159,6 @@ import type {
 import type { ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
-import type { CredentialOps } from "../../platform/git-credential.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
@@ -199,6 +208,11 @@ export type AddMarketplaceNotifications =
  * `cause` carries the formatted user-visible text for orchestrated callers
  * that surface it directly.
  *
+ * D-SG-22: `clone` on the `added` and `failed` arms is the transport note of
+ * the GitHub clone the add ran, so `apply` and `import` name it on the
+ * marketplace's block as the standalone add does. Omitted when the add cloned
+ * nothing from GitHub.
+ *
  * `reason` is typed as `Reason` (not `ContentReason`) so the `applyReconcile`
  * caller can dispatch on the broader closed set, including the
  * structural `"marketplace not added"` sentinel surfaced by the `remove` sibling. This
@@ -206,13 +220,14 @@ export type AddMarketplaceNotifications =
  * dispatchable end-to-end without a separate marker field.
  */
 export type AddMarketplaceOutcome =
-  | { readonly status: "added"; readonly name: string }
+  | { readonly status: "added"; readonly name: string; readonly clone?: CloneTransportNote }
   | { readonly status: "unchanged"; readonly name: string }
   | {
       readonly status: "failed";
       readonly reason: Reason;
       readonly error: Error;
       readonly cause: string;
+      readonly clone?: CloneTransportNote;
     };
 
 /** Inputs to `addMarketplace`: the notification context, scope, source, and injected ports. */
@@ -235,18 +250,10 @@ export interface AddMarketplaceOptions {
   /** D-12 injection seam. Defaults to DEFAULT_GIT_OPS (which wraps platform/git.ts). */
   readonly gitOps?: GitOps;
   /**
-   * AUTH-01 injection seam. Defaults to DEFAULT_CREDENTIAL_OPS which
-   * wraps `git credential fill/approve/reject` via subprocess. Tests
-   * inject createCredentialOpsFake() from test/platform/credential-ops-fake.ts
-   * so the developer's OS keychain is never touched.
+   * SG-SSH-02 injection seam: the ssh probe that orders a GitHub clone's
+   * transports. Defaults to DEFAULT_GITHUB_SSH_OPS, the user's own ssh.
    */
-  readonly credentialOps?: CredentialOps;
-  /**
-   * Test seam; production callers omit and get the default github.com
-   * fetch. When provided, threads into the onAuthRequired closure so tests
-   * can drive Device Flow end-to-end without network.
-   */
-  readonly deviceFlowHttp?: DeviceFlowHttp;
+  readonly gitHubSsh?: GitHubSshOps;
   /**
    * D-PL5-07 injection seam that downloads a hosted catalog. Defaults to
    * DEFAULT_HOSTED_MANIFEST_FETCH, which wraps platform/hosted-manifest-fetch.ts.
@@ -294,6 +301,22 @@ export interface AddMarketplaceOptions {
    * as `invalid manifest` and changes nothing.
    */
   readonly replaceRecorded?: string;
+  /**
+   * D-SG-17 [Address forms]: the source was typed on the `marketplace add`
+   * command line, whose parser refuses the URL-scheme ssh forms and every
+   * other non-http(s) scheme as Claude Code's does. Only the edge handler of
+   * `marketplace add` sets it; `apply`, `import`, `bootstrap`, and the
+   * install-time add record a config or manifest string and accept every form
+   * the git address validator accepts.
+   */
+  readonly commandLine?: true;
+  /**
+   * D-SG-22: a collector that also receives the note of the add's clone, made
+   * with `createAddCloneNotes`. Bootstrap passes one, and the same options to
+   * `notifyAddFailure`, so its failed block names the clone the add ran. Every
+   * other caller omits it: the add keeps its note in its own collector.
+   */
+  readonly cloneNotes?: AddCloneNotes;
 }
 
 /**
@@ -308,7 +331,10 @@ export interface AddMarketplaceOptions {
  * GHB-01: a clone failure whose cause is a `FetchedUrlCause` is the failure
  * itself, so it is not unwrapped; its code stays readable to the classifier.
  * A `HostedManifestFetchError` carries the connection error as its cause, so
- * it is returned as it is too (D-PL5-10).
+ * it is returned as it is too (D-PL5-10). A `GitCommandError` is the failure
+ * itself, and its cause (a spawn error, an abort reason) must not replace it
+ * (SG-PRC-05). So is a `RepositoryRefusedError`, a clone this extension
+ * refused to use, whose cause is git's refusal (D-SG-40).
  */
 function unwrapAddError(err: unknown): unknown {
   if (
@@ -318,7 +344,10 @@ function unwrapAddError(err: unknown): unknown {
     err instanceof InvalidMarketplaceManifestError ||
     err instanceof UnsupportedSourceError ||
     err instanceof ManifestReadDeniedError ||
-    err instanceof HostedManifestFetchError
+    err instanceof HostedManifestFetchError ||
+    err instanceof GitCommandError ||
+    err instanceof GitHubTransportsFailedError ||
+    err instanceof RepositoryRefusedError
   ) {
     return err;
   }
@@ -715,6 +744,9 @@ async function repairableSource(
 /** The marketplace an add recorded, or declared in the target layer. */
 type AddedMarketplace = Extract<AddMarketplaceOutcome, { readonly status: "added" }>;
 
+/** An add that failed with a typed reason. */
+type FailedAdd = Extract<AddMarketplaceOutcome, { readonly status: "failed" }>;
+
 /** A marketplace add whose typed source already belongs to an intact record. */
 type UnchangedAdd = Extract<AddMarketplaceOutcome, { readonly status: "unchanged" }>;
 
@@ -732,13 +764,93 @@ class ConfigInvalidError extends InvalidMarketplaceManifestError {
 }
 
 /**
- * S5a / S5b (MA-10): parse the raw source and refuse every kind `marketplace
- * add` cannot record, before any lock or disk access. The refusal is an
- * `UnsupportedSourceError`, classified as `unsupported source` (D-48-C A3).
+ * SG-TRN-02: whether `ref` looks like a commit id with capital letters: it is
+ * not a lower-case commit id, but it is one once lower-cased. Claude Code
+ * refuses such a marketplace ref before its clone (`wCn`), because git would
+ * read it as a branch name that can move. A lower-case id takes the
+ * commit-pinned path (D-SG-40).
+ */
+function isCapitalLetterCommitRef(ref: string | undefined): ref is string {
+  return ref !== undefined && !isCommitIdRef(ref) && isCommitIdRef(ref.toLowerCase());
+}
+
+/**
+ * SG-TRN-02: the refusal of a marketplace ref that looks like a commit id with
+ * capital letters. It is an unsupported source, so `classifyAddError` reports
+ * `unsupported source`; its own class lets `showsAddCause` show the cause
+ * line, which names the ref and the fix, as Claude Code's refusal does.
+ */
+class CapitalLetterCommitRefError extends UnsupportedSourceError {
+  readonly ref: string;
+  constructor(rawSource: string, ref: string) {
+    super(
+      `Cannot add marketplace from "${rawSource}": the ref "${ref}" looks like a commit id ` +
+        "with capital letters, which git would read as a branch name that can move; write " +
+        "the id in lower case",
+    );
+    this.name = "CapitalLetterCommitRefError";
+    this.ref = ref;
+  }
+}
+
+/** Claude Code's refusal of a source its `marketplace add` command line cannot read (`g4r`). */
+const INVALID_SOURCE_FORMAT =
+  "Invalid marketplace source format. Try: owner/repo, https://..., or ./path";
+
+/** A URL whose `scheme://` prefix names its scheme. */
+const SCHEME_URL = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+/** The spellings Claude Code's add parser reads as a local path. */
+const PATH_PREFIXES = ["./", "../", "/", "~"] as const;
+
+/**
+ * D-SG-17 [Address forms]: whether the command line refuses `rawSource`
+ * before it parses: a `scheme://` URL whose scheme is not `http` or `https`,
+ * as `ssh://`, `git+ssh://`, `ssh+git://`, `git://`, and `file://` are, and
+ * any other input that holds both `:` and `/` and is not the scp form or a
+ * path, as `file:/x` and `ssh:/h/x` are. Claude Code's add parser (`$Ce`)
+ * reads only `http://` and `https://` URLs, the scp form, paths, and
+ * `owner/repo`, case-sensitively, and refuses the rest.
+ */
+function isCommandLineRefusal(rawSource: string): boolean {
+  if (rawSource.startsWith("http://") || rawSource.startsWith("https://")) {
+    return false;
+  }
+
+  if (SCHEME_URL.test(rawSource)) {
+    return true;
+  }
+
+  return (
+    rawSource.includes(":") &&
+    rawSource.includes("/") &&
+    !isScpGitAddress(rawSource) &&
+    !PATH_PREFIXES.some((prefix) => rawSource.startsWith(prefix))
+  );
+}
+
+/**
+ * S5a / S5b / S5c (MA-10): parse the raw source and refuse every kind or ref
+ * `marketplace add` cannot record, before any lock, disk, or git access. The
+ * refusal is an `UnsupportedSourceError`, classified as `unsupported source`
+ * (D-48-C A3).
+ *
+ * D-SG-17: `form` `"command-line"` reads a source the user typed on the
+ * `marketplace add` command line, which refuses the URL-scheme ssh forms with
+ * Claude Code's text before the parser reads them. Without it, the source is
+ * a recorded config or manifest string, and every form the git address
+ * validator accepts parses.
  */
 export function parseAddableSource(
   rawSource: string,
+  form?: "command-line",
 ): GitHubSource | UrlSource | PathSource | HostedManifestSource {
+  if (form === "command-line" && isCommandLineRefusal(rawSource)) {
+    throw new UnsupportedSourceError(
+      `Cannot add marketplace from "${rawSource}": ${INVALID_SOURCE_FORMAT}`,
+    );
+  }
+
   const source = parsePluginSource(rawSource);
 
   // S5a: the parser produced an unknown kind with a reason, surfaced verbatim
@@ -758,6 +870,14 @@ export function parseAddableSource(
     );
   }
 
+  // S5c (SG-TRN-02): a github or url ref that looks like a commit id with
+  // capital letters, refused as Claude Code refuses it (`wCn`), with the
+  // `unsupported source` reason. A lower-case commit id takes the
+  // commit-pinned path (SG-PIN-01, D-SG-40).
+  if ((source.kind === "github" || source.kind === "url") && isCapitalLetterCommitRef(source.ref)) {
+    throw new CapitalLetterCommitRefError(rawSource, source.ref);
+  }
+
   return source;
 }
 
@@ -767,7 +887,8 @@ export function parseAddableSource(
  * `sources/<name>/` with the MA-6 / MA-12 / MA-13 leftover handling and the
  * MA-9 staging cleanup: a git source is cloned, and a hosted source has its
  * catalog downloaded (D-PL5-06). It returns the recorded name and, for every
- * kind but a path source, the final directory.
+ * kind but a path source, the final directory. A github or url add also
+ * returns the notes of its clone (D-SG-22).
  *
  * LAYER-07 / D-MF-04: a project-scope install that needs a marketplace only
  * the user scope records runs this body inside its own lock, so the project
@@ -786,19 +907,17 @@ export async function addMarketplaceToState(args: {
   readonly locations: ScopedLocations;
   readonly source: ReturnType<typeof parseAddableSource>;
   readonly cwd: string;
-  readonly ctx: NotificationContext;
-  readonly run: NotificationRun;
   readonly removalOps: RemovalOps;
-  readonly credentialOps?: CredentialOps | undefined;
-  readonly deviceFlowHttp?: DeviceFlowHttp | undefined;
   readonly gitOps?: GitOps | undefined;
+  /** SG-SSH-02: the ssh probe of a GitHub clone. Defaults to DEFAULT_GITHUB_SSH_OPS. */
+  readonly gitHubSsh?: GitHubSshOps | undefined;
+  /**
+   * D-SG-22: the collector the clone's note goes to, so a caller that reports
+   * the add can read it after a failure too. Omitted, the body makes its own.
+   */
+  readonly cloneNotes?: GitHubCloneNotes | undefined;
   /** D-PL5-07: downloads a hosted catalog. Defaults to DEFAULT_HOSTED_MANIFEST_FETCH. */
   readonly hostedManifestFetch?: HostedManifestFetch | undefined;
-  /**
-   * FTCH-06 / D-79-02: the command's once-per-host Device Flow memo. An
-   * install passes its own, so its add and its plugin clones share one memo.
-   */
-  readonly authMemo?: Map<string, AuthAttemptResult> | undefined;
   /**
    * D-PL5-17: the record whose checkout a repair re-materializes. The clone
    * or download must declare its name, and the record keeps its source and
@@ -812,7 +931,11 @@ export async function addMarketplaceToState(args: {
    * with the name it declares, right before the new clone takes its place.
    */
   readonly beforePlace?: ((name: string) => Promise<void>) | undefined;
-}): Promise<{ readonly name: string; readonly cloneDir?: string }> {
+}): Promise<{
+  readonly name: string;
+  readonly cloneDir?: string;
+  readonly cloneNotes?: GitHubCloneNotes;
+}> {
   const { state, locations, source, cwd, removalOps, beforePlace } = args;
   const gitOps = args.gitOps ?? DEFAULT_GIT_OPS;
   const fetchCatalog = args.hostedManifestFetch ?? DEFAULT_HOSTED_MANIFEST_FETCH;
@@ -821,6 +944,10 @@ export async function addMarketplaceToState(args: {
     return { name: await addPathInGuard({ state, locations, source, cwd, plugins, beforePlace }) };
   }
 
+  const steps =
+    source.kind === "hosted"
+      ? hostedStagingSteps(source, fetchCatalog, removalOps)
+      : gitStagingSteps(source, gitOps, args);
   const name = await addStagedInGuard({
     state,
     locations,
@@ -830,12 +957,11 @@ export async function addMarketplaceToState(args: {
     previous: args.previous,
     plugins,
     beforePlace,
-    steps:
-      source.kind === "hosted"
-        ? hostedStagingSteps(source, fetchCatalog, removalOps)
-        : gitStagingSteps(source, gitOps, args),
+    steps,
   });
-  return { name, cloneDir: await locations.sourceCloneDir(name) };
+  const cloneDir = await locations.sourceCloneDir(name);
+  const { cloneNotes } = steps;
+  return cloneNotes === undefined ? { name, cloneDir } : { name, cloneDir, cloneNotes };
 }
 
 /** The inputs of `addMarketplaceToState`. */
@@ -855,6 +981,8 @@ interface StagingSteps {
    * Returns the removal leak, or `undefined`.
    */
   readonly recognize: (finalDir: string, derivedName: string) => Promise<string | undefined>;
+  /** D-SG-22: the notes of the clones `stage` ran, for a git source. */
+  readonly cloneNotes?: GitHubCloneNotes;
 }
 
 /**
@@ -862,37 +990,70 @@ interface StagingSteps {
  * kinds reach `gitOps.clone`), then write the Q-01 ownership marker before
  * anything can rename the clone into place.
  *
+ * D-SG-40: each transport attempt clones in the shape the source's ref asks
+ * for (`cloneMarketplaceCheckout`), so a commit-id ref runs the commit-pinned
+ * steps inside the attempt the transport loop retries.
+ *
  * MURL-01 / D-76-06: source.url is the stored canonical identity; the wire
- * url derives from the source via `networkCloneUrl` (D-2-01, D-2-03). Every
- * host carries an auth bundle; the provider lookup decides its Device Flow
- * half (PROV-03).
+ * url derives from the source via `networkCloneUrl` (D-2-01, D-2-03), or, for
+ * an `owner/repo` source whose ssh probe found the user's ssh authenticated,
+ * is the SSH URL (SG-SSH-02). The probe runs on every clone, and nothing
+ * keeps its answer (CONTEXT [Probe]). The plan's note goes to the steps'
+ * `cloneNotes` under the typed source (D-SG-22). Every host carries the
+ * auth bundle of the source's address, which an HTTPS attempt passes on.
  */
 function gitStagingSteps(
   source: GitHubSource | UrlSource,
   gitOps: GitOps,
   args: AddToStateArgs,
 ): StagingSteps {
-  const { deviceFlowHttp, authMemo, removalOps } = args;
-  const auth = cloneAuthFor(source, {
-    credentialOps: args.credentialOps ?? DEFAULT_CREDENTIAL_OPS,
-    ctx: args.ctx,
-    run: args.run,
-    ...(deviceFlowHttp !== undefined && { deviceFlowHttp }),
-    ...(authMemo !== undefined && { authMemo }),
-  });
+  const { removalOps } = args;
+  const cloneNotes = args.cloneNotes ?? createGitHubCloneNotes();
+  const gitHubSsh = args.gitHubSsh ?? DEFAULT_GITHUB_SSH_OPS;
+  const auth = cloneAuthFor(source);
   return {
     async stage(stagingDir) {
-      await gitOps.clone({
-        dir: stagingDir,
-        url: networkCloneUrl(source),
-        ...(source.ref !== undefined && { ref: source.ref, singleBranch: true }),
-        auth,
+      // GHB-04: a url source never reads the GitHub base, so an invalid base
+      // cannot fail the add of a marketplace outside GitHub.
+      const plan = await planMarketplaceClone({
+        source,
+        force: source.kind === "github" ? transportForce(process.env) : undefined,
+        probe: () => gitHubSsh.probe(),
+      });
+      await cloneOverGitHubTransports({
+        plan,
+        notes: cloneNotes,
+        subject: source.raw,
+        surface: "marketplace",
+        beforeRetry: () => clearStagingDir(removalOps, stagingDir),
+        attempt: (attempt) =>
+          cloneMarketplaceCheckout({
+            gitOps,
+            dir: stagingDir,
+            url: attempt.url,
+            ...(source.ref !== undefined && { ref: source.ref }),
+            ...(attempt.transport === "https" && { auth }),
+          }),
       });
       await writeOwnershipMarker(stagingDir);
     },
     recognize: (finalDir, derivedName) =>
       recognizeLeftover({ finalDir, derivedName, source, gitOps, removalOps }),
+    cloneNotes,
   };
+}
+
+/**
+ * SG-SSH-02, NFR-1, NFR-3: removes the staging directory before a clone's
+ * second transport runs, through the add's removal ops, so the retry starts
+ * where the first attempt did, with no directory, and a failed add leaves
+ * nothing behind. git removes what a failed clone made (03-06 A10); the
+ * directory is removed anyway. A removal that fails throws; the clone run
+ * then throws the first attempt's failure with the removal's added, and the
+ * add's own cleanup runs.
+ */
+async function clearStagingDir(removalOps: RemovalOps, stagingDir: string): Promise<void> {
+  await removalOps.rm(stagingDir, { recursive: true, force: true });
 }
 
 /**
@@ -915,12 +1076,14 @@ function hostedStagingSteps(
 type RecordedPlugins = ExtensionState["marketplaces"][string]["plugins"];
 
 /**
- * What an add recorded: the name, the new clone of a github or url source,
- * and, for a replace (D-PL6-19), the replaced clone it set aside.
+ * What an add recorded: the name, the new clone of a github, url, or hosted
+ * source with the clone notes of the add (D-SG-22), and, for a replace
+ * (D-PL6-19), the replaced clone it set aside.
  */
 interface AddedToState {
   readonly name: string;
   readonly cloneDir?: string;
+  readonly cloneNotes?: GitHubCloneNotes;
   readonly setAside?: string;
 }
 
@@ -1024,6 +1187,11 @@ async function replaceMarketplaceInState(
   return setAside === undefined ? added : { ...added, setAside };
 }
 
+/** D-SG-17: the parser form an add reads its source in, from where the source came from. */
+function addSourceForm(opts: AddMarketplaceOptions): "command-line" | undefined {
+  return opts.commandLine === true ? "command-line" : undefined;
+}
+
 /**
  * The source-kind precondition plus the in-guard add. Extracted so the
  * entrypoint try/catch (ATTR-07) wraps BOTH the synchronous source-kind refusal
@@ -1039,9 +1207,10 @@ async function runAddInGuard<U>(args: {
   removalOps: RemovalOps;
   locations: ScopedLocations;
   recordedSource: RecordedSourceStep<U> | undefined;
+  cloneNotes: GitHubCloneNotes;
 }): Promise<U | AddedMarketplace> {
-  const { opts, locations, recordedSource, removalOps } = args;
-  const source = parseAddableSource(opts.rawSource);
+  const { opts, locations, recordedSource, removalOps, cloneNotes } = args;
+  const source = parseAddableSource(opts.rawSource, addSourceForm(opts));
 
   // WB-01: target-path selection happens ONCE before the lock so
   // the orchestrator NEVER falls back to the base config on ENOENT.
@@ -1078,12 +1247,10 @@ async function runAddInGuard<U>(args: {
       locations,
       source: action?.source ?? source,
       cwd: opts.cwd,
-      ctx: opts.ctx,
-      run: opts.run,
       removalOps,
-      credentialOps: opts.credentialOps,
-      deviceFlowHttp: opts.deviceFlowHttp,
       gitOps: opts.gitOps,
+      gitHubSsh: opts.gitHubSsh,
+      cloneNotes,
       hostedManifestFetch: opts.hostedManifestFetch,
       previous: action?.record,
     };
@@ -1283,6 +1450,19 @@ function removalAdvisories(err: unknown): readonly string[] | undefined {
  * refused redirect, and a URL with a user name or password, so the cause line
  * says which. The presentation layer masks the user name and password in the
  * subject and the cause (PMOD-04).
+ *
+ * D-SG-31: a failure on any git command takes it too, so the cause line shows
+ * the typed line, the remedy of its class, and git's output (`showsAddCause`).
+ * A `git-missing` failure names the git requirement there (D-SG-07, SG-PRC-06).
+ * A failure that is not a git failure, and that no rule here names, keeps the
+ * bare row.
+ *
+ * SG-TRN-02: so does a ref that looks like a commit id with capital letters,
+ * so the cause line names the ref and says to write it in lower case.
+ *
+ * D-SG-22: either shape carries the note of the clone the add ran, with each
+ * retry, so a failure after the clone or over both transports names the
+ * attempts it made.
  */
 function failedAddRow(
   subject: string,
@@ -1290,15 +1470,16 @@ function failedAddRow(
   reason: ContentReason,
   error: Error,
   hostFrame: string | undefined,
+  cloneNote: CloneTransportNote | undefined,
 ): MarketplaceRows<PluginFailedMessage> {
-  const cause = hostFrame === undefined ? error : new Error(hostFrame, { cause: error });
+  // NFR-9 / SG-ERR-02: a git failure's chain can end in git's spawn error,
+  // which names the absolute path of the git that was found, so the row shows
+  // the chain with every path cut, as the apply, import, and install rows
+  // show it. The checks below still read the raw `error`.
+  const shown = redactedGitFailure(error) ?? error;
+  const cause = hostFrame === undefined ? shown : new Error(hostFrame, { cause: shown });
   const unwrapped = unwrapAddError(error);
-  if (
-    hostFrame === undefined &&
-    !hasFetchedUrlCause(error) &&
-    !(unwrapped instanceof ReservedMarketplaceNameError) &&
-    !(unwrapped instanceof HostedManifestFetchError)
-  ) {
+  if (hostFrame === undefined && !hasFetchedUrlCause(error) && !showsAddCause(unwrapped)) {
     // D-03: a failed marketplace add -> error.
     return {
       name: subject,
@@ -1306,6 +1487,7 @@ function failedAddRow(
       status: "failed",
       reasons: [reason],
       severity: "error",
+      ...(cloneNote !== undefined && { clone: cloneNote }),
       plugins: [],
     };
   }
@@ -1320,7 +1502,40 @@ function failedAddRow(
     severity: "error",
     needsReload: false,
   };
-  return { name: subject, scope, status: "failed", severity: "error", plugins: [fetchedRow] };
+  return {
+    name: subject,
+    scope,
+    status: "failed",
+    severity: "error",
+    ...(cloneNote !== undefined && { clone: cloneNote }),
+    plugins: [fetchedRow],
+  };
+}
+
+/**
+ * Whether the unwrapped failure of an add is one whose cause line the user
+ * must read: Claude Code's reserved-name refusal (MKT-01), a hosted download
+ * that failed without an HTTP status (D-PL5-10), a ref that looks like a
+ * commit id with capital letters, whose cause names the ref and the fix
+ * (SG-TRN-02), a GitHub clone that failed over both transports, whose cause
+ * names both attempts (D-SG-22, upstream `wqo`), or a failure on any git
+ * command, `StoredCredentialRejectedError` included, whose cause shows the
+ * typed line, the remedy of its class, and git's output (D-SG-31). A
+ * `git-missing` failure is one of these, and its cause names the git
+ * requirement (D-SG-07, SG-PRC-06). So is a clone this extension refused to
+ * use (`RepositoryRefusedError`), whose cause line names the refusal and,
+ * when git refused a step, then shows git's typed line and output (D-SG-40,
+ * D-SG-31, D-SG-32).
+ */
+function showsAddCause(unwrapped: unknown): boolean {
+  return (
+    unwrapped instanceof ReservedMarketplaceNameError ||
+    unwrapped instanceof HostedManifestFetchError ||
+    unwrapped instanceof CapitalLetterCommitRefError ||
+    unwrapped instanceof GitHubTransportsFailedError ||
+    unwrapped instanceof GitCommandError ||
+    unwrapped instanceof RepositoryRefusedError
+  );
 }
 
 /**
@@ -1331,14 +1546,14 @@ function failedAddRow(
  */
 function hostErrorFrame(
   err: unknown,
-  rawSource: string,
+  opts: AddMarketplaceOptions,
   reason: ContentReason,
 ): string | undefined {
   if (reason === "unsupported source") {
     return undefined;
   }
 
-  const remoteUrl = remoteUrlOf(parseAddableSource(rawSource));
+  const remoteUrl = remoteUrlOf(parseAddableSource(opts.rawSource, addSourceForm(opts)));
   const frame =
     remoteUrl === undefined ? undefined : hostHttpFailureFrame(unwrapAddError(err), remoteUrl);
   return reason === "network error" ? frame : undefined;
@@ -1375,7 +1590,7 @@ function surfaceLockHeldAdd(
   opts: AddMarketplaceOptions,
   err: StateLockHeldError,
   orchestrated: boolean,
-): AddMarketplaceOutcome {
+): FailedAdd {
   if (!orchestrated) {
     notifyWithContext(
       opts.ctx,
@@ -1421,7 +1636,8 @@ function handleAddFailure(
   opts: AddMarketplaceOptions,
   err: unknown,
   orchestrated: boolean,
-): AddMarketplaceOutcome {
+  cloneNote?: CloneTransportNote,
+): FailedAdd {
   if (err instanceof StateLockHeldError) {
     return surfaceLockHeldAdd(opts, err, orchestrated);
   }
@@ -1455,7 +1671,8 @@ function handleAddFailure(
         opts.scope,
         reason,
         wrapped,
-        hostErrorFrame(err, opts.rawSource, reason),
+        hostErrorFrame(err, opts, reason),
+        cloneNote,
       ),
     ];
     const advisories = removalAdvisories(err);
@@ -1470,10 +1687,11 @@ function handleAddFailure(
 /**
  * Renders a failed add exactly as the public `marketplace add` command does,
  * for a composer that passed `rethrowPreconditionErrors` and caught the error
- * (bootstrap). An error that is not an add precondition is rethrown.
+ * (bootstrap). An error that is not an add precondition is rethrown. D-SG-22:
+ * the block names the clone the add ran, read from the collector in `opts`.
  */
 export function notifyAddFailure(opts: AddMarketplaceOptions, err: unknown): void {
-  handleAddFailure(opts, err, false);
+  handleAddFailure(opts, err, false, opts.cloneNotes?.note());
 }
 
 /**
@@ -1536,6 +1754,7 @@ async function runAddOutcome<U extends UnchangedAdd>(
   // to fall back to and no way for a new cleanup site to go uninjected.
   const removalOps = createRemovalOps();
   const locations = locationsFor(opts.scope, opts.cwd);
+  const clone = createAddCloneNotes(opts.cloneNotes);
 
   // ATTR-07: route every enumerated precondition failure through notify as a
   // structured `⊘ <subject> [<scope>] (failed) {<reason>}` row on the
@@ -1546,7 +1765,13 @@ async function runAddOutcome<U extends UnchangedAdd>(
   // sees the already-cleaned error, so no staging dir leaks.
   let recorded: U | AddedMarketplace;
   try {
-    recorded = await runAddInGuard({ opts, locations, removalOps, recordedSource });
+    recorded = await runAddInGuard({
+      opts,
+      locations,
+      removalOps,
+      recordedSource,
+      cloneNotes: clone.notes,
+    });
   } catch (err) {
     // rethrowPreconditionErrors short-circuits BEFORE the mode branch so the
     // bootstrap composer contract is preserved in BOTH standalone and
@@ -1558,7 +1783,7 @@ async function runAddOutcome<U extends UnchangedAdd>(
       throw err;
     }
 
-    return handleAddFailure(opts, err, orchestrated);
+    return withAddClone(handleAddFailure(opts, err, orchestrated, clone.note()), clone.note());
   }
 
   const recordedName = recorded.name;
@@ -1593,10 +1818,53 @@ async function runAddOutcome<U extends UnchangedAdd>(
   });
 
   if (!orchestrated) {
-    await notifyAdded(opts, recordedName);
+    await notifyAdded(opts, recordedName, clone.note());
   }
 
-  return { status: "added", name: recordedName };
+  return withAddClone({ status: "added", name: recordedName }, clone.note());
+}
+
+/**
+ * D-SG-22: an added or failed outcome with the note of the add's clone, when
+ * the add ran a GitHub clone.
+ */
+function withAddClone<O extends AddedMarketplace | FailedAdd>(
+  outcome: O,
+  note: CloneTransportNote | undefined,
+): O {
+  return note === undefined ? outcome : { ...outcome, clone: note };
+}
+
+/** D-SG-22: the clone notes of one add, and the note of its clone. */
+export interface AddCloneNotes {
+  readonly notes: GitHubCloneNotes;
+  readonly note: () => CloneTransportNote | undefined;
+}
+
+/**
+ * D-SG-22: a new collector of an add's clone notes. An add clones at most one
+ * source, and the runner keeps that clone's note under the source it cloned:
+ * the typed one, or the recorded one for a repair (D-PL5-17). So the add's
+ * note is the one kept for the subject recorded last. A reused record, a path
+ * source, a hosted catalog, and a clone of a host that is not GitHub record
+ * none. Each note is also recorded in `forward`, the caller's collector, which
+ * keeps the same rule, so the add's own failure and the caller's report of it
+ * name the same clone.
+ */
+export function createAddCloneNotes(forward?: AddCloneNotes): AddCloneNotes {
+  const notes = createGitHubCloneNotes();
+  let subject: string | undefined;
+  return {
+    notes: {
+      record: (recorded, note) => {
+        subject = recorded;
+        notes.record(recorded, note);
+        forward?.notes.record(recorded, note);
+      },
+      noteFor: notes.noteFor,
+    },
+    note: () => (subject === undefined ? undefined : notes.noteFor(subject)),
+  };
 }
 
 const NO_DEPENDENCY_INSTALLS: ScopeDependencyInstallResult = {
@@ -1610,9 +1878,14 @@ const NO_DEPENDENCY_INSTALLS: ScopeDependencyInstallResult = {
  * step runs first, outside the add's lock (CR-01), in the add's scope and
  * only for dependencies the added marketplace offers (SC-1, D-29), and its
  * rows render under the `(added)` header. A step that throws still lets the
- * committed add report before the throw reaches the caller.
+ * committed add report before the throw reaches the caller. The block carries
+ * the note of the add's clone (D-SG-22).
  */
-async function notifyAdded(opts: AddMarketplaceOptions, recordedName: string): Promise<void> {
+async function notifyAdded(
+  opts: AddMarketplaceOptions,
+  recordedName: string,
+  cloneNote: CloneTransportNote | undefined,
+): Promise<void> {
   let installs = NO_DEPENDENCY_INSTALLS;
   try {
     installs =
@@ -1634,6 +1907,7 @@ async function notifyAdded(opts: AddMarketplaceOptions, recordedName: string): P
         name: recordedName,
         scope: opts.scope,
         status: "added",
+        ...(cloneNote !== undefined && { clone: cloneNote }),
         plugins: installs.rows,
       },
     ];
@@ -1642,30 +1916,6 @@ async function notifyAdded(opts: AddMarketplaceOptions, recordedName: string): P
     // AFILE-04: the notices of the step's installs follow the rows they explain.
     notifyMcpConfigNotices(opts.ctx, opts.run, installs.mcpConfigNotices);
   }
-}
-
-/**
- * Q-01: the ownership marker `marketplace add` writes into `.git/` of every
- * clone it creates, before the rename into `sources/<name>`. The name and the
- * `.git/` location are a user contract: renaming either orphans every leftover
- * created before the rename, which then refuses as `{stale clone}`.
- */
-const OWNERSHIP_MARKER_FILE = "pi-claude-marketplace.json";
-
-/** The path of the ownership marker inside the clone at `cloneDir`. */
-function ownershipMarkerPath(cloneDir: string): string {
-  return path.join(cloneDir, ".git", OWNERSHIP_MARKER_FILE);
-}
-
-/**
- * Q-01 / NFR-1 / NFR-10: write the ownership marker into the staging clone.
- * `assertPathInside` refuses a `.git` that is a symlink, so the write stays
- * inside `stagingDir`.
- */
-async function writeOwnershipMarker(stagingDir: string): Promise<void> {
-  const markerPath = ownershipMarkerPath(stagingDir);
-  await assertPathInside(stagingDir, markerPath, "marketplace ownership marker");
-  await atomicWriteJson(markerPath, { generatedBy: "pi-claude-marketplace" });
 }
 
 /**
@@ -1826,45 +2076,19 @@ async function addStagedInGuard(args: {
   }
 }
 
-/** The credential half of a git add's auth bundle, shared by both source kinds. */
-interface CloneAuthArgs {
-  readonly credentialOps: CredentialOps;
-  readonly ctx: NotificationContext;
-  readonly run: NotificationRun;
-  readonly deviceFlowHttp?: DeviceFlowHttp;
-  readonly authMemo?: Map<string, AuthAttemptResult>;
-}
-
 /**
- * The auth bundle a github or url add clones with.
- *
- * github: AUTH-01 / D-79-05: buildAuthForHost binds the GitHub provider's
- * Device Flow as the onAuthRequired closure for this clone.
- * platform/git.ts::buildAuthCallbacks first consults credentialOps.fill(host);
- * only on a miss does it invoke the closure. AUTH-09: the closure passes ONLY
- * user_code + verification_uri, through initiateDeviceFlow's onDeviceCode
- * callback -- the access token is acquired LATER in the poll loop and is never
- * passed back to a notify or Error. GHB-02: buildGitHubAuth binds github.com,
- * or the override host with a stored credential when
- * PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL is set.
- *
- * url: MURL-01 / D-76-06: `source.url` is stored as the canonical identity
- * form (parse-time `.git`-stripped) and NOT reconstructed against github.com;
- * the url actually cloned is derived from `source.raw` via `networkCloneUrl`
- * (D-2-01, D-2-03), preserving whatever `.git` decision the user's own input
- * made. GAUTH-03: the host is extracted from the url and `buildAuthForHost`
- * binds a bundle to it, so a private source on any host authenticates from the
- * user's git credential helper; the provider registry decides only whether a
- * Device Flow runs on a helper miss (PROV-03). The bundle's host binding is
- * enforced by the compare in `buildAuthCallbacks.onAuth` (D-1-03, T-79-04).
- *
- * FTCH-06 / D-79-02: `authMemo` caps the Device Flow at once per host across
- * the command.
+ * The auth bundle a github or url add clones with: `authBundleFor` of the
+ * source's canonical address and kind (GAUTH-03, GHB-02). A github source
+ * binds github.com, or the override host while
+ * PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL is set. A url source binds the host
+ * of `source.url`, the canonical identity form (MURL-01 / D-76-06); the url
+ * actually cloned derives from `source.raw` via `networkCloneUrl` (D-2-01,
+ * D-2-03). git asks the user's helpers for the host of the URL it requests,
+ * and the bundle acts only on a failed request to its own host
+ * (`platform/git.ts`, D-1-03, T-79-04).
  */
-function cloneAuthFor(source: GitHubSource | UrlSource, authArgs: CloneAuthArgs): GitAuthBundle {
-  return source.kind === "github"
-    ? buildGitHubAuth(authArgs)
-    : buildAuthForHost({ ...authArgs, host: hostFromCloneUrl(source.url, "url") });
+function cloneAuthFor(source: GitHubSource | UrlSource): GitAuthBundle {
+  return authBundleFor(canonicalCloneUrl(source), source.kind);
 }
 
 async function addPathInGuard(args: {

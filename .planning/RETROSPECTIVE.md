@@ -2,6 +2,42 @@
 
 *A living document updated after each milestone. Lessons feed forward into future planning.*
 
+## Milestone: system-git -- System Git
+
+**Completed:** 2026-12-01 on `features/system-git` (PR #342 open, no npm release yet; version stays 0.23.0, bump declined for now)
+**Phases:** 8 | **Plans:** 104 | **Tasks:** 274 | **Requirements:** 35/35 | **Audit:** `tech_debt`, no blockers (integration 8/8, flows 7/7); real-host, Windows, macOS, and other-git-build checks carried to the PR as `[system-git]` windows
+
+### What Was Built
+
+- Every git operation runs the user's own `git` through one hardened process module (`platform/git-process.ts`): no prompts, no repository code, a network-free lane for reads, and typed `GitCommandError` failures with a kind. `isomorphic-git` and the HTTP redirect client are gone.
+- Marketplaces and git plugins clone, fetch, and update in Claude Code's shape, with SSH sources and upstream's SSH-or-HTTPS choice for GitHub `owner/repo` (Windows order included); clones an earlier version made keep working.
+- Git authenticates only through the machine's own credential helpers and ssh; the Device Flow sign-in is removed, and the tokens it stored keep working.
+- Every clone and fetch failure shows its reason, git's own output with credentials removed, and a plain-English remedy, on every surface.
+- Plugin and marketplace submodules (plugin copies fill from the mirror offline; marketplaces fetch only the submodules that hold plugin files), the submodule commit check, and commit-pinned marketplaces through upstream's SHA path.
+
+### What Worked
+
+- **Upstream evidence before each discuss.** The strings dump of the installed Claude Code binary settled most parity questions (the submodule rules, the SHA path, the protocol bans) before planning, so the user was asked only real preference questions.
+- **Two reviewers per phase** (source deep, tests standard) found the real defects: the `-submodules` key breaking MCP containment, the SSH retry after a refused submodule check, a submodule failure blamed on the parent's host.
+- **A full gate after every wave** caught cross-plan breaks early (the fake-call key set in `standalone-prune`, two scenario cells written before the other fixer's change).
+
+### What Was Inefficient
+
+- **Executor stalls in Phase 8:** ten opus executor launches stalled at the 600-second watchdog with no commits; switching the executor model, or giving a general agent the plan directly, worked. Half-checked-out worktrees were a symptom of the harness's cleanup, not the cause.
+- **Parallel review fixers** each wrote a scenario before the other's change landed, so the merged tree needed two cell fixes.
+- **Planner scope widening** (extra CHANGELOG lines, a 30-match comment sweep, competitive-analysis notes) needed a context note to record it after the fact.
+
+### Patterns Established
+
+- **A recorded decision beats a planner's new finding:** when research contradicts a locked row (D-SG-06's "document 2.25"), keep the row and log the question, rather than amend it silently.
+- **New `GitOps` members land with their fake, contract case, `system-git-ops` binding, and the prune test's key set in one plan.**
+- **A git fixture that cannot produce a failure state** (stock git and the submodule commit check) gets planted-state unit tests and a recorded exception to the scenario rule.
+
+### Key Lessons
+
+- Give each parallel fixer the other's pending changes, or run one fixer per file family, to avoid cross-fixer scenario drift.
+- Record the commit trailers in each executor prompt explicitly; a model switch changed them on four commits.
+
 ## Milestone: integration-rescope -- Integration Test Rescope
 
 **Completed:** 2026-11-23 on `claude/stoic-shannon-la9q7o` (pushed, no PR or npm release yet; version stays 0.23.0)

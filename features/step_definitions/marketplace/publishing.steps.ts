@@ -12,7 +12,9 @@
  * offers from its own repository, as git-subdir sources at the url it names,
  * and tag the current commit of a url, github, or git-folder marketplace as a
  * plugin's release, `<plugin>--v<version>`, which a later publish moves past
- * (TAGS-01).
+ * (TAGS-01). A url or github marketplace can also hold a published git
+ * repository as a submodule, or track a symbolic link, which a later publish
+ * keeps (D-SG-39).
  */
 
 import assert from "node:assert/strict";
@@ -31,16 +33,26 @@ import {
   ownRepositoryEntry,
   readOwnRepositoryOffers,
 } from "../../lib/git-plugin.ts";
+import {
+  assertPushedLink,
+  assertPushedSubmodule,
+  latestRevision,
+  siblingUrl,
+  writeMarketplaceLink,
+  writeMarketplaceSubmodule,
+} from "../../lib/git-submodules.ts";
 import { runGit } from "../../lib/hermetic-git.ts";
 import {
   readOfferedPlugins,
   readOfferedPluginsWithDependencies,
+  writeMarketplace,
 } from "../../lib/path-marketplace.ts";
 import { runCommand } from "../../lib/pi-commands.ts";
 import {
   allowDependenciesOn,
   describeMarketplace,
   describeMarketplaceBranch,
+  describeMarketplaceTag,
   invalidateManifest,
   publishAnthropicsMarketplace,
   publishExternalMarketplace,
@@ -52,14 +64,40 @@ import {
   republishMarketplace,
   requireFreeRoot,
   rewritePublishedManifest,
+  setDefaultBranch,
   tagPublishedCommit,
   writePublishedMarketplaceFiles,
 } from "../../lib/published-marketplace.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
 
 import type { OfferedPlugin } from "../../lib/path-marketplace.ts";
-import type { SourceKind } from "../../lib/published-marketplace.ts";
+import type { GitPublication, SourceKind } from "../../lib/published-marketplace.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
+
+/**
+ * Commits the marketplace `name`, offering `plugins`, on a branch started from
+ * `main`, tags that commit `tag`, pushes the tag alone, and deletes the
+ * branch, so only the tag reaches the commit. Returns the commit.
+ */
+async function pushTagOnlyMarketplaceRevision(
+  published: GitPublication,
+  name: string,
+  plugins: readonly OfferedPlugin[],
+  tag: string,
+): Promise<string> {
+  const { root, gitHome, manifestPath } = published;
+  const branch = `tag-only-${tag}`;
+  await runGit(root, gitHome, "checkout", "-q", "-b", branch, "main");
+  await writeMarketplace(root, name, plugins, manifestPath);
+  await runGit(root, gitHome, "add", "-A");
+  await runGit(root, gitHome, "commit", "-q", "-m", `publish ${tag}`);
+  await runGit(root, gitHome, "tag", tag);
+  const revision = await runGit(root, gitHome, "rev-parse", "HEAD");
+  await runGit(root, gitHome, "push", "-q", "origin", `refs/tags/${tag}`);
+  await runGit(root, gitHome, "checkout", "-q", "-f", "main");
+  await runGit(root, gitHome, "branch", "-q", "-D", branch);
+  return revision;
+}
 
 /** Republishes the marketplace `name` as its recorded kind, offering `plugins`. */
 async function offer(
@@ -159,6 +197,44 @@ Given(
   },
 );
 
+// D-SG-09: the revision is recorded as one of the marketplace repository's
+// own, so `{<name> revision <n>}` stands for the version a plugin of the
+// marketplace records at the tag.
+Given(
+  "the marketplace {string} has a revision only the tag {string} reaches, offering these plugins:",
+  async function (this: ScenarioWorld, name: string, tag: string, table: DataTable) {
+    const published = this.requirePublished(name);
+    if (published.kind !== "url" && published.kind !== "github") {
+      assert.fail(`the marketplace ${name} is published as a ${published.kind} source, not git`);
+    }
+
+    const revision = await pushTagOnlyMarketplaceRevision(
+      published,
+      name,
+      readOfferedPlugins(table),
+      tag,
+    );
+    const { owner, root, bareRepository, gitHome } = published;
+    const revisions = this.gitRepository(name)?.revisions ?? [];
+    this.recordGitRepository({
+      name,
+      owner,
+      workTree: root,
+      bareRepository,
+      gitHome,
+      plugins: [],
+      revisions: [...revisions, revision],
+    });
+    assert.deepStrictEqual(
+      [
+        await runGit(bareRepository, gitHome, "rev-parse", `refs/tags/${tag}^{commit}`),
+        await runGit(bareRepository, gitHome, "branch", "--contains", revision),
+      ],
+      [revision, ""],
+    );
+  },
+);
+
 /**
  * Returns `url` without its trailing slashes and then one trailing `.git`, the
  * form a url marketplace's identity takes.
@@ -229,6 +305,28 @@ Given(
   "the branch {string} of the marketplace {string} has the description {string}",
   async function (this: ScenarioWorld, branch: string, name: string, description: string) {
     await describeMarketplaceBranch(this.requirePublished(name), branch, description);
+  },
+);
+
+// D-SG-10: a tag that does not exist yet is created; a later description
+// moves it to a new commit, as a maintainer who force-moves a release tag.
+Given(
+  "the tag {string} of the marketplace {string} has the description {string}",
+  async function (this: ScenarioWorld, tag: string, name: string, description: string) {
+    const { local, served } = await describeMarketplaceTag(
+      this.requirePublished(name),
+      tag,
+      description,
+    );
+    assert.strictEqual(served, local);
+  },
+);
+
+// D-SG-10: the branch becomes the HEAD the git host advertises.
+Given(
+  "the default branch of the marketplace {string} is {string}",
+  async function (this: ScenarioWorld, name: string, branch: string) {
+    assert.strictEqual(await setDefaultBranch(this.requirePublished(name), branch), branch);
   },
 );
 
@@ -341,5 +439,86 @@ Given(
   async function (this: ScenarioWorld, name: string, tag: string) {
     const commit = await tagPublishedCommit(this.requirePublished(name), tag);
     this.recordMarketplaceTag(name, tag, commit);
+  },
+);
+
+/** The git publication of the marketplace `name`, failing for any other kind. */
+function requireGitPublication(world: ScenarioWorld, name: string): GitPublication {
+  const published = world.requirePublished(name);
+  if (published.kind !== "url" && published.kind !== "github") {
+    assert.fail(`the marketplace ${name} is published as a ${published.kind} source, not git`);
+  }
+
+  return published;
+}
+
+/**
+ * Writes a submodule of the git marketplace `name` at `at` with the
+ * `.gitmodules` URL `url` and a gitlink to `commit`, and checks that the
+ * marketplace's repository holds it.
+ */
+async function writeSubmoduleOf(
+  world: ScenarioWorld,
+  name: string,
+  at: string,
+  submodule: { readonly url: string; readonly commit: string },
+): Promise<void> {
+  const published = requireGitPublication(world, name);
+  await writeMarketplaceSubmodule(published, at, submodule.url, submodule.commit);
+  await assertPushedSubmodule(published, at, submodule.url, submodule.commit);
+}
+
+// D-SG-39: the marketplace's `.gitmodules` names the repository by the
+// relative URL `../<name>.git`, which git resolves against the marketplace's
+// own URL, under a url source and under the GitHub base override alike.
+Given(
+  "the marketplace {string} holds the git repository {string} as a submodule at {string}",
+  async function (this: ScenarioWorld, name: string, child: string, at: string) {
+    const attached = this.requireGitRepository(child);
+    assert.strictEqual(attached.owner, requireGitPublication(this, name).owner);
+    await writeSubmoduleOf(this, name, at, {
+      url: siblingUrl(child),
+      commit: latestRevision(attached),
+    });
+  },
+);
+
+// D-SG-38, D-SG-39: the `.gitmodules` URL is the absolute path of the child's
+// bare repository on disk, which git refuses for a submodule.
+Given(
+  "the marketplace {string} holds the git repository {string} as a submodule at {string}, named by its absolute path",
+  async function (this: ScenarioWorld, name: string, child: string, at: string) {
+    const attached = this.requireGitRepository(child);
+    await writeSubmoduleOf(this, name, at, {
+      url: attached.bareRepository,
+      commit: latestRevision(attached),
+    });
+  },
+);
+
+// D-SG-39: the gitlink names, by its relative URL, a repository of the
+// marketplace's owner that the git host does not serve, at the marketplace's
+// own current commit.
+Given(
+  "the marketplace {string} holds a submodule at {string} from the git repository {string}, which the git host does not have",
+  async function (this: ScenarioWorld, name: string, at: string, child: string) {
+    assert.strictEqual(this.gitRepository(child), undefined);
+    await assert.rejects(stat(this.gitHost.repositoryPath(child)), { code: "ENOENT" });
+    const { root, gitHome } = requireGitPublication(this, name);
+    await writeSubmoduleOf(this, name, at, {
+      url: siblingUrl(child),
+      commit: await runGit(root, gitHome, "rev-parse", "HEAD"),
+    });
+  },
+);
+
+// D-SG-39: a symbolic link the git marketplace tracks, whose target git
+// records as written, such as a relative path into one of its submodules.
+Given(
+  "the marketplace {string} has a link at {string} to {string}",
+  async function (this: ScenarioWorld, name: string, at: string, target: string) {
+    const published = requireGitPublication(this, name);
+    await writeMarketplaceLink(published, at, target);
+    await assertPushedLink(published, at, target);
   },
 );

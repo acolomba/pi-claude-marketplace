@@ -68,6 +68,7 @@ import {
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { createPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import { createUninstallOperation } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import {
   createApplyReconcile,
@@ -85,6 +86,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
+  GitCommandError,
   InvalidGitHubBaseUrlError,
   StateLockHeldError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -94,6 +96,10 @@ import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createGitOpsFake } from "../../platform/git-ops-fake.ts";
+import {
+  createGitTestDirectory,
+  createGitTestRepository,
+} from "../../platform/git-test-repository.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
@@ -102,6 +108,7 @@ import { retryTree } from "../plugin/scope-tree-inventory.ts";
 import type { HooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type { ParsedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import type { PluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type { GitOps } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type * as ApplyOrchestrator from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts";
 import type { ReconcileStateReader } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/read-pass.ts";
@@ -211,6 +218,14 @@ function createOfflineGitOps(): {
   const git = createGitOpsFake({ boundary: "memory", allowedRemoteUrls: [] });
   return { gitOps: git.gitOps, clonedUrls: () => git.state.calls.clone.map((call) => call.url) };
 }
+
+/**
+ * The two clone URLs of the `acme/remote` marketplace. The run's refusing ssh
+ * makes the probe answer not-configured, so an add clones over https first
+ * and retries a failed clone over ssh (SG-SSH-02).
+ */
+const REMOTE_HTTPS = "https://github.com/acme/remote.git";
+const REMOTE_SSH = "git@github.com:acme/remote.git";
 
 /**
  * A git edge that admits exactly the listed remotes and copies `fixtureSourceDir`
@@ -1130,7 +1145,7 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
-  test("RECON-03: a marketplace whose clone cannot reach the remote reports network unreachable while its sibling is still added", async (t) => {
+  test("RECON-03 / D-SG-31: a marketplace whose clone cannot reach the remote reports network unreachable with git's answer while its sibling is still added", async (t) => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "add-remote");
     const local = await writeMarketplaceSource(cwd, "local-src", "local-mp", {});
@@ -1147,10 +1162,16 @@ describe("applyReconcile", () => {
       schemaVersion: 3,
       marketplaces: {},
     });
-    const unreachable = new Error("connect ENETUNREACH");
-    (unreachable as { code?: string }).code = "ENETUNREACH";
+    const unreachable = new GitCommandError(
+      { kind: "network", curlCode: 7 },
+      {
+        operation: "clone",
+        exitCode: 128,
+        stderr: `Cloning into '${cwd}/staging/remote'...\nfatal: unable to access 'https://github.com/acme/remote.git/': Could not connect to server`,
+      },
+    );
     const { gitOps, clonedUrls } = createRemoteGitOps({
-      allowedRemoteUrls: ["https://github.com/acme/remote.git"],
+      allowedRemoteUrls: [REMOTE_HTTPS, REMOTE_SSH],
       cloneError: unreachable,
     });
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
@@ -1162,20 +1183,26 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "A marketplace operation has failed.\n" +
+          "Some operations have failed.\n" +
           "\n" +
           "● local-mp [project] (added)\n" +
           "\n" +
-          "⊘ remote-mp [project] (failed) {network unreachable}\n" +
+          "⊘ remote-mp [project] (failed)\n" +
+          "  SSH not configured, cloning via HTTPS: https://github.com/acme/remote.git\n" +
+          "  HTTPS clone failed, retrying with SSH: git@github.com:acme/remote.git\n" +
+          "  ⊘ remote-mp (failed) {network unreachable}\n" +
+          "    cause: git clone failed: network, exit code 128 -> git printed: Cloning into " +
+          "'remote'...; fatal: unable to access 'https://github.com/acme/remote.git/': Could " +
+          "not connect to server\n" +
           "\n" +
-          "Reconcile: 1 failure, 1 success",
+          "Reconcile: 2 failures, 1 success",
         severity: "error",
       },
     ]);
     assert.deepStrictEqual(Object.keys((await loadState(project.extensionRoot)).marketplaces), [
       "local-mp",
     ]);
-    assert.deepStrictEqual(clonedUrls(), ["https://github.com/acme/remote.git"]);
+    assert.deepStrictEqual(clonedUrls(), [REMOTE_HTTPS, REMOTE_SSH]);
     verifyBoundary();
   });
 
@@ -1284,7 +1311,7 @@ describe("applyReconcile", () => {
       "scheme",
     );
     const { gitOps } = createRemoteGitOps({
-      allowedRemoteUrls: ["https://github.com/acme/remote.git"],
+      allowedRemoteUrls: [REMOTE_HTTPS, REMOTE_SSH],
       cloneError: invalid,
     });
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
@@ -1339,7 +1366,7 @@ describe("applyReconcile", () => {
       "scheme",
     );
     const { gitOps } = createRemoteGitOps({
-      allowedRemoteUrls: ["https://github.com/acme/remote.git"],
+      allowedRemoteUrls: [REMOTE_HTTPS, REMOTE_SSH],
       cloneError: invalid,
     });
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
@@ -4151,7 +4178,13 @@ describe("applyReconcile", () => {
 
     // assert
     assert.deepStrictEqual(boundary.notifications, [
-      { message: "● tools [project] (added)\n\nReconcile: 1 success" },
+      {
+        message:
+          "● tools [project] (added)\n" +
+          "  SSH not configured, cloning via HTTPS: https://github.com/acme/tools.git\n" +
+          "\n" +
+          "Reconcile: 1 success",
+      },
     ]);
     assert.deepStrictEqual(clonedUrls(), ["https://github.com/acme/tools.git"]);
     boundary.verifyBoundary();
@@ -4345,8 +4378,10 @@ describe("applyReconcile", () => {
       {
         message:
           "● remote-mp [project] (added)\n" +
+          "  SSH not configured, cloning via HTTPS: https://github.com/acme/proj.git\n" +
           "\n" +
           "● remote-mp [user] (added)\n" +
+          "  SSH not configured, cloning via HTTPS: https://github.com/acme/user.git\n" +
           "\n" +
           "Reconcile: 2 successes",
       },
@@ -11378,5 +11413,389 @@ describe("createScopeDependencyInstall", () => {
       scopeInstall.rows.map((row) => [row.status, row.name]),
       [["installed", "secrets-vault@mp"]],
     );
+  });
+});
+
+// ─── D-SG-18 / D-SG-22: one plugin transport context per apply run ──────────
+
+/**
+ * A GitHub base no server answers. A plugin clone sends its request there and
+ * fails at once, so no case reaches github.com.
+ */
+const UNANSWERED_GITHUB_BASE = "https://127.0.0.1:9";
+const PROBE_REFUSED = "the probe of the run's transport context ran";
+
+/**
+ * D-SG-18: a transport context for a user with no ssh setting, whose probe
+ * answers with `answer` and counts each probe in `probes`. Nothing forces
+ * HTTPS, so a plugin clone asks the probe even while the base override is set.
+ */
+function countingTransportContext(
+  probes: { count: number },
+  answer: () => Promise<"configured" | "not-configured" | "unknown">,
+): PluginTransportContext {
+  const { platform, checks, notes } = createPluginTransportContext({
+    env: {},
+    platform: "linux",
+    ssh: {
+      probe: () => {
+        probes.count += 1;
+        return answer();
+      },
+      userOverride: () => Promise.resolve(false),
+      urlRewritten: () => Promise.resolve({ rewritten: false, exitCode: 1 }),
+      showsDirectGitHub: () => Promise.resolve({ kind: "ran", direct: true, exitCode: 0 }),
+      showsDirectGitHubThroughGit: () => Promise.resolve(true),
+    },
+  });
+  return { force: undefined, platform, checks, notes };
+}
+
+/** An apply operation whose runs take their transport contexts from `newTransportContext`. */
+function applyWithTransport(
+  newTransportContext: () => PluginTransportContext,
+): (opts: Omit<ApplyReconcileOptions, "completionCache" | "hooksRouting">) => Promise<void> {
+  const apply = createApplyReconcile({ loadState, newTransportContext });
+  return (opts) =>
+    apply({
+      ...opts,
+      completionCache: createCompletionCache(),
+      hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    });
+}
+
+/**
+ * A project scope that records the path marketplace `mp`, which offers the
+ * github plugins `ghp` (`acme/ghp`) and `ghq` (`acme/ghq`), and a config that
+ * declares both.
+ */
+async function seedGitHubPluginScope(
+  t: TestContext,
+  label: string,
+): Promise<{ readonly cwd: string; readonly project: ScopedLocations }> {
+  const { cwd, project } = await createHermeticScopes(t, label);
+  const marketplaceRoot = path.join(cwd, "mp-src");
+  const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
+  await writeUnder(
+    manifestPath,
+    JSON.stringify({
+      name: "mp",
+      plugins: ["ghp", "ghq"].map((plugin) => ({
+        name: plugin,
+        version: "1.0.0",
+        source: { source: "github", repo: `acme/${plugin}` },
+      })),
+    }),
+  );
+  await writeUnder(
+    project.baseConfigJsonPath,
+    configBytes({
+      marketplaces: { mp: { source: marketplaceRoot } },
+      plugins: { "ghp@mp": {}, "ghq@mp": {} },
+    }),
+  );
+  await seedState(project, {
+    schemaVersion: 3,
+    marketplaces: {
+      mp: marketplaceRecord({
+        cwd,
+        scope: "project",
+        marketplace: "mp",
+        rawSource: marketplaceRoot,
+        manifestPath,
+        marketplaceRoot,
+      }),
+    },
+  });
+  return { cwd, project };
+}
+
+/**
+ * D-SG-22: serves the GitHub repository `repo` from a local bare repository
+ * for one test. A plugin clone of `https://github.com/<repo>.git` reads it
+ * through the user git configuration Pi keeps (`url.<base>.insteadOf`), so the
+ * clone succeeds with no request leaving the machine.
+ */
+async function routeGitHubToLocalHost(t: TestContext, repo: string): Promise<void> {
+  const source = await createGitTestRepository(t, { boundary: "local" });
+  await source.commit(
+    [
+      {
+        filepath: ".claude-plugin/plugin.json",
+        contents: JSON.stringify({ name: path.basename(repo), version: "1.0.0" }),
+      },
+      { filepath: "skills/tool/SKILL.md", contents: "---\nname: tool\n---\n\nbody\n" },
+    ],
+    "plugin",
+  );
+  const host = await createGitTestDirectory(t, { boundary: "local" });
+  await source.cloneBare(path.join(host, `${repo}.git`));
+  const variables = {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: `url.file://${host}/.insteadOf`,
+    GIT_CONFIG_VALUE_0: "https://github.com/",
+  };
+  for (const [name, value] of Object.entries(variables)) {
+    const previous = process.env[name];
+    t.after(() => {
+      if (previous === undefined) {
+        Reflect.deleteProperty(process.env, name);
+      } else {
+        process.env[name] = previous;
+      }
+    });
+    process.env[name] = value;
+  }
+}
+
+describe("D-SG-18 / D-SG-22: apply's plugin transport context", () => {
+  test("D-SG-18: an apply run gives every install one transport context, so it probes once", async (t) => {
+    // arrange
+    setGitHubBaseUrl(t, UNANSWERED_GITHUB_BASE);
+    const { cwd, project } = await seedGitHubPluginScope(t, "transport-once");
+    const probes = { count: 0 };
+    let made = 0;
+    const apply = applyWithTransport(() => {
+      made += 1;
+      return countingTransportContext(probes, () => Promise.reject(new Error(PROBE_REFUSED)));
+    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await apply({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    assert.deepStrictEqual({ made, probes: probes.count }, { made: 1, probes: 1 });
+    assert.match(notifications[0]?.message ?? "", /⊘ ghp \(failed\)[^\n]*\n[^]*⊘ ghq \(failed\)/u);
+    assert.deepStrictEqual((await loadState(project.extensionRoot)).marketplaces.mp?.plugins, {});
+    verifyBoundary();
+  });
+
+  test("D-SG-18 / T-04-48: two apply runs make two transport contexts", async (t) => {
+    // arrange
+    setGitHubBaseUrl(t, UNANSWERED_GITHUB_BASE);
+    const { cwd } = await seedGitHubPluginScope(t, "transport-per-run");
+    const probes = { count: 0 };
+    const contexts: PluginTransportContext[] = [];
+    const apply = applyWithTransport(() => {
+      const context = countingTransportContext(probes, () =>
+        Promise.reject(new Error(PROBE_REFUSED)),
+      );
+      contexts.push(context);
+      return context;
+    });
+    const { ctx, verifyBoundary } = createNotificationBoundary(2);
+
+    // act
+    await apply({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+    await apply({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    assert.equal(contexts.length, 2);
+    assert.notEqual(contexts[0], contexts[1]);
+    assert.equal(probes.count, 2);
+    verifyBoundary();
+  });
+
+  test("D-SG-22: each install row of an apply run names the transport of its own clone", async (t) => {
+    // arrange
+    setGitHubBaseUrl(t, UNANSWERED_GITHUB_BASE);
+    const { cwd } = await seedGitHubPluginScope(t, "transport-notes");
+    const probes = { count: 0 };
+    const apply = applyWithTransport(() =>
+      countingTransportContext(probes, () => Promise.resolve("not-configured")),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await apply({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    const lines = (notifications[0]?.message ?? "").split("\n");
+    const under = (row: string): readonly string[] => {
+      const at = lines.findIndex((line) => line.startsWith(row));
+      return lines.slice(at + 1, at + 3);
+    };
+
+    assert.deepStrictEqual(under("  ⊘ ghp (failed)"), [
+      "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
+      "    HTTPS clone failed, retrying with SSH: git@github.com:acme/ghp.git",
+    ]);
+    assert.deepStrictEqual(under("  ⊘ ghq (failed)"), [
+      "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghq.git",
+      "    HTTPS clone failed, retrying with SSH: git@github.com:acme/ghq.git",
+    ]);
+    assert.equal(probes.count, 1);
+    verifyBoundary();
+  });
+
+  test("D-SG-22: an install whose entry installs it disabled names its clone on the disabled row", async (t) => {
+    // arrange
+    setGitHubBaseUrl(t, undefined);
+    const { cwd, project } = await seedGitHubPluginScope(t, "transport-disabled");
+    const manifestPath = path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json");
+    await writeFile(
+      manifestPath,
+      JSON.stringify({
+        name: "mp",
+        plugins: [
+          {
+            name: "ghp",
+            version: "1.0.0",
+            source: { source: "github", repo: "acme/ghp" },
+            defaultEnabled: false,
+          },
+        ],
+      }),
+    );
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({
+        marketplaces: { mp: { source: path.join(cwd, "mp-src") } },
+        plugins: { "ghp@mp": {} },
+      }),
+    );
+    await routeGitHubToLocalHost(t, "acme/ghp");
+    const probes = { count: 0 };
+    const apply = applyWithTransport(() =>
+      countingTransportContext(probes, () => Promise.resolve("not-configured")),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await apply({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    const lines = (notifications[0]?.message ?? "").split("\n");
+    const at = lines.findIndex((line) => line.startsWith("  ◍ ghp v1.0.0 (disabled)"));
+    assert.deepStrictEqual(lines.slice(at, at + 2), [
+      "  ◍ ghp v1.0.0 (disabled) {installs disabled}",
+      "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
+    ]);
+    assert.equal((await recordFor(project, "mp", "ghp"))?.enabled, false);
+    verifyBoundary();
+  });
+
+  test("D-SG-31: an enable whose re-clone fails on git shows git's answer on its failed row", async (t) => {
+    // arrange
+    setGitHubBaseUrl(t, UNANSWERED_GITHUB_BASE);
+    const { cwd, project } = await seedGitHubPluginScope(t, "enable-reclone");
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({
+        marketplaces: { mp: { source: marketplaceRoot } },
+        plugins: { "ghp@mp": {} },
+      }),
+    );
+    await seedState(project, {
+      schemaVersion: 3,
+      marketplaces: {
+        mp: marketplaceRecord({
+          cwd,
+          scope: "project",
+          marketplace: "mp",
+          rawSource: marketplaceRoot,
+          manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+          marketplaceRoot,
+          plugins: {
+            ghp: pluginRecord({
+              enabled: false,
+              pluginRoot: path.join(project.pluginClonesDir, "ghp-gone"),
+            }),
+          },
+        }),
+      },
+    });
+    const probes = { count: 0 };
+    const apply = applyWithTransport(() =>
+      countingTransportContext(probes, () => Promise.resolve("not-configured")),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await apply({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    // The reason is the one `narrowEnableFailure` gives; this case pins the cause.
+    const message = notifications[0]?.message ?? "";
+    const row = message.slice(message.indexOf("  ⊘ ghp (failed)"));
+    assert.match(
+      row,
+      /^ {2}⊘ ghp \(failed\) [^\n]*\n(?: {4}[^\n]*\n)*? {4}cause: git clone --depth failed: network, exit code 128\n/u,
+    );
+    assert.match(row, / -> git printed: Cloning into '[^/']*'\.\.\.; fatal: unable to access /u);
+    assert.equal(message.includes(cwd), false);
+    assert.equal((await recordFor(project, "mp", "ghp"))?.enabled, false);
+    verifyBoundary();
+  });
+
+  test("D-SG-18: two missing-dependency steps of one command clone over the context the command gives them, so they probe once", async (t) => {
+    // arrange
+    setGitHubBaseUrl(t, UNANSWERED_GITHUB_BASE);
+    const { cwd } = await seedCommentedAdapterScope(t, "transport-dependency-step", {
+      trees: {
+        "deploy-kit": { dependencies: ["secrets-vault"], skill: "clean" },
+        "secrets-vault": { skill: "clean" },
+      },
+      declared: { "deploy-kit@mp": {} },
+      recorded: { "deploy-kit": { supported: ["skills"] } },
+      owners: [],
+    });
+    // The missing dependency comes from github, so its install clones.
+    const manifestPath = path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+      readonly plugins: readonly { readonly name: string }[];
+    };
+    await writeFile(
+      manifestPath,
+      JSON.stringify({
+        ...manifest,
+        plugins: manifest.plugins.map((entry) =>
+          entry.name === "secrets-vault"
+            ? { ...entry, source: { source: "github", repo: "acme/secrets-vault" } }
+            : entry,
+        ),
+      }),
+    );
+    const probes = { count: 0 };
+    const refused = (): Promise<never> => Promise.reject(new Error(PROBE_REFUSED));
+    let made = 0;
+    const step = createScopeDependencyInstall(
+      { loadState },
+      {
+        completionCache: createCompletionCache(),
+        hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      },
+      () => {
+        made += 1;
+        return countingTransportContext(probes, refused);
+      },
+    );
+    const transportContext = countingTransportContext(probes, refused);
+    const { ctx, verifyBoundary } = createNotificationBoundary(0);
+    const request = {
+      ctx,
+      run: runWithNothingLoaded(),
+      scope: "project",
+      cwd,
+      select: () => true,
+      transportContext,
+    } as const;
+
+    // act
+    const first = await step(request);
+    const second = await step(request);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        made,
+        probes: probes.count,
+        rows: [first, second].flatMap(({ rows }) => rows.map((row) => `${row.name} ${row.status}`)),
+      },
+      { made: 0, probes: 1, rows: ["secrets-vault@mp failed", "secrets-vault@mp failed"] },
+    );
+    verifyBoundary();
   });
 });

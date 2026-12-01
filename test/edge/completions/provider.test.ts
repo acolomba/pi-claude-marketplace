@@ -28,12 +28,14 @@
 // order claim circular.
 //
 // This surface is read-only and must never reach the network (NFR-5). Every
-// case installs a context-owned fail-fast replacement of `https.request`, the
-// door the git transport opens. NO CASE ASSERTS A CALL COUNT AGAINST IT, and
+// case installs a context-owned fail-fast replacement of `https.request`,
+// Node's in-process HTTPS client. NO CASE ASSERTS A CALL COUNT AGAINST IT, and
 // the replacement is NOT presented as an offline proof: the import closure of
 // `provider.ts` and `data.ts` holds no HTTP client, so a zero here could not
-// rise whatever these modules did. What it is, is a hermeticity device -- a
-// dial-out this surface acquires later fails the case where it happens. See
+// rise whatever these modules did. git runs as a child process that
+// `platform/git-process.ts` starts (D-SG-01), which the replacement does not
+// see. What it is, is a hermeticity device -- an in-process dial-out this
+// surface acquires later fails the case where it happens. See
 // `installNetworkTrap`.
 //
 // Five heads -- uninstall, update, reinstall, enable and disable -- map to
@@ -122,8 +124,8 @@ function manifestFor(scope: Scope, marketplace: string): readonly PluginIndexRow
 }
 
 /**
- * Replace the door the git transport opens with a fail-fast throw owned by the
- * test context, which restores it after the case.
+ * Replace `https.request`, Node's in-process HTTPS client, with a fail-fast
+ * throw owned by the test context, which restores it after the case.
  *
  * This is a HERMETICITY DEVICE, not an offline proof, and no case asserts a
  * call count against it. The import closure of `provider.ts` and `data.ts`
@@ -135,11 +137,12 @@ function manifestFor(scope: Scope, marketplace: string): readonly PluginIndexRow
  * the watched door was `globalThis.fetch` and turned five cases red once the
  * door was this one.
  *
- * The door is `https.request` because that is the one the git transport opens:
- * `isomorphic-git/http/node` reaches the wire through `simple-get`, which calls
- * `https.request`. `globalThis.fetch` is NOT watched -- its only production
- * caller in this repository is the device flow in `domain/github-auth.ts`,
- * which is not in this module's closure at all.
+ * The door is `https.request`, Node's in-process HTTPS client. git runs as a
+ * child process that `platform/git-process.ts` starts (D-SG-01), which the
+ * trap does not see, so the trap guards in-process HTTP only.
+ * `globalThis.fetch` is NOT watched -- its only production caller is the
+ * hosted catalog download in `platform/hosted-manifest-fetch.ts`,
+ * which no completion lookup calls.
  */
 function installNetworkTrap(t: TestContext): void {
   t.mock.method(https, "request", (): never => {

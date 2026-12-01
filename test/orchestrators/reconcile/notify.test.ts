@@ -18,7 +18,11 @@ import {
   resolvePendingForceInstalls,
   type PendingInstallCandidate,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/notify.ts";
-import { DependencyCascadeError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import {
+  DependencyCascadeError,
+  GitCommandError,
+  serializeCauseChain,
+} from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
   discoveryWarning,
   hygieneWarning,
@@ -4058,5 +4062,345 @@ describe("dependencyInstallRows", () => {
 
     // assert
     assert.deepStrictEqual(rows, []);
+  });
+});
+
+describe("D-SG-22: apply's rows and blocks name the transport of each GitHub clone", () => {
+  const CLONE = {
+    note: "ssh-not-configured",
+    url: "https://github.com/acme/demo.git",
+    retries: ["git@github.com:acme/demo.git"],
+  } as const;
+  const where = { scope: "project", marketplace: "mp", plugin: "demo" } as const;
+
+  test("an added and a failed marketplace block name the clone of their add", () => {
+    // arrange
+    const outcomes: readonly PerEntryOutcome[] = [
+      { kind: "mp-added", scope: "project", marketplace: "mp", clone: CLONE },
+      {
+        kind: "mp-add-failed",
+        scope: "user",
+        marketplace: "mp",
+        reason: "network unreachable",
+        clone: CLONE,
+      },
+    ];
+
+    // act
+    const cascade = buildReconcileAppliedCascade(outcomes);
+
+    // assert
+    assert.deepStrictEqual(cascade, {
+      kind: "reconcile-applied-cascade",
+      marketplaces: [
+        { name: "mp", scope: "project", status: "added", clone: CLONE, plugins: [] },
+        {
+          name: "mp",
+          scope: "user",
+          status: "failed",
+          severity: "error",
+          plugins: [],
+          reasons: ["network unreachable"],
+          clone: CLONE,
+        },
+      ],
+    });
+  });
+
+  test("an installed, an enabled, a failed install, and a failed enable row name their clones", () => {
+    // arrange
+    const outcomes: readonly PerEntryOutcome[] = [
+      { kind: "plugin-installed", ...where, version: "1.0.0", dependencies: [], clone: CLONE },
+      { kind: "plugin-enabled", ...where, plugin: "kit", version: "1.0.0", clone: CLONE },
+      {
+        kind: "plugin-enabled",
+        ...where,
+        plugin: "part",
+        unsupported: ["hooks"],
+        clone: CLONE,
+      },
+      {
+        kind: "plugin-install-failed",
+        ...where,
+        plugin: "gone",
+        reason: "network unreachable",
+        clone: CLONE,
+      },
+      {
+        kind: "plugin-enable-failed",
+        ...where,
+        plugin: "stuck",
+        reason: "network unreachable",
+        clone: CLONE,
+      },
+    ];
+
+    // act
+    const cascade = buildReconcileAppliedCascade(outcomes);
+
+    // assert
+    assert.deepStrictEqual(cascade.marketplaces[0]?.plugins, [
+      {
+        status: "installed",
+        name: "demo",
+        clone: CLONE,
+        version: "1.0.0",
+        dependencies: [],
+        severity: "info",
+        needsReload: true,
+      },
+      {
+        status: "installed",
+        name: "kit",
+        clone: CLONE,
+        version: "1.0.0",
+        dependencies: [],
+        severity: "info",
+        needsReload: true,
+      },
+      {
+        status: "partially-installed",
+        name: "part",
+        clone: CLONE,
+        dependencies: [],
+        reasons: ["unsupported hooks"],
+        severity: "info",
+        needsReload: true,
+      },
+      {
+        status: "failed",
+        name: "gone",
+        clone: CLONE,
+        reasons: ["network unreachable"],
+        severity: "error",
+        needsReload: false,
+      },
+      {
+        status: "failed",
+        name: "stuck",
+        clone: CLONE,
+        reasons: ["network unreachable"],
+        severity: "error",
+        needsReload: false,
+      },
+    ]);
+  });
+
+  test("a backfill names the clone of its move on both arms", () => {
+    // arrange
+    const backfill = {
+      kind: "plugin-backfilled",
+      ...where,
+      version: "1.0.0",
+      dependencies: [],
+      clone: CLONE,
+    } as const;
+    const outcomes: readonly PerEntryOutcome[] = [
+      { ...backfill, installable: true, unsupported: [] },
+      { ...backfill, plugin: "part", installable: false, unsupported: ["hooks"] },
+    ];
+
+    // act
+    const cascade = buildReconcileAppliedCascade(outcomes);
+
+    // assert
+    assert.deepStrictEqual(cascade.marketplaces[0]?.plugins, [
+      {
+        status: "installed",
+        name: "demo",
+        clone: CLONE,
+        version: "1.0.0",
+        dependencies: [],
+        reasons: ["components now supported"],
+        severity: "info",
+        needsReload: true,
+      },
+      {
+        status: "partially-installed",
+        name: "part",
+        clone: CLONE,
+        version: "1.0.0",
+        dependencies: [],
+        reasons: ["components now supported", "unsupported hooks"],
+        severity: "info",
+        needsReload: true,
+      },
+    ]);
+  });
+
+  test("an install-disabled row names the clone its install ran, and a toggle disable names none", () => {
+    // arrange
+    const outcomes: readonly PerEntryOutcome[] = [
+      {
+        kind: "plugin-disabled",
+        ...where,
+        version: "1.0.0",
+        reasons: ["installs disabled"],
+        enableHint: true,
+        clone: CLONE,
+      },
+      { kind: "plugin-disabled", ...where, plugin: "kit" },
+    ];
+
+    // act
+    const cascade = buildReconcileAppliedCascade(outcomes);
+
+    // assert
+    assert.deepStrictEqual(cascade.marketplaces[0]?.plugins, [
+      {
+        status: "disabled",
+        name: "demo",
+        version: "1.0.0",
+        reasons: ["installs disabled"],
+        enableHint: true,
+        clone: CLONE,
+        severity: "info",
+        needsReload: true,
+      },
+      { status: "disabled", name: "kit", severity: "info", needsReload: true },
+    ]);
+  });
+
+  test("a failed uninstall and a failed disable name no clone", () => {
+    // arrange
+    const outcomes: readonly PerEntryOutcome[] = [
+      { kind: "plugin-uninstall-failed", ...where, reason: "permission denied" },
+      { kind: "plugin-disable-failed", ...where, plugin: "kit", reason: "permission denied" },
+    ];
+
+    // act
+    const cascade = buildReconcileAppliedCascade(outcomes);
+
+    // assert
+    assert.deepStrictEqual(
+      cascade.marketplaces[0]?.plugins.map((row) => "clone" in row),
+      [false, false],
+    );
+  });
+
+  test("a held-down record moved and enabled names the clone its enable ran", () => {
+    // act
+    const outcome = enabledMoveOutcome(DEMO_MOVE, {
+      kind: "plugin-enabled",
+      ...where,
+      version: "1.1.0",
+      clone: CLONE,
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome.row, {
+      status: "updated",
+      name: "demo",
+      clone: CLONE,
+      scope: "project",
+      from: DEMO_MOVE.fromVersion,
+      to: DEMO_MOVE.toVersion,
+      dependencies: [],
+      severity: "info",
+      needsReload: true,
+    });
+  });
+});
+
+describe("D-SG-31: apply's rows show a git failure's cause", () => {
+  /** A clone the git host refused with 404, whose output names a staging path. */
+  function refusedClone(): GitCommandError {
+    return new GitCommandError(
+      { kind: "repository-not-found", httpStatus: 404 },
+      {
+        operation: "clone --depth",
+        exitCode: 128,
+        stderr: "Cloning into '/srv/staging/9b2f0c1e'...\nfatal: repository 'x' not found",
+      },
+    );
+  }
+
+  test("a marketplace add with a cause takes the bare failed header over one child, and one without stays bare", () => {
+    // arrange
+    const cause = refusedClone();
+    const outcomes: readonly PerEntryOutcome[] = [
+      {
+        kind: "mp-add-failed",
+        scope: "project",
+        marketplace: "mp",
+        reason: "source missing",
+        cause,
+      },
+      { kind: "mp-add-failed", scope: "user", marketplace: "mp", reason: "network unreachable" },
+    ];
+
+    // act
+    const cascade = buildReconcileAppliedCascade(outcomes);
+
+    // assert
+    assert.deepStrictEqual(cascade, {
+      kind: "reconcile-applied-cascade",
+      marketplaces: [
+        {
+          name: "mp",
+          scope: "project",
+          status: "failed",
+          severity: "error",
+          plugins: [
+            {
+              status: "failed",
+              name: "mp",
+              reasons: ["source missing"],
+              cause,
+              marketplaceSubject: true,
+              severity: "error",
+              needsReload: false,
+            },
+          ],
+        },
+        {
+          name: "mp",
+          scope: "user",
+          status: "failed",
+          severity: "error",
+          plugins: [],
+          reasons: ["network unreachable"],
+        },
+      ],
+    });
+  });
+
+  test("a catalog move that failed on git keeps the git failure's chain, every path cut", () => {
+    // act
+    const [outcome] = convergedMoveOutcomes(DEMO_MOVE, {
+      ...UPDATE_BASE,
+      partition: "failed",
+      notes: [],
+      reasons: ["source missing"],
+      declaresWorkflows: false,
+      cause: new Error("update failed", { cause: refusedClone() }),
+    });
+
+    // assert
+    assert.ok(outcome?.row.status === "failed");
+    assert.deepStrictEqual(serializeCauseChain(outcome.row.cause), {
+      causeChain: [
+        "update failed",
+        "git clone --depth failed: repository-not-found, exit code 128",
+        "git printed: Cloning into '9b2f0c1e'...; fatal: repository 'x' not found",
+      ],
+      truncated: false,
+    });
+  });
+
+  test("a catalog move that failed on anything else keeps no cause", () => {
+    // act
+    const [outcome] = convergedMoveOutcomes(DEMO_MOVE, {
+      ...UPDATE_BASE,
+      partition: "failed",
+      notes: [],
+      reasons: ["permission denied"],
+      declaresWorkflows: false,
+      cause: new Error("EACCES: permission denied, open '/srv/state/state.json'"),
+    });
+
+    // assert
+    assert.ok(outcome !== undefined);
+    assert.equal("cause" in outcome.row, false);
   });
 });

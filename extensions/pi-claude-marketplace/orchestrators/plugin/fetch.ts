@@ -11,9 +11,11 @@
 //     surface (no git-ops handle, no default-git-ops constant, no clone-refresh
 //     helper, no platform-git import). BLOCK F in `eslint.config.js` enforces
 //     that, because this file is not in its `NETWORK_SEAMS` list.
-//   - auth: `auth-host.ts`'s `buildCloneAuth` with a single sweep-wide
-//     `authMemo` so a bulk sweep triggers each host's device flow at most once
-//     (FTCH-06).
+//   - auth: `auth-host.ts`'s `authBundleFor` of the clone address, at install
+//     parity (FTCH-06, D-81-05).
+//   - transport: one GitHub transport context per fetch command, so every
+//     clone of the sweep plans over it and the command probes once (OQ-7,
+//     D-SG-19).
 //   - classification: the fs-only presence probe (`makePresenceProbe`) for the
 //     no-op gate, and `list`'s own rule (`resolveListCandidate`) for every row
 //     that shows a status or a version, so a fetch row reads as the `list` row
@@ -56,16 +58,20 @@ import {
 } from "../../shared/probe-classifiers.ts";
 import { redactCauseChain } from "../../shared/redact-absolute-paths.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
-import { DEFAULT_CREDENTIAL_OPS, buildCloneAuth } from "../auth-host.ts";
+import { authBundleFor } from "../auth-host.ts";
+import { pluginCloneTransport, withOwnCloneNotes } from "../github-transport.ts";
+import { defaultPluginTransportContext } from "../marketplace/shared.ts";
 
 import {
   canonicalCloneUrl,
+  isPinnedSource,
   materializeOrRefreshPluginMirror,
   materializePluginClone,
   networkCloneUrl,
   resolvePluginPin,
+  sourceWantsSubmodules,
 } from "./clone-cache.ts";
-import { FETCH_CONTEXT, type FetchMsg } from "./fetch.messaging.ts";
+import { FETCH_CONTEXT, type FetchMsg, withFetchCloneNote } from "./fetch.messaging.ts";
 
 import type { MarketplaceManifest } from "../../domain/manifest.ts";
 import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
@@ -75,7 +81,7 @@ import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { AuthAttemptResult, CredentialOps, DeviceFlowHttp } from "../auth-host.ts";
+import type { CloneTransport, PluginTransportContext } from "../github-transport.ts";
 import type { makePresenceProbe } from "./git-source-probe.ts";
 import type { ListCandidate, resolveListCandidate } from "./list-candidate-version.ts";
 
@@ -127,10 +133,11 @@ export interface FetchPluginsOptions {
   readonly target: FetchTarget;
   /** Test-only clone-cache seam override; production uses the real imports. */
   readonly cloneCacheSeam?: FetchCloneCacheSeam;
-  /** Defaults to DEFAULT_CREDENTIAL_OPS at use (auth at install parity, D-81-05). */
-  readonly credentialOps?: CredentialOps;
-  /** Device Flow HTTP seam; callers can inject a network-free collaborator. */
-  readonly deviceFlowHttp?: DeviceFlowHttp;
+  /**
+   * OQ-7, D-SG-19: the command's GitHub transport context. Omitted, the fetch
+   * makes one for the command.
+   */
+  readonly transportContext?: PluginTransportContext;
 }
 
 /**
@@ -138,29 +145,28 @@ export interface FetchPluginsOptions {
  * marketplace MANIFEST (not installed state), materializes each cold/unpinned
  * git source into the shared cache through the clone-cache seam (no-ops for
  * path + pinned-warm sources), derives the fresh post-fetch status row, and
- * renders one cascade block per (scope, marketplace). A single authMemo spans
- * the whole sweep (once-per-host). A per-plugin failure is captured as a
- * `(failed)` row, and a manifest-load failure as a per-marketplace `(failed)`
- * block -- neither aborts the sweep.
+ * renders one cascade block per (scope, marketplace). A per-plugin failure is
+ * captured as a `(failed)` row, and a manifest-load failure as a
+ * per-marketplace `(failed)` block -- neither aborts the sweep. OQ-7, D-SG-19:
+ * the sweep also shares one transport context, the caller's or one
+ * `newTransportContext` makes, so every clone of the command plans over the
+ * same checks and the command probes once.
  */
 export function createFetchPlugins(
   status: FetchStatus,
+  newTransportContext: () => PluginTransportContext = defaultPluginTransportContext,
 ): (opts: FetchPluginsOptions) => Promise<void> {
   return async function fetchPlugins(opts: FetchPluginsOptions): Promise<void> {
     const { ctx, run } = opts;
 
     const { targets, manifestFailures } = await enumerateFetchTargets(opts);
 
-    // FTCH-06 / D-81-05: ONE authMemo Map spans the whole sweep so a bulk sweep of
-    // N private-host plugins triggers each host's device flow at most once. A
-    // per-plugin memo would re-trigger the flow N times.
-    const authMemo = new Map<string, AuthAttemptResult>();
+    const transportContext = opts.transportContext ?? newTransportContext();
     const seam = opts.cloneCacheSeam ?? {
       resolvePluginPin,
       materializePluginClone,
       materializeOrRefreshPluginMirror,
     };
-    const credentialOps = opts.credentialOps ?? DEFAULT_CREDENTIAL_OPS;
 
     // Group rows by (scope, marketplace) so the cascade renders one block per pair
     // (project-first via compareByNameThenScope at the emit seam).
@@ -179,16 +185,8 @@ export function createFetchPlugins(
       // A thrown fetch is captured as a `(failed)` row and the sweep continues
       // to the remaining plugins. Only an invalid GitHub base override escapes
       // and ends the sweep (GHB-03).
-      // eslint-disable-next-line no-await-in-loop -- the shared `authMemo` runs the device flow once per host
-      const row = await fetchOne(target, {
-        ctx,
-        run,
-        seam,
-        status,
-        credentialOps,
-        authMemo,
-        ...(opts.deviceFlowHttp !== undefined && { deviceFlowHttp: opts.deviceFlowHttp }),
-      });
+      // eslint-disable-next-line no-await-in-loop -- each unpinned fetch locks the scope (retries: 0)
+      const row = await fetchOne(target, { run, seam, status, transportContext });
       pushRow(target.scope, target.marketplace, row);
     }
 
@@ -331,13 +329,10 @@ async function enumerateMarketplaceEntries(
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface FetchOneDeps {
-  readonly ctx: ExtensionContext;
   readonly run: NotificationRun;
   readonly seam: FetchCloneCacheSeam;
   readonly status: FetchStatus;
-  readonly credentialOps: CredentialOps;
-  readonly authMemo: Map<string, AuthAttemptResult>;
-  readonly deviceFlowHttp?: DeviceFlowHttp;
+  readonly transportContext: PluginTransportContext;
 }
 
 /**
@@ -362,6 +357,10 @@ interface FetchOneDeps {
  *
  * Every row that shows a version takes it from the same list rule: the
  * version of the warm or path tree, else the entry's (D-PL7-09, D-PL7-17).
+ *
+ * D-SG-22: the fetched or failed row names the transport of the clone this
+ * target ran. The target clones over its own view of the command's notes, so
+ * the same plugin fetched in the other scope never lends its row a note.
  */
 async function fetchOne(target: FetchTargetEntry, deps: FetchOneDeps): Promise<FetchMsg> {
   const { entry, locations } = target;
@@ -383,12 +382,15 @@ async function fetchOne(target: FetchTargetEntry, deps: FetchOneDeps): Promise<F
   }
 
   const gitSource: GitBackedSource = source;
+  const subject = `${entry.name}@${target.marketplace}`;
+  const transportContext = withOwnCloneNotes(deps.transportContext);
   let rowRead = false;
   const fetchAndRead = async (): Promise<FetchMsg> => {
-    await materializeThroughSeam(gitSource, deps, locations);
+    const transport = pluginCloneTransport(transportContext, gitSource, subject);
+    await materializeThroughSeam(gitSource, deps, locations, transport);
     const row = freshRow(entry, await readCandidate(), deps.run.softDeps.mcpImplementation);
     rowRead = true;
-    return row;
+    return withFetchCloneNote(row, transportContext.notes, subject);
   };
 
   try {
@@ -411,7 +413,11 @@ async function fetchOne(target: FetchTargetEntry, deps: FetchOneDeps): Promise<F
     return await withExistingScopeLock(locations, fetchAndRead);
   } catch (err) {
     rethrowInvalidGitHubBaseUrl(err);
-    return failedRow(entry, err, networkCloneUrl(gitSource), rowRead);
+    return withFetchCloneNote(
+      failedRow(entry, err, networkCloneUrl(gitSource), rowRead),
+      transportContext.notes,
+      subject,
+    );
   }
 }
 
@@ -419,24 +425,32 @@ async function fetchOne(target: FetchTargetEntry, deps: FetchOneDeps): Promise<F
  * Run the git materialize through the injected clone-cache seam. Pinned sources
  * resolve their pin then clone into the per-sha immutable cache; unpinned
  * sources refresh the single mutable URL-keyed mirror in place. Both arms thread
- * the host-keyed auth bundle (once-per-host via the shared authMemo). Mirrors
- * install's `makeInstallCloneProbe` structure; fetch reaches the git surface
- * only through the seam.
+ * the host-keyed auth bundle. Mirrors install's `makeInstallCloneProbe`
+ * structure; fetch reaches the git surface only through the seam. OQ-7: the
+ * clone and a mirror refresh get `transport`, so they walk one plan; a pinned
+ * source's pin is its sha and sends nothing.
+ *
+ * D-SG-36: the mirror of a `github` or `url` source is refreshed with its
+ * submodules (`sourceWantsSubmodules`), so a later install copies them from
+ * the mirror with no network. The submodules come inside this fetch, which
+ * already reaches the network (NFR-5).
  */
 async function materializeThroughSeam(
   gitSource: GitBackedSource,
   deps: FetchOneDeps,
   locations: ScopedLocations,
+  transport: CloneTransport,
 ): Promise<void> {
-  if (gitSource.sha === undefined) {
+  if (!isPinnedSource(gitSource)) {
     const cloneUrl = canonicalCloneUrl(gitSource);
-    const auth = buildCloneAuth(cloneUrl, gitSource.kind, deps);
+    const auth = authBundleFor(cloneUrl, gitSource.kind);
     await deps.seam.materializeOrRefreshPluginMirror({
       locations,
       cloneUrl,
-      networkUrl: networkCloneUrl(gitSource),
       ...(gitSource.ref !== undefined && { ref: gitSource.ref }),
       auth,
+      transport,
+      submodules: sourceWantsSubmodules(gitSource),
     });
     return;
   }
@@ -445,10 +459,10 @@ async function materializeThroughSeam(
   await deps.seam.materializePluginClone({
     locations,
     cloneUrl,
-    networkUrl: networkCloneUrl(gitSource),
     pin,
     ...(ref !== undefined && { ref }),
-    resolveAuth: () => buildCloneAuth(cloneUrl, gitSource.kind, deps),
+    resolveAuth: () => authBundleFor(cloneUrl, gitSource.kind),
+    transport,
   });
 }
 

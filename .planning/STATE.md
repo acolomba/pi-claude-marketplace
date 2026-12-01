@@ -1,40 +1,85 @@
 ---
 gsd_state_version: "1.0"
-milestone: integration-rescope
+milestone: system-git
+milestone_name: System Git
 status: Awaiting next milestone
-stopped_at: Phase 08 complete — all phases complete
-last_updated: "2026-11-25T16:33:16.867Z"
-last_activity: 2026-11-25
-last_activity_desc: "Completed quick task 261125-i5j"
-state_head: 4df8c22948e869a61d0d7eec5706d5f49eec7f5d
+stopped_at: Milestone system-git complete; PR #342 open
+last_updated: "2026-12-01T14:07:40.096Z"
+last_activity: 2026-12-01
+last_activity_desc: Milestone system-git completed and archived
+state_head: ddb4edcad8956236908845d7e08c81794a192dcc
 progress:
-  total_phases: 9
-  completed_phases: 9
-  total_plans: 26
-  completed_plans: 26
+  total_phases: 8
+  completed_phases: 8
+  total_plans: 104
+  completed_plans: 104
   percent: 100
-milestone_name: Integration Test Rescope
-current_phase: 08
-current_phase_name: Integration Suite Rescope
+current_phase: 8
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-11-23 after the integration-rescope milestone)
+See: `.planning/PROJECT.md` (updated 2026-12-01 after the system-git milestone completed)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Planning the next milestone; the integration-rescope PR (CHANGELOG lines below, version bump offer) is the user's call
+**Current focus:** Planning the next milestone (`/gsd-new-milestone`); the system-git branch awaits its pull request
 
 ## Current Position
 
-Phase: Milestone integration-rescope complete
+Phase: Milestone system-git complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-11-25 - Completed quick task 261125-i5j: Resolve plugins with no supported component as unavailable
+Last activity: 2026-12-01 — Milestone system-git completed and archived
+
+
+### system-git Phase 1 (Harness on System Git): records for Phase 3
+
+- `Then the git host receives these requests:` occurs in 79 tables in 19
+  files: `marketplace/hosted-source` 12, `marketplace/device-flow` 7,
+  `marketplace/url-source` 7, `plugin/git-source` 7, `marketplace/git-source`
+  6, `marketplace/hosted-source-update` 6, `plugin/fetch` 5,
+  `marketplace/github-source` 4, `plugin/info` 4, `marketplace/add` 3,
+  `marketplace/failed-add` 3, `plugin/bootstrap` 3, `plugin/git-source-update`
+  3, `marketplace/url-source-update` 2, `mcp-server/verdict-fetch` 2,
+  `plugin/install-dependencies` 2, `plugin/apply` 1, `plugin/autoapply` 1,
+  `plugin/url-marketplace-update` 1 (all under `features/`).
+- The transport swap re-baselines the 59 tables in 17 files that hold
+  smart-HTTP rows (`info/refs` or `git-upload-pack`):
+  `marketplace/device-flow` 7, `marketplace/url-source` 7, `plugin/git-source`
+  7, `marketplace/git-source` 6, `plugin/fetch` 5, `marketplace/github-source`
+  4, `plugin/info` 4, `marketplace/failed-add` 3, `plugin/bootstrap` 3,
+  `plugin/git-source-update` 3, `marketplace/url-source-update` 2,
+  `mcp-server/verdict-fetch` 2, `plugin/install-dependencies` 2,
+  `marketplace/add` 1, `marketplace/hosted-source` 1, `plugin/autoapply` 1,
+  `plugin/url-marketplace-update` 1.
+- The other 20 tables hold only hosted-catalog GETs, which Node `fetch` sends
+  and the swap does not change: `marketplace/hosted-source` 11,
+  `marketplace/hosted-source-update` 6, `marketplace/add` 2, `plugin/apply` 1.
+- Other git-traffic assertions: 7 `Then pi routes these github requests:`
+  tables in `features/marketplace/device-flow.feature`; 2 inline
+  `requestsSince` assertions in
+  `features/step_definitions/marketplace/background-update.steps.ts` (lines
+  68-70 and 92-101, `GET /acme/ghp.git/info/refs?service=git-upload-pack` as
+  `pending` and as `dropped`); 49 `Then the git host receives no request`
+  steps in 17 files, which the swap does not change.
+- Baselines under system git: a clone, a `--depth 1` clone, and a v2 SHA fetch
+  each send one `GET info/refs` and then `POST git-upload-pack` requests; under
+  `refuse-sha-want` a SHA fetch sends only the `GET`.
+- The git host still answers an upload-pack error (`not our ref`) with HTTP
+  500, because `runHttpBackend` rejects a non-zero exit of `git http-backend`.
+  Forwarding the backend's answer is Phase 3's work, with
+  `PinnedCommitMissingError`.
+- Five test files keep a value import of isomorphic-git for the production
+  module's contract, and a later phase removes them with `platform/git.ts`:
+  `test/integration/auth-e2e.test.ts`,
+  `test/orchestrators/plugin/reinstall-flow.test.ts`,
+  `test/orchestrators/plugin/update-flow.test.ts`,
+  `test/orchestrators/plugin/update-preflight.test.ts`,
+  `test/platform/git.test.ts`.
 
 
 ### integration-rescope closeout: `override_closeout`
@@ -1143,6 +1188,15 @@ in the phase deferred items. The milestone remains open for audit and archival.
 
 ### Roadmap Evolution
 
+- system-git roadmap created 2026-11-22 (phase numbers reset to 1), in
+  SUMMARY.md's eight-phase order with no change: Phase 1 (Harness on System
+  Git), 2 (Git Process Seam and Typed Failures), 3 (System Git Transport and
+  Clone Shape), 4 (SSH Sources and Transport Selection), 5 (Credential
+  Surface), 6 (Failure-Message Parity), 7 (Submodules and Marketplace Pins),
+  8 (Close). Phase 3 stays one phase, so the cucumber request tables change
+  once and old-clone normalization lands with the swap. Each phase lists the
+  SUMMARY.md open questions (Q1 to Q21) its discuss step answers; the roadmap
+  decides none.
 - integration-rescope roadmap created 2026-11-20 (phase numbers reset to 1),
   from the overlap audit `research/INTEGRATION-OVERLAP.md`: Phase 1
   (Duplicate Integration Files, ITDUP), then one migration phase per feature
@@ -1230,6 +1284,17 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ### Blockers/Concerns
 
+- [system-git] Q1 (Phase 2), Q2 (Phase 5), Q7 (Phase 4), and Q10 (Phase 3)
+  change what their phase builds. A fallback chosen for Q1 keeps
+  `isomorphic-git`, which moves SG-CLS-01 to Out of Scope.
+- [system-git] Phase 3 deletes the `isomorphic-git` auth callbacks before
+  Phase 5 answers Q2, so Phase 3's discuss step settles how the Device Flow
+  scenarios stay green until Phase 5.
+- [system-git] No Windows or macOS host ran the research, and the experiments
+  ran on git 2.43.0 only; Phase 2 plans a manual check on macOS and Windows,
+  and CI logs its git version (SG-HRN-04).
+- [system-git] Phase 1 measures the request-table re-baseline (estimated at
+  79 tables in 20 feature files) that Phase 3 carries out.
 - [integration-rescope] CHANGELOG parent line for the milestone PR (Phase 6.1, HKRL-03, `c93f75f`/`996f933`): "A plugin's `SessionStart` context now reaches the next model call after a compaction in the middle of a run or after a context overflow."
 - [integration-rescope] CHANGELOG parent line for the milestone PR (Phase 6.1, HKRL-02, `66219fb`): "A resumed or forked session no longer shows a plugin's `SessionStart` context twice; only context that changed is added."
 - [integration-rescope] Phase 8 planned and checked (5 plans, 2 waves); decision-coverage gate overridden after the plan checker confirmed coverage. Wave 1 runs beside Phase 6.1's gap planning on disjoint files; 08-05 waits for Phase 6.1 to complete.
@@ -1343,9 +1408,9 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-11-22T15:00:00.000Z
-Stopped at: Phase 08 complete — all phases complete
-Resume file: None
+Last session: 2026-11-28T13:25:28.136Z
+Stopped at: Phase 8 complete — all phases complete
+Resume file: .planning/phases/06-failure-message-parity/06-CONTEXT.md
 
 ### Phase 2 completion-helper notes
 

@@ -9,6 +9,7 @@ import {
   mcpConfigNoticeSurfaces,
   RAW_SURFACE_SEVERITY,
   resolveEnvelope,
+  redactCloneNote,
   resolveNotAddedReason,
   resolveRawSurface,
   resolveRows,
@@ -1164,6 +1165,34 @@ describe("resolveRows", () => {
     ] satisfies readonly ResolvedMarketplace[]);
   });
 
+  test("D-SG-35 redacts a query token that ends a row name whole", () => {
+    // arrange
+    const marketplaces = marketplaceWith([
+      {
+        status: "will install",
+        name: "https://gitlab.example.com/t/mp.git?private_token=tok-value",
+      },
+    ]);
+
+    // act
+    const resolved = resolveRows(marketplaces, allLoaded(), CENTRAL_ROW_POLICY);
+
+    // assert
+    assert.deepStrictEqual(resolved, [
+      {
+        name: "official",
+        scope: "user",
+        plugins: [
+          {
+            status: "will install",
+            name: "https://gitlab.example.com/t/mp.git?private_token=***",
+            reasons: [],
+          },
+        ],
+      },
+    ] satisfies readonly ResolvedMarketplace[]);
+  });
+
   test("resolves a manual-recovery row with its leaks and no rollback phases", () => {
     // arrange
     const marketplaces = marketplaceWith([
@@ -1193,6 +1222,174 @@ describe("resolveRows", () => {
         },
       },
     ]);
+  });
+
+  test("D-SG-22: carries the clone note of a block and of a failed and an installed row unchanged", () => {
+    // arrange
+    const marketplaces: readonly MarketplaceNotificationMessage[] = [
+      {
+        name: "tools",
+        scope: "user",
+        status: "added",
+        clone: { note: "via-ssh", url: "git@github.com:acme/tools.git" },
+        plugins: [
+          {
+            status: "installed",
+            severity: "info",
+            needsReload: true,
+            name: "ghp",
+            dependencies: [],
+            clone: { note: "ssh-not-configured", url: "https://github.com/acme/ghp.git" },
+          },
+          {
+            status: "failed",
+            severity: "error",
+            name: "lib",
+            reasons: ["authentication required"],
+            clone: {
+              note: "via-https",
+              url: "https://github.com/acme/lib.git",
+              retries: ["git@github.com:acme/lib.git"],
+            },
+          },
+        ],
+      },
+    ];
+
+    // act
+    const resolved = resolveRows(marketplaces, allLoaded(), CENTRAL_ROW_POLICY);
+
+    // assert
+    assert.deepStrictEqual(resolved, [
+      {
+        name: "tools",
+        scope: "user",
+        status: "added",
+        clone: { note: "via-ssh", url: "git@github.com:acme/tools.git" },
+        plugins: [
+          {
+            status: "installed",
+            severity: "info",
+            needsReload: true,
+            name: "ghp",
+            reasons: [],
+            clone: { note: "ssh-not-configured", url: "https://github.com/acme/ghp.git" },
+          },
+          {
+            status: "failed",
+            severity: "error",
+            name: "lib",
+            reasons: ["authentication required"],
+            clone: {
+              note: "via-https",
+              url: "https://github.com/acme/lib.git",
+              retries: ["git@github.com:acme/lib.git"],
+            },
+            failure: { leaks: [], rollbackPartial: [] },
+          },
+        ],
+      },
+    ] satisfies readonly ResolvedMarketplace[]);
+  });
+
+  test("PMOD-04, T-04-06: redacts the userinfo of every clone note url of a block and a row", () => {
+    // arrange
+    const marketplaces: readonly MarketplaceNotificationMessage[] = [
+      {
+        name: "tools",
+        scope: "user",
+        status: "added",
+        clone: { note: "via-https", url: "https://alice:s3cret@github.com/acme/tools.git" },
+        plugins: [
+          {
+            status: "installed",
+            severity: "info",
+            needsReload: true,
+            name: "ghp",
+            dependencies: [],
+            clone: {
+              note: "via-https",
+              url: "https://x-access-token:tok123secret@github.com/acme/ghp.git",
+              retries: ["https://alice:s3cret@github.com/acme/ghp.git"],
+            },
+          },
+        ],
+      },
+    ];
+
+    // act
+    const resolved = resolveRows(marketplaces, allLoaded(), CENTRAL_ROW_POLICY);
+
+    // assert
+    assert.deepStrictEqual(resolved, [
+      {
+        name: "tools",
+        scope: "user",
+        status: "added",
+        clone: { note: "via-https", url: "https://***@github.com/acme/tools.git" },
+        plugins: [
+          {
+            status: "installed",
+            severity: "info",
+            needsReload: true,
+            name: "ghp",
+            reasons: [],
+            clone: {
+              note: "via-https",
+              url: "https://***@github.com/acme/ghp.git",
+              retries: ["https://***@github.com/acme/ghp.git"],
+            },
+          },
+        ],
+      },
+    ] satisfies readonly ResolvedMarketplace[]);
+  });
+
+  test("PMOD-04, CR-A-01: redacts a clone note's plugin as the row name it names, and an http url", () => {
+    // arrange
+    const label = "foo@https://alice:s3cret@github.com/o/r.git";
+    const marketplaces: readonly MarketplaceNotificationMessage[] = [
+      {
+        name: "gits",
+        scope: "user",
+        plugins: [
+          {
+            status: "failed",
+            severity: "error",
+            name: label,
+            reasons: ["dependency failed"],
+            clone: {
+              note: "via-http",
+              url: "http://alice:s3cret@github.com/o/r.git",
+              plugin: label,
+            },
+          },
+        ],
+      },
+    ];
+
+    // act
+    const resolved = resolveRows(marketplaces, allLoaded(), CENTRAL_ROW_POLICY);
+
+    // assert
+    const row = resolved[0]?.plugins[0];
+    assert.deepStrictEqual(row !== undefined && "clone" in row ? row.clone : undefined, {
+      note: "via-http",
+      url: "http://***@github.com/o/r.git",
+      plugin: "foo@https://***@github.com/o/r.git",
+    });
+    assert.strictEqual(row?.name, "foo@https://***@github.com/o/r.git");
+  });
+
+  test("D-SG-22: keeps a clone note with no plugin free of a plugin member", () => {
+    // arrange
+    const clone = { note: "via-ssh", url: "git@github.com:acme/ghp.git" } as const;
+
+    // act
+    const redacted = redactCloneNote(clone);
+
+    // assert
+    assert.deepStrictEqual(redacted, clone);
   });
 
   test("copies a non-failure row without a failure or dependencies key", () => {
@@ -2017,11 +2214,6 @@ describe("resolveRawSurface", () => {
 
   for (const surface of [
     { kind: "usage-info", usage: "usage: add <https://user:tok@host/o/r>" },
-    {
-      kind: "device-flow-prompt",
-      verificationUri: "https://github.com/login/device",
-      userCode: "ABCD-1234",
-    },
     { kind: "async-rewake-summary", summary: "rewake with Bearer abc" },
     { kind: "stop-override-cap", pluginId: "alpha@official", cap: 8 },
     { kind: "hook-notice", text: "UserPromptSubmit says: token Bearer abc" },

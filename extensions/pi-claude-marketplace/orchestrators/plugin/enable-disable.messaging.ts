@@ -1,6 +1,7 @@
 import { renderDependentKeys } from "../../domain/dependencies.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import { isErrnoException, PluginShapeError } from "../../shared/errors.ts";
+import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
 import {
   type PluginDisabledMessage,
   type PluginFailedMessage,
@@ -11,8 +12,11 @@ import {
 } from "../../shared/notification-types.ts";
 import { narrowUnsupportedKinds, SOURCE_DIR_MISSING_NOTE } from "../../shared/probe-classifiers.ts";
 
+import { withCloneNote } from "./install.messaging.ts";
+
 import type { CommandContext } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { GitHubCloneNotes } from "../github-transport.ts";
 
 /**
  * enable's private status set: a fresh `installed` row, a fresh
@@ -72,19 +76,74 @@ export type EnableCascadeMemberRow = PluginInstalledMessage | PluginSkippedMessa
  *
  * A one-element sort is a no-op, so a root that declares no dependencies
  * (`members: []`) composes to exactly `[rootRow]`.
+ *
+ * D-SG-22: with `clones`, the command's notes, the root row names the clone
+ * kept under `rootSubject`, its `<plugin>@<marketplace>`, and each member row
+ * the clone kept under its own key, which is its name. With `failingMember`,
+ * the key of the cascade member whose phase failed the enable, the root's
+ * failed row names that member's clone instead, labelled with the key: the
+ * failure shows no member row, and the root, whose phase runs after every
+ * member's, cloned nothing of its own.
  */
 export function composeEnableCascadeRows(args: {
   readonly scope: Scope;
   readonly rootRow: EnableMsg;
   readonly members: readonly EnableCascadeMemberRow[];
+  readonly clones?: {
+    readonly notes: GitHubCloneNotes;
+    readonly rootSubject: string;
+    readonly failingMember?: string;
+  };
 }): readonly EnableMsg[] {
-  const rows: EnableMsg[] = [args.rootRow, ...args.members];
+  const { clones } = args;
+  const rows: EnableMsg[] =
+    clones === undefined
+      ? [args.rootRow, ...args.members]
+      : [
+          withRootCloneNote(args.rootRow, clones),
+          ...args.members.map((member) => withEnableCloneNote(member, clones.notes, member.name)),
+        ];
   return [...rows].sort((a, b) =>
     compareByNameThenScope(
       { name: a.name, scope: args.scope },
       { name: b.name, scope: args.scope },
     ),
   );
+}
+
+/**
+ * D-SG-22: `row` with the note `notes` keep for `subject`, the
+ * `<plugin>@<marketplace>` whose re-clone the row reports. A skipped row ran
+ * no clone, so it is returned unchanged, as is a row whose subject cloned
+ * nothing over GitHub.
+ */
+function withEnableCloneNote(row: EnableMsg, notes: GitHubCloneNotes, subject: string): EnableMsg {
+  return row.status === "skipped" ? row : withCloneNote(row, notes, subject);
+}
+
+/**
+ * D-SG-22: the root `row` with the note of its own clone, or, with
+ * `failingMember`, with the failing member's note labelled with that member's
+ * key (the `<plugin>: ` prefix and `clone.plugin`), so the note never shows
+ * under the root's name.
+ */
+function withRootCloneNote(
+  row: EnableMsg,
+  clones: {
+    readonly notes: GitHubCloneNotes;
+    readonly rootSubject: string;
+    readonly failingMember?: string;
+  },
+): EnableMsg {
+  const { notes, rootSubject, failingMember } = clones;
+  if (failingMember === undefined) {
+    return withEnableCloneNote(row, notes, rootSubject);
+  }
+
+  const note = notes.noteFor(failingMember);
+  return note === undefined || row.status === "skipped"
+    ? row
+    : { ...row, clone: { ...note, plugin: failingMember } };
 }
 
 /** The command label and complete per-status reason policy. */
@@ -171,12 +230,29 @@ export function staleGateDropped(cause: Error): readonly ContentReason[] | undef
 }
 
 /**
- * Narrow an enable-branch failure cause to a closed Reason. ENOENT-class
- * failures surface as `source missing` (ENBL-03 missing-clone path);
- * everything else falls back to an empty array so the renderer suppresses
- * the brace and surfaces the cause-chain trailer.
+ * Narrow an enable-branch failure cause to a closed Reason.
+ *
+ * A git failure of the re-clone reads the reason install reads for it,
+ * through the same plugin-clone classifier (D-PL7-01, D-PL7-11, D-SG-31), so
+ * the direct row and `apply`'s row agree with install: `source missing` for a
+ * 404, `authentication required` for a refused or missing credential, and the
+ * last attempt's reason for a clone that failed over both transports (OQ-8).
+ * That rung runs first, because a `git-missing` failure keeps git's spawn
+ * error, an ENOENT, as its cause, and the nested-ENOENT rung below would read
+ * it as `source missing` where install reads `git missing` (D-SG-07).
+ *
+ * An ENOENT on the error or on its cause, and a clone directory the resolver
+ * found missing, give `source missing` (ENBL-03). Anything else gives an empty
+ * array: the direct row stays brace-less and shows its cause, and
+ * `outcomeToTypedResult` reads it as `unreadable`, as `apply`'s install row
+ * reads an unclassified failure.
  */
-export function narrowEnableFailure(cause: Error): readonly ContentReason[] {
+function narrowEnableFailure(cause: Error): readonly ContentReason[] {
+  const gitReason = classifyGitHostFailure(cause);
+  if (gitReason !== undefined) {
+    return [gitReason];
+  }
+
   if (isErrnoException(cause) && cause.code === "ENOENT") {
     return ["source missing"];
   }
@@ -203,6 +279,21 @@ export function narrowEnableFailure(cause: Error): readonly ContentReason[] {
   // Defensive: an empty reasons array lets the renderer suppress the brace
   // while still surfacing the cause via the 4-space-indent trailer.
   return [];
+}
+
+/**
+ * The reasons of the root's row for an enable branch that failed with no
+ * rollback partial. When a cascade member's phase failed, the root's row
+ * reads `dependency failed`, as install's root row does for the same
+ * failure: the member's own reason, such as the git reason of its clone,
+ * names the member, not the plugin the user asked for (D-PL3-15, D-PL7-01).
+ * Otherwise the root's own cause is narrowed.
+ */
+export function enableFailureReasons(
+  cause: Error,
+  failingMember: string | undefined,
+): readonly ContentReason[] {
+  return failingMember === undefined ? narrowEnableFailure(cause) : ["dependency failed"];
 }
 
 /**

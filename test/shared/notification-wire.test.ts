@@ -78,6 +78,11 @@ function failedRow(): Record<string, unknown> {
     cause: { causeChain: ["boom"], truncated: false },
     leaks: ["leak"],
     rollbackPartial: [{ phase: "skills", cause: { causeChain: ["undo"], truncated: true } }],
+    clone: {
+      note: "via-ssh",
+      url: "git@github.com:acme/ghp.git",
+      retries: ["https://github.com/acme/ghp.git"],
+    },
   };
 }
 
@@ -100,6 +105,7 @@ function cascadePayloadWith(row: Record<string, unknown>): Record<string, unknow
         status: "failed",
         details: { autoupdate: true, lastUpdatedAt: "2026-10-03T00:00:00.000Z" },
         reasons: ["lock held"],
+        clone: { note: "ssh-not-configured", url: "https://github.com/acme/mp.git" },
         plugins: [
           row,
           {
@@ -146,6 +152,27 @@ test("accepts a cascade payload that carries every optional field", () => {
   assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
 });
 
+for (const { note, url } of [
+  { note: "via-ssh", url: "git@github.com:acme/ghp.git" },
+  { note: "via-https", url: "https://github.com/acme/ghp.git" },
+  { note: "via-http", url: "http://github.com/acme/ghp.git" },
+  { note: "ssh-not-configured", url: "https://github.com/acme/ghp.git" },
+]) {
+  test(`D-SG-22, IN-A-02: accepts a clone note of kind ${note}, with or without the plugin it names`, () => {
+    // arrange
+    const payload = cascadePayloadWith({ ...failedRow(), clone: { note, url } });
+    const labelled = cascadePayloadWith({ ...failedRow(), clone: { note, url, plugin: "dep@mp" } });
+
+    // act
+    const errors = leafErrors(CASCADE_MEMBER, payload);
+    const labelledErrors = leafErrors(CASCADE_MEMBER, labelled);
+
+    // assert
+    assert.deepStrictEqual(errors, []);
+    assert.deepStrictEqual(labelledErrors, []);
+  });
+}
+
 const ROW = "/marketplaces/0/plugins/0";
 
 for (const { title, mutate, expectedErrors } of [
@@ -186,6 +213,51 @@ for (const { title, mutate, expectedErrors } of [
       delete row.reasons;
     },
     expectedErrors: [{ keyword: "required", instancePath: ROW }],
+  },
+  {
+    title: "D-SG-22: rejects a clone note kind outside the closed set",
+    mutate: (row: Record<string, unknown>, _payload: Record<string, unknown>): void => {
+      row.clone = { note: "via-git", url: "https://github.com/acme/ghp.git" };
+    },
+    expectedErrors: [{ keyword: "enum", instancePath: `${ROW}/clone/note` }],
+  },
+  {
+    title: "D-SG-22: rejects a clone retry that is not a URL string",
+    mutate: (row: Record<string, unknown>, _payload: Record<string, unknown>): void => {
+      row.clone = { note: "via-https", url: "https://github.com/acme/ghp.git", retries: [1] };
+    },
+    expectedErrors: [{ keyword: "type", instancePath: `${ROW}/clone/retries/0` }],
+  },
+  {
+    title: "D-SG-22: rejects a clone note whose plugin is not a string",
+    mutate: (row: Record<string, unknown>, _payload: Record<string, unknown>): void => {
+      row.clone = { note: "via-https", url: "https://github.com/acme/dep.git", plugin: 1 };
+    },
+    expectedErrors: [{ keyword: "type", instancePath: `${ROW}/clone/plugin` }],
+  },
+  {
+    title: "D-SG-22: rejects a clone note without its URL",
+    mutate: (row: Record<string, unknown>, _payload: Record<string, unknown>): void => {
+      row.clone = { note: "via-ssh" };
+    },
+    expectedErrors: [{ keyword: "required", instancePath: `${ROW}/clone` }],
+  },
+  {
+    title: "D-SG-22: rejects a clone property the schema does not declare",
+    mutate: (_row: Record<string, unknown>, payload: Record<string, unknown>): void => {
+      payload.marketplaces = [
+        {
+          name: "mp",
+          scope: "user",
+          plugins: [],
+          clone: { note: "via-ssh", url: "git@github.com:acme/mp.git", transport: "ssh" },
+        },
+      ];
+    },
+    expectedErrors: [
+      { keyword: "boolean", instancePath: "/marketplaces/0/clone/transport" },
+      { keyword: "additionalProperties", instancePath: "/marketplaces/0/clone" },
+    ],
   },
   {
     title: "rejects schemaVersion 2",
@@ -296,8 +368,19 @@ test("APL-04 / D-14: rejects needsApply on a reconcile-applied payload", () => {
   assert.strictEqual(valid, false);
 });
 
-const DEVICE_FLOW_PROMPT_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[14];
-const ASYNC_REWAKE_SUMMARY_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[15];
+const ASYNC_REWAKE_SUMMARY_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[14];
+
+function diagnosticPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+    kind: "diagnostic",
+    severity: "warning",
+    needsReload: false,
+    header: "Plugin diagnostics",
+    lines: ["official:formatter: hooks.json is not valid JSON"],
+  };
+}
 
 for (const origin of [
   { kind: "command", commandId: "plugin list", invocationId: "run-a" },
@@ -311,7 +394,7 @@ for (const origin of [
     // act
     const accepted = [
       validator.Check({ ...cascadePayloadWith(failedRow()), origin }),
-      validator.Check({ ...deviceFlowPromptPayload(), origin }),
+      validator.Check({ ...diagnosticPayload(), origin }),
     ];
 
     // assert
@@ -354,7 +437,7 @@ for (const { title, origin } of [
     // act
     const accepted = [
       validator.Check({ ...cascadePayloadWith(failedRow()), origin }),
-      validator.Check({ ...deviceFlowPromptPayload(), origin }),
+      validator.Check({ ...diagnosticPayload(), origin }),
     ];
 
     // assert
@@ -366,50 +449,13 @@ test("rejects missing origin on raw and structured payloads", () => {
   // arrange
   const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
   const { origin: _cascadeOrigin, ...cascade } = cascadePayloadWith(failedRow());
-  const { origin: _rawOrigin, ...raw } = deviceFlowPromptPayload();
+  const { origin: _rawOrigin, ...raw } = diagnosticPayload();
 
   // act
   const accepted = [validator.Check(cascade), validator.Check(raw)];
 
   // assert
   assert.deepStrictEqual(accepted, [false, false]);
-});
-
-function deviceFlowPromptPayload(): Record<string, unknown> {
-  return {
-    schemaVersion: 1,
-    origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
-    kind: "device-flow-prompt",
-    severity: "info",
-    needsReload: false,
-    verificationUri: "https://github.com/login/device",
-    userCode: "ABCD-1234",
-  };
-}
-
-test("accepts a raw device-flow-prompt payload", () => {
-  // arrange
-  const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
-  const payload = deviceFlowPromptPayload();
-
-  // act
-  const valid = validator.Check(payload);
-
-  // assert
-  assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
-});
-
-test("rejects a device-flow-prompt payload without its user code", () => {
-  // arrange
-  const { userCode: _userCode, ...payload } = deviceFlowPromptPayload();
-
-  // act
-  const errors = leafErrors(DEVICE_FLOW_PROMPT_MEMBER, payload);
-  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
-
-  // assert
-  assert.deepStrictEqual(errors, [{ keyword: "required", instancePath: "" }]);
-  assert.strictEqual(valid, false);
 });
 
 test("rejects an async-rewake-summary payload that carries summary", () => {
@@ -436,7 +482,7 @@ test("rejects an async-rewake-summary payload that carries summary", () => {
   assert.strictEqual(valid, false);
 });
 
-const HOOK_NOTICE_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[22];
+const HOOK_NOTICE_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[21];
 
 function hookNoticePayload(): Record<string, unknown> {
   return {
@@ -480,7 +526,7 @@ test("D-CF5-14: rejects a hook-notice payload that carries summary in place of t
   assert.strictEqual(valid, false);
 });
 
-const RELOAD_STARTED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[23];
+const RELOAD_STARTED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[22];
 
 function reloadStartedPayload(): Record<string, unknown> {
   return {

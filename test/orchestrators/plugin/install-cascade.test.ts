@@ -4,8 +4,6 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import * as git from "isomorphic-git";
-
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { cascadeUnstagePlugin } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
@@ -24,13 +22,14 @@ import {
   loadState,
   saveState,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import { listTags, resolveTagOid } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
+import { listLocalTags } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
 import {
   DependencyCascadeError,
   PluginShapeError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { runPhases } from "../../../extensions/pi-claude-marketplace/transaction/phase-ledger.ts";
+import { gitTestCheckout, initGitTestCheckout } from "../../platform/git-test-repository.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 
@@ -42,8 +41,6 @@ import type {
   ClosureLookupResult,
   ClosureMember,
 } from "../../../extensions/pi-claude-marketplace/domain/dependency-closure.ts";
-import type { DeviceFlowHttp } from "../../../extensions/pi-claude-marketplace/domain/github-auth.ts";
-import type { AuthAttemptResult } from "../../../extensions/pi-claude-marketplace/orchestrators/auth-host.ts";
 import type {
   DependencyTagListingSeam,
   DependencyTagProbeOptions,
@@ -164,22 +161,11 @@ async function seedMarketplace(
   // marketplace clone's own local tags, so the fixture marketplace is a real
   // (initially tag-less) git repository, matching what a marketplace root
   // actually is in production.
-  await git.init({ fs, dir: marketplaceRoot, defaultBranch: "main" });
-  await git.add({ fs, dir: marketplaceRoot, filepath: ".claude-plugin/marketplace.json" });
-  for (const name of pluginNames) {
-    await git.add({
-      fs,
-      dir: marketplaceRoot,
-      filepath: `plugins/${name}/.claude-plugin/plugin.json`,
-    });
-  }
-
-  await git.commit({
-    fs,
-    dir: marketplaceRoot,
-    message: "seed marketplace",
-    author: { name: "test", email: "test@example.com" },
-  });
+  const checkout = await initGitTestCheckout(marketplaceRoot);
+  await checkout.commitPaths("seed marketplace", [
+    ".claude-plugin/marketplace.json",
+    ...pluginNames.map((name) => `plugins/${name}/.claude-plugin/plugin.json`),
+  ]);
 
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
@@ -1887,6 +1873,12 @@ test("D-09-05: a root range on a path-source root reaches the marketplace tag pr
     ["bar"],
     "the marketplace tag probe is queried once for the root",
   );
+  // D-SG-09: the probe gets the marketplace record's source, which decides
+  // where the tags are read.
+  assert.deepStrictEqual(
+    seen.map((query) => query.marketplaceSource),
+    [state.marketplaces[MARKETPLACE]?.source],
+  );
   assert.deepStrictEqual(
     cascade.kind === "installed" &&
       cascade.members.find((member) => member.key === `bar@${MARKETPLACE}`)?.fellBackToCurrentCopy,
@@ -1971,9 +1963,10 @@ test("D-09-05 / T-06-10: contradictory root ranges fail the cascade as a range c
 async function tagMarketplaceRoot(state: ExtensionState, ...tagNames: string[]): Promise<string> {
   const marketplaceRoot = state.marketplaces[MARKETPLACE]?.marketplaceRoot;
   assert.ok(marketplaceRoot !== undefined, "the fixture records the marketplace it seeds");
-  const oid = await git.resolveRef({ fs, dir: marketplaceRoot, ref: "HEAD" });
+  const checkout = gitTestCheckout(marketplaceRoot);
+  const oid = await checkout.run("rev-parse", "HEAD");
   for (const tagName of tagNames) {
-    await git.tag({ fs, dir: marketplaceRoot, ref: tagName, object: oid });
+    await checkout.run("tag", tagName, oid);
   }
 
   return oid;
@@ -2041,16 +2034,18 @@ test("WR-02: two path-source members constrained against the SAME marketplace cl
   const locations = locationsFor("project", environment.cwd);
 
   // A marketplaceTagProbe that delegates to the REAL probe but counts the
-  // underlying `listTags` calls -- the only observable proof that the memo
-  // `runInstallCascade` allocates (and threads via `options.tagMemo` below)
-  // is actually reaching the local probe's own memo parameter.
-  const listTagsCalls: { dir: string }[] = [];
+  // underlying `listLocalTags` calls -- the only observable proof that the
+  // memo `runInstallCascade` allocates (and threads via `options.tagMemo`
+  // below) is actually reaching the probe's own memo parameter.
+  const listLocalTagsCalls: { dir: string }[] = [];
   const countingSeam: MarketplaceTagListingSeam = {
-    listTags: (opts) => {
-      listTagsCalls.push(opts);
-      return listTags(opts);
+    listRemoteTags: () => {
+      throw new Error("not expected on a directory marketplace");
     },
-    resolveTagOid,
+    listLocalTags: (opts) => {
+      listLocalTagsCalls.push(opts);
+      return listLocalTags(opts);
+    },
   };
   const countingMarketplaceTagProbe = (options: MarketplaceTagProbeOptions) =>
     probeMarketplaceTags({ ...options, seam: countingSeam });
@@ -2079,7 +2074,7 @@ test("WR-02: two path-source members constrained against the SAME marketplace cl
   // assert
   assert.strictEqual(cascade.kind, "installed");
   assert.strictEqual(
-    listTagsCalls.length,
+    listLocalTagsCalls.length,
     1,
     "both members share ONE run's marketplaceTagMemo, so the clone's tags are listed once",
   );
@@ -2182,7 +2177,7 @@ test("TAGS-02 / D-07-07 a path-source member whose local listing THROWS resolves
 
 test("TAGS-02 / D-07-07 a path-source member whose marketplace root is not a git repository resolves anyway", async (t) => {
   // arrange: a real, UNMOCKED probe against a marketplace root with no `.git`
-  // at all -- `listTags` throws, `probeMarketplaceTags` catches it into
+  // at all -- `listLocalTags` throws, `probeMarketplaceTags` catches it into
   // `tag-listing-failed`, and the SAME fallback arm applies with no injected
   // seam of any kind.
   const environment = await createHermeticEnvironment(t, "install-cascade-path-no-repo-");
@@ -3957,62 +3952,6 @@ test("CMP-3 a constrained member whose marketplace the snapshot does not record 
     seen.map((query) => ({ pluginName: query.pluginName, source: query.source.kind })),
     [{ pluginName: "bar", source: "url" }],
     "the query addresses the source the resolved record's manifest names",
-  );
-});
-
-test("AUTH-09 the tag query rides the credential collaborators the member's install uses", async (t) => {
-  // arrange
-  const environment = await createHermeticEnvironment(t, "install-cascade-auth-");
-  const state = await seedMarketplace(environment.cwd, ["bar", "foo"], { gitSourced: ["bar"] });
-  const locations = locationsFor("project", environment.cwd);
-  const credentialOps = {
-    approve: () => Promise.resolve(),
-    fill: () => Promise.resolve(null),
-    reject: () => Promise.resolve(),
-  };
-  // Never reached: the probe threads the seam through and this case faults the
-  // probe itself, so a device flow can neither start nor poll.
-  const deviceFlowHttp: DeviceFlowHttp = {
-    requestCode: () => Promise.reject(new Error("no device flow in this case")),
-    pollToken: () => Promise.reject(new Error("no device flow in this case")),
-  };
-  const authMemo = new Map<string, AuthAttemptResult>();
-  const ctx = notificationContext();
-  const run = runWithNothingLoaded();
-  const seen: DependencyTagProbeOptions[] = [];
-
-  // act
-  const cascade = await runInstallCascade({
-    state,
-    locations,
-    rootKey: `foo@${MARKETPLACE}`,
-    lookup: catalog({
-      [`foo@${MARKETPLACE}`]: [{ name: "bar", version: "^1.0.0" }],
-      [`bar@${MARKETPLACE}`]: [],
-    }),
-    ledgerOptionsFor: (member) => ({
-      ...ledgerOptionsFor(environment.cwd)(member),
-      ctx,
-      run,
-      credentialOps,
-      deviceFlowHttp,
-      authMemo,
-    }),
-    rootAllowedMarketplaces: new Set<string>(),
-    installedKeys: new Set(),
-    knownMarketplaces: new Set([MARKETPLACE]),
-    seam: recordingLedgerSeam(environment.cwd, locations, []),
-    tagProbe: tagProbeAnswering(
-      { kind: "pinned", tag: "bar--v1.4.0", oid: PINNED_OID, version: "1.4.0" },
-      seen,
-    ),
-  });
-
-  // assert
-  assert.strictEqual(cascade.kind, "installed");
-  assert.deepStrictEqual(
-    seen.map((query) => query.auth),
-    [{ ctx, run, credentialOps, deviceFlowHttp, authMemo }],
   );
 });
 

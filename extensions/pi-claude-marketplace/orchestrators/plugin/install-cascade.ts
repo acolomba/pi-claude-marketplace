@@ -111,7 +111,6 @@ import {
 import { DependencyCascadeError } from "../../shared/errors.ts";
 import { ownValue, setOwn } from "../../shared/own-key.ts";
 import { runPhases } from "../../transaction/phase-ledger.ts";
-import { DEFAULT_CREDENTIAL_OPS } from "../auth-host.ts";
 import { cascadeUnstagePlugin, foldUnstageNotices } from "../marketplace/shared.ts";
 
 import { probeDependencyTags } from "./dependency-tag-probe.ts";
@@ -405,14 +404,6 @@ interface MemberConstraintOptions {
    * and never installed.
    */
   readonly alreadyInstalled: readonly ClosureMember[];
-  /**
-   * The caller's per-member ledger options.
-   *
-   * The probe's credential bundle is read from the SAME builder that threads
-   * those collaborators into every member's install, so a cascade cannot
-   * authenticate a tag query differently from the clone that follows it.
-   */
-  readonly ledgerOptionsFor: (member: ResolvedCascadeMember) => InstallLedgerOptions;
   readonly tagProbe: CascadeTagProbe;
   readonly tagMemo: CascadeTagMemo;
   /**
@@ -535,7 +526,7 @@ export interface InstallCascadeOptions {
   readonly rootRequiredBy?: readonly string[];
   readonly lookup: ClosureLookup;
   /**
-   * Per-member ledger options; the caller owns scope, cwd and the auth bundle.
+   * Per-member ledger options; the caller owns scope and cwd.
    *
    * The member handed over carries the pin its constraint selected, so the
    * caller's builder is where a re-pinned tag enters that member's install.
@@ -799,11 +790,12 @@ function toIntersectionFailure(
 
 /**
  * Where a member's release tags would live: the git-backed source's own
- * repository, or -- for a `path` source -- its marketplace clone's local
- * tags (TAGS-01). The SOURCE comes from the member's own marketplace entry,
- * never from the declaration that named it -- a dependency declaration
- * carries a version, and a version may select among a source's tags but may
- * never change which source is read.
+ * repository, or -- for a `path` source -- its marketplace repository's tags,
+ * read from the marketplace remote for a git marketplace and from the
+ * checkout for a directory marketplace (TAGS-01, D-SG-09). The SOURCE comes
+ * from the member's own marketplace entry, never from the declaration that
+ * named it -- a dependency declaration carries a version, and a version may
+ * select among a source's tags but may never change which source is read.
  *
  * A member whose source carries no tags at all (`npm` / `unknown`, or an
  * absent marketplace record / manifest entry) is the `absent` arm. It reports
@@ -814,7 +806,11 @@ function toIntersectionFailure(
  */
 type MemberTagSource =
   | { readonly kind: "git"; readonly source: GitBackedSource }
-  | { readonly kind: "path"; readonly marketplaceRoot: string }
+  | {
+      readonly kind: "path";
+      readonly marketplaceRoot: string;
+      readonly marketplaceSource: unknown;
+    }
   | { readonly kind: "absent" };
 
 async function resolveMemberTagSource(
@@ -841,7 +837,11 @@ async function resolveMemberTagSource(
   }
 
   if (parsed.kind === "path") {
-    return { kind: "path", marketplaceRoot: record.marketplaceRoot };
+    return {
+      kind: "path",
+      marketplaceRoot: record.marketplaceRoot,
+      marketplaceSource: record.source,
+    };
   }
 
   return { kind: "absent" };
@@ -852,14 +852,6 @@ type MemberConstraintOutcome =
   | { readonly kind: "resolved"; readonly member: ResolvedCascadeMember }
   | { readonly kind: "failed"; readonly failure: CascadeConstraintFailure };
 
-/**
- * Query a constrained member's release tags and turn the answer into a pin.
- *
- * The auth bundle is lifted from the member's own ledger options rather than
- * composed here, so the tag query and the clone that follows it authenticate
- * against one host bundle and one per-host memo. No credential value is read
- * or placed on any returned arm (AUTH-09).
- */
 /**
  * Map a tag probe's answer -- local or network, they converge on this ONE
  * shape -- onto the member's constraint outcome. Shared by both branches of
@@ -908,6 +900,14 @@ function toMemberConstraintOutcome(
   };
 }
 
+/**
+ * Query a constrained member's release tags and turn the answer into a pin.
+ *
+ * Each listing binds the auth bundle of the address it reads
+ * (`authBundleFor`), as the clone that follows binds its own, so a tag query
+ * and a clone of one host authenticate alike. No credential value is read or
+ * placed on any returned arm (AUTH-09).
+ */
 async function probeMemberPin(
   options: MemberConstraintOptions,
   member: ClosureMember,
@@ -929,11 +929,12 @@ async function probeMemberPin(
     const probed = await marketplaceTagProbe({
       pluginName: member.name,
       marketplaceRoot: tagSource.marketplaceRoot,
+      marketplaceSource: tagSource.marketplaceSource,
       range,
       tagMemo: options.marketplaceTagMemo,
     });
 
-    // TAGS-02 / D-07-07: no tag satisfies the constraint, or the local
+    // TAGS-02 / D-07-07: no tag satisfies the constraint, or the
     // listing could not even be read (an unreadable listing and an empty one
     // are the same user-visible fact -- there is no tag here that satisfies
     // you) -- either way the member resolves anyway, installing the
@@ -947,19 +948,11 @@ async function probeMemberPin(
     return toMemberConstraintOutcome(member, declared, probed);
   }
 
-  const ledger = options.ledgerOptionsFor(member);
   const probed = await options.tagProbe({
     pluginName: member.name,
     source: tagSource.source,
     range,
     tagMemo: options.tagMemo,
-    auth: {
-      ctx: ledger.ctx,
-      run: ledger.run,
-      credentialOps: ledger.credentialOps ?? DEFAULT_CREDENTIAL_OPS,
-      ...(ledger.deviceFlowHttp !== undefined && { deviceFlowHttp: ledger.deviceFlowHttp }),
-      ...(ledger.authMemo !== undefined && { authMemo: ledger.authMemo }),
-    },
   });
   return toMemberConstraintOutcome(member, declared, probed);
 }
@@ -1672,7 +1665,6 @@ async function resolveCascade(
     declared,
     readThrough,
     alreadyInstalled: closure.alreadyInstalled,
-    ledgerOptionsFor: options.ledgerOptionsFor,
     tagProbe: options.tagProbe ?? probeDependencyTags,
     tagMemo: options.tagMemo ?? new Map<string, readonly RemoteTag[]>(),
     marketplaceTagMemo:

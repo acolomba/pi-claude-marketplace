@@ -19,6 +19,7 @@ import type {
   BackgroundUpdatePlugin,
   BackgroundUpdateSurface,
   CascadeNotificationMessage,
+  CloneTransportNote,
   MarketplaceNotAddedMessage,
   MarketplaceNotificationMessage,
   McpConfigNotice,
@@ -385,7 +386,8 @@ type WritableRowSeverity = { -readonly [K in "severity"]?: PluginNotificationMes
  * add` names its block after the source the user typed, URL userinfo included.
  * Every plugin row name is redacted too, because a hand-edited `enabledPlugins`
  * key names a pending or failed row after whatever precedes its last `@` (see
- * `redactRowName`).
+ * `redactRowName`). The clone note of a block and of a row is redacted too
+ * (`redactCloneNote`), because its URL is the source as written (T-04-06).
  */
 export function resolveRows(
   marketplaces: readonly MarketplaceNotificationMessage[],
@@ -393,7 +395,7 @@ export function resolveRows(
   rowPolicies: RowPolicyMap,
 ): readonly ResolvedMarketplace[] {
   return marketplaces.map((mp) => ({
-    ...mp,
+    ...(mp.clone === undefined ? mp : { ...mp, clone: redactCloneNote(mp.clone) }),
     name: redactCredentials(mp.name),
     plugins: mp.plugins.map((row) => {
       const policy = Object.hasOwn(rowPolicies, row.status) ? rowPolicies[row.status] : undefined;
@@ -410,11 +412,30 @@ export function resolveRows(
       );
       // An out-of-band row can arrive without a string `name`; it keeps that shape.
       const name: unknown = resolved.name;
-      const redacted =
+      const named =
         typeof name === "string" ? { ...resolved, name: redactRowName(name) } : resolved;
+      const redacted = "clone" in named ? { ...named, clone: redactCloneNote(named.clone) } : named;
       return policy === undefined ? { ...redacted, missingPolicy: true } : redacted;
     }),
   }));
+}
+
+/**
+ * PMOD-04 / T-04-06: `clone` with the userinfo of its first URL and of each
+ * retry URL redacted. A url source can carry a credential in its userinfo,
+ * and the D-SG-22 note quotes the URL it cloned, so both strategies read the
+ * redacted form. CR-A-01: the plugin the note names is redacted as the row
+ * name it names (`redactRowName`).
+ */
+export function redactCloneNote(clone: CloneTransportNote): CloneTransportNote {
+  return {
+    note: clone.note,
+    url: redactCredentials(clone.url),
+    ...(clone.retries !== undefined && {
+      retries: clone.retries.map((url) => redactCredentials(url)),
+    }),
+    ...(clone.plugin !== undefined && { plugin: redactRowName(clone.plugin) }),
+  };
 }
 
 /**
@@ -424,9 +445,13 @@ export function resolveRows(
  * `foo@https://alice:s3cret@github.com/o/r.git` names the row
  * `foo@https://alice:s3cret`, which reads as `foo@https://***`. A trailing
  * `scheme://host:port` has the same shape, so it is masked too.
+ *
+ * D-SG-35: a name that ends in a query or fragment value loses the added `@`
+ * into that value's `***`, so only an `@` that is still there is removed.
  */
 function redactRowName(name: string): string {
-  return redactCredentials(`${name}@`).slice(0, -1);
+  const redacted = redactCredentials(`${name}@`);
+  return redacted.endsWith("@") ? redacted.slice(0, -1) : redacted;
 }
 
 /**
@@ -630,7 +655,6 @@ export const RAW_SURFACE_SEVERITY = {
   "autoapply-status": "info",
   "reload-started": "info",
   diagnostic: "warning",
-  "device-flow-prompt": "info",
   "mcp-config-notices": "warning",
   "async-rewake-summary": "info",
   "stop-override-cap": "warning",
@@ -745,7 +769,6 @@ export function resolveRawSurface(surface: RawSurface): ResolvedRawSurface {
       return resolveBackgroundUpdate(surface);
     case "usage-info":
     case "autoapply-status":
-    case "device-flow-prompt":
     case "async-rewake-summary":
     case "stop-override-cap":
     case "hook-notice":

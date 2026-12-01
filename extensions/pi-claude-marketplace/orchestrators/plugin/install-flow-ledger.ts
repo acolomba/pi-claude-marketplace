@@ -24,12 +24,14 @@ import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 import { cascadeUnstagePlugin, crossScopeFlag, foldUnstageNotices } from "../marketplace/shared.ts";
 
 import { carryUnsavedAdds } from "./carried-marketplace-adds.ts";
+import { filledCommitCopy } from "./clone-cache.ts";
 import { makePresenceProbe } from "./git-source-probe.ts";
 import { CASCADE_CONTEXT, composeCascadeMemberRows } from "./install-cascade.messaging.ts";
 import { runInstallCascade, runInstallCascadeOrPlanMoves } from "./install-cascade.ts";
 import { resolveInstallDeclaredEnabled } from "./install-declared-enabled.ts";
 import { composeInstallDisableCascade } from "./install-disable-cascade.ts";
 import {
+  addedMarketplaceNames,
   buildInstallLedgerOptions,
   memberLedgerPin,
   settleAddedMarketplaces,
@@ -39,6 +41,7 @@ import {
   withMcpConfigNotices,
 } from "./install-flow-cascade-context.ts";
 import {
+  addedMarketplaceBlocks,
   cascadeStagingDiagnostics,
   collectPostCommitWarnings,
   declareInstalledPlugin,
@@ -47,6 +50,7 @@ import {
   failedRowOutcome,
   handleCaughtInstallFailure,
   landedMoves,
+  marketplaceBlockClone,
   movedMember,
   movedRows,
   promoteDependencyRecord,
@@ -56,6 +60,7 @@ import {
   writeReEnabledCascadeMemberConfigEntries,
 } from "./install-flow-results.ts";
 import { installedPluginOutcome, previewInstall } from "./install-outcome.ts";
+import { withCloneNote } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
   loadTargetLayers,
@@ -71,11 +76,15 @@ import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { Dependency } from "../../shared/concerns/soft-dep.ts";
 import type { RemovalOps } from "../../shared/fs-utils.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { ContentReason, McpConfigNotice } from "../../shared/notification-types.ts";
+import type {
+  ContentReason,
+  McpConfigNotice,
+  PluginFailedMessage,
+} from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { runPhases } from "../../transaction/phase-ledger.ts";
 import type { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
-import type { AuthAttemptResult, CredentialOps, DeviceFlowHttp } from "../auth-host.ts";
+import type { PluginTransportContext } from "../github-transport.ts";
 import type { InstallPluginOutcome, MovedDependency } from "../types.ts";
 import type { CarriedAdd } from "./carried-marketplace-adds.ts";
 import type { DependencyMoveOwners } from "./dependency-bindings.ts";
@@ -238,22 +247,11 @@ export interface InstallPluginOptions {
    */
   readonly marketplaceTagProbe?: CascadeMarketplaceTagProbe;
   /**
-   * PROV-03 / D-79-05 injection seam. Defaults to DEFAULT_CREDENTIAL_OPS at use.
-   * The git-source clone probe passes it to `buildCloneAuth` so a provider
-   * host authenticates host-keyed; callers can inject a CredentialOps collaborator.
+   * D-SG-18: the command's GitHub transport context, which the plugin, its
+   * cascade members, and a retry of the same install share, so the command
+   * probes once. `createInstallPlugin` makes one when the caller gives none.
    */
-  readonly credentialOps?: CredentialOps;
-  /**
-   * PROV-03 Device Flow HTTP seam. Undefined = the real device-flow endpoints;
-   * callers can inject a DeviceFlowHttp collaborator so the flow runs network-free.
-   */
-  readonly deviceFlowHttp?: DeviceFlowHttp;
-  /**
-   * D-79-02 once-per-host memo. A command-scope Map shared across a bulk
-   * install so the provider flow runs AT MOST ONCE per host; the caller
-   * (edge/cascade) owns its lifetime. Undefined = no memo (single install).
-   */
-  readonly authMemo?: Map<string, AuthAttemptResult>;
+  readonly transportContext?: PluginTransportContext;
   /**
    * UPD-DEP-D1 / MISS-01: a later step of the caller installs the dependencies
    * a moved dependency's new version needs, so the dependency plan installs
@@ -322,12 +320,18 @@ async function needsRootDeclarationPreview(
   return (await makePresenceProbe(locations)(source)).kind === "not-cached";
 }
 
-/** Reads the clone that the root preview just materialized without another network call. */
+/**
+ * Reads the clone that the root preview just materialized without another
+ * network call: the copy with filled submodules when the preview made one
+ * (D-SG-36), else the per-commit copy or clone at the commit.
+ */
 function previewedRootCloneProbe(
   resolvedSha: string,
 ): NonNullable<InstallLedgerOptions["cloneProbe"]> {
   return async ({ source, locations }) => {
-    const result = await makePresenceProbe(locations)({ ...source, sha: resolvedSha });
+    const result =
+      (await filledCommitCopy(locations, source, resolvedSha)) ??
+      (await makePresenceProbe(locations)({ ...source, sha: resolvedSha }));
     return { result, resolvedSha };
   };
 }
@@ -676,6 +680,8 @@ async function installPluginWithTransaction(
   // subject and the DFEN-05 precedence subject are all the same key by
   // construction, so they read one binding rather than three literals.
   const rootKey = `${plugin}@${marketplace}`;
+  // D-SG-22: the clone notes of this command, which each row reads by its key.
+  const notes = opts.transportContext?.notes;
   const adds = trackInstallAdds(transaction, opts.marketplaceAdd, carried);
 
   let outcome: InstallTransactionOutcome;
@@ -1135,6 +1141,8 @@ async function installPluginWithTransaction(
       cascadeFailure,
       orchestrated,
       ...(moved !== undefined && { moved }),
+      notes,
+      addedMarketplaces: addedMarketplaceNames(carried, adds),
     });
     return withMcpConfigNotices(ctx, run, orchestrated, failed, cascadeFailure.mcpConfigNotices);
   }
@@ -1262,6 +1270,8 @@ async function installPluginWithTransaction(
         plugin,
         promotion: outcome.promotion,
         orchestrated,
+        notes,
+        addedMarketplaces: addedMarketplaceNames(carried, adds),
       });
       notices = [...priorNotices, ...outcome.promotion.mcpConfigNotices];
       break;
@@ -1286,17 +1296,28 @@ async function installPluginWithTransaction(
             {
               name: marketplace,
               scope,
+              ...marketplaceBlockClone(notes, marketplace),
               plugins: [
-                {
-                  status: "failed",
-                  severity: "error" as const,
-                  name: plugin,
-                  reasons: [] as const,
-                  cause: outcome.cause,
-                },
+                withCloneNote<PluginFailedMessage>(
+                  {
+                    status: "failed",
+                    severity: "error",
+                    name: plugin,
+                    reasons: [],
+                    cause: outcome.cause,
+                  },
+                  notes,
+                  rootKey,
+                ),
                 ...movedRows(moved),
               ],
             },
+            ...addedMarketplaceBlocks(
+              notes,
+              scope,
+              marketplace,
+              addedMarketplaceNames(carried, adds),
+            ),
           ],
           undefined,
           "single",
@@ -1353,9 +1374,11 @@ async function installPluginWithTransaction(
             {
               name: marketplace,
               scope,
+              ...marketplaceBlockClone(notes, marketplace),
               plugins: composeCascadeMemberRows({
                 scope,
                 rootKey,
+                notes,
                 rootRow: landedDisabled
                   ? disableCascade.composeDisabledRow({
                       plugin: installCtx.plugin,
@@ -1373,6 +1396,14 @@ async function installPluginWithTransaction(
                 ...(landed !== undefined && { moved: landed.map((entry) => entry.row) }),
               }),
             },
+            // D-SG-22 / D-MF-04: each other marketplace the install added names
+            // its add's clone on a block of its own, after the install's block.
+            ...addedMarketplaceBlocks(
+              notes,
+              scope,
+              marketplace,
+              addedMarketplaceNames(carried, adds),
+            ),
           ],
           undefined,
           "single",

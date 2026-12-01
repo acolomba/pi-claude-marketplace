@@ -16,6 +16,7 @@ import type {
 import type { NotificationOrigin } from "./notification-run.ts";
 import type {
   BackgroundUpdatePlugin,
+  CloneTransportNote,
   MarketplaceDetails,
   MarketplaceInfoMessage,
   McpMigrationRow,
@@ -221,13 +222,6 @@ function wireRawSurface(
       };
     case "diagnostic":
       return { ...envelope, kind: surface.kind, header: surface.header, lines: [...surface.lines] };
-    case "device-flow-prompt":
-      return {
-        ...envelope,
-        kind: surface.kind,
-        verificationUri: surface.verificationUri,
-        userCode: surface.userCode,
-      };
     case "async-rewake-summary":
       return { ...envelope, kind: surface.kind, text: surface.summary };
     case "stop-override-cap":
@@ -454,6 +448,7 @@ function wireBlock(mp: ResolvedMarketplace) {
     ...(mp.status === undefined ? {} : { status: mp.status }),
     ...("details" in mp ? { details: wireDetails(mp.details) } : {}),
     ...("reasons" in mp ? { reasons: [...mp.reasons] } : {}),
+    ...wireClone(mp.clone),
     plugins: mp.plugins.map((row) => wireRow(row, mp)),
   };
 }
@@ -474,6 +469,23 @@ function wireRow(row: ResolvedRow, mp: ResolvedMarketplace) {
     ...("partial" in row ? { partial: row.partial } : {}),
     ...(row.hint === undefined ? {} : { hint: row.hint }),
     ...(row.failure === undefined ? {} : wireFailure(row.failure)),
+    ...wireClone("clone" in row ? row.clone : undefined),
+  };
+}
+
+/** D-SG-22: the `clone` member of a block or row whose producer set a clone note, or no member. */
+function wireClone(clone: CloneTransportNote | undefined) {
+  if (clone === undefined) {
+    return {};
+  }
+
+  return {
+    clone: {
+      note: clone.note,
+      url: clone.url,
+      ...(clone.retries === undefined ? {} : { retries: [...clone.retries] }),
+      ...(clone.plugin === undefined ? {} : { plugin: clone.plugin }),
+    },
   };
 }
 
@@ -570,6 +582,7 @@ function wirePluginInfoRow(plugin: PluginInfoRow, message: PluginInfoMessage) {
     ...(plugin.description === undefined ? {} : { description: plugin.description }),
     ...(plugin.notes === undefined ? {} : { notes: [...plugin.notes] }),
     ...(plugin.dependencies === undefined ? {} : { dependencies: [...plugin.dependencies] }),
+    ...wireClone(plugin.clone),
   };
   return plugin.componentsResolved
     ? {

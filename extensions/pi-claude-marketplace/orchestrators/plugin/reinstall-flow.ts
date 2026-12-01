@@ -57,8 +57,11 @@ import { notifyWithContext } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { partitionStagingWarnings } from "../../shared/staging-warnings.ts";
 import { type LockedStateTransactionDeps } from "../../transaction/with-state-guard.ts";
+import { withOwnCloneNotes } from "../github-transport.ts";
+import { defaultPluginTransportContext } from "../marketplace/shared.ts";
 
 import { collectPluginClonesLocked } from "./clone-gc.ts";
+import { withCloneNote } from "./install.messaging.ts";
 import { materializeLatestVersion, recordCandidate } from "./materialize-latest.ts";
 import {
   discoveryWarningsMember,
@@ -90,7 +93,7 @@ import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { DiscoveryWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { AuthAttemptResult, CredentialOps, DeviceFlowHttp } from "../auth-host.ts";
+import type { GitHubCloneNotes, PluginTransportContext } from "../github-transport.ts";
 import type { ReinstallFailedOutcome, ReinstallPluginOutcome } from "../types.ts";
 import type { CandidateReport } from "./materialize-latest.ts";
 import type { ReinstallPhaseFailure } from "./reinstall-record.ts";
@@ -134,9 +137,12 @@ export interface ReinstallPluginOptions {
    * other caller that omits it, is never refused.
    */
   readonly named?: boolean;
-  readonly credentialOps?: CredentialOps;
-  readonly deviceFlowHttp?: DeviceFlowHttp;
-  readonly authMemo?: Map<string, AuthAttemptResult>;
+  /**
+   * D-SG-19: the command's GitHub transport context, which the shared runner
+   * gives every clone of this reinstall. The bulk reinstall makes one for the
+   * whole command.
+   */
+  readonly transportContext?: PluginTransportContext;
   /**
    * State I/O for this reinstall's state read and the shared swap's
    * intent-mark and finalize guards. Production callers leave this undefined
@@ -166,8 +172,11 @@ export interface ReinstallPluginsOptions {
   readonly cwd: string;
   readonly target: ReinstallPluginsTarget;
   readonly local?: boolean;
-  readonly credentialOps?: CredentialOps;
-  readonly deviceFlowHttp?: DeviceFlowHttp;
+  /**
+   * D-SG-19: the command's GitHub transport context, forwarded to every
+   * per-plugin reinstall; the bulk reinstall makes one when it is absent.
+   */
+  readonly transportContext?: PluginTransportContext;
   /**
    * State I/O seam, forwarded unchanged to every per-plugin reinstall in the
    * cascade. Production callers leave this undefined.
@@ -276,8 +285,13 @@ interface ReinstallReached {
 async function reinstallPluginWith(
   owners: ReinstallFlowOwners,
   bindings: ReinstallBindings,
-  opts: ReinstallPluginOptions,
+  given: ReinstallPluginOptions,
 ): Promise<ReinstallPluginOutcome> {
+  // D-SG-19 / D-SG-22: a reinstall run with no context makes its own, so its
+  // row reads the notes its clones left there.
+  const transportContext = given.transportContext ?? defaultPluginTransportContext();
+  const opts: ReinstallPluginOptions = { ...given, transportContext };
+  const { notes } = transportContext;
   const { ctx, run, scope, cwd, marketplace } = opts;
   const render = opts.render ?? "default";
   const locations = locationsFor(scope, cwd);
@@ -299,7 +313,7 @@ async function reinstallPluginWith(
     // CR-02 / D-01: the standalone single-plugin path must emit the row, not
     // return silently. The bulk mapper composes it, so the two agree.
     if (render !== "none") {
-      renderReinstallPartitionAndNotify(ctx, run, [outcome], "single");
+      renderReinstallPartitionAndNotify(ctx, run, [outcome], "single", () => notes);
       // AFILE-04: a failure after the MCP commit leaves the rewritten file.
       notifyMcpConfigNotices(ctx, run, reached.mcpConfigNotices);
     }
@@ -342,10 +356,10 @@ async function reinstallPluginWith(
   // the orphan-fold scope decision this branch always makes: the row's scope
   // matches its marketplace block. D-05: `run.softDeps` is the snapshot the
   // `{requires pi-...}` markers read, so the severity and the markers agree.
-  const reinstalledRow: PluginReinstalledMessage = reinstalledRowFromOutcome(
-    outcome,
-    undefined,
-    run.softDeps,
+  const reinstalledRow: PluginReinstalledMessage = withCloneNote(
+    reinstalledRowFromOutcome(outcome, undefined, run.softDeps),
+    notes,
+    `${opts.plugin}@${marketplace}`,
   );
   notifyWithContext(
     ctx,
@@ -503,7 +517,13 @@ function failReinstall(
     ...discoveryWarningsMember(candidate.stagingWarnings),
   };
   if (render !== "none") {
-    renderReinstallPartitionAndNotify(opts.ctx, opts.run, [outcome], "single");
+    renderReinstallPartitionAndNotify(
+      opts.ctx,
+      opts.run,
+      [outcome],
+      "single",
+      () => opts.transportContext?.notes,
+    );
   }
 
   return outcome;
@@ -544,34 +564,38 @@ async function reinstallPluginsWith(
   // OUT-04 / D-04: the structural single-vs-plural cardinality is the invocation
   // FORM -- a `<plugin>@<mp>` target is single-target (omits the tally), while
   // the `@<marketplace>` and bare forms are bulk (emit the tally).
-  // D-79-02: ONE once-per-host memo spans the whole bulk loop so a cold-cache
-  // sweep over several private plugins on the same host runs the device flow
-  // at most once (the same bulk-storm guard install/update use).
-  const authMemo = new Map<string, AuthAttemptResult>();
+  // D-SG-19: ONE transport context spans the whole bulk loop, so the command
+  // probes once. D-SG-22: each target clones through a view of its own, so a
+  // plugin installed in both scopes shows each scope's clone on that scope's
+  // row only.
+  const transportContext = opts.transportContext ?? defaultPluginTransportContext();
+  const notesByOutcome = new Map<ReinstallPluginOutcome, GitHubCloneNotes>();
   for (const target of targets) {
-    outcomes.push(
-      // eslint-disable-next-line no-await-in-loop -- each reinstall locks the scope (retries: 0)
-      await reinstallPlugin({
-        ctx,
-        run,
-        scope: target.scope,
-        cwd,
-        marketplace: target.marketplace,
-        plugin: target.plugin,
-        render: "none",
-        ...(opts.local === true && { local: true }),
-        ...(opts.target.kind === "plugin" && { named: true }),
-        ...(opts.credentialOps !== undefined && { credentialOps: opts.credentialOps }),
-        ...(opts.deviceFlowHttp !== undefined && { deviceFlowHttp: opts.deviceFlowHttp }),
-        authMemo,
-        ...(opts.stateTransaction !== undefined && { stateTransaction: opts.stateTransaction }),
-        ...(opts.removeDataDir !== undefined && { removeDataDir: opts.removeDataDir }),
-        ...(opts.cloneCacheSeam !== undefined && { cloneCacheSeam: opts.cloneCacheSeam }),
-      }),
-    );
+    const targetContext = withOwnCloneNotes(transportContext);
+    // eslint-disable-next-line no-await-in-loop -- each reinstall locks the scope (retries: 0)
+    const outcome = await reinstallPlugin({
+      ctx,
+      run,
+      scope: target.scope,
+      cwd,
+      marketplace: target.marketplace,
+      plugin: target.plugin,
+      render: "none",
+      ...(opts.local === true && { local: true }),
+      ...(opts.target.kind === "plugin" && { named: true }),
+      transportContext: targetContext,
+      ...(opts.stateTransaction !== undefined && { stateTransaction: opts.stateTransaction }),
+      ...(opts.removeDataDir !== undefined && { removeDataDir: opts.removeDataDir }),
+      ...(opts.cloneCacheSeam !== undefined && { cloneCacheSeam: opts.cloneCacheSeam }),
+    });
+    notesByOutcome.set(outcome, targetContext.notes);
+    outcomes.push(outcome);
   }
 
-  renderReinstallPartitionAndNotify(ctx, run, outcomes, cardinality);
+  // D-SG-22: each row names the transport of the clone its own reinstall ran.
+  renderReinstallPartitionAndNotify(ctx, run, outcomes, cardinality, (outcome) =>
+    notesByOutcome.get(outcome),
+  );
   surfaceReinstallDiscoveryWarnings(ctx, run, outcomes);
   surfaceReinstallMcpConfigNotices(ctx, run, outcomes);
   return Object.freeze(outcomes);

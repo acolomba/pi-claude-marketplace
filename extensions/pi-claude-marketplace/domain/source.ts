@@ -21,6 +21,10 @@
 // This parser is the syntactic gate; downstream containment checks are the
 // semantic gate.
 
+import { GITHUB_ORIGIN, gitHubAddressOf } from "../shared/github-base-url.ts";
+
+import { gitUrlRefusal, isScpGitAddress } from "./git-url.ts";
+
 export interface PathSource {
   readonly kind: "path";
   readonly raw: string; // SP-7: verbatim user input, never mutated
@@ -34,6 +38,14 @@ export interface GitHubSource {
   readonly repo: string;
   readonly ref?: string; // optional, populated from `#<ref>` fragment
   readonly sha?: string;
+  /**
+   * D-SG-18 / upstream `zHi`: the `repo` of a manifest `{ source: "github" }`
+   * object as the manifest wrote it, before Pi folds a `#<ref>` or `@<ref>`
+   * suffix or a github.com URL into `owner`/`repo`. Claude Code checks this
+   * value against its `owner/repo` pattern before it clones. Absent for every
+   * other spelling, whose `<owner>/<repo>` is checked instead.
+   */
+  readonly repository?: string;
 }
 
 export interface UrlSource {
@@ -98,29 +110,21 @@ export type GitBackedSource = UrlSource | GitSubdirSource | GitHubSource;
 const TILDE_USER_HINT = "per-user tilde (~user/...) is not supported; use ~/...";
 
 /**
- * D-76-01: reject message for non-https URL schemes. Only `https://` URLs and
- * local paths are accepted; `http://`, `ssh://`, and `git@host:` scp-form each
- * name themselves so the diagnostic tells the user which scheme was rejected.
+ * D-SG-20 / upstream `KHi`, `Uze`, and `zHi`: Claude Code's GitHub
+ * `owner/repo` pattern.
  */
-function unsupportedUrlReason(raw: string): string {
-  const scheme = rejectedScheme(raw);
-  return `${raw} is not supported; ${scheme} URLs are rejected -- only https:// URLs and local paths are accepted`;
-}
+const GITHUB_OWNER_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
-function rejectedScheme(raw: string): string {
-  if (raw.startsWith("git@")) {
-    return "git@host: scp-form";
-  }
-
-  if (raw.startsWith("http://")) {
-    return "http://";
-  }
-
-  if (raw.startsWith("ssh://")) {
-    return "ssh://";
-  }
-
-  return "this URL scheme";
+/**
+ * D-SG-20, D-SG-18 / upstream `KHi` and `zHi`: whether `value` is a GitHub
+ * `owner/repo` pair as Claude Code reads one. It decides two things: whether
+ * a git-subdir `url` is the shorthand Claude Code clones from GitHub rather
+ * than as a git address, and whether a `github` plugin source names a
+ * repository Claude Code clones at all; Claude Code refuses any other
+ * repository before it builds a clone URL (IN-A-01).
+ */
+export function isGitHubOwnerRepo(value: string): boolean {
+  return GITHUB_OWNER_REPO.test(value);
 }
 
 /** MM-4: non-relative string sources -- the "fallthrough" reason. */
@@ -133,28 +137,62 @@ function optionalString(obj: Record<string, unknown>, key: string): string | und
 }
 
 /**
- * Clone-key / commit-version invariant (domain/clone-key.ts, domain/version.ts):
- * a git source's `sha` must be the FULL 40-hex commit sha -- `pluginCloneKey`
- * and `shaVersion` slice its first 12 chars unchecked.
+ * SG-TRN-02: a git source's `sha` must be a full commit id, 40 hex digits for
+ * SHA-1 or 64 for SHA-256, read after lower-casing. Claude Code refuses any
+ * other pin before git runs, so an abbreviated or crafted sha is refused here
+ * rather than dropped to an unpinned clone. The clone key and the commit
+ * version (domain/clone-key.ts, domain/version.ts) slice the first 12 digits,
+ * which both lengths have.
  */
-const FULL_SHA_RE = /^[0-9a-f]{40}$/i;
+const FULL_SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/**
+ * SG-TRN-02: Claude Code's reason for refusing a pin that is not a full commit
+ * id, or undefined when `sha` is absent or a full commit id.
+ */
+function shaRefusal(sha: string | undefined): string | undefined {
+  return sha === undefined || FULL_SHA_RE.test(sha.toLowerCase())
+    ? undefined
+    : `Invalid sha "${sha}": must be a full commit hash (40 or 64 hex digits)`;
+}
+
+/**
+ * SG-TRN-02 (T-03-04): Claude Code's reason for refusing a ref that git could
+ * read as an option, such as `--upload-pack=<command>`, or undefined when `ref`
+ * is absent or does not start with `-`. Every path that sets a ref on a github,
+ * url, or git-subdir source checks it here, before any git command runs.
+ */
+function refRefusal(ref: string | undefined): string | undefined {
+  return ref?.startsWith("-") === true ? `Invalid ref "${ref}": cannot start with "-"` : undefined;
+}
+
+/** SG-TRN-02: the `unknown` source for a string form whose `#` or `@` ref is refused. */
+function refusedRefSource(raw: string, ref: string | undefined): UnknownSource | undefined {
+  const reason = refRefusal(ref);
+  return reason === undefined ? undefined : { kind: "unknown", raw, reason };
+}
 
 /**
  * Spread the manifest object's optional `ref` / `sha` onto a git-backed source
  * (the only kinds that carry them -- the constraint keeps path/npm/unknown
  * sources from smuggling the fields through the spread). `ref` is freeform (any
- * branch/tag name); `sha` must satisfy FULL_SHA_RE or it is DROPPED so the
- * source degrades to unpinned rather than mis-keying the clone cache or
- * emitting a commit version (GV-01) that is not 12 hex characters. A valid sha
- * is lowercased for the same reason: the renderer reads lowercase hex only.
+ * branch/tag name) that does not start with `-`. A `sha` that fails FULL_SHA_RE
+ * or a ref that starts with `-` makes the whole source `unknown` (SG-TRN-02). A
+ * valid sha is lowercased, because the commit version (GV-01) and the clone key
+ * read lowercase hex only.
  */
-function withOptionalSourceFields<T extends GitHubSource | UrlSource | GitSubdirSource>(
-  source: T,
+function withOptionalSourceFields(
+  source: GitBackedSource,
   obj: Record<string, unknown>,
-): T {
+): ParsedSource {
   const ref = optionalString(obj, "ref");
   const rawSha = optionalString(obj, "sha");
-  const sha = rawSha !== undefined && FULL_SHA_RE.test(rawSha) ? rawSha.toLowerCase() : undefined;
+  const refusal = shaRefusal(rawSha) ?? refRefusal(ref);
+  if (refusal !== undefined) {
+    return unknownObjectSource(obj, refusal);
+  }
+
+  const sha = rawSha?.toLowerCase();
   return {
     ...source,
     ...(ref !== undefined && { ref }),
@@ -184,10 +222,10 @@ function unknownObjectSource(obj: Record<string, unknown>, reason: string): Unkn
 }
 
 /**
- * D-76-01: put one field of a manifest-supplied url object through the same
- * syntactic gate the string form uses, so `http://`, `ssh://`, `git@host:`, a
- * relative path and a github browser URL are rejected whichever field carries
- * them. `PLUGIN_ENTRY_SCHEMA` types an entry's source as `unknown`, so a
+ * D-SG-17: put one field of a manifest-supplied url object through the same
+ * syntactic gate the string form uses, so an address Claude Code's git
+ * validator refuses, a relative path, and a github browser URL are rejected
+ * whichever field carries them. `PLUGIN_ENTRY_SCHEMA` types an entry's source as `unknown`, so a
  * third-party marketplace manifest controls every field of the object, and the
  * two fields `urlObjectSource` reads reach different consumers: `url` becomes
  * the cache identity `canonicalCloneUrl` returns, and `raw` becomes the wire url
@@ -196,8 +234,9 @@ function unknownObjectSource(obj: Record<string, unknown>, reason: string): Unkn
  * `url`'s (T-2-10).
  *
  * D-76-02: the gate's first arm sends a github.com url through the github
- * parser, so it normalizes to `github` kind (one canonical identity per repo;
- * Device Flow auth stays applicable) and a github url the parser rejects is
+ * parser, so it normalizes to `github` kind (one canonical identity per repo,
+ * so the GitHub transport and tag-read rules apply, D-SG-18, D-SG-20) and a
+ * github url the parser rejects is
  * rejected here rather than falling through to a clonable `url` source.
  */
 function gatedUrlField(
@@ -253,11 +292,25 @@ function urlObjectSource(obj: Record<string, unknown>): ParsedSource {
   return withOptionalSourceFields({ ...identity, raw }, obj);
 }
 
+/**
+ * D-SG-17 (closes F-2): a git-subdir `url` is an `owner/repo` shorthand or a
+ * git address that Claude Code's validator accepts, as upstream's `KHi` reads
+ * it, so `ext::` and a `file:` URL with a host are refused before git runs.
+ * The validator reads the wire form `networkCloneUrl` sends, without the
+ * `#<ref>` and trailing slashes. The shorthand keeps its `url` as written.
+ */
 function gitSubdirObjectSource(obj: Record<string, unknown>): ParsedSource {
   const url = optionalString(obj, "url");
   const subPath = optionalString(obj, "path");
   if (url === undefined || subPath === undefined) {
     return unknownObjectSource(obj, "git-subdir source is missing url or path");
+  }
+
+  const refusal = isGitHubOwnerRepo(url)
+    ? undefined
+    : gitUrlRefusal(stripSlashAndFragment(url).base);
+  if (refusal !== undefined) {
+    return unknownObjectSource(obj, refusal);
   }
 
   return withOptionalSourceFields({ kind: "git-subdir", raw: url, url, path: subPath }, obj);
@@ -343,9 +396,13 @@ function parseDiscriminatorObjectSource(
   switch (discriminator) {
     case "github": {
       const repo = optionalString(raw, "repo");
-      return repo === undefined
-        ? unknownObjectSource(raw, "github source is missing repo")
-        : githubObjectSource(repo, raw);
+      if (repo === undefined) {
+        return unknownObjectSource(raw, "github source is missing repo");
+      }
+
+      // D-SG-18: the clone plan checks the manifest's own `repo`, as `zHi` does.
+      const parsed = githubObjectSource(repo, raw);
+      return parsed.kind === "github" ? { ...parsed, repository: repo } : parsed;
     }
 
     case "url":
@@ -414,11 +471,12 @@ function parsePathSourceForm(raw: string): ParsedSource | undefined {
  * never this arm, so a plugin entry's `{ source: "url" }` stays a git source.
  */
 function parseHostedManifestForm(raw: string): HostedManifestSource | UnknownSource | undefined {
-  if (!raw.startsWith("https://") || gitHubUrlPath(raw) !== undefined) {
+  const scheme = ["https://", "http://"].find((prefix) => raw.startsWith(prefix));
+  if (scheme === undefined || gitHubUrlPath(raw) !== undefined) {
     return undefined;
   }
 
-  const afterScheme = raw.slice("https://".length);
+  const afterScheme = raw.slice(scheme.length);
   const pathStart = afterScheme.search(/[/?#]/);
   if (pathStart === -1 || afterScheme[pathStart] !== "/") {
     return undefined;
@@ -429,6 +487,15 @@ function parseHostedManifestForm(raw: string): HostedManifestSource | UnknownSou
   const urlPath = pathEnd === -1 ? pathAndRest : pathAndRest.slice(0, pathEnd);
   if (!urlPath.toLowerCase().endsWith(".json")) {
     return undefined;
+  }
+
+  // D-PL5-36: D-SG-17 accepts http:// for git sources only; a catalog stays https.
+  if (scheme === "http://") {
+    return {
+      kind: "unknown",
+      raw,
+      reason: `${raw} is not supported; a marketplace.json catalog URL must use https://`,
+    };
   }
 
   if (pathStart === 0 || !URL.canParse(raw)) {
@@ -444,14 +511,18 @@ function parseHostedManifestForm(raw: string): HostedManifestSource | UnknownSou
  *
  * D-76-02: the github-host check MUST run BEFORE the generic-https arm so
  * github.com always normalizes to the `github` kind -- one canonical identity
- * per repo, and Device Flow auth stays applicable. The check folds the host the
+ * per repo, so the GitHub transport and tag-read rules apply (D-SG-18,
+ * D-SG-20). The check folds the host the
  * way Claude Code recognizes github.com (`gitHubUrlPath`), so
  * `https://GitHub.com/o/r`, `https://www.github.com/o/r` and
  * `https://github.com:443/o/r` name the same repo as `https://github.com/o/r`.
  *
- * D-76-01: `http://`, `ssh://` and the `git@host:` scp form stay rejected.
- * Only `https://` URLs and local paths are accepted, so the reject must sit
- * AFTER both https arms.
+ * D-SG-17: every other address with a scheme, the scp form, and any other
+ * `git@` string go through Claude Code's git validator, which accepts
+ * `https`, `http`, `ssh`, `git+ssh`, `ssh+git`, scp, and a host-less `file:`
+ * URL and refuses `git://` and every other scheme with its own message. A
+ * `file:` address with no `//` reaches it too, so its spelling is refused
+ * rather than read as a shorthand.
  */
 function parseUrlSourceForm(raw: string): GitHubSource | UrlSource | UnknownSource | undefined {
   const gitHubPath = gitHubUrlPath(raw);
@@ -459,13 +530,16 @@ function parseUrlSourceForm(raw: string): GitHubSource | UrlSource | UnknownSour
     return parseGitHubUrl(raw, gitHubPath);
   }
 
-  // MURL-01 / D-76-01: any other https host is a generic `url` source.
-  if (raw.startsWith("https://")) {
-    return parseUrlSource(raw);
-  }
-
-  if (raw.startsWith("git@") || raw.includes("://")) {
-    return { kind: "unknown", raw, reason: unsupportedUrlReason(raw) };
+  // MURL-01 / D-SG-17: any other git address is a generic `url` source. An
+  // scp address clones as written, so even a `git@github.com:` address stays
+  // a `url` source; only the `owner/repo` spelling is `github`.
+  if (
+    raw.includes("://") ||
+    raw.startsWith("git@") ||
+    raw.toLowerCase().startsWith("file:") ||
+    isScpGitAddress(raw)
+  ) {
+    return gatedGitUrlSource(raw);
   }
 
   return undefined;
@@ -495,7 +569,7 @@ function parseShorthandSourceForm(raw: string): ParsedSource {
   const github = parseOwnerRepo(raw.slice(0, delimIdx), raw);
   const ref = raw.slice(delimIdx + 1);
   if (github.kind === "github" && ref.length > 0) {
-    return { ...github, ref };
+    return refusedRefSource(raw, ref) ?? { ...github, ref };
   }
 
   if (github.kind === "github" && raw[delimIdx] === "#") {
@@ -663,7 +737,7 @@ export function ensureGitSuffix(url: string): string {
 }
 
 /**
- * MURL-01 / D-76-01: parse a generic non-github `https://` source into a
+ * MURL-01 / D-76-01: parse a generic non-github git address into a
  * `UrlSource`. Splits off an optional `#<ref>` fragment (empty fragment
  * dropped), strips the path's trailing slashes, then strips a single trailing
  * `.git`. Normalizing the `.git` suffix at parse time is the identity rule that
@@ -672,9 +746,26 @@ export function ensureGitSuffix(url: string): string {
  * what makes that identity a fixed point across a persist-and-reload round trip
  * (D-2-05).
  */
-function parseUrlSource(raw: string): UrlSource {
+function parseUrlSource(raw: string): UrlSource | UnknownSource {
   const { base, ref } = stripUrlDecorations(raw);
+  const refused = refusedRefSource(raw, ref);
+  if (refused !== undefined) {
+    return refused;
+  }
+
   return ref === undefined ? { kind: "url", raw, url: base } : { kind: "url", raw, url: base, ref };
+}
+
+/**
+ * D-SG-17: a git address string becomes a `url` source when Claude Code's
+ * validator accepts its wire form, the text git receives once the `#<ref>`
+ * and trailing slashes are off, and is unknown with the validator's message
+ * otherwise. The `#<ref>` splits off first, so a ref never meets the
+ * validator's ban on `#` in an ssh URL (OQ-6).
+ */
+function gatedGitUrlSource(raw: string): UrlSource | UnknownSource {
+  const refusal = gitUrlRefusal(stripSlashAndFragment(raw).base);
+  return refusal === undefined ? parseUrlSource(raw) : { kind: "unknown", raw, reason: refusal };
 }
 
 /**
@@ -748,6 +839,11 @@ function parseGitHubUrl(raw: string, rest: string): GitHubSource | UnknownSource
     };
   }
 
+  const refused = refusedRefSource(raw, ref);
+  if (refused !== undefined) {
+    return refused;
+  }
+
   const [owner, repo] = parts;
   return ref === undefined
     ? { kind: "github", raw, owner, repo }
@@ -781,6 +877,64 @@ export function githubSource(raw: string): GitHubSource {
 
 /** The outcome of comparing a stored source record with a planned source. */
 export type SamePlannedSourceResult = "same" | "different" | "unknown-stored";
+
+/**
+ * D-SG-23: the lower-cased `owner/repo` that `gitHubAddressOf` folds from a
+ * github source's canonical URL or a url source's url, such as `acme/tools`
+ * for `git@github.com:Acme/Tools`. Undefined for every other source, and for
+ * a github source whose `owner/repo` is not one Claude Code folds.
+ */
+export function gitHubRepositoryOf(source: ParsedSource): string | undefined {
+  if (source.kind === "github") {
+    return gitHubAddressOf(`${GITHUB_ORIGIN}/${source.owner}/${source.repo}`)?.repository;
+  }
+
+  return source.kind === "url" ? gitHubAddressOf(source.url)?.repository : undefined;
+}
+
+/** A source as a GitHub repository and ref, the form the D-SG-23 comparison reads. */
+interface GitHubIdentity {
+  readonly repository: string;
+  readonly ref: string | undefined;
+}
+
+/**
+ * D-SG-23: `source` as a GitHub repository, like Claude Code's comparison
+ * form: a github source always, with its `owner/repo` exact when it does not
+ * fold, and a url source when its url folds.
+ */
+function gitHubIdentityOf(source: ParsedSource): GitHubIdentity | undefined {
+  const repository = gitHubRepositoryOf(source);
+  if (source.kind === "github") {
+    return { repository: repository ?? `${source.owner}/${source.repo}`, ref: source.ref };
+  }
+
+  return source.kind === "url" && repository !== undefined
+    ? { repository, ref: source.ref }
+    : undefined;
+}
+
+/**
+ * D-SG-23: a github source and a url source that spells a GitHub address
+ * compare as one repository and ref, whatever their kind and spelling, and
+ * never match any other source. Undefined when neither source is a GitHub
+ * repository.
+ */
+function gitHubComparison(
+  planned: ParsedSource,
+  current: ParsedSource,
+): SamePlannedSourceResult | undefined {
+  const plannedGitHub = gitHubIdentityOf(planned);
+  const currentGitHub = gitHubIdentityOf(current);
+  if (plannedGitHub === undefined && currentGitHub === undefined) {
+    return undefined;
+  }
+
+  return plannedGitHub?.repository === currentGitHub?.repository &&
+    plannedGitHub?.ref === currentGitHub?.ref
+    ? "same"
+    : "different";
+}
 
 /**
  * Compare a stored source record against a planned raw source string for
@@ -820,18 +974,18 @@ export function samePlannedSource(stored: unknown, plannedRaw: string): SamePlan
     return "unknown-stored";
   }
 
-  if (planned.kind !== current.kind) {
+  const gitHubOutcome = gitHubComparison(planned, current);
+  if (gitHubOutcome !== undefined) {
+    return gitHubOutcome;
+  }
+
+  // A github source always has a GitHub identity, so `gitHubComparison`
+  // answered for it; the kind test says so to the switch below.
+  if (planned.kind === "github" || planned.kind !== current.kind) {
     return "different";
   }
 
   switch (planned.kind) {
-    case "github":
-      return current.kind === "github" &&
-        planned.owner === current.owner &&
-        planned.repo === current.repo &&
-        planned.ref === current.ref
-        ? "same"
-        : "different";
     case "path":
       return current.kind === "path" && planned.logical === current.logical ? "same" : "different";
     // MURL-06: url identity is `sourceLogical` equality, which is ref-aware

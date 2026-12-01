@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -29,14 +39,14 @@ import {
   loadState,
   saveState,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import { buildAuthCallbacks } from "../../../extensions/pi-claude-marketplace/platform/git-auth-callbacks.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
-  CrossOriginChallengeError,
   FetchedUrlCause,
   HostedManifestFetchError,
   HostedManifestHttpError,
+  GitCommandError,
   InvalidGitHubBaseUrlError,
+  StateLockHeldError,
   StoredCredentialRejectedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
@@ -49,16 +59,18 @@ import {
   discoveryWarning,
   hygieneWarning,
 } from "../../../extensions/pi-claude-marketplace/shared/staging-warnings.ts";
-import { createDeviceFlowFake } from "../../domain/device-flow-fake.ts";
+import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
-import { createCredentialOpsFake } from "../../platform/credential-ops-fake.ts";
 import { createGitOpsFake } from "../../platform/git-ops-fake.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
 import type { HostedManifestFetch } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/hosted-catalog.ts";
-import type { GitOps } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
+import type {
+  GitHubSshOps,
+  GitOps,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type { UpdateNotification } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-flow.ts";
 import type {
   PluginUpdateFn,
@@ -68,13 +80,17 @@ import type {
   ScopeDependencyInstallRow,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/types.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import type { GitCredentials } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
 import type {
   ExtensionContext,
   NotificationContext,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { GitFailure } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
+
+// D-SG-33: the HTTPS auth remedy of a failure whose error names no remote.
+const HTTPS_AUTH_REMEDY =
+  "HTTPS authentication with this host failed. Make sure that your git credential helper has a valid credential for this host, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds.";
 
 const VALID_MANIFEST_JSON = JSON.stringify({
   name: "valid-marketplace",
@@ -98,11 +114,19 @@ function createUpdateSinglePlugin(notification: UpdateNotification): PluginUpdat
 }
 
 interface MarketplaceGitOpsSeed {
-  readonly checkoutThrows?: Error;
-  readonly currentBranchOverride?: string | null;
-  readonly fetchThrows?: Error;
-  readonly localRefs?: Readonly<Record<string, string>>;
-  readonly remoteRefs?: Readonly<Record<string, string>>;
+  /** The failure of every request to the remote: the freshness `ls-remote` and the re-clone. */
+  readonly remoteThrows?: Error;
+  /**
+   * D-SG-10: the commit the remote advertises to the freshness `ls-remote`.
+   * The checkout's `HEAD` is `LOCAL_COMMIT`, so the default is stale.
+   */
+  readonly remoteHead?: string;
+  /** D-SG-10: the tree a re-clone writes; the valid fixture by default. */
+  readonly cloneFrom?: string;
+  /** D-SG-10: runs once a re-clone wrote the remote's tree into `dir`, before the swap. */
+  readonly onRefresh?: (dir: string) => Promise<void>;
+  /** D-SG-10: the `origin` URL the checkout records. */
+  readonly origin?: string;
 }
 
 function fixtureMarketplaceDir(
@@ -111,39 +135,53 @@ function fixtureMarketplaceDir(
   return path.join(path.dirname(new URL(import.meta.url).pathname), "_fixtures", name);
 }
 
+/** D-SG-10: the commit a seeded checkout's `HEAD` names. */
+const LOCAL_COMMIT = "0000000000000000000000000000000000000001";
+
+/** D-SG-10: a remote commit other than the checkout's, so the checkout is stale. */
+const REMOTE_COMMIT = "abcdef0000000000000000000000000000000002";
+
+const OFFICIAL_SSH_URL = "git@github.com:anthropics/claude-plugins-official.git";
+const OFFICIAL_HTTPS_URL = "https://github.com/anthropics/claude-plugins-official.git";
+
+/** D-SG-22: the line under a block whose refresh re-cloned the default github source over HTTPS. */
+const HTTPS_CLONE_LINE = `  Cloning via HTTPS: ${OFFICIAL_HTTPS_URL}`;
+
 function createGitOps(options: MarketplaceGitOpsSeed = {}) {
-  const remoteRefs = Object.fromEntries(
-    Object.entries(options.remoteRefs ?? {}).map(([ref, oid]) => [
-      ref.replace(/^refs\/remotes\/origin\//, ""),
-      oid,
-    ]),
-  );
+  const remoteHead = options.remoteHead ?? REMOTE_COMMIT;
   const git = createGitOpsFake({
     boundary: "memory",
-    remoteRefs,
-    localRefs: { ...(options.remoteRefs ?? {}), ...(options.localRefs ?? {}) },
-    ...(options.localRefs?.["refs/heads/main"] === undefined
+    initialOid: LOCAL_COMMIT,
+    remoteHead,
+    ...(options.origin === undefined
       ? {}
-      : { initialOid: options.localRefs["refs/heads/main"] }),
-    ...(options.fetchThrows === undefined ? {} : { fetchError: options.fetchThrows }),
-    ...(options.checkoutThrows === undefined ? {} : { checkoutError: options.checkoutThrows }),
+      : { listRemotesResult: { kind: "origin" as const, url: options.origin } }),
   });
-
-  if (options.currentBranchOverride !== undefined) {
-    git.state.branch = options.currentBranchOverride ?? undefined;
-  }
-
+  const lsRemoteCalls: Parameters<GitOps["resolveRemoteRef"]>[0][] = [];
+  const cloneCalls: Parameters<GitOps["clone"]>[0][] = [];
   const gitOps: typeof git.gitOps = {
     ...git.gitOps,
-    async fetch(fetchOptions): Promise<void> {
-      await git.gitOps.fetch(fetchOptions);
-      if (
-        fetchOptions.ref !== undefined &&
-        /^[a-f0-9]{40}$/i.test(fetchOptions.ref) &&
-        options.remoteRefs?.[`refs/remotes/origin/${fetchOptions.ref}`] === undefined
-      ) {
-        Reflect.deleteProperty(git.state.localRefs, `refs/remotes/origin/${fetchOptions.ref}`);
+    async resolveRemoteRef(lsRemoteOptions): Promise<string | undefined> {
+      lsRemoteCalls.push(lsRemoteOptions);
+      if (options.remoteThrows !== undefined) {
+        throw options.remoteThrows;
       }
+
+      await Promise.resolve();
+      return remoteHead;
+    },
+    // D-SG-10: a re-clone writes the remote's tree, and its HEAD is the remote's.
+    async clone(cloneOptions): Promise<void> {
+      cloneCalls.push(cloneOptions);
+      if (options.remoteThrows !== undefined) {
+        throw options.remoteThrows;
+      }
+
+      await cp(options.cloneFrom ?? fixtureMarketplaceDir("valid-marketplace"), cloneOptions.dir, {
+        recursive: true,
+      });
+      await options.onRefresh?.(cloneOptions.dir);
+      git.state.head = remoteHead;
     },
   };
 
@@ -151,34 +189,18 @@ function createGitOps(options: MarketplaceGitOpsSeed = {}) {
     ...git,
     gitOps,
     state: Object.assign(git.state, {
-      cloneCalls: git.state.calls.clone,
-      fetchCalls: git.state.calls.fetch,
-      forceUpdateRefCalls: git.state.calls.forceUpdateRef,
+      cloneCalls,
+      lsRemoteCalls,
       checkoutCalls: git.state.calls.checkout,
       resolveRefCalls: git.state.calls.resolveRef,
-      currentBranchCalls: git.state.calls.currentBranch,
-      resolveRemoteRefCalls: git.state.calls.resolveRemoteRef,
     }),
   };
 }
 
-function createCredentialOps(
-  options: { readonly store?: ReadonlyMap<string, GitCredentials> } = {},
-) {
-  const credentials = createCredentialOpsFake({
-    boundary: "memory",
-    credentials: [...(options.store ?? new Map()).entries()],
-  });
-  return {
-    credOps: credentials.credentialOps,
-    state: {
-      fillCalls: credentials.calls.fill,
-      approveCalls: credentials.calls.approve,
-      rejectCalls: credentials.calls.reject,
-    },
-  };
-}
-
+/**
+ * A port whose every member a marketplace update can call records the call and
+ * rejects. It spreads a memory fake for the rest, which no code calls.
+ */
 function makeForbiddenGitOps(): { readonly calls: Array<keyof GitOps>; readonly gitOps: GitOps } {
   const calls: Array<keyof GitOps> = [];
   const reject = (operation: keyof GitOps): Promise<never> => {
@@ -189,30 +211,15 @@ function makeForbiddenGitOps(): { readonly calls: Array<keyof GitOps>; readonly 
   return {
     calls,
     gitOps: {
+      ...createGitOpsFake({ boundary: "memory" }).gitOps,
       checkout: () => reject("checkout"),
       clone: () => reject("clone"),
-      currentBranch: () => reject("currentBranch"),
-      fetch: () => reject("fetch"),
-      forceUpdateRef: () => reject("forceUpdateRef"),
+      fetchCommit: () => reject("fetchCommit"),
       resolveRef: () => reject("resolveRef"),
       resolveRemoteRef: () => reject("resolveRemoteRef"),
       listRemotes: () => reject("listRemotes"),
     },
   };
-}
-
-function createDeviceFlowHttp() {
-  return createDeviceFlowFake({
-    boundary: "memory",
-    network: "disabled",
-    deviceCode: {
-      device_code: "device-code",
-      user_code: "user-code",
-      verification_uri: "https://github.com/login/device",
-      expires_in: 900,
-      interval: 0,
-    },
-  });
 }
 
 interface NotifyRecord {
@@ -268,6 +275,8 @@ async function seedGithubMarketplace(opts: {
   fixture?: "valid-marketplace" | "invalid-manifest";
   legacy?: boolean;
   lastSuccessfulManifest?: string;
+  /** SG-SSH-02: the source as the user typed it, such as `owner/repo`; a github.com URL by default. */
+  spelling?: string;
 }): Promise<{ cloneDir: string }> {
   const locations = locationsFor("project", opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
@@ -283,7 +292,10 @@ async function seedGithubMarketplace(opts: {
       [opts.name]: {
         name: opts.name,
         scope: "project",
-        source: makeGithubSource(opts.ref, opts.owner),
+        source:
+          opts.spelling === undefined
+            ? makeGithubSource(opts.ref, opts.owner)
+            : githubSource(opts.spelling),
         addedFromCwd: opts.cwd,
         manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: cloneDir,
@@ -411,9 +423,7 @@ for (const mode of ["json", "rpc"]) {
       const pending = new Promise<void>((resolve) => {
         release = resolve;
       });
-      const { gitOps } = createGitOps({
-        remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000004" },
-      });
+      const { gitOps } = createGitOps();
       const pluginUpdate: PluginUpdateFn = async (plugin, marketplace, scope) => {
         events.push({ plugin, marketplace, scope });
         started();
@@ -446,6 +456,7 @@ for (const mode of ["json", "rpc"]) {
               name: "auto-mp",
               scope: "project",
               status: "updated",
+              clone: { note: "via-https", url: OFFICIAL_HTTPS_URL },
               plugins: ["hello", "second"].map((name) => ({
                 name,
                 id: `${name}@auto-mp`,
@@ -512,12 +523,9 @@ test("marketplace update transport: classifies a providerless HTTP 403 as authen
     // arrange
     const { cloneDir } = await seedUrlMarketplace({ cwd, name: "urlmp-403", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const transportError = Object.assign(new Error("HTTP 403 from fetch"), {
-      code: "HttpError",
-      data: { statusCode: 403 },
-    });
-    const { gitOps, state } = createGitOps({ fetchThrows: transportError });
+    // git's bare 403 status line does not show that a credential was sent.
+    const transportError = remoteFailure({ kind: "https-auth", detail: "no-credential" });
+    const { gitOps, state } = createGitOps({ remoteThrows: transportError });
 
     // act
     await updateMarketplace({
@@ -528,29 +536,27 @@ test("marketplace update transport: classifies a providerless HTTP 403 as authen
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message:
-          "Some operations have failed.\n\n⊘ urlmp-403 [project] (failed)\n  ⊘ urlmp-403 (failed) {authentication required}\n    cause: Failed to update marketplace \"urlmp-403\". -> HTTP 403 from fetch -> no credential was obtained for gitlab.example.com; store one with: printf 'protocol=https\\nhost=gitlab.example.com\\nusername=<user>\\npassword=<token>\\n\\n' | git credential approve",
+        message: `Some operations have failed.\n\n⊘ urlmp-403 [project] (failed)\n  ⊘ urlmp-403 (failed) {authentication required}\n    cause: Failed to update marketplace "urlmp-403". -> git ls-remote failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
         severity: "error",
       },
     ]);
-    assert.deepStrictEqual(state.fetchCalls, [
+    assert.deepStrictEqual(state.resolveRefCalls, [{ dir: cloneDir, ref: "HEAD" }]);
+    assert.deepStrictEqual(state.lsRemoteCalls, [
       {
-        dir: cloneDir,
-        remote: "origin",
+        url: "https://gitlab.example.com/team/urlmp-403",
         ref: "main",
-        auth: {
-          credentialOps,
-          host: "gitlab.example.com",
-          kind: "stored-credential",
-        },
+        auth: { host: "gitlab.example.com" },
       },
     ]);
+    assert.deepStrictEqual(
+      state.cloneCalls.map(({ url, auth }) => ({ url, auth })),
+      [{ url: "https://gitlab.example.com/team/urlmp-403", auth: state.lsRemoteCalls[0]?.auth }],
+    );
   });
 });
 
@@ -559,12 +565,8 @@ test("marketplace update transport: names the status and URL of a providerless H
     // arrange
     const { cloneDir } = await seedUrlMarketplace({ cwd, name: "urlmp-500", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const transportError = Object.assign(new Error("HTTP 500 from fetch"), {
-      code: "HttpError",
-      data: { statusCode: 500 },
-    });
-    const { gitOps, state } = createGitOps({ fetchThrows: transportError });
+    const transportError = remoteFailure({ kind: "network", httpStatus: 500 });
+    const { gitOps, state } = createGitOps({ remoteThrows: transportError });
 
     // act
     await updateMarketplace({
@@ -575,29 +577,28 @@ test("marketplace update transport: names the status and URL of a providerless H
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "Some operations have failed.\n\n⊘ urlmp-500 [project] (failed)\n  ⊘ urlmp-500 (failed) {network error}\n    cause: 500 on https://gitlab.example.com/team/urlmp-500 -> HTTP 500 from fetch",
+          "Some operations have failed.\n\n⊘ urlmp-500 [project] (failed)\n  ⊘ urlmp-500 (failed) {network error}\n    cause: 500 on https://gitlab.example.com/team/urlmp-500 -> git ls-remote failed: network, exit code 128",
         severity: "error",
       },
     ]);
-    assert.deepStrictEqual(state.fetchCalls, [
+    assert.deepStrictEqual(state.resolveRefCalls, [{ dir: cloneDir, ref: "HEAD" }]);
+    assert.deepStrictEqual(state.lsRemoteCalls, [
       {
-        dir: cloneDir,
-        remote: "origin",
+        url: "https://gitlab.example.com/team/urlmp-500",
         ref: "main",
-        auth: {
-          credentialOps,
-          host: "gitlab.example.com",
-          kind: "stored-credential",
-        },
+        auth: { host: "gitlab.example.com" },
       },
     ]);
+    assert.deepStrictEqual(
+      state.cloneCalls.map(({ url, auth }) => ({ url, auth })),
+      [{ url: "https://gitlab.example.com/team/urlmp-500", auth: state.lsRemoteCalls[0]?.auth }],
+    );
   });
 });
 
@@ -611,12 +612,8 @@ test("marketplace update transport: names a 404 answer as a network error with i
       host: "user:secret@gitlab.example.com",
     });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const transportError = Object.assign(new Error("HTTP 404 from fetch"), {
-      code: "HttpError",
-      data: { statusCode: 404 },
-    });
-    const { gitOps } = createGitOps({ fetchThrows: transportError });
+    const transportError = remoteFailure({ kind: "repository-not-found", httpStatus: 404 });
+    const { gitOps } = createGitOps({ remoteThrows: transportError });
 
     // act
     await updateMarketplace({
@@ -627,14 +624,13 @@ test("marketplace update transport: names a 404 answer as a network error with i
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "Some operations have failed.\n\n⊘ urlmp-404 [project] (failed)\n  ⊘ urlmp-404 (failed) {network error}\n    cause: 404 on https://***@gitlab.example.com/team/urlmp-404 -> HTTP 404 from fetch",
+          "Some operations have failed.\n\n⊘ urlmp-404 [project] (failed)\n  ⊘ urlmp-404 (failed) {network error}\n    cause: 404 on https://***@gitlab.example.com/team/urlmp-404 -> git ls-remote failed: repository-not-found, exit code 128",
         severity: "error",
       },
     ]);
@@ -652,7 +648,9 @@ test("marketplace update transport: renders a non-Error rejection with no reason
     const gitOps: GitOps = {
       ...git.gitOps,
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the primitive rejection is the contract under test.
-      fetch: () => Promise.reject("transport exploded (string reject)"),
+      resolveRemoteRef: () => Promise.reject("transport exploded (string reject)"),
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the primitive rejection is the contract under test.
+      clone: () => Promise.reject("transport exploded (string reject)"),
     };
 
     // act
@@ -678,57 +676,7 @@ test("marketplace update transport: renders a non-Error rejection with no reason
   });
 });
 
-test("marketplace update transport: leaves Device Flow idle for a public URL refresh", async () => {
-  await withHermeticHome(async ({ cwd }) => {
-    // arrange
-    const { cloneDir } = await seedUrlMarketplace({ cwd, name: "urlmp-device", ref: "main" });
-    const { ctx, run, notifications } = makeCtx();
-    const remoteOid = "abcdef0000000000000000000000000000000011";
-    const { gitOps, state } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": remoteOid },
-    });
-    const { credOps: credentialOps, state: credentialState } = createCredentialOps();
-    const deviceFlow = createDeviceFlowHttp();
-
-    // act
-    await updateMarketplace({
-      completionCache: createCompletionCache(),
-      ctx,
-      run,
-      name: "urlmp-device",
-      scope: "project",
-      cwd,
-      gitOps,
-      credentialOps,
-      deviceFlowHttp: deviceFlow.http,
-    });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      { message: "● urlmp-device [project] (skipped) {up-to-date}" },
-    ]);
-    assert.deepStrictEqual(state.fetchCalls, [
-      {
-        dir: cloneDir,
-        remote: "origin",
-        ref: "main",
-        auth: {
-          credentialOps,
-          host: "gitlab.example.com",
-          kind: "stored-credential",
-        },
-      },
-    ]);
-    assert.deepStrictEqual(credentialState, {
-      fillCalls: [],
-      approveCalls: [],
-      rejectCalls: [],
-    });
-    assert.deepStrictEqual(deviceFlow.calls, { requestCode: [], pollToken: [] });
-  });
-});
-
-test("marketplace update transport: carries the GitHub auth bundle without invoking Device Flow", async () => {
+test("marketplace update transport: checks and re-clones a GitHub source with one github.com bundle", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     const { cloneDir } = await seedGithubMarketplace({
@@ -737,12 +685,7 @@ test("marketplace update transport: carries the GitHub auth bundle without invok
       ref: "main",
     });
     const { ctx, run, notifications } = makeCtx();
-    const remoteOid = "abcdef0000000000000000000000000000000012";
-    const { gitOps, state } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": remoteOid },
-    });
-    const { credOps: credentialOps, state: credentialState } = createCredentialOps();
-    const deviceFlow = createDeviceFlowHttp();
+    const { gitOps, state } = createGitOps();
 
     // act
     await updateMarketplace({
@@ -753,32 +696,24 @@ test("marketplace update transport: carries the GitHub auth bundle without invok
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
-      deviceFlowHttp: deviceFlow.http,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
-      { message: "● official-device [project] (skipped) {up-to-date}" },
+      { message: `● official-device [project] (skipped) {up-to-date}\n${HTTPS_CLONE_LINE}` },
     ]);
-    assert.strictEqual(state.fetchCalls.length, 1);
+    assert.deepStrictEqual(state.resolveRefCalls, [{ dir: cloneDir, ref: "HEAD" }]);
     assert.deepStrictEqual(
-      {
-        dir: state.fetchCalls[0]?.dir,
-        host: state.fetchCalls[0]?.auth?.host,
-        credentialOps: state.fetchCalls[0]?.auth?.credentialOps,
-        ref: state.fetchCalls[0]?.ref,
-        remote: state.fetchCalls[0]?.remote,
-      },
-      { dir: cloneDir, host: "github.com", credentialOps, ref: "main", remote: "origin" },
+      state.lsRemoteCalls.map(({ url, ref, auth }) => ({ url, ref, host: auth?.host })),
+      [
+        {
+          url: "https://github.com/anthropics/claude-plugins-official.git",
+          ref: "main",
+          host: "github.com",
+        },
+      ],
     );
-    assert.strictEqual(state.fetchCalls[0]?.auth?.kind, "device-flow");
-    assert.deepStrictEqual(credentialState, {
-      fillCalls: [],
-      approveCalls: [],
-      rejectCalls: [],
-    });
-    assert.deepStrictEqual(deviceFlow.calls, { requestCode: [], pollToken: [] });
+    assert.strictEqual(state.cloneCalls[0]?.auth, state.lsRemoteCalls[0]?.auth);
   });
 });
 
@@ -801,14 +736,13 @@ test("CMC-10 + MU-1: bare form against empty scope succeeds with `(no marketplac
   });
 });
 
-test("MU-4 + D-14: github source refreshes via fetch+forceUpdateRef+checkout in that order", async () => {
+test("MU-4 + D-SG-10: a stale github source is re-cloned into staging and swapped in", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
-    await seedGithubMarketplace({ cwd, name: "official", ref: "main" });
+    const { cloneDir } = await seedGithubMarketplace({ cwd, name: "official", ref: "main" });
+    const locations = locationsFor("project", cwd);
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps, state } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000001" },
-    });
+    const { gitOps, state } = createGitOps();
 
     // act
     await updateMarketplace({
@@ -822,44 +756,1034 @@ test("MU-4 + D-14: github source refreshes via fetch+forceUpdateRef+checkout in 
     });
 
     // assert
-
-    // D-14 sequence: fetch first, then forceUpdateRef, then checkout.
-    assert.equal(state.fetchCalls.length, 1);
-    assert.equal(state.forceUpdateRefCalls.length, 1);
-    assert.equal(state.checkoutCalls.length, 1);
-    // forceUpdateRef sets local branch to the remote SHA.
-    const fur = state.forceUpdateRefCalls[0];
-    assert.ok(fur !== undefined);
-    assert.equal(fur.ref, "refs/heads/main");
-    assert.equal(fur.value, "abcdef0000000000000000000000000000000001");
-    // UXG-05: this github-source refresh re-validates the SAME fixture manifest
-    // (the mock git ops advance the clone ref but do NOT change file content),
-    // so the validated marketplace.json content is byte-identical pre/post and
-    // the autoupdate-OFF path renders the no-op `(skipped) {up-to-date}` (NOT
-    // `(updated)`). Source-kind-uniform: the github no-op is detected the same
-    // way as the path-source no-op. Catalog UAT state `update-no-op-skipped`.
-    assert.equal(notifications.length, 1);
-    const first = notifications[0];
-    assert.ok(first !== undefined);
-    // mp.status === "skipped" with the benign reason `up-to-date` (in
-    // BENIGN_REASONS) routes to info via computeSeverity (UXG-02 / D-28-06/07).
-    assert.equal(first.severity, undefined);
-    // SNM-33 / D-22-01 (G-MIL-06): no plugin children -> no Pi-visible resource
-    // change -> NO `/reload` trailer (UXG-05 is orthogonal to the reload-hint).
-    assert.equal(first.message, "● official [project] (skipped) {up-to-date}");
-    assert.equal(first.message.includes("/reload to pick up changes"), false);
+    // UXG-05: the re-clone holds the same manifest content, so the row is the
+    // no-op `(skipped) {up-to-date}` with no reload trailer.
+    assert.deepStrictEqual(notifications, [
+      { message: `● official [project] (skipped) {up-to-date}\n${HTTPS_CLONE_LINE}` },
+    ]);
+    assert.deepStrictEqual(
+      state.lsRemoteCalls.map(({ url, ref }) => ({ url, ref })),
+      [{ url: "https://github.com/anthropics/claude-plugins-official.git", ref: "main" }],
+    );
+    assert.deepStrictEqual(
+      state.cloneCalls.map(({ dir, url, ref, singleBranch }) => ({
+        parent: path.dirname(dir),
+        url,
+        ref,
+        singleBranch,
+      })),
+      [
+        {
+          parent: path.join(locations.extensionRoot, "sources-staging"),
+          url: "https://github.com/anthropics/claude-plugins-official.git",
+          ref: "main",
+          singleBranch: true,
+        },
+      ],
+    );
+    assert.strictEqual(
+      await readFile(path.join(cloneDir, ".git", "pi-claude-marketplace.json"), "utf8"),
+      '{\n  "generatedBy": "pi-claude-marketplace"\n}\n',
+    );
+    assert.deepStrictEqual(
+      await readdir(path.join(locations.extensionRoot, "sources-staging")),
+      [],
+    );
+    assert.deepStrictEqual(await readdir(path.join(locations.extensionRoot, "sources-backup")), []);
   });
 });
 
-test("MURL-03 + D-14: url source refreshes via fetch+forceUpdateRef+checkout carrying its host-keyed auth bundle", async () => {
+test("D-SG-10: a github checkout at the remote's commit is current and is not cloned again", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
-    await seedUrlMarketplace({ cwd, name: "urlmp", ref: "main" });
-    const { ctx, run } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const { gitOps, state } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000009" },
+    const { cloneDir } = await seedGithubMarketplace({ cwd, name: "official", ref: "main" });
+    const cloneBefore = await directoryBytes(cloneDir);
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps, state } = createGitOps({ remoteHead: LOCAL_COMMIT });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
     });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      { message: "● official [project] (skipped) {up-to-date}" },
+    ]);
+    assert.strictEqual(state.lsRemoteCalls.length, 1);
+    assert.deepStrictEqual(state.cloneCalls, []);
+    assert.deepStrictEqual(await directoryBytes(cloneDir), cloneBefore);
+  });
+});
+
+/** D-SG-10: a rename that refuses to move `from` with `code`, as an open handle does on Windows. */
+function renameRefusing(
+  from: string,
+  code: string,
+): {
+  readonly rename: (source: string, target: string) => Promise<void>;
+  readonly error: NodeJS.ErrnoException;
+} {
+  const error = Object.assign(new Error(`${code}: resource busy or locked, rename '${from}'`), {
+    code,
+    syscall: "rename",
+  });
+  return {
+    error,
+    rename: (source, target) => (source === from ? Promise.reject(error) : rename(source, target)),
+  };
+}
+
+test("D-SG-10: a github checkout that cannot be moved aside is kept, reported as permission denied, and not stamped", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const { cloneDir } = await seedGithubMarketplace({
+      cwd,
+      name: "official",
+      ref: "main",
+      autoupdate: true,
+      plugins: { hello: makePluginRecord() },
+    });
+    const locations = locationsFor("project", cwd);
+    const recordBefore = (await loadState(locations.extensionRoot)).marketplaces.official;
+    const cloneBefore = await directoryBytes(cloneDir);
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      onRefresh: (dir) =>
+        writeFile(
+          path.join(dir, ".claude-plugin", "marketplace.json"),
+          JSON.stringify({ name: "official", plugins: [] }),
+        ),
+    });
+    const refusal = renameRefusing(cloneDir, "EBUSY");
+    const cascadeCalls: string[] = [];
+    const pluginUpdate: PluginUpdateFn = (plugin) => {
+      cascadeCalls.push(plugin);
+      return Promise.resolve(unchangedOutcome(plugin));
+    };
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+      pluginUpdate,
+      renameOps: { rename: refusal.rename },
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: `Some operations need attention.\n\n● official [project] (skipped) {permission denied}\n${HTTPS_CLONE_LINE}\n  ⊘ official (skipped) {permission denied}\n    cause: Could not replace the marketplace checkout because it is in use; the existing copy was kept and the next update will try again. -> ${refusal.error.message}`,
+        severity: "warning",
+      },
+    ]);
+    assert.deepStrictEqual(cascadeCalls, []);
+    assert.deepStrictEqual(
+      (await loadState(locations.extensionRoot)).marketplaces.official,
+      recordBefore,
+    );
+    assert.deepStrictEqual(await directoryBytes(cloneDir), cloneBefore);
+    assert.deepStrictEqual(
+      await readdir(path.join(locations.extensionRoot, "sources-staging")),
+      [],
+    );
+  });
+});
+
+/** D-SG-15: an environment whose keep variable is true. */
+const KEEP_ENVIRONMENT = { CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE: "1" };
+
+/** D-SG-15: an `ls-remote` that could not reach its remote. */
+function unreachableRemote(): GitCommandError {
+  return new GitCommandError({ kind: "network" }, { operation: "ls-remote", exitCode: 128 });
+}
+
+/** SG-PRC-05: an `ls-remote` that failed as `failure`, with `cause` when one is given. */
+function remoteFailure(failure: GitFailure, cause?: unknown): GitCommandError {
+  return new GitCommandError(
+    failure,
+    { operation: "ls-remote", exitCode: 128 },
+    cause === undefined ? undefined : { cause },
+  );
+}
+
+for (const { kind, seed } of [
+  {
+    kind: "github",
+    seed: (cwd: string) =>
+      seedGithubMarketplace({
+        cwd,
+        name: "tools",
+        ref: "main",
+        autoupdate: true,
+        plugins: { hello: makePluginRecord() },
+      }),
+  },
+  { kind: "url", seed: (cwd: string) => seedUrlMarketplace({ cwd, name: "tools", ref: "main" }) },
+]) {
+  test(`D-SG-15: a ${kind} marketplace whose remote is unreachable keeps its checkout with the keep variable`, async () => {
+    await withHermeticHome(async ({ cwd }) => {
+      // arrange
+      const { cloneDir } = await seed(cwd);
+      const locations = locationsFor("project", cwd);
+      const recordBefore = (await loadState(locations.extensionRoot)).marketplaces.tools;
+      const cloneBefore = await directoryBytes(cloneDir);
+      const { ctx, run, notifications } = makeCtx();
+      const lsRemoteError = unreachableRemote();
+      const { gitOps, state } = createGitOps({ remoteThrows: lsRemoteError });
+      const cascadeCalls: string[] = [];
+      const pluginUpdate: PluginUpdateFn = (plugin) => {
+        cascadeCalls.push(plugin);
+        return Promise.resolve(unchangedOutcome(plugin));
+      };
+
+      // act
+      await updateMarketplace({
+        completionCache: createCompletionCache(),
+        ctx,
+        run,
+        name: "tools",
+        scope: "project",
+        cwd,
+        gitOps,
+        pluginUpdate,
+        environment: KEEP_ENVIRONMENT,
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: `Some operations need attention.\n\n● tools [project] (skipped) {network unreachable}\n  ⊘ tools (skipped) {network unreachable}\n    cause: Marketplace remote unreachable, keeping existing clone (CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE) -> ${lsRemoteError.message}`,
+          severity: "warning",
+        },
+      ]);
+      assert.deepStrictEqual(state.cloneCalls, []);
+      assert.deepStrictEqual(cascadeCalls, []);
+      assert.deepStrictEqual(
+        (await loadState(locations.extensionRoot)).marketplaces.tools,
+        recordBefore,
+      );
+      assert.deepStrictEqual(await directoryBytes(cloneDir), cloneBefore);
+    });
+  });
+}
+
+/** SG-SSH-02: a probe that finds the user's ssh authenticated to GitHub. */
+const SSH_CONFIGURED: GitHubSshOps = { probe: () => Promise.resolve("configured") };
+
+test("D-SG-15, OQ-4: an owner/repo marketplace keeps its checkout only once neither transport's freshness check answers", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({
+      cwd,
+      name: "official",
+      spelling: "anthropics/claude-plugins-official",
+    });
+    const { ctx, run, notifications } = makeCtx();
+    const lsRemoteError = unreachableRemote();
+    const { gitOps, state } = createGitOps({ remoteThrows: lsRemoteError });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+      gitHubSsh: SSH_CONFIGURED,
+      environment: KEEP_ENVIRONMENT,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: `Some operations need attention.\n\n● official [project] (skipped) {network unreachable}\n  ⊘ official (skipped) {network unreachable}\n    cause: Marketplace remote unreachable, keeping existing clone (CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE) -> ${lsRemoteError.message}`,
+        severity: "warning",
+      },
+    ]);
+    assert.deepStrictEqual(
+      { lsRemote: state.lsRemoteCalls.map(({ url }) => url), clones: state.cloneCalls },
+      { lsRemote: [OFFICIAL_SSH_URL, OFFICIAL_HTTPS_URL], clones: [] },
+    );
+  });
+});
+
+test("D-SG-15, OQ-4: an owner/repo marketplace whose https freshness check answers after ssh failed is refreshed, not kept", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({
+      cwd,
+      name: "official",
+      spelling: "anthropics/claude-plugins-official",
+    });
+    const { ctx, run, notifications } = makeCtx();
+    const fake = createGitOps();
+    const gitOps: GitOps = {
+      ...fake.gitOps,
+      resolveRemoteRef: (lsRemoteOptions) =>
+        lsRemoteOptions.url === OFFICIAL_SSH_URL
+          ? Promise.reject(unreachableRemote())
+          : fake.gitOps.resolveRemoteRef(lsRemoteOptions),
+    };
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+      gitHubSsh: SSH_CONFIGURED,
+      environment: KEEP_ENVIRONMENT,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: `● official [project] (skipped) {up-to-date}\n  Cloning via SSH: ${OFFICIAL_SSH_URL}`,
+      },
+    ]);
+    assert.deepStrictEqual(
+      {
+        lsRemote: fake.state.lsRemoteCalls.map(({ url }) => url),
+        clones: fake.state.cloneCalls.map(({ url }) => url),
+      },
+      { lsRemote: [OFFICIAL_HTTPS_URL], clones: [OFFICIAL_SSH_URL] },
+    );
+  });
+});
+
+test("D-SG-15: two updates in a row with the remote down both keep the checkout and both warn", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({ cwd, name: "tools", ref: "main" });
+    const locations = locationsFor("project", cwd);
+    const recordBefore = (await loadState(locations.extensionRoot)).marketplaces.tools;
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({ remoteThrows: unreachableRemote() });
+    const update = (): Promise<void> =>
+      updateMarketplace({
+        completionCache: createCompletionCache(),
+        ctx,
+        run,
+        name: "tools",
+        scope: "project",
+        cwd,
+        gitOps,
+        environment: KEEP_ENVIRONMENT,
+      });
+
+    // act
+    await update();
+    await update();
+
+    // assert
+    assert.deepStrictEqual(
+      notifications.map(({ message, severity }) => ({
+        header: message.split("\n")[2],
+        severity,
+      })),
+      [
+        { header: "● tools [project] (skipped) {network unreachable}", severity: "warning" },
+        { header: "● tools [project] (skipped) {network unreachable}", severity: "warning" },
+      ],
+    );
+    assert.deepStrictEqual(
+      (await loadState(locations.extensionRoot)).marketplaces.tools,
+      recordBefore,
+    );
+  });
+});
+
+test("D-SG-10: an update right after a replacing one is current, asks the remote once, and clones nothing", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const { cloneDir } = await seedGithubMarketplace({ cwd, name: "tools", ref: "main" });
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps, state } = createGitOps();
+    const update = (): Promise<void> =>
+      updateMarketplace({
+        completionCache: createCompletionCache(),
+        ctx,
+        run,
+        name: "tools",
+        scope: "project",
+        cwd,
+        gitOps,
+      });
+    await update();
+    const cloneAfterFirst = await directoryBytes(cloneDir);
+    const lsRemoteBefore = state.lsRemoteCalls.length;
+    const clonesBefore = state.cloneCalls.length;
+
+    // act
+    await update();
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        lsRemote: state.lsRemoteCalls.length - lsRemoteBefore,
+        clones: state.cloneCalls.length - clonesBefore,
+        firstClones: clonesBefore,
+      },
+      { lsRemote: 1, clones: 0, firstClones: 1 },
+    );
+    assert.deepStrictEqual(await directoryBytes(cloneDir), cloneAfterFirst);
+    assert.deepStrictEqual(notifications, [
+      { message: `● tools [project] (skipped) {up-to-date}\n${HTTPS_CLONE_LINE}` },
+      { message: "● tools [project] (skipped) {up-to-date}" },
+    ]);
+  });
+});
+
+test("D-SG-10 / NFR-3: an update interrupted after the move-aside is restored before the next one clones", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const { cloneDir } = await seedGithubMarketplace({ cwd, name: "tools", ref: "main" });
+    const locations = locationsFor("project", cwd);
+    const backupDir = await locations.sourceBackupDir("tools");
+    const cloneBefore = await directoryBytes(cloneDir);
+    await mkdir(path.dirname(backupDir), { recursive: true });
+    await rename(cloneDir, backupDir);
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps, state } = createGitOps({ remoteHead: LOCAL_COMMIT });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "tools",
+      scope: "project",
+      cwd,
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      { message: "● tools [project] (skipped) {up-to-date}" },
+    ]);
+    assert.deepStrictEqual(state.cloneCalls, []);
+    assert.deepStrictEqual(await directoryBytes(cloneDir), cloneBefore);
+    assert.strictEqual(await pathExists(backupDir), false);
+  });
+});
+
+test("Q13: the state lock stays fresh while a clone runs past one lock update interval", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({ cwd, name: "tools", ref: "main" });
+    const locations = locationsFor("project", cwd);
+    const lockTimes: number[] = [];
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      async onRefresh(): Promise<void> {
+        lockTimes.push((await stat(locations.stateLockFile)).mtimeMs);
+        await new Promise((resolve) => setTimeout(resolve, 2_500));
+        lockTimes.push((await stat(locations.stateLockFile)).mtimeMs);
+      },
+    });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "tools",
+      scope: "project",
+      cwd,
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      { message: `● tools [project] (skipped) {up-to-date}\n${HTTPS_CLONE_LINE}` },
+    ]);
+    assert.strictEqual(lockTimes.length, 2);
+    assert.ok((lockTimes[1] ?? 0) > (lockTimes[0] ?? 0), `lock mtimes ${lockTimes.join(", ")}`);
+    assert.strictEqual(await pathExists(locations.stateLockFile), false);
+  });
+});
+
+test("Q13: a second update of the same scope during the swap gets the held state lock", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({ cwd, name: "tools", ref: "main" });
+    const locations = locationsFor("project", cwd);
+    const secondTransaction: unknown[] = [];
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      async onRefresh(): Promise<void> {
+        try {
+          await withLockedStateTransaction(locations, () => Promise.resolve());
+        } catch (err) {
+          secondTransaction.push(err);
+        }
+      },
+    });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "tools",
+      scope: "project",
+      cwd,
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      { message: `● tools [project] (skipped) {up-to-date}\n${HTTPS_CLONE_LINE}` },
+    ]);
+    assert.strictEqual(secondTransaction.length, 1);
+    assert.ok(secondTransaction[0] instanceof StateLockHeldError);
+    assert.strictEqual(secondTransaction[0].scope, "project");
+  });
+});
+
+test("D-PL9-10: an update carries the packages of installed plugins inside the checkout into the new one", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const locations = locationsFor("project", cwd);
+    const cloneDir = await locations.sourceCloneDir("tools");
+    const insideRoot = path.join(cloneDir, "plugins", "hello");
+    await seedGithubMarketplace({
+      cwd,
+      name: "tools",
+      ref: "main",
+      plugins: {
+        hello: { ...makePluginRecord(), resolvedSource: insideRoot },
+        elsewhere: makePluginRecord(),
+        parent: { ...makePluginRecord(), resolvedSource: locations.sourcesDir },
+      },
+    });
+    await mkdir(path.join(insideRoot, "node_modules", "dep"), { recursive: true });
+    await writeFile(path.join(insideRoot, "node_modules", "dep", "index.js"), "installed\n");
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      async onRefresh(dir): Promise<void> {
+        await mkdir(path.join(dir, "plugins", "hello"), { recursive: true });
+      },
+    });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "tools",
+      scope: "project",
+      cwd,
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      { message: `● tools [project] (skipped) {up-to-date}\n${HTTPS_CLONE_LINE}` },
+    ]);
+    assert.strictEqual(
+      await readFile(path.join(insideRoot, "node_modules", "dep", "index.js"), "utf8"),
+      "installed\n",
+    );
+    assert.deepStrictEqual(await readdir(path.join(locations.extensionRoot, "sources-backup")), []);
+  });
+});
+
+for (const { kind, name, seed, origin, declared, cloneLines } of [
+  {
+    kind: "github",
+    name: "official",
+    seed: (cwd: string) => seedGithubMarketplace({ cwd, name: "official", ref: "main" }),
+    origin: "https://github.com/anthropics/earlier-name.git",
+    declared: "https://github.com/anthropics/claude-plugins-official.git",
+    cloneLines: `\n${HTTPS_CLONE_LINE}`,
+  },
+  {
+    kind: "url",
+    name: "tools",
+    seed: (cwd: string) => seedUrlMarketplace({ cwd, name: "tools", ref: "main" }),
+    origin: "https://gitlab.example.com/team/earlier-name.git",
+    declared: "https://gitlab.example.com/team/tools",
+    cloneLines: "",
+  },
+] as const) {
+  test(`CONTEXT [Identity], OQ-5: a ${kind} refresh asks and clones the declared source's URL, not the origin its checkout records`, async () => {
+    await withHermeticHome(async ({ cwd }) => {
+      // arrange
+      await seed(cwd);
+      const { ctx, run, notifications } = makeCtx();
+      const { gitOps, state } = createGitOps({ origin });
+
+      // act
+      await updateMarketplace({
+        completionCache: createCompletionCache(),
+        ctx,
+        run,
+        name,
+        scope: "project",
+        cwd,
+        gitOps,
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        { message: `● ${name} [project] (skipped) {up-to-date}${cloneLines}` },
+      ]);
+      assert.deepStrictEqual(
+        {
+          lsRemote: state.lsRemoteCalls.map(({ url }) => url),
+          clone: state.cloneCalls.map(({ url }) => url),
+        },
+        { lsRemote: [declared], clone: [declared] },
+      );
+    });
+  });
+}
+
+for (const { probe, first, cloneLine } of [
+  {
+    probe: "configured",
+    first: "git@github.com:anthropics/claude-plugins-official.git",
+    cloneLine: "Cloning via SSH: git@github.com:anthropics/claude-plugins-official.git",
+  },
+  {
+    probe: "not-configured",
+    first: "https://github.com/anthropics/claude-plugins-official.git",
+    cloneLine:
+      "SSH not configured, cloning via HTTPS: https://github.com/anthropics/claude-plugins-official.git",
+  },
+] as const) {
+  test(`SG-SSH-02: an owner/repo marketplace whose probe answers ${probe} refreshes first over ${first}, probing once per plan`, async () => {
+    await withHermeticHome(async ({ cwd }) => {
+      // arrange
+      await seedGithubMarketplace({
+        cwd,
+        name: "official",
+        spelling: "anthropics/claude-plugins-official",
+      });
+      const { ctx, run, notifications } = makeCtx();
+      const { gitOps, state } = createGitOps();
+      let probes = 0;
+
+      // act
+      await updateMarketplace({
+        completionCache: createCompletionCache(),
+        ctx,
+        run,
+        name: "official",
+        scope: "project",
+        cwd,
+        gitOps,
+        gitHubSsh: {
+          probe: () => {
+            probes += 1;
+            return Promise.resolve(probe);
+          },
+        },
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        { message: `● official [project] (skipped) {up-to-date}\n  ${cloneLine}` },
+      ]);
+      assert.deepStrictEqual(
+        {
+          lsRemote: state.lsRemoteCalls.map(({ url }) => url),
+          clone: state.cloneCalls.map(({ url }) => url),
+          probes,
+        },
+        { lsRemote: [first], clone: [first], probes: 2 },
+      );
+    });
+  });
+}
+
+/** D-SG-22: a re-clone that writes a manifest whose content differs, so the refresh reads `(updated)`. */
+function changedManifestGitOps(
+  options: MarketplaceGitOpsSeed = {},
+): ReturnType<typeof createGitOps> {
+  return createGitOps({
+    ...options,
+    onRefresh: (dir) =>
+      writeFile(
+        path.join(dir, ".claude-plugin", "marketplace.json"),
+        JSON.stringify({
+          name: "official",
+          plugins: [{ name: "newly-added", source: "./newly-added" }],
+        }),
+        "utf8",
+      ),
+  });
+}
+
+/** D-SG-22: a JSON-mode context and run whose entries `capture` keeps. */
+function makeJsonCtx(): {
+  readonly capture: ReturnType<typeof createJsonCapture>;
+  readonly ctx: NotificationContext;
+  readonly run: NotificationRun;
+} {
+  const capture = createJsonCapture();
+  const ctx: NotificationContext = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run = openNotificationRun(
+    { getAllTools: () => [], getCommands: () => [], appendEntry: capture.entrySink.appendEntry },
+    { kind: "command", commandId: "marketplace update", invocationId: "clone-note-run" },
+  );
+  return { capture, ctx, run };
+}
+
+/** D-SG-22: the status and clone member of each marketplace block of each entry. */
+function marketplaceClones(
+  capture: ReturnType<typeof createJsonCapture>,
+): readonly (readonly { readonly status: string; readonly clone?: unknown }[])[] {
+  return capture.entries.map((entry) => {
+    const payload = entry.payload as {
+      readonly marketplaces: readonly { readonly status: string; readonly clone?: unknown }[];
+    };
+    return payload.marketplaces.map(({ status, clone }) => ({
+      status,
+      ...(clone !== undefined && { clone }),
+    }));
+  });
+}
+
+test("D-SG-22: an owner/repo marketplace refresh that re-clones over ssh names the transport under its updated block", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({
+      cwd,
+      name: "official",
+      spelling: "anthropics/claude-plugins-official",
+    });
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = changedManifestGitOps();
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+      gitHubSsh: SSH_CONFIGURED,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      { message: `● official [project] (updated)\n  Cloning via SSH: ${OFFICIAL_SSH_URL}` },
+    ]);
+  });
+});
+
+test("D-SG-22: an owner/repo marketplace refresh that re-clones over ssh puts the clone note on its updated block in JSON", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({
+      cwd,
+      name: "official",
+      spelling: "anthropics/claude-plugins-official",
+    });
+    const { capture, ctx, run } = makeJsonCtx();
+    const { gitOps } = changedManifestGitOps();
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+      gitHubSsh: SSH_CONFIGURED,
+    });
+
+    // assert
+    assert.deepStrictEqual(marketplaceClones(capture), [
+      [{ status: "updated", clone: { note: "via-ssh", url: OFFICIAL_SSH_URL } }],
+    ]);
+    capture.assertValid();
+  });
+});
+
+test("D-SG-22, OQ-3: a current owner/repo marketplace refresh clones nothing and its block has no clone note", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({
+      cwd,
+      name: "official",
+      spelling: "anthropics/claude-plugins-official",
+    });
+    const { capture, ctx, run } = makeJsonCtx();
+    const { gitOps, state } = createGitOps({ remoteHead: LOCAL_COMMIT });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+      gitHubSsh: SSH_CONFIGURED,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      { blocks: marketplaceClones(capture), clones: state.cloneCalls },
+      { blocks: [[{ status: "skipped" }]], clones: [] },
+    );
+    capture.assertValid();
+  });
+});
+
+test("D-SG-22: an owner/repo marketplace refresh whose re-clone fails over both transports names both attempts above its failed row", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({
+      cwd,
+      name: "official",
+      spelling: "anthropics/claude-plugins-official",
+    });
+    const { ctx, run, notifications } = makeCtx();
+    const fake = createGitOps();
+    const cloneUrls: string[] = [];
+    const gitOps: GitOps = {
+      ...fake.gitOps,
+      clone: (cloneOptions) => {
+        cloneUrls.push(cloneOptions.url);
+        return Promise.reject(new Error("clone refused"));
+      },
+    };
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+      gitHubSsh: SSH_CONFIGURED,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      { notifications, cloneUrls },
+      {
+        notifications: [
+          {
+            message: `Some operations have failed.\n\n⊘ official [project] (failed)\n  Cloning via SSH: ${OFFICIAL_SSH_URL}\n  SSH clone failed, retrying with HTTPS: ${OFFICIAL_HTTPS_URL}\n  ⊘ official (failed)\n    cause: Failed to update marketplace "official". -> clone refused`,
+            severity: "error",
+          },
+        ],
+        cloneUrls: [OFFICIAL_SSH_URL, OFFICIAL_HTTPS_URL],
+      },
+    );
+  });
+});
+
+test("D-SG-22: an owner/repo marketplace refresh whose re-clone fails over both transports puts the note and its retry on the failed block in JSON", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({
+      cwd,
+      name: "official",
+      spelling: "anthropics/claude-plugins-official",
+    });
+    const { capture, ctx, run } = makeJsonCtx();
+    const fake = createGitOps();
+    const gitOps: GitOps = {
+      ...fake.gitOps,
+      clone: () => Promise.reject(new Error("clone refused")),
+    };
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+      gitHubSsh: SSH_CONFIGURED,
+    });
+
+    // assert
+    assert.deepStrictEqual(marketplaceClones(capture), [
+      [
+        {
+          status: "failed",
+          clone: { note: "via-ssh", url: OFFICIAL_SSH_URL, retries: [OFFICIAL_HTTPS_URL] },
+        },
+      ],
+    ]);
+    capture.assertValid();
+  });
+});
+
+test("D-SG-22: a github refresh whose new clone cannot replace the checkout names the clone it ran under the kept block", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const { cloneDir } = await seedGithubMarketplace({ cwd, name: "official", ref: "main" });
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps();
+    const refusal = renameRefusing(cloneDir, "EBUSY");
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+      renameOps: { rename: refusal.rename },
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: `Some operations need attention.\n\n● official [project] (skipped) {permission denied}\n  Cloning via HTTPS: ${OFFICIAL_HTTPS_URL}\n  ⊘ official (skipped) {permission denied}\n    cause: Could not replace the marketplace checkout because it is in use; the existing copy was kept and the next update will try again. -> ${refusal.error.message}`,
+        severity: "warning",
+      },
+    ]);
+  });
+});
+
+test("MU-5: a replaced checkout whose manifest cannot be read names the advanced clone", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({ cwd, name: "official", ref: "main" });
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      async onRefresh(dir): Promise<void> {
+        const manifestPath = path.join(dir, ".claude-plugin", "marketplace.json");
+        await rm(manifestPath);
+        await mkdir(manifestPath);
+      },
+    });
+    let readError = "";
+    try {
+      await readFile(fixtureMarketplaceDir("valid-marketplace"));
+    } catch (err) {
+      readError = (err as Error).message;
+    }
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: `Some operations have failed.\n\n⊘ official [project] (failed)\n${HTTPS_CLONE_LINE}\n  ⊘ official (failed)\n    cause: Marketplace "official" clone advanced but manifest could not be persisted. -> ${readError}`,
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-10: a kept checkout's row is the marketplace's own in JSON mode", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const { cloneDir } = await seedGithubMarketplace({ cwd, name: "official", ref: "main" });
+    const capture = createJsonCapture();
+    const ctx = {
+      mode: "json",
+      hasUI: false,
+      get ui() {
+        return capture.ui;
+      },
+    } as const;
+    const run = openNotificationRun(
+      { getAllTools: () => [], getCommands: () => [], appendEntry: capture.entrySink.appendEntry },
+      { kind: "command", commandId: "marketplace update", invocationId: "kept-run" },
+    );
+    const { gitOps } = createGitOps();
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+      renameOps: { rename: renameRefusing(cloneDir, "EPERM").rename },
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      capture.entries.map((entry) => {
+        const payload = entry.payload as {
+          readonly severity: string;
+          readonly marketplaces: readonly {
+            readonly status: string;
+            readonly plugins: readonly { readonly id: string; readonly status: string }[];
+          }[];
+        };
+        return {
+          severity: payload.severity,
+          marketplaces: payload.marketplaces.map(({ status, plugins }) => ({
+            status,
+            plugins: plugins.map(({ id, status: rowStatus }) => ({ id, status: rowStatus })),
+          })),
+        };
+      }),
+      [
+        {
+          severity: "warning",
+          marketplaces: [{ status: "skipped", plugins: [{ id: "official", status: "skipped" }] }],
+        },
+      ],
+    );
+    capture.assertValid();
+  });
+});
+
+test("MURL-03 + D-SG-10: a stale url source is re-cloned with its host-keyed auth bundle", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const { cloneDir } = await seedUrlMarketplace({ cwd, name: "urlmp", ref: "main" });
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps, state } = createGitOps();
 
     // act
     await updateMarketplace({
@@ -870,28 +1794,31 @@ test("MURL-03 + D-14: url source refreshes via fetch+forceUpdateRef+checkout car
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
-
-    // Same atomic-swap path as github: fetch -> forceUpdateRef -> checkout.
-    assert.equal(state.fetchCalls.length, 1);
-    assert.equal(state.forceUpdateRefCalls.length, 1);
-    assert.equal(state.checkoutCalls.length, 1);
-    const fur = state.forceUpdateRefCalls[0];
-    assert.ok(fur !== undefined);
-    assert.equal(fur.ref, "refs/heads/main");
-    assert.equal(fur.value, "abcdef0000000000000000000000000000000009");
-
-    // GAUTH-03: the url refresh passes a bundle bound to the source's host, so
-    // the credential helper is consulted when the server challenges.
-    const fetchedAuth = state.fetchCalls[0]?.auth;
-    assert.deepStrictEqual(fetchedAuth, {
-      credentialOps,
-      host: "gitlab.example.com",
-      kind: "stored-credential",
-    });
+    // GAUTH-03: the url refresh asks and clones with a bundle bound to the
+    // source's host, so the credential helper is consulted when the server
+    // challenges.
+    assert.deepStrictEqual(notifications, [
+      { message: "● urlmp [project] (skipped) {up-to-date}" },
+    ]);
+    assert.deepStrictEqual(state.resolveRefCalls, [{ dir: cloneDir, ref: "HEAD" }]);
+    assert.deepStrictEqual(state.lsRemoteCalls, [
+      {
+        url: "https://gitlab.example.com/team/urlmp",
+        ref: "main",
+        auth: { host: "gitlab.example.com" },
+      },
+    ]);
+    assert.deepStrictEqual(
+      state.cloneCalls.map(({ url, auth }) => ({ url, auth })),
+      [{ url: "https://gitlab.example.com/team/urlmp", auth: state.lsRemoteCalls[0]?.auth }],
+    );
+    assert.deepStrictEqual(
+      state.cloneCalls.map(({ ref, singleBranch }) => ({ ref, singleBranch })),
+      [{ ref: "main", singleBranch: true }],
+    );
   });
 });
 
@@ -901,10 +1828,7 @@ test("GHB-04: updating a url marketplace ignores an invalid override", async (t)
     setGitHubBaseUrl(t, "http://mirror.example");
     await seedUrlMarketplace({ cwd, name: "urlmp", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const { gitOps, state } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000009" },
-    });
+    const { gitOps, state } = createGitOps();
 
     // act
     await updateMarketplace({
@@ -915,7 +1839,6 @@ test("GHB-04: updating a url marketplace ignores an invalid override", async (t)
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
@@ -923,31 +1846,18 @@ test("GHB-04: updating a url marketplace ignores an invalid override", async (t)
       { message: "● urlmp [project] (skipped) {up-to-date}" },
     ]);
     assert.deepStrictEqual(
-      state.forceUpdateRefCalls.map(({ ref, value }) => ({ ref, value })),
-      [{ ref: "refs/heads/main", value: "abcdef0000000000000000000000000000000009" }],
-    );
-    assert.deepStrictEqual(
-      state.fetchCalls.map(({ auth }) => auth),
-      [{ credentialOps, host: "gitlab.example.com", kind: "stored-credential" }],
+      state.cloneCalls.map(({ url, auth }) => ({ url, auth })),
+      [{ url: "https://gitlab.example.com/team/urlmp", auth: { host: "gitlab.example.com" } }],
     );
   });
 });
 
-test("MURL-03: unpinned url refresh follows the default-branch head-advance path (same as unpinned github)", async () => {
+test("MURL-03: an unpinned url source asks the remote for its HEAD and clones its default branch", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedUrlMarketplace({ cwd, name: "urlmp-default" });
     const { ctx, run } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const remoteSha = "abcdef0000000000000000000000000000000010";
-    const { gitOps, state } = createGitOps({
-      remoteRefs: {
-        "refs/remotes/origin/HEAD": remoteSha,
-        "refs/remotes/origin/main": remoteSha,
-      },
-      localRefs: { "refs/heads/main": "0000000000000000000000000000000000000001" },
-      currentBranchOverride: "main",
-    });
+    const { gitOps, state } = createGitOps();
 
     // act
     await updateMarketplace({
@@ -958,38 +1868,37 @@ test("MURL-03: unpinned url refresh follows the default-branch head-advance path
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
-
-    // Default-branch head-advance path (same as unpinned github): resolveRef
-    // refs/remotes/origin/HEAD -> currentBranch -> forceUpdateRef -> checkout.
-    assert.equal(state.fetchCalls.length, 1);
-    assert.equal(state.forceUpdateRefCalls.length, 1);
-    const fur = state.forceUpdateRefCalls[0];
-    assert.ok(fur !== undefined);
-    assert.equal(fur.ref, "refs/heads/main");
-    assert.equal(fur.value, remoteSha);
-    const fetchedAuth = state.fetchCalls[0]?.auth;
-    assert.deepStrictEqual(fetchedAuth, {
-      credentialOps,
-      host: "gitlab.example.com",
-      kind: "stored-credential",
-    });
+    assert.deepStrictEqual(
+      {
+        lsRemote: state.lsRemoteCalls.map(({ url, ref }) => ({ url, ref })),
+        clone: state.cloneCalls.map(({ url, ref, singleBranch }) => ({ url, ref, singleBranch })),
+      },
+      {
+        lsRemote: [{ url: "https://gitlab.example.com/team/urlmp-default", ref: undefined }],
+        clone: [
+          {
+            url: "https://gitlab.example.com/team/urlmp-default",
+            ref: undefined,
+            singleBranch: undefined,
+          },
+        ],
+      },
+    );
   });
 });
 
-test("GAUTH-04: a cancelled credential lookup on a host with no Device Flow renders {authentication required} plus the stored-credential cause line", async () => {
+test("GAUTH-04, D-SG-31: a cancelled credential lookup on a url host renders {authentication required} with the typed ls-remote line", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedUrlMarketplace({ cwd, name: "urlmp-private", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    // An empty credential helper makes onAuth return `{ cancel: true }`, which
-    // isomorphic-git throws as UserCanceledError -- NOT an HttpError 401/403.
-    const authError = Object.assign(new Error("cancelled"), { code: "UserCanceledError" });
-    const { gitOps, state } = createGitOps({ fetchThrows: authError });
+    // GAUTH-04: no credential helper answered git, which fails as https-auth
+    // with no credential -- NOT a network failure.
+    const authError = remoteFailure({ kind: "https-auth", detail: "no-credential" });
+    const { gitOps, state } = createGitOps({ remoteThrows: authError });
 
     // act
     await updateMarketplace({
@@ -1000,40 +1909,28 @@ test("GAUTH-04: a cancelled credential lookup on a host with no Device Flow rend
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
-    const fetchedAuth = state.fetchCalls[0]?.auth;
-    assert.deepStrictEqual(fetchedAuth, {
-      credentialOps,
-      host: "gitlab.example.com",
-      kind: "stored-credential",
-    });
+    assert.deepStrictEqual(state.lsRemoteCalls[0]?.auth, { host: "gitlab.example.com" });
     assert.deepStrictEqual(notifications, [
       {
-        message:
-          "Some operations have failed.\n\n⊘ urlmp-private [project] (failed)\n  ⊘ urlmp-private (failed) {authentication required}\n    cause: Failed to update marketplace \"urlmp-private\". -> cancelled -> no credential was obtained for gitlab.example.com; store one with: printf 'protocol=https\\nhost=gitlab.example.com\\nusername=<user>\\npassword=<token>\\n\\n' | git credential approve",
+        message: `Some operations have failed.\n\n⊘ urlmp-private [project] (failed)\n  ⊘ urlmp-private (failed) {authentication required}\n    cause: Failed to update marketplace "urlmp-private". -> git ls-remote failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
         severity: "error",
       },
     ]);
   });
 });
 
-test("GAUTH-04: a 401 challenge on a host with no Device Flow carries the same stored-credential cause line", async () => {
+test("GAUTH-04, D-SG-31: a url host that refused the credential git sent renders the same typed ls-remote line", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedUrlMarketplace({ cwd, name: "urlmp-401", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    // Duck-typed isomorphic-git HttpError: code === "HttpError",
-    // data.statusCode carries the HTTP status (mirrors D-76-08). A 403 never
-    // invokes onAuth at all, so both identities must reach the cause line.
-    const httpErr = Object.assign(new Error("HTTP 401 from fetch"), {
-      code: "HttpError",
-      data: { statusCode: 401 },
-    });
-    const { gitOps } = createGitOps({ fetchThrows: httpErr });
+    // git's `Authentication failed for` line shows that a helper gave a
+    // credential; the row reads as for a missing one (D-SG-31).
+    const httpErr = remoteFailure({ kind: "https-auth", detail: "rejected" });
+    const { gitOps } = createGitOps({ remoteThrows: httpErr });
 
     // act
     await updateMarketplace({
@@ -1044,14 +1941,12 @@ test("GAUTH-04: a 401 challenge on a host with no Device Flow carries the same s
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message:
-          "Some operations have failed.\n\n⊘ urlmp-401 [project] (failed)\n  ⊘ urlmp-401 (failed) {authentication required}\n    cause: Failed to update marketplace \"urlmp-401\". -> HTTP 401 from fetch -> no credential was obtained for gitlab.example.com; store one with: printf 'protocol=https\\nhost=gitlab.example.com\\nusername=<user>\\npassword=<token>\\n\\n' | git credential approve",
+        message: `Some operations have failed.\n\n⊘ urlmp-401 [project] (failed)\n  ⊘ urlmp-401 (failed) {authentication required}\n    cause: Failed to update marketplace "urlmp-401". -> git ls-remote failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
         severity: "error",
       },
     ]);
@@ -1063,12 +1958,11 @@ test("GAUTH-04: a transport error that already carries a cause keeps its own cha
     // arrange
     await seedUrlMarketplace({ cwd, name: "urlmp-chained", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const authError = Object.assign(new Error("cancelled"), {
-      code: "UserCanceledError",
-      cause: new Error("helper exited 128"),
-    });
-    const { gitOps } = createGitOps({ fetchThrows: authError });
+    const authError = remoteFailure(
+      { kind: "https-auth", detail: "no-credential" },
+      new Error("helper exited 128"),
+    );
+    const { gitOps } = createGitOps({ remoteThrows: authError });
 
     // act
     await updateMarketplace({
@@ -1079,61 +1973,28 @@ test("GAUTH-04: a transport error that already carries a cause keeps its own cha
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message:
-          'Some operations have failed.\n\n⊘ urlmp-chained [project] (failed)\n  ⊘ urlmp-chained (failed) {authentication required}\n    cause: Failed to update marketplace "urlmp-chained". -> cancelled -> helper exited 128',
+        message: `Some operations have failed.\n\n⊘ urlmp-chained [project] (failed)\n  ⊘ urlmp-chained (failed) {authentication required}\n    cause: Failed to update marketplace "urlmp-chained". -> git ls-remote failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY} -> helper exited 128`,
         severity: "error",
       },
     ]);
   });
 });
 
-test("Q-02: a challenge after a cross-origin redirect keeps its own cause without the stored-credential line", async () => {
-  await withHermeticHome(async ({ cwd }) => {
-    // arrange
-    await seedUrlMarketplace({ cwd, name: "urlmp-redirect", ref: "main" });
-    const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const { gitOps } = createGitOps({
-      fetchThrows: new CrossOriginChallengeError("https://sso.example.com"),
-    });
-
-    // act
-    await updateMarketplace({
-      completionCache: createCompletionCache(),
-      ctx,
-      run,
-      name: "urlmp-redirect",
-      scope: "project",
-      cwd,
-      gitOps,
-      credentialOps,
-    });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message:
-          'Some operations have failed.\n\n⊘ urlmp-redirect [project] (failed)\n  ⊘ urlmp-redirect (failed) {authentication required}\n    cause: Failed to update marketplace "urlmp-redirect". -> redirected request to https://sso.example.com asked for credentials; a credential is not sent after a redirect to another origin',
-        severity: "error",
-      },
-    ]);
-  });
-});
-
-test("GAUTH-04: a stored credential that a host with no Device Flow rejects renders {authentication required} without the stored-credential cause line", async () => {
+test("GAUTH-04, D-SG-31: a stored credential that a url host rejects renders {authentication required} with the typed ls-remote line", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedUrlMarketplace({ cwd, name: "urlmp-rejected", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
     const { gitOps } = createGitOps({
-      fetchThrows: new StoredCredentialRejectedError("gitlab.example.com"),
+      remoteThrows: new StoredCredentialRejectedError(
+        "gitlab.example.com",
+        remoteFailure({ kind: "https-auth", detail: "rejected" }),
+      ),
     });
 
     // act
@@ -1145,82 +2006,37 @@ test("GAUTH-04: a stored credential that a host with no Device Flow rejects rend
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message:
-          'Some operations have failed.\n\n⊘ urlmp-rejected [project] (failed)\n  ⊘ urlmp-rejected (failed) {authentication required}\n    cause: Failed to update marketplace "urlmp-rejected". -> gitlab.example.com rejected the stored credential',
+        message: `Some operations have failed.\n\n⊘ urlmp-rejected [project] (failed)\n  ⊘ urlmp-rejected (failed) {authentication required}\n    cause: Failed to update marketplace "urlmp-rejected". -> git ls-remote failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
         severity: "error",
       },
     ]);
   });
 });
 
-test("GAUTH-05: a cancelled Device Flow on a github.com url refresh renders {authentication required} with NO stored-credential cause line", async () => {
+test("GAUTH-04: a github refresh whose git found no credential renders {authentication required}, not the lying {network unreachable}", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
-    // The case-sensitive github.com prefix check leaves this a `url` source,
-    // but URL host parsing lowercases it to the provider-registered host.
-    await seedUrlMarketplace({ cwd, name: "urlmp-github", ref: "main", host: "GitHub.com" });
+    await seedGithubMarketplace({ cwd, name: "private-mp", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const authError = Object.assign(new Error("cancelled"), { code: "UserCanceledError" });
-    const { gitOps, state } = createGitOps({ fetchThrows: authError });
+    // GAUTH-04: git found no credential for the github host, so the run
+    // fails as https-auth, here with a cause -- NOT a network failure.
+    const authError = remoteFailure(
+      { kind: "https-auth", detail: "no-credential" },
+      new Error("cancelled"),
+    );
+    const { gitOps } = createGitOps({ remoteThrows: authError });
 
     // act
     await updateMarketplace({
       completionCache: createCompletionCache(),
       ctx,
       run,
-      name: "urlmp-github",
-      scope: "project",
-      cwd,
-      gitOps,
-      credentialOps,
-    });
-
-    // assert
-    const fetchedAuth = state.fetchCalls[0]?.auth;
-    assert.ok(fetchedAuth?.kind === "device-flow");
-    assert.deepStrictEqual(fetchedAuth, {
-      credentialOps,
-      host: "github.com",
-      kind: "device-flow",
-      onAuthRequired: fetchedAuth.onAuthRequired,
-    });
-    // On a registry host the story is a declined or expired Device Flow, not a
-    // missing stored credential, so no cause line is attached.
-    assert.deepStrictEqual(notifications, [
-      {
-        message:
-          'Some operations have failed.\n\n⊘ urlmp-github [project] (failed)\n  ⊘ urlmp-github (failed) {authentication required}\n    cause: Failed to update marketplace "urlmp-github". -> cancelled',
-        severity: "error",
-      },
-    ]);
-  });
-});
-
-test("GAUTH-02: a declined/failed Device Flow (UserCanceledError) on refresh renders {authentication required}, not the lying {network unreachable}", async () => {
-  await withHermeticHome(async ({ cwd }) => {
-    // arrange
-    await seedGithubMarketplace({ cwd, name: "declined", ref: "main" });
-    const { ctx, run, notifications } = makeCtx();
-    // A denied/expired Device Flow (or a poll network error) makes
-    // platform/git.ts's onAuth return `{ cancel: true }`, which
-    // isomorphic-git throws as `UserCanceledError` -- NOT an HttpError
-    // 401/403 and NOT a network errno.
-    const authError = Object.assign(new Error("cancelled"), { code: "UserCanceledError" });
-    const { gitOps } = createGitOps({ fetchThrows: authError });
-
-    // act
-    await updateMarketplace({
-      completionCache: createCompletionCache(),
-      ctx,
-      run,
-      name: "declined",
+      name: "private-mp",
       scope: "project",
       cwd,
       gitOps,
@@ -1240,34 +2056,21 @@ test("GAUTH-02: a declined/failed Device Flow (UserCanceledError) on refresh ren
 test("UXG-05: github-source refresh whose manifest content CHANGES renders `(updated)` (change detected, source-kind-uniform)", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
-    const { cloneDir } = await seedGithubMarketplace({ cwd, name: "official", ref: "main" });
+    await seedGithubMarketplace({ cwd, name: "official", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000003" },
-    });
-
-    // Wrap the mock so that AFTER checkout (the point a real fetch+checkout
-    // would have advanced the working tree) the clone dir's marketplace.json
-    // carries DIFFERENT validated content than the pre-refresh persisted
-    // manifest. The change detector compares parsed/validated content pre vs
-    // post, so a genuine content change must render `(updated)`.
-    const manifestPath = path.join(cloneDir, ".claude-plugin", "marketplace.json");
-    const changedGitOps: typeof gitOps = {
-      ...gitOps,
-      async checkout(opts): Promise<void> {
-        await gitOps.checkout(opts);
-        // Overwrite with a schema-valid manifest that differs in content
-        // (an added plugin entry) so the post-refresh content key differs.
-        await writeFile(
-          manifestPath,
+    // The re-clone carries a schema-valid manifest that differs in content
+    // (an added plugin entry), so the post-refresh content key differs.
+    const { gitOps: changedGitOps } = createGitOps({
+      onRefresh: (dir) =>
+        writeFile(
+          path.join(dir, ".claude-plugin", "marketplace.json"),
           JSON.stringify({
             name: "official",
             plugins: [{ name: "newly-added", source: "./newly-added" }],
           }),
           "utf8",
-        );
-      },
-    };
+        ),
+    });
 
     // act
     await updateMarketplace({
@@ -1288,7 +2091,7 @@ test("UXG-05: github-source refresh whose manifest content CHANGES renders `(upd
     // Content changed -> `(updated)`, severity success (undefined), no reload
     // trailer (no plugin children). Catalog UAT state `manifest-refresh-changed`.
     assert.equal(first.severity, undefined);
-    assert.equal(first.message, "● official [project] (updated)");
+    assert.equal(first.message, `● official [project] (updated)\n${HTTPS_CLONE_LINE}`);
     assert.equal(first.message.includes("/reload to pick up changes"), false);
   });
 });
@@ -1337,26 +2140,12 @@ test("UXG-05: path-source refresh whose local manifest is UNCHANGED renders the 
   });
 });
 
-test("CR-01 / D-14 default-branch: forceUpdateRef target is refs/heads/<branch>, NOT the HEAD SHA", async () => {
-  // Default-branch tracking (storedRef === undefined): the seeded
-  // marketplace has no `ref` fragment. The refresh path must read the
-  // symbolic branch name via gitOps.currentBranch(), then
-  // forceUpdateRef("refs/heads/<branch>", remoteSha) -- NOT
-  // resolveRef("HEAD") (which returns a SHA) as the ref argument, which
-  // would produce a meaningless `refs/<40-hex>` write.
+test("D-SG-10: a github source without a ref asks the remote for its HEAD and clones its default branch", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedGithubMarketplace({ cwd, name: "defaultbranch" });
-    const { ctx, run } = makeCtx();
-    const remoteSha = "abcdef000000000000000000000000000000000a";
-    const { gitOps, state } = createGitOps({
-      remoteRefs: {
-        "refs/remotes/origin/HEAD": remoteSha,
-        "refs/remotes/origin/main": remoteSha,
-      },
-      localRefs: { "refs/heads/main": "0000000000000000000000000000000000000001" },
-      currentBranchOverride: "main",
-    });
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps, state } = createGitOps();
 
     // act
     await updateMarketplace({
@@ -1370,143 +2159,84 @@ test("CR-01 / D-14 default-branch: forceUpdateRef target is refs/heads/<branch>,
     });
 
     // assert
-
-    // currentBranch was consulted (CR-01 contract).
-    assert.equal(state.currentBranchCalls.length, 1);
-    // forceUpdateRef received the symbolic-name form, NOT a 40-hex SHA.
-    assert.equal(state.forceUpdateRefCalls.length, 1);
-    const fur = state.forceUpdateRefCalls[0];
-    assert.ok(fur !== undefined);
-    assert.equal(fur.ref, "refs/heads/main");
-    assert.equal(fur.value, remoteSha);
-    assert.equal(/^[a-f0-9]{40}$/i.test(fur.ref), false, "ref must NOT be a raw SHA");
-    // Checkout is by branch name, not SHA.
-    assert.equal(state.checkoutCalls.length, 1);
-    const co = state.checkoutCalls[0];
-    assert.ok(co !== undefined);
-    assert.equal(co.ref, "main");
+    assert.deepStrictEqual(notifications, [
+      { message: `● defaultbranch [project] (skipped) {up-to-date}\n${HTTPS_CLONE_LINE}` },
+    ]);
+    assert.deepStrictEqual(
+      state.lsRemoteCalls.map(({ url, ref }) => ({ url, ref })),
+      [{ url: "https://github.com/anthropics/claude-plugins-official.git", ref: undefined }],
+    );
+    assert.deepStrictEqual(
+      state.cloneCalls.map(({ url, ref, singleBranch }) => ({ url, ref, singleBranch })),
+      [
+        {
+          url: "https://github.com/anthropics/claude-plugins-official.git",
+          ref: undefined,
+          singleBranch: undefined,
+        },
+      ],
+    );
   });
 });
 
-test("CR-01 / D-14 default-branch: detached HEAD -> checkout SHA directly, no forceUpdateRef", async () => {
-  // When currentBranch() returns undefined (detached HEAD), the refresh
-  // path must NOT write any local ref -- there is no symbolic branch
-  // to advance. It checks out the remote SHA directly.
-  await withHermeticHome(async ({ cwd }) => {
-    // arrange
-    await seedGithubMarketplace({ cwd, name: "detached" });
-    const { ctx, run } = makeCtx();
-    const remoteSha = "abcdef000000000000000000000000000000000b";
-    const { gitOps, state } = createGitOps({
-      remoteRefs: {
-        "refs/remotes/origin/HEAD": remoteSha,
-        "refs/remotes/origin/main": remoteSha,
-      },
-      currentBranchOverride: null, // null = detached HEAD
+for (const { title, sha, expectedClones, expectedPinnedCheckouts, cloneLines } of [
+  {
+    title: "equal to HEAD is current",
+    sha: LOCAL_COMMIT,
+    expectedClones: 0,
+    expectedPinnedCheckouts: [],
+    cloneLines: "",
+  },
+  {
+    title: "other than HEAD is cloned again at that commit",
+    sha: REMOTE_COMMIT,
+    expectedClones: 1,
+    expectedPinnedCheckouts: [REMOTE_COMMIT],
+    cloneLines: `\n${HTTPS_CLONE_LINE}`,
+  },
+]) {
+  test(`D-SG-10: a github source pinned to a commit ${title} with no ls-remote`, async () => {
+    await withHermeticHome(async ({ cwd }) => {
+      // arrange
+      await seedGithubMarketplace({ cwd, name: "pinned", ref: sha });
+      const { ctx, run, notifications } = makeCtx();
+      const { gitOps, state } = createGitOps();
+
+      // act
+      await updateMarketplace({
+        completionCache: createCompletionCache(),
+        ctx,
+        run,
+        name: "pinned",
+        scope: "project",
+        cwd,
+        gitOps,
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        { message: `● pinned [project] (skipped) {up-to-date}${cloneLines}` },
+      ]);
+      assert.deepStrictEqual(state.lsRemoteCalls, []);
+      assert.strictEqual(state.cloneCalls.length, expectedClones);
+      assert.deepStrictEqual(
+        state.calls.checkoutPinnedCommit.map((call) => call.sha),
+        expectedPinnedCheckouts,
+      );
     });
-
-    // act
-    await updateMarketplace({
-      completionCache: createCompletionCache(),
-      ctx,
-      run,
-      name: "detached",
-      scope: "project",
-      cwd,
-      gitOps,
-    });
-
-    // assert
-
-    assert.equal(state.currentBranchCalls.length, 1);
-    assert.equal(state.forceUpdateRefCalls.length, 0, "detached HEAD must NOT write local ref");
-    assert.equal(state.checkoutCalls.length, 1);
-    const co = state.checkoutCalls[0];
-    assert.ok(co !== undefined);
-    assert.equal(co.ref, remoteSha);
   });
-});
+}
 
-test("D-14: detached-HEAD path checks out SHA directly without forceUpdateRef", async () => {
-  await withHermeticHome(async ({ cwd }) => {
-    // arrange
-    const sha = "abcdef0000000000000000000000000000000002";
-    await seedGithubMarketplace({ cwd, name: "pinned", ref: sha });
-    const { ctx, run } = makeCtx();
-    // Mock has the SHA available as a 40-char hex; resolveRef of
-    // refs/remotes/origin/<sha> will throw (no such branch), forcing
-    // the detached path.
-    const { gitOps, state } = createGitOps();
-
-    // act
-    await updateMarketplace({
-      completionCache: createCompletionCache(),
-      ctx,
-      run,
-      name: "pinned",
-      scope: "project",
-      cwd,
-      gitOps,
-    });
-
-    // assert
-
-    // forceUpdateRef should NOT have been called for detached-HEAD.
-    assert.equal(state.forceUpdateRefCalls.length, 0);
-    // checkout WAS called with the SHA.
-    assert.equal(state.checkoutCalls.length, 1);
-    const co = state.checkoutCalls[0];
-    assert.ok(co !== undefined);
-    assert.equal(co.ref, sha);
-  });
-});
-
-test("D-14: SHA-no-longer-exists (checkout throws) surfaces as notifyError with chained cause", async () => {
-  await withHermeticHome(async ({ cwd }) => {
-    // arrange
-    await seedGithubMarketplace({ cwd, name: "rewritten", ref: "deadbeef" });
-    const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      checkoutThrows: new Error("mock: ref deadbeef no longer exists on remote"),
-    });
-
-    // act
-    await updateMarketplace({
-      completionCache: createCompletionCache(),
-      ctx,
-      run,
-      name: "rewritten",
-      scope: "project",
-      cwd,
-      gitOps,
-    });
-
-    // assert
-
-    // The marketplace header carries no cause (SNM-10), so the underlying
-    // MarketplaceUpdateError is surfaced through a synthetic failed-plugin
-    // child whose cause drives the depth-5 cause-chain trailer. The chain
-    // carries the checkout-throw text the user needs to diagnose the
-    // failure (MU-5); `err.retryHint` remains on MarketplaceUpdateError for
-    // programmatic inspection.
-    assert.equal(notifications.length, 1);
-    const first = notifications[0];
-    assert.ok(first !== undefined);
-    assert.equal(first.severity, "error");
-    assert.match(first.message, /^⊘ rewritten \[project\] \(failed\)$/m);
-    assert.match(first.message, /cause:.*ref deadbeef no longer exists on remote/);
-  });
-});
-
-test("CR-05 / MU-5: pre-fetch failure (gitOps.fetch throws) does NOT append 'Retry the command.'", async () => {
+test("CR-05 / MU-5: refresh failure before the swap (ls-remote and re-clone throw) does NOT append 'Retry the command.'", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedGithubMarketplace({ cwd, name: "offline", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    // Simulate DNS / network-unreachable on fetch -- cloneAdvanced must
-    // stay false, so the retry hint is suppressed.
+    // Simulate DNS / network-unreachable on the freshness ls-remote and the
+    // re-clone -- the refresh fails before a new clone replaces the checkout,
+    // so cloneAdvanced must stay false and the retry hint is suppressed.
     const { gitOps } = createGitOps({
-      fetchThrows: new Error("mock: ENETUNREACH https://github.com"),
+      remoteThrows: new Error("mock: ENETUNREACH https://github.com"),
     });
     // act
     await updateMarketplace({
@@ -1525,11 +2255,12 @@ test("CR-05 / MU-5: pre-fetch failure (gitOps.fetch throws) does NOT append 'Ret
     const first = notifications[0];
     assert.ok(first !== undefined);
     assert.equal(first.severity, "error");
-    // The fetch-throw cause is surfaced through the synthetic failed-plugin
-    // child's cause-chain trailer so the user sees the network failure. The
-    // retry-hint suppression (cloneAdvanced=false on a pre-fetch throw) is a
-    // property of MarketplaceUpdateError.retryHint, not the notify bytes; the
-    // surfaced cause does not include the "Retry the command." anchor.
+    // The cause of the failed git request is surfaced through the synthetic
+    // failed-plugin child's cause-chain trailer so the user sees the network
+    // failure. The retry-hint suppression (cloneAdvanced=false when the refresh
+    // throws before the swap) is a property of
+    // MarketplaceUpdateError.retryHint, not the notify bytes; the surfaced
+    // cause does not include the "Retry the command." anchor.
     assert.match(first.message, /^⊘ offline \[project\] \(failed\)$/m);
     assert.match(first.message, /cause:.*ENETUNREACH/);
     assert.doesNotMatch(first.message, /Retry the command\./);
@@ -1558,7 +2289,7 @@ test("D-PL8-24: a refresh whose fetch is aborted leaves state.json, the clone, a
     const cloneBefore = await directoryBytes(cloneDir);
     const { ctx, run } = makeCtx();
     const { gitOps } = createGitOps({
-      fetchThrows: new DOMException("This operation was aborted", "AbortError"),
+      remoteThrows: new DOMException("This operation was aborted", "AbortError"),
     });
 
     // act
@@ -1585,24 +2316,18 @@ test("D-PL10-17: clone advances to an invalid manifest without a retry hint", as
     // Seed with a VALID manifest and its saved baseline. The clone-advanced + POST-revalidation-fails path under test is reached
     // by overwriting the manifest with INVALID content in the checkout override
     // (mirrors the UXG-05 "changed" test's checkout-rewrite pattern).
-    const { cloneDir } = await seedGithubMarketplace({ cwd, name: "broken" });
+    await seedGithubMarketplace({ cwd, name: "broken" });
 
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/HEAD": "abcdef0000000000000000000000000000000003" },
-      localRefs: { HEAD: "abcdef0000000000000000000000000000000003" },
-    });
-    const brokenGitOps: typeof gitOps = {
-      ...gitOps,
-      async checkout(opts): Promise<void> {
-        await gitOps.checkout(opts);
+    const { gitOps: brokenGitOps } = createGitOps({
+      async onRefresh(dir): Promise<void> {
         // After the clone advances (fetch + checkout), the working-tree
         // manifest is INVALID, so the read of the recorded manifest throws ->
         // MarketplaceUpdateError that identifies the invalid manifest without
         // suggesting that the same invalid revision should be retried.
-        await cp(fixtureMarketplaceDir("invalid-manifest"), cloneDir, { recursive: true });
+        await cp(fixtureMarketplaceDir("invalid-manifest"), dir, { recursive: true });
       },
-    };
+    });
     // act
     await updateMarketplace({
       completionCache: createCompletionCache(),
@@ -1628,17 +2353,15 @@ test("D-PL10-17: clone advances to an invalid manifest without a retry hint", as
   });
 });
 
-test("CR-05 / MU-5: url-source pre-fetch failure (gitOps.fetch throws) does NOT append 'Retry the command.'", async () => {
+test("CR-05 / MU-5: url-source refresh failure before the swap (ls-remote and re-clone throw) does NOT append 'Retry the command.'", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedUrlMarketplace({ cwd, name: "urloffline" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    // cloneAdvanced stays false because onFetchSucceeded never fires.
+    // cloneAdvanced stays false because the refresh never replaces the
+    // checkout, so onReplaced never runs.
     const { gitOps } = createGitOps({
-      fetchThrows: Object.assign(new Error("mock: ENETUNREACH https://gitlab.example.com"), {
-        code: "ENETUNREACH",
-      }),
+      remoteThrows: remoteFailure({ kind: "network", curlCode: 7 }),
     });
 
     // act
@@ -1650,14 +2373,13 @@ test("CR-05 / MU-5: url-source pre-fetch failure (gitOps.fetch throws) does NOT 
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
         message:
-          'Some operations have failed.\n\n⊘ urloffline [project] (failed)\n  ⊘ urloffline (failed) {network unreachable}\n    cause: Failed to update marketplace "urloffline". -> mock: ENETUNREACH https://gitlab.example.com',
+          'Some operations have failed.\n\n⊘ urloffline [project] (failed)\n  ⊘ urloffline (failed) {network unreachable}\n    cause: Failed to update marketplace "urloffline". -> git ls-remote failed: network, exit code 128',
         severity: "error",
       },
     ]);
@@ -1667,22 +2389,17 @@ test("CR-05 / MU-5: url-source pre-fetch failure (gitOps.fetch throws) does NOT 
 test("D-PL10-17: url-source clone advances to an invalid manifest without a retry hint", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
-    const { cloneDir } = await seedUrlMarketplace({ cwd, name: "urlbroken" });
+    await seedUrlMarketplace({ cwd, name: "urlbroken" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/HEAD": "abcdef0000000000000000000000000000000003" },
-      localRefs: { HEAD: "abcdef0000000000000000000000000000000003" },
-    });
-    const brokenGitOps: typeof gitOps = {
-      ...gitOps,
-      async checkout(opts): Promise<void> {
-        await gitOps.checkout(opts);
-        // The fetch succeeded (cloneAdvanced via onFetchSucceeded), then the
-        // working-tree manifest turns INVALID so the POST re-validation throws.
-        await cp(fixtureMarketplaceDir("invalid-manifest"), cloneDir, { recursive: true });
+    const { gitOps: brokenGitOps } = createGitOps({
+      async onRefresh(dir): Promise<void> {
+        // The re-clone wrote the remote's tree and this hook runs before the
+        // swap. It turns the manifest INVALID, so the post-swap validation
+        // throws. onReplaced, which sets cloneAdvanced, runs once the new clone
+        // is the live checkout, before that validation.
+        await cp(fixtureMarketplaceDir("invalid-manifest"), dir, { recursive: true });
       },
-    };
+    });
 
     // act
     await updateMarketplace({
@@ -1693,7 +2410,6 @@ test("D-PL10-17: url-source clone advances to an invalid manifest without a retr
       scope: "project",
       cwd,
       gitOps: brokenGitOps,
-      credentialOps,
     });
 
     // assert
@@ -1730,7 +2446,8 @@ test("WR-02: corrupt pre-existing manifest routes to (failed), never a silent no
 
     const { ctx, run, notifications } = makeCtx();
     const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000123" },
+      onRefresh: (dir) =>
+        writeFile(path.join(dir, ".claude-plugin", "marketplace.json"), "{ not valid json", "utf8"),
     });
     // act
     await updateMarketplace({
@@ -1768,19 +2485,7 @@ test("a legacy git record whose manifest cannot be read fails the update instead
     await rm(manifestPath);
     await mkdir(manifestPath);
     const { ctx, run, notifications } = makeCtx();
-    const git = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000123" },
-    });
-    let fetchCalls = 0;
-    const gitOps: GitOps = {
-      ...git.gitOps,
-      async fetch(fetchOptions): Promise<void> {
-        fetchCalls += 1;
-        await git.gitOps.fetch(fetchOptions);
-        await rm(manifestPath, { recursive: true });
-        await writeFile(manifestPath, VALID_MANIFEST_JSON, "utf8");
-      },
-    };
+    const { gitOps, state } = createGitOps();
 
     // act
     await updateMarketplace({
@@ -1794,13 +2499,14 @@ test("a legacy git record whose manifest cannot be read fails the update instead
     });
 
     // assert
-    assert.strictEqual(fetchCalls, 0);
+    assert.deepStrictEqual(state.lsRemoteCalls, []);
+    assert.deepStrictEqual(state.cloneCalls, []);
     assert.equal(notifications.length, 1);
     assert.match(notifications[0]?.message ?? "", /^⊘ unreadable \[project\] \(failed\)/m);
   });
 });
 
-test("a legacy git record with a corrupt on-disk manifest recovers once the fetch repairs it", async () => {
+test("a legacy git record with a corrupt on-disk manifest recovers once the re-clone repairs it", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     const { cloneDir } = await seedGithubMarketplace({
@@ -1811,16 +2517,14 @@ test("a legacy git record with a corrupt on-disk manifest recovers once the fetc
     });
     const manifestPath = path.join(cloneDir, ".claude-plugin", "marketplace.json");
     await writeFile(manifestPath, "{ not valid json", "utf8");
-    const git = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000123" },
+    const { gitOps } = createGitOps({
+      onRefresh: (dir) =>
+        writeFile(
+          path.join(dir, ".claude-plugin", "marketplace.json"),
+          VALID_MANIFEST_JSON,
+          "utf8",
+        ),
     });
-    const gitOps: GitOps = {
-      ...git.gitOps,
-      async fetch(fetchOptions): Promise<void> {
-        await git.gitOps.fetch(fetchOptions);
-        await writeFile(manifestPath, VALID_MANIFEST_JSON, "utf8");
-      },
-    };
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -1835,7 +2539,9 @@ test("a legacy git record with a corrupt on-disk manifest recovers once the fetc
     });
 
     // assert
-    assert.deepStrictEqual(notifications, [{ message: "● corrupt [project] (updated)" }]);
+    assert.deepStrictEqual(notifications, [
+      { message: `● corrupt [project] (updated)\n${HTTPS_CLONE_LINE}` },
+    ]);
     assert.strictEqual(
       (await loadState(locationsFor("project", cwd).extensionRoot)).marketplaces.corrupt
         ?.lastSuccessfulManifest,
@@ -1879,7 +2585,6 @@ for (const { kind, seed } of [
       const recordBefore = (await loadState(extensionRoot)).marketplaces.tools;
       const { ctx, run, notifications } = makeCtx();
       const { calls, gitOps } = makeForbiddenGitOps();
-      const { credOps: credentialOps } = createCredentialOps();
       let parseMessage = "";
       try {
         JSON.parse("");
@@ -1896,7 +2601,6 @@ for (const { kind, seed } of [
         scope: "project",
         cwd,
         gitOps,
-        credentialOps,
       });
 
       // assert
@@ -2107,8 +2811,6 @@ test("a pre-persistence manifest failure leaves cache rows intact and calls zero
 
       // Zero gitOps -- the failure path is network-free.
       assert.equal(state.cloneCalls.length, 0);
-      assert.equal(state.fetchCalls.length, 0);
-      assert.equal(state.forceUpdateRefCalls.length, 0);
       assert.equal(state.checkoutCalls.length, 0);
       assert.equal(state.resolveRefCalls.length, 0);
       assert.strictEqual(drop.mock.callCount(), 0);
@@ -2280,7 +2982,7 @@ test("an unclassified github fetch failure renders a failed row with no reason",
     const { gitOps } = createGitOps({
       // A plain Error carries no errno code and no HTTP status, so no rule
       // names its cause and the row shows only the cause line.
-      fetchThrows: new Error("mock: connection failed reaching github.com"),
+      remoteThrows: new Error("mock: connection failed reaching github.com"),
     });
     // act
     await updateMarketplace({
@@ -2311,7 +3013,7 @@ for (const code of ["EACCES", "EPERM"] as const) {
       await seedGithubMarketplace({ cwd, name: "denied", ref: "main" });
       const { ctx, run, notifications } = makeCtx();
       const { gitOps } = createGitOps({
-        fetchThrows: Object.assign(new Error(`${code}: clone write refused`), { code }),
+        remoteThrows: Object.assign(new Error(`${code}: clone write refused`), { code }),
       });
 
       // act
@@ -2349,9 +3051,7 @@ test("autoupdate calls each installed plugin in record order", async () => {
       plugins: { zeta: makePluginRecord(), alpha: makePluginRecord() },
     });
     const { ctx, run } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000004" },
-    });
+    const { gitOps } = createGitOps();
     const calls: { plugin: string; marketplace: string }[] = [];
     const pluginUpdate: PluginUpdateFn = async (plugin, marketplace) => {
       calls.push({ plugin, marketplace });
@@ -2471,9 +3171,7 @@ test("autoupdate off never invokes a plugin update", async () => {
       plugins: { hello: makePluginRecord() },
     });
     const { ctx, run } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000005" },
-    });
+    const { gitOps } = createGitOps();
     let pluginUpdateCalled = false;
     const pluginUpdate: PluginUpdateFn = async () => {
       pluginUpdateCalled = true;
@@ -2525,9 +3223,7 @@ for (const { name, expectedCalls } of [
         plugins: { hello: makePluginRecord() },
       });
       const { ctx, run } = makeCtx();
-      const { gitOps } = createGitOps({
-        remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000005" },
-      });
+      const { gitOps } = createGitOps();
       const calls: string[] = [];
       const pluginUpdate: PluginUpdateFn = async (plugin) => {
         calls.push(plugin);
@@ -2577,9 +3273,7 @@ test("autoupdate continues in installed order after an ordinary plugin failure",
     const before = await loadState(locations.extensionRoot);
     const calls: string[] = [];
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000010" },
-    });
+    const { gitOps } = createGitOps();
 
     // act
     await updateMarketplace({
@@ -2619,6 +3313,7 @@ test("autoupdate continues in installed order after an ordinary plugin failure",
         message:
           "A plugin operation has failed.\n\n" +
           "● ordered [project] (updated)\n" +
+          `${HTTPS_CLONE_LINE}\n` +
           "  ⊘ zeta (failed) {unreadable manifest}\n" +
           "    cause: zeta update failed\n" +
           "  ● alpha v1.0.0 → v1.1.0 (updated)\n\n" +
@@ -2664,9 +3359,7 @@ test("LIFE-06: cascade mapper carries a preflight `not in manifest` skip through
     assert.ok(before !== undefined);
 
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000009" },
-    });
+    const { gitOps } = createGitOps();
     // The exact outcome shape the shared preflight produces for a record whose
     // manifest entry is gone: the recorded version as `fromVersion`, and the
     // reason ALREADY narrowed.
@@ -2919,9 +3612,7 @@ test("CMC-26 / MSG-GR-3: cascade body emits per-plugin rows sorted alphabeticall
       },
     });
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000006" },
-    });
+    const { gitOps } = createGitOps();
     // PluginUpdateOutcome is a discriminated union; each partition variant
     // has different required fields. Construct a fixture per branch.
     const pluginUpdate: PluginUpdateFn = (plugin) => {
@@ -3033,9 +3724,7 @@ test("MU-9 + MSG-RH-1: success emits canonical reload hint trailer for updated p
       plugins: { x: makePluginRecord(), a: makePluginRecord() },
     });
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000007" },
-    });
+    const { gitOps } = createGitOps();
     const pluginUpdate: PluginUpdateFn = async (plugin) =>
       Promise.resolve({
         partition: "updated",
@@ -3089,9 +3778,7 @@ test("UXG-05 (UAT Test-3 gap) + RH-1 + SNM-33 / D-22-01: autoupdate-ON cascade a
     // The mock git ops advance the ref but do NOT rewrite the seeded
     // `valid-marketplace` fixture, so the refresh re-validates byte-identical
     // manifest content -> snapshot.changed === false.
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000008" },
-    });
+    const { gitOps } = createGitOps();
     const pluginUpdate: PluginUpdateFn = async (plugin) =>
       Promise.resolve({
         partition: "unchanged",
@@ -3123,13 +3810,67 @@ test("UXG-05 (UAT Test-3 gap) + RH-1 + SNM-33 / D-22-01: autoupdate-ON cascade a
     // severity to info per UXG-02 / D-28-06/07.
     const first = notifications[0];
     assert.ok(first !== undefined);
-    assert.equal(first.message, "● noupd [project] (skipped) {up-to-date}");
+    assert.equal(first.message, `● noupd [project] (skipped) {up-to-date}\n${HTTPS_CLONE_LINE}`);
     assert.equal(first.severity, undefined);
     assert.deepStrictEqual(await readPluginRecord(locations.extensionRoot, "noupd", "p"), before);
     // SNM-33 / D-22-01 (G-MIL-06): no plugin row carries a state-change token
     // (plugins:[]), and a marketplace record is not a Pi-visible resource, so
     // the trailer is suppressed -- shouldEmitReloadHint is plugin-row-driven.
     assert.doesNotMatch(first.message, /\/reload to pick up changes/);
+  });
+});
+
+test("D-SG-22: an all-unchanged autoupdate cascade keeps the up-to-date row of a plugin its update cloned and drops the others", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({
+      cwd,
+      name: "noupd",
+      ref: "main",
+      autoupdate: true,
+      plugins: { p: makePluginRecord(), q: makePluginRecord() },
+    });
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps();
+    const pluginUpdate: PluginUpdateFn = async (plugin) =>
+      Promise.resolve({
+        partition: "unchanged",
+        name: plugin,
+        fromVersion: "0.0.1",
+        toVersion: "0.0.1",
+        declaresAgents: false,
+        declaresMcp: false,
+        constraint: undefined,
+        declaresWorkflows: false,
+        ...(plugin === "p" && {
+          clone: { note: "ssh-not-configured", url: "https://github.com/acme/p.git" },
+        }),
+      });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "noupd",
+      scope: "project",
+      cwd,
+      gitOps,
+      pluginUpdate,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      notifications.map(({ message }) => message),
+      [
+        [
+          "● noupd [project] (skipped) {up-to-date}",
+          HTTPS_CLONE_LINE,
+          "  ⊘ p (skipped) {up-to-date}",
+          "    SSH not configured, cloning via HTTPS: https://github.com/acme/p.git",
+        ].join("\n"),
+      ],
+    );
   });
 });
 
@@ -3148,9 +3889,7 @@ test("UXG-05 (UAT Test-3 gap) regression guard: autoupdate-ON cascade where a pl
     // NOT rewrite the seeded fixture, so snapshot.changed === false. The ONLY
     // difference is the cascade outcome -- a plugin actually updated, so
     // outcomes.every(unchanged) is false and the no-op gate does NOT fire.
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000009" },
-    });
+    const { gitOps } = createGitOps();
     const pluginUpdate: PluginUpdateFn = async (plugin) =>
       Promise.resolve({
         partition: "updated",
@@ -3234,9 +3973,7 @@ test("a repeated autoupdate collapses after the first run changes a plugin", asy
       );
     };
 
-    const git = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000009" },
-    });
+    const git = createGitOps();
     const first = makeCtx();
     const second = makeCtx();
 
@@ -3283,9 +4020,7 @@ test("AFILE-04: a marketplace update whose autoupdate cascade rewrites a comment
       plugins: { alpha: makePluginRecord(), beta: makePluginRecord() },
     });
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000010" },
-    });
+    const { gitOps } = createGitOps();
     const adapterNotice = {
       kind: "comments-dropped",
       scope: "project",
@@ -3341,6 +4076,7 @@ test("AFILE-04: a marketplace update whose autoupdate cascade rewrites a comment
         message:
           "A plugin operation has failed.\n\n" +
           "● official [project] (updated)\n" +
+          `${HTTPS_CLONE_LINE}\n` +
           "  ● alpha v0.0.1 → v0.0.2 (updated)\n" +
           "  ⊘ beta (failed) {permission denied}\n\n" +
           "/reload to pick up changes",
@@ -3369,9 +4105,7 @@ test("D-PL1-07 / D-PL1-09: an autoupdate cascade shows a moved plugin's staging 
       plugins: { alpha: makePluginRecord() },
     });
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000011" },
-    });
+    const { gitOps } = createGitOps();
     const pluginUpdate: PluginUpdateFn = async (plugin) =>
       Promise.resolve({
         partition: "updated",
@@ -3409,6 +4143,7 @@ test("D-PL1-07 / D-PL1-09: an autoupdate cascade shows a moved plugin's staging 
       {
         message:
           "● official [project] (updated)\n" +
+          `${HTTPS_CLONE_LINE}\n` +
           "  ● alpha v0.0.1 → v0.0.2 (updated)\n\n" +
           "/reload to pick up changes",
       },
@@ -3461,9 +4196,7 @@ test("D-PL9-21: a marketplace update shows an autoupdated plugin's package note 
       plugins: { alpha: makePluginRecord(), beta: makePluginRecord() },
     });
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000010" },
-    });
+    const { gitOps } = createGitOps();
     const packageNote = "Plugin dependency install failed (npm): no output";
     const outcomes: Record<string, PluginUpdateOutcome> = {
       alpha: updatedOutcome("alpha", {
@@ -3493,6 +4226,7 @@ test("D-PL9-21: a marketplace update shows an autoupdated plugin's package note 
       {
         message:
           "● official [project] (updated)\n" +
+          `${HTTPS_CLONE_LINE}\n` +
           "  ● alpha v0.0.1 → v0.0.2 (updated)\n" +
           "  ● beta v0.0.1 → v0.0.2 (updated)\n\n" +
           "/reload to pick up changes",
@@ -3525,9 +4259,7 @@ test("AFILE-04: a no-op marketplace update over a commented mcp-adapter.json sen
     const adapterPath = locationsFor("project", cwd).mcpAdapterJsonPath;
     await writeFile(adapterPath, adapter);
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000011" },
-    });
+    const { gitOps } = createGitOps();
     const pluginUpdate: PluginUpdateFn = async (plugin) =>
       Promise.resolve({
         partition: "unchanged",
@@ -3554,7 +4286,7 @@ test("AFILE-04: a no-op marketplace update over a commented mcp-adapter.json sen
 
     // assert
     assert.deepStrictEqual(notifications, [
-      { message: "● noupd [project] (skipped) {up-to-date}" },
+      { message: `● noupd [project] (skipped) {up-to-date}\n${HTTPS_CLONE_LINE}` },
     ]);
     assert.equal(await readFile(adapterPath, "utf8"), adapter);
   });
@@ -4117,8 +4849,6 @@ test("NFR-5: path-source update calls zero gitOps methods", async () => {
       // assert
 
       assert.equal(state.cloneCalls.length, 0);
-      assert.equal(state.fetchCalls.length, 0);
-      assert.equal(state.forceUpdateRefCalls.length, 0);
       assert.equal(state.checkoutCalls.length, 0);
       assert.equal(state.resolveRefCalls.length, 0);
     } finally {
@@ -4571,9 +5301,7 @@ test("drops a changed target after persistence and before its plugin cascade", a
       plugins: { alpha: makePluginRecord() },
     });
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000001" },
-    });
+    const { gitOps } = createGitOps();
     const locations = locationsFor("project", cwd);
     const state = await loadState(locations.extensionRoot);
     const record = state.marketplaces.official;
@@ -4648,7 +5376,9 @@ test("drops a changed target after persistence and before its plugin cascade", a
       },
     };
     assert.deepStrictEqual(notifications, [
-      { message: "● official [project] (updated)\n  ⊘ alpha (skipped) {up-to-date}" },
+      {
+        message: `● official [project] (updated)\n${HTTPS_CLONE_LINE}\n  ⊘ alpha (skipped) {up-to-date}`,
+      },
     ]);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), expectedState);
     assert.deepStrictEqual(rows, [{ name: "fresh-plugin", status: "available" }]);
@@ -4721,9 +5451,7 @@ test("a newly degraded autoupdate cascade emits its partial row and warning enve
       plugins: { hello: makePluginRecord() },
     });
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000042" },
-    });
+    const { gitOps } = createGitOps();
     const pluginUpdate: PluginUpdateFn = async (plugin) =>
       Promise.resolve<PluginUpdateOutcome>({
         partition: "updated",
@@ -4802,9 +5530,7 @@ test("SC-6 / MU-1: updateAllMarketplaces (no scope) processes user-scope marketp
     });
 
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000010" },
-    });
+    const { gitOps } = createGitOps();
 
     // Call without scope filter -- enumerates both scopes (SC-6).
     // act
@@ -4856,7 +5582,7 @@ test("SC-6 / MU-1: updateAllMarketplaces (no scope) with both scopes empty notif
   });
 });
 
-test("updateAllMarketplaces forwards optional Device Flow and plugin cascade ports", async (testContext) => {
+test("updateAllMarketplaces forwards the optional plugin cascade port", async (testContext) => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     const now = new Date("2026-09-01T12:00:00.000Z");
@@ -4873,7 +5599,6 @@ test("updateAllMarketplaces forwards optional Device Flow and plugin cascade por
     const locations = locationsFor("project", cwd);
     const configBytes = await readFile(locations.baseConfigJsonPath, "utf8");
     const { ctx, run, notifications } = makeCtx();
-    const deviceFlow = createDeviceFlowHttp();
     const cascadeCalls: Array<{ marketplace: string; plugin: string; scope: Scope }> = [];
     const pluginUpdate: PluginUpdateFn = (plugin, marketplace, scope) => {
       cascadeCalls.push({ marketplace, plugin, scope });
@@ -4896,7 +5621,6 @@ test("updateAllMarketplaces forwards optional Device Flow and plugin cascade por
       run,
       scope: "project",
       cwd,
-      deviceFlowHttp: deviceFlow.http,
       pluginUpdate,
     });
 
@@ -4909,7 +5633,6 @@ test("updateAllMarketplaces forwards optional Device Flow and plugin cascade por
     assert.deepStrictEqual(cascadeCalls, [
       { marketplace: "batch-mp", plugin: "alpha", scope: "project" },
     ]);
-    assert.deepStrictEqual(deviceFlow.calls, { requestCode: [], pollToken: [] });
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
       schemaVersion: 3,
       marketplaces: {
@@ -5255,7 +5978,6 @@ test("CR-01 TOCTOU: refreshOneMarketplace silently no-ops on a removed marketpla
     // NFR-5: the record-absent arm never reaches refreshRecord, so the
     // concurrent-removal no-op touches no network.
     assert.equal(gitState.cloneCalls.length, 0);
-    assert.equal(gitState.fetchCalls.length, 0);
     assert.equal(gitState.checkoutCalls.length, 0);
 
     const composed = notifications.map((n) => n.message).join("\n");
@@ -5313,88 +6035,20 @@ test("updateMarketplace: bare-form missing marketplace -> bracketless {marketpla
 });
 
 // ───────────────────────────────────────────────────────────────────────────
-// AUTH-02: silent-reuse contract + auth bundle forwarding
+// AUTH-02: auth bundle forwarding
 //
-// These tests lock the two halves of the AUTH-02 contract for marketplace
-// update:
-//   (a) When credentialOps.fill hits the keychain (post-add scenario),
-//       Device Flow does NOT trigger and no "Open ..." notification is
-//       emitted.
-//   (b) The GitAuthBundle is forwarded by reference into refreshGitHubClone
-//       (recorded on gitOps.fetch.auth), proving no re-bundling occurs.
+// The D-SG-10 re-clone carries the bundle of the marketplace's host
+// (recorded on gitOps.clone's auth).
 // ───────────────────────────────────────────────────────────────────────────
 
-test("AUTH-02 update: credentialOps.fill HIT yields silent reuse -- NO Device Flow notification emitted", async () => {
-  await withHermeticHome(async ({ cwd }) => {
-    // arrange
-    await seedGithubMarketplace({ cwd, name: "private-mp", ref: "main" });
-    const { ctx, run, notifications } = makeCtx();
-
-    // Pre-seed the credential store for github.com so fill() returns the
-    // stored token without triggering Device Flow.
-    const { credOps: credentialOps, state: credState } = createCredentialOps({
-      store: new Map([["github.com", { username: "x-access-token", password: "stored-token" }]]),
-    });
-
-    const { gitOps, state } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000020" },
-    });
-
-    // act
-    await updateMarketplace({
-      completionCache: createCompletionCache(),
-      ctx,
-      run,
-      name: "private-mp",
-      scope: "project",
-      cwd,
-      gitOps,
-      credentialOps,
-    });
-
-    // assert
-
-    // AUTH-02: Device Flow must NOT fire when credentialOps.fill hits the
-    // keychain. The "Open ..." notification is the Device Flow prompt; its
-    // absence confirms the silent-reuse path.
-    assert.equal(
-      notifications.filter((n) => n.message.startsWith("Open ")).length,
-      0,
-      "AUTH-02: Device Flow notify must NOT fire when credentialOps.fill hits the keychain",
-    );
-
-    // The fetch was called exactly once and the auth bundle was forwarded.
-    assert.equal(state.fetchCalls.length, 1);
-    assert.ok(state.fetchCalls[0]?.auth !== undefined);
-    assert.equal(state.fetchCalls[0]?.auth?.host, "github.com");
-    assert.strictEqual(state.fetchCalls[0]?.auth?.credentialOps, credentialOps);
-
-    // Exercise the closure end-to-end: buildAuthCallbacks reads the stored
-    // credential via credentialOps.fill and returns it as the onAuth result.
-    const fetchAuth = state.fetchCalls[0]?.auth;
-    assert.ok(fetchAuth !== undefined);
-    const cbs = buildAuthCallbacks(fetchAuth);
-    const credentials = await cbs.onAuth("https://github.com/owner/repo.git");
-    assert.deepStrictEqual(credentials, { username: "x-access-token", password: "stored-token" });
-    // fill was called once (from the closure exercised above).
-    assert.equal(credState.fillCalls.length, 1);
-  });
-});
-
-test("AUTH-02 update: the GitAuthBundle is forwarded by reference into refreshGitHubClone (recorded on gitOps.fetch)", async () => {
+test("AUTH-02 update: the re-clone carries the bundle of github.com", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedGithubMarketplace({ cwd, name: "ref-mp", ref: "main" });
     const { ctx, run } = makeCtx();
-
-    // Empty store: fill() returns null. Device Flow would normally trigger
-    // when onAuth is invoked, but gitOps.fetch is a pure stub so the
-    // callbacks are never called -- only the bundle reference is checked.
-    const { credOps: credentialOps } = createCredentialOps();
-
-    const { gitOps, state } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000021" },
-    });
+    // gitOps.clone is a pure stub, so the bundle is never used: only its
+    // reference is checked.
+    const { gitOps, state } = createGitOps();
 
     // act
     await updateMarketplace({
@@ -5405,33 +6059,22 @@ test("AUTH-02 update: the GitAuthBundle is forwarded by reference into refreshGi
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
 
-    // The auth bundle must be present on the recorded fetch call.
-    assert.equal(state.fetchCalls.length, 1);
-    assert.ok(state.fetchCalls[0]?.auth !== undefined);
-    assert.equal(state.fetchCalls[0]?.auth?.host, "github.com");
-    // Reference equality: the same credentialOps instance passed to
-    // updateMarketplace must appear on the recorded fetch auth bundle --
-    // proves no re-bundling occurred.
-    assert.strictEqual(state.fetchCalls[0]?.auth?.credentialOps, credentialOps);
-    assert.equal(state.fetchCalls[0]?.auth?.kind, "device-flow");
+    assert.equal(state.cloneCalls.length, 1);
+    assert.deepStrictEqual(state.cloneCalls[0]?.auth, { host: "github.com" });
   });
 });
 
-test("GHB-02: updating a GitHub marketplace under the override fetches with the override-host bundle", async (t) => {
+test("GHB-02: updating a GitHub marketplace under the override clones with the override-host bundle", async (t) => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     setGitHubBaseUrl(t, "https://mirror.example:8443/git");
     await seedGithubMarketplace({ cwd, name: "ref-mp", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const { gitOps, state } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000021" },
-    });
+    const { gitOps, state } = createGitOps();
 
     // act
     await updateMarketplace({
@@ -5442,34 +6085,32 @@ test("GHB-02: updating a GitHub marketplace under the override fetches with the 
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
-      { message: "● ref-mp [project] (skipped) {up-to-date}" },
+      { message: `● ref-mp [project] (skipped) {up-to-date}\n${HTTPS_CLONE_LINE}` },
     ]);
     assert.deepStrictEqual(
-      state.fetchCalls.map(({ auth }) => auth),
-      [{ credentialOps, host: "mirror.example:8443", kind: "stored-credential" }],
+      state.cloneCalls.map(({ auth }) => auth),
+      [{ host: "mirror.example:8443" }],
     );
   });
 });
 
 const OVERRIDE_WIRE_URL = "https://mirror.example:8443/git/anthropics/claude-plugins-official.git";
 
-test("UPD-12 / GHB-01: a cancelled credential lookup on a GitHub update under the override names git credential approve before the fetched URL", async (t) => {
+test("UPD-12 / GHB-01: a cancelled credential lookup on a GitHub update under the override shows the typed ls-remote line and the URL git fetched", async (t) => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     setGitHubBaseUrl(t, "https://mirror.example:8443/git");
     await seedGithubMarketplace({ cwd, name: "mirror-mp", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const authError = Object.assign(new Error("cancelled"), {
-      code: "UserCanceledError",
-      cause: new FetchedUrlCause(OVERRIDE_WIRE_URL),
-    });
-    const { gitOps } = createGitOps({ fetchThrows: authError });
+    const authError = remoteFailure(
+      { kind: "https-auth", detail: "no-credential" },
+      new FetchedUrlCause(OVERRIDE_WIRE_URL),
+    );
+    const { gitOps } = createGitOps({ remoteThrows: authError });
 
     // act
     await updateMarketplace({
@@ -5480,32 +6121,29 @@ test("UPD-12 / GHB-01: a cancelled credential lookup on a GitHub update under th
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message: `Some operations have failed.\n\n⊘ mirror-mp [project] (failed)\n  ⊘ mirror-mp (failed) {authentication required}\n    cause: Failed to update marketplace "mirror-mp". -> cancelled -> no credential was obtained for mirror.example:8443; store one with: printf 'protocol=https\\nhost=mirror.example:8443\\nusername=<user>\\npassword=<token>\\n\\n' | git credential approve -> fetched ${OVERRIDE_WIRE_URL}`,
+        message: `Some operations have failed.\n\n⊘ mirror-mp [project] (failed)\n${HTTPS_CLONE_LINE}\n  ⊘ mirror-mp (failed) {authentication required}\n    cause: Failed to update marketplace "mirror-mp". -> git ls-remote failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY} -> fetched ${OVERRIDE_WIRE_URL}`,
         severity: "error",
       },
     ]);
   });
 });
 
-test("UPD-12 / GHB-01: a GitHub update under the override that the host answers with 500 keeps its chain without the stored-credential line", async (t) => {
+test("UPD-12 / GHB-01: a GitHub update under the override that the host answers with 500 frames the status and the URL git fetched", async (t) => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     setGitHubBaseUrl(t, "https://mirror.example:8443/git");
     await seedGithubMarketplace({ cwd, name: "mirror-mp", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const httpErr = Object.assign(new Error("HTTP Error: 500 Internal Server Error"), {
-      code: "HttpError",
-      data: { statusCode: 500 },
-      cause: new FetchedUrlCause(OVERRIDE_WIRE_URL),
-    });
-    const { gitOps } = createGitOps({ fetchThrows: httpErr });
+    const httpErr = remoteFailure(
+      { kind: "network", httpStatus: 500 },
+      new FetchedUrlCause(OVERRIDE_WIRE_URL),
+    );
+    const { gitOps } = createGitOps({ remoteThrows: httpErr });
 
     // act
     await updateMarketplace({
@@ -5516,62 +6154,30 @@ test("UPD-12 / GHB-01: a GitHub update under the override that the host answers 
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message: `Some operations have failed.\n\n⊘ mirror-mp [project] (failed)\n  ⊘ mirror-mp (failed) {network error}\n    cause: 500 on ${OVERRIDE_WIRE_URL} -> HTTP Error: 500 Internal Server Error -> fetched ${OVERRIDE_WIRE_URL}`,
+        message: `Some operations have failed.\n\n⊘ mirror-mp [project] (failed)\n${HTTPS_CLONE_LINE}\n  ⊘ mirror-mp (failed) {network error}\n    cause: 500 on ${OVERRIDE_WIRE_URL} -> git ls-remote failed: network, exit code 128 -> fetched ${OVERRIDE_WIRE_URL}`,
         severity: "error",
       },
     ]);
   });
 });
 
-test("UPD-12 / GHB-01: a challenge after a cross-origin redirect on a GitHub update under the override keeps its chain without the stored-credential line", async (t) => {
+test("UPD-12 / GHB-01: a stored credential that the override host rejects shows the typed ls-remote line and the URL git fetched", async (t) => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     setGitHubBaseUrl(t, "https://mirror.example:8443/git");
     await seedGithubMarketplace({ cwd, name: "mirror-mp", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const challenge = new CrossOriginChallengeError("https://sso.example.com");
-    challenge.cause = new FetchedUrlCause(OVERRIDE_WIRE_URL);
-    const { gitOps } = createGitOps({ fetchThrows: challenge });
-
-    // act
-    await updateMarketplace({
-      completionCache: createCompletionCache(),
-      ctx,
-      run,
-      name: "mirror-mp",
-      scope: "project",
-      cwd,
-      gitOps,
-      credentialOps,
-    });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: `Some operations have failed.\n\n⊘ mirror-mp [project] (failed)\n  ⊘ mirror-mp (failed) {authentication required}\n    cause: Failed to update marketplace "mirror-mp". -> redirected request to https://sso.example.com asked for credentials; a credential is not sent after a redirect to another origin -> fetched ${OVERRIDE_WIRE_URL}`,
-        severity: "error",
-      },
-    ]);
-  });
-});
-
-test("UPD-12 / GHB-01: a stored credential that the override host rejects keeps its chain without the stored-credential line", async (t) => {
-  await withHermeticHome(async ({ cwd }) => {
-    // arrange
-    setGitHubBaseUrl(t, "https://mirror.example:8443/git");
-    await seedGithubMarketplace({ cwd, name: "mirror-mp", ref: "main" });
-    const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const rejection = new StoredCredentialRejectedError("mirror.example:8443");
+    const rejection = new StoredCredentialRejectedError(
+      "mirror.example:8443",
+      remoteFailure({ kind: "https-auth", detail: "rejected" }),
+    );
     rejection.cause = new FetchedUrlCause(OVERRIDE_WIRE_URL);
-    const { gitOps } = createGitOps({ fetchThrows: rejection });
+    const { gitOps } = createGitOps({ remoteThrows: rejection });
 
     // act
     await updateMarketplace({
@@ -5582,30 +6188,30 @@ test("UPD-12 / GHB-01: a stored credential that the override host rejects keeps 
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message: `Some operations have failed.\n\n⊘ mirror-mp [project] (failed)\n  ⊘ mirror-mp (failed) {authentication required}\n    cause: Failed to update marketplace "mirror-mp". -> mirror.example:8443 rejected the stored credential -> fetched ${OVERRIDE_WIRE_URL}`,
+        message: `Some operations have failed.\n\n⊘ mirror-mp [project] (failed)\n${HTTPS_CLONE_LINE}\n  ⊘ mirror-mp (failed) {authentication required}\n    cause: Failed to update marketplace "mirror-mp". -> git ls-remote failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY} -> fetched ${OVERRIDE_WIRE_URL}`,
         severity: "error",
       },
     ]);
   });
 });
 
-test("UPD-12: a non-Error fetch rejection on a GitHub update under the override reaches the failure row unchanged", async (t) => {
+test("UPD-12: a non-Error remote rejection on a GitHub update under the override reaches the failure row unchanged", async (t) => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     setGitHubBaseUrl(t, "https://mirror.example:8443/git");
     await seedGithubMarketplace({ cwd, name: "mirror-mp", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
     const gitOps: GitOps = {
       ...createGitOps().gitOps,
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the case is a non-Error rejection
-      fetch: () => Promise.reject("socket closed"),
+      resolveRemoteRef: () => Promise.reject("socket closed"),
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the case is a non-Error rejection
+      clone: () => Promise.reject("socket closed"),
     };
 
     // act
@@ -5617,7 +6223,6 @@ test("UPD-12: a non-Error fetch rejection on a GitHub update under the override 
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
@@ -5631,32 +6236,37 @@ test("UPD-12: a non-Error fetch rejection on a GitHub update under the override 
   });
 });
 
-test("GHB-04: a declined Device Flow on a GitHub update without the override keeps its chain without the stored-credential line", async () => {
+test("GAUTH-04, D-SG-33: a GitHub update without the override that git found no credential for names the GitHub remedy", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
-    await seedGithubMarketplace({ cwd, name: "declined", ref: "main" });
+    await seedGithubMarketplace({ cwd, name: "private-mp", ref: "main" });
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const authError = Object.assign(new Error("cancelled"), { code: "UserCanceledError" });
-    const { gitOps } = createGitOps({ fetchThrows: authError });
+    const authError = new GitCommandError(
+      { kind: "https-auth", detail: "no-credential" },
+      {
+        operation: "ls-remote",
+        exitCode: 128,
+        remote: { url: "https://github.com/anthropics/claude-plugins-official.git", gitHub: true },
+      },
+    );
+    const { gitOps } = createGitOps({ remoteThrows: authError });
 
     // act
     await updateMarketplace({
       completionCache: createCompletionCache(),
       ctx,
       run,
-      name: "declined",
+      name: "private-mp",
       scope: "project",
       cwd,
       gitOps,
-      credentialOps,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
         message:
-          'Some operations have failed.\n\n⊘ declined [project] (failed)\n  ⊘ declined (failed) {authentication required}\n    cause: Failed to update marketplace "declined". -> cancelled',
+          'Some operations have failed.\n\n⊘ private-mp [project] (failed)\n  Cloning via HTTPS: https://github.com/anthropics/claude-plugins-official.git\n  ⊘ private-mp (failed) {authentication required}\n    cause: Failed to update marketplace "private-mp". -> git ls-remote failed: https-auth, exit code 128 -> HTTPS authentication with GitHub failed. Make sure that your git credential helper is set up, for example with gh auth login. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds.',
         severity: "error",
       },
     ]);
@@ -5671,10 +6281,7 @@ test("GHB-03: updating a GitHub marketplace on an invalid base fails the command
     const stateJsonPath = locationsFor("project", cwd).stateJsonPath;
     const stateBefore = await readFile(stateJsonPath, "utf8");
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const { gitOps, state } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000021" },
-    });
+    const { gitOps, state } = createGitOps();
 
     // act & assert
     await assert.rejects(
@@ -5687,7 +6294,6 @@ test("GHB-03: updating a GitHub marketplace on an invalid base fails the command
           scope: "project",
           cwd,
           gitOps,
-          credentialOps,
         }),
       (error: unknown) => {
         assert.deepStrictEqual(
@@ -5698,7 +6304,7 @@ test("GHB-03: updating a GitHub marketplace on an invalid base fails the command
       },
     );
     assert.deepStrictEqual(notifications, []);
-    assert.deepStrictEqual(state.fetchCalls, []);
+    assert.deepStrictEqual([state.lsRemoteCalls, state.cloneCalls], [[], []]);
     assert.strictEqual(await readFile(stateJsonPath, "utf8"), stateBefore);
   });
 });
@@ -5714,9 +6320,7 @@ test("GHB-03: an autoupdate cascade plugin failing on an invalid base fails the 
       plugins: { alpha: makePluginRecord(), beta: makePluginRecord() },
     });
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000004" },
-    });
+    const { gitOps } = createGitOps();
     const invalid = new InvalidGitHubBaseUrlError(
       "PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL",
       "scheme",
@@ -5770,9 +6374,7 @@ test("WR-12: the autoupdate cascade row is byte-identical to the standalone upda
       plugins: { hello: makePluginRecord() },
     });
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/main": "abcdef0000000000000000000000000000000031" },
-    });
+    const { gitOps } = createGitOps();
     const pluginUpdate: PluginUpdateFn = async (plugin) =>
       Promise.resolve({
         partition: "updated",
@@ -6339,12 +6941,17 @@ test("D-PL5-27: a path refresh to a reserved name fails and leaves the record un
   });
 });
 
-for (const { kind, seed } of [
+for (const { kind, seed, cloneLines } of [
   {
     kind: "github",
     seed: (cwd: string) => seedGithubMarketplace({ cwd, name: "tools", owner: "acme" }),
+    cloneLines: "\n  Cloning via HTTPS: https://github.com/acme/claude-plugins-official.git",
   },
-  { kind: "url", seed: (cwd: string) => seedUrlMarketplace({ cwd, name: "tools" }) },
+  {
+    kind: "url",
+    seed: (cwd: string) => seedUrlMarketplace({ cwd, name: "tools" }),
+    cloneLines: "",
+  },
 ]) {
   test(`D-PL5-27: a ${kind} refresh to a reserved name fails, leaves the record unstamped, and keeps the advanced checkout`, async () => {
     await withHermeticHome(async ({ cwd }) => {
@@ -6354,18 +6961,14 @@ for (const { kind, seed } of [
       const extensionRoot = locationsFor("project", cwd).extensionRoot;
       const recordBefore = (await loadState(extensionRoot)).marketplaces.tools;
       const { ctx, run, notifications } = makeCtx();
-      const { credOps: credentialOps } = createCredentialOps();
-      const { gitOps } = createGitOps({
-        remoteRefs: { "refs/remotes/origin/HEAD": "abcdef0000000000000000000000000000000003" },
-        localRefs: { HEAD: "abcdef0000000000000000000000000000000003" },
-      });
-      const renamingGitOps: typeof gitOps = {
-        ...gitOps,
-        async checkout(opts): Promise<void> {
-          await gitOps.checkout(opts);
-          await writeFile(manifestPath, RESERVED_MANIFEST_JSON);
+      const { gitOps: renamingGitOps } = createGitOps({
+        async onRefresh(dir): Promise<void> {
+          await writeFile(
+            path.join(dir, ".claude-plugin", "marketplace.json"),
+            RESERVED_MANIFEST_JSON,
+          );
         },
-      };
+      });
 
       // act
       await updateMarketplace({
@@ -6376,13 +6979,12 @@ for (const { kind, seed } of [
         scope: "project",
         cwd,
         gitOps: renamingGitOps,
-        credentialOps,
       });
 
       // assert
       assert.deepStrictEqual(notifications, [
         {
-          message: `Some operations have failed.\n\n⊘ tools [project] (failed)\n  ⊘ tools (failed) {invalid manifest}\n    cause: Failed to update marketplace "tools". -> ${REPOSITORY_REFUSAL}`,
+          message: `Some operations have failed.\n\n⊘ tools [project] (failed)${cloneLines}\n  ⊘ tools (failed) {invalid manifest}\n    cause: Failed to update marketplace "tools". -> ${REPOSITORY_REFUSAL}`,
           severity: "error",
         },
       ]);
@@ -6400,20 +7002,16 @@ for (const { kind, seed } of [
 test("D-PL5-27: a github refresh from the anthropics organization keeps a reserved name", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
-    const { cloneDir } = await seedGithubMarketplace({ cwd, name: "claude-plugins-official" });
-    const manifestPath = path.join(cloneDir, ".claude-plugin", "marketplace.json");
+    await seedGithubMarketplace({ cwd, name: "claude-plugins-official" });
     const { ctx, run, notifications } = makeCtx();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/HEAD": "abcdef0000000000000000000000000000000003" },
-      localRefs: { HEAD: "abcdef0000000000000000000000000000000003" },
-    });
-    const renamingGitOps: typeof gitOps = {
-      ...gitOps,
-      async checkout(opts): Promise<void> {
-        await gitOps.checkout(opts);
-        await writeFile(manifestPath, RESERVED_MANIFEST_JSON);
+    const { gitOps: renamingGitOps } = createGitOps({
+      async onRefresh(dir): Promise<void> {
+        await writeFile(
+          path.join(dir, ".claude-plugin", "marketplace.json"),
+          RESERVED_MANIFEST_JSON,
+        );
       },
-    };
+    });
 
     // act
     await updateMarketplace({
@@ -6428,12 +7026,60 @@ test("D-PL5-27: a github refresh from the anthropics organization keeps a reserv
 
     // assert
     assert.deepStrictEqual(notifications, [
-      { message: "● claude-plugins-official [project] (updated)" },
+      { message: `● claude-plugins-official [project] (updated)\n${HTTPS_CLONE_LINE}` },
     ]);
     const state = await loadState(locationsFor("project", cwd).extensionRoot);
     assert.strictEqual(
       state.marketplaces["claude-plugins-official"]?.lastSuccessfulManifest,
       RESERVED_MANIFEST_JSON,
+    );
+  });
+});
+
+const SHA_REF_REFUSAL =
+  "The name 'claude-plugins-official' is reserved for official Anthropic marketplaces, which follow a branch or tag. Remove `ref`, or use a branch or tag.";
+
+test("MKT-01 / D-SG-40: a refresh at a commit id from the anthropics organization refuses a reserved name and leaves the record unstamped", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({ cwd, name: "claude-plugins-official", ref: REMOTE_COMMIT });
+    const extensionRoot = locationsFor("project", cwd).extensionRoot;
+    const recordBefore = (await loadState(extensionRoot)).marketplaces["claude-plugins-official"];
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps: renamingGitOps, state } = createGitOps({
+      async onRefresh(dir): Promise<void> {
+        await writeFile(
+          path.join(dir, ".claude-plugin", "marketplace.json"),
+          RESERVED_MANIFEST_JSON,
+        );
+      },
+    });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "claude-plugins-official",
+      scope: "project",
+      cwd,
+      gitOps: renamingGitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: `Some operations have failed.\n\n⊘ claude-plugins-official [project] (failed)\n${HTTPS_CLONE_LINE}\n  ⊘ claude-plugins-official (failed) {invalid manifest}\n    cause: Failed to update marketplace "claude-plugins-official". -> ${SHA_REF_REFUSAL}`,
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(
+      state.calls.checkoutPinnedCommit.map((call) => call.sha),
+      [REMOTE_COMMIT],
+    );
+    assert.deepStrictEqual(
+      (await loadState(extensionRoot)).marketplaces["claude-plugins-official"],
+      recordBefore,
     );
   });
 });
@@ -6564,23 +7210,15 @@ test("D-PL5-28: a path refresh to a look-alike name fails and leaves the record 
 test("D-PL5-28: a github refresh to one of Claude Code's own names fails and leaves the record unstamped", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
-    const { cloneDir } = await seedGithubMarketplace({ cwd, name: "tools", owner: "acme" });
-    const manifestPath = path.join(cloneDir, ".claude-plugin", "marketplace.json");
+    await seedGithubMarketplace({ cwd, name: "tools", owner: "acme" });
     const extensionRoot = locationsFor("project", cwd).extensionRoot;
     const recordBefore = (await loadState(extensionRoot)).marketplaces.tools;
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
-    const { gitOps } = createGitOps({
-      remoteRefs: { "refs/remotes/origin/HEAD": "abcdef0000000000000000000000000000000003" },
-      localRefs: { HEAD: "abcdef0000000000000000000000000000000003" },
-    });
-    const renamingGitOps: typeof gitOps = {
-      ...gitOps,
-      async checkout(opts): Promise<void> {
-        await gitOps.checkout(opts);
-        await writeFile(manifestPath, manifestNamed("uv"));
+    const { gitOps: renamingGitOps } = createGitOps({
+      async onRefresh(dir): Promise<void> {
+        await writeFile(path.join(dir, ".claude-plugin", "marketplace.json"), manifestNamed("uv"));
       },
-    };
+    });
 
     // act
     await updateMarketplace({
@@ -6591,13 +7229,12 @@ test("D-PL5-28: a github refresh to one of Claude Code's own names fails and lea
       scope: "project",
       cwd,
       gitOps: renamingGitOps,
-      credentialOps,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message: `Some operations have failed.\n\n⊘ tools [project] (failed)\n  ⊘ tools (failed) {invalid manifest}\n    cause: Failed to update marketplace "tools". -> Marketplace name "uv" is reserved for plugins installed from a Python package index through uv (reserved; not yet available)`,
+        message: `Some operations have failed.\n\n⊘ tools [project] (failed)\n  Cloning via HTTPS: https://github.com/acme/claude-plugins-official.git\n  ⊘ tools (failed) {invalid manifest}\n    cause: Failed to update marketplace "tools". -> Marketplace name "uv" is reserved for plugins installed from a Python package index through uv (reserved; not yet available)`,
         severity: "error",
       },
     ]);
@@ -7185,36 +7822,28 @@ for (const { layer, runsCascade } of [
       const name = "claude-plugins-official";
       const installed = makePluginRecord();
       // D-PL5-01: an official name is legal only from a github source of the anthropics organization.
-      const { cloneDir } = await seedGithubMarketplace({
+      await seedGithubMarketplace({
         cwd,
         name,
         plugins: { hello: installed },
       });
-      const manifestPath = path.join(cloneDir, ".claude-plugin", "marketplace.json");
       const locations = locationsFor("project", cwd);
       await mkdir(locations.scopeRoot, { recursive: true });
       if (layer !== undefined) {
         await writeFile(locations[layer], "{ invalid", "utf8");
       }
 
-      const { gitOps: baseGitOps } = createGitOps({
-        remoteRefs: { "refs/remotes/origin/HEAD": "abcdef0000000000000000000000000000000003" },
-        localRefs: { HEAD: "abcdef0000000000000000000000000000000003" },
-      });
-      const gitOps: typeof baseGitOps = {
-        ...baseGitOps,
-        async checkout(opts): Promise<void> {
-          await baseGitOps.checkout(opts);
-          await writeFile(
-            manifestPath,
+      const { gitOps } = createGitOps({
+        onRefresh: (dir) =>
+          writeFile(
+            path.join(dir, ".claude-plugin", "marketplace.json"),
             JSON.stringify({
               ...(JSON.parse(VALID_MANIFEST_JSON) as Record<string, unknown>),
               description: "Changed since the baseline",
             }),
             "utf8",
-          );
-        },
-      };
+          ),
+      });
       const cascadeCalls: string[] = [];
       const pluginUpdate: PluginUpdateFn = (plugin) => {
         cascadeCalls.push(plugin);
@@ -7249,3 +7878,133 @@ for (const { layer, runsCascade } of [
     });
   });
 }
+
+// ---------------------------------------------------------------------------
+// D-SG-22: the autoupdate cascade's rows name the clones their updates ran,
+// from the note each outcome of the `pluginUpdate` seam carries.
+// ---------------------------------------------------------------------------
+
+test("D-SG-22: the autoupdate cascade names each update's clone and each dependency row's own, and keeps the step's rows after them", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedDependencyStepMarketplace(cwd, true);
+    const { ctx, run, notifications } = makeCtx();
+    const events: string[] = [];
+    const step = recordingAutoupdateStep(
+      { rows: [AUTOUPDATE_DEPENDENCY_ROW], mcpConfigNotices: [] },
+      events,
+    );
+    const pluginUpdate: PluginUpdateFn = (plugin) =>
+      Promise.resolve({
+        partition: "updated",
+        name: plugin,
+        fromVersion: "0.0.1",
+        toVersion: "0.0.2",
+        stagedAgentNames: [],
+        stagedMcpServerNames: [],
+        resourcesChanged: true,
+        declaresAgents: false,
+        declaresMcp: false,
+        constraint: undefined,
+        declaresWorkflows: false,
+        ...(plugin === "alpha" && {
+          clone: { note: "via-https", url: "https://github.com/acme/alpha.git" },
+          dependencyRows: [
+            {
+              status: "installed",
+              name: "core@deps-mp",
+              version: "1.0.0",
+              dependencies: [],
+              reasons: ["dependency installed"],
+              severity: "info",
+              needsReload: true,
+              clone: {
+                note: "ssh-not-configured",
+                url: "https://github.com/acme/core.git",
+                retries: ["git@github.com:acme/core.git"],
+              },
+            },
+          ],
+        }),
+      });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "deps-mp",
+      scope: "project",
+      cwd,
+      pluginUpdate,
+      installMissingDependencies: step.installMissingDependencies,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● deps-mp [project] (updated)\n" +
+          "  ● alpha v0.0.1 → v0.0.2 (updated)\n" +
+          "    Cloning via HTTPS: https://github.com/acme/alpha.git\n" +
+          "  ● core@deps-mp v1.0.0 (installed) {dependency installed}\n" +
+          "    SSH not configured, cloning via HTTPS: https://github.com/acme/core.git\n" +
+          "    HTTPS clone failed, retrying with SSH: git@github.com:acme/core.git\n" +
+          "  ● beta v0.0.1 → v0.0.2 (updated)\n" +
+          "  ● lib@deps-mp v1.0.0 (installed) {dependency installed}\n" +
+          "\n" +
+          "/reload to pick up changes",
+      },
+    ]);
+  });
+});
+
+test("D-SG-22: a failed autoupdate whose clone failed over both transports names both attempts under its row", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedDependencyStepMarketplace(cwd, true);
+    const { ctx, run, notifications } = makeCtx();
+    const pluginUpdate: PluginUpdateFn = (plugin) =>
+      Promise.resolve({
+        partition: "failed",
+        name: plugin,
+        notes: [],
+        reasons: ["network error"],
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        ...(plugin === "beta" && {
+          clone: {
+            note: "ssh-not-configured",
+            url: "https://github.com/acme/beta.git",
+            retries: ["git@github.com:acme/beta.git"],
+          },
+        }),
+      });
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "deps-mp",
+      scope: "project",
+      cwd,
+      pluginUpdate,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some plugin operations have failed.\n\n" +
+          "● deps-mp [project] (updated)\n" +
+          "  ⊘ alpha (failed) {network error}\n" +
+          "  ⊘ beta (failed) {network error}\n" +
+          "    SSH not configured, cloning via HTTPS: https://github.com/acme/beta.git\n" +
+          "    HTTPS clone failed, retrying with SSH: git@github.com:acme/beta.git",
+        severity: "error",
+      },
+    ]);
+  });
+});

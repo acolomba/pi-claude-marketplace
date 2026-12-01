@@ -22,13 +22,16 @@ Feature: Plugin git source update
       | severity     | info    |
       | needs reload | true    |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    |
-      | gits             | project           | ghp@gits | ghp  | updated |         | project | 1.0.0 | 2.0.0 |
+      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | updated |         | project | 1.0.0 | 2.0.0 | via-https  | https://github.com/acme/ghp.git |
     Then the git host receives these requests:
       | method | path                                             | status |
       | GET    | /acme/gits.git/info/refs?service=git-upload-pack | 200    |
       | POST   | /acme/gits.git/git-upload-pack                   | 200    |
       | GET    | /acme/ghp.git/info/refs?service=git-upload-pack  | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                    | 200    |
+      | GET    | /acme/ghp.git/info/refs?service=git-upload-pack  | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                    | 200    |
       | POST   | /acme/ghp.git/git-upload-pack                    | 200    |
     Then the project scope holds these git clones:
       | clone       | origin                           | revision         |
@@ -93,8 +96,8 @@ Feature: Plugin git source update
       | severity     | info    |
       | needs reload | true    |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    | from commit    | to commit      |
-      | gits             | project           | ghp@gits | ghp  | updated |         | project | 1.0.0 | 1.0.0 | {ghp commit 1} | {ghp commit 2} |
+      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    | from commit    | to commit      | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | updated |         | project | 1.0.0 | 1.0.0 | {ghp commit 1} | {ghp commit 2} | via-https  | https://github.com/acme/ghp.git |
     Then the git-source plugin "ghp" installed in the project scope runs revision 2 of its repository
 
   Scenario: Reinstalling a git-source plugin after a fetch installs the fetched revision with no request
@@ -262,11 +265,15 @@ Feature: Plugin git source update
       | tally warnings      | 0                         |
       | tally success count | 1                         |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    |
-      | gits             | project           | ghp@gits | ghp  | updated |         | project | 1.0.0 | 2.0.0 |
+      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | updated |         | project | 1.0.0 | 2.0.0 | via-https  | https://github.com/acme/ghp.git |
     Then the git host receives these requests:
       | method | path                                            | status |
       | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+      | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
       | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
     Then the project scope holds these git clones:
       | clone  | origin                          | revision         |
@@ -322,15 +329,17 @@ Feature: Plugin git source update
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status | reasons  | scope   | version | leaks | rollback partial | cause chain   | cause truncated |
-      | gits             | project           | ghp@gits | ghp  | failed | <reason> | project | 1.0.0   |       |                  | <cause chain> | false           |
+      | marketplace name | marketplace scope | id       | name | status | reasons  | scope   | version | leaks | rollback partial | cause chain   | cause truncated | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | failed | <reason> | project | 1.0.0   |       |                  | <cause chain> | false           | via-https  | https://github.com/acme/ghp.git |
     Then the git host receives these requests:
       | method | path                                            | status   |
+      | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | <status> |
       | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | <status> |
     Then the git-source plugin "ghp" installed in the project scope runs revision 1 of its repository
 
     Examples:
-      | refusal              | reason              | status  | cause chain                                                                                                          |
-      | answers 404          | source missing      | 404     | 404 on https://{git host}/acme/ghp.git, HTTP Error: 404 Not Found, fetched https://{git host}/acme/ghp.git           |
-      | drops the connection | network unreachable | dropped | socket hang up, fetched https://{git host}/acme/ghp.git                                                              |
-      | answers 503          | network error       | 503     | 503 on https://{git host}/acme/ghp.git, HTTP Error: 503 Service Unavailable, fetched https://{git host}/acme/ghp.git |
+      | refusal                                              | reason                  | status  | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+      | answers 404                                          | source missing          | 404     | 404 on https://{git host}/acme/ghp.git, git ls-remote failed: repository-not-found, exit code 128, git printed: {git output}, fetched https://{git host}/acme/ghp.git                                                                                                                                                                                                                                                                                                                                                                                           |
+      | drops the connection                                 | network unreachable     | dropped | git ls-remote failed: network, exit code 128, git printed: {git output}, fetched https://{git host}/acme/ghp.git                                                                                                                                                                                                                                                                                                                                                                                                                        |
+      | answers 503                                          | network error           | 503     | 503 on https://{git host}/acme/ghp.git, git ls-remote failed: network, exit code 128, git printed: {git output}, fetched https://{git host}/acme/ghp.git                                                                                                                                                                                                                                                                                                                                                                     |
+      | requires the user "alice" with the password "secret" | authentication required | 401     | git ls-remote failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/ghp.git |

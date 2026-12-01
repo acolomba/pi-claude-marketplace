@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+- The extension now clones with your system `git`, as Claude Code does, and no longer bundles `isomorphic-git`. Git sources need git on your `PATH`. Thanks to @rakesh-vs, who asked for this in #325 and proposed #326 and #327. (#342)
+
+  - A command that needs git and cannot find it now fails as `{git missing}`.
+  - Marketplaces and plugins can now come from an SSH address such as `git@github.com:owner/repo.git`, and git uses your ssh key.
+  - A git marketplace or plugin can now use an `http://` URL, as in Claude Code.
+  - A GitHub `owner/repo` marketplace now clones over SSH when your ssh signs in to github.com, and over HTTPS otherwise.
+  - A GitHub `owner/repo` plugin clones over SSH. Off Windows, it clones over HTTPS first only when your ssh does not sign in and you have no ssh setting of your own.
+  - To always use HTTPS for GitHub sources, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`.
+  - The result of a GitHub clone now shows a line such as `Cloning via SSH: <url>`.
+  - The extension now stops a git command after 120 seconds, and `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS` changes the limit.
+  - With `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE=1`, a marketplace update that cannot reach its remote keeps the current copy and warns.
+  - Private repositories now authenticate only through your machine's own git setup, as in Claude Code, and the GitHub and GitLab sign-in prompt is gone.
+  - To set up HTTPS authentication, run `gh auth login`, then `gh auth setup-git`, or install Git Credential Manager. For GitLab, run `glab auth setup-git`.
+  - A token that the old sign-in stored keeps working, and the extension never deletes it. To remove it, run `printf 'protocol=https\nhost=github.com\nusername=x-access-token\n\n' | git credential reject`.
+  - A GitLab token from the old sign-in expires after about two hours. Set up `glab auth setup-git`, Git Credential Manager, or an ssh key before then.
+  - JSON and RPC output no longer has the `device-flow-prompt` kind, and `schemaVersion` stays 1.
+  - The background autoupdate now moves a git dependency with a version range to the newest release tag that the range allows, as `update` does.
+  - A failed clone, fetch, or update now shows what git printed, with passwords and tokens removed.
+  - The message also says how to fix an authentication, SSH host key, network, or timeout failure, and a git that printed nothing.
+  - `apply` and `import` show the same message as the command that they run. The background autoupdate writes it to the debug log.
+  - `enable` now gives the same reason as `install` when its new clone of a git plugin fails, for example `{source missing}` for a missing repository.
+  - With `PI_CLAUDE_MARKETPLACE_DEBUG=1`, the debug log names each git command that failed. No line of the debug log shows a password or a token.
+  - Plugins now install with their repository's git submodules, as in Claude Code, but commit-pinned and `git-subdir` plugins get none.
+  - An install now fails as `{source missing}` when a submodule is not at the commit that its repository records.
+  - A marketplace clone now fetches only the submodules that hold its plugins.
+  - A marketplace `ref` can now be the full commit id of a commit that a branch or tag holds.
+  - A submodule URL that is a local path, a `file://` URL, or an `ext::` command now fails as `{unsupported source}`.
+  - `GIT_ALLOW_PROTOCOL` now limits the protocols that git uses, as in Claude Code.
+  - A plugin pinned to a commit that its repository lacks still fails as `{source missing}`, and the message now shows git's own checkout error, as in Claude Code.
+
 - Internal: tests now give each child process only the environment variables it needs, so a large or unusual shell environment no longer breaks them. (#331)
 
 - A plugin with no component that Pi supports, such as an LSP-only plugin, is now `unavailable`, and `--partial` cannot install it. (#339)

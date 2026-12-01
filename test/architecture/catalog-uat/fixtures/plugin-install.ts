@@ -1,4 +1,9 @@
 import {
+  SubmoduleCheckError,
+  SubmoduleCommitMismatchError,
+} from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { fixtureGitFailure } from "../git-failure.ts";
+import {
   piWithAllLoaded,
   piWithBothLoaded,
   piWithMcpLoaded,
@@ -471,6 +476,97 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
                   },
                   { phase: "phase3b", cause: new Error("orphan path: /.../helper.bak") },
                 ],
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    // D-SG-36, D-SG-38: git refused the transport of a submodule URL that the
+    // plugin repository's `.gitmodules` names, while it filled the plugin's
+    // copy. A refused transport has no remedy (D-SG-34).
+    "failure-submodule-url-refused": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "failed",
+                severity: "error",
+                needsReload: false,
+                name: "helper",
+                reasons: ["unsupported source"],
+                cause: fixtureGitFailure(
+                  { kind: "protocol-refused" },
+                  {
+                    operation: "submodule update",
+                    exitCode: 1,
+                    stderr:
+                      "Cloning into 'skills'...\nfatal: transport 'file' not allowed\nFailed to clone 'skills'. Retry scheduled\nCloning into 'skills'...\nfatal: transport 'file' not allowed\nFailed to clone 'skills' a second time, aborting",
+                    url: "https://git.example.com/acme/helper",
+                  },
+                ),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    // D-SG-36, upstream's submodule commit check: a submodule of the plugin's
+    // clone is checked out at another commit than the one its parent
+    // repository records.
+    "failure-submodule-commit-mismatch": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "failed",
+                severity: "error",
+                needsReload: false,
+                name: "helper",
+                reasons: ["source missing"],
+                cause: new SubmoduleCommitMismatchError(
+                  "vendor/toolkit",
+                  "fedcba9876543210fedcba9876543210fedcba98",
+                  "0123456789abcdef0123456789abcdef01234567",
+                ),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    // D-SG-36, D-SG-33: the submodules of the plugin's clone could not be
+    // confirmed at their recorded commits. The text names the debug variable,
+    // and the debug log holds the detail.
+    "failure-submodule-unconfirmed": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "failed",
+                severity: "error",
+                needsReload: false,
+                name: "helper",
+                reasons: ["unreadable"],
+                cause: new SubmoduleCheckError("blocked", "vendor/toolkit"),
               },
             ],
           },

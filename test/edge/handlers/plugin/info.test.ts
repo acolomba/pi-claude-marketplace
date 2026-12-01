@@ -43,14 +43,16 @@
 //
 // NFR-5, scoped: the fetch flag exists to warm a clone cache, so this surface
 // is offline only while the flag is ABSENT, and the claim is stated that way.
-// The watched door is `https.request`, measured to be the one the git transport
-// opens: `isomorphic-git/http/node` goes through `simple-get`, which calls
-// `https.request` and never `globalThis.fetch`, so a global-fetch spy would
-// record zero here whatever the handler did. The claim is asserted on the ONE
-// fixture where it can fail -- a cold git-source plugin, whose sibling row with
-// the flag supplied does reach that door. A path-source plugin never reaches
-// the transport with or without the flag, so a zero there would be unfalsifiable
-// and none is asserted.
+// `globalThis.fetch` is not the watched door. The trap replaces
+// `https.request`, Node's in-process HTTPS client. The row with the flag
+// clones in a git child process that `platform/git-process.ts` starts
+// (D-SG-01, SG-TRN-01), and the trap does not see that process. That row's
+// `{network unreachable}` is git's own failure to reach the closed loopback
+// port its source names. So the zero asserted over the cold git-source
+// fixture without the flag guards in-process HTTP only, and the offline row
+// (`(remote)`, `components: not resolved`) shows that no clone ran. A
+// path-source plugin runs no git with or without the flag, so a zero there
+// would be unfalsifiable and none is asserted.
 //
 // Both scope roots are values this file chose: `<cwd>/.pi` for the project
 // scope and `<HOME>/.pi/agent` for the user scope, with the agent-directory
@@ -107,13 +109,13 @@ interface HermeticWorkspace {
   readonly projectRoot: string;
   /** `<HOME>/.pi/agent` -- the user scope root (SC-1). */
   readonly userRoot: string;
-  /** How many times the case reached the replaced git transport door. */
+  /** How many times the case called the replaced `https.request`. */
   networkCallCount(): number;
 }
 
 /**
  * One temporary working directory and one temporary home per case, with the
- * agent-directory variable cleared and the git transport door replaced by a
+ * agent-directory variable cleared and `https.request` replaced by a
  * fail-fast counter. Removal and both environment restores are registered
  * before the handler runs.
  */
@@ -315,7 +317,7 @@ for (const { args, label, position } of [
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "● mp [project] <no autoupdate>\n  ◌ gitp v3.0.0 (remote) {unreadable}\n    components: not resolved\n\n● mp [user] <no autoupdate>\n  ◌ gitp v3.0.0 (remote) {unreadable}\n    components: not resolved",
+          "● mp [project] <no autoupdate>\n  ◌ gitp v3.0.0 (remote) {network unreachable}\n    components: not resolved\n\n● mp [user] <no autoupdate>\n  ◌ gitp v3.0.0 (remote) {network unreachable}\n    components: not resolved",
       },
     ]);
     verifyBoundary();

@@ -36,6 +36,13 @@ const PACKAGE_INSTALL_SEAM =
   "./extensions/pi-claude-marketplace/orchestrators/plugin/package-install.ts";
 
 /**
+ * D-SG-01: the only module that may import platform/git-process.ts, the module
+ * every git process starts from. Every other module reaches git through
+ * platform/git.ts behind GitOps.
+ */
+const GIT_PROCESS_IMPORTERS = ["./extensions/pi-claude-marketplace/platform/git.ts"];
+
+/**
  * NFR-5 / PI-2 / PL-3 / PRL-07: the orchestrators/ and domain/ modules that
  * BLOCK F skips, because each one must name the git surface, or the hosted
  * catalog download (D-PL5-07), itself. BLOCK F is default-deny, so a new
@@ -51,35 +58,35 @@ const PACKAGE_INSTALL_SEAM =
  * are directory-scoped.
  */
 const NETWORK_SEAMS = [
-  // D-79-04: a provider maps a token to the type-only GitCredentials shape.
-  "extensions/pi-claude-marketplace/domain/auth-registry.ts",
-  // D-32-01: the Device Flow engine types its credentials from platform/git.
-  "extensions/pi-claude-marketplace/domain/github-auth.ts",
-  // D-79-05: builds the host-keyed credential bundle from platform/git-credential.ts.
-  "extensions/pi-claude-marketplace/orchestrators/auth-host.ts",
   // Passes the injected gitOps seam to the marketplace adds an import performs.
   "extensions/pi-claude-marketplace/orchestrators/import/execute.ts",
   // NFR-5: adding a git-source marketplace clones it.
   "extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts",
+  // D-SG-40: clones a marketplace attempt in its plain or commit-pinned shape.
+  "extensions/pi-claude-marketplace/orchestrators/marketplace/clone-shape.ts",
+  // D-SG-10: refreshes a checkout by ls-remote, re-clone, and swap.
+  "extensions/pi-claude-marketplace/orchestrators/marketplace/clone-swap.ts",
   // D-PL5-07: owns the hosted catalog port and its default download.
   "extensions/pi-claude-marketplace/orchestrators/marketplace/hosted-catalog.ts",
-  // D-12 / D-13: owns GitOps, DEFAULT_GIT_OPS, and refreshGitHubClone.
+  // D-12 / D-13: owns GitOps and DEFAULT_GIT_OPS.
   "extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts",
+  // D-SG-39: selects and fetches a marketplace clone's plugin submodules through gitOps.
+  "extensions/pi-claude-marketplace/orchestrators/marketplace/submodule-step.ts",
   // NFR-5: updating a git-source marketplace refreshes its clone.
   "extensions/pi-claude-marketplace/orchestrators/marketplace/update.ts",
   // A composer that hands gitOps to the marketplace add it calls.
   "extensions/pi-claude-marketplace/orchestrators/plugin/bootstrap.ts",
-  // PURL-02 / PURL-04: clones a git-source plugin on a cache miss.
+  // PURL-02 / PURL-04 / D-SG-10: clones and refreshes plugin mirrors and runs the pin ladder.
   "extensions/pi-claude-marketplace/orchestrators/plugin/clone-cache.ts",
   // D-03-03: lists a constrained dependency's remote tags.
   "extensions/pi-claude-marketplace/orchestrators/plugin/dependency-tag-probe.ts",
   // RESV-01: the type-only RemoteTag that the cascade's tag probe returns.
   "extensions/pi-claude-marketplace/orchestrators/plugin/install-cascade.ts",
-  // TAGS-01: reads the marketplace clone's local tags with listTags and resolveTagOid.
+  // D-SG-09: lists a git marketplace's remote tags (ls-remote) and a directory's local tags.
   "extensions/pi-claude-marketplace/orchestrators/plugin/marketplace-tag-probe.ts",
   // D-10-19: the type-only RemoteTag of the constraint gate's tag query.
   "extensions/pi-claude-marketplace/orchestrators/plugin/update-constraint-gate.ts",
-  // PUP-2: syncClone needs gitOps.
+  // PUP-2 / D-SG-10: syncs the marketplace by re-clone and swap (refreshCloneBySwap).
   "extensions/pi-claude-marketplace/orchestrators/plugin/update-flow.ts",
   // PUP-2: the preflight threads gitOps and the type-only RemoteTag.
   "extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts",
@@ -87,13 +94,15 @@ const NETWORK_SEAMS = [
   "extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts",
   // DIFF-01: declares the optional gitOps seam that apply.ts passes on.
   "extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts",
+  // D-SG-36: checks a clone's submodule commits and paths through gitOps (upstream o9e).
+  "extensions/pi-claude-marketplace/orchestrators/submodule-check.ts",
 ];
 
-// NFR-5 / D-PL5-07: the names of the git seam and of the hosted catalog
-// download. A network-free module reaches neither through a name the gate
-// does not match.
+// NFR-5 / D-PL5-07: the names of the git seam, of the default ssh probe
+// (SG-SSH-02), and of the hosted catalog download. A network-free module
+// reaches none of them through a name the gate does not match.
 const NETWORK_SEAM_NAMES =
-  "gitOps|DEFAULT_GIT_OPS|refreshGitHubClone|hostedManifestFetch|HostedManifestFetch|DEFAULT_HOSTED_MANIFEST_FETCH|downloadHostedCatalog|refreshHostedCatalog|fetchHostedManifest";
+  "gitOps|DEFAULT_GIT_OPS|DEFAULT_GITHUB_SSH_OPS|refreshCloneBySwap|hostedManifestFetch|HostedManifestFetch|DEFAULT_HOSTED_MANIFEST_FETCH|downloadHostedCatalog|refreshHostedCatalog|fetchHostedManifest";
 
 const NETWORK_FREE_SYNTAX_SELECTORS = [
   {
@@ -109,7 +118,7 @@ const NETWORK_FREE_SYNTAX_SELECTORS = [
   {
     selector: `:matches(Identifier, PrivateIdentifier)[name=/^(?:${NETWORK_SEAM_NAMES})$/]`,
     message:
-      "NFR-5 / D-PL5-07: network-free modules must not name the git seam (gitOps, DEFAULT_GIT_OPS, refreshGitHubClone) or the hosted catalog download (hostedManifestFetch, HostedManifestFetch, DEFAULT_HOSTED_MANIFEST_FETCH, downloadHostedCatalog, refreshHostedCatalog, fetchHostedManifest). Only the NETWORK_SEAMS files in eslint.config.js may name them.",
+      "NFR-5 / D-PL5-07: network-free modules must not name the git seam (gitOps, DEFAULT_GIT_OPS, refreshCloneBySwap) or the hosted catalog download (hostedManifestFetch, HostedManifestFetch, DEFAULT_HOSTED_MANIFEST_FETCH, downloadHostedCatalog, refreshHostedCatalog, fetchHostedManifest). Only the NETWORK_SEAMS files in eslint.config.js may name them.",
   },
   {
     selector: `Literal[value=/\\b(?:${NETWORK_SEAM_NAMES})\\b/]`,
@@ -142,7 +151,7 @@ const LOCAL_PLUGIN = {
         schema: [],
         messages: {
           found:
-            "GHB-02: a github.com literal belongs in shared/github-base-url.ts. Disable this line with a reason only at a parser host comparison, user-facing reason text, the github.com display string, or a Device Flow endpoint.",
+            "GHB-02: a github.com literal belongs in shared/github-base-url.ts. Disable this line with a reason only at a parser host comparison, user-facing reason text, or the github.com display string.",
         },
       },
       create(context) {
@@ -273,7 +282,7 @@ const IMPORT_DIRECTION_ZONES = [
     target: PLUGIN_LEDGERS,
     from: MARKETPLACE_LEDGERS,
     message:
-      "D-v1.0-01-11: a plugin ledger must not import a marketplace ledger module. Only orchestrators/marketplace/shared.ts is reachable from a plugin ledger.",
+      "D-v1.0-01-11: a plugin ledger must not import a marketplace ledger module. Only orchestrators/marketplace/shared.ts and the non-ledger orchestrators/marketplace/clone-swap.ts are reachable from a plugin ledger.",
   },
   {
     target: PLUGIN_LEDGERS,
@@ -286,6 +295,20 @@ const IMPORT_DIRECTION_ZONES = [
     message: "D-v1.0-01-11: marketplace ledger modules must not import each other.",
   },
 ];
+
+/** BLOCK C: D-PL9-10, the package runner zone. */
+const PACKAGE_MANAGER_ZONE = {
+  target: "./extensions/pi-claude-marketplace",
+  from: ["./extensions/pi-claude-marketplace/platform/package-manager.ts"],
+  message: `D-PL9-10: only ${PACKAGE_INSTALL_SEAM} imports platform/package-manager.ts, the spawn runner of a plugin's own package install.`,
+};
+
+/** BLOCK C: D-SG-01, the git process zone. */
+const GIT_PROCESS_ZONE = {
+  target: "./extensions/pi-claude-marketplace",
+  from: ["./extensions/pi-claude-marketplace/platform/git-process.ts"],
+  message: `D-SG-01: only ${GIT_PROCESS_IMPORTERS.join(" and ")} may import platform/git-process.ts, the module every git process starts from.`,
+};
 
 export default tseslint.config(
   {
@@ -535,14 +558,37 @@ export default tseslint.config(
         "error",
         {
           basePath: import.meta.dirname,
-          zones: [
-            ...IMPORT_DIRECTION_ZONES,
-            {
-              target: "./extensions/pi-claude-marketplace",
-              from: ["./extensions/pi-claude-marketplace/platform/package-manager.ts"],
-              message: `D-PL9-10: only ${PACKAGE_INSTALL_SEAM} imports platform/package-manager.ts, the spawn runner of a plugin's own package install.`,
-            },
-          ],
+          zones: [...IMPORT_DIRECTION_ZONES, PACKAGE_MANAGER_ZONE],
+        },
+      ],
+    },
+  },
+  {
+    // Only the git process importers may reach the git process module.
+    // Flat config keeps only the last matching block's options, so this block
+    // repeats the direction and package-runner zones for every other file.
+    files: ["extensions/pi-claude-marketplace/**/*.ts"],
+    ignores: [PACKAGE_INSTALL_SEAM, ...GIT_PROCESS_IMPORTERS].map((file) => file.slice(2)),
+    rules: {
+      "import-x/no-restricted-paths": [
+        "error",
+        {
+          basePath: import.meta.dirname,
+          zones: [...IMPORT_DIRECTION_ZONES, PACKAGE_MANAGER_ZONE, GIT_PROCESS_ZONE],
+        },
+      ],
+    },
+  },
+  {
+    // The package seam may reach the package runner but not the git process
+    // module.
+    files: [PACKAGE_INSTALL_SEAM.slice(2)],
+    rules: {
+      "import-x/no-restricted-paths": [
+        "error",
+        {
+          basePath: import.meta.dirname,
+          zones: [...IMPORT_DIRECTION_ZONES, GIT_PROCESS_ZONE],
         },
       ],
     },

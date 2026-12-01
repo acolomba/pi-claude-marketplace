@@ -20,6 +20,8 @@ import type {
   AutoapplyFileValue,
   AutoapplyStatusSurface,
   BackgroundUpdatePlugin,
+  CloneNoteKind,
+  CloneTransportNote,
   MarketplaceDetails,
   MarketplaceInfoCascadeMessage,
   MarketplaceInfoMessage,
@@ -958,6 +960,9 @@ export function renderPruneCommittedWarning(
  * `dependencies:` line -- as one `    note: <text>` line per entry. A row that
  * carries none is byte-unchanged.
  *
+ * D-SG-22: the clone note of an `info --fetch` renders under the row, after
+ * the description and before the components, as a cascade row's does.
+ *
  * SORT PRECONDITION: per-kind arrays, `requires` and `dependencies` MUST be
  * pre-sorted at message construction. The renderer does not sort.
  */
@@ -987,6 +992,8 @@ export function renderPluginInfo(message: PluginInfoMessage): string {
   if (plugin.description !== undefined && plugin.description.length > 0) {
     lines.push(...wrapDescription(plugin.description, 4, DESCRIPTION_MAX_COLS));
   }
+
+  lines.push(...composeCloneNoteLines(plugin.clone, "    "));
 
   // INFO-02 / INFO-05: per-kind components OR the unresolved marker.
   switch (plugin.componentsResolved) {
@@ -1020,7 +1027,7 @@ export function renderPluginInfo(message: PluginInfoMessage): string {
 function composeMarketplaceBlock(mp: ResolvedMarketplace): string {
   // The header formats `mp.reasons` as given; resolve composes soft-dep
   // markers on plugin rows only, so none can leak onto an mp-level row.
-  const lines: string[] = [renderMpHeader(mp)];
+  const lines: string[] = [renderMpHeader(mp), ...composeMarketplaceCloneLines(mp)];
   for (const p of mp.plugins) {
     lines.push(...composePluginLines(p, mp.scope));
   }
@@ -1090,7 +1097,80 @@ function isDescriptionBearingRow(
 }
 
 /**
- * Composes a resolved row, then its description, hint, and failure trailers.
+ * D-SG-22: Claude Code's line for the first transport a GitHub clone chose,
+ * and IN-A-02's line for a GitHub address written with `http://`. SG-ERR-01
+ * settles the final wording.
+ */
+const CLONE_NOTE_LEADS = {
+  "via-ssh": "Cloning via SSH",
+  "via-https": "Cloning via HTTPS",
+  "via-http": "Cloning via HTTP",
+  "ssh-not-configured": "SSH not configured, cloning via HTTPS",
+} as const satisfies Record<CloneNoteKind, string>;
+
+/** An `ssh:`, `git+ssh:`, or `ssh+git:` URL. */
+const SSH_SCHEME_URL = /^(?:ssh|git\+ssh|ssh\+git):\/\//i;
+
+/** An scp address such as `git@github.com:owner/repo.git`: no slash before its first colon. */
+const SCP_ADDRESS = /^[^/:]+:(?!\/\/)/;
+
+/** An `http:` URL. */
+const HTTP_SCHEME_URL = /^http:/i;
+
+/**
+ * The transport a clone of `url` runs over, in Claude Code's words. A plain
+ * `http:` URL is `HTTP`, so a retry line never calls it HTTPS (IN-A-02).
+ */
+function cloneTransport(url: string): "SSH" | "HTTPS" | "HTTP" {
+  if (SSH_SCHEME_URL.test(url) || SCP_ADDRESS.test(url)) {
+    return "SSH";
+  }
+
+  return HTTP_SCHEME_URL.test(url) ? "HTTP" : "HTTPS";
+}
+
+/**
+ * D-SG-22: the lines of a clone note, each after `indent`: Claude Code's line
+ * for the first attempt, then one `<T1> clone failed, retrying with <T2>:
+ * <url>` line per later attempt, where `<T1>` is the transport of the attempt
+ * before it. A note that names the plugin whose clone it reports starts each
+ * line with `<plugin>: ` after the indent. A row or block without a note has
+ * no lines.
+ */
+function composeCloneNoteLines(clone: CloneTransportNote | undefined, indent: string): string[] {
+  if (clone === undefined) {
+    return [];
+  }
+
+  const start = clone.plugin === undefined ? indent : `${indent}${clone.plugin}: `;
+  const lines = [`${start}${CLONE_NOTE_LEADS[clone.note]}: ${clone.url}`];
+  let previous = clone.url;
+  for (const url of clone.retries ?? []) {
+    const retry = `${cloneTransport(previous)} clone failed, retrying with ${cloneTransport(url)}`;
+    lines.push(`${start}${retry}: ${url}`);
+    previous = url;
+  }
+
+  return lines;
+}
+
+/**
+ * D-SG-22: the clone note lines of a marketplace block, indented under its
+ * header like its plugin rows. Every block composer writes them right after
+ * `renderMpHeader`.
+ */
+export function composeMarketplaceCloneLines(mp: ResolvedMarketplace): string[] {
+  return composeCloneNoteLines(mp.clone, "  ");
+}
+
+/** The clone note of a row whose status can carry one. */
+function rowCloneNote(row: ResolvedRow): CloneTransportNote | undefined {
+  return "clone" in row ? row.clone : undefined;
+}
+
+/**
+ * Composes a resolved row, then its description, clone note, hint, and
+ * failure trailers.
  *
  * D-13: the argument's type must not contain a producer row that declares
  * `dependencies`, because `resolveRows` composes those markers into `reasons`.
@@ -1108,6 +1188,8 @@ export function composePluginLines<R extends ResolvedRow>(
   if (isDescriptionBearingRow(p) && p.description !== undefined && p.description.length > 0) {
     lines.push(`    ${truncateDescription(p.description)}`);
   }
+
+  lines.push(...composeCloneNoteLines(rowCloneNote(p), "    "));
 
   // D-10: the resolved hint id selects its frozen 4-space-indented trailer.
   // The literals interpolate nothing (T-69-01).
@@ -1389,12 +1471,6 @@ export function formatRawSurface(
       return surface.lines.length === 0
         ? undefined
         : [`${surface.header}\n\n${surface.lines.join("\n")}`, RAW_SURFACE_SEVERITY[surface.kind]];
-    case "device-flow-prompt":
-      // D-09: the provider's values pass through verbatim.
-      return [
-        `Open ${surface.verificationUri} and enter: ${surface.userCode}`,
-        RAW_SURFACE_SEVERITY[surface.kind],
-      ];
     case "async-rewake-summary":
       return surface.summary.length === 0
         ? undefined

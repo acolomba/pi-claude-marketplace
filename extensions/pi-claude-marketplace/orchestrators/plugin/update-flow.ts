@@ -61,10 +61,11 @@
 // resolveScopeFromState). MUST NOT import from
 // orchestrators/marketplace/{add,remove,list,update,autoupdate}.ts.
 
-import { networkCloneUrl } from "../../domain/clone-key.ts";
+import { canonicalCloneUrl, networkCloneUrl } from "../../domain/clone-key.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
   AgentTargetOccupiedError,
   BridgeStagingError,
@@ -75,6 +76,7 @@ import {
   cleanupFailuresFromError,
   composeErrorWithCauseChain,
   DependencyDeclarationsUnreadableError,
+  errorMessage,
   InvalidMarketplaceManifestError,
   MarketplaceNotFoundError,
   MarketplaceUpdateError,
@@ -86,6 +88,7 @@ import {
   StateLockCompromisedError,
   StateLockHeldError,
 } from "../../shared/errors.ts";
+import { createRemovalOps } from "../../shared/fs-utils.ts";
 import { classifyGitFailure } from "../../shared/git-failure-classifiers.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
@@ -94,11 +97,28 @@ import { notifyUpdateNoOpWithContext, notifyWithContext } from "../../shared/not
 import { ownValue } from "../../shared/own-key.ts";
 import { redactCauseChain } from "../../shared/redact-absolute-paths.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
-import { DEFAULT_CREDENTIAL_OPS, buildGitHubAuth } from "../auth-host.ts";
-import { DEFAULT_GIT_OPS, refreshGitHubClone, refreshUrlClone } from "../marketplace/shared.ts";
+import { authBundleFor } from "../auth-host.ts";
+import { cloneNoteOf, createGitHubCloneNotes, withOwnCloneNotes } from "../github-transport.ts";
+import {
+  DEFAULT_RENAME_OPS,
+  installedRootsInside,
+  KEEP_MARKETPLACE_ON_FAILURE_VARIABLE,
+  keepMarketplaceOnFailure,
+  MARKETPLACE_MANIFEST_MARKER,
+  marketplaceRefreshPlans,
+  refreshCloneBySwap,
+  type CloneSwapResult,
+  type RenameOps,
+} from "../marketplace/clone-swap.ts";
+import {
+  DEFAULT_GIT_OPS,
+  DEFAULT_GITHUB_SSH_OPS,
+  defaultPluginTransportContext,
+} from "../marketplace/shared.ts";
 import { marketplaceInOtherScope } from "../marketplace/shared.ts";
 
 import { collectPluginClonesLocked } from "./clone-gc.ts";
+import { withCloneNote } from "./install.messaging.ts";
 import {
   materializeLatestVersion,
   recordCandidate,
@@ -130,10 +150,12 @@ import type { RemoteTag } from "../../platform/git.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
+import type { CloneTransportNote } from "../../shared/notification-types.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { LockedStateTransactionDeps } from "../../transaction/with-state-guard.ts";
-import type { AuthAttemptResult } from "../auth-host.ts";
+import type { GitHubCloneNotes, PluginTransportContext } from "../github-transport.ts";
+import type { GitAuthBundle, GitHubSshOps, GitOps } from "../marketplace/shared.ts";
 import type {
   PluginConvergeFn,
   PluginConvergeTarget,
@@ -142,7 +164,12 @@ import type {
 } from "../types.ts";
 import type { CandidateReport } from "./materialize-latest.ts";
 import type { StagingDiagnostic } from "./staging-diagnostics.ts";
-import type { UpdateCascadeOutcome, UpdateHooksRouting } from "./update-cascade.ts";
+import type {
+  UpdateCascadeOutcome,
+  UpdateCascadeTarget,
+  UpdateCloneNotes,
+  UpdateHooksRouting,
+} from "./update-cascade.ts";
 import type {
   MaterializationPolicy,
   UpdatePluginsOptions,
@@ -168,7 +195,8 @@ type UpdateCascadeComposer = (
   run: NotificationRun,
   outcomes: readonly UpdateCascadeOutcome[],
   cardinality: "single" | "plural",
-  abortedByFailure?: boolean,
+  abortedBy?: UpdateCascadeTarget,
+  clones?: UpdateCloneNotes,
 ) => void;
 
 /**
@@ -211,36 +239,118 @@ async function refreshFramed(
 }
 
 /**
+ * D-SG-15: the debug-log line of a PUP-2 sync that kept the marketplace
+ * checkout, as `marketplace update` keeps it. The plugin update then reads the
+ * kept catalog, and the user-facing note is not worded yet, so only the debug
+ * log says why.
+ */
+function logKeptSync(mpName: string, swapped: CloneSwapResult): void {
+  if (swapped.kind === "kept-stale") {
+    hookDebugLog(
+      `plugin update kept marketplace ${mpName}: remote unreachable, keeping existing clone (${KEEP_MARKETPLACE_ON_FAILURE_VARIABLE}): ${errorMessage(swapped.cause)}`,
+      "git",
+    );
+  } else if (swapped.kind === "kept-in-use") {
+    hookDebugLog(
+      `plugin update kept marketplace ${mpName}: checkout in use, keeping existing clone: ${errorMessage(swapped.cause)}`,
+      "git",
+    );
+  }
+}
+
+/**
+ * AUTH-02 / GAUTH-03: the auth bundle a PUP-2 sync asks and clones with, the
+ * one `marketplace update` binds: `authBundleFor` of the source's canonical
+ * address, so github.com or the GitHub override host for a github source
+ * (GHB-02) and the clone URL's host for a url source (D-SG-27).
+ */
+function syncAuthFor(source: GitHubSource | UrlSource): GitAuthBundle {
+  return authBundleFor(canonicalCloneUrl(source), source.kind);
+}
+
+/**
+ * PUP-2 / D-SG-10 / D-SG-15: refresh one github or url marketplace checkout by
+ * re-clone and swap, as `marketplace update` does, with the same plans from
+ * the declared source (SG-SSH-02, CONTEXT [Identity]). It runs under the
+ * scope lock, and it reads the plugins whose packages the swap carries from
+ * the state inside that lock (D-PL9-10). A failure propagates unchanged, so
+ * an HTTPS auth failure shows the same typed line as in `marketplace update`.
+ */
+async function syncMarketplaceBySwap(args: {
+  readonly source: GitHubSource | UrlSource;
+  readonly mpName: string;
+  readonly locations: ScopedLocations;
+  readonly gitOps: GitOps;
+  readonly gitHubSsh: GitHubSshOps;
+  readonly auth: GitAuthBundle;
+  readonly keepOnUnreachable: boolean;
+  readonly renameOps: RenameOps;
+  /** D-SG-22: the collector the re-clone records its note into, under `mpName`. */
+  readonly notes: GitHubCloneNotes;
+}): Promise<void> {
+  const { source, mpName, locations, gitOps, auth } = args;
+  const liveDir = await locations.sourceCloneDir(mpName);
+  // D-PL9-10: the caller holds the scope lock, so this read sees every
+  // plugin installed into the checkout before the swap carries packages.
+  const { marketplaces } = await loadState(locations.extensionRoot);
+  const swapped = await refreshCloneBySwap({
+    liveDir,
+    backupDir: await locations.sourceBackupDir(mpName),
+    stagingDir: await locations.sourceSwapStagingDir(mpName),
+    ...marketplaceRefreshPlans(source, args.gitHubSsh, { liveDir, gitOps }),
+    surface: "marketplace",
+    ...(source.ref !== undefined && { ref: source.ref }),
+    gitOps,
+    auth,
+    notes: args.notes,
+    subject: mpName,
+    liveMarker: MARKETPLACE_MANIFEST_MARKER,
+    keepOnUnreachable: args.keepOnUnreachable,
+    ownershipMarker: true,
+    carryOver: installedRootsInside(liveDir, marketplaces),
+    removalOps: createRemovalOps(),
+    renameOps: args.renameOps,
+  });
+  logKeptSync(mpName, swapped);
+}
+
+/**
  * PUP-2 syncCloneOnce memoization -- one refresh per (scope, marketplace)
  * pair. Path-source marketplaces are noops (NFR-5: no network for path
- * sources); GitHub- and url-source marketplaces refresh via gitOps.fetch +
- * forceUpdateRef + checkout (the D-14 sequence), as `marketplace update`
- * does. Throws on git-side failures; a git host's HTTP answer is framed as
- * `marketplace update` frames it (`refreshFramed`).
+ * sources); GitHub- and url-source marketplaces refresh by D-SG-10's
+ * freshness check, re-clone, and swap, as `marketplace update` does
+ * (`syncMarketplaceBySwap`). D-SG-15: with
+ * `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE` true, read once per run, a
+ * valid checkout whose remote cannot be reached is kept, and so is one that
+ * cannot be moved aside; the update then reads the kept catalog, and a
+ * debug-log line says why. Throws on git-side failures; a git host's HTTP
+ * answer is framed as `marketplace update` frames it (`refreshFramed`).
  *
- * AUTH-02: the fetch carries the same host-keyed auth bundle as `marketplace
- * update` (github.com or the GitHub override host for GitHub sources, the
- * clone URL's host for url sources), plus the run's `authMemo`, so a private
- * marketplace reaches the credential helper and, on a miss, the Device Flow.
- * The GitHub bundle is built inside the github arm, so a path-only run never
- * reads PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL (GHB-02). `updatePluginsWith`
- * allocates the `authMemo` when the caller supplies none and passes it here
- * (D-79-02), so that flow runs at most once per host across the marketplace
- * syncs and the plugin clones.
+ * AUTH-02: the check and the clone carry the same host-keyed auth bundle as
+ * `marketplace update`, so git asks the user's own credential helpers for a
+ * private marketplace, and a miss fails as `authentication required`
+ * (D-1-02). The bundle is built inside the git arms, so a path-only run never
+ * reads PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL (GHB-02).
+ *
+ * D-SG-22: each sync records its re-clone's note into a collector of its own,
+ * under the marketplace's name, as `marketplace update` does, so a same-name
+ * marketplace of the other scope never shows another's note. `cloneNote`
+ * gives that note, and undefined for a sync that cloned nothing.
  */
-function makeSyncCloneOnce(
-  opts: UpdatePluginsOptions,
-): (scope: Scope, mpName: string, locations: ScopedLocations) => Promise<void> {
+function makeSyncCloneOnce(opts: UpdatePluginsOptions): MarketplaceSyncs {
   const gitOps = opts.gitOps ?? DEFAULT_GIT_OPS;
-  const credentialOps = opts.credentialOps ?? DEFAULT_CREDENTIAL_OPS;
-  const synced = new Set<string>();
-  return async (scope, mpName, locations) => {
+  const gitHubSsh = opts.gitHubSsh ?? DEFAULT_GITHUB_SSH_OPS;
+  const keepOnUnreachable = keepMarketplaceOnFailure(opts.environment);
+  const renameOps = opts.renameOps ?? DEFAULT_RENAME_OPS;
+  const synced = new Map<string, GitHubCloneNotes>();
+  const syncOnce = async (scope: Scope, mpName: string, locations: ScopedLocations) => {
     const key = `${scope}/${mpName}`;
     if (synced.has(key)) {
       return;
     }
 
-    synced.add(key);
+    const notes = createGitHubCloneNotes();
+    synced.set(key, notes);
 
     const state = await loadState(locations.extensionRoot);
     const mp = ownValue(state.marketplaces, mpName);
@@ -249,30 +359,19 @@ function makeSyncCloneOnce(
     }
 
     const source = mp.source as ParsedSource;
-    if (source.kind === "github") {
-      const cloneDir = await locations.sourceCloneDir(mpName);
-      const auth = buildGitHubAuth({
-        credentialOps,
-        ctx: opts.ctx,
-        run: opts.run,
-        ...(opts.deviceFlowHttp !== undefined && { deviceFlowHttp: opts.deviceFlowHttp }),
-        ...(opts.authMemo !== undefined && { authMemo: opts.authMemo }),
-      });
+    if (source.kind === "github" || source.kind === "url") {
+      const auth = syncAuthFor(source);
       await refreshFramed(locations, source, () =>
-        refreshGitHubClone(cloneDir, source.ref, gitOps, undefined, auth),
-      );
-    } else if (source.kind === "url") {
-      const cloneDir = await locations.sourceCloneDir(mpName);
-      await refreshFramed(locations, source, () =>
-        refreshUrlClone({
-          cloneDir,
+        syncMarketplaceBySwap({
           source,
+          mpName,
+          locations,
           gitOps,
-          ctx: opts.ctx,
-          run: opts.run,
-          credentialOps,
-          ...(opts.deviceFlowHttp !== undefined && { deviceFlowHttp: opts.deviceFlowHttp }),
-          ...(opts.authMemo !== undefined && { authMemo: opts.authMemo }),
+          gitHubSsh,
+          auth,
+          keepOnUnreachable,
+          renameOps,
+          notes,
         }),
       );
     }
@@ -280,6 +379,17 @@ function makeSyncCloneOnce(
     // hosted catalog: nothing to sync here; `marketplace update` and autoupdate
     // refresh it, not `plugin update`.
   };
+
+  return {
+    syncOnce,
+    cloneNote: (scope, mpName) => synced.get(`${scope}/${mpName}`)?.noteFor(mpName),
+  };
+}
+
+/** PUP-2: the run's marketplace syncs, once per (scope, marketplace), and their clone notes. */
+interface MarketplaceSyncs {
+  readonly syncOnce: (scope: Scope, mpName: string, locations: ScopedLocations) => Promise<void>;
+  readonly cloneNote: (scope: Scope, mpName: string) => CloneTransportNote | undefined;
 }
 
 /** The collaborators `createPluginUpdateOperations` binds into every target's arguments. */
@@ -299,8 +409,7 @@ function buildDirectThreePhaseArgs(
   target: ResolvedTarget,
   cardinality: "single" | "plural",
   bindings: UpdateBindings,
-  constraintTagMemo: Map<string, readonly RemoteTag[]>,
-  constraintMarketplaceTagMemo: Map<string, readonly ReleaseTagCandidate[]>,
+  runScoped: DirectRunScoped,
   report: CandidateReport,
 ): DirectThreePhaseArgs {
   return {
@@ -328,20 +437,18 @@ function buildDirectThreePhaseArgs(
     mcpImplementation: opts.run.softDeps.mcpImplementation,
     // LAYER-04: `--local` selects the layer a named update acts on.
     ...(opts.local === true && { local: true }),
+    // D-SG-19: the run's one transport context, which every clone and
+    // `ls-remote` of the target's plugin shares with the rest of the run.
+    ...(opts.transportContext !== undefined && { transportContext: opts.transportContext }),
     // PURL-06: the test-only clone-cache seam for the git-source candidate
     // probe. Undefined in production, which selects the real imports.
     ...(opts.cloneCacheSeam !== undefined && { cloneCacheSeam: opts.cloneCacheSeam }),
-    // PROV-03 / D-79-02: auth seams so a git-source update on a provider host
-    // authenticates host-keyed at pin-resolution and re-clone.
-    ...(opts.credentialOps !== undefined && { credentialOps: opts.credentialOps }),
-    ...(opts.deviceFlowHttp !== undefined && { deviceFlowHttp: opts.deviceFlowHttp }),
-    ...(opts.authMemo !== undefined && { authMemo: opts.authMemo }),
     // D-10-18: one memo pair for the WHOLE bulk run, allocated once by
     // `updatePluginsWith` and threaded into every target here -- never a
     // per-target allocation, or a repository common to several targets
     // would be listed once per target instead of once per run.
-    constraintTagMemo,
-    constraintMarketplaceTagMemo,
+    constraintTagMemo: runScoped.constraintTagMemo,
+    constraintMarketplaceTagMemo: runScoped.constraintMarketplaceTagMemo,
     cleanupClones: collectPluginClonesLocked,
     ...recordCandidate(report),
     notifyPhaseFailure: (error, failures) => {
@@ -356,9 +463,18 @@ function buildDirectThreePhaseArgs(
         reasonOverride: "rollback partial",
         rollbackPartial: failures,
         report,
+        clones: runScoped.clones,
       });
     },
   };
+}
+
+/** What every target of one direct update run shares. */
+interface DirectRunScoped {
+  readonly constraintTagMemo: Map<string, readonly RemoteTag[]>;
+  readonly constraintMarketplaceTagMemo: Map<string, readonly ReleaseTagCandidate[]>;
+  /** D-SG-22: the notes of the run's clones, which its rows read. */
+  readonly clones: UpdateCloneNotes;
 }
 
 /**
@@ -374,12 +490,16 @@ function buildDirectThreePhaseArgs(
  * `partition='failed'` outcomes and also fire a direct-path notification
  * BEFORE the cascade is built (the cascade body still names them via the
  * `PluginUpdatedMessage`/`PluginSkippedMessage`/`PluginFailedMessage` rows).
+ *
+ * D-SG-19: `newTransportContext` makes the run's one transport context when
+ * the caller gives none.
  */
 async function updatePluginsWith(
   opts: UpdatePluginsOptions,
   bindings: UpdateBindings,
   runPluginUpdate: UpdatePluginRunner,
   composeCascade: UpdateCascadeComposer,
+  newTransportContext: () => PluginTransportContext,
 ): Promise<void> {
   const { ctx, run } = opts;
   // OUT-04 / D-04: cardinality belongs to the parsed invocation, including
@@ -399,21 +519,27 @@ async function updatePluginsWith(
     return;
   }
 
-  // D-79-02: ONE authMemo for the whole run, shared by the marketplace syncs
-  // and every target's clone and probe auth, so a Device Flow host prompts at
-  // most once. A caller-supplied memo wins.
-  const runOpts: UpdatePluginsOptions = {
-    ...opts,
-    authMemo: opts.authMemo ?? new Map<string, AuthAttemptResult>(),
-  };
-  const syncCloneOnce = makeSyncCloneOnce(runOpts);
+  // D-SG-19: ONE transport context for the whole run, so every plugin clone
+  // of the run follows one probe. The marketplace syncs plan their own
+  // transports (SG-SSH-02).
+  const transportContext = opts.transportContext ?? newTransportContext();
+  const runOpts: UpdatePluginsOptions = { ...opts, transportContext };
+  const syncs = makeSyncCloneOnce(runOpts);
   // D-10-18: one memo pair for this WHOLE bulk run, never exposed on
   // `UpdatePluginsOptions` -- it is a run-internal bound, not a caller knob,
   // and a caller-supplied memo would outlive the run and serve a stale
   // listing. A fresh pair here is what keeps two separate `updatePlugins`
-  // calls from sharing one.
-  const constraintTagMemo = new Map<string, readonly RemoteTag[]>();
-  const constraintMarketplaceTagMemo = new Map<string, readonly ReleaseTagCandidate[]>();
+  // calls from sharing one. D-SG-22: the rows read the notes of the run's
+  // plugin clones and of its marketplace syncs.
+  const clones: UpdateCloneNotes = {
+    plugins: transportContext.notes,
+    marketplace: syncs.cloneNote,
+  };
+  const runScoped: DirectRunScoped = {
+    constraintTagMemo: new Map<string, readonly RemoteTag[]>(),
+    constraintMarketplaceTagMemo: new Map<string, readonly ReleaseTagCandidate[]>(),
+    clones,
+  };
 
   // Pair each outcome with its target so the cascade renderer can group
   // by (scope, marketplace) per CMC-21 (per-scope rendering, no collapse).
@@ -426,7 +552,7 @@ async function updatePluginsWith(
   for (const t of targets) {
     try {
       // eslint-disable-next-line no-await-in-loop -- syncs each marketplace once; a sync failure aborts the batch
-      await syncCloneOnce(t.scope, t.marketplace, t.locations);
+      await syncs.syncOnce(t.scope, t.marketplace, t.locations);
     } catch (err) {
       // GHB-03: an invalid GitHub base override fails the whole command.
       rethrowInvalidGitHubBaseUrl(err);
@@ -450,23 +576,39 @@ async function updatePluginsWith(
         pluginName: t.marketplace,
         err,
         unknownGitFailure: true,
+        clones,
       });
-      abortUpdateBatch(ctx, run, outcomes, cardinality, composeCascade, []);
+      abortUpdateBatch(
+        ctx,
+        run,
+        outcomes,
+        cardinality,
+        { composeCascade, clones, failedTarget: t },
+        [],
+      );
       return;
     }
 
+    // D-SG-22: the target clones through a view of the run's context with
+    // notes of its own, so a plugin installed in both scopes shows each
+    // scope's clone on that scope's row only. The view shares the run's
+    // checks, so the run still probes once (D-SG-19).
+    const targetContext = withOwnCloneNotes(transportContext);
+    const targetScoped: DirectRunScoped = {
+      ...runScoped,
+      clones: { ...clones, plugins: targetContext.notes },
+    };
     let outcome: UpdateRunOutcome;
     const report: CandidateReport = {};
     try {
       // eslint-disable-next-line no-await-in-loop -- each update locks the scope (retries: 0)
       outcome = await runPluginUpdate(
         buildDirectThreePhaseArgs(
-          runOpts,
+          { ...runOpts, transportContext: targetContext },
           t,
           cardinality,
           bindings,
-          constraintTagMemo,
-          constraintMarketplaceTagMemo,
+          targetScoped,
           report,
         ),
       );
@@ -489,10 +631,16 @@ async function updatePluginsWith(
         pluginName: t.plugin,
         err,
         report,
+        clones: targetScoped.clones,
       });
-      abortUpdateBatch(ctx, run, outcomes, cardinality, composeCascade, [
-        updateFailedDiagnostic(t.plugin, t.scope, report),
-      ]);
+      abortUpdateBatch(
+        ctx,
+        run,
+        outcomes,
+        cardinality,
+        { composeCascade, clones, failedTarget: t },
+        [updateFailedDiagnostic(t.plugin, t.scope, report)],
+      );
       return;
     }
 
@@ -521,17 +669,17 @@ async function updatePluginsWith(
         run,
         outcomes,
         cardinality,
-        composeCascade,
+        { composeCascade, clones, failedTarget: t },
         [updateFailedDiagnostic(t.plugin, t.scope, outcome)],
         outcome,
       );
       return;
     }
 
-    outcomes.push({ target: t, outcome });
+    outcomes.push({ target: t, outcome, notes: targetContext.notes });
   }
 
-  composeCascade(ctx, run, outcomes, cardinality);
+  composeCascade(ctx, run, outcomes, cardinality, undefined, clones);
   surfaceUpdateDiscoveryWarnings(ctx, run, outcomes);
   surfaceUpdateMcpConfigNotices(ctx, run, outcomes);
 }
@@ -738,12 +886,13 @@ function isPhase3aAggregateFailure(
  * through their own `withStateGuard` closures and may have rewritten
  * mcp-adapter.json, so their cascade and MCP notices still render.
  *
- * WR-01: the cascade is flagged aborted-by-failure so the never-silent no-op
- * headline is suppressed. If every accumulated outcome was `unchanged`, the
- * bulk-suppressed cascade is empty and the headline would otherwise emit a
- * contradictory `nothing to update` line right after the failure. An empty
- * accumulator skips the cascade so no empty-marketplaces sentinel follows the
- * failure.
+ * WR-01: the cascade is flagged aborted by `cascade.failedTarget` so the
+ * never-silent no-op headline is suppressed. If every accumulated outcome was
+ * `unchanged`, the bulk-suppressed cascade is empty and the headline would
+ * otherwise emit a contradictory `nothing to update` line right after the
+ * failure. An empty accumulator skips the cascade so no empty-marketplaces
+ * sentinel follows the failure. D-SG-22: the failed target's marketplace and
+ * scope tell the cascade which sync note the failure already named.
  *
  * `failed` is the phase-3a aggregate outcome, when the abort came from one.
  * Its MCP notices follow the cascade, because its MCP commit may have
@@ -759,12 +908,16 @@ function abortUpdateBatch(
   run: NotificationRun,
   outcomes: readonly UpdateCascadeOutcome[],
   cardinality: "single" | "plural",
-  composeCascade: UpdateCascadeComposer,
+  cascade: {
+    readonly composeCascade: UpdateCascadeComposer;
+    readonly clones: UpdateCloneNotes;
+    readonly failedTarget: UpdateCascadeTarget;
+  },
   failedDiagnostics: readonly StagingDiagnostic[],
   failed?: UpdatePhase3FailedOutcome,
 ): void {
   if (outcomes.length > 0) {
-    composeCascade(ctx, run, outcomes, cardinality, true);
+    cascade.composeCascade(ctx, run, outcomes, cardinality, cascade.failedTarget, cascade.clones);
   }
 
   surfaceCascadeStagingDiagnostics(ctx, run, failed?.dependencyStagingDiagnostics ?? []);
@@ -777,9 +930,38 @@ function abortUpdateBatch(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
+ * D-SG-22: `outcome` with the note of its own clone, the one `notes` keeps
+ * for `subject` (`<plugin>@<marketplace>`), and each dependency row with the
+ * note of its own key, as the direct update's cascade names them. The
+ * autoupdate cascade's rows read the outcome, so `orchestrators/marketplace/`
+ * reads no plugin collector. A subject that cloned nothing over GitHub gets
+ * no member (NREG-01, OQ-3).
+ */
+function withTargetCloneNotes(
+  outcome: PluginUpdateOutcome,
+  notes: GitHubCloneNotes,
+  subject: string,
+): PluginUpdateOutcome {
+  const { dependencyRows } = outcome;
+  return {
+    ...outcome,
+    ...cloneNoteOf(notes, subject),
+    ...(dependencyRows !== undefined && {
+      dependencyRows: dependencyRows.map((row) => withCloneNote(row, notes, row.name)),
+    }),
+  };
+}
+
+/**
  * D-09 corollary: the `PluginUpdateFn` impl (D-05). The marketplace
  * autoupdate cascade wires this in. Its cascade-safe contract is
  * `runCascadeTarget`'s.
+ *
+ * D-SG-22, CR-B-02: the target clones over its own view of the run's
+ * transport context, so its outcome names its own clone only, even when the
+ * run updates the same `<plugin>@<marketplace>` in both scopes. The view
+ * shares the run's checks, so the run still probes once (D-SG-19, WR-B-01).
+ * A failed target's outcome names the attempts its clone made.
  */
 async function updateSinglePluginWith(
   bindings: UpdateBindings,
@@ -787,9 +969,10 @@ async function updateSinglePluginWith(
   plugin: string,
   marketplace: string,
   scope: Scope,
-  constraintMemos: {
+  runScoped: {
     readonly tagMemo: Map<string, readonly RemoteTag[]>;
     readonly marketplaceTagMemo: Map<string, readonly ReleaseTagCandidate[]>;
+    readonly transportContext: PluginTransportContext;
   },
   mcpImplementation: ActiveMcpImplementation,
 ): Promise<PluginUpdateOutcome> {
@@ -798,7 +981,8 @@ async function updateSinglePluginWith(
   // already operates in the user's session cwd. Future wiring may add a
   // dependency-injection seam if needed.
   const cwd = process.cwd();
-  return runCascadeTarget(runPluginUpdate, {
+  const targetContext = withOwnCloneNotes(runScoped.transportContext);
+  const outcome = await runCascadeTarget(runPluginUpdate, {
     plugin,
     marketplace,
     scope,
@@ -824,22 +1008,29 @@ async function updateSinglePluginWith(
     // cascade over many plugins of one marketplace lists it once -- see
     // `beginPluginUpdateRun` below for why the pair is allocated per run
     // and not beside the binding.
-    constraintTagMemo: constraintMemos.tagMemo,
-    constraintMarketplaceTagMemo: constraintMemos.marketplaceTagMemo,
+    constraintTagMemo: runScoped.tagMemo,
+    constraintMarketplaceTagMemo: runScoped.marketplaceTagMemo,
+    // D-SG-19: the run's one transport context, through the target's view.
+    transportContext: targetContext,
     cleanupClones: collectPluginClonesLocked,
   });
+  return withTargetCloneNotes(outcome, targetContext.notes, `${plugin}@${marketplace}`);
 }
 
 /**
  * D-26: the `PluginConvergeFn` impl `apply` drives for one catalog move. The
- * cascade mode builds stored credentials only and starts no Device Flow
- * (D-3-04), and the converge policy lists no tag (D-23), so no tag memo is
- * allocated. The scope's locations come from the target's own `cwd`.
+ * converge policy lists no tag (D-23), so no tag memo is allocated. The
+ * scope's locations come from the target's own `cwd`.
+ *
+ * D-SG-19: the move clones over the target's transport context, the one of
+ * the command that runs it; a target with none gets one of its own from
+ * `newTransportContext`.
  */
 function convergePluginWith(
   bindings: UpdateBindings,
   runPluginConverge: UpdatePluginRunner,
   target: PluginConvergeTarget,
+  newTransportContext: () => PluginTransportContext,
 ): Promise<PluginUpdateOutcome> {
   return runCascadeTarget(runPluginConverge, {
     plugin: target.plugin,
@@ -856,6 +1047,7 @@ function convergePluginWith(
     // and set `partial` from the record's view under it.
     mcpImplementation: target.mcpImplementation,
     cleanupClones: target.cleanupClones ?? collectPluginClonesLocked,
+    transportContext: target.transportContext ?? newTransportContext(),
   });
 }
 
@@ -1107,6 +1299,12 @@ interface NotifyDirectFailureArgs {
    * layer-refusal failures carry none and show no version.
    */
   readonly report?: CandidateReport;
+  /**
+   * D-SG-22: the run's clone notes. The failed row names its plugin's clone,
+   * and the block the marketplace sync's re-clone; absent for a failure no
+   * clone ran before.
+   */
+  readonly clones?: UpdateCloneNotes;
 }
 
 function notifyDirectFailure(args: NotifyDirectFailureArgs): void {
@@ -1140,6 +1338,7 @@ function notifyDirectFailure(args: NotifyDirectFailureArgs): void {
         })),
       }),
   };
+  const marketplaceClone = args.clones?.marketplace(scope, marketplace);
   notifyWithContext(
     ctx,
     run,
@@ -1148,7 +1347,8 @@ function notifyDirectFailure(args: NotifyDirectFailureArgs): void {
       {
         name: marketplace,
         scope,
-        plugins: [failedRow],
+        ...(marketplaceClone !== undefined && { clone: marketplaceClone }),
+        plugins: [withCloneNote(failedRow, args.clones?.plugins, `${pluginName}@${marketplace}`)],
       },
     ],
     undefined,
@@ -1440,9 +1640,14 @@ export interface PluginUpdateOperations {
    * `createPluginUpdateOperations`). `notification` is the command's
    * notification context, and it is required: its run names the MCP
    * implementation the cascade reads (D-P3-12), and a dependency install
-   * reports through it (UPD-DEP-D1).
+   * reports through it (UPD-DEP-D1). D-SG-18: `transportContext` is the
+   * command's, which its missing-dependency steps share, so the command
+   * probes once; a run given none makes one of its own.
    */
-  readonly beginPluginUpdateRun: (notification: UpdateNotification) => PluginUpdateFn;
+  readonly beginPluginUpdateRun: (
+    notification: UpdateNotification,
+    transportContext?: PluginTransportContext,
+  ) => PluginUpdateFn;
   /** D-26: materializes one catalog move for `apply` under the converge policy. */
   readonly convergePlugin: PluginConvergeFn;
 }
@@ -1522,6 +1727,10 @@ async function refuseOtherLayerUpdate(args: ThreePhaseArgs): Promise<void> {
  * D-08-06: `env` is the environment the update stages MCP servers with. It
  * defaults to Pi's process environment here, at the entry point, the way
  * `createGetPluginInfo` binds it.
+ *
+ * D-SG-19: `newTransportContext` makes the one GitHub transport context of an
+ * update command, an autoupdate run, or a converge call that brings none. It
+ * defaults to the user's own ssh and environment.
  */
 export function createPluginUpdateOperations(
   hooksRouting: UpdateHooksRouting,
@@ -1529,6 +1738,7 @@ export function createPluginUpdateOperations(
   stateTransaction?: LockedStateTransactionDeps,
   env: ClaudeEnv = process.env,
   resolveDependencies?: UpdateDependencyResolver,
+  newTransportContext: () => PluginTransportContext = () => defaultPluginTransportContext(),
 ): PluginUpdateOperations {
   const bindings: UpdateBindings = { hooksRouting, completionCache, env };
   const withStateTransaction = (runner: UpdatePluginRunner): UpdatePluginRunner =>
@@ -1555,15 +1765,25 @@ export function createPluginUpdateOperations(
       bindings,
       settling({ ctx: options.ctx, run: options.run }),
       composeUpdateCascade,
+      newTransportContext,
     );
   // D-10-18: ONE memo pair per autoupdate run. `beginPluginUpdateRun`
   // allocates the pair, so the pair's lifetime is the run's and a release tag
   // pushed between two runs is visible to the second. The pair spans every
   // plugin of one run, so a marketplace common to several of them is listed
   // once and the cascade's warm-cache expectation for path sources holds.
-  const beginPluginUpdateRun = (notification: UpdateNotification): PluginUpdateFn => {
-    const constraintTagMemo = new Map<string, readonly RemoteTag[]>();
-    const constraintMarketplaceTagMemo = new Map<string, readonly ReleaseTagCandidate[]>();
+  // D-SG-19: the run's one transport context has the same lifetime, so the
+  // plugin clones of one autoupdate run follow one probe. D-SG-18: a command
+  // that gives its own context shares it with its missing-dependency steps.
+  const beginPluginUpdateRun = (
+    notification: UpdateNotification,
+    transportContext?: PluginTransportContext,
+  ): PluginUpdateFn => {
+    const runScoped = {
+      tagMemo: new Map<string, readonly RemoteTag[]>(),
+      marketplaceTagMemo: new Map<string, readonly ReleaseTagCandidate[]>(),
+      transportContext: transportContext ?? newTransportContext(),
+    };
     const runner = settling(notification);
     // D-P3-12: the run reads the MCP implementation of its command's run.
     const mcpImplementation = notification.run.softDeps.mcpImplementation;
@@ -1574,13 +1794,18 @@ export function createPluginUpdateOperations(
         plugin,
         marketplace,
         scope,
-        { tagMemo: constraintTagMemo, marketplaceTagMemo: constraintMarketplaceTagMemo },
+        runScoped,
         mcpImplementation,
       );
   };
 
   const convergePlugin: PluginConvergeFn = (target) =>
-    convergePluginWith(bindings, target.rematerialize ? rematerialize : converge, target);
+    convergePluginWith(
+      bindings,
+      target.rematerialize ? rematerialize : converge,
+      target,
+      newTransportContext,
+    );
 
   return { updatePlugins, beginPluginUpdateRun, convergePlugin };
 }

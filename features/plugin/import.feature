@@ -41,6 +41,39 @@ Feature: Plugin import
       | name  | source                                             |
       | tools | https://{git host}/acme/replacement/marketplace.json |
 
+  Scenario: Importing settings that declare an ssh git marketplace adds it over ssh
+    Given the marketplace "tools" is published as a url source
+    Given the user's ssh authenticates to "127.0.0.1" as "acme"
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {
+        "extraKnownMarketplaces": {
+          "tools": {
+            "source": { "source": "git", "url": "ssh://git@127.0.0.1/acme/tools.git" }
+          }
+        }
+      }
+      """
+    When the user runs "/claude:plugin import --scope user"
+    Then the result has these fields:
+      | kind                | cascade |
+      | severity            | info    |
+      | needs reload        | false   |
+      | tally label         | Import  |
+      | tally failures      | 0       |
+      | tally warnings      | 0       |
+      | tally success count | 1       |
+    Then the result lists these marketplaces:
+      | name  | scope | status |
+      | tools | user  | added  |
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source                             |
+      | tools | ssh://git@127.0.0.1/acme/tools.git |
+    Then the user's ssh receives these launches:
+      | argv                                                                                                                  |
+      | -o BatchMode=yes -o StrictHostKeyChecking=yes -o SendEnv=GIT_PROTOCOL git@127.0.0.1 git-upload-pack '/acme/tools.git' |
+    Then the git host receives no request
+
   Scenario: Importing the user's claude code settings adds their marketplace and installs their enabled plugin
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -1181,3 +1214,39 @@ Feature: Plugin import
       | fixtures         | user              | added              | lib@fixtures  | lib@fixtures | failed | rollback partial  | user  | {mcp-adapter.json read error}, {mcp-adapter.json read error} | false           | lib-skill | [{"phase":"skills","cause":{"causeChain":["{read-only skill directory removal error}"],"truncated":false}}] |
       | fixtures         | user              | added              | tool@fixtures | tool         | failed | dependency failed | user  |                                                              |                 |           |                                                                                                             |
     Then the installation record of the user scope holds no plugins
+
+  Scenario: Importing a Claude Code config whose github plugin the git host asks a credential for fails as authentication required with the cause an install shows
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the git host requires the user "alice" with the password "pw-word" for the plugin "ghp"
+    Given the marketplace "gits" is added to the user scope
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {
+        "enabledPlugins": { "ghp@gits": true },
+        "extraKnownMarketplaces": {
+          "gits": {
+            "source": { "source": "directory", "path": "{home}/marketplaces/gits" }
+          }
+        }
+      }
+      """
+    When the user runs "/claude:plugin import --scope user"
+    Then the result has these fields:
+      | kind                | cascade                        |
+      | severity            | error                          |
+      | needs reload        | false                          |
+      | summary             | A plugin operation has failed. |
+      | tally label         | Import                         |
+      | tally failures      | 1                              |
+      | tally warnings      | 0                              |
+      | tally success count | 1                              |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id       | name | status | reasons                 | scope | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | cause truncated | clone note | clone url                       |
+      | gits             | user              | skipped            | already added       | ghp@gits | ghp  | failed | authentication required | user  |       |                  | git clone --depth failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/ghp.git | false           | via-https  | https://github.com/acme/ghp.git |
+    Then the user scope has no installed plugins

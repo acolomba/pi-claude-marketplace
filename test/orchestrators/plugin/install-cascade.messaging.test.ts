@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
   CASCADE_CONTEXT,
   cascadeFailureCause,
@@ -12,6 +13,7 @@ import {
   causeChainTrailer,
   DependencyCascadeError,
   DirectoryPinUnsatisfiedError,
+  GitCommandError,
   InstallMarketplaceAddError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { notifyWithContext } from "../../../extensions/pi-claude-marketplace/shared/notify-context.ts";
@@ -1430,14 +1432,84 @@ describe("composeCascadeFailureMessage", () => {
     });
   });
 
-  test("INR-01 a member whose clone the git host refused names the host's reason", () => {
+  test("INR-01 / D-SG-31 a member whose clone the git host refused names the host's reason and shows git's output", () => {
     // arrange
     const subject: CascadeFailureSubject = {
       kind: "member",
       key: "formatter@tools",
-      error: Object.assign(new Error("HTTP Error: 404 Not Found"), {
-        code: "HttpError",
-        data: { statusCode: 404 },
+      error: new GitCommandError(
+        { kind: "repository-not-found", httpStatus: 404 },
+        {
+          operation: "clone",
+          exitCode: 128,
+          stderr:
+            "Cloning into '/home/u/.pi/agent/pi-claude-marketplace/plugin-clones/mirror-1'...\n" +
+            "fatal: repository 'https://127.0.0.1:1/acme/fmt.git/' not found",
+        },
+      ),
+      rollbackPartials: [],
+    };
+
+    // act
+    const emitted = emit(failureRows(subject), PROBE_BOTH_LOADED);
+
+    // assert
+    assert.deepStrictEqual(emitted, {
+      severity: "error",
+      message: [
+        "Some plugin operations have failed.",
+        "",
+        "● official [user]",
+        "  ⊘ formatter@tools (failed) {source missing}",
+        "    cause: git clone failed: repository-not-found, exit code 128 -> git printed: " +
+          "Cloning into 'mirror-1'...; fatal: repository 'https://127.0.0.1:1/acme/fmt.git/' not found",
+        "  ⊘ helper (failed) {dependency failed}",
+      ].join("\n"),
+    });
+  });
+
+  test("D-SG-31 the requesting plugin's own clone failure shows its remedy and git's output", () => {
+    // arrange
+    const subject: CascadeFailureSubject = {
+      kind: "member",
+      key: ROOT_KEY,
+      error: new GitCommandError(
+        { kind: "ssh-auth", detail: "publickey" },
+        {
+          operation: "clone",
+          exitCode: 128,
+          stderr: "git@github.com: Permission denied (publickey).",
+          remote: { url: "git@github.com:acme/helper.git", gitHub: true },
+        },
+      ),
+      rollbackPartials: [],
+    };
+
+    // act
+    const emitted = emit(failureRows(subject), PROBE_BOTH_LOADED);
+
+    // assert
+    assert.deepStrictEqual(emitted, {
+      severity: "error",
+      message: [
+        "A plugin operation has failed.",
+        "",
+        "● official [user]",
+        "  ⊘ helper (failed) {authentication required}",
+        "    cause: git clone failed: ssh-auth, exit code 128 -> SSH authentication with GitHub " +
+          "failed. Make sure that your SSH keys are set up for GitHub, or use an HTTPS URL. -> " +
+          "git printed: git@github.com: Permission denied (publickey).",
+      ].join("\n"),
+    });
+  });
+
+  test("INR-01 / D-MF-04 a member whose marketplace add failed names the add's reason and shows its chain", () => {
+    // arrange
+    const subject: CascadeFailureSubject = {
+      kind: "member",
+      key: "formatter@tools",
+      error: new InstallMarketplaceAddError("source missing", "marketplace add failed", {
+        cause: new Error("git printed: fatal: repository not found"),
       }),
       rollbackPartials: [],
     };
@@ -1453,33 +1525,7 @@ describe("composeCascadeFailureMessage", () => {
         "",
         "● official [user]",
         "  ⊘ formatter@tools (failed) {source missing}",
-        "    cause: HTTP Error: 404 Not Found",
-        "  ⊘ helper (failed) {dependency failed}",
-      ].join("\n"),
-    });
-  });
-
-  test("INR-01 a member whose marketplace add failed names the add's reason", () => {
-    // arrange
-    const subject: CascadeFailureSubject = {
-      kind: "member",
-      key: "formatter@tools",
-      error: new InstallMarketplaceAddError("source missing", "marketplace add failed"),
-      rollbackPartials: [],
-    };
-
-    // act
-    const emitted = emit(failureRows(subject), PROBE_BOTH_LOADED);
-
-    // assert
-    assert.deepStrictEqual(emitted, {
-      severity: "error",
-      message: [
-        "Some plugin operations have failed.",
-        "",
-        "● official [user]",
-        "  ⊘ formatter@tools (failed) {source missing}",
-        "    cause: marketplace add failed",
+        "    cause: marketplace add failed -> git printed: fatal: repository not found",
         "  ⊘ helper (failed) {dependency failed}",
       ].join("\n"),
     });
@@ -1851,10 +1897,224 @@ describe("cascadeFailureCause", () => {
 
     // assert: chaining `error` itself would repeat its message as two
     // consecutive links, so the wrapper reuses `error`'s own message and
-    // moves straight to its cause -- the rendered trailer stays
-    // byte-identical to `error`'s own.
+    // takes its onward chain -- the rendered trailer equals `error`'s own.
     assert.ok(thrown instanceof DependencyCascadeError);
     assert.strictEqual(thrown.key, "formatter@tools");
     assert.strictEqual(causeChainTrailer(thrown), causeChainTrailer(error));
+  });
+
+  test("RESV-06 / D-SG-31 wraps a dependency's git failure with its remedy, git's output, and onward links", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "timeout", timeoutMs: 1000 },
+      { operation: "clone --depth", stderr: "Cloning into '/srv/clones/mirror-1'..." },
+      { cause: new Error("aborted at /srv/clones/mirror-1") },
+    );
+    const subject: CascadeFailureSubject = {
+      kind: "member",
+      key: "formatter@tools",
+      error,
+      rollbackPartials: [],
+    };
+
+    // act
+    const thrown = cascadeFailureCause(subject, ROOT_KEY);
+
+    // assert
+    assert.ok(thrown instanceof DependencyCascadeError);
+    assert.deepStrictEqual(
+      { key: thrown.key, trailer: causeChainTrailer(thrown) },
+      {
+        key: "formatter@tools",
+        trailer:
+          "cause: git clone --depth timed out after 1000 ms -> This extension stopped git after " +
+          "1 second, the time limit for one git command. A large repository can need more " +
+          "time. To raise the limit, start Pi with CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS set to a " +
+          "number of milliseconds, for example 300000 for 5 minutes. -> git printed: Cloning " +
+          "into 'mirror-1'... -> aborted at mirror-1",
+      },
+    );
+  });
+});
+
+describe("D-SG-22: clone notes on the cascade's rows", () => {
+  test("each installed row names its own clone, and a skipped member names none", () => {
+    // arrange
+    const notes = createGitHubCloneNotes();
+    notes.record(ROOT_KEY, { note: "via-ssh", url: "git@github.com:acme/helper.git" });
+    notes.record("formatter@tools", {
+      note: "ssh-not-configured",
+      url: "https://github.com/acme/formatter.git",
+    });
+    notes.record("linter@tools", { note: "via-https", url: "https://github.com/acme/linter.git" });
+    notes.record("aux@tools", { note: "via-ssh", url: "git@github.com:acme/aux.git" });
+    const rows = composeCascadeMemberRows({
+      scope: "user",
+      rootKey: ROOT_KEY,
+      rootRow: ROOT_ROW,
+      installed: [member(), member({ key: "linter@tools", version: "1.0.0" })],
+      alreadyInstalled: [{ key: "aux@tools", version: "3.0.0" }],
+      probe: PROBE_BOTH_LOADED,
+      notes,
+    });
+
+    // act
+    const emitted = emit(rows, PROBE_BOTH_LOADED);
+
+    // assert
+    assert.deepStrictEqual(emitted, {
+      severity: "info",
+      message: [
+        "● official [user]",
+        "  ⊘ aux@tools v3.0.0 (skipped) {already installed}",
+        "  ● formatter@tools v2.1.0 (installed)",
+        "    SSH not configured, cloning via HTTPS: https://github.com/acme/formatter.git",
+        "  ● helper v1.0.0 (installed)",
+        "    Cloning via SSH: git@github.com:acme/helper.git",
+        "  ● linter@tools v1.0.0 (installed)",
+        "    Cloning via HTTPS: https://github.com/acme/linter.git",
+        "",
+        "/reload to pick up changes",
+      ].join("\n"),
+    });
+  });
+
+  test("DFEN-04: a disabled requesting plugin's row names its own clone and keeps its reason and hint", () => {
+    // arrange
+    const notes = createGitHubCloneNotes();
+    notes.record(ROOT_KEY, { note: "via-ssh", url: "git@github.com:acme/helper.git" });
+    notes.record("formatter@tools", { note: "via-https", url: "https://github.com/acme/f.git" });
+    const disabled: InstallMsg = {
+      status: "disabled",
+      name: "helper",
+      version: "1.0.0",
+      reasons: ["installs disabled"],
+      severity: "info",
+      needsReload: false,
+      enableHint: true,
+    };
+
+    // act
+    const rows = composeCascadeMemberRows({
+      scope: "user",
+      rootKey: ROOT_KEY,
+      rootRow: disabled,
+      installed: [],
+      alreadyInstalled: [],
+      probe: PROBE_BOTH_LOADED,
+      notes,
+    });
+
+    // assert
+    assert.deepStrictEqual(rows, [
+      { ...disabled, clone: { note: "via-ssh", url: "git@github.com:acme/helper.git" } },
+    ]);
+  });
+
+  test("DFEN-04: a disabled requesting plugin's row stays the same row when its key has no note", () => {
+    // arrange
+    const notes = createGitHubCloneNotes();
+    notes.record("formatter@tools", { note: "via-https", url: "https://github.com/acme/f.git" });
+    const disabled: InstallMsg = {
+      status: "disabled",
+      name: "helper",
+      version: "1.0.0",
+      reasons: ["installs disabled"],
+      severity: "info",
+      needsReload: false,
+      enableHint: true,
+    };
+
+    // act
+    const rows = composeCascadeMemberRows({
+      scope: "user",
+      rootKey: ROOT_KEY,
+      rootRow: disabled,
+      installed: [],
+      alreadyInstalled: [],
+      probe: PROBE_BOTH_LOADED,
+      notes,
+    });
+
+    // assert
+    assert.strictEqual(rows.length, 1);
+    assert.strictEqual(rows[0], disabled);
+  });
+
+  test("a dependency whose clone failed names its attempts under its own failed row", () => {
+    // arrange
+    const notes = createGitHubCloneNotes();
+    notes.record("formatter@tools", {
+      note: "ssh-not-configured",
+      url: "https://github.com/acme/formatter.git",
+      retries: ["git@github.com:acme/formatter.git"],
+    });
+    const subject: CascadeFailureSubject = {
+      kind: "member",
+      key: "formatter@tools",
+      error: new Error("clone failed"),
+      rollbackPartials: [],
+    };
+
+    // act
+    const rows = composeCascadeFailureMessage({
+      scope: "user",
+      rootKey: ROOT_KEY,
+      rootName: "helper",
+      subject,
+      notes,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      rows.map((row) => ({ name: row.name, clone: "clone" in row ? row.clone : undefined })),
+      [
+        {
+          name: "formatter@tools",
+          clone: {
+            note: "ssh-not-configured",
+            url: "https://github.com/acme/formatter.git",
+            retries: ["git@github.com:acme/formatter.git"],
+          },
+        },
+        { name: "helper", clone: undefined },
+      ],
+    );
+  });
+
+  test("the requesting plugin's dependency-failed row names the clone it made before its dependency failed", () => {
+    // arrange
+    const notes = createGitHubCloneNotes();
+    notes.record(ROOT_KEY, { note: "via-https", url: "https://github.com/acme/helper.git" });
+    const subject: CascadeFailureSubject = {
+      kind: "closure",
+      failure: { ok: false, reason: "not-found", key: "formatter@tools", requiredBy: ROOT_KEY },
+    };
+
+    // act
+    const rows = composeCascadeFailureMessage({
+      scope: "user",
+      rootKey: ROOT_KEY,
+      rootName: "helper",
+      subject,
+      notes,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      rows.map((row) => ({
+        name: row.name,
+        reasons: row.reasons,
+        clone: "clone" in row ? row.clone : undefined,
+      })),
+      [
+        { name: "formatter@tools", reasons: ["not in manifest"], clone: undefined },
+        {
+          name: "helper",
+          reasons: ["dependency failed"],
+          clone: { note: "via-https", url: "https://github.com/acme/helper.git" },
+        },
+      ],
+    );
   });
 });

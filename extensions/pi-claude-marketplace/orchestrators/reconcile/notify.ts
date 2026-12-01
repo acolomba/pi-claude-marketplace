@@ -66,6 +66,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
 import {
+  type CloneTransportNote,
   type MarketplaceNotificationMessage,
   type MarketplaceStatus,
   type PluginFailedMessage,
@@ -81,6 +82,8 @@ import {
 } from "../../shared/notification-types.ts";
 import { malformedReasonsForKinds } from "../../shared/notify-reasons.ts";
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
+import { redactedGitFailure } from "../../shared/redact-absolute-paths.ts";
+import { carriedClone } from "../github-transport.ts";
 import { enableRowDependencies } from "../plugin/shared.ts";
 import {
   constraintCauseFor,
@@ -137,6 +140,8 @@ interface MarketplaceBlock<Msg extends PluginNotificationMessage = PluginNotific
   readonly scope: Scope;
   status?: ReconcileBlockStatus;
   reasons?: readonly ContentReason[];
+  /** D-SG-22: the note of the GitHub clone the block's marketplace add ran. */
+  clone?: CloneTransportNote;
   plugins: Msg[];
 }
 
@@ -197,8 +202,9 @@ function blockToMarketplaceMessage<Msg extends PluginNotificationMessage>(
 
   switch (block.status) {
     case "added":
-      // RECON-04: realized apply-time transition token.
-      return { name, scope, status: "added", plugins };
+      // RECON-04: realized apply-time transition token. D-SG-22: the block
+      // names the transport of the add's GitHub clone.
+      return { name, scope, status: "added", ...carriedClone(block), plugins };
     case "removed":
       // RECON-04: realized apply-time transition token.
       return { name, scope, status: "removed", plugins };
@@ -224,6 +230,7 @@ function blockToMarketplaceMessage<Msg extends PluginNotificationMessage>(
         severity: "error",
         plugins,
         ...(block.reasons !== undefined && { reasons: block.reasons }),
+        ...carriedClone(block),
       };
   }
 }
@@ -461,7 +468,9 @@ export function blockedMoveOutcomes(convergence: ConvergencePlan): PluginConverg
  *  - `skipped`: a block the runner met that the planner did not, such as a
  *    dependent installed in between; it takes the blocked rows above.
  *  - `failed`: the closed-set reason and the move it attempted, never the raw
- *    error text (T-55-02-02). A second `apply` retries it (NFR-3).
+ *    error text (T-55-02-02), except a git failure's redacted chain, which
+ *    shows the remedy and git's output (D-SG-31). A second `apply` retries it
+ *    (NFR-3).
  */
 export function convergedMoveOutcomes(
   move: PlannedMove,
@@ -499,7 +508,8 @@ export function convergedMoveOutcomes(
       ];
     }
 
-    case "failed":
+    case "failed": {
+      const cause = redactedGitFailure(outcome.cause);
       return [
         {
           ...convergedOutcome(move, {
@@ -507,6 +517,7 @@ export function convergedMoveOutcomes(
             name: move.plugin,
             ...revisionVersionSlot(move),
             reasons: outcome.reasons ?? [],
+            ...(cause !== undefined && { cause }),
             severity: "error",
             needsReload: false,
           }),
@@ -514,6 +525,7 @@ export function convergedMoveOutcomes(
           ...carriedStagingWarnings(outcome),
         },
       ];
+    }
   }
 }
 
@@ -533,6 +545,8 @@ export function enabledMoveOutcome(
   const row: PluginUpdatedMessage = {
     status: "updated",
     name: move.plugin,
+    // D-SG-22: the enable that materialized the move names its own clone.
+    ...(enable === undefined ? {} : carriedClone(enable)),
     scope: move.scope,
     from: move.fromVersion,
     to: move.toVersion,
@@ -992,6 +1006,7 @@ function installedRowFromOutcome(outcome: PluginInstalledOutcome): PluginInstall
   return {
     status: "installed",
     name: outcome.plugin,
+    ...carriedClone(outcome),
     ...(outcome.version !== undefined && { version: outcome.version }),
     dependencies: outcome.dependencies,
     ...(reasons.length > 0 && { reasons }),
@@ -1047,6 +1062,7 @@ export function enabledRowFromOutcome(
     return {
       status: "partially-installed",
       name: outcome.plugin,
+      ...carriedClone(outcome),
       ...(outcome.version !== undefined && { version: outcome.version }),
       dependencies,
       reasons: [...reasons, ...narrowUnsupportedKinds(unsupported)],
@@ -1058,6 +1074,7 @@ export function enabledRowFromOutcome(
   return {
     status: "installed",
     name: outcome.plugin,
+    ...carriedClone(outcome),
     ...(outcome.version !== undefined && { version: outcome.version }),
     dependencies,
     ...(reasons.length > 0 && { reasons }),
@@ -1118,6 +1135,7 @@ function backfilledRowFromOutcome(
     return {
       status: "installed",
       name: outcome.plugin,
+      ...carriedClone(outcome),
       ...(outcome.version !== undefined && { version: outcome.version }),
       dependencies: outcome.dependencies,
       // WCONV-03: unconditional, because the prelude above always places the
@@ -1131,6 +1149,7 @@ function backfilledRowFromOutcome(
   return {
     status: "partially-installed",
     name: outcome.plugin,
+    ...carriedClone(outcome),
     ...(outcome.version !== undefined && { version: outcome.version }),
     dependencies: outcome.dependencies,
     // SEV-05 / D-69-04: append the factual dropped-component kinds to the
@@ -1162,11 +1181,24 @@ function applyMarketplaceOutcomeToBlock(
   switch (outcome.kind) {
     case "mp-added":
       block.status = "added";
+      setBlockClone(block, outcome);
       return block;
     case "mp-removed":
       block.status = "removed";
       return block;
     case "mp-add-failed":
+      // D-SG-31: an add that failed on git takes the direct add's child-row
+      // form, a bare `(failed)` header over one child that carries the reason
+      // and the cause, because a marketplace header carries no cause (SNM-10).
+      block.status = "failed";
+      if (outcome.cause === undefined) {
+        block.reasons = reasonAsContent(outcome.reason);
+      } else {
+        block.plugins.push(addFailureRow(outcome, outcome.cause));
+      }
+
+      setBlockClone(block, outcome);
+      return block;
     case "mp-remove-failed":
       block.status = "failed";
       block.reasons = reasonAsContent(outcome.reason);
@@ -1233,6 +1265,38 @@ function applyMarketplaceOutcomeToBlock(
       });
       return block;
   }
+}
+
+/** D-SG-22: the block takes the note of its marketplace add's GitHub clone, when it ran one. */
+function setBlockClone(
+  block: MarketplaceBlock<ReconcileAppliedMsg>,
+  outcome: { readonly clone?: CloneTransportNote },
+): void {
+  if (outcome.clone !== undefined) {
+    block.clone = outcome.clone;
+  }
+}
+
+/**
+ * D-SG-31: the synthetic `(failed)` child of a marketplace add that failed on
+ * git, named by the marketplace and marked as its subject, as the direct
+ * `marketplace add` row's child is (`failedAddRow`). It carries the add's
+ * reason and its redacted cause.
+ */
+function addFailureRow(
+  outcome: Extract<PerEntryOutcome, { kind: "mp-add-failed" }>,
+  cause: Error,
+): PluginFailedMessage {
+  return {
+    status: "failed",
+    name: outcome.marketplace,
+    reasons: reasonAsContent(outcome.reason),
+    cause,
+    marketplaceSubject: true,
+    // D-03/D-06: a failed marketplace add -> error, no reload.
+    severity: "error",
+    needsReload: false,
+  };
 }
 
 /**
@@ -1304,6 +1368,16 @@ function failedRowReasons(
   return reasonAsContent(outcome.reason);
 }
 
+/**
+ * D-SG-22: the clone note of a failed install or enable, which tried the
+ * clone it names. An uninstall or a disable clones nothing.
+ */
+function failedRowClone(outcome: PerEntryOutcome): { readonly clone?: CloneTransportNote } {
+  return outcome.kind === "plugin-install-failed" || outcome.kind === "plugin-enable-failed"
+    ? carriedClone(outcome)
+    : {};
+}
+
 /** Builds the `(failed)` row of a reconcile install, uninstall, enable or disable. */
 export function failedRowFromOutcome(
   outcome: Extract<
@@ -1320,6 +1394,7 @@ export function failedRowFromOutcome(
   return {
     status: "failed",
     name: outcome.plugin,
+    ...failedRowClone(outcome),
     reasons: failedRowReasons(outcome),
     // D-05-16 / RESV-06 / MIM-03: a refused uninstall, a dependency-cascade
     // install failure, and an install or enable that left rollback partials carry a
@@ -1457,6 +1532,8 @@ function applyPluginOutcomeToBlock(
         // `undefined`.
         ...(outcome.reasons !== undefined && { reasons: outcome.reasons }),
         ...(outcome.enableHint === true && { enableHint: true }),
+        // D-SG-22: the install-disabled cascade's clone; a toggle has none.
+        ...carriedClone(outcome),
         // D-03/D-06: a realized disable transition -> info, reloads.
         severity: "info",
         needsReload: true,

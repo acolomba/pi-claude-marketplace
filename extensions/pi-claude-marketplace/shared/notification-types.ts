@@ -301,7 +301,14 @@ export type Reason =
   // installs the plugin with that option unset. A typed kind, not a note, as
   // `unsupported mcp` is: the token rides the row, and the option keys ride
   // the resolver note and the info advisory line.
-  | "options not set";
+  | "options not set"
+  // D-SG-07 / SG-PRC-06: a git-source operation found no usable git on PATH:
+  // git is absent, the macOS xcrun shim stands in for it, or only a batch
+  // launcher is found (D-SG-04). A token cannot interpolate, so the
+  // requirement text rides the row's cause line. Two words, as `network
+  // unreachable` is, because `requires git` would read as a soft-dependency
+  // marker.
+  | "git missing";
 
 /** Reasons that describe a content row rather than marketplace absence. */
 export type ContentReason = Exclude<
@@ -412,10 +419,44 @@ export interface TransitionMessageBase extends MessageBase {
   readonly needsReload: boolean;
 }
 
+/**
+ * D-SG-22: how a GitHub clone chose its first transport, in Claude Code's
+ * words. `via-ssh` is its `Cloning via SSH`, `via-https` its `Cloning via
+ * HTTPS`, and `ssh-not-configured` its `SSH not configured, cloning via HTTPS`.
+ * Claude Code has no line for plain http. `via-http`, `Cloning via HTTP`, is
+ * the maintainer's choice for a GitHub address written with `http://` and
+ * cloned as written (IN-A-02). A bare literal union like the other closed
+ * sets.
+ */
+export type CloneNoteKind = "via-ssh" | "via-https" | "via-http" | "ssh-not-configured";
+
+/**
+ * D-SG-22: the transport note of a row whose command ran a GitHub clone. `url`
+ * is the first attempt's URL in github.com terms (GHB-04). `retries` holds the
+ * URL of each later attempt, in order, and is absent when one attempt ran. The
+ * text strategy shows the note as lines under the row in Claude Code's words;
+ * SG-ERR-01 settles the final wording.
+ */
+export interface CloneTransportNote {
+  readonly note: CloneNoteKind;
+  readonly url: string;
+  readonly retries?: readonly string[];
+  /**
+   * The `<plugin>@<marketplace>` whose clone the note reports, when the row
+   * reports another plugin: a failed enable's row names the clone of the
+   * cascade member whose phase failed (WINDOWS #136, maintainer decision
+   * 2026-11-26). The enable failure keeps its shape, and only this labelled
+   * line is new. The text strategy starts each of the note's lines with it.
+   */
+  readonly plugin?: string;
+}
+
 /** Installed plugin row. */
 export interface PluginInstalledMessage extends TransitionMessageBase {
   readonly status: "installed";
   readonly name: string;
+  /** D-SG-22: the transport note of the GitHub clone that produced this row. */
+  readonly clone?: CloneTransportNote;
   readonly dependencies: readonly Dependency[];
   readonly version?: string;
   readonly scope?: Scope;
@@ -438,6 +479,8 @@ export interface VersionCommits {
 export interface PluginUpdatedMessage extends TransitionMessageBase {
   readonly status: "updated";
   readonly name: string;
+  /** D-SG-22: the transport note of the GitHub clone that produced this row. */
+  readonly clone?: CloneTransportNote;
   readonly from: string;
   readonly to: string;
   /** UPR-02: present only when the producer decided the arrow names commits. */
@@ -471,6 +514,8 @@ export interface RevisionMoveFields {
 export interface PluginReinstalledMessage extends TransitionMessageBase, RevisionMoveFields {
   readonly status: "reinstalled";
   readonly name: string;
+  /** D-SG-22: the transport note of the GitHub clone that produced this row. */
+  readonly clone?: CloneTransportNote;
   readonly dependencies: readonly Dependency[];
   readonly version?: string;
   readonly scope?: Scope;
@@ -527,6 +572,8 @@ export interface PluginUninstalledMessage extends TransitionMessageBase {
 export interface PluginDisabledMessage extends TransitionMessageBase {
   readonly status: "disabled";
   readonly name: string;
+  /** D-SG-22: the transport note of the GitHub clone that produced this row. */
+  readonly clone?: CloneTransportNote;
   readonly version?: string;
   readonly scope?: Scope;
   readonly description?: string;
@@ -550,6 +597,8 @@ export interface PluginDisabledMessage extends TransitionMessageBase {
 export interface PluginAvailableMessage extends MessageBase {
   readonly status: "available";
   readonly name: string;
+  /** D-SG-22: the transport note of the GitHub clone that produced this row. */
+  readonly clone?: CloneTransportNote;
   readonly version?: string;
   readonly description?: string;
   readonly reasons?: readonly ContentReason[];
@@ -568,6 +617,8 @@ export interface PluginRemoteMessage extends MessageBase {
 export interface PluginUnavailableMessage extends MessageBase {
   readonly status: "unavailable";
   readonly name: string;
+  /** D-SG-22: the transport note of the GitHub clone that produced this row. */
+  readonly clone?: CloneTransportNote;
   readonly reasons: readonly ContentReason[];
   readonly version?: string;
   readonly description?: string;
@@ -578,6 +629,8 @@ export interface PluginUnavailableMessage extends MessageBase {
 export interface PluginPartiallyAvailableMessage extends MessageBase {
   readonly status: "partially-available";
   readonly name: string;
+  /** D-SG-22: the transport note of the GitHub clone that produced this row. */
+  readonly clone?: CloneTransportNote;
   readonly reasons: readonly ContentReason[];
   readonly version?: string;
   readonly description?: string;
@@ -598,6 +651,8 @@ export interface PluginUpgradableMessage extends MessageBase {
 export interface PluginPartiallyInstalledMessage extends MessageBase, RevisionMoveFields {
   readonly status: "partially-installed";
   readonly name: string;
+  /** D-SG-22: the transport note of the GitHub clone that produced this row. */
+  readonly clone?: CloneTransportNote;
   readonly reasons: readonly ContentReason[];
   readonly dependencies?: readonly Dependency[];
   readonly version?: string;
@@ -611,6 +666,8 @@ export interface PluginPartiallyInstalledMessage extends MessageBase, RevisionMo
 export interface PluginPartiallyUpgradableMessage extends MessageBase {
   readonly status: "partially-upgradable";
   readonly name: string;
+  /** D-SG-22: the transport note of the GitHub clone that produced this row. */
+  readonly clone?: CloneTransportNote;
   readonly reasons: readonly ContentReason[];
   readonly version?: string;
   readonly scope?: Scope;
@@ -630,6 +687,8 @@ export interface PluginFailedMessage extends MessageBase, RevisionMoveFields {
   readonly status: "failed";
   readonly severity: "error" | "warning";
   readonly name: string;
+  /** D-SG-22: the transport note of the GitHub clone that produced this row. */
+  readonly clone?: CloneTransportNote;
   readonly reasons: readonly ContentReason[];
   readonly version?: string;
   readonly scope?: Scope;
@@ -680,6 +739,17 @@ export interface PluginSkippedMessage extends MessageBase {
  */
 export interface PluginUpdateSkippedMessage extends PluginSkippedMessage {
   readonly cause?: Error;
+  /**
+   * D-SG-22: the transport note of the GitHub clone that produced this row.
+   * The base `PluginSkippedMessage` follows no clone and has none.
+   */
+  readonly clone?: CloneTransportNote;
+  /**
+   * D-PL5-12 / D-SG-10: the row stands for the marketplace whose checkout a
+   * `marketplace update` kept, so its JSON id is its name alone, as on the
+   * failed row of a refresh.
+   */
+  readonly marketplaceSubject?: true;
 }
 
 /**
@@ -696,6 +766,8 @@ export interface PluginUninstallSkippedMessage extends PluginSkippedMessage {
 export interface PluginManualRecoveryMessage extends MessageBase {
   readonly status: "manual recovery";
   readonly name: string;
+  /** D-SG-22: the transport note of the GitHub clone that produced this row. */
+  readonly clone?: CloneTransportNote;
   readonly reasons: readonly ContentReason[];
   readonly version?: string;
   readonly scope?: Scope;
@@ -930,6 +1002,8 @@ function settledRowVersion(
 /** Fields shared by every marketplace notification row. */
 export interface MpCommon extends MessageBase {
   readonly name: string;
+  /** D-SG-22: the transport note of the GitHub clone that produced this row. */
+  readonly clone?: CloneTransportNote;
   readonly scope: Scope;
   readonly plugins: readonly PluginNotificationMessage[];
 }
@@ -1130,6 +1204,11 @@ export interface PluginInfoRowBase {
    * renderer does neither on its behalf.
    */
   readonly notes?: readonly string[];
+  /**
+   * D-SG-22: the transport note of the GitHub clone an `info --fetch` ran for
+   * this row's scope; absent when it cloned nothing over GitHub.
+   */
+  readonly clone?: CloneTransportNote;
   /**
    * ADD-10 / D-PL5-12: the row's subject is a marketplace (or the source a
    * failed `marketplace add` was typed with), not a plugin, as in a failed
@@ -1799,25 +1878,6 @@ export interface HookNoticeSurface {
 export type HookSurface = AsyncRewakeSummarySurface | StopOverrideCapSurface | HookNoticeSurface;
 
 /**
- * D-10 / AUTH-03: the device-flow values a user needs to authorize this
- * machine. AUTH-09: these two values are the only data that cross the
- * device-code callback; no token exists yet when they do.
- */
-export interface DeviceFlowPrompt {
-  readonly verificationUri: string;
-  readonly userCode: string;
-}
-
-/**
- * RAWS-03 / D-12: the device-flow prompt. It belongs to no fixed-origin group
- * (D-14), because the prompt fires during commands and during load-pass git
- * installs.
- */
-export interface DeviceFlowPromptSurface extends DeviceFlowPrompt {
-  readonly kind: "device-flow-prompt";
-}
-
-/**
  * RELOADCMD-D1: what `/claude:plugin reload` reports right before Pi reloads.
  * Pi makes the command's context stale once it reloads, so the command cannot
  * report after the reload. It carries no field.
@@ -1837,7 +1897,6 @@ export type RawSurface =
   | AutoapplyStatusSurface
   | ReloadStartedSurface
   | DiagnosticSurface
-  | DeviceFlowPromptSurface
   | McpConfigNoticesSurface
   | HookSurface
   | LoadSurface;

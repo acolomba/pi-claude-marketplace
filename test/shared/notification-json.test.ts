@@ -33,9 +33,13 @@ import type {
 import type {
   MarketplaceInfoMessage,
   MarketplaceStatus,
+  PluginDisabledMessage,
   PluginInfoMessage,
+  PluginManualRecoveryMessage,
   PluginNotificationMessage,
+  PluginPartiallyUpgradableMessage,
   PluginStatus,
+  PluginUpdateSkippedMessage,
   Reason,
 } from "../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 import type { Scope } from "../../extensions/pi-claude-marketplace/shared/types.ts";
@@ -320,6 +324,13 @@ interface ExpectedRow {
   readonly cause?: ExpectedCause;
   readonly leaks?: readonly string[];
   readonly rollbackPartial?: readonly { readonly phase: string; readonly cause?: ExpectedCause }[];
+  readonly clone?: ExpectedClone;
+}
+
+interface ExpectedClone {
+  readonly note: string;
+  readonly url: string;
+  readonly retries?: readonly string[];
 }
 
 interface ExpectedBlock {
@@ -329,6 +340,7 @@ interface ExpectedBlock {
   readonly status?: MarketplaceStatus;
   readonly details?: { readonly autoupdate: boolean; readonly lastUpdatedAt?: string };
   readonly reasons?: readonly Reason[];
+  readonly clone?: ExpectedClone;
 }
 
 const INFO_ENVELOPE: ResolvedEnvelope = {
@@ -1267,6 +1279,226 @@ test("keeps a cascade row named by its plugin key as the id instead of appending
   );
 });
 
+test("D-SG-22: carries the clone notes of a block and its rows and none on a row without one", () => {
+  // arrange
+  const presentation = presentationOf([
+    {
+      name: "tools",
+      scope: "user",
+      status: "added",
+      clone: {
+        note: "via-ssh",
+        url: "git@github.com:acme/tools.git",
+        retries: ["https://github.com/acme/tools.git"],
+      },
+      plugins: [
+        {
+          status: "installed",
+          name: "ghp",
+          severity: "info",
+          needsReload: true,
+          reasons: [],
+          clone: { note: "ssh-not-configured", url: "https://github.com/acme/ghp.git" },
+        },
+        { status: "installed", name: "local", severity: "info", needsReload: true, reasons: [] },
+      ],
+    },
+  ]);
+
+  // act
+  const payload = toWirePayload(presentation, {
+    kind: "command",
+    commandId: "plugin",
+    invocationId: "test-run",
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    payload,
+    expectedInfoPayload([
+      {
+        name: "tools",
+        scope: "user",
+        status: "added",
+        clone: {
+          note: "via-ssh",
+          url: "git@github.com:acme/tools.git",
+          retries: ["https://github.com/acme/tools.git"],
+        },
+        plugins: [
+          {
+            status: "installed",
+            name: "ghp",
+            id: "ghp@tools",
+            reasons: [],
+            scope: "user",
+            clone: { note: "ssh-not-configured", url: "https://github.com/acme/ghp.git" },
+          },
+          { status: "installed", name: "local", id: "local@tools", reasons: [], scope: "user" },
+        ],
+      },
+    ]),
+  );
+  assert.strictEqual(Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload), true);
+});
+
+test("D-SG-22: copies the clone retries so the payload shares no array with the row", () => {
+  // arrange
+  const retries = ["https://github.com/acme/tools.git"];
+  const presentation = presentationOf([
+    {
+      name: "tools",
+      scope: "user",
+      status: "added",
+      clone: { note: "via-ssh", url: "git@github.com:acme/tools.git", retries },
+      plugins: [],
+    },
+  ]);
+
+  // act
+  const payload = toWirePayload(presentation, {
+    kind: "command",
+    commandId: "plugin",
+    invocationId: "test-run",
+  });
+
+  // assert
+  assert.ok("marketplaces" in payload);
+  const clone = payload.marketplaces[0]?.clone;
+  assert.deepStrictEqual(clone, {
+    note: "via-ssh",
+    url: "git@github.com:acme/tools.git",
+    retries: ["https://github.com/acme/tools.git"],
+  });
+  assert.notStrictEqual(clone?.retries, retries);
+});
+
+const FOLLOWING_ROW_CLONE = {
+  note: "ssh-not-configured",
+  url: "https://github.com/acme/ghp.git",
+  retries: ["git@github.com:acme/ghp.git"],
+} as const;
+
+for (const row of [
+  {
+    status: "skipped",
+    name: "ghp",
+    reasons: ["dependents constrain"],
+    clone: FOLLOWING_ROW_CLONE,
+  } satisfies ResolvedRow<PluginUpdateSkippedMessage>,
+  {
+    status: "partially-upgradable",
+    name: "ghp",
+    reasons: ["lsp"],
+    clone: FOLLOWING_ROW_CLONE,
+  } satisfies ResolvedRow<PluginPartiallyUpgradableMessage>,
+  {
+    status: "manual recovery",
+    name: "ghp",
+    reasons: ["rollback partial"],
+    clone: FOLLOWING_ROW_CLONE,
+  } satisfies ResolvedRow<PluginManualRecoveryMessage>,
+  {
+    status: "disabled",
+    severity: "info",
+    needsReload: true,
+    name: "ghp",
+    reasons: [],
+    clone: FOLLOWING_ROW_CLONE,
+  } satisfies ResolvedRow<PluginDisabledMessage>,
+]) {
+  test(`D-SG-22: carries the clone note of a ${row.status} row, and no clone member without one`, () => {
+    // arrange
+    const { clone: _clone, ...withoutNote } = row;
+    const origin = { kind: "command", commandId: "plugin", invocationId: "test-run" } as const;
+    const blockOf = (plugin: ResolvedRow): ResolvedMarketplace => ({
+      name: "tools",
+      scope: "user",
+      plugins: [plugin],
+    });
+
+    // act
+    const payload = toWirePayload(presentationOf([blockOf(row)]), origin);
+    const bare = toWirePayload(presentationOf([blockOf(withoutNote)]), origin);
+
+    // assert
+    assert.ok("marketplaces" in payload && "marketplaces" in bare);
+    assert.deepStrictEqual(payload.marketplaces[0]?.plugins[0]?.clone, FOLLOWING_ROW_CLONE);
+    assert.strictEqual(Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload), true);
+    const bareRow = bare.marketplaces[0]?.plugins[0];
+    assert.ok(bareRow !== undefined);
+    assert.strictEqual("clone" in bareRow, false);
+  });
+}
+
+test("D-SG-22: carries the plugin a row's clone note names as clone.plugin", () => {
+  // arrange
+  const presentation = presentationOf([
+    {
+      name: "gits",
+      scope: "user",
+      plugins: [
+        {
+          status: "failed",
+          severity: "error",
+          name: "app",
+          reasons: ["dependency failed"],
+          clone: {
+            note: "ssh-not-configured",
+            url: "https://github.com/acme/dep.git",
+            plugin: "dep@gits",
+          },
+          failure: { leaks: [], rollbackPartial: [] },
+        },
+      ],
+    },
+  ]);
+
+  // act
+  const payload = toWirePayload(presentation, {
+    kind: "command",
+    commandId: "plugin",
+    invocationId: "test-run",
+  });
+
+  // assert
+  assert.ok("marketplaces" in payload);
+  assert.deepStrictEqual(payload.marketplaces[0]?.plugins[0]?.clone, {
+    note: "ssh-not-configured",
+    url: "https://github.com/acme/dep.git",
+    plugin: "dep@gits",
+  });
+  assert.strictEqual(Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload), true);
+});
+
+test("IN-A-02: carries the via-http clone note of a block unchanged", () => {
+  // arrange
+  const presentation = presentationOf([
+    {
+      name: "tools",
+      scope: "user",
+      status: "added",
+      clone: { note: "via-http", url: "http://github.com/acme/tools.git" },
+      plugins: [],
+    },
+  ]);
+
+  // act
+  const payload = toWirePayload(presentation, {
+    kind: "command",
+    commandId: "plugin",
+    invocationId: "test-run",
+  });
+
+  // assert
+  assert.ok("marketplaces" in payload);
+  assert.deepStrictEqual(payload.marketplaces[0]?.clone, {
+    note: "via-http",
+    url: "http://github.com/acme/tools.git",
+  });
+  assert.strictEqual(Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload), true);
+});
+
 test("gives a failed row whose subject is a marketplace its name alone as the id", () => {
   // arrange
   const presentation = presentationOf([
@@ -1924,6 +2156,64 @@ test("masks stored names and URL credentials before a marketplace info cascade r
   );
 });
 
+test("D-SG-22: carries an info row's clone note and copies its retries", () => {
+  // arrange
+  const retries = ["git@github.com:acme/ghp.git"];
+  const presentation = {
+    kind: "plugin-info",
+    envelope: infoEnvelope(),
+    message: {
+      kind: "plugin-info",
+      marketplaceName: "gits",
+      marketplaceScope: "user",
+      marketplaceDetails: { autoupdate: false },
+      plugin: {
+        status: "remote",
+        name: "ghp",
+        reasons: ["network unreachable"],
+        componentsResolved: false,
+        clone: { note: "ssh-not-configured", url: "https://github.com/acme/ghp.git", retries },
+      },
+    },
+  } satisfies NotificationPresentation;
+
+  // act
+  const payload = toWirePayload(presentation, {
+    kind: "command",
+    commandId: "plugin",
+    invocationId: "test-run",
+  });
+
+  // assert
+  assert.deepStrictEqual(payload, {
+    schemaVersion: 1,
+    origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+    kind: "plugin-info",
+    severity: "info",
+    needsReload: false,
+    marketplaceName: "gits",
+    marketplaceScope: "user",
+    marketplaceDetails: { autoupdate: false },
+    plugin: {
+      status: "remote",
+      name: "ghp",
+      id: "ghp@gits",
+      reasons: ["network unreachable"],
+      clone: {
+        note: "ssh-not-configured",
+        url: "https://github.com/acme/ghp.git",
+        retries: ["git@github.com:acme/ghp.git"],
+      },
+      componentsResolved: false,
+    },
+  });
+  assert.strictEqual(
+    payload.kind === "plugin-info" && payload.plugin.clone?.retries === retries,
+    false,
+  );
+  assert.strictEqual(Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload), true);
+});
+
 test("converts an unresolved catalogue plugin-info row with no scope and empty reasons", () => {
   // arrange
   const presentation = {
@@ -2578,22 +2868,6 @@ const RAW_CASES: {
       needsReload: false,
       header: "2 warnings",
       lines: ["one", "two"],
-    },
-  },
-  "device-flow-prompt": {
-    surface: {
-      kind: "device-flow-prompt",
-      verificationUri: "https://github.com/login/device",
-      userCode: "ABCD-1234",
-    },
-    expected: {
-      schemaVersion: 1,
-      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
-      kind: "device-flow-prompt",
-      severity: "info",
-      needsReload: false,
-      verificationUri: "https://github.com/login/device",
-      userCode: "ABCD-1234",
     },
   },
   "async-rewake-summary": {

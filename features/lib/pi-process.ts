@@ -27,6 +27,7 @@
 
 import { once } from "node:events";
 import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { hasTrustRequiringProjectResources } from "@earendil-works/pi-coding-agent";
 
@@ -135,6 +136,8 @@ export class PiProcess {
   private inTurn = false;
   private nextId = 0;
   private stderr = "";
+  // When the last stderr chunk arrived, so a reader can wait for a quiet pipe.
+  private lastStderrAt = Date.now();
   private exited = false;
   private stopped = false;
   private crashed = false;
@@ -146,6 +149,7 @@ export class PiProcess {
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk: string) => {
       this.stderr += chunk;
+      this.lastStderrAt = Date.now();
     });
     createInterface({ input: child.stdout }).on("line", (line) => {
       this.handleLine(line);
@@ -198,6 +202,22 @@ export class PiProcess {
 
   /** Returns everything Pi has written to stderr so far. */
   get stderrText(): string {
+    return this.stderr;
+  }
+
+  /**
+   * Resolves with everything Pi has written to stderr once no chunk has
+   * arrived on it for `quietMs`, counted from the call at the earliest. Pi's
+   * stderr and stdout are two pipes, so the answer of a command can arrive on
+   * stdout before the last lines the command wrote to stderr.
+   */
+  async settledStderr(quietMs: number): Promise<string> {
+    let wait = quietMs;
+    while (wait > 0) {
+      await delay(wait);
+      wait = this.lastStderrAt + quietMs - Date.now();
+    }
+
     return this.stderr;
   }
 

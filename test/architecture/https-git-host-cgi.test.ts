@@ -1,12 +1,25 @@
 /**
  * @fileoverview Checks the CGI bridge of the https git host: the parser of the
- * `git http-backend` output and the CGI environment it runs with (HOST-01).
+ * `git http-backend` output, the CGI environment it runs with (HOST-01), the
+ * arguments that carry each SHA-want policy, and which backend exits it
+ * forwards (SG-HRN-02). The CGI
+ * environment's exact key set under the runner's planted git and ssh
+ * variables is checked in `hermetic-git-environment.test.ts` (SG-HRN-04).
  */
 
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, test } from "node:test";
 
-import { cgiEnvironment, parseCgiResponse } from "../../features/lib/https-git-host/cgi.ts";
+import { hermeticGitEnvironment } from "../../features/lib/hermetic-git.ts";
+import {
+  cgiEnvironment,
+  httpBackendArguments,
+  parseCgiResponse,
+  runHttpBackend,
+} from "../../features/lib/https-git-host/cgi.ts";
 import { useAllowlistedProcessEnvironment } from "../platform/process-environment.ts";
 
 import type { CgiRequest, CgiResponse } from "../../features/lib/https-git-host/cgi.ts";
@@ -172,6 +185,31 @@ function serverEnvironment(): NodeJS.ProcessEnv {
   };
 }
 
+/** A protocol v2 upload-pack POST with a 146-byte buffered body. */
+function protocolV2Post(): CgiRequest {
+  return {
+    method: "POST",
+    url: new URL("https://127.0.0.1:4443/acme/tools.git/git-upload-pack"),
+    headers: {
+      "content-type": "application/x-git-upload-pack-request",
+      "git-protocol": "version=2",
+    },
+    body: Buffer.alloc(146),
+  };
+}
+
+/** The CGI environment of `protocolV2Post()` without its `GIT_PROTOCOL`. */
+function protocolV2PostEnvironment(): NodeJS.ProcessEnv {
+  return {
+    ...serverEnvironment(),
+    PATH_INFO: "/acme/tools.git/git-upload-pack",
+    QUERY_STRING: "",
+    REQUEST_METHOD: "POST",
+    CONTENT_TYPE: "application/x-git-upload-pack-request",
+    CONTENT_LENGTH: "146",
+  };
+}
+
 describe("cgiEnvironment", () => {
   test("builds the environment from scratch, without an inherited git variable", (t) => {
     // arrange
@@ -208,30 +246,45 @@ describe("cgiEnvironment", () => {
   test("passes the Git-Protocol header and the length of the buffered body", (t) => {
     // arrange
     useShellPath(t);
-    const request = {
-      method: "POST",
-      url: new URL("https://127.0.0.1:4443/acme/tools.git/git-upload-pack"),
-      headers: {
-        "content-type": "application/x-git-upload-pack-request",
-        "git-protocol": "version=2",
-      },
-      body: Buffer.alloc(146),
-    } satisfies CgiRequest;
+    const request = protocolV2Post();
 
     // act
     const environment = cgiEnvironment(request, "/run/repositories", "/run/cgi-home");
 
     // assert
     assert.deepStrictEqual(environment, {
-      ...serverEnvironment(),
-      PATH_INFO: "/acme/tools.git/git-upload-pack",
-      QUERY_STRING: "",
-      REQUEST_METHOD: "POST",
-      CONTENT_TYPE: "application/x-git-upload-pack-request",
-      CONTENT_LENGTH: "146",
+      ...protocolV2PostEnvironment(),
       GIT_PROTOCOL: "version=2",
     });
   });
+
+  for (const { title, policy, expectedProtocol } of [
+    {
+      title: "passes the Git-Protocol header under the allow-reachable policy",
+      policy: "allow-reachable",
+      expectedProtocol: { GIT_PROTOCOL: "version=2" },
+    },
+    {
+      title: "drops the Git-Protocol header under the refuse policy, so the backend answers v0",
+      policy: "refuse",
+      expectedProtocol: {},
+    },
+  ] as const) {
+    test(title, (t) => {
+      // arrange
+      useShellPath(t);
+      const request = protocolV2Post();
+
+      // act
+      const environment = cgiEnvironment(request, "/run/repositories", "/run/cgi-home", policy);
+
+      // assert
+      assert.deepStrictEqual(environment, {
+        ...protocolV2PostEnvironment(),
+        ...expectedProtocol,
+      });
+    });
+  }
 
   test("passes the Content-Encoding header of a compressed request", (t) => {
     // arrange
@@ -260,4 +313,99 @@ describe("cgiEnvironment", () => {
       HTTP_CONTENT_ENCODING: "gzip",
     });
   });
+});
+
+/**
+ * Returns the arguments of a git that runs `script` through `sh` as the alias
+ * `backend`, a stand-in for `git http-backend` with a chosen output and exit.
+ */
+function scriptedBackend(script: string): string[] {
+  return ["-c", `alias.backend=!${script}`, "backend"];
+}
+
+describe("runHttpBackend", () => {
+  test("resolves with the output of a backend that printed its header block and then exited non-zero (SG-HRN-02)", async (t) => {
+    // arrange
+    const home = await mkdtemp(path.join(tmpdir(), "cgi-backend-"));
+    t.after(() => rm(home, { recursive: true, force: true }));
+    const args = scriptedBackend(
+      String.raw`printf 'Content-Type: text/plain\r\n\r\nnot our ref'; exit 128`,
+    );
+
+    // act
+    const output = await runHttpBackend(
+      args,
+      hermeticGitEnvironment(home),
+      Buffer.alloc(0),
+      () => {},
+    );
+
+    // assert
+    assert.strictEqual(output.toString("latin1"), "Content-Type: text/plain\r\n\r\nnot our ref");
+  });
+
+  for (const { title, script, expectedMessage } of [
+    {
+      title:
+        "rejects a backend that exited non-zero without a header block, with its code and stderr",
+      script: "echo backend failed >&2; exit 3",
+      expectedMessage: "git http-backend exited 3: backend failed\n",
+    },
+    {
+      title: "rejects a backend that exited non-zero before it ended its header block",
+      script: String.raw`printf 'Content-Type: text/plain\r\n'; exit 1`,
+      expectedMessage: "git http-backend exited 1: ",
+    },
+  ]) {
+    test(title, async (t) => {
+      // arrange
+      const home = await mkdtemp(path.join(tmpdir(), "cgi-backend-"));
+      t.after(() => rm(home, { recursive: true, force: true }));
+      const args = scriptedBackend(script);
+
+      // act & assert
+      await assert.rejects(
+        runHttpBackend(args, hermeticGitEnvironment(home), Buffer.alloc(0), () => {}),
+        { name: "Error", message: expectedMessage },
+      );
+    });
+  }
+});
+
+describe("httpBackendArguments", () => {
+  for (const { title, policy, expectedArguments } of [
+    {
+      title:
+        "allows a want of a reachable commit and a blob filter under the allow-reachable policy",
+      policy: "allow-reachable",
+      expectedArguments: [
+        "-c",
+        "uploadpack.allowReachableSHA1InWant=true",
+        "-c",
+        "uploadpack.allowFilter=true",
+        "http-backend",
+      ],
+    },
+    {
+      title: "turns off both SHA-want allow keys and allows a blob filter under the refuse policy",
+      policy: "refuse",
+      expectedArguments: [
+        "-c",
+        "uploadpack.allowReachableSHA1InWant=false",
+        "-c",
+        "uploadpack.allowAnySHA1InWant=false",
+        "-c",
+        "uploadpack.allowFilter=true",
+        "http-backend",
+      ],
+    },
+  ] as const) {
+    test(title, () => {
+      // act
+      const args = httpBackendArguments(policy);
+
+      // assert
+      assert.deepStrictEqual(args, expectedArguments);
+    });
+  }
 });

@@ -37,18 +37,6 @@ export const OPTIONAL_PEER_SUITE_VERSIONS_REL =
   "test/integration/optional-peer-suite-versions.json";
 
 /**
- * D-v1.0-01-11: the four marketplace ledger entry points. BLOCK C in `eslint.config.js`
- * keeps the ledgers from importing each other; a plugin ledger reaches
- * marketplace code only through `orchestrators/marketplace/shared.ts`.
- */
-export const MARKETPLACE_LEDGER_TARGETS = [
-  "extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts",
-  "extensions/pi-claude-marketplace/orchestrators/marketplace/remove.ts",
-  "extensions/pi-claude-marketplace/orchestrators/marketplace/update.ts",
-  "extensions/pi-claude-marketplace/orchestrators/marketplace/autoupdate.ts",
-] as const;
-
-/**
  * WR-01 / WR-03 / D-60-05: the lifecycle verbs that must emit a hooks
  * re-materialization signal -- three files, since reinstall shares
  * update-swap's wiring (D-18-02) -- plus the event router where the WR-01
@@ -153,21 +141,30 @@ export const CREDENTIAL_LEAK_TARGETS = [
   "extensions/pi-claude-marketplace/persistence/state-io.ts",
   "extensions/pi-claude-marketplace/persistence/migrate.ts",
   "extensions/pi-claude-marketplace/transaction/with-state-guard.ts",
-  "extensions/pi-claude-marketplace/platform/git-credential.ts",
-  "extensions/pi-claude-marketplace/domain/github-auth.ts",
   "extensions/pi-claude-marketplace/platform/git.ts",
-  "extensions/pi-claude-marketplace/domain/auth-registry.ts",
-  "extensions/pi-claude-marketplace/orchestrators/auth-host.ts",
   "extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts",
   "extensions/pi-claude-marketplace/orchestrators/marketplace/update.ts",
-  // AUTH-09: buildAuthCallbacks and its three hookDebugLog calls live in this
-  // module, not in platform/git.ts, so a scan aimed only at git.ts would pass
-  // over the credential-adjacent logging. Appended last so no existing
-  // positional binding in no-credential-leak.test.ts is re-aimed.
-  "extensions/pi-claude-marketplace/platform/git-auth-callbacks.ts",
   // D-PL5-07: the hosted catalog download, which must send no header,
-  // credential, or cookie. Appended last for the reason given above.
+  // credential, or cookie. Appended last, so no existing positional binding
+  // in no-credential-leak.test.ts is re-aimed.
   "extensions/pi-claude-marketplace/platform/hosted-manifest-fetch.ts",
+  // AUTH-09: the git process module starts every git process and builds
+  // every git failure message. Appended last for the reason given above.
+  "extensions/pi-claude-marketplace/platform/git-process.ts",
+  // AUTH-09 / GAUTH-04: the host binding and the stored-credential hint, and
+  // the plugin update verb that places the hint on a url marketplace sync.
+  // Appended last for the reason given above.
+  "extensions/pi-claude-marketplace/orchestrators/auth-host.ts",
+  "extensions/pi-claude-marketplace/orchestrators/plugin/update-flow.ts",
+  // AUTH-09 / D-SG-35: the submodule commit check, whose debug lines and
+  // refusal details name repository paths and git's failures. Appended last,
+  // so no existing positional binding in no-credential-leak.test.ts is
+  // re-aimed.
+  "extensions/pi-claude-marketplace/orchestrators/submodule-check.ts",
+  // AUTH-09 / D-SG-39: the marketplace submodule step, whose debug line
+  // follows a fill that reaches each submodule's remote with the attempt's
+  // auth bundle. Appended last for the reason given above.
+  "extensions/pi-claude-marketplace/orchestrators/marketplace/submodule-step.ts",
 ] as const;
 
 /**
@@ -180,11 +177,12 @@ export const HOOKS_SCHEMA_TARGETS = [
 ] as const;
 
 /**
- * TAGS-01 / D-07-05: the local, network-free marketplace-tag probe and the
- * shared release-tag selection module its offline gate pins the exact
- * `platform/git.ts` (and `platform/`) import surface of.
+ * D-SG-09 / D-07-05: the marketplace-tag probe, which reads a git
+ * marketplace's tags from its remote, and the shared release-tag selection
+ * module; its gate pins the exact `platform/git.ts` (and `platform/`) import
+ * surface of each.
  */
-export const MARKETPLACE_TAG_PROBE_OFFLINE_TARGETS = [
+export const MARKETPLACE_TAG_PROBE_TARGETS = [
   "extensions/pi-claude-marketplace/orchestrators/plugin/marketplace-tag-probe.ts",
   "extensions/pi-claude-marketplace/domain/release-tag.ts",
 ] as const;
@@ -207,19 +205,19 @@ export const LIFECYCLE_ENABLED_READ_TARGETS = [
 ] as const;
 
 /**
- * AUTH-06 / AUTH-08 / D-21 / D-PL9-11 / D-CF1-02: the complete set of modules
- * allowed to spawn a subprocess.
+ * D-SG-01 / D-PL9-11 / D-CF1-02: the complete set of modules allowed to spawn
+ * a subprocess.
  *
  * Closed, like the console exemption: the claim is that these five and no others
  * shell out, so the value of a sweep depends on the set being exhaustive.
- * `git-credential.ts` runs the credential helper; the two hooks modules execute
- * user-declared hook commands, which is their entire purpose; `package-manager.ts`
- * runs a plugin's own package manager for the package install Claude Code runs
- * (D-PL9-11, PKD-03); `prompt-shell.ts` runs the `!` commands of a user-invoked
- * skill or command (D-CF1-02).
+ * `git-process.ts` starts every git process (D-SG-01); the two hooks modules
+ * execute user-declared hook commands, which is their entire purpose;
+ * `package-manager.ts` runs a plugin's own package manager for the package
+ * install Claude Code runs (D-PL9-11, PKD-03); `prompt-shell.ts` runs the `!`
+ * commands of a user-invoked skill or command (D-CF1-02).
  */
 export const SHELL_OUT_EXEMPT_TARGETS = [
-  "extensions/pi-claude-marketplace/platform/git-credential.ts",
+  "extensions/pi-claude-marketplace/platform/git-process.ts",
   "extensions/pi-claude-marketplace/bridges/hooks/dispatch-exec.ts",
   "extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts",
   "extensions/pi-claude-marketplace/platform/package-manager.ts",

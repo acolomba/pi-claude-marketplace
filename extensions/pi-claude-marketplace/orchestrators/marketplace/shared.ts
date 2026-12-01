@@ -2,12 +2,18 @@
 //
 // Cross-subcommand helpers (D-01 -- shared.ts cap ~300 LOC).
 //
-//   - GitOps interface + DEFAULT_GIT_OPS (D-12, D-13). Eight primitives:
-//     clone + fetch + forceUpdateRef + checkout + resolveRef +
-//     currentBranch + resolveRemoteRef + listRemotes.
-//     NO `pull` -- D-14 follow-upstream-blindly semantics require the
-//     three-step force-overwrite path that `pull --ff-only` cannot
-//     express.
+//   - GitOps interface + DEFAULT_GIT_OPS (D-12, D-13). Twelve primitives:
+//     clone + fetchCommit + checkout + checkoutPinnedCommit +
+//     updateSubmodules + listIndexEntries + readGitlinkCommit +
+//     readSubmodulePaths + grepCached + resolveRef + resolveRemoteRef +
+//     listRemotes, each on system git (SG-TRN-01). A marketplace checkout and
+//     a plugin mirror refresh by D-SG-10's freshness check, re-clone, and swap
+//     (`clone-swap.ts`), never by a fetch and checkout in place.
+//
+//   - GitHubSshOps + DEFAULT_GITHUB_SSH_OPS (SG-SSH-02, D-SG-18): the ssh
+//     probe that orders a GitHub clone's transports, and the user's ssh
+//     settings a plugin clone checks; defaultPluginTransportContext binds a
+//     command's plugin transport context to that port.
 //
 //   - cascadeUnstagePlugin (D-02, D-03): per-plugin hand-rolled
 //     try/catch envelope that composes the 6 bridge unstage*
@@ -44,7 +50,6 @@ import {
   type McpWrittenFile,
 } from "../../shared/errors-bridges.ts";
 import {
-  CrossOriginChallengeError,
   errorMessage,
   InvalidMarketplaceManifestError,
   isErrnoException,
@@ -52,28 +57,27 @@ import {
   MarketplaceInLocalLayerOnlyError,
   MarketplaceNotFoundError,
   PluginShapeError,
-  StoredCredentialRejectedError,
 } from "../../shared/errors.ts";
-import { classifyGitFailure } from "../../shared/git-failure-classifiers.ts";
 import { notify } from "../../shared/notification-dispatch.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
 import { type MarketplaceRows, type Single } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
-import { NO_STORED_CREDENTIAL_CAUSE, buildAuthForHost, hostFromCloneUrl } from "../auth-host.ts";
+import { createPluginTransportContext } from "../github-transport.ts";
 
 import type { UnstageAgentFailure } from "../../bridges/agents/types.ts";
 import type { UnstageWorkflowFailure } from "../../bridges/workflows/types.ts";
-import type { DeviceFlowHttp } from "../../domain/github-auth.ts";
-import type { UrlSource } from "../../domain/source.ts";
 import type { ConfigLoadResult, ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
 import type {
-  AuthAttemptResult,
-  BuildAuthCallbacksOpts,
-} from "../../platform/git-auth-callbacks.ts";
-import type { CredentialOps } from "../../platform/git-credential.ts";
-import type { ListRemotesResult } from "../../platform/git.ts";
+  CommitPinClone,
+  GitAuthBundle,
+  IndexEntry,
+  ListRemotesResult,
+  PinnedCommitCheckout,
+  SshProbeResult,
+  UpdateSubmodulesOptions,
+} from "../../platform/git.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type {
@@ -82,6 +86,7 @@ import type {
   PluginFailedMessage,
 } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { PluginSshOps, PluginTransportContext } from "../github-transport.ts";
 
 /**
  * CR-06: AG-5 foreign-content failure carries the structured per-agent
@@ -126,304 +131,249 @@ export class WorkflowsUnstageFailureError extends Error {
 }
 
 /**
- * Optional auth bundle passed through GitOps.clone / GitOps.fetch and
- * refreshGitHubClone: the readonly form of the platform's
- * `BuildAuthCallbacksOpts`, which is also the type of
- * `CloneOptions.auth?` / `FetchOptions.auth?`. When undefined, every call
- * site behaves identically to the public-only path.
- *
- * D-13 boundary: this names only a TYPE from the platform tier
- * (`BuildAuthCallbacksOpts`) -- no isomorphic-git symbol crosses into the
- * orchestrator tier.
+ * The optional auth bundle of the network-lane GitOps verbs (`clone`,
+ * `fetchCommit`, `checkout` with `lazyFetch`, `checkoutPinnedCommit`,
+ * `updateSubmodules` on the network lane, and `resolveRemoteRef`), declared in
+ * `platform/git.ts`: the host whose stored credential a request uses. git
+ * asks the user's own credential helpers for it, and the bundle decides only
+ * what a refused credential leads to (GAUTH-04); when it is undefined, every
+ * call site behaves identically to the public-only path. The marketplace and
+ * plugin orchestrators import it from here, beside the git surface that takes
+ * it.
  */
-export type GitAuthBundle = Readonly<BuildAuthCallbacksOpts>;
+export type { GitAuthBundle };
 
 /**
  * D-12, D-13: marketplace orchestrator git surface.
  *
- * Eight primitives. The 5 base primitives (clone / fetch / forceUpdateRef
- * / checkout / resolveRef) cover the standard D-14 sequence.
- * `currentBranch` (CR-01) exists because the D-14 default-branch tracking
- * path needs to distinguish "what is the symbolic name of the local branch"
- * from "what SHA does HEAD point at". `resolveRef('HEAD')` returns a SHA;
- * using that SHA as the `ref` to forceUpdateRef writes a meaningless
- * `refs/<40-hex>` -- the local branch never advances.
- * `resolveRemoteRef` (D-77-05) lets the plugin clone-cache seam pin an
+ * Twelve primitives. `clone` and `resolveRemoteRef` carry D-SG-10's refresh:
+ * the freshness check asks `resolveRemoteRef`, and a stale checkout is cloned
+ * again and swapped in. `fetchCommit` (SG-TRN-02) fetches one pinned commit,
+ * `checkout` checks it out, and `resolveRef` reads a local commit.
+ * `checkoutPinnedCommit` (D-SG-40) checks out the commit a marketplace's
+ * `ref` names in a commit-pinned clone. `updateSubmodules` fills a clone's
+ * submodules (D-SG-36, D-SG-39), and `listIndexEntries` and
+ * `readGitlinkCommit` read what a parent records for them.
+ * `readSubmodulePaths` and `grepCached` are the two reads of D-SG-39's
+ * marketplace submodule selection. D-SG-10
+ * removed the D-14 fetch, ref update, and branch read with the in-place
+ * refresh that used them.
+ * `resolveRemoteRef` (D-77-05) also lets the plugin clone-cache seam pin an
  * unpinned source's remote HEAD to a SHA without a full clone at install
  * time. `listRemotes` (D-3-03; MA-12, MA-13) lets the `marketplace add`
  * leftover-clone guard tell its own leftover clone apart from a foreign or
  * unreadable tree.
  *
- * No `pull` -- D-14 requires the three-step force-overwrite path
- * (fetch → forceUpdateRef → checkout) that `pull --ff-only` cannot
- * express because the local branch may diverge from the remote SHA.
- *
- * `clone` and `fetch` each accept an optional `auth` bundle. When
- * provided, `DEFAULT_GIT_OPS` forwards it to `platform/git.ts`, which
- * builds the isomorphic-git `onAuth`/`onAuthFailure` callbacks via
- * `buildAuthCallbacks`. When omitted, both primitives behave identically
- * to the public-only path (NFR-5 surfaces untouched).
+ * `clone`, `fetchCommit`, `checkout` (with `lazyFetch`), `checkoutPinnedCommit`,
+ * `updateSubmodules` (on the network lane), and `resolveRemoteRef` each accept
+ * an optional `auth` bundle. When provided, `DEFAULT_GIT_OPS` forwards it to
+ * `platform/git.ts`, which maps an auth failure of the git run by it (D-1-02,
+ * GAUTH-04). When omitted, each behaves identically to the public-only path
+ * (NFR-5 surfaces untouched).
  */
 export interface GitOps {
-  /** MA-5: clone url into dir, optional ref, single-branch when ref is set. */
+  /**
+   * MA-5, C5: clone url into dir at depth 1 with no submodules, optional ref,
+   * single-branch when ref is set. SG-TRN-02: `noCheckout` writes no work
+   * tree, the first rung of the pin ladder.
+   */
   clone(opts: {
     dir: string;
     url: string;
     ref?: string;
     singleBranch?: boolean;
+    noCheckout?: boolean;
+    /**
+     * D-SG-36: clone every submodule level too, each at depth 1. A failed
+     * submodule keeps the superproject, so the caller removes its directory.
+     */
+    recurseSubmodules?: true;
+    /** D-SG-40: clone the whole history with no work tree and no submodules. */
+    commitPin?: CommitPinClone;
     auth?: GitAuthBundle;
   }): Promise<void>;
-  /** D-14 step 1: refresh remote refs (no merge, no working-tree changes). */
-  fetch(opts: {
-    dir: string;
-    remote?: string;
-    ref?: string;
-    tags?: boolean;
-    auth?: GitAuthBundle;
-  }): Promise<void>;
-  /** D-14 step 2 (symbolic HEAD): force-set local branch ref to remote SHA. */
-  forceUpdateRef(opts: { dir: string; ref: string; value: string }): Promise<void>;
-  /** D-14 step 3: move HEAD to ref/SHA. */
-  checkout(opts: { dir: string; ref: string; force?: boolean }): Promise<void>;
-  /** Resolve a ref name to its SHA (used to read remote SHA after fetch). */
-  resolveRef(opts: { dir: string; ref: string }): Promise<string>;
   /**
-   * CR-01: return the symbolic name of the currently checked-out branch
-   * (e.g. "main"), or undefined when HEAD is detached. Required by the
-   * D-14 default-branch path so the caller can build
-   * `refs/heads/<branch>` for forceUpdateRef.
+   * SG-TRN-02, C5: fetch the commit `sha` into the clone `dir` with `fetch
+   * --depth 1 origin <sha>`. When that fails other than by an abort, a
+   * shallow clone falls back to `fetch --unshallow origin [<ref>]`, whose
+   * failure is the one thrown; a complete clone, or `unshallow: false`
+   * (D-SG-09), throws the first failure.
    */
-  currentBranch(opts: { dir: string }): Promise<string | undefined>;
+  fetchCommit(opts: {
+    dir: string;
+    sha: string;
+    ref?: string;
+    unshallow?: boolean;
+    auth?: GitAuthBundle;
+  }): Promise<void>;
+  /**
+   * Move HEAD to ref/SHA and write its tree. D-SG-11: set
+   * `fromCopiedGitDir` when `dir/.git` is a copy of another clone's git
+   * directory, so the clone keys a clone made by an earlier version of this
+   * extension carries are unset before the checkout. D-SG-40: set
+   * `lazyFetch` for the checkout of a blob-filtered clone, which then runs on
+   * the network lane and downloads the files it lacks from the recorded
+   * origin, with `auth` deciding what an auth failure leads to; every other
+   * checkout runs on the local lane.
+   */
+  checkout(opts: {
+    dir: string;
+    ref: string;
+    fromCopiedGitDir?: boolean;
+    lazyFetch?: true;
+    auth?: GitAuthBundle;
+  }): Promise<void>;
+  /**
+   * D-SG-40: in a clone made with `commitPin`, fetch every branch and tag,
+   * then check `sha` out with HEAD detached at it. Answers `checked-out`;
+   * `not-contained` when no branch or tag holds `sha` or git cannot read it as
+   * a commit; or `head-refused` when git would not point HEAD at it. An id
+   * that is not 40 or 64 lower-case hex digits fails as `refused-input`
+   * before any git runs.
+   */
+  checkoutPinnedCommit(opts: {
+    dir: string;
+    sha: string;
+    auth?: GitAuthBundle;
+  }): Promise<PinnedCommitCheckout>;
+  /**
+   * D-SG-36, D-SG-38: fill the submodules of the clone `dir`, every level.
+   * The `local` lane reaches no host and fills only from the module stores
+   * the clone's git directory holds; a store that lacks a commit fails it as
+   * `protocol-refused`, and the `network` lane at depth 1 is then the
+   * fallback. D-SG-39: a network fill's `select` is `"all"` or a path list;
+   * an empty list fills nothing.
+   */
+  updateSubmodules(opts: UpdateSubmodulesOptions): Promise<void>;
+  /**
+   * D-SG-36, D-SG-39: the mode, object id, and path of each entry of the
+   * index of the clone `dir`, a gitlink as `160000` and a link as `120000`.
+   */
+  listIndexEntries(opts: { dir: string }): Promise<IndexEntry[]>;
+  /**
+   * D-SG-36: the commit the parent clone `dir` records at the gitlink `path`,
+   * read from its HEAD tree with no peel, or undefined when HEAD holds no
+   * entry there.
+   */
+  readGitlinkCommit(opts: { dir: string; path: string }): Promise<string | undefined>;
+  /**
+   * D-SG-39, upstream `bVi`: the `submodule.<name>.path` value of each record
+   * of the `.gitmodules` that HEAD of the clone `dir` holds, in file order,
+   * every record kept; `[]` when none records a path. Rejects when HEAD holds
+   * no `.gitmodules` or git cannot read it.
+   */
+  readSubmodulePaths(opts: { dir: string }): Promise<readonly string[]>;
+  /**
+   * D-SG-39, upstream `Mvi`: whether one of `files` in the index of the clone
+   * `dir` holds one of `patterns`, as a fixed string in any case. Like
+   * `listRemotes`, it answers instead of throwing: a git failure answers
+   * undefined, which the selection reads as "every submodule".
+   */
+  grepCached(opts: {
+    dir: string;
+    patterns: readonly string[];
+    files: readonly string[];
+  }): Promise<boolean | undefined>;
+  /**
+   * Resolve a ref name to the commit it names, or undefined when it names no
+   * commit.
+   */
+  resolveRef(opts: { dir: string; ref: string }): Promise<string | undefined>;
   /**
    * D-77-05 / PURL-09: resolve a remote ref (or the default-branch HEAD) to
    * its full commit SHA WITHOUT a full clone. Used by the plugin clone-cache
-   * seam to pin an unpinned source at install time. An optional `auth` bundle
-   * threads through to `listServerRefs` so an unpinned PRIVATE-repo HEAD
-   * resolution can authenticate (PROV-03); omitted = public-only.
+   * seam to pin an unpinned source at install time, or undefined when the
+   * remote advertises no such ref, or no HEAD. It runs one `ls-remote` and
+   * makes no clone. git asks the user's own credential helpers whether or not
+   * `auth` is given (D-SG-27), so an unpinned private repository resolves with
+   * the credentials the user already has (PROV-03). A given `auth` bundle binds
+   * the request to its host: a credential that host refuses fails as
+   * `StoredCredentialRejectedError` (GAUTH-03, GAUTH-04).
    */
-  resolveRemoteRef(opts: { url: string; ref?: string; auth?: GitAuthBundle }): Promise<string>;
+  resolveRemoteRef(opts: {
+    url: string;
+    ref?: string;
+    auth?: GitAuthBundle;
+  }): Promise<string | undefined>;
   /**
    * D-3-03 / MA-12 / MA-13: report whether `dir` is a readable git clone and,
    * if so, what its `origin` remote names. Used by the `marketplace add`
    * leftover-clone guard to recognize its own leftover clone before removing
-   * it. This is the only member of this interface that does not throw on
-   * failure: the caller must tell a foreign tree apart from a directory it
-   * could not read, and a throw-and-catch shape would collapse both into one
-   * outcome.
+   * it. It answers instead of throwing on a git failure: the caller must tell
+   * a foreign tree apart from a directory it could not read, and a
+   * throw-and-catch shape would collapse both into one outcome.
    */
   listRemotes(opts: { dir: string }): Promise<ListRemotesResult>;
 }
 
 /**
  * D-13 default implementation. All primitives delegate to
- * `platform/git.ts`, which is the only file that imports isomorphic-git.
- * No dynamic imports -- D-13's "no orchestrator-tier isomorphic-git
- * dependency" boundary is now enforced statically.
+ * `platform/git.ts`, which runs system git through the git process module
+ * (D-SG-01). No dynamic imports.
  */
 export const DEFAULT_GIT_OPS: GitOps = {
-  // The `auth?` field on GitOps.clone / .fetch is structurally compatible
-  // with platform/git.ts CloneOptions.auth? / FetchOptions.auth?. No wrapper
-  // code change is required -- the bound function references already accept
-  // the widened opts shape.
+  // The `auth?` field of each GitOps member is the `auth?` field of the
+  // matching platform/git.ts options, so the bound functions take the opts
+  // shape as it is.
   clone: defaultGit.clone,
-  fetch: defaultGit.fetch,
-  forceUpdateRef: defaultGit.forceUpdateRef,
+  fetchCommit: defaultGit.fetchCommit,
   checkout: defaultGit.checkout,
+  checkoutPinnedCommit: defaultGit.checkoutPinnedCommit,
+  updateSubmodules: defaultGit.updateSubmodules,
+  listIndexEntries: defaultGit.listIndexEntries,
+  readGitlinkCommit: defaultGit.readGitlinkCommit,
+  readSubmodulePaths: defaultGit.readSubmodulePaths,
+  grepCached: defaultGit.grepCached,
   resolveRef: defaultGit.resolveRef,
-  currentBranch: defaultGit.currentBranch,
   resolveRemoteRef: defaultGit.resolveRemoteRef,
   listRemotes: defaultGit.listRemotes,
 };
+
+/**
+ * SG-SSH-02: the user's ssh as the GitHub transport choice reads it. A port
+ * of its own, beside `GitOps`, so a test of a GitHub clone states the probe's
+ * answer and no test runs the machine's ssh.
+ */
+export interface GitHubSshOps {
+  /** Claude Code's probe of whether the user's ssh authenticates to GitHub. */
+  readonly probe: () => Promise<SshProbeResult>;
+}
+
+/**
+ * D-SG-18: the port a plugin clone's checks read, the probe plus the user's
+ * own ssh settings (`PluginSshOps`). The marketplace path reads the probe
+ * only, so its callers keep the narrower `GitHubSshOps`.
+ */
+export type GitHubPluginSshOps = GitHubSshOps & PluginSshOps;
+
+/**
+ * SG-SSH-02, D-SG-18: the default port, on the system ssh and git through
+ * `platform/git.ts`; `userOverride` reads this process's environment. NFR-5:
+ * only a `NETWORK_SEAMS` module may name it (BLOCK F).
+ */
+export const DEFAULT_GITHUB_SSH_OPS: GitHubPluginSshOps = {
+  probe: () => defaultGit.probeGitHubSsh(),
+  userOverride: () => defaultGit.userSshOverride({ env: process.env }),
+  urlRewritten: (sshUrl) => defaultGit.sshUrlRewritten(sshUrl),
+  showsDirectGitHub: () => defaultGit.sshShowsDirectGitHub(),
+  showsDirectGitHubThroughGit: (sshUrl) => defaultGit.sshShowsDirectGitHubThroughGit(sshUrl),
+};
+
+/**
+ * D-SG-18: a new transport context bound to `DEFAULT_GITHUB_SSH_OPS`, for a
+ * command root outside `NETWORK_SEAMS`, which may not name the port.
+ */
+export function defaultPluginTransportContext(
+  env: NodeJS.ProcessEnv = process.env,
+): PluginTransportContext {
+  return createPluginTransportContext({ env, ssh: DEFAULT_GITHUB_SSH_OPS });
+}
 
 /**
  * D-PL8-24: the git abort scope, re-exported here so `index.ts` hands it to the
  * background pass without naming `platform/git.ts`.
  */
 export { runWithGitAbortSignal } from "../../platform/git.ts";
-
-/**
- * Recognize isomorphic-git's `NotFoundError` without importing the library
- * into the orchestrator tier (D-13). The class sets both `name` and `code`
- * to the string `"NotFoundError"` (see `node_modules/isomorphic-git`
- * `index.cjs` -- `NotFoundError.code = 'NotFoundError'` and
- * `this.code = this.name = NotFoundError.code`), and `Errors.NotFoundError`
- * is the documented surface used by `git.resolveRef` when a ref is absent.
- * Matching on the name keeps the boundary in `platform/git.ts` intact.
- */
-function isGitNotFoundError(err: unknown): boolean {
-  return err instanceof Error && err.name === "NotFoundError";
-}
-
-/**
- * D-14 follow-upstream-blindly sequence. Three forms:
- *   - storedRef === undefined (default-branch tracking):
- *       fetch + resolveRef('refs/remotes/origin/HEAD') + forceUpdateRef + checkout
- *   - storedRef is a branch on origin (symbolic HEAD):
- *       fetch + resolveRef('refs/remotes/origin/<ref>') + forceUpdateRef + checkout
- *   - storedRef is a tag/SHA (detached HEAD):
- *       fetch + checkout (resolveRef of refs/remotes/origin/<ref> fails, then
- *       checkout throws if the SHA no longer exists).
- *
- * The optional `auth` parameter is forwarded to `gitOps.fetch` so a
- * private-repository refresh reaches the user's credential helper, and on a
- * registry host a credential miss additionally triggers that provider's Device
- * Flow (GAUTH-03). `gitOps.clone` is not called from here (`add.ts` is the only
- * caller of clone); the auth bundle therefore only flows into the fetch
- * primitive within this helper.
- */
-export async function refreshGitHubClone(
-  cloneDir: string,
-  storedRef: string | undefined,
-  gitOps: GitOps,
-  onFetchSucceeded?: () => void,
-  auth?: GitAuthBundle,
-): Promise<void> {
-  await gitOps.fetch({
-    dir: cloneDir,
-    remote: "origin",
-    ...(storedRef !== undefined && { ref: storedRef }),
-    ...(auth !== undefined && { auth }),
-  });
-  onFetchSucceeded?.();
-
-  if (storedRef === undefined) {
-    const remoteSha = await gitOps.resolveRef({
-      dir: cloneDir,
-      ref: "refs/remotes/origin/HEAD",
-    });
-    const localBranch = await gitOps.currentBranch({ dir: cloneDir });
-    if (localBranch === undefined) {
-      await gitOps.checkout({ dir: cloneDir, ref: remoteSha });
-      return;
-    }
-
-    await gitOps.forceUpdateRef({
-      dir: cloneDir,
-      ref: `refs/heads/${localBranch}`,
-      value: remoteSha,
-    });
-    await gitOps.checkout({ dir: cloneDir, ref: localBranch });
-    return;
-  }
-
-  let remoteSha: string | undefined;
-  try {
-    remoteSha = await gitOps.resolveRef({
-      dir: cloneDir,
-      ref: `refs/remotes/origin/${storedRef}`,
-    });
-  } catch (err) {
-    // isomorphic-git's `resolveRef` throws `NotFoundError` (with
-    // `name === "NotFoundError"` and `code === "NotFoundError"`) when the
-    // requested ref does not exist on the remote -- the documented case
-    // where falling back to a detached-HEAD checkout of the stored ref is
-    // the right behavior (D-14 third form). Every OTHER kind of throw
-    // (corrupted git dir, EACCES on .git, EIO, OOM, programming bugs in
-    // a `GitOps` stub) is a real failure: rethrow it so the caller
-    // surfaces the actual cause instead of silently falling back to
-    // stale local state. Name-check rather than `instanceof` keeps the
-    // orchestrator tier free of a direct `isomorphic-git` import (D-13).
-    if (isGitNotFoundError(err)) {
-      remoteSha = undefined;
-    } else {
-      throw err;
-    }
-  }
-
-  if (remoteSha === undefined) {
-    await gitOps.checkout({ dir: cloneDir, ref: storedRef });
-  } else {
-    await gitOps.forceUpdateRef({
-      dir: cloneDir,
-      ref: `refs/heads/${storedRef}`,
-      value: remoteSha,
-    });
-    await gitOps.checkout({ dir: cloneDir, ref: storedRef });
-  }
-}
-
-/**
- * MURL-03 url-source refresh via the on-disk `origin` remote (same D-14
- * sequence as github; refreshGitHubClone fetches by remote name, so the
- * original clone URL is irrelevant). GAUTH-03: the host extracted from
- * source.url carries its own auth bundle, so the user's git credential helper
- * is consulted on every host; a registry host adds that provider's Device Flow
- * on a helper miss (PROV-03). Shared by `marketplace update` and the PUP-2
- * sync of `plugin update`, whose run-scoped `authMemo` caps the Device Flow at
- * once per host (D-79-02). `authMemo` is optional: `marketplace update` passes
- * none.
- *
- * D-1-02 / GAUTH-04: an auth failure on a host whose only auth path is a
- * stored credential carries exactly one extra cause line telling the user WHY
- * authentication cannot proceed. Attached as the chain TAIL, which keeps the
- * code-bearing transport error at cause-depth 1 where `transportReason`'s
- * one-level unwrap classifies it as `authentication required`. GAUTH-05: a
- * `device-flow` bundle is excluded -- there the story is a declined or expired
- * Device Flow, and the bare closed-set token is the whole truth. A challenge
- * after a cross-origin redirect keeps its own cause text, because a credential
- * stored for `host` cannot answer it (Q-02). So does a stored credential the
- * host refused, because the helper produced it.
- */
-export async function refreshUrlClone(args: {
-  readonly cloneDir: string;
-  readonly source: UrlSource;
-  readonly gitOps: GitOps;
-  readonly ctx: NotificationContext;
-  readonly run: NotificationRun;
-  readonly credentialOps: CredentialOps;
-  readonly deviceFlowHttp?: DeviceFlowHttp;
-  readonly authMemo?: Map<string, AuthAttemptResult>;
-  readonly onFetchSucceeded?: () => void;
-}): Promise<void> {
-  const {
-    cloneDir,
-    source,
-    gitOps,
-    ctx,
-    run,
-    credentialOps,
-    deviceFlowHttp,
-    authMemo,
-    onFetchSucceeded,
-  } = args;
-  const host = hostFromCloneUrl(source.url, "url");
-  const auth = buildAuthForHost({
-    host,
-    credentialOps,
-    ctx,
-    run,
-    ...(deviceFlowHttp !== undefined && { deviceFlowHttp }),
-    ...(authMemo !== undefined && { authMemo }),
-  });
-
-  try {
-    await refreshGitHubClone(cloneDir, source.ref, gitOps, onFetchSucceeded, auth);
-  } catch (err) {
-    if (lacksStoredCredential(err, auth) && err.cause === undefined) {
-      err.cause = new Error(NO_STORED_CREDENTIAL_CAUSE(host));
-    }
-
-    throw err;
-  }
-}
-
-/**
- * GAUTH-04: an auth failure that a stored credential could answer, so the
- * failure gains the `NO_STORED_CREDENTIAL_CAUSE` line. Only a
- * `stored-credential` bundle qualifies. A challenge after a cross-origin
- * redirect does not, because a credential stored for the bundle's host is
- * never sent there (Q-02). A refused credential does not either, because the
- * helper produced it and the host was sent it. Each caller places the line.
- */
-export function lacksStoredCredential(err: unknown, auth: GitAuthBundle): err is Error {
-  return (
-    err instanceof Error &&
-    auth.kind === "stored-credential" &&
-    !(err instanceof CrossOriginChallengeError) &&
-    !(err instanceof StoredCredentialRejectedError) &&
-    classifyGitFailure(err, { notFound: "network error" })?.reason === "authentication required"
-  );
-}
 
 /**
  * D-02, D-03: result of one plugin's cascade through the 6 bridges.

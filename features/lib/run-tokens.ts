@@ -21,14 +21,25 @@
  * digits, so a result is projected through the commit tokens first. An error
  * token such as `{mcp-adapter.json read error}` stands for the message this
  * Node gives a file call that a step set up to fail, which differs between Node
- * majors; the step reads it back by making the same call. An error token also
+ * majors; the step reads it back by making the same call.
+ * `{dropped connection error}` is an error token of the same kind: the words
+ * this machine's git prints for a connection the git host dropped, which
+ * depend on the libcurl and TLS library git links. An error token also
  * stands for its message with each quoted path cut to its last segment, which
  * is how import and apply show a redacted cause. Only
  * `{read-only skill directory removal error}` also stands for its message with
  * each quoted path replaced by any path that ends in that segment, because
  * install shows that cause at a path where the step cannot make its call
- * (D-PL6-16). A message can hold a sandbox path, so a result is projected
- * through the error tokens before any other.
+ * (D-PL6-16). Only `{installation record save error}` also stands for its
+ * message with any number on the quoted temporary file, because
+ * write-file-atomic numbers that file differently on every run. A message can
+ * hold a sandbox path, so a result is projected through the error tokens
+ * before any other. `{git output}` stands for the whole of git's own output in
+ * a cause chain entry, `git printed: {git output}`, because git words its
+ * messages differently from release to release, so a scenario states that
+ * the extension showed git's output, not what git said (D-SG-31). An output
+ * that still holds an absolute path stays as written, so a missed redaction
+ * fails the pin (D-SG-35).
  */
 
 import path from "node:path";
@@ -64,6 +75,17 @@ const PROJECT_DIR_TOKEN = "{project dir}";
 const AGENT_DIR_TOKEN = "{agent dir}";
 const GIT_HOST_TOKEN = "{git host}";
 const SCENARIO_TIME_TOKEN = "{scenario time}";
+const UUID_TOKEN = "{uuid}";
+// A lowercase RFC 4122 UUID, as a clone's staging folder is named.
+const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gu;
+const CLONE_KEY_TOKEN = "{clone key}";
+// The staging folder of a plugin mirror, `mirror-<12 hex of the clone URL's hash>`.
+const MIRROR_FOLDER_PATTERN = /\bmirror-[0-9a-f]{12}\b/gu;
+const GIT_OUTPUT_TOKEN = "{git output}";
+const GIT_PRINTED_PREFIX = "git printed: ";
+// An absolute path that starts a word or a quoted string, as an unredacted
+// path in git's output would (D-SG-35).
+const ABSOLUTE_PATH_PATTERN = /(?:^|[\s'"(=])\/[\w.-]/u;
 
 /**
  * The error token of a skill file that a read-only skill directory keeps from
@@ -72,6 +94,18 @@ const SCENARIO_TIME_TOKEN = "{scenario time}";
  * path, where the step cannot make its call (D-PL6-16).
  */
 export const READ_ONLY_SKILL_REMOVAL_ERROR_TOKEN = "{read-only skill directory removal error}";
+
+/**
+ * The error token of a save of an installation record held read-only. It
+ * alone matches its message with any number on the quoted temporary file,
+ * because write-file-atomic numbers that file differently on every run.
+ */
+export const INSTALLATION_RECORD_SAVE_ERROR_TOKEN = "{installation record save error}";
+
+// Escapes `text` for a regular expression.
+function escapeRegExp(text: string): string {
+  return text.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
 
 // Pi stamps with `toISOString()` on the worker's clock, so a timestamp of
 // this scenario is an exact ISO string inside the window, to the millisecond.
@@ -96,12 +130,37 @@ export function cutQuotedPaths(message: string): string {
 // Matches `message` with each quoted path cut to its last segment, or with
 // that path replaced by any path that ends in the segment.
 function anyQuotedPathPattern(message: string): RegExp {
-  const escape = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   const pattern = cutQuotedPaths(message)
     .split(/'([^']+)'/u)
-    .map((part, index) => (index % 2 === 0 ? escape(part) : `'(?:[^']*/)?${escape(part)}'`))
+    .map((part, index) =>
+      index % 2 === 0 ? escapeRegExp(part) : `'(?:[^']*/)?${escapeRegExp(part)}'`,
+    )
     .join("");
   return new RegExp(pattern, "gu");
+}
+
+// Matches `message`, or `message` with each quoted path cut to its last
+// segment, with any digits in place of the number that ends a quoted path.
+function anyTemporaryNumberPattern(message: string): RegExp {
+  const form = (text: string): string =>
+    text
+      .split(/(?<=\.)\d+(?=')/u)
+      .map(escapeRegExp)
+      .join("\\d+");
+  return new RegExp(`${form(message)}|${form(cutQuotedPaths(message))}`, "gu");
+}
+
+// The second form of the error message `standsFor` that projects back to
+// `token`, after the message itself.
+function shorterErrorForm(token: string, standsFor: string): string | RegExp {
+  switch (token) {
+    case READ_ONLY_SKILL_REMOVAL_ERROR_TOKEN:
+      return anyQuotedPathPattern(standsFor);
+    case INSTALLATION_RECORD_SAVE_ERROR_TOKEN:
+      return anyTemporaryNumberPattern(standsFor);
+    default:
+      return cutQuotedPaths(standsFor);
+  }
 }
 
 /**
@@ -129,29 +188,65 @@ export function expandTokens(text: string, tokens: RunTokens): string {
 }
 
 /**
+ * Returns the cause chain entry `entry` with git's own output read as
+ * `{git output}` (D-SG-31). An output that holds an absolute path stays as it
+ * is, so the scenario shows the path that the extension failed to redact
+ * (D-SG-35). Any other entry stays as it is.
+ */
+function gitOutputToken(entry: string): string {
+  if (!entry.startsWith(GIT_PRINTED_PREFIX)) {
+    return entry;
+  }
+
+  const output = entry.slice(GIT_PRINTED_PREFIX.length);
+  return ABSOLUTE_PATH_PATTERN.test(output) ? entry : `${GIT_PRINTED_PREFIX}${GIT_OUTPUT_TOKEN}`;
+}
+
+/**
+ * Returns `text` with git's output at the end of each line read as
+ * `{git output}`, for a notice that shows a cause chain on one line,
+ * `... -> git printed: <output>` (D-SG-31). A line whose output holds an
+ * absolute path stays as it is (D-SG-35).
+ */
+export function projectGitOutputLines(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const at = line.indexOf(GIT_PRINTED_PREFIX);
+      return at === -1 ? line : `${line.slice(0, at)}${gitOutputToken(line.slice(at))}`;
+    })
+    .join("\n");
+}
+
+/**
  * Projects the result value `value` of the field `key` back to tokens. A
- * `lastUpdatedAt` inside the scenario's window becomes `{scenario time}`;
- * otherwise every occurrence of a recorded error message, then of that
- * message with its quoted paths cut, becomes its error token. For
+ * `lastUpdatedAt` inside the scenario's window becomes `{scenario time}`.
+ * Otherwise a `causeChain` entry of git's output first reads that output as
+ * `{git output}`. Then every occurrence of a recorded error message, then
+ * of that message with its quoted paths cut, becomes its error token. For
  * `{read-only skill directory removal error}` alone, the cut paths can also
- * stand at any path that ends in the same segment (D-PL6-16). Then every
+ * stand at any path that ends in the same segment (D-PL6-16), and for
+ * `{installation record save error}` alone, the temporary file's number can be
+ * any digits, in the message and in its cut form. Then every
  * occurrence of a sandbox directory becomes its token, every
  * occurrence of the git host's address becomes `{git host}`, every
  * occurrence of a revision's commit becomes its commit token, and every
  * remaining occurrence of a revision's 12 digits becomes its revision token.
+ * Last, in a `causeChain` entry every lowercase UUID becomes `{uuid}`, and the
+ * key of every `mirror-<key>` folder becomes `{clone key}`: git's output can
+ * name the staging folder of a clone, whose name is random, or of a plugin
+ * mirror, whose key hashes a URL that holds the git host's port.
  */
 export function projectTokens(key: string, value: string, tokens: RunTokens): string {
   if (key === "lastUpdatedAt" && isScenarioTime(value, tokens.scenarioStartedAt)) {
     return SCENARIO_TIME_TOKEN;
   }
 
-  let projected = value;
+  let projected = key === "causeChain" ? gitOutputToken(value) : value;
   for (const [token, standsFor] of tokens.errors) {
-    const shorter =
-      token === READ_ONLY_SKILL_REMOVAL_ERROR_TOKEN
-        ? anyQuotedPathPattern(standsFor)
-        : cutQuotedPaths(standsFor);
-    projected = projected.replaceAll(standsFor, token).replaceAll(shorter, token);
+    projected = projected
+      .replaceAll(standsFor, token)
+      .replaceAll(shorterErrorForm(token, standsFor), token);
   }
 
   projected = projected
@@ -163,5 +258,9 @@ export function projectTokens(key: string, value: string, tokens: RunTokens): st
     projected = projected.replaceAll(standsFor, token);
   }
 
-  return projected;
+  return key === "causeChain"
+    ? projected
+        .replaceAll(UUID_PATTERN, UUID_TOKEN)
+        .replaceAll(MIRROR_FOLDER_PATTERN, `mirror-${CLONE_KEY_TOKEN}`)
+    : projected;
 }

@@ -6,7 +6,9 @@ import { describe, test, type TestContext } from "node:test";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
+  addedMarketplaceBlocks,
   cascadeStagingDiagnostics,
   collectPostCommitWarnings,
   declareInstalledPlugin,
@@ -15,6 +17,7 @@ import {
   failedRowOutcome,
   handleCaughtInstallFailure,
   landedMoves,
+  marketplaceBlockClone,
   movedMember,
   movedRows,
   promoteDependencyRecord,
@@ -1195,5 +1198,336 @@ describe("caught failures", () => {
     // assert
     assert.strictEqual(outcome.status, "failed");
     assert.strictEqual(outcome.rollbackPartials, undefined);
+  });
+});
+
+describe("D-SG-22: clone notes on the install's rows", () => {
+  const SSH_NOTE = { note: "via-ssh", url: "git@github.com:acme/app.git" } as const;
+  const ADD_NOTE = { note: "via-https", url: "https://github.com/acme/mp.git" } as const;
+
+  function notesWith(entries: Record<string, typeof SSH_NOTE | typeof ADD_NOTE>) {
+    const notes = createGitHubCloneNotes();
+    for (const [subject, note] of Object.entries(entries)) {
+      notes.record(subject, note);
+    }
+
+    return notes;
+  }
+
+  test("names the clone of a failed install under its failed row and the add under its block", () => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const notes = notesWith({ "app@mp": SSH_NOTE, mp: ADD_NOTE });
+
+    // act
+    handleCaughtInstallFailure({
+      err: new Error("stopped"),
+      ctx,
+      run,
+      marketplace: "mp",
+      scope: "project",
+      plugin: "app",
+      rootKey: "app@mp",
+      capture: { rollbackPartials: [], version: undefined },
+      cascadeFailure: { mcpConfigNotices: [] },
+      orchestrated: false,
+      notes,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications[0]?.message.split("\n").slice(0, 6), [
+      "A plugin operation has failed.",
+      "",
+      "● mp [project]",
+      "  Cloning via HTTPS: https://github.com/acme/mp.git",
+      "  ⊘ app (failed)",
+      "    Cloning via SSH: git@github.com:acme/app.git",
+    ]);
+  });
+
+  test("names the failing dependency's clone under its own row, not the requesting plugin's", () => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const notes = notesWith({ "dep@mp": SSH_NOTE });
+
+    // act
+    handleCaughtInstallFailure({
+      err: new Error("dependency stopped"),
+      ctx,
+      run,
+      marketplace: "mp",
+      scope: "project",
+      plugin: "app",
+      rootKey: "app@mp",
+      capture: { rollbackPartials: [], version: undefined },
+      cascadeFailure: {
+        mcpConfigNotices: [],
+        subject: {
+          kind: "member",
+          key: "dep@mp",
+          error: new Error("dependency stopped"),
+          rollbackPartials: [],
+        },
+      },
+      orchestrated: false,
+      notes,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications[0]?.message.split("\n").slice(0, 6), [
+      "Some plugin operations have failed.",
+      "",
+      "● mp [project]",
+      "  ⊘ app (failed) {dependency failed}",
+      "  ⊘ dep@mp (failed)",
+      "    Cloning via SSH: git@github.com:acme/app.git",
+    ]);
+  });
+
+  test("names the clone a re-materialized promotion made", () => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    promotedRowOutcome({
+      ctx,
+      run,
+      marketplace: "mp",
+      scope: "project",
+      plugin: "app",
+      promotion: {
+        version: "1.2.3",
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        materialized: [],
+        mcpConfigNotices: [],
+      },
+      orchestrated: false,
+      notes: notesWith({ "app@mp": SSH_NOTE }),
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications[0]?.message.split("\n").slice(0, 3), [
+      "● mp [project]",
+      "  ● app v1.2.3 (installed) {already installed, dependency promoted}",
+      "    Cloning via SSH: git@github.com:acme/app.git",
+    ]);
+  });
+
+  for (const [title, notes] of [
+    ["no collector", undefined],
+    ["a plugin's note only", notesWith({ "app@mp": SSH_NOTE })],
+  ] as const) {
+    test(`gives a marketplace block no clone member with ${title}`, () => {
+      // arrange
+      const marketplace = "mp";
+
+      // act
+      const member = marketplaceBlockClone(notes, marketplace);
+
+      // assert
+      assert.deepStrictEqual(member, {});
+    });
+  }
+
+  test("gives a marketplace block the note its target-scope add kept under its name", () => {
+    // arrange
+    const notes = notesWith({ mp: ADD_NOTE });
+
+    // act
+    const member = marketplaceBlockClone(notes, "mp");
+
+    // assert
+    assert.deepStrictEqual(member, { clone: ADD_NOTE });
+  });
+});
+
+describe("D-SG-22 / D-MF-04: the blocks of the marketplaces an install added", () => {
+  const TOOLS_NOTE = { note: "via-https", url: "https://github.com/acme/tools.git" } as const;
+  const KIT_NOTE = { note: "via-ssh", url: "git@github.com:acme/kit.git" } as const;
+  const ROOT_NOTE = { note: "via-https", url: "https://github.com/acme/mp.git" } as const;
+
+  function notes() {
+    const collector = createGitHubCloneNotes();
+    collector.record("mp", ROOT_NOTE);
+    collector.record("tools", TOOLS_NOTE);
+    collector.record("kit", KIT_NOTE);
+    collector.record("lib@plain", TOOLS_NOTE);
+    return collector;
+  }
+
+  test("gives each other added marketplace with a note its own bare block, in add order", () => {
+    // arrange
+    const added = ["kit", "mp", "plain", "tools", "kit"];
+
+    // act
+    const blocks = addedMarketplaceBlocks(notes(), "project", "mp", added);
+
+    // assert
+    assert.deepStrictEqual(blocks, [
+      { name: "kit", scope: "project", clone: KIT_NOTE, plugins: [] },
+      { name: "tools", scope: "project", clone: TOOLS_NOTE, plugins: [] },
+    ]);
+  });
+
+  for (const [title, collector, added] of [
+    ["no collector", undefined, ["tools"]],
+    ["no added marketplace", createGitHubCloneNotes(), undefined],
+    ["an add that recorded no note", createGitHubCloneNotes(), ["tools"]],
+  ] as const) {
+    test(`adds no block with ${title}`, () => {
+      // arrange
+      const marketplace = "mp";
+
+      // act
+      const blocks = addedMarketplaceBlocks(collector, "project", marketplace, added);
+
+      // assert
+      assert.deepStrictEqual(blocks, []);
+    });
+  }
+
+  test("appends the block after a failed install's own block", () => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    handleCaughtInstallFailure({
+      err: new Error("stopped"),
+      ctx,
+      run,
+      marketplace: "mp",
+      scope: "project",
+      plugin: "app",
+      rootKey: "app@mp",
+      capture: { rollbackPartials: [], version: undefined },
+      cascadeFailure: { mcpConfigNotices: [] },
+      orchestrated: false,
+      notes: notes(),
+      addedMarketplaces: ["tools"],
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications[0]?.message.split("\n").slice(2), [
+      "● mp [project]",
+      "  Cloning via HTTPS: https://github.com/acme/mp.git",
+      "  ⊘ app (failed)",
+      "    cause: stopped",
+      "",
+      "● tools [project]",
+      "  Cloning via HTTPS: https://github.com/acme/tools.git",
+    ]);
+  });
+
+  test("appends the block of a failed dependency's marketplace after a cascade failure's block", () => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    handleCaughtInstallFailure({
+      err: new Error("dependency stopped"),
+      ctx,
+      run,
+      marketplace: "mp",
+      scope: "project",
+      plugin: "app",
+      rootKey: "app@mp",
+      capture: { rollbackPartials: [], version: undefined },
+      cascadeFailure: {
+        mcpConfigNotices: [],
+        subject: {
+          kind: "member",
+          key: "lib@tools",
+          error: new Error("dependency stopped"),
+          rollbackPartials: [],
+        },
+      },
+      orchestrated: false,
+      notes: notes(),
+      addedMarketplaces: ["kit"],
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications[0]?.message.split("\n").slice(2), [
+      "● mp [project]",
+      "  Cloning via HTTPS: https://github.com/acme/mp.git",
+      "  ⊘ app (failed) {dependency failed}",
+      "  ⊘ lib@tools (failed)",
+      "    cause: dependency stopped",
+      "",
+      "● kit [project]",
+      "  Cloning via SSH: git@github.com:acme/kit.git",
+      "",
+      "● tools [project]",
+      "  Cloning via HTTPS: https://github.com/acme/tools.git",
+    ]);
+  });
+
+  test("adds no block for the marketplace of a dependency the closure walk refused", () => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    handleCaughtInstallFailure({
+      err: new Error("not declared"),
+      ctx,
+      run,
+      marketplace: "mp",
+      scope: "project",
+      plugin: "app",
+      rootKey: "app@mp",
+      capture: { rollbackPartials: [], version: undefined },
+      cascadeFailure: {
+        mcpConfigNotices: [],
+        subject: {
+          kind: "closure",
+          failure: { ok: false, reason: "not-found", key: "lib@tools", requiredBy: "app@mp" },
+        },
+      },
+      orchestrated: false,
+      notes: notes(),
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      notifications[0]?.message.split("\n").filter((line) => line.startsWith("●")),
+      ["● mp [project]"],
+    );
+  });
+
+  test("appends the block after a promotion's block", () => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    promotedRowOutcome({
+      ctx,
+      run,
+      marketplace: "mp",
+      scope: "project",
+      plugin: "app",
+      promotion: {
+        version: "1.2.3",
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        materialized: [],
+        mcpConfigNotices: [],
+      },
+      orchestrated: false,
+      notes: notes(),
+      addedMarketplaces: ["tools"],
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications[0]?.message.split("\n"), [
+      "● mp [project]",
+      "  Cloning via HTTPS: https://github.com/acme/mp.git",
+      "  ● app v1.2.3 (installed) {already installed, dependency promoted}",
+      "",
+      "● tools [project]",
+      "  Cloning via HTTPS: https://github.com/acme/tools.git",
+    ]);
   });
 });

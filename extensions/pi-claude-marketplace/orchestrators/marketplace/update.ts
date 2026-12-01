@@ -58,17 +58,15 @@
 //  a. OUTER GUARD (wraps refresh + persist, NOT cascade):
 //  withLockedStateTransaction(locations, async (tx) => {
 //  record = state.marketplaces[name]
-//  if (record.source.kind === "github"):
+//  if (record.source.kind is "github" or "url"):
 //  cloneAdvanced = false
 //  try {
-//  refreshGitHubClone(cloneDir, record.source.ref, gitOps,
-//  => { cloneAdvanced = true; });
-// MU-5: the onFetchSucceeded callback flips
-//  // cloneAdvanced to true ONLY after gitOps.fetch returns.
-//  // Pre-fetch throws (DNS/network/auth) leave cloneAdvanced
-//  // at false so the "Retry the command." hint is suppressed.
-//  // Any later step throw (forceUpdateRef/checkout) or
-//  // manifest re-read throw still produces the retry hint.
+//  swapped = refreshCloneBySwap(...) // D-SG-10, clone-swap.ts
+//  // MU-5: onReplaced flips cloneAdvanced to true ONLY once the
+//  // new clone is the live checkout. A failed ls-remote or clone
+//  // leaves it false, so the "Retry the command." hint is
+//  // suppressed; a manifest re-read throw after the swap keeps it.
+//  kept-stale / kept-in-use -> return kept (no stamp, no cascade)
 //  manifest = read+validate recordedManifestPath(record)
 //  record.lastUpdatedAt = now
 //  } catch (err) {
@@ -96,17 +94,20 @@
 //  severity and reload-hint are renderer-computed and MUST NOT be
 //  composed by callers.
 //
-//  D-14 sequence: fetch + (symbolic HEAD) forceUpdateRef + checkout, OR
-//  (detached HEAD) checkout directly. NO `pull`.
+//  D-SG-10 sequence: ls-remote freshness check (none for a full-SHA ref),
+//  then, when stale, a re-clone into sources-staging/ and a swap through
+//  sources-backup/. NO `pull`, NO in-place fetch.
 
 import { isDeepStrictEqual } from "node:util";
 
-import { networkCloneUrl } from "../../domain/clone-key.ts";
+import { canonicalCloneUrl, networkCloneUrl } from "../../domain/clone-key.ts";
 import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import {
   assertRecordedMarketplaceName,
   catalogMarketplaceNameRefusal,
+  marketplaceSourceRef,
   reservedMarketplaceNameRefusal,
+  reservedShaRefRefusal,
 } from "../../domain/name.ts";
 import { effectiveMarketplaceAutoupdate } from "../../domain/official-marketplaces.ts";
 import { hasInvalidConfigLayer, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
@@ -132,8 +133,12 @@ import {
   hostedFetchFailureReason,
 } from "../../shared/git-failure-classifiers.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
-import { type ContentReason } from "../../shared/notification-types.ts";
-import { type PluginFailedMessage } from "../../shared/notification-types.ts";
+import {
+  type CloneTransportNote,
+  type ContentReason,
+  type PluginFailedMessage,
+  type PluginUpdateSkippedMessage,
+} from "../../shared/notification-types.ts";
 import {
   notifyWithContext,
   type MarketplaceRows,
@@ -146,13 +151,21 @@ import {
   withLockedStateTransaction,
   type LockedStateTransactionDeps,
 } from "../../transaction/with-state-guard.ts";
-import {
-  DEFAULT_CREDENTIAL_OPS,
-  NO_STORED_CREDENTIAL_CAUSE,
-  buildGitHubAuth,
-} from "../auth-host.ts";
+import { authBundleFor } from "../auth-host.ts";
+import { createGitHubCloneNotes, type GitHubCloneNotes } from "../github-transport.ts";
 import { surfaceCascadeStagingDiagnostics } from "../plugin/staging-diagnostics.ts";
 
+import {
+  DEFAULT_RENAME_OPS,
+  installedRootsInside,
+  KEEP_MARKETPLACE_ON_FAILURE_VARIABLE,
+  keepMarketplaceOnFailure,
+  MARKETPLACE_MANIFEST_MARKER,
+  marketplaceRefreshPlans,
+  refreshCloneBySwap,
+  type CloneSwapResult,
+  type RenameOps,
+} from "./clone-swap.ts";
 import {
   DEFAULT_HOSTED_MANIFEST_FETCH,
   refreshHostedCatalog,
@@ -160,12 +173,11 @@ import {
 } from "./hosted-catalog.ts";
 import {
   DEFAULT_GIT_OPS,
-  lacksStoredCredential,
+  DEFAULT_GITHUB_SSH_OPS,
   recordedManifestPath,
-  refreshGitHubClone,
-  refreshUrlClone,
   resolveScopeOrNotifyNotAdded,
   type GitAuthBundle,
+  type GitHubSshOps,
   type GitOps,
 } from "./shared.ts";
 // WR-12 / WR-03: the `(updated)` row composer, imported from the LEAF module
@@ -180,11 +192,9 @@ import {
   type UpdateRowMsg,
 } from "./update.messaging.ts";
 
-import type { DeviceFlowHttp } from "../../domain/github-auth.ts";
-import type { ParsedSource } from "../../domain/source.ts";
+import type { GitHubSource, ParsedSource, UrlSource } from "../../domain/source.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
-import type { CredentialOps } from "../../platform/git-credential.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
@@ -205,6 +215,11 @@ export interface UpdateMarketplaceOptions {
   readonly cwd: string;
   readonly gitOps?: GitOps;
   /**
+   * SG-SSH-02: the ssh probe a github refresh plans its transports with.
+   * Defaults to DEFAULT_GITHUB_SSH_OPS, the user's own ssh.
+   */
+  readonly gitHubSsh?: GitHubSshOps;
+  /**
    * Autoupdate-cascade injection seam. When omitted, the autoupdate cascade
    * is a NO-OP (tests inject a mock).
    */
@@ -223,19 +238,6 @@ export interface UpdateMarketplaceOptions {
    */
   readonly run: NotificationRun;
   /**
-   * AUTH-02 injection seam. Defaults to DEFAULT_CREDENTIAL_OPS which
-   * wraps `git credential fill/approve/reject` via subprocess. Tests
-   * inject createCredentialOpsFake() from test/platform/credential-ops-fake.ts
-   * so the developer's OS keychain is never touched.
-   */
-  readonly credentialOps?: CredentialOps;
-  /**
-   * Test seam for Device Flow integration tests. Production callers omit
-   * this field and get DEFAULT_DEVICE_FLOW_HTTP (real github.com fetch)
-   * inside the orchestrator's onAuthRequired closure.
-   */
-  readonly deviceFlowHttp?: DeviceFlowHttp;
-  /**
    * D-12-style injection seam for the locked-state transaction around the
    * refresh. Tests inject a `loadState` that omits the target record, which
    * is the only deterministic way to reach the in-lock disappearance arm: the
@@ -251,6 +253,13 @@ export interface UpdateMarketplaceOptions {
   readonly hostedManifestFetch?: HostedManifestFetch;
   /** Injection seam for the removal of a hosted refresh's staging directory (MA-9). */
   readonly removalOps?: RemovalOps;
+  /** D-SG-10 injection seam for the renames of a clone swap. */
+  readonly renameOps?: RenameOps;
+  /**
+   * D-SG-15: the environment `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE`
+   * is read from, once per update. Defaults to `process.env`.
+   */
+  readonly environment?: NodeJS.ProcessEnv;
 }
 
 export interface UpdateAllMarketplacesOptions {
@@ -259,32 +268,22 @@ export interface UpdateAllMarketplacesOptions {
   readonly scope?: Scope;
   readonly cwd: string;
   readonly gitOps?: GitOps;
+  /** See `UpdateMarketplaceOptions.gitHubSsh`. */
+  readonly gitHubSsh?: GitHubSshOps;
   readonly pluginUpdate?: PluginUpdateFn;
   /** See `UpdateMarketplaceOptions.installMissingDependencies`. */
   readonly installMissingDependencies?: ScopeDependencyInstallFn;
   /** See `UpdateMarketplaceOptions.run`. */
   readonly run: NotificationRun;
-  /**
-   * AUTH-02 injection seam. Defaults to DEFAULT_CREDENTIAL_OPS which
-   * wraps `git credential fill/approve/reject` via subprocess. Tests
-   * inject createCredentialOpsFake() from test/platform/credential-ops-fake.ts
-   * so the developer's OS keychain is never touched.
-   */
-  readonly credentialOps?: CredentialOps;
-  /**
-   * Test seam for Device Flow integration tests. Production callers omit
-   * this field and get DEFAULT_DEVICE_FLOW_HTTP (real github.com fetch)
-   * inside the orchestrator's onAuthRequired closure.
-   */
-  readonly deviceFlowHttp?: DeviceFlowHttp;
   /** See `UpdateMarketplaceOptions.hostedManifestFetch`. */
   readonly hostedManifestFetch?: HostedManifestFetch;
+  /** See `UpdateMarketplaceOptions.environment`. */
+  readonly environment?: NodeJS.ProcessEnv;
 }
 
 /** MU-1 single-name form. */
 export async function updateMarketplace(opts: UpdateMarketplaceOptions): Promise<void> {
   const gitOps = opts.gitOps ?? DEFAULT_GIT_OPS;
-  const credentialOps = opts.credentialOps ?? DEFAULT_CREDENTIAL_OPS;
   const userLocations = locationsFor("user", opts.cwd);
   const projectLocations = locationsFor("project", opts.cwd);
 
@@ -306,16 +305,17 @@ export async function updateMarketplace(opts: UpdateMarketplaceOptions): Promise
     cwd: opts.cwd,
     locations: resolved.locations,
     gitOps,
-    credentialOps,
+    gitHubSsh: opts.gitHubSsh ?? DEFAULT_GITHUB_SSH_OPS,
     hostedManifestFetch: opts.hostedManifestFetch ?? DEFAULT_HOSTED_MANIFEST_FETCH,
     reportedDependencies: new Set(),
-    ...(opts.deviceFlowHttp !== undefined && { deviceFlowHttp: opts.deviceFlowHttp }),
     ...(opts.pluginUpdate !== undefined && { pluginUpdate: opts.pluginUpdate }),
     ...(opts.installMissingDependencies !== undefined && {
       installMissingDependencies: opts.installMissingDependencies,
     }),
     ...(opts.stateTransaction !== undefined && { stateTransaction: opts.stateTransaction }),
     removalOps: opts.removalOps ?? createRemovalOps(),
+    renameOps: opts.renameOps ?? DEFAULT_RENAME_OPS,
+    keepOnFailure: keepMarketplaceOnFailure(opts.environment),
   });
 }
 
@@ -325,9 +325,10 @@ export async function updateMarketplace(opts: UpdateMarketplaceOptions): Promise
  */
 export async function updateAllMarketplaces(opts: UpdateAllMarketplacesOptions): Promise<void> {
   const gitOps = opts.gitOps ?? DEFAULT_GIT_OPS;
-  const credentialOps = opts.credentialOps ?? DEFAULT_CREDENTIAL_OPS;
+  const gitHubSsh = opts.gitHubSsh ?? DEFAULT_GITHUB_SSH_OPS;
   const hostedManifestFetch = opts.hostedManifestFetch ?? DEFAULT_HOSTED_MANIFEST_FETCH;
   const removalOps = createRemovalOps();
+  const keepOnFailure = keepMarketplaceOnFailure(opts.environment);
   // Iteration order is project-first per MSG-GR-3 so same-name cross-scope
   // stable-sort ties render project-before-user.
   const scopes: readonly Scope[] = opts.scope === undefined ? ["project", "user"] : [opts.scope];
@@ -370,11 +371,12 @@ export async function updateAllMarketplaces(opts: UpdateAllMarketplacesOptions):
       cwd: opts.cwd,
       locations: t.locations,
       gitOps,
-      credentialOps,
+      gitHubSsh,
       hostedManifestFetch,
       removalOps,
+      renameOps: DEFAULT_RENAME_OPS,
+      keepOnFailure,
       reportedDependencies,
-      ...(opts.deviceFlowHttp !== undefined && { deviceFlowHttp: opts.deviceFlowHttp }),
       ...(opts.pluginUpdate !== undefined && { pluginUpdate: opts.pluginUpdate }),
       ...(opts.installMissingDependencies !== undefined && {
         installMissingDependencies: opts.installMissingDependencies,
@@ -393,6 +395,7 @@ interface RefreshOneArgs {
   readonly cwd: string;
   readonly locations: ScopedLocations;
   readonly gitOps: GitOps;
+  readonly gitHubSsh: GitHubSshOps;
   readonly pluginUpdate?: PluginUpdateFn;
   readonly installMissingDependencies?: ScopeDependencyInstallFn;
   /**
@@ -401,11 +404,32 @@ interface RefreshOneArgs {
    */
   readonly reportedDependencies: Set<string>;
   readonly run: NotificationRun;
-  readonly credentialOps: CredentialOps;
-  readonly deviceFlowHttp?: DeviceFlowHttp;
   readonly stateTransaction?: LockedStateTransactionDeps;
   readonly hostedManifestFetch: HostedManifestFetch;
   readonly removalOps: RemovalOps;
+  readonly renameOps: RenameOps;
+  /** D-SG-15: whether a valid checkout whose remote cannot be reached is kept. */
+  readonly keepOnFailure: boolean;
+}
+
+/**
+ * D-SG-22: one marketplace's refresh, with the collector its re-clone records
+ * its note into under the marketplace's name. Each refresh has its own, so a
+ * bare update never shows one marketplace's note on another's block, such as
+ * a same-name marketplace of the other scope.
+ */
+interface RefreshRunArgs extends RefreshOneArgs {
+  readonly cloneNotes: GitHubCloneNotes;
+}
+
+/**
+ * D-SG-22: the `clone` field of the refresh's marketplace block: the note of
+ * the re-clone it ran, with its retries, or none when it cloned nothing, as a
+ * current, kept-unreachable, path, or hosted refresh does (OQ-3).
+ */
+function cloneField(args: RefreshRunArgs): { readonly clone?: CloneTransportNote } {
+  const clone = args.cloneNotes.noteFor(args.name);
+  return clone === undefined ? {} : { clone };
 }
 
 /** A dependency row's key in `reportedDependencies`: the same key in two scopes is two installs. */
@@ -456,37 +480,62 @@ function parseBaseline(name: string, text: string | undefined): unknown {
 }
 
 /**
- * UPD-12 / GAUTH-04 / GHB-01: refresh a github clone. Under
- * `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL` the bundle is a stored credential
- * bound to the override's host, so a failed credential lookup gains the line
- * that names how to store one. The line goes before the fetched-URL link, which
- * stays the last link, and the code-bearing error stays at depth 0. With the
- * override unset the bundle is the github.com Device Flow and nothing changes
- * (GHB-04).
+ * The auth bundle a refresh of `source` asks and clones with: `authBundleFor`
+ * of the source's canonical address and kind. github: GHB-02: it binds
+ * github.com, or the override host while PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL
+ * is set. url: MURL-03 / GAUTH-03: it binds the host of `source.url`. git
+ * asks the user's credential helpers itself, and nothing is shown or asked
+ * on a helper miss (D-SG-27).
  */
-async function refreshGitHubSource(
-  cloneDir: string,
-  ref: string | undefined,
-  gitOps: GitOps,
-  onFetchSucceeded: () => void,
-  auth: GitAuthBundle,
-): Promise<void> {
-  try {
-    await refreshGitHubClone(cloneDir, ref, gitOps, onFetchSucceeded, auth);
-  } catch (err) {
-    if (lacksStoredCredential(err, auth)) {
-      err.cause = new Error(NO_STORED_CREDENTIAL_CAUSE(auth.host), { cause: err.cause });
-    }
+function refreshAuthFor(source: GitHubSource | UrlSource): GitAuthBundle {
+  return authBundleFor(canonicalCloneUrl(source), source.kind);
+}
 
-    throw err;
-  }
+/**
+ * D-SG-10: refresh a github or url checkout by `ls-remote`, re-clone, and swap,
+ * inside the caller's state lock (Q13). SG-SSH-02: the check and the re-clone
+ * each plan their transports from the declared source, not from the
+ * checkout's recorded origin (CONTEXT [Identity], OQ-5). D-SG-15: a valid
+ * checkout whose remote cannot be reached is kept when the keep variable is
+ * true. D-SG-22: a re-clone records its note under the marketplace's name, so
+ * its block can name the transport; the freshness check records none.
+ */
+async function refreshGitSource(
+  source: GitHubSource | UrlSource,
+  args: RefreshRunArgs,
+  marketplaces: ExtensionState["marketplaces"],
+  onReplaced: () => void,
+): Promise<CloneSwapResult> {
+  const { name, locations, gitOps } = args;
+  const auth = refreshAuthFor(source);
+  const liveDir = await locations.sourceCloneDir(name);
+  return refreshCloneBySwap({
+    liveDir,
+    backupDir: await locations.sourceBackupDir(name),
+    stagingDir: await locations.sourceSwapStagingDir(name),
+    ...marketplaceRefreshPlans(source, args.gitHubSsh, { liveDir, gitOps }),
+    notes: args.cloneNotes,
+    subject: name,
+    surface: "marketplace",
+    ...(source.ref !== undefined && { ref: source.ref }),
+    gitOps,
+    auth,
+    liveMarker: MARKETPLACE_MANIFEST_MARKER,
+    keepOnUnreachable: args.keepOnFailure,
+    ownershipMarker: true,
+    carryOver: installedRootsInside(liveDir, marketplaces),
+    onReplaced,
+    removalOps: args.removalOps,
+    renameOps: args.renameOps,
+  });
 }
 
 /**
  * MKT-01 / D-PL5-27 / D-PL5-28: refuses a refreshed manifest that now declares
  * a look-alike or one of Claude Code's own names, grandfathered against the
- * record's name `recordName`, or a name Claude Code reserves for the anthropics
- * GitHub organization. It runs before the record is stamped, so a refused
+ * record's name `recordName`, a name Claude Code reserves for the anthropics
+ * GitHub organization, or a reserved name pinned to a commit (D-SG-40), as an
+ * add refuses them. It runs before the record is stamped, so a refused
  * refresh keeps its baseline. A hosted catalog was already refused before its
  * rename.
  */
@@ -497,17 +546,63 @@ function refuseReservedRefreshName(
 ): void {
   const refusal =
     catalogMarketplaceNameRefusal(declaredName, recordName) ??
-    reservedMarketplaceNameRefusal(declaredName, source);
+    reservedMarketplaceNameRefusal(declaredName, source) ??
+    reservedShaRefRefusal(declaredName, marketplaceSourceRef(source));
   if (refusal !== undefined) {
     throw new ReservedMarketplaceNameError(refusal);
   }
 }
 
+/**
+ * D-SG-10: what a refresh did to the record. `refreshed`: the record was
+ * stamped, and `changed` says whether its manifest content changed (UXG-05).
+ * `kept`: the checkout was kept as it was, and the record was not stamped;
+ * the row reports `reason`, and `cause` says why.
+ */
+type RecordRefresh =
+  | { readonly kind: "refreshed"; readonly changed: boolean }
+  | { readonly kind: "kept"; readonly reason: ContentReason; readonly cause: Error };
+
+/**
+ * D-SG-10: the cause line of a checkout that another process kept from being
+ * moved aside, after Claude Code's text; the rename's error follows it.
+ */
+const KEPT_IN_USE_CAUSE =
+  "Could not replace the marketplace checkout because it is in use; the existing copy was kept and the next update will try again.";
+
+/**
+ * D-SG-15: the cause line of a checkout kept because its remote could not be
+ * reached, after Claude Code's text; the `ls-remote` failure follows it.
+ */
+const KEPT_STALE_CAUSE = `Marketplace remote unreachable, keeping existing clone (${KEEP_MARKETPLACE_ON_FAILURE_VARIABLE})`;
+
+/** D-SG-10: the kept outcome of a swap, or undefined when the checkout is the remote's. */
+function keptRefresh(swapped: CloneSwapResult): RecordRefresh | undefined {
+  switch (swapped.kind) {
+    case "current":
+    case "replaced":
+      return undefined;
+    case "kept-stale":
+      return {
+        kind: "kept",
+        reason: "network unreachable",
+        cause: new Error(KEPT_STALE_CAUSE, { cause: swapped.cause }),
+      };
+    case "kept-in-use":
+      return {
+        kind: "kept",
+        reason: "permission denied",
+        cause: new Error(KEPT_IN_USE_CAUSE, { cause: swapped.cause }),
+      };
+  }
+}
+
 async function refreshRecord(
   record: ExtensionState["marketplaces"][string],
-  args: RefreshOneArgs,
-): Promise<boolean> {
-  const { name, locations, gitOps } = args;
+  marketplaces: ExtensionState["marketplaces"],
+  args: RefreshRunArgs,
+): Promise<RecordRefresh> {
+  const { name, locations } = args;
   const source = record.source as ParsedSource;
   const remoteUrl = refreshRemoteUrl(source);
   let cloneAdvanced = false;
@@ -521,49 +616,16 @@ async function refreshRecord(
       record.lastSuccessfulManifest ??
       (source.kind === "path" ? undefined : await manifestContentKey(record));
     const baseline = parseBaseline(name, preKey);
-    if (source.kind === "github") {
-      const cloneDir = await locations.sourceCloneDir(name);
-      // AUTH-02 / D-79-05: buildGitHubAuth binds github.com with the GitHub
-      // provider's Device Flow as the onAuthRequired closure for this fetch,
-      // or the override host with a stored credential and no Device Flow when
-      // PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL is set (GHB-02).
-      // platform/git.ts::buildAuthCallbacks first consults
-      // credentialOps.fill(host); on a hit (the post-add common case) the
-      // stored token is returned and Device Flow does NOT trigger -- this is
-      // the AUTH-02 silent-reuse contract. AUTH-09: only the user code and
-      // the verification URI cross the flow's onDeviceCode callback.
-      const { ctx, credentialOps, deviceFlowHttp } = args;
-      const auth = buildGitHubAuth({
-        credentialOps,
-        ctx,
-        run: args.run,
-        ...(deviceFlowHttp !== undefined && { deviceFlowHttp }),
-      });
-
-      await refreshGitHubSource(
-        cloneDir,
-        source.ref,
-        gitOps,
-        () => {
+    if (source.kind === "github" || source.kind === "url") {
+      // MU-5: the retry hint applies once the new clone is the live checkout.
+      const kept = keptRefresh(
+        await refreshGitSource(source, args, marketplaces, () => {
           cloneAdvanced = true;
-        },
-        auth,
+        }),
       );
-    } else if (source.kind === "url") {
-      const cloneDir = await locations.sourceCloneDir(name);
-      const { ctx, credentialOps, deviceFlowHttp } = args;
-      await refreshUrlClone({
-        cloneDir,
-        source,
-        gitOps,
-        ctx,
-        run: args.run,
-        credentialOps,
-        ...(deviceFlowHttp !== undefined && { deviceFlowHttp }),
-        onFetchSucceeded: () => {
-          cloneAdvanced = true;
-        },
-      });
+      if (kept !== undefined) {
+        return kept;
+      }
     } else if (source.kind === "hosted") {
       // D-PL5-09: download the catalog again; it replaces the stored one only
       // once it validates. Nothing is cloned, so no retry hint applies.
@@ -591,13 +653,13 @@ async function refreshRecord(
     // lastUpdatedAt is stamped on EVERY refresh (used elsewhere); it is
     // deliberately NOT the change signal.
     record.lastUpdatedAt = new Date().toISOString();
-    return changed;
+    return { kind: "refreshed", changed };
   } catch (err) {
     // An invalid manifest is read from the advanced checkout, so the clone
     // moved, but retrying the same revision cannot repair its content. Keep
     // the clone-advanced retry hint only for failures that can succeed once
     // the post-fetch persistence problem clears.
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cloneAdvanced is set via callback inside refreshGitHubClone.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cloneAdvanced is set via callback inside the refresh.
     const retryable = cloneAdvanced && !(err instanceof InvalidMarketplaceManifestError);
     throw new MarketplaceUpdateError(refreshFailureMessage(name, err, remoteUrl, retryable), {
       cause: err,
@@ -667,9 +729,11 @@ interface RefreshSnapshot {
    * {up-to-date}` emission. Source-kind-uniform (path + github).
    */
   readonly changed: boolean;
+  /** D-SG-10: set when the checkout was kept; the marketplace then runs no cascade. */
+  readonly kept?: { readonly reason: ContentReason; readonly cause: Error };
 }
 
-async function snapshotAfterRefresh(args: RefreshOneArgs): Promise<RefreshSnapshot | undefined> {
+async function snapshotAfterRefresh(args: RefreshRunArgs): Promise<RefreshSnapshot | undefined> {
   const { name, locations } = args;
   // SPLIT-01 rewire: autoupdate lives in claude-plugins.json (config), not
   // state. Read it OUTSIDE the lock (read-only seam; mergeScopeConfigs is a
@@ -702,12 +766,14 @@ async function snapshotAfterRefresh(args: RefreshOneArgs): Promise<RefreshSnapsh
         return undefined;
       }
 
-      const changed = await refreshRecord(record, args);
+      const refreshed = await refreshRecord(record, tx.state.marketplaces, args);
       await tx.save();
       return {
         autoupdate,
         plugins: Object.keys(record.plugins),
-        changed,
+        ...(refreshed.kind === "refreshed"
+          ? { changed: refreshed.changed }
+          : { changed: false, kept: { reason: refreshed.reason, cause: refreshed.cause } }),
       };
     },
     args.stateTransaction,
@@ -845,8 +911,8 @@ async function installAutoupdateDependencies(
  *
  * EACCES/EPERM/ENOENT/ENOTDIR classify first since the shared classifier
  * has no opinion on them (path-source failures never reach git). The rest of
- * the ladder (authentication, network errno, and the host's HTTP status)
- * goes to the shared `classifyGitFailure` with the refresh rule, so `update`
+ * the ladder (the system git failure kinds and the host's HTTP status) goes
+ * to the shared `classifyGitFailure` with the refresh rule, so `update`
  * cannot drift from the other git surfaces.
  */
 function transportReason(err: MarketplaceUpdateError): ContentReason | undefined {
@@ -912,7 +978,9 @@ function refreshFailureReasons(err: unknown): readonly ContentReason[] {
   return reason === undefined ? [] : [reason];
 }
 
-async function refreshOneMarketplace(args: RefreshOneArgs): Promise<void> {
+async function refreshOneMarketplace(refresh: RefreshOneArgs): Promise<void> {
+  // D-SG-22: every block this refresh reports carries its re-clone's note.
+  const args: RefreshRunArgs = { ...refresh, cloneNotes: createGitHubCloneNotes() };
   const { ctx, cardinality, name, scope, locations, run } = args;
 
   let snapshot: RefreshSnapshot | undefined;
@@ -943,8 +1011,16 @@ async function refreshOneMarketplace(args: RefreshOneArgs): Promise<void> {
     // renders via the central seam; the failed child row dispatches through
     // UPDATE_CONTEXT.
     const failedRows: Single<MarketplaceRows<UpdateRowMsg>> = [
-      // D-03: a failed marketplace update -> error.
-      { name, scope, status: "failed", severity: "error", plugins: [failedRow] },
+      // D-03: a failed marketplace update -> error. D-SG-22: a re-clone that
+      // failed, or one whose manifest then failed, names its attempts.
+      {
+        name,
+        scope,
+        status: "failed",
+        severity: "error",
+        ...cloneField(args),
+        plugins: [failedRow],
+      },
     ];
     notifyWithContext(ctx, run, UPDATE_CONTEXT, failedRows, undefined, cardinality);
     return;
@@ -956,6 +1032,12 @@ async function refreshOneMarketplace(args: RefreshOneArgs): Promise<void> {
     // pre-guard already emitted the standalone `{marketplace not added}` notification, so
     // return silently -- NO second contradictory notification (the raw
     // MarketplaceNotFoundError does not escape; mirrors remove.ts).
+    return;
+  }
+
+  if (snapshot.kept !== undefined) {
+    // D-SG-10: a kept checkout is not an update, so no plugin cascade runs.
+    notifyKept(args, snapshot.kept);
     return;
   }
 
@@ -987,14 +1069,55 @@ async function refreshOneMarketplace(args: RefreshOneArgs): Promise<void> {
   });
 }
 
-/** The refreshed marketplace's notification and the MCP config notices of its cascade. */
+/**
+ * D-SG-10: a kept checkout's row. The marketplace is `skipped` with the kept
+ * reason, at warning severity, and its one child row carries the cause, as a
+ * failed refresh's row does. D-SG-22: a new clone that could not replace the
+ * checkout names its transport; a checkout kept because its remote could not
+ * be reached cloned nothing, so it names none.
+ */
+function notifyKept(
+  args: RefreshRunArgs,
+  kept: { readonly reason: ContentReason; readonly cause: Error },
+): void {
+  const { ctx, cardinality, name, scope, run } = args;
+  const keptRow: PluginUpdateSkippedMessage = {
+    status: "skipped",
+    name,
+    reasons: [kept.reason],
+    cause: kept.cause,
+    marketplaceSubject: true,
+    // D-SG-10: a kept checkout is not up to date, so it warns (SEV-02).
+    severity: "warning",
+    needsReload: false,
+  };
+  const keptRows: Single<MarketplaceRows<UpdateRowMsg>> = [
+    {
+      name,
+      scope,
+      status: "skipped",
+      reasons: [kept.reason],
+      severity: "warning",
+      ...cloneField(args),
+      plugins: [keptRow],
+    },
+  ];
+  notifyWithContext(ctx, run, UPDATE_CONTEXT, keptRows, undefined, cardinality);
+}
+
+/**
+ * The refreshed marketplace's notification and the MCP config notices of its
+ * cascade. D-SG-22: each block names the transport of the re-clone the refresh
+ * ran, including one whose manifest content did not change.
+ */
 function notifyRefreshed(
-  args: RefreshOneArgs,
+  args: RefreshRunArgs,
   snapshot: RefreshSnapshot,
   cascade: AutoupdateCascade,
 ): void {
   const { ctx, cardinality, name, scope, pluginUpdate, run } = args;
   const { outcomes, installs } = cascade;
+  const clone = cloneField(args);
 
   // CMC-32 / UXG-05 binding: BOTH the autoupdate-OFF (manifest-only refresh)
   // and the autoupdate-ON (cascade) paths now DISTINGUISH a no-op from a
@@ -1021,7 +1144,7 @@ function notifyRefreshed(
     if (!snapshot.changed) {
       // OUT-07 / D-12: one marketplace block, no child rows -> Single.
       const skippedRows: Single<MarketplaceRows<UpdateRowMsg>> = [
-        { name, scope, status: "skipped", reasons: ["up-to-date"], plugins: [] },
+        { name, scope, status: "skipped", reasons: ["up-to-date"], ...clone, plugins: [] },
       ];
       notifyWithContext(ctx, run, UPDATE_CONTEXT, skippedRows, undefined, cardinality);
       return;
@@ -1029,7 +1152,7 @@ function notifyRefreshed(
 
     // OUT-07 / D-12: manifest-only refresh, no child rows -> Single.
     const updatedRows: Single<MarketplaceRows<UpdateRowMsg>> = [
-      { name, scope, status: "updated", plugins: [] },
+      { name, scope, status: "updated", ...clone, plugins: [] },
     ];
     notifyWithContext(ctx, run, UPDATE_CONTEXT, updatedRows, undefined, cardinality);
     return;
@@ -1057,9 +1180,14 @@ function notifyRefreshed(
     outcomes.every((o) => o.partition === "unchanged") && installs.rows.length === 0;
   if (!snapshot.changed && cascadeIsNoOp) {
     // OUT-07 / D-12: autoupdate-ON no-op collapses to the OFF no-op shape
-    // (plugins:[]) -> Single, one marketplace block.
+    // (plugins:[]) -> Single, one marketplace block. D-SG-22: an unchanged
+    // outcome whose update re-cloned a gone mirror keeps its up-to-date row,
+    // so the block still names that GitHub clone, as the bulk update does.
+    const clonedRows = outcomes
+      .filter((o) => o.clone !== undefined)
+      .map((o) => outcomeToCascadePluginMessage(o, scope));
     const noopRows: Single<MarketplaceRows<UpdateRowMsg>> = [
-      { name, scope, status: "skipped", reasons: ["up-to-date"], plugins: [] },
+      { name, scope, status: "skipped", reasons: ["up-to-date"], ...clone, plugins: clonedRows },
     ];
     notifyWithContext(ctx, run, UPDATE_CONTEXT, noopRows, undefined, cardinality);
     return;
@@ -1081,6 +1209,7 @@ function notifyRefreshed(
       name,
       scope,
       status: "updated",
+      ...clone,
       // WR-01: `outcomeToCascadePluginMessage` returns `UpdateRowMsg` by
       // construction, so the mapped rows are the narrowed Msg the
       // UPDATE_CONTEXT requires with no cast.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHook } from "node:async_hooks";
-import { chmod, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -12,6 +12,7 @@ import {
   pluginMirrorKey,
 } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { createPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
   materializeOrRefreshPluginMirror,
   materializePluginClone,
@@ -22,11 +23,11 @@ import { makePresenceProbe } from "../../../extensions/pi-claude-marketplace/orc
 import { resolveListCandidate } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-candidate-version.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import { buildAuthCallbacks } from "../../../extensions/pi-claude-marketplace/platform/git-auth-callbacks.ts";
 import { softDepStatus } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
-import { InvalidGitHubBaseUrlError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
-import { createDeviceFlowFake } from "../../domain/device-flow-fake.ts";
-import { createCredentialOpsFake } from "../../platform/credential-ops-fake.ts";
+import {
+  GitCommandError,
+  InvalidGitHubBaseUrlError,
+} from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createGitOpsFake } from "../../platform/git-ops-fake.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import {
@@ -41,6 +42,11 @@ import { whileStateLockHeld } from "../state-lock.ts";
 import type { MarketplaceManifest } from "../../../extensions/pi-claude-marketplace/domain/manifest.ts";
 import type { GitBackedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import type {
+  CloneTransport,
+  PluginTransportContext,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
+import type { RenameOps } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/clone-swap.ts";
+import type {
   GitAuthBundle,
   GitOps,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
@@ -51,9 +57,10 @@ import type {
 import type * as FetchOrchestrator from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/fetch.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import type { GitCredentials } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { GitFailure } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
+import type { CloneTransportNote } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 type ManifestEntry = MarketplaceManifest["plugins"][number];
@@ -72,6 +79,10 @@ void ({} satisfies { readonly retired?: typeof FetchOrchestrator.fetchPlugins })
  * the command rather than as its assembly. It is the same pair of reads the
  * production composition binds.
  */
+// D-SG-33: the HTTPS auth remedy of a failure whose error names no remote.
+const HTTPS_AUTH_REMEDY =
+  "HTTPS authentication with this host failed. Make sure that your git credential helper has a valid credential for this host, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds.";
+
 const fetchPlugins = createFetchPlugins({ makePresenceProbe, resolveListCandidate });
 
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
@@ -101,12 +112,12 @@ interface TreeEntry {
 interface GitBoundaryOptions {
   readonly allowedRemoteUrls: readonly string[];
   readonly cloneError?: Error;
-  readonly fetchError?: Error;
   readonly fixtureSourceDir?: string;
   readonly head?: string;
   readonly localRefs?: Readonly<Record<string, string>>;
   readonly remoteHead?: string;
   readonly remoteRefs?: Readonly<Record<string, string>>;
+  readonly resolveRemoteRefError?: Error;
   readonly writeHead?: boolean;
 }
 
@@ -142,6 +153,15 @@ function notificationBoundary(
   return { ctx, notifications, run: runWithNothingLoaded(), ui };
 }
 
+/** SG-PRC-05: a system-git clone that failed as `failure`, with `cause` when one is given. */
+function cloneFailure(failure: GitFailure, cause?: unknown): GitCommandError {
+  return new GitCommandError(
+    failure,
+    { operation: "clone", exitCode: 128 },
+    cause === undefined ? undefined : { cause },
+  );
+}
+
 function verifyNotifications(boundary: NotificationBoundary): void {
   verify(boundary.ctx);
   verify(boundary.ui);
@@ -149,7 +169,7 @@ function verifyNotifications(boundary: NotificationBoundary): void {
 
 function requiredAuth(auth: GitAuthBundle | undefined): GitAuthBundle {
   if (auth === undefined) {
-    assert.fail("expected git authentication callbacks");
+    assert.fail("expected a git auth bundle");
   }
 
   return auth;
@@ -160,7 +180,6 @@ function gitBoundary(options: GitBoundaryOptions): GitBoundary {
     boundary: "memory",
     allowedRemoteUrls: options.allowedRemoteUrls,
     ...(options.cloneError === undefined ? {} : { cloneError: options.cloneError }),
-    ...(options.fetchError === undefined ? {} : { fetchError: options.fetchError }),
     ...(options.fixtureSourceDir === undefined
       ? {}
       : { cloneFixture: { boundary: "local", sourceDir: options.fixtureSourceDir } }),
@@ -168,6 +187,9 @@ function gitBoundary(options: GitBoundaryOptions): GitBoundary {
     ...(options.localRefs === undefined ? {} : { localRefs: options.localRefs }),
     ...(options.remoteHead === undefined ? {} : { remoteHead: options.remoteHead }),
     ...(options.remoteRefs === undefined ? {} : { remoteRefs: options.remoteRefs }),
+    ...(options.resolveRemoteRefError === undefined
+      ? {}
+      : { resolveRemoteRefError: options.resolveRemoteRefError }),
   });
   const schedule: string[] = [];
   const gitOps: GitOps = {
@@ -186,36 +208,21 @@ function gitBoundary(options: GitBoundaryOptions): GitBoundary {
         await writeFile(path.join(cloneOptions.dir, ".git", "HEAD"), `${git.state.head}\n`);
       }
     },
-    async currentBranch(options) {
-      schedule.push("current-branch");
-      return git.gitOps.currentBranch(options);
-    },
-    async fetch(options) {
+    async fetchCommit(options) {
       schedule.push(
-        `fetch remote=${options.remote ?? "-"} ref=${options.ref ?? "-"} auth=${options.auth?.host ?? "-"}`,
+        `fetch-commit ${options.sha} ref=${options.ref ?? "-"} auth=${options.auth?.host ?? "-"}`,
       );
-      await git.gitOps.fetch(options);
-    },
-    async forceUpdateRef(options) {
-      schedule.push(`force-update ${options.ref}=${options.value}`);
-      await git.gitOps.forceUpdateRef(options);
+      await git.gitOps.fetchCommit(options);
     },
     async resolveRef(options) {
       schedule.push(`resolve-local ${options.ref}`);
-      try {
-        return await git.gitOps.resolveRef(options);
-      } catch (error) {
-        const oid =
-          git.state.remoteRefs[options.ref] ??
-          (options.ref === "refs/remotes/origin/HEAD"
-            ? git.state.remoteRefs["refs/remotes/origin/main"]
-            : undefined);
-        if (oid !== undefined) {
-          return oid;
-        }
-
-        throw error;
-      }
+      return (
+        (await git.gitOps.resolveRef(options)) ??
+        git.state.remoteRefs[options.ref] ??
+        (options.ref === "refs/remotes/origin/HEAD"
+          ? git.state.remoteRefs["refs/remotes/origin/main"]
+          : undefined)
+      );
     },
     async resolveRemoteRef(options) {
       schedule.push(
@@ -235,12 +242,16 @@ function sourceIdentity(source: GitBackedSource): string {
   return source.url;
 }
 
-function cacheBoundary(gitOps: GitOps): CacheBoundary {
+function cacheBoundary(gitOps: GitOps, renameOps?: RenameOps): CacheBoundary {
   const calls: string[] = [];
   const seam: FetchCloneCacheSeam = {
     async materializeOrRefreshPluginMirror(args) {
       calls.push(`mirror ${args.cloneUrl} ref=${args.ref ?? "-"} auth=${args.auth?.host ?? "-"}`);
-      return materializeOrRefreshPluginMirror({ ...args, gitOps });
+      return materializeOrRefreshPluginMirror({
+        ...args,
+        gitOps,
+        ...(renameOps === undefined ? {} : { renameOps }),
+      });
     },
     async materializePluginClone(args) {
       calls.push(
@@ -250,9 +261,9 @@ function cacheBoundary(gitOps: GitOps): CacheBoundary {
     },
     async resolvePluginPin(args) {
       calls.push(
-        `resolve ${args.source.kind} ${sourceIdentity(args.source)} sha=${args.source.sha ?? "-"} ref=${args.source.ref ?? "-"}`,
+        `resolve ${args.source.kind} ${sourceIdentity(args.source)} sha=${args.source.sha} ref=${args.source.ref ?? "-"}`,
       );
-      return resolvePluginPin({ ...args, gitOps });
+      return resolvePluginPin(args);
     },
   };
   return { calls, seam };
@@ -446,27 +457,13 @@ test("keeps a pinned warm URL clone offline and byte-identical", async () => {
     const stateBefore = await readFile(locations.stateJsonPath, "utf8");
     const git = gitBoundary({ allowedRemoteUrls: [] });
     const cache = cacheBoundary(git.gitOps);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
-    const deviceFlow = createDeviceFlowFake({
-      boundary: "memory",
-      deviceCode: {
-        device_code: "unused",
-        expires_in: 1,
-        interval: 0,
-        user_code: "UNUSED",
-        verification_uri: "https://example.invalid/device",
-      },
-      network: "disabled",
-    });
     const boundary = notificationBoundary("pinned warm");
 
     // act
     await fetchPlugins({
       cloneCacheSeam: cache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
-      deviceFlowHttp: deviceFlow.http,
       run: boundary.run,
       scope: "project",
       target: { kind: "plugin", marketplace: "marketplace", plugin: "warm" },
@@ -478,8 +475,6 @@ test("keeps a pinned warm URL clone offline and byte-identical", async () => {
     ]);
     assert.deepStrictEqual(cache.calls, []);
     assert.deepStrictEqual(git.schedule, []);
-    assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
-    assert.deepStrictEqual(deviceFlow.calls, { pollToken: [], requestCode: [] });
     assert.deepStrictEqual(await snapshotTree(locations.pluginClonesDir), cacheBefore);
     assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), stateBefore);
     assert.deepStrictEqual(await stagingEntries(locations), []);
@@ -514,14 +509,12 @@ test("materializes a cold pinned URL clone at its recorded SHA", async () => {
     const stateBefore = await readFile(locations.stateJsonPath, "utf8");
     const git = gitBoundary({ allowedRemoteUrls: [networkUrl], fixtureSourceDir: fixture });
     const cache = cacheBoundary(git.gitOps);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("cold pinned URL");
     const cloneKey = pluginCloneKey(cloneUrl, pin);
 
     // act
     await fetchPlugins({
       cloneCacheSeam: cache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -537,11 +530,14 @@ test("materializes a cold pinned URL clone at its recorded SHA", async () => {
       `resolve url ${cloneUrl} sha=${pin} ref=v2`,
       `clone ${cloneUrl} pin=${pin} ref=v2 auth=example.com`,
     ]);
+    // SG-TRN-02, C5: the pin ladder clones no branch, fetches the pin with
+    // the ref, checks it out, and reads HEAD back.
     assert.deepStrictEqual(git.schedule, [
-      `clone ${networkUrl} ref=v2 single=true auth=example.com`,
+      `clone ${networkUrl} ref=- single=false auth=example.com`,
+      `fetch-commit ${pin} ref=v2 auth=example.com`,
       `checkout ${pin}`,
+      "resolve-local HEAD",
     ]);
-    assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     assert.deepStrictEqual(await snapshotTree(locations.pluginClonesDir), [
       { path: cloneKey, type: "directory" },
       { path: path.join(cloneKey, ".claude-plugin"), type: "directory" },
@@ -564,7 +560,7 @@ test("materializes a cold pinned URL clone at its recorded SHA", async () => {
   });
 });
 
-test("refreshes an unpinned warm mirror with its ref and leaves state immutable", async () => {
+test("D-SG-10: checks an unpinned warm mirror's ref with ls-remote, keeps a current mirror, and leaves state immutable", async () => {
   await withWorkspace(async ({ cwd }) => {
     // arrange
     const cloneUrl = "https://example.com/plugin";
@@ -591,13 +587,11 @@ test("refreshes an unpinned warm mirror with its ref and leaves state immutable"
       remoteRefs: { "refs/remotes/origin/main": head },
     });
     const cache = cacheBoundary(git.gitOps);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("warm mirror");
 
     // act
     await fetchPlugins({
       cloneCacheSeam: cache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -611,13 +605,10 @@ test("refreshes an unpinned warm mirror with its ref and leaves state immutable"
     ]);
     assert.deepStrictEqual(cache.calls, [`mirror ${cloneUrl} ref=main auth=example.com`]);
     assert.deepStrictEqual(git.schedule, [
-      "fetch remote=origin ref=main auth=example.com",
-      "resolve-local refs/remotes/origin/main",
-      `force-update refs/heads/main=${head}`,
-      "checkout main",
+      "resolve-local HEAD",
+      `resolve-remote ${networkUrl} ref=main auth=example.com`,
       "resolve-local HEAD",
     ]);
-    assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), stateBefore);
     assert.deepStrictEqual(await stagingEntries(locations), []);
     verifyNotifications(boundary);
@@ -653,13 +644,11 @@ test("materializes a cold unpinned URL mirror at the typed wire url", async () =
       writeHead: true,
     });
     const cache = cacheBoundary(git.gitOps);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("cold URL mirror");
 
     // act
     await fetchPlugins({
       cloneCacheSeam: cache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -701,103 +690,7 @@ test("materializes a cold unpinned URL mirror at the typed wire url", async () =
   });
 });
 
-test("materializes a cold unpinned GitHub mirror through Device Flow once per host", async () => {
-  await withWorkspace(async ({ cwd }) => {
-    // arrange
-    const cloneUrl = "https://github.com/acme/plugin";
-    const networkUrl = "https://github.com/acme/plugin.git";
-    const head = "4444444444444444444444444444444444444444";
-    const fixture = path.join(cwd, "fixture");
-    await writePluginTree(fixture, "private", "4.0.0");
-    const marketplace = await marketplaceRecord({
-      cwd,
-      entries: [
-        { name: "private", source: { source: "github", repo: "acme/plugin" }, version: "4.0.0" },
-      ],
-      name: "marketplace",
-      scope: "project",
-    });
-    const locations = await saveMarketplaces(cwd, "project", [marketplace]);
-    const git = gitBoundary({
-      allowedRemoteUrls: [networkUrl],
-      fixtureSourceDir: fixture,
-      head,
-      localRefs: { "refs/heads/main": head },
-      remoteHead: head,
-      remoteRefs: { "refs/remotes/origin/HEAD": head },
-      writeHead: true,
-    });
-    const cache = cacheBoundary(git.gitOps);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
-    const deviceFlow = createDeviceFlowFake({
-      boundary: "memory",
-      deviceCode: {
-        device_code: "device-code",
-        expires_in: 900,
-        interval: 0,
-        user_code: "ABCD-1234",
-        verification_uri: "https://github.com/login/device",
-      },
-      network: "disabled",
-      pollResponses: [
-        { accessToken: "token", kind: "success", scope: "repo", tokenType: "bearer" },
-      ],
-    });
-    const boundary = notificationBoundary("Device Flow", 2, 3);
-    const originalMirror = cache.seam.materializeOrRefreshPluginMirror;
-    const seam: FetchCloneCacheSeam = {
-      ...cache.seam,
-      async materializeOrRefreshPluginMirror(args) {
-        const callbacks = buildAuthCallbacks(requiredAuth(args.auth));
-        assert.deepStrictEqual(await callbacks.onAuth(networkUrl), {
-          password: "token",
-          username: "x-access-token",
-        });
-        return originalMirror(args);
-      },
-    };
-
-    // act
-    await fetchPlugins({
-      cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
-      ctx: boundary.ctx,
-      cwd,
-      deviceFlowHttp: deviceFlow.http,
-      run: boundary.run,
-      scope: "project",
-      target: { kind: "plugin", marketplace: "marketplace", plugin: "private" },
-    });
-
-    // assert
-    assert.deepStrictEqual(boundary.notifications, [
-      {
-        message: "Open https://github.com/login/device and enter: ABCD-1234",
-        severity: "info",
-      },
-      { message: "● marketplace [project]\n  ○ private v4.0.0 (available)" },
-    ]);
-    assert.deepStrictEqual(credentials.calls, {
-      approve: [
-        {
-          credential: { password: "token", username: "x-access-token" },
-          host: "github.com",
-        },
-      ],
-      fill: [{ host: "github.com" }],
-      reject: [],
-    });
-    assert.deepStrictEqual(deviceFlow.calls, {
-      pollToken: [{ clientId: "Ov23liNcyK08uGdU0mMl", deviceCode: "device-code", intervalSec: 0 }],
-      requestCode: [{ clientId: "Ov23liNcyK08uGdU0mMl", scope: "repo" }],
-    });
-    assert.deepStrictEqual(cache.calls, [`mirror ${cloneUrl} ref=- auth=github.com`]);
-    assert.deepStrictEqual(await stagingEntries(locations), []);
-    verifyNotifications(boundary);
-  });
-});
-
-test("reuses a stored GitHub credential without Device Flow", async () => {
+test("a pinned GitHub clone's bundle is bound to github.com", async () => {
   await withWorkspace(async ({ cwd }) => {
     // arrange
     const cloneUrl = "https://github.com/acme/plugin";
@@ -809,34 +702,15 @@ test("reuses a stored GitHub credential without Device Flow", async () => {
       scope: "project",
     });
     await saveMarketplaces(cwd, "project", [marketplace]);
-    const storedCredential: GitCredentials = {
-      password: "stored-token",
-      username: "x-access-token",
-    };
-    const credentials = createCredentialOpsFake({
-      boundary: "memory",
-      credentials: [["github.com", storedCredential]],
-    });
-    const deviceFlow = createDeviceFlowFake({
-      boundary: "memory",
-      deviceCode: {
-        device_code: "unused",
-        expires_in: 1,
-        interval: 0,
-        user_code: "UNUSED",
-        verification_uri: "https://example.invalid/device",
-      },
-      network: "disabled",
-    });
-    const boundary = notificationBoundary("stored credential");
+    const boundary = notificationBoundary("github.com bundle");
+    const bundles: GitAuthBundle[] = [];
     const seam: FetchCloneCacheSeam = {
       materializeOrRefreshPluginMirror() {
         return Promise.reject(new Error("unexpected mirror call"));
       },
-      async materializePluginClone(args) {
-        const callbacks = buildAuthCallbacks(requiredAuth(args.resolveAuth()));
-        assert.deepStrictEqual(await callbacks.onAuth(`${cloneUrl}.git`), storedCredential);
-        return path.join(cwd, "not-written");
+      materializePluginClone(args) {
+        bundles.push(args.resolveAuth());
+        return Promise.resolve(path.join(cwd, "not-written"));
       },
       resolvePluginPin(args) {
         return Promise.resolve({ cloneUrl, pin: args.source.sha ?? pin });
@@ -846,10 +720,8 @@ test("reuses a stored GitHub credential without Device Flow", async () => {
     // act
     await fetchPlugins({
       cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
-      deviceFlowHttp: deviceFlow.http,
       run: boundary.run,
       scope: "project",
       target: { kind: "plugin", marketplace: "marketplace", plugin: "stored" },
@@ -859,116 +731,7 @@ test("reuses a stored GitHub credential without Device Flow", async () => {
     assert.deepStrictEqual(boundary.notifications, [
       { message: "● marketplace [project]\n  ◌ stored (remote)" },
     ]);
-    assert.deepStrictEqual(credentials.calls, {
-      approve: [],
-      fill: [{ host: "github.com" }],
-      reject: [],
-    });
-    assert.deepStrictEqual(deviceFlow.calls, { pollToken: [], requestCode: [] });
-    verifyNotifications(boundary);
-  });
-});
-
-test("memoizes one accepted Device Flow result across a same-host sweep", async () => {
-  await withWorkspace(async ({ cwd }) => {
-    // arrange
-    const pinA = "6666666666666666666666666666666666666666";
-    const pinB = "7777777777777777777777777777777777777777";
-    const marketplace = await marketplaceRecord({
-      cwd,
-      entries: [
-        { name: "zeta", source: { source: "github", repo: "acme/a", sha: pinA } },
-        { name: "alpha", source: { source: "github", repo: "acme/b", sha: pinB } },
-      ],
-      name: "marketplace",
-      scope: "project",
-    });
-    await saveMarketplaces(cwd, "project", [marketplace]);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
-    const deviceFlow = createDeviceFlowFake({
-      boundary: "memory",
-      deviceCode: {
-        device_code: "device-code",
-        expires_in: 900,
-        interval: 0,
-        user_code: "ABCD-1234",
-        verification_uri: "https://github.com/login/device",
-      },
-      network: "disabled",
-      pollResponses: [
-        { accessToken: "token", kind: "success", scope: "repo", tokenType: "bearer" },
-      ],
-    });
-    const boundary = notificationBoundary("memoized Device Flow", 2, 3);
-    const authResults: unknown[] = [];
-    const seam: FetchCloneCacheSeam = {
-      materializeOrRefreshPluginMirror() {
-        return Promise.reject(new Error("unexpected mirror call"));
-      },
-      async materializePluginClone(args) {
-        const auth = requiredAuth(args.resolveAuth());
-        assert.ok(auth.kind === "device-flow");
-        authResults.push(await auth.onAuthRequired());
-        return path.join(cwd, "not-written");
-      },
-      resolvePluginPin(args) {
-        return Promise.resolve({
-          cloneUrl:
-            args.source.kind === "github"
-              ? `https://github.com/${args.source.owner}/${args.source.repo}`
-              : args.source.url,
-          pin: args.source.sha ?? "missing",
-        });
-      },
-    };
-
-    // act
-    await fetchPlugins({
-      cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
-      ctx: boundary.ctx,
-      cwd,
-      deviceFlowHttp: deviceFlow.http,
-      run: boundary.run,
-      scope: "project",
-      target: { kind: "marketplace", marketplace: "marketplace" },
-    });
-
-    // assert
-    assert.deepStrictEqual(authResults, [
-      {
-        cred: { password: "token", username: "x-access-token" },
-        ok: true,
-      },
-      {
-        cred: { password: "token", username: "x-access-token" },
-        ok: true,
-      },
-    ]);
-    assert.deepStrictEqual(boundary.notifications, [
-      {
-        message: "Open https://github.com/login/device and enter: ABCD-1234",
-        severity: "info",
-      },
-      {
-        message:
-          "● marketplace [project]\n  ◌ zeta (remote)\n  ◌ alpha (remote)\n\nPlugin fetch: 2 successes",
-      },
-    ]);
-    assert.deepStrictEqual(credentials.calls, {
-      approve: [
-        {
-          credential: { password: "token", username: "x-access-token" },
-          host: "github.com",
-        },
-      ],
-      fill: [],
-      reject: [],
-    });
-    assert.deepStrictEqual(deviceFlow.calls, {
-      pollToken: [{ clientId: "Ov23liNcyK08uGdU0mMl", deviceCode: "device-code", intervalSec: 0 }],
-      requestCode: [{ clientId: "Ov23liNcyK08uGdU0mMl", scope: "repo" }],
-    });
+    assert.deepStrictEqual(bundles, [{ host: "github.com" }]);
     verifyNotifications(boundary);
   });
 });
@@ -1007,13 +770,11 @@ test("preserves marketplace and manifest ordering across both scopes", async () 
     await saveMarketplaces(cwd, "user", [sameUser, alpha]);
     const git = gitBoundary({ allowedRemoteUrls: [] });
     const cache = cacheBoundary(git.gitOps);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("ordered sweep");
 
     // act
     await fetchPlugins({
       cloneCacheSeam: cache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -1043,7 +804,6 @@ test("preserves marketplace and manifest ordering across both scopes", async () 
     ]);
     assert.deepStrictEqual(cache.calls, []);
     assert.deepStrictEqual(git.schedule, []);
-    assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     verifyNotifications(boundary);
   });
 });
@@ -1069,13 +829,11 @@ test("filters unrelated marketplaces and nonmatching manifest entries", async ()
     await saveMarketplaces(cwd, "project", [unrelated, selected]);
     const git = gitBoundary({ allowedRemoteUrls: [] });
     const cache = cacheBoundary(git.gitOps);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("filtered target");
 
     // act
     await fetchPlugins({
       cloneCacheSeam: cache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -1089,7 +847,6 @@ test("filters unrelated marketplaces and nonmatching manifest entries", async ()
     ]);
     assert.deepStrictEqual(cache.calls, []);
     assert.deepStrictEqual(git.schedule, []);
-    assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     verifyNotifications(boundary);
   });
 });
@@ -1113,13 +870,11 @@ test("isolates a malformed manifest and continues the healthy marketplace", asyn
     await saveMarketplaces(cwd, "project", [healthy, broken]);
     const git = gitBoundary({ allowedRemoteUrls: [] });
     const cache = cacheBoundary(git.gitOps);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("malformed manifest", 1);
 
     // act
     await fetchPlugins({
       cloneCacheSeam: cache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -1145,7 +900,6 @@ test("isolates a malformed manifest and continues the healthy marketplace", asyn
     ]);
     assert.deepStrictEqual(cache.calls, []);
     assert.deepStrictEqual(git.schedule, []);
-    assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     verifyNotifications(boundary);
   });
 });
@@ -1180,19 +934,17 @@ test("continues a manifest-ordered sweep after a network failure", async () => {
       ...cache.seam,
       async materializePluginClone(args) {
         if (args.cloneUrl === badUrl) {
-          throw Object.assign(new Error("host unreachable"), { code: "ENETUNREACH" });
+          throw cloneFailure({ kind: "network", curlCode: 7 });
         }
 
         return originalClone(args);
       },
     };
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("failure-tolerant sweep");
 
     // act
     await fetchPlugins({
       cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -1209,7 +961,7 @@ test("continues a manifest-ordered sweep after a network failure", async () => {
           "● marketplace [project]",
           "  ○ ok v1.0.0 (available)",
           "  ⊘ bad (failed) {network unreachable}",
-          "    cause: host unreachable",
+          "    cause: git clone failed: network, exit code 128",
           "",
           "Plugin fetch: 1 failure, 1 success",
         ].join("\n"),
@@ -1263,13 +1015,11 @@ test("derives partially available and unavailable git rows exactly", async () =>
       fixtureSourceDir: fixture,
     });
     const cache = cacheBoundary(git.gitOps);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("reasoned rows");
 
     // act
     await fetchPlugins({
       cloneCacheSeam: cache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -1321,13 +1071,11 @@ test("flags binaries on a fetched git row of an official marketplace", async () 
     await saveMarketplaces(cwd, "project", [marketplace]);
     const git = gitBoundary({ allowedRemoteUrls: [cloneUrl], fixtureSourceDir: fixture });
     const cache = cacheBoundary(git.gitOps);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("official binaries");
 
     // act
     await fetchPlugins({
       cloneCacheSeam: cache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -1369,7 +1117,6 @@ test("GLK-07: a successful seam with a still-cold cache reports remote with the 
       scope: "project",
     });
     await saveMarketplaces(cwd, "project", [marketplace]);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("remote row");
     const seam: FetchCloneCacheSeam = {
       materializeOrRefreshPluginMirror() {
@@ -1386,7 +1133,6 @@ test("GLK-07: a successful seam with a still-cold cache reports remote with the 
     // act
     await fetchPlugins({
       cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -1400,7 +1146,6 @@ test("GLK-07: a successful seam with a still-cold cache reports remote with the 
         message: "● marketplace [project]\n  ◌ remote v3.2.1 (remote)\n    Remote plugin",
       },
     ]);
-    assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     verifyNotifications(boundary);
   });
 });
@@ -1418,7 +1163,6 @@ test("GLK-07: reads the post-fetch row once through list's rule against the warm
     });
     const locations = await saveMarketplaces(cwd, "project", [marketplace]);
     const cloneRoot = await locations.pluginCloneDir(pluginCloneKey(cloneUrl, pin));
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("concurrent cache visibility");
     let postFetchReads = 0;
     const status: FetchStatus = {
@@ -1445,7 +1189,6 @@ test("GLK-07: reads the post-fetch row once through list's rule against the warm
     // act
     await fetchPluginsWithStatus({
       cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -1476,7 +1219,6 @@ test("GLK-07: reads the post-fetch row once through list's rule against the warm
         type: "file",
       },
     ]);
-    assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     assert.deepStrictEqual(await stagingEntries(locations), []);
     verifyNotifications(boundary);
   });
@@ -1531,14 +1273,12 @@ test("renders fresh status after materialization through the required capability
       },
     };
     const controlledFetch = createFetchPlugins(status);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("fresh status capability");
     const cloneKey = pluginCloneKey(cloneUrl, pin);
 
     // act
     await controlledFetch({
       cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -1568,7 +1308,6 @@ test("renders fresh status after materialization through the required capability
         type: "file",
       },
     ]);
-    assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     assert.deepStrictEqual(await stagingEntries(locations), []);
     assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), stateBefore);
     assert.deepStrictEqual(sequence, ["presence:not-cached", "materialize", "candidate:resolved"]);
@@ -1597,7 +1336,6 @@ test("narrows permission and non-Error failures without aborting the sweep", asy
       scope: "project",
     });
     await saveMarketplaces(cwd, "project", [marketplace]);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("failure narrowing");
     const seam: FetchCloneCacheSeam = {
       materializeOrRefreshPluginMirror() {
@@ -1622,7 +1360,6 @@ test("narrows permission and non-Error failures without aborting the sweep", asy
     // act
     await fetchPlugins({
       cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -1647,7 +1384,6 @@ test("narrows permission and non-Error failures without aborting the sweep", asy
         severity: "error",
       },
     ]);
-    assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     verifyNotifications(boundary);
   });
 });
@@ -1677,12 +1413,10 @@ test("cleans failed clone staging and converges on retry", async () => {
     const retryGit = gitBoundary({ allowedRemoteUrls: [networkUrl], fixtureSourceDir: fixture });
     const retryCache = cacheBoundary(retryGit.gitOps);
     const retryBoundary = notificationBoundary("clone retry");
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
 
     // act
     await fetchPlugins({
       cloneCacheSeam: failedCache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: failedBoundary.ctx,
       cwd,
       run: failedBoundary.run,
@@ -1693,7 +1427,6 @@ test("cleans failed clone staging and converges on retry", async () => {
     const stagingAfterFailure = await stagingEntries(locations);
     await fetchPlugins({
       cloneCacheSeam: retryCache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: retryBoundary.ctx,
       cwd,
       run: retryBoundary.run,
@@ -1747,13 +1480,11 @@ test("accepts a concurrent cache winner and removes losing staging", async () =>
       },
     };
     const cache = cacheBoundary(racingGitOps);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("cache race");
 
     // act
     await fetchPlugins({
       cloneCacheSeam: cache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -1800,12 +1531,10 @@ test("surfaces a cleanup leak and retries safely after permissions are repaired"
     const retryGit = gitBoundary({ allowedRemoteUrls: [networkUrl], fixtureSourceDir: fixture });
     const retryCache = cacheBoundary(retryGit.gitOps);
     const retryBoundary = notificationBoundary("cleanup retry");
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
 
     // act
     await fetchPlugins({
       cloneCacheSeam: failedCache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: failedBoundary.ctx,
       cwd,
       run: failedBoundary.run,
@@ -1816,7 +1545,6 @@ test("surfaces a cleanup leak and retries safely after permissions are repaired"
     const leakedTree = await stagingEntries(locations);
     await fetchPlugins({
       cloneCacheSeam: retryCache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: retryBoundary.ctx,
       cwd,
       run: retryBoundary.run,
@@ -1840,85 +1568,6 @@ test("surfaces a cleanup leak and retries safely after permissions are repaired"
   });
 });
 
-test("classifies a denied Device Flow as authentication required", async () => {
-  await withWorkspace(async ({ cwd }) => {
-    // arrange
-    const cloneUrl = "https://github.com/acme/denied";
-    const pin = "1234567890abcdef1234567890abcdef12345678";
-    const marketplace = await marketplaceRecord({
-      cwd,
-      entries: [{ name: "denied", source: { source: "github", repo: "acme/denied", sha: pin } }],
-      name: "marketplace",
-      scope: "project",
-    });
-    await saveMarketplaces(cwd, "project", [marketplace]);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
-    const deviceFlow = createDeviceFlowFake({
-      boundary: "memory",
-      deviceCode: {
-        device_code: "device-code",
-        expires_in: 900,
-        interval: 0,
-        user_code: "DENY-1234",
-        verification_uri: "https://github.com/login/device",
-      },
-      network: "disabled",
-      pollResponses: [{ kind: "access_denied" }],
-    });
-    const boundary = notificationBoundary("denied Device Flow", 2, 3);
-    const seam: FetchCloneCacheSeam = {
-      materializeOrRefreshPluginMirror() {
-        return Promise.reject(new Error("unexpected mirror call"));
-      },
-      async materializePluginClone(args) {
-        const callbacks = buildAuthCallbacks(requiredAuth(args.resolveAuth()));
-        assert.deepStrictEqual(await callbacks.onAuth(`${cloneUrl}.git`), { cancel: true });
-        throw Object.assign(new Error("The operation was canceled."), {
-          code: "UserCanceledError",
-        });
-      },
-      resolvePluginPin() {
-        return Promise.resolve({ cloneUrl, pin });
-      },
-    };
-
-    // act
-    await fetchPlugins({
-      cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
-      ctx: boundary.ctx,
-      cwd,
-      deviceFlowHttp: deviceFlow.http,
-      run: boundary.run,
-      scope: "project",
-      target: { kind: "plugin", marketplace: "marketplace", plugin: "denied" },
-    });
-
-    // assert
-    assert.deepStrictEqual(boundary.notifications, [
-      {
-        message: "Open https://github.com/login/device and enter: DENY-1234",
-        severity: "info",
-      },
-      {
-        message:
-          "A plugin operation has failed.\n\n● marketplace [project]\n  ⊘ denied (failed) {authentication required}\n    cause: The operation was canceled.",
-        severity: "error",
-      },
-    ]);
-    assert.deepStrictEqual(credentials.calls, {
-      approve: [],
-      fill: [{ host: "github.com" }],
-      reject: [],
-    });
-    assert.deepStrictEqual(deviceFlow.calls, {
-      pollToken: [{ clientId: "Ov23liNcyK08uGdU0mMl", deviceCode: "device-code", intervalSec: 0 }],
-      requestCode: [{ clientId: "Ov23liNcyK08uGdU0mMl", scope: "repo" }],
-    });
-    verifyNotifications(boundary);
-  });
-});
-
 test("GHB-03: fetching a GitHub-source plugin on an invalid base fails the command instead of rendering a failed row", async (t) => {
   await withWorkspace(async ({ cwd }) => {
     // arrange
@@ -1935,7 +1584,6 @@ test("GHB-03: fetching a GitHub-source plugin on an invalid base fails the comma
     await saveMarketplaces(cwd, "project", [marketplace]);
     const git = gitBoundary({ allowedRemoteUrls: [] });
     const cache = cacheBoundary(git.gitOps);
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const ctx = mock<ExtensionContext>({ exactParams: true, name: "invalid base context" });
 
     // act & assert
@@ -1943,7 +1591,6 @@ test("GHB-03: fetching a GitHub-source plugin on an invalid base fails the comma
       () =>
         fetchPlugins({
           cloneCacheSeam: cache.seam,
-          credentialOps: credentials.credentialOps,
           ctx,
           cwd,
           run: runWithNothingLoaded(),
@@ -1960,103 +1607,11 @@ test("GHB-03: fetching a GitHub-source plugin on an invalid base fails the comma
     );
     assert.deepStrictEqual(cache.calls, []);
     assert.deepStrictEqual(git.schedule, []);
-    assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     verify(ctx);
   });
 });
 
-test("fails cleanly when Device Flow credential approval rejects", async () => {
-  await withWorkspace(async ({ cwd }) => {
-    // arrange
-    const cloneUrl = "https://github.com/acme/approve-failure";
-    const pin = "234567890abcdef1234567890abcdef123456789";
-    const marketplace = await marketplaceRecord({
-      cwd,
-      entries: [
-        {
-          name: "approve-failure",
-          source: { source: "github", repo: "acme/approve-failure", sha: pin },
-        },
-      ],
-      name: "marketplace",
-      scope: "project",
-    });
-    await saveMarketplaces(cwd, "project", [marketplace]);
-    const credentials = createCredentialOpsFake({
-      approveError: new Error("credential approve failed"),
-      boundary: "memory",
-    });
-    const deviceFlow = createDeviceFlowFake({
-      boundary: "memory",
-      deviceCode: {
-        device_code: "device-code",
-        expires_in: 900,
-        interval: 0,
-        user_code: "FAIL-1234",
-        verification_uri: "https://github.com/login/device",
-      },
-      network: "disabled",
-      pollResponses: [
-        { accessToken: "token", kind: "success", scope: "repo", tokenType: "bearer" },
-      ],
-    });
-    const boundary = notificationBoundary("approve failure", 2, 3);
-    const seam: FetchCloneCacheSeam = {
-      materializeOrRefreshPluginMirror() {
-        return Promise.reject(new Error("unexpected mirror call"));
-      },
-      async materializePluginClone(args) {
-        const callbacks = buildAuthCallbacks(requiredAuth(args.resolveAuth()));
-        assert.deepStrictEqual(await callbacks.onAuth(`${cloneUrl}.git`), { cancel: true });
-        throw Object.assign(new Error("The operation was canceled."), {
-          code: "UserCanceledError",
-        });
-      },
-      resolvePluginPin() {
-        return Promise.resolve({ cloneUrl, pin });
-      },
-    };
-
-    // act
-    await fetchPlugins({
-      cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
-      ctx: boundary.ctx,
-      cwd,
-      deviceFlowHttp: deviceFlow.http,
-      run: boundary.run,
-      scope: "project",
-      target: { kind: "plugin", marketplace: "marketplace", plugin: "approve-failure" },
-    });
-
-    // assert
-    assert.deepStrictEqual(boundary.notifications, [
-      {
-        message: "Open https://github.com/login/device and enter: FAIL-1234",
-        severity: "info",
-      },
-      {
-        message:
-          "A plugin operation has failed.\n\n● marketplace [project]\n  ⊘ approve-failure (failed) {authentication required}\n    cause: The operation was canceled.",
-        severity: "error",
-      },
-    ]);
-    assert.deepStrictEqual(credentials.calls, {
-      approve: [
-        {
-          credential: { password: "token", username: "x-access-token" },
-          host: "github.com",
-        },
-      ],
-      fill: [{ host: "github.com" }],
-      reject: [],
-    });
-    assert.strictEqual(credentials.storedCredential("github.com"), null);
-    verifyNotifications(boundary);
-  });
-});
-
-test("rejects a stale credential and contains a reject failure", async () => {
+test("GAUTH-04: a clone the host refused fails the row as authentication required", async () => {
   await withWorkspace(async ({ cwd }) => {
     // arrange
     const cloneUrl = "https://github.com/acme/stale";
@@ -2068,29 +1623,14 @@ test("rejects a stale credential and contains a reject failure", async () => {
       scope: "project",
     });
     await saveMarketplaces(cwd, "project", [marketplace]);
-    const staleCredential: GitCredentials = {
-      password: "stale-token",
-      username: "x-access-token",
-    };
-    const credentials = createCredentialOpsFake({
-      boundary: "memory",
-      credentials: [["github.com", staleCredential]],
-      rejectError: new Error("credential reject failed"),
-    });
-    const boundary = notificationBoundary("reject failure");
+    const boundary = notificationBoundary("refused credential");
     const seam: FetchCloneCacheSeam = {
       materializeOrRefreshPluginMirror() {
         return Promise.reject(new Error("unexpected mirror call"));
       },
-      async materializePluginClone(args) {
-        const callbacks = buildAuthCallbacks(requiredAuth(args.resolveAuth()));
-        assert.deepStrictEqual(await callbacks.onAuthFailure(`${cloneUrl}.git`, staleCredential), {
-          cancel: true,
-        });
-        throw Object.assign(new Error("HTTP Error: 401 Unauthorized"), {
-          code: "HttpError",
-          data: { statusCode: 401 },
-        });
+      materializePluginClone(args) {
+        assert.strictEqual(requiredAuth(args.resolveAuth()).host, "github.com");
+        return Promise.reject(cloneFailure({ kind: "https-auth", detail: "rejected" }));
       },
       resolvePluginPin() {
         return Promise.resolve({ cloneUrl, pin });
@@ -2100,7 +1640,6 @@ test("rejects a stale credential and contains a reject failure", async () => {
     // act
     await fetchPlugins({
       cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -2111,22 +1650,15 @@ test("rejects a stale credential and contains a reject failure", async () => {
     // assert
     assert.deepStrictEqual(boundary.notifications, [
       {
-        message:
-          "A plugin operation has failed.\n\n● marketplace [project]\n  ⊘ stale (failed) {authentication required}\n    cause: HTTP Error: 401 Unauthorized",
+        message: `A plugin operation has failed.\n\n● marketplace [project]\n  ⊘ stale (failed) {authentication required}\n    cause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
         severity: "error",
       },
     ]);
-    assert.deepStrictEqual(credentials.calls, {
-      approve: [],
-      fill: [],
-      reject: [{ credential: staleCredential, host: "github.com" }],
-    });
-    assert.deepStrictEqual(credentials.storedCredential("github.com"), staleCredential);
     verifyNotifications(boundary);
   });
 });
 
-test("retains a warm mirror after refresh failure and converges on retry", async () => {
+test("D-SG-10: retains a warm mirror whose check and re-clone fail and converges on retry", async () => {
   await withWorkspace(async ({ cwd }) => {
     // arrange
     const cloneUrl = "https://example.com/warm-retry";
@@ -2144,9 +1676,11 @@ test("retains a warm mirror after refresh failure and converges on retry", async
     await writeFile(path.join(mirrorRoot, ".git", "HEAD"), `${head}\n`);
     const treeBefore = await snapshotTree(locations.pluginClonesDir);
     const stateBefore = await readFile(locations.stateJsonPath, "utf8");
+    const unreachable = cloneFailure({ kind: "network", curlCode: 7 });
     const failedGit = gitBoundary({
-      allowedRemoteUrls: [],
-      fetchError: Object.assign(new Error("network unreachable"), { code: "ENETUNREACH" }),
+      allowedRemoteUrls: [cloneUrl],
+      cloneError: unreachable,
+      resolveRemoteRefError: unreachable,
       head,
       localRefs: { "refs/heads/main": head },
       remoteHead: head,
@@ -2155,7 +1689,7 @@ test("retains a warm mirror after refresh failure and converges on retry", async
     const failedCache = cacheBoundary(failedGit.gitOps);
     const failedBoundary = notificationBoundary("mirror refresh failure");
     const retryGit = gitBoundary({
-      allowedRemoteUrls: [],
+      allowedRemoteUrls: [cloneUrl],
       head,
       localRefs: { "refs/heads/main": head },
       remoteHead: head,
@@ -2163,12 +1697,10 @@ test("retains a warm mirror after refresh failure and converges on retry", async
     });
     const retryCache = cacheBoundary(retryGit.gitOps);
     const retryBoundary = notificationBoundary("mirror refresh retry");
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
 
     // act
     await fetchPlugins({
       cloneCacheSeam: failedCache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: failedBoundary.ctx,
       cwd,
       run: failedBoundary.run,
@@ -2178,7 +1710,6 @@ test("retains a warm mirror after refresh failure and converges on retry", async
     const treeAfterFailure = await snapshotTree(locations.pluginClonesDir);
     await fetchPlugins({
       cloneCacheSeam: retryCache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: retryBoundary.ctx,
       cwd,
       run: retryBoundary.run,
@@ -2190,18 +1721,92 @@ test("retains a warm mirror after refresh failure and converges on retry", async
     assert.deepStrictEqual(failedBoundary.notifications, [
       {
         message:
-          "A plugin operation has failed.\n\n● marketplace [project]\n  ⊘ warm-retry (failed) {network unreachable}\n    cause: network unreachable",
+          "A plugin operation has failed.\n\n● marketplace [project]\n  ⊘ warm-retry (failed) {network unreachable}\n    cause: git clone failed: network, exit code 128",
         severity: "error",
       },
     ]);
     assert.deepStrictEqual(treeAfterFailure, treeBefore);
+    assert.deepStrictEqual(failedGit.schedule, [
+      "resolve-local HEAD",
+      `resolve-remote ${cloneUrl} ref=- auth=example.com`,
+      `clone ${cloneUrl} ref=- single=false auth=example.com`,
+    ]);
     assert.deepStrictEqual(retryBoundary.notifications, [
       { message: "● marketplace [project]\n  ○ warm-retry v1.0.0 (available)" },
+    ]);
+    assert.deepStrictEqual(retryGit.schedule, [
+      "resolve-local HEAD",
+      `resolve-remote ${cloneUrl} ref=- auth=example.com`,
+      "resolve-local HEAD",
     ]);
     assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), stateBefore);
     assert.deepStrictEqual(await stagingEntries(locations), []);
     verifyNotifications(failedBoundary);
     verifyNotifications(retryBoundary);
+  });
+});
+
+test("D-SG-10 / SG-TRN-03: a moved warm mirror that cannot be moved aside fails as permission denied and is never used", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const cloneUrl = "https://example.com/in-use";
+    const head = "4567890abcdef1234567890abcdef12345678901";
+    const moved = "567890abcdef1234567890abcdef123456789012";
+    const fixture = path.join(cwd, "fixture");
+    await writePluginTree(fixture, "in-use", "2.0.0");
+    const marketplace = await marketplaceRecord({
+      cwd,
+      entries: [{ name: "in-use", source: { source: "url", url: cloneUrl } }],
+      name: "marketplace",
+      scope: "project",
+    });
+    const locations = await saveMarketplaces(cwd, "project", [marketplace]);
+    const mirrorRoot = await locations.pluginCloneDir(pluginMirrorKey(cloneUrl));
+    await writePluginTree(mirrorRoot, "in-use", "1.0.0");
+    await mkdir(path.join(mirrorRoot, ".git"), { recursive: true });
+    await writeFile(path.join(mirrorRoot, ".git", "HEAD"), `${head}\n`);
+    const treeBefore = await snapshotTree(locations.pluginClonesDir);
+    const git = gitBoundary({
+      allowedRemoteUrls: [cloneUrl],
+      fixtureSourceDir: fixture,
+      head,
+      remoteHead: moved,
+    });
+    const renameError = Object.assign(new Error("EBUSY: resource busy or locked, rename"), {
+      code: "EBUSY",
+      syscall: "rename",
+    });
+    const cache = cacheBoundary(git.gitOps, {
+      rename: (from, to) => (from === mirrorRoot ? Promise.reject(renameError) : rename(from, to)),
+    });
+    const boundary = notificationBoundary("mirror in use");
+
+    // act
+    await fetchPlugins({
+      cloneCacheSeam: cache.seam,
+      ctx: boundary.ctx,
+      cwd,
+      run: boundary.run,
+      scope: "project",
+      target: { kind: "plugin", marketplace: "marketplace", plugin: "in-use" },
+    });
+
+    // assert
+    assert.deepStrictEqual(boundary.notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n\n● marketplace [project]\n  ⊘ in-use (failed) {permission denied}\n    cause: Could not replace the plugin mirror because it is in use; the existing copy was kept and the next command will try again. -> EBUSY: resource busy or locked, rename",
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(git.schedule, [
+      "resolve-local HEAD",
+      `resolve-remote ${cloneUrl} ref=- auth=example.com`,
+      `clone ${cloneUrl} ref=- single=false auth=example.com`,
+    ]);
+    assert.deepStrictEqual(await snapshotTree(locations.pluginClonesDir), treeBefore);
+    assert.deepStrictEqual(await stagingEntries(locations), []);
+    verifyNotifications(boundary);
   });
 });
 
@@ -2233,12 +1838,10 @@ test("cleans a non-race promotion failure and converges on retry", async () => {
     const retryGit = gitBoundary({ allowedRemoteUrls: [networkUrl], fixtureSourceDir: fixture });
     const retryCache = cacheBoundary(retryGit.gitOps);
     const retryBoundary = notificationBoundary("promotion retry");
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
 
     // act
     await fetchPlugins({
       cloneCacheSeam: failedCache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: failedBoundary.ctx,
       cwd,
       run: failedBoundary.run,
@@ -2249,7 +1852,6 @@ test("cleans a non-race promotion failure and converges on retry", async () => {
     const stagingAfterFailure = await stagingEntries(locations);
     await fetchPlugins({
       cloneCacheSeam: retryCache.seam,
-      credentialOps: credentials.credentialOps,
       ctx: retryBoundary.ctx,
       cwd,
       run: retryBoundary.run,
@@ -2290,7 +1892,6 @@ test("narrows an unreadable warm mirror probe to source missing", async () => {
     await writePluginTree(mirrorRoot, "corrupt", "1.0.0");
     await mkdir(path.join(mirrorRoot, ".git"), { recursive: true });
     await writeFile(path.join(mirrorRoot, ".git", "HEAD"), "ref: refs/heads/main\n");
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("corrupt mirror");
     const seam: FetchCloneCacheSeam = {
       materializeOrRefreshPluginMirror() {
@@ -2310,7 +1911,6 @@ test("narrows an unreadable warm mirror probe to source missing", async () => {
     // act
     await fetchPlugins({
       cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -2322,7 +1922,6 @@ test("narrows an unreadable warm mirror probe to source missing", async () => {
     assert.deepStrictEqual(boundary.notifications, [
       { message: "● marketplace [project]\n  ⊘ corrupt (unavailable) {source missing}" },
     ]);
-    assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     verifyNotifications(boundary);
   });
 });
@@ -2404,38 +2003,39 @@ test("GLK-07: folds a non-Error status read after the locked fetch into list's u
   });
 });
 
-for (const { title, statusCode, statusText, expectedRow } of [
+for (const { title, failure, expectedRow } of [
   {
     title:
       "GLK-01: a host 503 on a mirror refresh fails the row as network error framed by its status and URL",
-    statusCode: 503,
-    statusText: "Service Unavailable",
+    failure: { kind: "network", httpStatus: 503 },
     expectedRow: [
       "  ⊘ refused (failed) {network error}",
-      "    cause: 503 on https://example.com/refused -> HTTP Error: 503 Service Unavailable",
+      "    cause: 503 on https://example.com/refused -> git clone failed: network, exit code 128",
     ],
   },
   {
     title:
       "GLK-01: a host 404 on a mirror refresh fails the row as source missing framed by its status and URL",
-    statusCode: 404,
-    statusText: "Not Found",
+    failure: { kind: "repository-not-found", httpStatus: 404 },
     expectedRow: [
       "  ⊘ refused (failed) {source missing}",
-      "    cause: 404 on https://example.com/refused -> HTTP Error: 404 Not Found",
+      "    cause: 404 on https://example.com/refused -> git clone failed: repository-not-found, exit code 128",
     ],
   },
   {
     title:
       "GLK-01: a host 401 on a mirror refresh fails the row as authentication required with no frame",
-    statusCode: 401,
-    statusText: "Unauthorized",
+    failure: { kind: "https-auth", detail: "rejected" },
     expectedRow: [
       "  ⊘ refused (failed) {authentication required}",
-      "    cause: HTTP Error: 401 Unauthorized",
+      `    cause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
     ],
   },
-]) {
+] satisfies ReadonlyArray<{
+  title: string;
+  failure: GitFailure;
+  expectedRow: readonly string[];
+}>) {
   test(title, async () => {
     await withWorkspace(async ({ cwd }) => {
       // arrange
@@ -2447,16 +2047,9 @@ for (const { title, statusCode, statusText, expectedRow } of [
         scope: "project",
       });
       await saveMarketplaces(cwd, "project", [marketplace]);
-      const credentials = createCredentialOpsFake({ boundary: "memory" });
-      const boundary = notificationBoundary(`host ${statusCode}`);
+      const boundary = notificationBoundary(`host ${failure.kind}`);
       const seam: FetchCloneCacheSeam = {
-        materializeOrRefreshPluginMirror: () =>
-          Promise.reject(
-            Object.assign(new Error(`HTTP Error: ${statusCode} ${statusText}`), {
-              code: "HttpError",
-              data: { statusCode },
-            }),
-          ),
+        materializeOrRefreshPluginMirror: () => Promise.reject(cloneFailure(failure)),
         materializePluginClone: () => assert.fail("an unpinned source never clones a pin"),
         resolvePluginPin: () => assert.fail("an unpinned source never resolves a pin"),
       };
@@ -2464,7 +2057,6 @@ for (const { title, statusCode, statusText, expectedRow } of [
       // act
       await fetchPlugins({
         cloneCacheSeam: seam,
-        credentialOps: credentials.credentialOps,
         ctx: boundary.ctx,
         cwd,
         run: boundary.run,
@@ -2575,13 +2167,11 @@ for (const { title, sha, expectedLockObservations } of [
         materializePluginClone: () => Promise.resolve(path.join(cwd, "absent")),
         resolvePluginPin: () => Promise.resolve({ cloneUrl, pin: sha ?? "unpinned" }),
       };
-      const credentials = createCredentialOpsFake({ boundary: "memory" });
       const boundary = notificationBoundary("locked read");
 
       // act
       await fetchWithStatus({
         cloneCacheSeam: seam,
-        credentialOps: credentials.credentialOps,
         ctx: boundary.ctx,
         cwd,
         run: boundary.run,
@@ -2626,13 +2216,11 @@ test("GLK-05: a lock lost after the locked fetch read its row fails the row as l
       materializePluginClone: () => assert.fail("an unpinned fetch never clones by sha"),
       resolvePluginPin: () => assert.fail("an unpinned fetch never resolves a pin"),
     };
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("lost lock");
 
     // act
     await fetchWithStatus({
       cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -2677,13 +2265,11 @@ test("GLK-07: a fetched row shows the version its plugin.json declares over its 
       },
       resolvePluginPin: () => Promise.resolve({ cloneUrl, pin }),
     };
-    const credentials = createCredentialOpsFake({ boundary: "memory" });
     const boundary = notificationBoundary("declared version");
 
     // act
     await fetchPlugins({
       cloneCacheSeam: seam,
-      credentialOps: credentials.credentialOps,
       ctx: boundary.ctx,
       cwd,
       run: boundary.run,
@@ -2770,7 +2356,6 @@ for (const { implementation, inventory, row } of [
       await saveMarketplaces(cwd, "project", [marketplace]);
       const git = gitBoundary({ allowedRemoteUrls: [eventsUrl], fixtureSourceDir: fixture });
       const cache = cacheBoundary(git.gitOps);
-      const credentials = createCredentialOpsFake({ boundary: "memory" });
       const boundary = notificationBoundary(`${implementation} fetch row`);
       const run = runWithSoftDeps(
         softDepStatus({
@@ -2782,7 +2367,6 @@ for (const { implementation, inventory, row } of [
       // act
       await fetchPlugins({
         cloneCacheSeam: cache.seam,
-        credentialOps: credentials.credentialOps,
         ctx: boundary.ctx,
         cwd,
         run,
@@ -2799,3 +2383,591 @@ for (const { implementation, inventory, row } of [
     });
   });
 }
+
+// ─── OQ-7, D-SG-19: one GitHub transport context per fetch command ──────────
+
+/**
+ * OQ-7: a transport context whose user has no ssh setting and whose probe
+ * finds no configured ssh, so an `owner/repo` plan clones over HTTPS first.
+ * `probes` counts the probes.
+ */
+function httpsFirstContext(probes: { count: number }): PluginTransportContext {
+  return createPluginTransportContext({
+    env: {},
+    platform: "linux",
+    ssh: {
+      probe: () => {
+        probes.count += 1;
+        return Promise.resolve("not-configured");
+      },
+      userOverride: () => Promise.resolve(false),
+      urlRewritten: () => Promise.resolve({ rewritten: false, exitCode: 1 }),
+      showsDirectGitHub: () => Promise.resolve({ kind: "ran", direct: true, exitCode: 0 }),
+      showsDirectGitHubThroughGit: () => Promise.resolve(true),
+    },
+  });
+}
+
+/** What one clone-cache call received as its transport. */
+interface SeenTransport {
+  readonly call: string;
+  readonly subject: string | undefined;
+  readonly sharesNotes: boolean;
+  readonly first: string | undefined;
+}
+
+/**
+ * D-SG-22: whether a note `transport` records reaches the command's own
+ * collector in `context`. The note goes under a subject no row reads, so it
+ * changes no row.
+ */
+function reachesCommandNotes(
+  transport: CloneTransport,
+  context: PluginTransportContext | undefined,
+): boolean {
+  const note: CloneTransportNote = { note: "via-https", url: "https://github.com/probe.git" };
+  transport.notes.record("seam-probe", note);
+  return context?.notes.noteFor("seam-probe") === note;
+}
+
+/**
+ * OQ-7: a seam that clones nothing. Each call records the transport it got
+ * and makes its plan, as a clone step would, so the context's checks run.
+ */
+function transportRecordingSeam(
+  cwd: string,
+  contexts: readonly PluginTransportContext[],
+  seen: SeenTransport[],
+): FetchCloneCacheSeam {
+  const record = async (call: string, transport: CloneTransport | undefined): Promise<void> => {
+    seen.push({
+      call,
+      subject: transport?.subject,
+      sharesNotes: transport !== undefined && reachesCommandNotes(transport, contexts[0]),
+      first: transport === undefined ? undefined : (await transport.plan()).first.url,
+    });
+  };
+
+  return {
+    async materializeOrRefreshPluginMirror(args) {
+      await record("mirror", args.transport);
+      return { pluginRoot: path.join(cwd, "not-written"), resolvedSha: "a".repeat(40) };
+    },
+    async materializePluginClone(args) {
+      await record("clone", args.transport);
+      return path.join(cwd, "not-written");
+    },
+    resolvePluginPin(args) {
+      return Promise.resolve({ cloneUrl: "https://github.com/acme/pinned", pin: args.source.sha });
+    },
+  };
+}
+
+test("OQ-7, D-SG-19: a fetch makes one transport context, and every clone-cache call of its sweep plans over it", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const marketplace = await marketplaceRecord({
+      cwd,
+      entries: [
+        { name: "pinned", source: { source: "github", repo: "acme/pinned", sha: "8".repeat(40) } },
+        { name: "moving", source: { source: "github", repo: "acme/moving" } },
+      ],
+      name: "marketplace",
+      scope: "project",
+    });
+    await saveMarketplaces(cwd, "project", [marketplace]);
+    const probes = { count: 0 };
+    const contexts: PluginTransportContext[] = [];
+    const seen: SeenTransport[] = [];
+    const fetchWithContexts = createFetchPlugins(
+      { makePresenceProbe, resolveListCandidate },
+      () => {
+        const context = httpsFirstContext(probes);
+        contexts.push(context);
+        return context;
+      },
+    );
+    const boundary = notificationBoundary("one transport context");
+
+    // act
+    await fetchWithContexts({
+      cloneCacheSeam: transportRecordingSeam(cwd, contexts, seen),
+      ctx: boundary.ctx,
+      cwd,
+      run: boundary.run,
+      scope: "project",
+      target: { kind: "marketplace", marketplace: "marketplace" },
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      { made: contexts.length, probes: probes.count, seen },
+      {
+        made: 1,
+        probes: 1,
+        seen: [
+          {
+            call: "clone",
+            subject: "pinned@marketplace",
+            sharesNotes: true,
+            first: "https://github.com/acme/pinned.git",
+          },
+          {
+            call: "mirror",
+            subject: "moving@marketplace",
+            sharesNotes: true,
+            first: "https://github.com/acme/moving.git",
+          },
+        ],
+      },
+    );
+    assert.deepStrictEqual(boundary.notifications, [
+      {
+        message:
+          "● marketplace [project]\n  ◌ pinned (remote)\n  ◌ moving (remote)\n\nPlugin fetch: 2 successes",
+      },
+    ]);
+    verifyNotifications(boundary);
+  });
+});
+
+test("OQ-7: a fetch given a transport context plans over it and makes none", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const marketplace = await marketplaceRecord({
+      cwd,
+      entries: [{ name: "moving", source: { source: "github", repo: "acme/moving" } }],
+      name: "marketplace",
+      scope: "project",
+    });
+    await saveMarketplaces(cwd, "project", [marketplace]);
+    const probes = { count: 0 };
+    const given = httpsFirstContext(probes);
+    let made = 0;
+    const seen: SeenTransport[] = [];
+    const fetchWithContexts = createFetchPlugins(
+      { makePresenceProbe, resolveListCandidate },
+      () => {
+        made += 1;
+        return httpsFirstContext(probes);
+      },
+    );
+    const boundary = notificationBoundary("given transport context");
+
+    // act
+    await fetchWithContexts({
+      cloneCacheSeam: transportRecordingSeam(cwd, [given], seen),
+      ctx: boundary.ctx,
+      cwd,
+      run: boundary.run,
+      scope: "project",
+      target: { kind: "plugin", marketplace: "marketplace", plugin: "moving" },
+      transportContext: given,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      { made, probes: probes.count, seen },
+      {
+        made: 0,
+        probes: 1,
+        seen: [
+          {
+            call: "mirror",
+            subject: "moving@marketplace",
+            sharesNotes: true,
+            first: "https://github.com/acme/moving.git",
+          },
+        ],
+      },
+    );
+    verifyNotifications(boundary);
+  });
+});
+
+test("D-SG-19: two fetch commands make two transport contexts", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const marketplace = await marketplaceRecord({
+      cwd,
+      entries: [{ name: "moving", source: { source: "github", repo: "acme/moving" } }],
+      name: "marketplace",
+      scope: "project",
+    });
+    await saveMarketplaces(cwd, "project", [marketplace]);
+    const probes = { count: 0 };
+    const contexts: PluginTransportContext[] = [];
+    const fetchWithContexts = createFetchPlugins(
+      { makePresenceProbe, resolveListCandidate },
+      () => {
+        const context = httpsFirstContext(probes);
+        contexts.push(context);
+        return context;
+      },
+    );
+    const fetchOnce = async (): Promise<void> => {
+      const boundary = notificationBoundary("one of two fetches");
+      await fetchWithContexts({
+        cloneCacheSeam: transportRecordingSeam(cwd, [], []),
+        ctx: boundary.ctx,
+        cwd,
+        run: boundary.run,
+        scope: "project",
+        target: { kind: "plugin", marketplace: "marketplace", plugin: "moving" },
+      });
+      verifyNotifications(boundary);
+    };
+
+    // act
+    await fetchOnce();
+    await fetchOnce();
+
+    // assert
+    assert.deepStrictEqual(
+      { made: contexts.length, distinct: contexts[0] !== contexts[1], probes: probes.count },
+      { made: 2, distinct: true, probes: 2 },
+    );
+  });
+});
+
+test("NFR-5: a fetch of a pinned github plugin whose clone is warm asks no transport check", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const pin = "9".repeat(40);
+    const marketplace = await marketplaceRecord({
+      cwd,
+      entries: [
+        {
+          name: "warm",
+          source: { source: "github", repo: "acme/warm", sha: pin },
+          version: "1.0.0",
+        },
+      ],
+      name: "marketplace",
+      scope: "project",
+    });
+    const locations = await saveMarketplaces(cwd, "project", [marketplace]);
+    await writePluginTree(
+      await locations.pluginCloneDir(pluginCloneKey("https://github.com/acme/warm", pin)),
+      "warm",
+      "1.0.0",
+    );
+    const unasked = (): Promise<never> => Promise.reject(new Error("no plan is made"));
+    const seen: SeenTransport[] = [];
+    const boundary = notificationBoundary("warm pinned github");
+
+    // act
+    await fetchPlugins({
+      cloneCacheSeam: transportRecordingSeam(cwd, [], seen),
+      ctx: boundary.ctx,
+      cwd,
+      run: boundary.run,
+      scope: "project",
+      target: { kind: "plugin", marketplace: "marketplace", plugin: "warm" },
+      transportContext: createPluginTransportContext({
+        env: {},
+        platform: "linux",
+        ssh: {
+          probe: unasked,
+          userOverride: unasked,
+          urlRewritten: unasked,
+          showsDirectGitHub: unasked,
+          showsDirectGitHubThroughGit: unasked,
+        },
+      }),
+    });
+
+    // assert
+    assert.deepStrictEqual(seen, []);
+    assert.deepStrictEqual(boundary.notifications, [
+      { message: "● marketplace [project]\n  ⊘ warm v1.0.0 (skipped) {up-to-date}" },
+    ]);
+    verifyNotifications(boundary);
+  });
+});
+
+// ─── D-SG-22: each fetched row names the transport of its own clone ─────────
+
+/** D-SG-22: `ghp@marketplace` from github `acme/ghp`, pinned at `pin`, in `scope`. */
+async function seedPinnedGitHubPlugin(
+  cwd: string,
+  scope: Scope,
+  pin: string,
+  version?: string,
+): Promise<ScopedLocations> {
+  const marketplace = await marketplaceRecord({
+    cwd,
+    entries: [
+      {
+        name: "ghp",
+        source: { source: "github", repo: "acme/ghp", sha: pin },
+        ...(version === undefined ? {} : { version }),
+      },
+    ],
+    name: "marketplace",
+    scope,
+  });
+  return saveMarketplaces(cwd, scope, [marketplace]);
+}
+
+test("D-SG-22: a fetch that clones a github plugin names the transport under its row", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const pin = "1".repeat(40);
+    await seedPinnedGitHubPlugin(cwd, "project", pin, "1.0.0");
+    const fixture = path.join(cwd, "fixture");
+    await writePluginTree(fixture, "ghp", "1.0.0");
+    const git = gitBoundary({
+      allowedRemoteUrls: ["https://github.com/acme/ghp.git"],
+      fixtureSourceDir: fixture,
+    });
+    const cache = cacheBoundary(git.gitOps);
+    const boundary = notificationBoundary("github clone note");
+
+    // act
+    await fetchPlugins({
+      cloneCacheSeam: cache.seam,
+      ctx: boundary.ctx,
+      cwd,
+      run: boundary.run,
+      scope: "project",
+      target: { kind: "plugin", marketplace: "marketplace", plugin: "ghp" },
+      transportContext: httpsFirstContext({ count: 0 }),
+    });
+
+    // assert
+    assert.deepStrictEqual(boundary.notifications, [
+      {
+        message: [
+          "● marketplace [project]",
+          "  ○ ghp v1.0.0 (available)",
+          "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
+        ].join("\n"),
+      },
+    ]);
+    verifyNotifications(boundary);
+  });
+});
+
+test("D-SG-22: a fetch whose github clone fails names each attempt under its failed row", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    await seedPinnedGitHubPlugin(cwd, "project", "2".repeat(40));
+    const git = gitBoundary({
+      allowedRemoteUrls: ["https://github.com/acme/ghp.git", "git@github.com:acme/ghp.git"],
+      cloneError: cloneFailure({ kind: "network", curlCode: 7 }),
+    });
+    const cache = cacheBoundary(git.gitOps);
+    const boundary = notificationBoundary("failed github clone note");
+
+    // act
+    await fetchPlugins({
+      cloneCacheSeam: cache.seam,
+      ctx: boundary.ctx,
+      cwd,
+      run: boundary.run,
+      scope: "project",
+      target: { kind: "plugin", marketplace: "marketplace", plugin: "ghp" },
+      transportContext: httpsFirstContext({ count: 0 }),
+    });
+
+    // assert
+    assert.deepStrictEqual(boundary.notifications, [
+      {
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● marketplace [project]",
+          "  ⊘ ghp (failed) {network unreachable}",
+          "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
+          "    HTTPS clone failed, retrying with SSH: git@github.com:acme/ghp.git",
+          "    cause: git clone failed: network, exit code 128",
+          "The retry over SSH failed too: git clone failed: network, exit code 128",
+          "Check the repository and ref in the marketplace entry and that github.com can be reached. If the repository is private, add an SSH key to your GitHub account or set up a git credential helper for https://github.com. Then run the command again. -> git clone failed: network, exit code 128",
+        ].join("\n"),
+        severity: "error",
+      },
+    ]);
+    verifyNotifications(boundary);
+  });
+});
+
+test("D-SG-22: a sweep of one plugin in two scopes names each clone under its own scope's row only", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const projectPin = "3".repeat(40);
+    const userPin = "4".repeat(40);
+    await seedPinnedGitHubPlugin(cwd, "project", projectPin, "1.0.0");
+    await seedPinnedGitHubPlugin(cwd, "user", userPin);
+    const fixture = path.join(cwd, "fixture");
+    await writePluginTree(fixture, "ghp", "1.0.0");
+    const git = gitBoundary({
+      allowedRemoteUrls: ["https://github.com/acme/ghp.git"],
+      fixtureSourceDir: fixture,
+    });
+    const cache = cacheBoundary(git.gitOps);
+    const seam: FetchCloneCacheSeam = {
+      ...cache.seam,
+      resolvePluginPin(args) {
+        return args.source.sha === userPin
+          ? Promise.reject(cloneFailure({ kind: "network", curlCode: 7 }))
+          : cache.seam.resolvePluginPin(args);
+      },
+    };
+    const boundary = notificationBoundary("two scopes, one clone");
+
+    // act
+    await fetchPlugins({
+      cloneCacheSeam: seam,
+      ctx: boundary.ctx,
+      cwd,
+      run: boundary.run,
+      target: { kind: "marketplace", marketplace: "marketplace" },
+      transportContext: httpsFirstContext({ count: 0 }),
+    });
+
+    // assert
+    assert.deepStrictEqual(boundary.notifications, [
+      {
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● marketplace [project]",
+          "  ○ ghp v1.0.0 (available)",
+          "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
+          "",
+          "● marketplace [user]",
+          "  ⊘ ghp (failed) {network unreachable}",
+          "    cause: git clone failed: network, exit code 128",
+          "",
+          "Plugin fetch: 1 failure, 1 success",
+        ].join("\n"),
+        severity: "error",
+      },
+    ]);
+    verifyNotifications(boundary);
+  });
+});
+
+test("D-SG-22, OQ-3: a fetch that finds its github mirror current names no clone", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const head = "5".repeat(40);
+    const marketplace = await marketplaceRecord({
+      cwd,
+      entries: [{ name: "moving", source: { source: "github", repo: "acme/moving", ref: "main" } }],
+      name: "marketplace",
+      scope: "project",
+    });
+    const locations = await saveMarketplaces(cwd, "project", [marketplace]);
+    const mirrorRoot = await locations.pluginCloneDir(
+      pluginMirrorKey("https://github.com/acme/moving"),
+    );
+    await writePluginTree(mirrorRoot, "moving", "3.0.0");
+    await mkdir(path.join(mirrorRoot, ".git"), { recursive: true });
+    await writeFile(path.join(mirrorRoot, ".git", "HEAD"), `${head}\n`);
+    const git = gitBoundary({
+      allowedRemoteUrls: ["https://github.com/acme/moving", "https://github.com/acme/moving.git"],
+      head,
+      localRefs: { "refs/heads/main": head },
+      remoteHead: head,
+      remoteRefs: { "refs/remotes/origin/main": head },
+    });
+    const cache = cacheBoundary(git.gitOps);
+    const boundary = notificationBoundary("current github mirror");
+
+    // act
+    await fetchPlugins({
+      cloneCacheSeam: cache.seam,
+      ctx: boundary.ctx,
+      cwd,
+      run: boundary.run,
+      scope: "project",
+      target: { kind: "plugin", marketplace: "marketplace", plugin: "moving" },
+      transportContext: httpsFirstContext({ count: 0 }),
+    });
+
+    // assert
+    assert.deepStrictEqual(boundary.notifications, [
+      { message: "● marketplace [project]\n  ○ moving v3.0.0 (available)" },
+    ]);
+    assert.deepStrictEqual(git.schedule, [
+      "resolve-local HEAD",
+      "resolve-remote https://github.com/acme/moving.git ref=main auth=github.com",
+      "resolve-local HEAD",
+    ]);
+    verifyNotifications(boundary);
+  });
+});
+
+test("D-SG-36: a fetch refreshes the mirror of a github or url source with its submodules, and of a git-subdir source without", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const marketplace = await marketplaceRecord({
+      cwd,
+      entries: [
+        { name: "hub", source: { source: "github", repo: "acme/hub" } },
+        { name: "web", source: { source: "url", url: "https://example.com/web.git" } },
+        {
+          name: "mono",
+          source: {
+            path: "plugins/mono",
+            source: "git-subdir",
+            url: "https://example.com/mono.git",
+          },
+        },
+      ],
+      name: "marketplace",
+      scope: "project",
+    });
+    await saveMarketplaces(cwd, "project", [marketplace]);
+    const asked: Array<{ readonly cloneUrl: string; readonly submodules: boolean }> = [];
+    const seam: FetchCloneCacheSeam = {
+      materializeOrRefreshPluginMirror(args) {
+        asked.push({ cloneUrl: args.cloneUrl, submodules: args.submodules });
+        return Promise.resolve({
+          pluginRoot: path.join(cwd, "not-written"),
+          resolvedSha: "a".repeat(40),
+        });
+      },
+      materializePluginClone() {
+        return Promise.reject(new Error("unexpected pinned clone"));
+      },
+      resolvePluginPin() {
+        return Promise.reject(new Error("unexpected pin resolution"));
+      },
+    };
+    const boundary = notificationBoundary("submodule mirrors");
+
+    // act
+    await fetchPlugins({
+      cloneCacheSeam: seam,
+      ctx: boundary.ctx,
+      cwd,
+      run: boundary.run,
+      scope: "project",
+      target: { kind: "marketplace", marketplace: "marketplace" },
+      transportContext: httpsFirstContext({ count: 0 }),
+    });
+
+    // assert
+    assert.deepStrictEqual(boundary.notifications, [
+      {
+        message: [
+          "● marketplace [project]",
+          "  ◌ hub (remote)",
+          "  ◌ web (remote)",
+          "  ◌ mono (remote)",
+          "",
+          "Plugin fetch: 3 successes",
+        ].join("\n"),
+      },
+    ]);
+    assert.deepStrictEqual(asked, [
+      { cloneUrl: "https://github.com/acme/hub", submodules: true },
+      { cloneUrl: "https://example.com/web", submodules: true },
+      { cloneUrl: "https://example.com/mono.git", submodules: false },
+    ]);
+    verifyNotifications(boundary);
+  });
+});

@@ -3,6 +3,7 @@ import Type from "typebox";
 import type { Companion } from "./concerns/soft-dep.ts";
 import type { RowHint } from "./notification-resolve.ts";
 import type {
+  CloneNoteKind,
   MarketplaceStatus,
   McpConfigFileNotice,
   McpMigrationFileUnreadableRow,
@@ -164,6 +165,7 @@ const REASONS = {
   "requires mcp": true,
   "requires builtin mcp": true,
   "options not set": true,
+  "git missing": true,
 } as const satisfies Record<Reason, true>;
 
 const SEVERITIES = {
@@ -176,6 +178,14 @@ const SCOPES = {
   user: true,
   project: true,
 } as const satisfies Record<Scope, true>;
+
+/** D-SG-22: the transport note kinds of a GitHub clone. */
+const CLONE_NOTE_KINDS = {
+  "via-ssh": true,
+  "via-https": true,
+  "via-http": true,
+  "ssh-not-configured": true,
+} as const satisfies Record<CloneNoteKind, true>;
 
 const ROW_HINTS = {
   "partial-install": true,
@@ -265,6 +275,7 @@ const REASON = literalEnum(REASONS);
 const SEVERITY = literalEnum(SEVERITIES);
 const SCOPE = literalEnum(SCOPES);
 const ROW_HINT = literalEnum(ROW_HINTS);
+const CLONE_NOTE_KIND = literalEnum(CLONE_NOTE_KINDS);
 const MCP_SERVER_STATUS = literalEnum(MCP_SERVER_STATUSES);
 const COMPANION = literalEnum(COMPANIONS);
 const MCP_CONFIG_FILE_NOTICE_KIND = literalEnum(MCP_CONFIG_FILE_NOTICE_KINDS);
@@ -278,6 +289,23 @@ const COUNT = Type.Integer({ minimum: 0 });
 /** D-11: one serialized `Error.cause` chain, head first. */
 const CAUSE = Type.Object(
   { causeChain: Type.Array(Type.String()), truncated: Type.Boolean() },
+  { additionalProperties: false },
+);
+
+/**
+ * D-SG-22: the transport note of a GitHub clone. `url` is the first attempt's
+ * URL in github.com terms (GHB-04); `retries` lists the URL of each later
+ * attempt, in order, and is absent when one attempt ran. `plugin` is the
+ * `<plugin>@<marketplace>` whose clone the note reports, present only when the
+ * row reports another plugin.
+ */
+const CLONE = Type.Object(
+  {
+    note: CLONE_NOTE_KIND,
+    url: Type.String(),
+    retries: Type.Optional(Type.Array(Type.String())),
+    plugin: Type.Optional(Type.String()),
+  },
   { additionalProperties: false },
 );
 
@@ -310,6 +338,7 @@ const PLUGIN_ROW = Type.Object(
     cause: Type.Optional(CAUSE),
     leaks: Type.Optional(Type.Array(Type.String())),
     rollbackPartial: Type.Optional(Type.Array(ROLLBACK_PHASE)),
+    clone: Type.Optional(CLONE),
   },
   { additionalProperties: false },
 );
@@ -328,6 +357,7 @@ const MARKETPLACE_BLOCK = Type.Object(
     status: Type.Optional(MARKETPLACE_STATUS),
     details: Type.Optional(MARKETPLACE_DETAILS),
     reasons: Type.Optional(Type.Array(REASON)),
+    clone: Type.Optional(CLONE),
   },
   { additionalProperties: false },
 );
@@ -464,7 +494,8 @@ const HOOK_ENTRY = Type.Union([
 /**
  * WIRE-04 / WIRE-06: the fields both plugin-info row arms carry. `id` is
  * `<name>@<marketplaceName>`, `reasons` is always present, and `dependencies`
- * holds the pre-rendered plugin addresses the info text prints.
+ * holds the pre-rendered plugin addresses the info text prints. D-SG-22:
+ * `clone` is the note of the GitHub clone an `info --fetch` ran.
  */
 const PLUGIN_INFO_ROW_FIELDS = {
   status: PLUGIN_INFO_STATUS,
@@ -476,6 +507,7 @@ const PLUGIN_INFO_ROW_FIELDS = {
   description: Type.Optional(Type.String()),
   notes: Type.Optional(STRINGS),
   dependencies: Type.Optional(STRINGS),
+  clone: Type.Optional(CLONE),
 };
 
 /**
@@ -677,16 +709,6 @@ const DIAGNOSTIC_PAYLOAD = Type.Object(
     kind: Type.Literal("diagnostic"),
     header: Type.String(),
     lines: STRINGS,
-  },
-  { additionalProperties: false },
-);
-
-const DEVICE_FLOW_PROMPT_PAYLOAD = Type.Object(
-  {
-    ...RAW_ENVELOPE_FIELDS,
-    kind: Type.Literal("device-flow-prompt"),
-    verificationUri: Type.String(),
-    userCode: Type.String(),
   },
   { additionalProperties: false },
 );
@@ -945,7 +967,6 @@ export const NOTIFICATION_PAYLOAD_SCHEMA = Type.Union([
   USAGE_INFO_PAYLOAD,
   AUTOAPPLY_STATUS_PAYLOAD,
   DIAGNOSTIC_PAYLOAD,
-  DEVICE_FLOW_PROMPT_PAYLOAD,
   ASYNC_REWAKE_SUMMARY_PAYLOAD,
   STOP_OVERRIDE_CAP_PAYLOAD,
   RECONCILE_ABORTED_PAYLOAD,

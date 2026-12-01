@@ -32,6 +32,36 @@ Feature: Plugin cross-scope install
       | id           |
       | app@upstream |
 
+  Scenario: Installing a plugin into the project scope that adds the github marketplace of its dependency names that add's clone
+    Given the marketplace "tools" is published as a github source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the marketplace "upstream" is published as a dir source
+    Given the marketplace "upstream" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib@tools    |
+    Given the marketplace "upstream" allows dependencies on the marketplace "tools"
+    Given the marketplace "upstream" is added to the user scope
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin install app@upstream --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace clone note | marketplace clone url             | id           | name      | status    | reasons | scope   | version |
+      | upstream         | project           |                        |                                   | app@upstream | app       | installed |         | project | 1.0.0   |
+      | upstream         | project           |                        |                                   | lib@tools    | lib@tools | installed |         | project | 1.0.0   |
+      | tools            | project           | via-https              | https://github.com/acme/tools.git |              |           |           |         |         |         |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name     | source                       |
+      | upstream | {home}/marketplaces/upstream |
+      | tools    | acme/tools                   |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           |
+      | app@upstream |
+
   Scenario Outline: Installing a plugin into the project scope from a marketplace the user scope added declares that marketplace in the project's base config
     Given the marketplace "tools" is published as a <source kind> source
     Given the marketplace "tools" offers these plugins:
@@ -63,10 +93,26 @@ Feature: Plugin cross-scope install
       | source kind | source                            |
       | url         | https://{git host}/acme/tools.git |
 
-    @github
-    Examples:
-      | source kind | source     |
-      | github      | acme/tools |
+  Scenario: Installing a plugin into the project scope from a github marketplace the user scope added declares that marketplace in the project's base config and names the add's clone transport
+    Given the marketplace "tools" is published as a github source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin install demo@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status    | reasons | scope   | version | marketplace clone note | marketplace clone url             |
+      | tools            | project           | demo@tools | demo | installed |         | project | 1.0.0   | via-https              | https://github.com/acme/tools.git |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source     |
+      | tools | acme/tools |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id         |
+      | demo@tools |
 
   Scenario: Installing a plugin into the project scope replaces the leftover checkout that an interrupted add of the user-scope marketplace left (MA-12)
     Given the marketplace "tools" is published as a url source
@@ -95,6 +141,7 @@ Feature: Plugin cross-scope install
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
       | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
 
   Scenario: Installing into the project scope a plugin that the user-scope marketplace does not list fails before the project clones the marketplace (WR-05, WR-07)
     Given the marketplace "tools" is published as a url source
@@ -117,6 +164,34 @@ Feature: Plugin cross-scope install
     Then the project scope holds no marketplace checkout
     Then the "claude-plugins.json" file of the project scope does not exist
     Then the files of the user scope are unchanged
+
+  Scenario Outline: Installing a plugin into the project scope fails as <reason> when the git host <refusal> for the marketplace the project adds, and shows the add's git failure (D-MF-04, D-SG-31)
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the files of the user scope are remembered
+    Given the git host <refusal> for the marketplace "tools"
+    When the user runs "/claude:plugin install demo@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status | reasons  | scope   | leaks | rollback partial | cause chain   | cause truncated |
+      | tools            | project           | demo@tools | demo | failed | <reason> | project |       |                  | <cause chain> | false           |
+    Then the project scope holds no marketplace record
+    Then the project scope holds no marketplace checkout
+    Then the "claude-plugins.json" file of the project scope does not exist
+    Then the files of the user scope are unchanged
+
+    Examples:
+      | refusal                                              | reason                  | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+      | requires the user "alice" with the password "secret" | authentication required | git clone --depth failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output} |
+      | answers 404                                          | source missing          | git clone --depth failed: repository-not-found, exit code 128, git printed: {git output}                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+      | drops the connection                                 | network unreachable     | git clone --depth failed: network, exit code 128, git printed: {git output}                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
   Scenario: Installing a plugin into the project scope refuses a directory of the user's own where the marketplace checkout goes and keeps it (MA-13)
     Given the marketplace "tools" is published as a url source
@@ -197,6 +272,7 @@ Feature: Plugin cross-scope install
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
       | POST   | /acme/tools.git/git-upload-pack                   | 200    |
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
       | name     | source                            |

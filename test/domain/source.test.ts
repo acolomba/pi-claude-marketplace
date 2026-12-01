@@ -3,7 +3,9 @@ import { describe, test } from "node:test";
 
 import {
   ensureGitSuffix,
+  gitHubRepositoryOf,
   githubSource,
+  isGitHubOwnerRepo,
   parsePluginSource,
   pathSource,
   samePlannedSource,
@@ -36,6 +38,9 @@ interface SourceComparisonCase {
 }
 
 const FULL_SHA = "0123456789abcdef0123456789abcdef01234567";
+const SUPPORTED_GIT_ADDRESSES =
+  "https, http, ssh (also written git+ssh or ssh+git), user@host:path, or a local file:// address with no host. git:// isn't supported because it isn't encrypted.";
+const FULL_SHA_256 = `${FULL_SHA}${"89abcdef".repeat(3)}`;
 
 const PARSE_CASES: readonly ParseCase[] = [
   {
@@ -342,6 +347,30 @@ const PARSE_CASES: readonly ParseCase[] = [
       owner: "o",
       repo: "r",
       sha: FULL_SHA,
+      repository: "o/r",
+    },
+  },
+  {
+    name: "D-SG-18: keeps a GitHub object repo with a # reference as written",
+    raw: { source: "github", repo: "acme/ghp#main" },
+    source: {
+      kind: "github",
+      raw: "acme/ghp#main",
+      owner: "acme",
+      repo: "ghp",
+      ref: "main",
+      repository: "acme/ghp#main",
+    },
+  },
+  {
+    name: "D-SG-18: keeps a GitHub object repo that is a github.com URL as written",
+    raw: { source: "github", repo: "https://github.com/acme/ghp.git" },
+    source: {
+      kind: "github",
+      raw: "https://github.com/acme/ghp.git",
+      owner: "acme",
+      repo: "ghp",
+      repository: "https://github.com/acme/ghp.git",
     },
   },
   {
@@ -355,12 +384,12 @@ const PARSE_CASES: readonly ParseCase[] = [
     },
   },
   {
-    name: "drops an abbreviated commit SHA",
+    name: "SG-TRN-02: refuses an abbreviated commit SHA",
     raw: { source: "url", url: "https://gitlab.com/acme/mp", sha: "abc1234" },
     source: {
-      kind: "url",
-      raw: "https://gitlab.com/acme/mp",
-      url: "https://gitlab.com/acme/mp",
+      kind: "unknown",
+      raw: JSON.stringify({ source: "url", url: "https://gitlab.com/acme/mp", sha: "abc1234" }),
+      reason: 'Invalid sha "abc1234": must be a full commit hash (40 or 64 hex digits)',
     },
   },
   {
@@ -380,9 +409,120 @@ const PARSE_CASES: readonly ParseCase[] = [
     },
   },
   {
-    name: "drops a traversal-shaped commit SHA",
+    name: "SG-TRN-02: refuses a traversal-shaped commit SHA",
     raw: { source: "github", repo: "o/r", sha: "../../../../etc/passwd" },
-    source: { kind: "github", raw: "o/r", owner: "o", repo: "r" },
+    source: {
+      kind: "unknown",
+      raw: JSON.stringify({ source: "github", repo: "o/r", sha: "../../../../etc/passwd" }),
+      reason:
+        'Invalid sha "../../../../etc/passwd": must be a full commit hash (40 or 64 hex digits)',
+    },
+  },
+  {
+    name: "SG-TRN-02: refuses a 41-digit commit SHA",
+    raw: { source: "github", repo: "o/r", sha: `${FULL_SHA}0` },
+    source: {
+      kind: "unknown",
+      raw: JSON.stringify({ source: "github", repo: "o/r", sha: `${FULL_SHA}0` }),
+      reason: `Invalid sha "${FULL_SHA}0": must be a full commit hash (40 or 64 hex digits)`,
+    },
+  },
+  {
+    name: "SG-TRN-02: accepts a full lowercase SHA-256 commit",
+    raw: { source: "url", url: "https://gitlab.com/acme/mp", sha: FULL_SHA_256 },
+    source: {
+      kind: "url",
+      raw: "https://gitlab.com/acme/mp",
+      url: "https://gitlab.com/acme/mp",
+      sha: FULL_SHA_256,
+    },
+  },
+  {
+    name: "SG-TRN-02: lowercases a full uppercase SHA-256 commit",
+    raw: { source: "github", repo: "o/r", sha: FULL_SHA_256.toUpperCase() },
+    source: {
+      kind: "github",
+      raw: "o/r",
+      owner: "o",
+      repo: "r",
+      sha: FULL_SHA_256,
+      repository: "o/r",
+    },
+  },
+  {
+    name: "SG-TRN-02: refuses a GitHub object reference that starts with a dash",
+    raw: { source: "github", repo: "o/r", ref: "-x" },
+    source: {
+      kind: "unknown",
+      raw: JSON.stringify({ source: "github", repo: "o/r", ref: "-x" }),
+      reason: 'Invalid ref "-x": cannot start with "-"',
+    },
+  },
+  {
+    name: "SG-TRN-02: refuses a URL object reference that starts with a dash",
+    raw: { source: "url", url: "https://gitlab.com/acme/mp", ref: "-x" },
+    source: {
+      kind: "unknown",
+      raw: JSON.stringify({ source: "url", url: "https://gitlab.com/acme/mp", ref: "-x" }),
+      reason: 'Invalid ref "-x": cannot start with "-"',
+    },
+  },
+  {
+    name: "SG-TRN-02: refuses a Git subdirectory object reference that starts with a dash",
+    raw: { source: "git-subdir", url: "https://example.com/mono", path: "plugins/p", ref: "-x" },
+    source: {
+      kind: "unknown",
+      raw: JSON.stringify({
+        source: "git-subdir",
+        url: "https://example.com/mono",
+        path: "plugins/p",
+        ref: "-x",
+      }),
+      reason: 'Invalid ref "-x": cannot start with "-"',
+    },
+  },
+  {
+    name: "SG-TRN-02: refuses a URL fragment reference that starts with a dash",
+    raw: "https://h.example/r.git#--upload-pack=x",
+    source: {
+      kind: "unknown",
+      raw: "https://h.example/r.git#--upload-pack=x",
+      reason: 'Invalid ref "--upload-pack=x": cannot start with "-"',
+    },
+  },
+  {
+    name: "SG-TRN-02: refuses a GitHub URL fragment reference that starts with a dash",
+    raw: "https://github.com/o/r#-x",
+    source: {
+      kind: "unknown",
+      raw: "https://github.com/o/r#-x",
+      reason: 'Invalid ref "-x": cannot start with "-"',
+    },
+  },
+  {
+    name: "SG-TRN-02: refuses a shorthand fragment reference that starts with a dash",
+    raw: "o/r#-x",
+    source: { kind: "unknown", raw: "o/r#-x", reason: 'Invalid ref "-x": cannot start with "-"' },
+  },
+  {
+    name: "SG-TRN-02: refuses a shorthand at-sign reference that starts with a dash",
+    raw: "o/r@-x",
+    source: { kind: "unknown", raw: "o/r@-x", reason: 'Invalid ref "-x": cannot start with "-"' },
+  },
+  {
+    name: "SG-TRN-02: keeps an object reference with a dash after its first character",
+    raw: { source: "url", url: "https://gitlab.com/acme/mp", ref: "feature/-x" },
+    source: {
+      kind: "url",
+      raw: "https://gitlab.com/acme/mp",
+      url: "https://gitlab.com/acme/mp",
+      ref: "feature/-x",
+    },
+  },
+  {
+    name: "SG-TRN-02: keeps a shorthand reference with a dash after its first character",
+    raw: "o/r#feature/-x",
+    source: { kind: "github", raw: "o/r#feature/-x", owner: "o", repo: "r", ref: "feature/-x" },
   },
   {
     name: "parses an https URL to a .json file as a hosted catalog",
@@ -478,45 +618,192 @@ const PARSE_CASES: readonly ParseCase[] = [
   },
 ];
 
+/**
+ * D-SG-17: an scp address `user@host:path` is a url source that clones as
+ * written. Its identity strips the `#<ref>`, trailing slashes, and one `.git`,
+ * as an https url's does, and `raw` keeps the verbatim input for the wire. A
+ * `git@github.com:` address stays a url source: only an `owner/repo` spelling
+ * is the github kind.
+ */
+const SCP_PARSE_CASES: readonly ParseCase[] = [
+  {
+    name: "parses an ssh URL with a port as a url source",
+    raw: "ssh://git@host.example:2222/o/r.git",
+    source: {
+      kind: "url",
+      raw: "ssh://git@host.example:2222/o/r.git",
+      url: "ssh://git@host.example:2222/o/r",
+    },
+  },
+  {
+    name: "parses a git+ssh URL as a url source",
+    raw: "git+ssh://git@host.example/o/r.git",
+    source: {
+      kind: "url",
+      raw: "git+ssh://git@host.example/o/r.git",
+      url: "git+ssh://git@host.example/o/r",
+    },
+  },
+  {
+    name: "parses an ssh+git URL as a url source",
+    raw: "ssh+git://git@host.example/o/r.git",
+    source: {
+      kind: "url",
+      raw: "ssh+git://git@host.example/o/r.git",
+      url: "ssh+git://git@host.example/o/r",
+    },
+  },
+  {
+    name: "OQ-6: splits the # reference of an ssh URL before the validator reads it",
+    raw: "ssh://git@host.example/o/r.git#dev",
+    source: {
+      kind: "url",
+      raw: "ssh://git@host.example/o/r.git#dev",
+      url: "ssh://git@host.example/o/r",
+      ref: "dev",
+    },
+  },
+  {
+    name: "parses an http git URL as a url source",
+    raw: "http://host.example/o/r.git",
+    source: { kind: "url", raw: "http://host.example/o/r.git", url: "http://host.example/o/r" },
+  },
+  {
+    name: "parses a host-less file URL as a url source",
+    raw: "file:///abs/r.git",
+    source: { kind: "url", raw: "file:///abs/r.git", url: "file:///abs/r" },
+  },
+  {
+    name: "parses an scp address as a url source",
+    raw: "git@127.0.0.1:acme/tools.git",
+    source: { kind: "url", raw: "git@127.0.0.1:acme/tools.git", url: "git@127.0.0.1:acme/tools" },
+  },
+  {
+    name: "parses the # reference of an scp address",
+    raw: "git@127.0.0.1:acme/tools.git#main",
+    source: {
+      kind: "url",
+      raw: "git@127.0.0.1:acme/tools.git#main",
+      url: "git@127.0.0.1:acme/tools",
+      ref: "main",
+    },
+  },
+  {
+    name: "keeps a github.com scp address a url source",
+    raw: "git@github.com:o/r.git",
+    source: { kind: "url", raw: "git@github.com:o/r.git", url: "git@github.com:o/r" },
+  },
+  {
+    name: "parses an scp address of any user",
+    raw: "alice@gitlab.example:group/tools/",
+    source: {
+      kind: "url",
+      raw: "alice@gitlab.example:group/tools/",
+      url: "alice@gitlab.example:group/tools",
+    },
+  },
+  {
+    name: "refuses an scp address whose reference starts with -",
+    raw: "git@127.0.0.1:acme/tools.git#-x",
+    source: {
+      kind: "unknown",
+      raw: "git@127.0.0.1:acme/tools.git#-x",
+      reason: 'Invalid ref "-x": cannot start with "-"',
+    },
+  },
+  {
+    name: "refuses an scp address that holds ://",
+    raw: "git@127.0.0.1:acme/tools://x",
+    source: {
+      kind: "unknown",
+      raw: "git@127.0.0.1:acme/tools://x",
+      reason:
+        'Invalid git URL: an address written as user@host:path can\'t contain "://", because git then reads the text before "://" as a protocol name, as in https://. Remove the "://".',
+    },
+  },
+  {
+    name: "parses an scp identity url and its scp raw in the object form",
+    raw: { source: "url", url: "git@h.example:o/r", raw: "git@h.example:o/r.git" },
+    source: { kind: "url", raw: "git@h.example:o/r.git", url: "git@h.example:o/r" },
+  },
+  {
+    name: "refuses an scp raw naming another repository than the url in the object form",
+    raw: { source: "url", url: "git@h.example:o/r", raw: "git@h.example:o/other.git" },
+    source: {
+      kind: "unknown",
+      raw: '{"source":"url","url":"git@h.example:o/r","raw":"git@h.example:o/other.git"}',
+      reason:
+        "url source raw git@h.example:o/other.git does not name the same repository as url git@h.example:o/r",
+    },
+  },
+];
+
 const UNKNOWN_PARSE_CASES: readonly ParseCase[] = [
   {
-    name: "rejects a Git scp-form source",
-    raw: "git@github.com:o/r.git",
+    name: "rejects a git@ address that is no scp address",
+    raw: "git@host.example",
     source: {
       kind: "unknown",
-      raw: "git@github.com:o/r.git",
-      reason:
-        "git@github.com:o/r.git is not supported; git@host: scp-form URLs are rejected -- only https:// URLs and local paths are accepted",
+      raw: "git@host.example",
+      reason: `Invalid git URL: git@host.example (it could not be read as a URL). Supported: ${SUPPORTED_GIT_ADDRESSES}`,
     },
   },
   {
-    name: "rejects an SSH URL",
-    raw: "ssh://git@github.com/o/r",
-    source: {
-      kind: "unknown",
-      raw: "ssh://git@github.com/o/r",
-      reason:
-        "ssh://git@github.com/o/r is not supported; ssh:// URLs are rejected -- only https:// URLs and local paths are accepted",
-    },
-  },
-  {
-    name: "rejects an HTTP URL",
-    raw: "http://host/repo",
-    source: {
-      kind: "unknown",
-      raw: "http://host/repo",
-      reason:
-        "http://host/repo is not supported; http:// URLs are rejected -- only https:// URLs and local paths are accepted",
-    },
-  },
-  {
-    name: "rejects an unsupported URL scheme",
+    name: "rejects an unsupported URL scheme with the validator's protocol message",
     raw: "ftp://host/repo",
     source: {
       kind: "unknown",
       raw: "ftp://host/repo",
+      reason: `Invalid git URL protocol: ftp:. Supported: ${SUPPORTED_GIT_ADDRESSES}`,
+    },
+  },
+  {
+    name: "rejects a git:// URL, which is not encrypted",
+    raw: "git://host.example/o/r.git",
+    source: {
+      kind: "unknown",
+      raw: "git://host.example/o/r.git",
+      reason: `Invalid git URL protocol: git:. Supported: ${SUPPORTED_GIT_ADDRESSES}`,
+    },
+  },
+  {
+    name: "rejects an ssh URL whose host starts with -",
+    raw: "ssh://git@-oProxyCommand=x/o/r",
+    source: {
+      kind: "unknown",
+      raw: "ssh://git@-oProxyCommand=x/o/r",
       reason:
-        "ftp://host/repo is not supported; this URL scheme URLs are rejected -- only https:// URLs and local paths are accepted",
+        "Invalid ssh git URL: the host must be a hostname or bracketed IPv6 literal (optionally :port), the user a plain name, and the URL may not carry ? or # (ssh://***@-oProxyCommand=x/o/r)",
+    },
+  },
+  {
+    name: "rejects an https URL with a backslash in its authority",
+    raw: "https://evil.example\\@good.example/o/r.git",
+    source: {
+      kind: "unknown",
+      raw: "https://evil.example\\@good.example/o/r.git",
+      reason:
+        'Invalid git URL: https://***@good.example/o/r.git \u2014 a backslash before the first "/" can make git connect to a different server than this address names. Remove it, or write it as %5C if it is part of a user name.',
+    },
+  },
+  {
+    name: "rejects a file URL with a host",
+    raw: "file://host/share/r.git",
+    source: {
+      kind: "unknown",
+      raw: "file://host/share/r.git",
+      reason:
+        "Refusing git URL file://host/share/r.git: a file: URL must name a local path (no host, no network-shaped path).",
+    },
+  },
+  {
+    name: "rejects a file URL spelled without //",
+    raw: "file:/srv/r.git",
+    source: {
+      kind: "unknown",
+      raw: "file:/srv/r.git",
+      reason:
+        "Invalid git URL: file:/srv/r.git \u2014 a scheme URL must be spelled scheme://\u2026",
     },
   },
   {
@@ -621,13 +908,13 @@ const UNKNOWN_PARSE_CASES: readonly ParseCase[] = [
     },
   },
   {
-    name: "rejects an HTTP URL to a .json file",
-    raw: "http://h.example/m.json",
+    name: "D-PL5-36: rejects an HTTP URL to a .json file, since a catalog must use https",
+    raw: "http://h.example/acme/tools/marketplace.json",
     source: {
       kind: "unknown",
-      raw: "http://h.example/m.json",
+      raw: "http://h.example/acme/tools/marketplace.json",
       reason:
-        "http://h.example/m.json is not supported; http:// URLs are rejected -- only https:// URLs and local paths are accepted",
+        "http://h.example/acme/tools/marketplace.json is not supported; a marketplace.json catalog URL must use https://",
     },
   },
   ...[
@@ -969,63 +1256,100 @@ const URL_IDENTITY_CASES: readonly ParseCase[] = [
  */
 const URL_OBJECT_GATE_CASES: readonly ParseCase[] = [
   {
-    name: "rejects an http:// identity url in the object form",
-    raw: { source: "url", url: "http://evil.example/x" },
+    name: "F-2: rejects a git-subdir url that is an ext:: command",
+    raw: { source: "git-subdir", url: "ext::sh -c id", path: "x" },
     source: {
       kind: "unknown",
-      raw: "http://evil.example/x",
-      reason:
-        "http://evil.example/x is not supported; http:// URLs are rejected -- only https:// URLs and local paths are accepted",
+      raw: '{"source":"git-subdir","url":"ext::sh -c id","path":"x"}',
+      reason: `Invalid git URL protocol: ext:. Supported: ${SUPPORTED_GIT_ADDRESSES}`,
     },
   },
   {
-    name: "rejects an http:// raw url in the object form",
+    name: "F-2: rejects a git-subdir url that is a file URL with a host",
+    raw: { source: "git-subdir", url: "file://host/share", path: "x" },
+    source: {
+      kind: "unknown",
+      raw: '{"source":"git-subdir","url":"file://host/share","path":"x"}',
+      reason:
+        "Refusing git URL file://host/share: a file: URL must name a local path (no host, no network-shaped path).",
+    },
+  },
+  {
+    name: "keeps a git-subdir owner/repo shorthand url as written",
+    raw: { source: "git-subdir", url: "acme/mono", path: "x" },
+    source: { kind: "git-subdir", raw: "acme/mono", url: "acme/mono", path: "x" },
+  },
+  {
+    name: "accepts a git-subdir scp url with a # reference in it",
+    raw: { source: "git-subdir", url: "git@h.example:o/mono.git#v1", path: "x" },
+    source: {
+      kind: "git-subdir",
+      raw: "git@h.example:o/mono.git#v1",
+      url: "git@h.example:o/mono.git#v1",
+      path: "x",
+    },
+  },
+  {
+    name: "accepts an http:// identity url in the object form",
+    raw: { source: "url", url: "http://h.example/x" },
+    source: { kind: "url", raw: "http://h.example/x", url: "http://h.example/x" },
+  },
+  {
+    name: "rejects an http:// raw url on another host than the identity url in the object form",
     raw: { source: "url", raw: "http://evil.example/x", url: "https://gitlab.com/o/r" },
     source: {
       kind: "unknown",
-      raw: "http://evil.example/x",
+      raw: '{"source":"url","raw":"http://evil.example/x","url":"https://gitlab.com/o/r"}',
       reason:
-        "http://evil.example/x is not supported; http:// URLs are rejected -- only https:// URLs and local paths are accepted",
+        "url source raw http://evil.example/x does not name the same repository as url https://gitlab.com/o/r",
     },
   },
   {
-    name: "rejects an ssh:// identity url in the object form",
-    raw: { source: "url", url: "ssh://git@evil.example/x" },
-    source: {
-      kind: "unknown",
-      raw: "ssh://git@evil.example/x",
-      reason:
-        "ssh://git@evil.example/x is not supported; ssh:// URLs are rejected -- only https:// URLs and local paths are accepted",
-    },
+    name: "accepts an ssh:// identity url in the object form",
+    raw: { source: "url", url: "ssh://git@h.example/x" },
+    source: { kind: "url", raw: "ssh://git@h.example/x", url: "ssh://git@h.example/x" },
   },
   {
-    name: "rejects an ssh:// raw url in the object form",
+    name: "rejects an ssh:// raw url on another host than the identity url in the object form",
     raw: { source: "url", raw: "ssh://git@evil.example/x", url: "https://gitlab.com/o/r" },
     source: {
       kind: "unknown",
-      raw: "ssh://git@evil.example/x",
+      raw: '{"source":"url","raw":"ssh://git@evil.example/x","url":"https://gitlab.com/o/r"}',
       reason:
-        "ssh://git@evil.example/x is not supported; ssh:// URLs are rejected -- only https:// URLs and local paths are accepted",
+        "url source raw ssh://git@evil.example/x does not name the same repository as url https://gitlab.com/o/r",
     },
   },
   {
-    name: "rejects a git@host: scp-form identity url in the object form",
-    raw: { source: "url", url: "git@evil.example:o/r.git" },
+    name: "rejects a git:// identity url in the object form",
+    raw: { source: "url", url: "git://evil.example/x" },
     source: {
       kind: "unknown",
-      raw: "git@evil.example:o/r.git",
-      reason:
-        "git@evil.example:o/r.git is not supported; git@host: scp-form URLs are rejected -- only https:// URLs and local paths are accepted",
+      raw: "git://evil.example/x",
+      reason: `Invalid git URL protocol: git:. Supported: ${SUPPORTED_GIT_ADDRESSES}`,
     },
   },
   {
-    name: "rejects a git@host: scp-form raw url in the object form",
+    name: "rejects an ext:: raw url in the object form",
+    raw: { source: "url", raw: "ext::sh -c id", url: "https://gitlab.com/o/r" },
+    source: {
+      kind: "unknown",
+      raw: '{"source":"url","raw":"ext::sh -c id","url":"https://gitlab.com/o/r"}',
+      reason: "non-relative string source ext::sh -c id cannot be classified",
+    },
+  },
+  {
+    name: "accepts an scp identity url in the object form",
+    raw: { source: "url", url: "git@h.example:o/r.git" },
+    source: { kind: "url", raw: "git@h.example:o/r.git", url: "git@h.example:o/r" },
+  },
+  {
+    name: "rejects an scp raw url on another host than the identity url in the object form",
     raw: { source: "url", raw: "git@evil.example:o/r.git", url: "https://gitlab.com/o/r" },
     source: {
       kind: "unknown",
-      raw: "git@evil.example:o/r.git",
+      raw: '{"source":"url","raw":"git@evil.example:o/r.git","url":"https://gitlab.com/o/r"}',
       reason:
-        "git@evil.example:o/r.git is not supported; git@host: scp-form URLs are rejected -- only https:// URLs and local paths are accepted",
+        "url source raw git@evil.example:o/r.git does not name the same repository as url https://gitlab.com/o/r",
     },
   },
   {
@@ -1425,6 +1749,7 @@ describe("parsePluginSource", () => {
     ...URL_RELOAD_IDENTITY_CASES,
     ...URL_OBJECT_GATE_CASES,
     ...GITHUB_HOST_FOLD_CASES,
+    ...SCP_PARSE_CASES,
     ...UNKNOWN_PARSE_CASES,
     ...INVALID_INPUT_CASES,
   ]) {
@@ -1647,6 +1972,81 @@ describe("samePlannedSource", () => {
       plannedRaw: "acme/tools",
       sourceOutcome: "unknown-stored",
     },
+    {
+      name: "D-SG-23: matches GitHub sources whose owner and repo differ only by case",
+      stored: { kind: "github", raw: "Acme/Tools", owner: "Acme", repo: "Tools" },
+      plannedRaw: "acme/tools",
+      sourceOutcome: "same",
+    },
+    {
+      name: "D-SG-23: matches a stored scp GitHub url with the planned github source",
+      stored: {
+        kind: "url",
+        raw: "git@github.com:acme/tools.git",
+        url: "git@github.com:acme/tools",
+      },
+      plannedRaw: "acme/tools",
+      sourceOutcome: "same",
+    },
+    {
+      name: "D-SG-23: matches a stored github source with a planned ssh GitHub url",
+      stored: { kind: "github", raw: "acme/tools", owner: "acme", repo: "tools" },
+      plannedRaw: "ssh://git@github.com/Acme/Tools.git",
+      sourceOutcome: "same",
+    },
+    {
+      name: "D-SG-23: distinguishes a stored scp GitHub url by its reference",
+      stored: {
+        kind: "url",
+        raw: "git@github.com:acme/tools.git#v1",
+        url: "git@github.com:acme/tools",
+        ref: "v1",
+      },
+      plannedRaw: "acme/tools#v2",
+      sourceOutcome: "different",
+    },
+    {
+      name: "D-SG-23: distinguishes a stored scp GitHub url of another repository",
+      stored: {
+        kind: "url",
+        raw: "git@github.com:acme/other.git",
+        url: "git@github.com:acme/other",
+      },
+      plannedRaw: "acme/tools",
+      sourceOutcome: "different",
+    },
+    {
+      name: "D-SG-23: distinguishes a GitHub url from a non-GitHub url",
+      stored: {
+        kind: "url",
+        raw: "https://gitlab.example/acme/tools",
+        url: "https://gitlab.example/acme/tools",
+      },
+      plannedRaw: "git@github.com:acme/tools.git",
+      sourceOutcome: "different",
+    },
+    {
+      name: "D-SG-23: keeps the scp and https forms of a non-GitHub host apart",
+      stored: {
+        kind: "url",
+        raw: "git@gitlab.example:o/r.git",
+        url: "git@gitlab.example:o/r",
+      },
+      plannedRaw: "https://gitlab.example/o/r.git",
+      sourceOutcome: "different",
+    },
+    {
+      name: "D-SG-23: compares a github owner Claude Code does not fold exactly",
+      stored: { kind: "github", raw: "a_b/c", owner: "a_b", repo: "c" },
+      plannedRaw: "A_b/c",
+      sourceOutcome: "different",
+    },
+    {
+      name: "D-SG-23: distinguishes a github source from a path source",
+      stored: { kind: "github", raw: "acme/tools", owner: "acme", repo: "tools" },
+      plannedRaw: "./local",
+      sourceOutcome: "different",
+    },
   ];
 
   for (const { name, stored, plannedRaw, sourceOutcome } of comparisons) {
@@ -1659,6 +2059,72 @@ describe("samePlannedSource", () => {
 
       // assert
       assert.strictEqual(comparison, expectedOutcome);
+    });
+  }
+});
+
+describe("gitHubRepositoryOf", () => {
+  for (const { source, expectedRepository } of [
+    {
+      source: { kind: "github", raw: "Acme/Tools", owner: "Acme", repo: "Tools" },
+      expectedRepository: "acme/tools",
+    },
+    {
+      source: {
+        kind: "url",
+        raw: "git@github.com:Acme/Tools.git",
+        url: "git@github.com:Acme/Tools",
+      },
+      expectedRepository: "acme/tools",
+    },
+    {
+      source: { kind: "github", raw: "a_b/c", owner: "a_b", repo: "c" },
+      expectedRepository: undefined,
+    },
+    {
+      source: {
+        kind: "url",
+        raw: "https://gitlab.example/acme/tools",
+        url: "https://gitlab.example/acme/tools",
+      },
+      expectedRepository: undefined,
+    },
+    {
+      source: { kind: "path", raw: "./local", logical: "./local" },
+      expectedRepository: undefined,
+    },
+  ] as const satisfies readonly {
+    source: ParsedSource;
+    expectedRepository: string | undefined;
+  }[]) {
+    test(`D-SG-23: folds the ${source.kind} source ${source.raw} to ${String(expectedRepository)}`, () => {
+      // act
+      const repository = gitHubRepositoryOf(source);
+
+      // assert
+      assert.strictEqual(repository, expectedRepository);
+    });
+  }
+});
+
+describe("isGitHubOwnerRepo", () => {
+  for (const { repository, expected } of [
+    { repository: "acme/tools", expected: true },
+    { repository: "Acme_1/tools.v2", expected: true },
+    { repository: "a-b/c.d", expected: true },
+    { repository: "evil:x/y", expected: false },
+    { repository: "a b/c", expected: false },
+    { repository: "a/b/c", expected: false },
+    { repository: "\u00e4/b", expected: false },
+    { repository: "/tools", expected: false },
+    { repository: "acme/", expected: false },
+  ] as const) {
+    test(`IN-A-01, upstream zHi: reads ${JSON.stringify(repository)} as ${expected ? "an" : "no"} owner/repo pair`, () => {
+      // act
+      const matches = isGitHubOwnerRepo(repository);
+
+      // assert
+      assert.strictEqual(matches, expected);
     });
   }
 });

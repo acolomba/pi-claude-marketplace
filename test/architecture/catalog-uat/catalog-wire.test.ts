@@ -35,7 +35,6 @@ import {
   notifyAutoapplyStatus,
   notifyBackgroundUpdate,
   notifyCommandError,
-  notifyDeviceFlowPrompt,
   notifyDiagnostic,
   notifyHookNotice,
   notifyMcpConfigNotices,
@@ -166,11 +165,6 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
     invocationId: "raw-autoapply-status",
   },
   diagnostic: { kind: "command", commandId: "plugin import", invocationId: "raw-diagnostic" },
-  "device-flow-prompt": {
-    kind: "command",
-    commandId: "marketplace add",
-    invocationId: "raw-device-flow",
-  },
   "async-rewake-summary": { kind: "hook" },
   "stop-override-cap": { kind: "hook" },
   "reconcile-aborted": { kind: "load" },
@@ -220,11 +214,6 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
     kind: "diagnostic",
     header: "import: 1 warning",
     lines: ["skipped settings entry: not an object"],
-  },
-  "device-flow-prompt": {
-    kind: "device-flow-prompt",
-    verificationUri: "https://github.com/login/device",
-    userCode: "ABCD-1234",
   },
   "async-rewake-summary": { kind: "async-rewake-summary", summary: "Background checks finished." },
   "stop-override-cap": { kind: "stop-override-cap", pluginId: "guard@official", cap: 8 },
@@ -335,9 +324,6 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       return;
     case "diagnostic":
       notifyDiagnostic(ctx, run, surface.header, surface.lines);
-      return;
-    case "device-flow-prompt":
-      notifyDeviceFlowPrompt(ctx, run, surface);
       return;
     case "async-rewake-summary":
       notifyAsyncRewakeSummary(ctx, run, surface.summary);
@@ -528,7 +514,6 @@ test("WIRE-02: the retained inventory and separate command error cover all 24 ki
     "autoapply-status",
     "background-update",
     "cascade",
-    "device-flow-prompt",
     "diagnostic",
     "hook-notice",
     "internal-error",
@@ -550,7 +535,7 @@ test("WIRE-02: the retained inventory and separate command error cover all 24 ki
     "usage-error",
     "usage-info",
   ]);
-  assert.strictEqual(PRESENTED.length, 343);
+  assert.strictEqual(PRESENTED.length, 349);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));
@@ -764,7 +749,7 @@ for (const mode of ["json", "rpc"] as const) {
 
     const emittedKeys = emitted.flatMap(({ key, payloads }) => payloads.map(() => key));
     assert.deepStrictEqual(emittedKeys, tupleKeys(EXAMPLES));
-    assert.strictEqual(new Set(emittedKeys).size, 329);
+    assert.strictEqual(new Set(emittedKeys).size, 336);
     assert.deepStrictEqual(
       capture.entries.map(({ customType }) => customType),
       EXAMPLES.map(() => "claude-plugin"),

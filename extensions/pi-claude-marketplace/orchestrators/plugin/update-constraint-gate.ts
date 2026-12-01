@@ -35,9 +35,6 @@ import type { GitBackedSource } from "../../domain/source.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { RemoteTag } from "../../platform/git.ts";
-import type { NotificationContext } from "../../platform/pi-api.ts";
-import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { AuthAttemptResult, CredentialOps, DeviceFlowHttp } from "../auth-host.ts";
 import type {
   CatalogConstraintSeam,
   ConstraintHolder,
@@ -63,6 +60,12 @@ export interface UpdateConstraintOptions {
   readonly marketplace: string;
   readonly entry: PluginEntry;
   readonly marketplaceRoot: string;
+  /**
+   * The marketplace record's stored source, which decides whether a `path`
+   * entry's tags are read from the marketplace remote or its checkout
+   * (D-SG-09).
+   */
+  readonly marketplaceSource: unknown;
   readonly state: ExtensionState;
   readonly locations: ScopedLocations;
   readonly seam?: UpdateConstraintSeam;
@@ -74,12 +77,6 @@ export interface UpdateConstraintOptions {
   readonly requesters?: readonly ConstraintRequester[];
   /** WR-1: the versions a dependency plan ruled out for the move. */
   readonly excludedVersions?: readonly string[] | undefined;
-  readonly auth: {
-    readonly notification?: { readonly ctx: NotificationContext; readonly run: NotificationRun };
-    readonly credentialOps: CredentialOps;
-    readonly deviceFlowHttp?: DeviceFlowHttp;
-    readonly authMemo?: Map<string, AuthAttemptResult>;
-  };
 }
 
 // D-PL2-06: the holders are read from their installed copies, so an update is
@@ -171,17 +168,12 @@ function decodeTagProbe(
 
 /**
  * Stage one on a git-backed entry source: probes the source repository's own
- * release tags through the SAME host auth bundle `preparePluginUpdate`
- * already built for the clone probe, passed through untouched -- no second
- * credential acquisition path (AUTH-09).
- *
- * Every REAL caller threads a `ctx` (`UpdatePluginsOptions.ctx` is required
- * the entire way down this call chain); `UpdateConstraintOptions.auth.notification`
- * stays optional only so a caller that never reaches this arm -- unconstrained,
- * or held before stage one -- needs none. Reaching here with no `ctx` at all
- * cannot safely authenticate a git host, so the query is skipped and the fold
- * admits the range unpinned, leaving the outcome to a later stage -- the same
- * "cannot decide, defer" shape D-10-16 gives an unreadable local listing.
+ * release tags through the auth bundle of the source's address, the one the
+ * clone probe binds (`authBundleFor`) -- no second credential acquisition
+ * path (AUTH-09). D-03-03 lets an update read those tags, and D-PL8-01 lets
+ * the background pass use the network as that command does, so every run
+ * lists them, with or without a notification context, as the path arm below
+ * lists its marketplace's tags (D-SG-09, D-SG-30).
  */
 async function probeGitStageOne(
   options: UpdateConstraintOptions,
@@ -190,30 +182,19 @@ async function probeGitStageOne(
   range: string,
   holders: readonly ConstraintHolder[],
 ): Promise<UpdateConstraintVerdict> {
-  if (options.auth.notification === undefined) {
-    return admitsRange(range, holders);
-  }
-
   const probed = await seam.probeDependencyTags({
     pluginName: options.plugin,
     source,
     range,
-    auth: {
-      ...options.auth.notification,
-      credentialOps: options.auth.credentialOps,
-      ...(options.auth.deviceFlowHttp !== undefined && {
-        deviceFlowHttp: options.auth.deviceFlowHttp,
-      }),
-      ...(options.auth.authMemo !== undefined && { authMemo: options.auth.authMemo }),
-    },
     ...(options.tagMemo !== undefined && { tagMemo: options.tagMemo }),
   });
   return decodeTagProbe(range, holders, probed);
 }
 
 /**
- * Stage one on a `path` entry source: probes the marketplace clone's own
- * local release tags -- no auth, no network (TAGS-01).
+ * Stage one on a `path` entry source: probes the marketplace repository's
+ * release tags, from the marketplace remote for a git marketplace and from
+ * the checkout for a directory marketplace (TAGS-01, D-SG-09).
  */
 async function probePathStageOne(
   options: UpdateConstraintOptions,
@@ -224,11 +205,12 @@ async function probePathStageOne(
   const probed = await seam.probeMarketplaceTags({
     pluginName: options.plugin,
     marketplaceRoot: options.marketplaceRoot,
+    marketplaceSource: options.marketplaceSource,
     range,
     ...(options.marketplaceTagMemo !== undefined && { tagMemo: options.marketplaceTagMemo }),
   });
 
-  // D-10-14 / D-10-16: an unreadable local listing and an empty one are the
+  // D-10-14 / D-10-16: an unreadable listing and an empty one are the
   // same user-visible fact, so both fall back to the marketplace's CURRENT
   // copy and leave the outcome to a later stage instead of holding the
   // update the way an unreachable remote does above. The git arm's own

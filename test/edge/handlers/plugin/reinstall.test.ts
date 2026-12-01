@@ -69,17 +69,19 @@
 // DELETED rather than overwritten, because `getAgentDir()` reads it ahead of
 // `homedir()` and an ambient value would defeat a hermetic HOME (SC-1).
 //
-// NFR-5: the git transport door is `https.request`, replaced by a counting
-// fail-fast throw and asserted at zero in every case. `globalThis.fetch` is
-// deliberately NOT the door watched -- the git transport reaches the wire
-// through `simple-get` -> `https.request`, and this repo's only `fetch` caller
-// is the device-flow credential path, which no reinstall invocation enters. One
+// NFR-5: `https.request`, Node's in-process HTTPS client, is replaced by a
+// counting fail-fast throw and asserted at zero in every case.
+// `globalThis.fetch` is deliberately NOT the door watched -- its only
+// production caller is the hosted catalog download in
+// `platform/hosted-manifest-fetch.ts`, which no reinstall invocation enters. One
 // case seeds a COLD git source as the installed plugin, which is the input that
 // would need the network to resolve any further; the no-network resolver answers
 // first and the row renders offline. Nothing in the reachable input space turns
 // materialisation on, so no positive control is available here: the zero is a
 // regression guard on NFR-5, and the offline row beside it is what says the
-// workflow answered from disk.
+// workflow answered from disk. SG-TRN-01: a clone runs in a system-git child
+// process, which never reaches this door, so the cold git source's clone shows
+// in its cause line instead; its URL names a closed loopback port.
 //
 // This pair makes no exhaustiveness claim: the target selection is a chain of
 // `if` statements over string shapes, not a `switch` over a closed union, so a
@@ -166,15 +168,15 @@ interface HermeticWorkspace {
   readonly projectRoot: string;
   /** `<HOME>/.pi/agent` -- the user scope root (SC-1). */
   readonly userRoot: string;
-  /** Calls recorded by the fail-fast git transport door (NFR-5). */
+  /** Calls recorded by the fail-fast `https.request` trap (NFR-5). */
   readonly transportCalls: () => number;
 }
 
 /**
  * One temporary working directory and one temporary home per case, with the
- * agent-directory variable cleared and the git transport door replaced by a
- * counting fail-fast throw. Removal and both environment restores are registered
- * before the handler runs.
+ * agent-directory variable cleared and `https.request` replaced by a counting
+ * fail-fast throw. Removal and both environment restores are registered before
+ * the handler runs.
  */
 async function createHermeticWorkspace(t: TestContext, label: string): Promise<HermeticWorkspace> {
   const { cwd, agentDir } = await createHermeticEnvironment(t, `plugin-reinstall-${label}-`);
@@ -674,15 +676,19 @@ test("D-18-04 / NFR-5 / SRC-01: a cold git source is a cache miss, so reinstall 
   await reinstallHandler("far@mp", ctx, runWithNothingLoaded());
 
   // assert
-  assert.deepStrictEqual(notifications, [
-    {
-      message:
-        "A plugin operation has failed.\n\n● mp [project]\n  ⊘ far v1.0.0 (failed)\n    cause: reinstall must not open a network connection",
-      severity: "error",
-    },
-  ]);
+  // git's own line ends with curl's words for the refused connection, which
+  // differ across curl versions and TLS backends, so only the part up to them
+  // is pinned.
+  assert.deepStrictEqual(
+    notifications.map(({ severity }) => severity),
+    ["error"],
+  );
+  assert.match(
+    notifications[0]?.message ?? "",
+    /^A plugin operation has failed\.\n\n● mp \[project\]\n {2}⊘ far v1\.0\.0 \(failed\) \{network unreachable\}\n {4}cause: git clone --depth failed: network, exit code 128 -> git printed: Cloning into 'mirror-691e110704a7'\.\.\.; fatal: unable to access 'https:\/\/127\.0\.0\.1:9\/far\.git\/': [^\n]+$/u,
+  );
   assert.deepStrictEqual(await readFootprint(workspace), NOTHING_REINSTALLED);
-  assert.strictEqual(workspace.transportCalls(), 1);
+  assert.strictEqual(workspace.transportCalls(), 0);
   verifyBoundary();
 });
 

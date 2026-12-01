@@ -183,7 +183,8 @@
                           "already added",
                           "requires mcp",
                           "requires builtin mcp",
-                          "options not set"
+                          "options not set",
+                          "git missing"
                         ]
                       }
                     },
@@ -233,6 +234,19 @@
                         },
                         "additionalProperties": false
                       }
+                    },
+                    "clone": {
+                      "type": "object",
+                      "required": ["note", "url"],
+                      "properties": {
+                        "note": {
+                          "enum": ["via-ssh", "via-https", "via-http", "ssh-not-configured"]
+                        },
+                        "url": { "type": "string" },
+                        "retries": { "type": "array", "items": { "type": "string" } },
+                        "plugin": { "type": "string" }
+                      },
+                      "additionalProperties": false
                     }
                   },
                   "additionalProperties": false
@@ -344,9 +358,21 @@
                     "already added",
                     "requires mcp",
                     "requires builtin mcp",
-                    "options not set"
+                    "options not set",
+                    "git missing"
                   ]
                 }
+              },
+              "clone": {
+                "type": "object",
+                "required": ["note", "url"],
+                "properties": {
+                  "note": { "enum": ["via-ssh", "via-https", "via-http", "ssh-not-configured"] },
+                  "url": { "type": "string" },
+                  "retries": { "type": "array", "items": { "type": "string" } },
+                  "plugin": { "type": "string" }
+                },
+                "additionalProperties": false
               }
             },
             "additionalProperties": false
@@ -546,7 +572,8 @@
                           "already added",
                           "requires mcp",
                           "requires builtin mcp",
-                          "options not set"
+                          "options not set",
+                          "git missing"
                         ]
                       }
                     },
@@ -596,6 +623,19 @@
                         },
                         "additionalProperties": false
                       }
+                    },
+                    "clone": {
+                      "type": "object",
+                      "required": ["note", "url"],
+                      "properties": {
+                        "note": {
+                          "enum": ["via-ssh", "via-https", "via-http", "ssh-not-configured"]
+                        },
+                        "url": { "type": "string" },
+                        "retries": { "type": "array", "items": { "type": "string" } },
+                        "plugin": { "type": "string" }
+                      },
+                      "additionalProperties": false
                     }
                   },
                   "additionalProperties": false
@@ -707,9 +747,21 @@
                     "already added",
                     "requires mcp",
                     "requires builtin mcp",
-                    "options not set"
+                    "options not set",
+                    "git missing"
                   ]
                 }
+              },
+              "clone": {
+                "type": "object",
+                "required": ["note", "url"],
+                "properties": {
+                  "note": { "enum": ["via-ssh", "via-https", "via-http", "ssh-not-configured"] },
+                  "url": { "type": "string" },
+                  "retries": { "type": "array", "items": { "type": "string" } },
+                  "plugin": { "type": "string" }
+                },
+                "additionalProperties": false
               }
             },
             "additionalProperties": false
@@ -973,7 +1025,8 @@
                       "already added",
                       "requires mcp",
                       "requires builtin mcp",
-                      "options not set"
+                      "options not set",
+                      "git missing"
                     ]
                   }
                 },
@@ -982,6 +1035,17 @@
                 "description": { "type": "string" },
                 "notes": { "type": "array", "items": { "type": "string" } },
                 "dependencies": { "type": "array", "items": { "type": "string" } },
+                "clone": {
+                  "type": "object",
+                  "required": ["note", "url"],
+                  "properties": {
+                    "note": { "enum": ["via-ssh", "via-https", "via-http", "ssh-not-configured"] },
+                    "url": { "type": "string" },
+                    "retries": { "type": "array", "items": { "type": "string" } },
+                    "plugin": { "type": "string" }
+                  },
+                  "additionalProperties": false
+                },
                 "componentsResolved": { "type": "boolean", "const": true },
                 "components": {
                   "type": "object",
@@ -1175,7 +1239,8 @@
                       "already added",
                       "requires mcp",
                       "requires builtin mcp",
-                      "options not set"
+                      "options not set",
+                      "git missing"
                     ]
                   }
                 },
@@ -1184,6 +1249,17 @@
                 "description": { "type": "string" },
                 "notes": { "type": "array", "items": { "type": "string" } },
                 "dependencies": { "type": "array", "items": { "type": "string" } },
+                "clone": {
+                  "type": "object",
+                  "required": ["note", "url"],
+                  "properties": {
+                    "note": { "enum": ["via-ssh", "via-https", "via-http", "ssh-not-configured"] },
+                    "url": { "type": "string" },
+                    "retries": { "type": "array", "items": { "type": "string" } },
+                    "plugin": { "type": "string" }
+                  },
+                  "additionalProperties": false
+                },
                 "componentsResolved": { "type": "boolean", "const": false }
               },
               "additionalProperties": false
@@ -1452,7 +1528,8 @@
                             "already added",
                             "requires mcp",
                             "requires builtin mcp",
-                            "options not set"
+                            "options not set",
+                            "git missing"
                           ]
                         }
                       },
@@ -1461,6 +1538,19 @@
                       "description": { "type": "string" },
                       "notes": { "type": "array", "items": { "type": "string" } },
                       "dependencies": { "type": "array", "items": { "type": "string" } },
+                      "clone": {
+                        "type": "object",
+                        "required": ["note", "url"],
+                        "properties": {
+                          "note": {
+                            "enum": ["via-ssh", "via-https", "via-http", "ssh-not-configured"]
+                          },
+                          "url": { "type": "string" },
+                          "retries": { "type": "array", "items": { "type": "string" } },
+                          "plugin": { "type": "string" }
+                        },
+                        "additionalProperties": false
+                      },
                       "componentsResolved": { "type": "boolean", "const": true },
                       "components": {
                         "type": "object",
@@ -1660,7 +1750,8 @@
                             "already added",
                             "requires mcp",
                             "requires builtin mcp",
-                            "options not set"
+                            "options not set",
+                            "git missing"
                           ]
                         }
                       },
@@ -1669,6 +1760,19 @@
                       "description": { "type": "string" },
                       "notes": { "type": "array", "items": { "type": "string" } },
                       "dependencies": { "type": "array", "items": { "type": "string" } },
+                      "clone": {
+                        "type": "object",
+                        "required": ["note", "url"],
+                        "properties": {
+                          "note": {
+                            "enum": ["via-ssh", "via-https", "via-http", "ssh-not-configured"]
+                          },
+                          "url": { "type": "string" },
+                          "retries": { "type": "array", "items": { "type": "string" } },
+                          "plugin": { "type": "string" }
+                        },
+                        "additionalProperties": false
+                      },
                       "componentsResolved": { "type": "boolean", "const": false }
                     },
                     "additionalProperties": false
@@ -1804,7 +1908,8 @@
               "already added",
               "requires mcp",
               "requires builtin mcp",
-              "options not set"
+              "options not set",
+              "git missing"
             ]
           }
         }
@@ -2163,53 +2268,6 @@
         "kind": { "type": "string", "const": "diagnostic" },
         "header": { "type": "string" },
         "lines": { "type": "array", "items": { "type": "string" } }
-      },
-      "additionalProperties": false
-    },
-    {
-      "type": "object",
-      "required": [
-        "schemaVersion",
-        "origin",
-        "severity",
-        "needsReload",
-        "kind",
-        "verificationUri",
-        "userCode"
-      ],
-      "properties": {
-        "schemaVersion": { "type": "number", "const": 1 },
-        "origin": {
-          "anyOf": [
-            {
-              "type": "object",
-              "required": ["kind", "commandId", "invocationId"],
-              "properties": {
-                "kind": { "type": "string", "const": "command" },
-                "commandId": { "type": "string", "minLength": 1 },
-                "invocationId": { "type": "string", "minLength": 1 }
-              },
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "required": ["kind"],
-              "properties": { "kind": { "type": "string", "const": "load" } },
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "required": ["kind"],
-              "properties": { "kind": { "type": "string", "const": "hook" } },
-              "additionalProperties": false
-            }
-          ]
-        },
-        "severity": { "enum": ["info", "warning", "error"] },
-        "needsReload": { "type": "boolean" },
-        "kind": { "type": "string", "const": "device-flow-prompt" },
-        "verificationUri": { "type": "string" },
-        "userCode": { "type": "string" }
       },
       "additionalProperties": false
     },

@@ -1,7 +1,10 @@
-import { canonicalCloneUrl, networkCloneUrl } from "../../domain/clone-key.ts";
-import { buildCloneAuth } from "../auth-host.ts";
+import { canonicalCloneUrl } from "../../domain/clone-key.ts";
+import { authBundleFor } from "../auth-host.ts";
+import { pluginCloneTransport } from "../github-transport.ts";
+import { defaultPluginTransportContext } from "../marketplace/shared.ts";
 
 import {
+  isPinnedSource,
   materializeOrRefreshPluginMirror,
   materializePluginClone,
   materializePluginCommitCopy,
@@ -13,9 +16,7 @@ import {
 import type { GitPluginRootResult } from "../../domain/resolver-types.ts";
 import type { GitBackedSource } from "../../domain/source.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
-import type { NotificationContext } from "../../platform/pi-api.ts";
-import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { AuthAttemptResult, CredentialOps, DeviceFlowHttp } from "../auth-host.ts";
+import type { CloneTransport, PluginTransportContext } from "../github-transport.ts";
 
 /** Clone-cache operations used to materialize an install source. */
 export interface InstallCloneCacheSeam {
@@ -31,13 +32,15 @@ export interface InstallCloneProbeOptions {
   readonly locations: ScopedLocations;
   readonly seam?: InstallCloneCacheSeam;
   readonly cloneCandidates?: Set<string>;
-  readonly auth: {
-    readonly ctx: NotificationContext;
-    readonly run: NotificationRun;
-    readonly credentialOps: CredentialOps;
-    readonly deviceFlowHttp?: DeviceFlowHttp;
-    readonly authMemo?: Map<string, AuthAttemptResult>;
-  };
+  /**
+   * D-SG-18: the command's transport context, whose checks and notes every
+   * clone of the command shares. Omitted, the call makes one of its own, so
+   * the clone still follows the install's checks. Every command root passes
+   * one, so only a direct caller of the guard-free ledger omits it.
+   */
+  readonly transportContext?: PluginTransportContext;
+  /** D-SG-22: the subject of the row that reports the clone, `<plugin>@<marketplace>`. */
+  readonly subject: string;
 }
 
 const REAL_INSTALL_CLONE_CACHE_SEAM: InstallCloneCacheSeam = {
@@ -48,11 +51,27 @@ const REAL_INSTALL_CLONE_CACHE_SEAM: InstallCloneCacheSeam = {
 };
 
 /**
+ * D-SG-18, D-SG-19: the clone transport of one install source. The plan
+ * reads the context's force, its checks, and its platform (SG-SSH-05), and
+ * the note goes to its notes. With no context, the call makes one, so no
+ * clone stays on SSH for want of a context.
+ */
+function installCloneTransport(options: InstallCloneProbeOptions): CloneTransport {
+  return pluginCloneTransport(
+    options.transportContext ?? defaultPluginTransportContext(),
+    options.source,
+    options.subject,
+  );
+}
+
+/**
  * Materializes one install source and classifies its clone-relative plugin root.
  *
  * A resolved sha is returned only with a materialized result. Missing or
  * escaping subdirectories cannot leak a stale sha into the install record, and
- * clone failures retain their original thrown value.
+ * clone failures retain their original thrown value. D-SG-18: every clone the
+ * source needs runs over the transport `installCloneTransport` plans, with the
+ * auth bundle of the source's address (`authBundleFor`).
  */
 export async function probeInstallClone(options: InstallCloneProbeOptions): Promise<{
   readonly result: GitPluginRootResult;
@@ -65,14 +84,17 @@ export async function probeInstallClone(options: InstallCloneProbeOptions): Prom
     options.cloneCandidates?.add(key);
   };
 
-  if (source.sha === undefined) {
+  const transport = installCloneTransport(options);
+
+  if (!isPinnedSource(source)) {
     // GIT-01 / GIT-04: install already holds the scope's state lock, so the
     // mirror step and the copy run under it (GIT-03).
     const result = await materializeUnpinnedSource(seam, {
       locations,
       source,
-      auth: buildCloneAuth(cloneUrl, source.kind, options.auth),
+      auth: authBundleFor(cloneUrl, source.kind),
       onCloneCreated,
+      transport,
     });
     return {
       result,
@@ -84,11 +106,11 @@ export async function probeInstallClone(options: InstallCloneProbeOptions): Prom
   const cloneRoot = await seam.materializePluginClone({
     locations,
     cloneUrl: pin.cloneUrl,
-    networkUrl: networkCloneUrl(source),
     pin: pin.pin,
     ...(pin.ref !== undefined && { ref: pin.ref }),
-    resolveAuth: () => buildCloneAuth(cloneUrl, source.kind, options.auth),
+    resolveAuth: () => authBundleFor(cloneUrl, source.kind),
     onCloneCreated,
+    transport,
   });
   const result = await resolveGitPluginRootWithSubdir(source, cloneRoot, pin.pin);
   return { result, resolvedSha: result.kind === "materialized" ? pin.pin : undefined };

@@ -41,7 +41,6 @@ import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { LockedStateTransactionDeps } from "../../transaction/with-state-guard.ts";
-import type { AuthAttemptResult, CredentialOps, DeviceFlowHttp } from "../auth-host.ts";
 import type { DependencyStagingDiagnostic, UpdateDependencyRow } from "../types.ts";
 import type {
   DependencyMoveRequest,
@@ -73,11 +72,8 @@ export interface DependencyMoveContext {
   /** The command's `--partial` and `--map-model`, cascade-wide as on an install. */
   readonly partial?: boolean;
   readonly mapModel?: boolean;
-  /** The command's context, so a move authenticates as the command does. */
-  readonly notification?: PreparePluginUpdateOptions["notification"];
-  readonly credentialOps?: CredentialOps;
-  readonly deviceFlowHttp?: DeviceFlowHttp;
-  readonly authMemo?: Map<string, AuthAttemptResult>;
+  /** D-SG-19: the operation's GitHub transport context, so a move clones as the command does. */
+  readonly transportContext?: NonNullable<PreparePluginUpdateOptions["transportContext"]>;
   readonly cloneCacheSeam?: PreparePluginUpdateOptions["cloneCacheSeam"];
   readonly constraintGate?: PreparePluginUpdateOptions["constraintGate"];
   /** D-10-18: one memo pair per operation, so the judge and the move list a source once. */
@@ -180,10 +176,7 @@ function moveArgs(
     excludedVersions: request.excludedVersions,
     ...(context.partial !== undefined && { partial: context.partial }),
     ...(context.mapModel !== undefined && { mapModel: context.mapModel }),
-    ...(context.notification !== undefined && { preflightNotification: context.notification }),
-    ...(context.credentialOps !== undefined && { credentialOps: context.credentialOps }),
-    ...(context.deviceFlowHttp !== undefined && { deviceFlowHttp: context.deviceFlowHttp }),
-    ...(context.authMemo !== undefined && { authMemo: context.authMemo }),
+    ...(context.transportContext !== undefined && { transportContext: context.transportContext }),
     ...(context.cloneCacheSeam !== undefined && { cloneCacheSeam: context.cloneCacheSeam }),
     ...(context.constraintGate !== undefined && { constraintGate: context.constraintGate }),
     ...(context.stateTransaction !== undefined && { stateTransaction: context.stateTransaction }),
@@ -236,7 +229,6 @@ export async function judgeDependencyMove(
       ...args,
       policy: context.policy,
       judgeOnly: true,
-      ...(context.notification !== undefined && { notification: context.notification }),
     });
     if (isUpdatePreflightOutcome(prepared)) {
       return { ok: false, cause: refusalCause(prepared) };

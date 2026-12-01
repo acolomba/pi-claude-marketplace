@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
-import * as fs from "node:fs";
 import { chmod, mkdir, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
 
-import * as git from "isomorphic-git";
-
 import { canonicalCloneUrl } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { defaultPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import {
   installedPluginOutcome,
   ledgerDegradationSignals,
@@ -29,11 +27,13 @@ import {
 import {
   CrossPluginConflictError,
   DirectoryPinUnsatisfiedError,
+  GitCommandError,
   InstallMarketplaceAddError,
   InvalidMarketplaceManifestError,
   ManualRecoveryError,
   PluginShapeError,
   ReservedMarketplaceNameError,
+  serializeCauseChain,
   StaleSourceCloneError,
   UnsupportedSourceError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -43,8 +43,7 @@ import {
   SymlinkRefusedError,
 } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { runPhases } from "../../../extensions/pi-claude-marketplace/transaction/phase-ledger.ts";
-import { createDeviceFlowFake } from "../../domain/device-flow-fake.ts";
-import { createCredentialOpsFake } from "../../platform/credential-ops-fake.ts";
+import { initGitTestCheckout } from "../../platform/git-test-repository.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { createRemovalOpsFake } from "../../platform/removal-ops-fake.ts";
 import {
@@ -54,7 +53,6 @@ import {
 } from "../../shared/notification-run-seeds.ts";
 
 import type { ActiveMcpImplementation } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
-import type { AuthAttemptResult } from "../../../extensions/pi-claude-marketplace/orchestrators/auth-host.ts";
 import type {
   InstallFailureCapture,
   InstallLedgerOptions,
@@ -1418,26 +1416,10 @@ test("CMP-3 / LAYER-07: a project install adds the user-scope marketplace to the
   const recordCalls: Array<Parameters<RecordMarketplace>[0]> = [];
   const addedMarketplaces: NonNullable<InstallLedgerOptions["addedMarketplaces"]> = [];
   const options = projectInstallOptions(environment.cwd);
-  const credentials = createCredentialOpsFake({ boundary: "memory" });
-  const authMemo = new Map<string, AuthAttemptResult>();
-  const deviceFlow = createDeviceFlowFake({
-    boundary: "memory",
-    network: "disabled",
-    deviceCode: {
-      device_code: "MOCK_DEVICE_CODE",
-      expires_in: 900,
-      interval: 0,
-      user_code: "ABCD-1234",
-      verification_uri: "https://github.com/login/device",
-    },
-  });
 
   // act
   const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
     ...options,
-    credentialOps: credentials.credentialOps,
-    deviceFlowHttp: deviceFlow.http,
-    authMemo,
     addedMarketplaces,
     marketplaceAdd: marketplaceAddSeam((args) => {
       recordCalls.push(args);
@@ -1450,18 +1432,15 @@ test("CMP-3 / LAYER-07: a project install adds the user-scope marketplace to the
   assert.ok(ledgerOutcome.kind === "installed");
   assert.equal(ledgerOutcome.summary.version, "0.0.2");
   assert.equal(ledgerOutcome.summary.resolved.pluginRoot, projectTree.pluginRoot);
+  // D-SG-27: the add takes no credential, sign-in, or notification option,
+  // because its bundle depends on the source's address alone.
   assert.deepStrictEqual(recordCalls, [
     {
       state: seeded.state,
       locations,
       source: { kind: "path", raw: "./marketplace", logical: "./marketplace" },
       cwd: environment.cwd,
-      ctx: options.ctx,
-      run: options.run,
       removalOps: options.removalOps,
-      credentialOps: credentials.credentialOps,
-      deviceFlowHttp: deviceFlow.http,
-      authMemo,
     },
   ]);
   assert.deepStrictEqual(addedMarketplaces, [
@@ -1475,6 +1454,39 @@ test("CMP-3 / LAYER-07: a project install adds the user-scope marketplace to the
     "empty",
   ]);
   assert.deepStrictEqual(await loadState(userLocations.extensionRoot), userStateBefore);
+});
+
+test("D-SG-22 / D-MF-04: the target-scope add keeps its clone note under the marketplace's name in the command's collector", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-cmp3-note-");
+  const seeded = await seedPlugin(environment.cwd, { marketplaceScope: "user" });
+  const projectTree = await seedPlugin(path.join(environment.cwd, "project-tree"));
+  const projectRecord = projectTree.state.marketplaces.marketplace;
+  assert.ok(projectRecord !== undefined, "the fixture records the marketplace it seeds");
+  const locations = locationsFor("project", environment.cwd);
+  const cloneDir = path.join(locations.extensionRoot, "sources", "marketplace");
+  const transportContext = defaultPluginTransportContext({ CLAUDE_CODE_PLUGIN_PREFER_HTTPS: "1" });
+  const note = { note: "via-https", url: "https://github.com/acme/marketplace.git" } as const;
+
+  // act
+  await runInstallLedger(seeded.state, locations, {
+    ...projectInstallOptions(environment.cwd),
+    transportContext,
+    marketplaceAdd: marketplaceAddSeam((args) => {
+      args.cloneNotes?.record(args.source.raw, note);
+      args.state.marketplaces.marketplace = { ...projectRecord, plugins: {} };
+      return Promise.resolve({ name: "marketplace", cloneDir });
+    }),
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      marketplace: transportContext.notes.noteFor("marketplace"),
+      source: transportContext.notes.noteFor("./marketplace"),
+    },
+    { marketplace: note, source: undefined },
+  );
 });
 
 test("CMP-3 / LAYER-07: an add that records another marketplace name fails before any phase and keeps the clone listed", async (t) => {
@@ -1574,23 +1586,30 @@ test("CMP-3 / WR-04: an add failure the add classifies carries its reason and a 
   await assert.rejects(operation, (error: unknown) => {
     assert.ok(error instanceof InstallMarketplaceAddError);
     assert.deepStrictEqual(
-      { reason: error.reason, message: error.message },
-      { reason: "stale clone", message: "stale source clone at marketplace" },
+      { reason: error.reason, message: error.message, cause: error.cause },
+      { reason: "stale clone", message: "stale source clone at marketplace", cause: undefined },
     );
     return true;
   });
   assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
 });
 
-test("CMP-3 / D-79-03: an add that meets an authentication challenge keeps its own error", async (t) => {
+test("CMP-3 / D-SG-31: an add that meets an authentication challenge carries its reason, remedy, and git's output", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-cmp3-auth-");
   const seeded = await seedPlugin(environment.cwd, { marketplaceScope: "user" });
   const locations = locationsFor("project", environment.cwd);
-  const challenge = Object.assign(new Error("HTTP Error: 401"), {
-    code: "HttpError",
-    data: { statusCode: 401 },
-  });
+  const challenge = new GitCommandError(
+    { kind: "https-auth", detail: "no-credential" },
+    {
+      operation: "clone --depth",
+      exitCode: 128,
+      stderr:
+        `Cloning into '${path.join(locations.extensionRoot, "sources-staging", "9b2f0c1e")}'...\n` +
+        "fatal: could not read Username for 'https://127.0.0.1:1': terminal prompts disabled",
+      remote: { url: "https://127.0.0.1:1/acme/tools.git", gitHub: false },
+    },
+  );
 
   // act
   const operation = runInstallLedger(seeded.state, locations, {
@@ -1599,7 +1618,31 @@ test("CMP-3 / D-79-03: an add that meets an authentication challenge keeps its o
   });
 
   // assert
-  await assert.rejects(operation, (error: unknown) => error === challenge);
+  await assert.rejects(operation, (error: unknown) => {
+    assert.ok(error instanceof InstallMarketplaceAddError);
+    assert.deepStrictEqual(
+      { reason: error.reason, cause: serializeCauseChain(error) },
+      {
+        reason: "authentication required",
+        cause: {
+          causeChain: [
+            "git clone --depth failed: https-auth, exit code 128",
+            "HTTPS authentication with 127.0.0.1:1 failed. Make sure that your git credential " +
+              "helper has a valid credential for 127.0.0.1:1, for example a personal access " +
+              "token. This extension runs git with terminal prompts and askpass programs turned " +
+              "off, and it tells credential helpers not to prompt. So git can only use a " +
+              "credential that it gets without asking you, such as one that a credential helper " +
+              "already holds.",
+            "git printed: Cloning into '9b2f0c1e'...; fatal: could not read Username for " +
+              "'https://127.0.0.1:1': terminal prompts disabled",
+          ],
+          truncated: false,
+        },
+      },
+    );
+    return true;
+  });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
 });
 
 test("CMP-3 / LAYER-07: a user record whose source the add refuses fails as an unsupported source", async (t) => {
@@ -3623,6 +3666,50 @@ test("PURL-09 / VER-01 / D-77-02: a git-source install takes its root from the c
   assert.equal(record?.resolvedSha, RESOLVED_SHA);
 });
 
+for (const withContext of [true, false]) {
+  test(`D-SG-18: the clone probe gets the plugin's subject and ${withContext ? "the ledger's" : "no"} transport context`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-outcome-transport-");
+    const seeded = await seedPlugin(environment.cwd, {
+      gitSource: { source: "url", url: "https://example.com/org/repo", sha: RESOLVED_SHA },
+      components: { skills: ["alpha"] },
+    });
+    const locations = locationsFor("project", environment.cwd);
+    const transportContext = defaultPluginTransportContext({});
+    const probed: unknown[] = [];
+
+    // act
+    await runInstallLedger(seeded.state, locations, {
+      ctx: notificationContext(),
+      run: runWithNothingLoaded(),
+      cwd: environment.cwd,
+      marketplace: "marketplace",
+      plugin: "empty",
+      scope: "project",
+      consentView: "none",
+      removalOps: createRemovalOps(),
+      env: {},
+      ...(withContext && { transportContext }),
+      cloneProbe: (options) => {
+        probed.push({ subject: options.subject, context: options.transportContext });
+        return Promise.resolve({
+          result: {
+            kind: "materialized",
+            pluginRoot: seeded.pluginRoot,
+            resolvedSha: RESOLVED_SHA,
+          },
+          resolvedSha: RESOLVED_SHA,
+        });
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(probed, [
+      { subject: "empty@marketplace", context: withContext ? transportContext : undefined },
+    ]);
+  });
+}
+
 test("GV-01: a git-source install that declares no version records its 12-hex commit", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-git-unversioned-");
@@ -3703,7 +3790,7 @@ test("RESV-03: a source pin override materializes the pinned commit, not the ent
   ]);
 });
 
-test("the callback reaches the real clone probe through the ledger's own cache, credential, and memo seams", async (t) => {
+test("the callback reaches the real clone probe through the ledger's own cache seam", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-git-seam-");
   const seeded = await seedPlugin(environment.cwd, {
@@ -3713,21 +3800,8 @@ test("the callback reaches the real clone probe through the ledger's own cache, 
   const locations = locationsFor("project", environment.cwd);
   const cloned: Array<{ readonly cloneUrl: string; readonly pin: string }> = [];
   // No `cloneProbe` override here: the callback falls through to the REAL
-  // probe, which is kept network-free by the cache seam below. That seam, the
-  // credential collaborator, and the per-host memo are the three optional
-  // members the callback forwards only when the caller supplied them.
-  const authMemo = new Map<string, AuthAttemptResult>();
-  const deviceFlow = createDeviceFlowFake({
-    boundary: "memory",
-    network: "disabled",
-    deviceCode: {
-      device_code: "MOCK_DEVICE_CODE",
-      expires_in: 900,
-      interval: 0,
-      user_code: "ABCD-1234",
-      verification_uri: "https://github.com/login/device",
-    },
-  });
+  // probe, which is kept network-free by the cache seam below, an optional
+  // member the callback forwards only when the caller supplied it.
 
   // act
   const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
@@ -3740,8 +3814,6 @@ test("the callback reaches the real clone probe through the ledger's own cache, 
     consentView: "none",
     removalOps: createRemovalOps(),
     env: {},
-    authMemo,
-    deviceFlowHttp: deviceFlow.http,
     cloneCacheSeam: {
       resolvePluginPin: (args) =>
         Promise.resolve({ cloneUrl: canonicalCloneUrl(args.source), pin: RESOLVED_SHA }),
@@ -3763,9 +3835,6 @@ test("the callback reaches the real clone probe through the ledger's own cache, 
   assert.ok(ledgerOutcome.kind === "installed");
   assert.equal(ledgerOutcome.summary.resolved.pluginRoot, seeded.pluginRoot);
   assert.equal(ledgerOutcome.summary.version, "0.0.1");
-  // A path source needs no credential, so the device flow is threaded but
-  // never consulted.
-  assert.deepStrictEqual(deviceFlow.calls.requestCode, []);
 });
 
 test("TAGS-01/03 (D-07-06/07) / GV-01: a pinned path-source install records the tag's commit, its semver and its oid", async (t) => {
@@ -3779,6 +3848,7 @@ test("TAGS-01/03 (D-07-06/07) / GV-01: a pinned path-source install records the 
   const marketplaceRoot = seeded.state.marketplaces.marketplace?.marketplaceRoot;
   assert.ok(marketplaceRoot !== undefined, "the fixture records the marketplace it seeds");
   const probed: unknown[] = [];
+  const bundles: unknown[] = [];
   const cloneCandidates = new Set<string>();
 
   // act
@@ -3795,8 +3865,12 @@ test("TAGS-01/03 (D-07-06/07) / GV-01: a pinned path-source install records the 
     sourcePinOverride: RESOLVED_SHA,
     resolvedVersion: "2.1.0",
     cloneCandidates,
-    pathPinProbe: ({ onCloneCreated, ...options }) => {
+    pathPinProbe: ({ onCloneCreated, resolveAuth, ...options }) => {
       onCloneCreated?.("path-clone");
+      // D-SG-09: the tag copy's fetch gets the bundle a clone of the
+      // marketplace host builds.
+      const bundle = resolveAuth?.("https://example.com/acme/marketplace", "url");
+      bundles.push(bundle);
       probed.push(options);
       return Promise.resolve({
         kind: "materialized",
@@ -3827,6 +3901,7 @@ test("TAGS-01/03 (D-07-06/07) / GV-01: a pinned path-source install records the 
       tagOid: RESOLVED_SHA,
     },
   ]);
+  assert.deepStrictEqual(bundles, [{ host: "example.com" }]);
   assert.deepStrictEqual(cloneCandidates, new Set(["path-clone"]));
 });
 
@@ -3866,16 +3941,9 @@ test("D-07-06: with no pathPinProbe override, a pinned path-source install falls
   const seeded = await seedPlugin(environment.cwd);
   const marketplaceRoot = seeded.state.marketplaces.marketplace?.marketplaceRoot;
   assert.ok(marketplaceRoot !== undefined, "the fixture records the marketplace it seeds");
-  await git.init({ fs, dir: marketplaceRoot, defaultBranch: "main" });
-  await git.add({ fs, dir: marketplaceRoot, filepath: "." });
-  await git.commit({
-    fs,
-    dir: marketplaceRoot,
-    message: "release 1.0.0",
-    author: { name: "test", email: "test@example.com" },
-  });
-  const tagOid = await git.resolveRef({ fs, dir: marketplaceRoot, ref: "HEAD" });
-  await git.tag({ fs, dir: marketplaceRoot, ref: "empty--v1.0.0", object: tagOid });
+  const checkout = await initGitTestCheckout(marketplaceRoot);
+  const tagOid = await checkout.commitAll("release 1.0.0");
+  await checkout.run("tag", "empty--v1.0.0", tagOid);
   const locations = locationsFor("project", environment.cwd);
 
   // act

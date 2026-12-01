@@ -4,6 +4,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { defaultPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import {
   materializeOrRefreshPluginMirror,
   materializePluginClone,
@@ -12,6 +13,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/clone-cache.ts";
 import { probeInstallClone } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-clone-probe.ts";
 import {
+  addedMarketplaceNames,
   authorizeMissingDependency,
   buildInstallLedgerOptions,
   catalogLookup,
@@ -45,11 +47,6 @@ import { createHermeticEnvironment } from "../../platform/hermetic-environment.t
 import { makeCtx } from "./install-flow-fixture.ts";
 import { seedMarketplaceRecord } from "./marketplace-seed.ts";
 
-import type {
-  AuthAttemptResult,
-  CredentialOps,
-  DeviceFlowHttp,
-} from "../../../extensions/pi-claude-marketplace/orchestrators/auth-host.ts";
 import type {
   AddedMarketplaces,
   MarketplaceAddSeam,
@@ -101,26 +98,10 @@ function emptyCapture(): InstallFailureCapture {
   return { rollbackPartials: [], version: undefined };
 }
 
-test("D-P3-11: builds member ledger options from shared and member inputs, gating consent on the run's MCP implementation", () => {
+test("D-P3-11, D-SG-18: builds member ledger options from shared and member inputs, gating consent on the run's MCP implementation", () => {
   // arrange
   const { ctx, run } = makeCtx({ mcpImplementation: "builtin" });
-  const credentialOps: CredentialOps = {
-    fill: () => Promise.resolve(null),
-    approve: () => Promise.resolve(),
-    reject: () => Promise.resolve(),
-  };
-  const deviceFlowHttp: DeviceFlowHttp = {
-    requestCode: () =>
-      Promise.resolve({
-        device_code: "device",
-        user_code: "code",
-        verification_uri: "https://example.test",
-        expires_in: 900,
-        interval: 5,
-      }),
-    pollToken: () => Promise.resolve({ kind: "expired_token" }),
-  };
-  const authMemo = new Map<string, AuthAttemptResult>();
+  const transportContext = defaultPluginTransportContext({});
   const cloneCacheSeam = {
     resolvePluginPin,
     materializePluginClone,
@@ -138,9 +119,7 @@ test("D-P3-11: builds member ledger options from shared and member inputs, gatin
       run,
       mapModel: true,
       partial: true,
-      credentialOps,
-      deviceFlowHttp,
-      authMemo,
+      transportContext,
       cloneCacheSeam,
     },
     {},
@@ -183,12 +162,42 @@ test("D-P3-11: builds member ledger options from shared and member inputs, gatin
     cloneProbe: probeInstallClone,
     removalOps: REMOVAL_OPS,
     env: {},
-    credentialOps,
-    deviceFlowHttp,
-    authMemo,
+    transportContext,
     marketplaceAdd: DEFAULT_MARKETPLACE_ADD,
     addedMarketplaces,
   });
+  assert.strictEqual(options.transportContext, transportContext);
+});
+
+test("D-SG-18: gives every member of one cascade the caller's one transport context", () => {
+  // arrange
+  const { ctx, run } = makeCtx();
+  const transportContext = defaultPluginTransportContext({});
+  const addedMarketplaces: AddedMarketplaces = [];
+  const member = (plugin: string) =>
+    buildInstallLedgerOptions(
+      { ctx, run, transportContext },
+      {},
+      {
+        scope: "project",
+        cwd: "/project",
+        marketplace: "mp",
+        plugin,
+        provenance: plugin === "app" ? "explicit" : "dependency",
+        marketplaceAdd: DEFAULT_MARKETPLACE_ADD,
+        addedMarketplaces,
+      },
+      REMOVAL_OPS,
+    );
+
+  // act
+  const contexts = ["app", "lib", "util"].map((plugin) => member(plugin).transportContext);
+
+  // assert
+  assert.deepStrictEqual(
+    contexts.map((context) => context === transportContext),
+    [true, true, true],
+  );
 });
 
 test("builds member ledger options with only the required inputs", () => {
@@ -242,6 +251,26 @@ test("keeps the default add seam when no seam is supplied", () => {
 
   // assert
   assert.strictEqual(adds.marketplaceAdd.settle, DEFAULT_MARKETPLACE_ADD.settle);
+});
+
+test("D-SG-22 / D-MF-04: names each added marketplace once, carried adds first, then saved, then unsaved", () => {
+  // arrange
+  const carried = [
+    { marketplace: "first", rawSource: "./first", cloneDir: undefined, record: {} },
+  ] as unknown as Parameters<typeof addedMarketplaceNames>[0];
+  const adds = {
+    committedAdds: [
+      { marketplace: "saved", rawSource: "./saved", cloneDir: undefined },
+      { marketplace: "first", rawSource: "./first", cloneDir: undefined },
+    ],
+    addedMarketplaces: [{ marketplace: "unsaved", rawSource: "./unsaved", cloneDir: undefined }],
+  };
+
+  // act
+  const names = [addedMarketplaceNames(carried, adds), addedMarketplaceNames([])];
+
+  // assert
+  assert.deepStrictEqual(names, [["first", "saved", "unsaved"], []]);
 });
 
 test("moves a saved marketplace addition to the committed list", async (t) => {

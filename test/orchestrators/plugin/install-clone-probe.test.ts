@@ -6,110 +6,27 @@ import test, { type TestContext } from "node:test";
 
 import { pluginCloneKey } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import {
+  cloneOverGitHubTransports,
+  createPluginTransportContext,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
+import {
   probeInstallClone,
   type InstallCloneCacheSeam,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-clone-probe.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { createDeviceFlowFake } from "../../domain/device-flow-fake.ts";
-import { createJsonCapture } from "../../edge/json-capture.ts";
+import { GitCommandError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
-import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
+import type { TransportAttempt } from "../../../extensions/pi-claude-marketplace/domain/github-transport.ts";
 import type { GitBackedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import type {
-  AuthAttemptResult,
-  CredentialOps,
-  DeviceFlowHttp,
-} from "../../../extensions/pi-claude-marketplace/orchestrators/auth-host.ts";
+  CloneTransport,
+  PluginTransportContext,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import type { NotificationContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 const SHA = "1111111111111111111111111111111111111111";
-
-for (const mode of ["json", "rpc"]) {
-  for (const pin of [undefined, SHA]) {
-    test(`delivers clone authentication through the parent run in ${mode} with pin ${String(pin)}`, async (t) => {
-      // arrange
-      const { locations, root } = await freshLocations(t);
-      const capture = createJsonCapture();
-      const ctx = {
-        mode,
-        hasUI: mode === "tui" || mode === "rpc",
-        get ui() {
-          return capture.ui;
-        },
-      };
-      const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
-      const deviceFlow = createDeviceFlowFake({
-        boundary: "memory",
-        network: "disabled",
-        deviceCode: {
-          device_code: "clone-secret",
-          user_code: "CLONE-1234",
-          verification_uri: "https://github.com/login/device",
-          expires_in: 900,
-          interval: 0,
-        },
-        pollResponses: [
-          { kind: "success", accessToken: "token-secret", tokenType: "bearer", scope: "repo" },
-        ],
-      });
-      const seam: InstallCloneCacheSeam = {
-        resolvePluginPin: () =>
-          Promise.resolve({ cloneUrl: "https://github.com/owner/repo", pin: SHA }),
-        async materializePluginClone(options) {
-          const auth = options.resolveAuth();
-          assert.strictEqual(auth.kind, "device-flow");
-          assert.ok(auth.kind === "device-flow");
-          await auth.onAuthRequired();
-          return root;
-        },
-        async materializeOrRefreshPluginMirror(options) {
-          assert.ok(options.auth?.kind === "device-flow");
-          await options.auth.onAuthRequired();
-          return { pluginRoot: root, resolvedSha: SHA };
-        },
-        materializePluginCommitCopy: () => Promise.resolve(root),
-      };
-
-      // act
-      const outcome = await probeInstallClone({
-        source: {
-          kind: "github",
-          raw: "owner/repo",
-          owner: "owner",
-          repo: "repo",
-          ...(pin !== undefined && { sha: pin }),
-        },
-        locations,
-        seam,
-        auth: { ...auth(), ctx, run, deviceFlowHttp: deviceFlow.http },
-      });
-
-      // assert
-      assert.deepStrictEqual(outcome, {
-        result: { kind: "materialized", pluginRoot: root, resolvedSha: SHA },
-        resolvedSha: SHA,
-      });
-      assert.deepStrictEqual(capture.entries, [
-        {
-          customType: "claude-plugin",
-          payload: {
-            schemaVersion: 1,
-            origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
-            kind: "device-flow-prompt",
-            severity: "info",
-            needsReload: false,
-            verificationUri: "https://github.com/login/device",
-            userCode: "CLONE-1234",
-          },
-        },
-      ]);
-      capture.assertValid();
-    });
-  }
-}
 
 async function freshLocations(
   testContext: TestContext,
@@ -119,14 +36,14 @@ async function freshLocations(
   return { locations: locationsFor("project", root), root };
 }
 
-function auth(): Parameters<typeof probeInstallClone>[0]["auth"] {
-  const ctx: NotificationContext = { mode: "tui", hasUI: true, ui: { notify: () => undefined } };
-  const credentialOps: CredentialOps = {
-    approve: () => Promise.resolve(),
-    fill: () => Promise.resolve(null),
-    reject: () => Promise.resolve(),
-  };
-  return { ctx, run: runWithNothingLoaded(), credentialOps };
+/** D-SG-18: the subject and the first attempt and note of a clone transport's plan. */
+async function plannedTransport(transport: CloneTransport | undefined): Promise<unknown> {
+  if (transport === undefined) {
+    return undefined;
+  }
+
+  const plan = await transport.plan();
+  return { subject: transport.subject, first: plan.first, note: plan.note };
 }
 
 test("uses the production seam for a warm pinned clone", async (testContext) => {
@@ -143,7 +60,11 @@ test("uses the production seam for a warm pinned clone", async (testContext) => 
   };
 
   // act
-  const outcome = await probeInstallClone({ source, locations, auth: auth() });
+  const outcome = await probeInstallClone({
+    source,
+    locations,
+    subject: "plugin@market",
+  });
 
   // assert
   assert.deepStrictEqual(outcome, {
@@ -187,10 +108,10 @@ test("returns a materialized pinned cache result and its resolved sha", async (t
 
   // act
   const outcome = await probeInstallClone({
+    subject: "plugin@market",
     source,
     seam,
     locations,
-    auth: auth(),
     cloneCandidates,
   });
 
@@ -233,7 +154,12 @@ test("NFR-5: a pinned GitHub source the seam finds warm never reads an invalid b
   };
 
   // act
-  const outcome = await probeInstallClone({ source, seam, locations, auth: auth() });
+  const outcome = await probeInstallClone({
+    source,
+    seam,
+    locations,
+    subject: "plugin@market",
+  });
 
   // assert
   assert.deepStrictEqual(outcome, {
@@ -255,20 +181,24 @@ test("sends the pinned clone the identity url and the typed wire url", async (te
   await mkdir(cloneRoot, { recursive: true });
   const source: GitBackedSource = { kind: "url", raw: rawUrl, url: cloneUrl, sha: SHA };
   const calls: unknown[] = [];
-  const pluginAuth = auth();
   const seam: InstallCloneCacheSeam = {
     resolvePluginPin() {
       return Promise.resolve({ cloneUrl, pin: SHA });
     },
-    // The bundle carries closures, so the recorded call keeps only the two
-    // comparable fields: the bound host and the injected credential ops.
-    materializePluginClone({ resolveAuth, onCloneCreated: _onCloneCreated, ...cloneOptions }) {
-      const bundle = resolveAuth();
+    // The bundle carries closures, so the recorded call keeps only its kind
+    // and its bound host.
+    async materializePluginClone({
+      resolveAuth,
+      onCloneCreated: _onCloneCreated,
+      transport,
+      ...cloneOptions
+    }) {
       calls.push({
         ...cloneOptions,
-        auth: { credentialOps: bundle.credentialOps, host: bundle.host },
+        auth: resolveAuth(),
+        transport: await plannedTransport(transport),
       });
-      return Promise.resolve(cloneRoot);
+      return cloneRoot;
     },
     materializeOrRefreshPluginMirror() {
       return Promise.reject(new Error("unexpected mirror materialization"));
@@ -279,7 +209,12 @@ test("sends the pinned clone the identity url and the typed wire url", async (te
   };
 
   // act
-  const outcome = await probeInstallClone({ source, seam, locations, auth: pluginAuth });
+  const outcome = await probeInstallClone({
+    source,
+    seam,
+    locations,
+    subject: "plugin@market",
+  });
 
   // assert
   assert.deepStrictEqual(outcome, {
@@ -288,13 +223,59 @@ test("sends the pinned clone the identity url and the typed wire url", async (te
   });
   assert.deepStrictEqual(calls, [
     {
-      auth: { credentialOps: pluginAuth.credentialOps, host: "example.com" },
+      auth: { host: "example.com" },
       cloneUrl,
-      networkUrl: rawUrl,
       locations,
       pin: SHA,
+      transport: {
+        subject: "plugin@market",
+        first: { transport: "https", url: rawUrl },
+        note: undefined,
+      },
     },
   ]);
+});
+
+test("a pinned clone takes its pin from the source alone and clones over the install's transport", async (testContext) => {
+  // arrange
+  const { locations, root } = await freshLocations(testContext);
+  const cloneUrl = "https://example.com/pinned-plugin";
+  const rawUrl = "https://example.com/pinned-plugin.git";
+  const source: GitBackedSource = { kind: "url", raw: rawUrl, url: cloneUrl, sha: SHA };
+  const pinRequests: (readonly string[])[] = [];
+  const cloneTransports: (CloneTransport | undefined)[] = [];
+  const seam: InstallCloneCacheSeam = {
+    resolvePluginPin(request) {
+      pinRequests.push(Object.keys(request));
+      return Promise.resolve({ cloneUrl, pin: SHA });
+    },
+    materializePluginClone({ transport }) {
+      cloneTransports.push(transport);
+      return Promise.resolve(root);
+    },
+    materializeOrRefreshPluginMirror() {
+      return Promise.reject(new Error("unexpected mirror materialization"));
+    },
+    materializePluginCommitCopy() {
+      return Promise.reject(new Error("unexpected commit copy"));
+    },
+  };
+
+  // act
+  await probeInstallClone({ source, seam, locations, subject: "plugin@market" });
+
+  // assert
+  assert.deepStrictEqual(
+    { pinRequests, clone: await plannedTransport(cloneTransports[0]) },
+    {
+      pinRequests: [["source"]],
+      clone: {
+        subject: "plugin@market",
+        first: { transport: "https", url: rawUrl },
+        note: undefined,
+      },
+    },
+  );
 });
 
 test("sends the unpinned mirror the identity url and the typed wire url", async (testContext) => {
@@ -307,7 +288,6 @@ test("sends the unpinned mirror the identity url and the typed wire url", async 
   await mkdir(copyRoot, { recursive: true });
   const source: GitBackedSource = { kind: "url", raw: rawUrl, url: cloneUrl, ref: "main" };
   const calls: unknown[] = [];
-  const pluginAuth = auth();
   const seam: InstallCloneCacheSeam = {
     resolvePluginPin() {
       return Promise.reject(new Error("unexpected pin resolution"));
@@ -315,29 +295,42 @@ test("sends the unpinned mirror the identity url and the typed wire url", async 
     materializePluginClone() {
       return Promise.reject(new Error("unexpected pinned materialization"));
     },
-    materializeOrRefreshPluginMirror({
+    async materializeOrRefreshPluginMirror({
       auth: bundle,
       onCloneCreated: _onCloneCreated,
+      transport,
       ...mirrorOptions
     }) {
       calls.push({
         ...mirrorOptions,
-        auth: { credentialOps: bundle?.credentialOps, host: bundle?.host },
+        auth: bundle,
+        transport: await plannedTransport(transport),
       });
-      return Promise.resolve({ pluginRoot: mirrorRoot, resolvedSha: SHA });
+      return { pluginRoot: mirrorRoot, resolvedSha: SHA };
     },
-    materializePluginCommitCopy({ resolveAuth, onCloneCreated: _onCloneCreated, ...copyOptions }) {
-      const bundle = resolveAuth();
+    async materializePluginCommitCopy({
+      resolveAuth,
+      onCloneCreated: _onCloneCreated,
+      transport,
+      ...copyOptions
+    }) {
       calls.push({
         ...copyOptions,
-        auth: { credentialOps: bundle.credentialOps, host: bundle.host },
+        auth: resolveAuth(),
+        transport: await plannedTransport(transport),
       });
-      return Promise.resolve(copyRoot);
+      return copyRoot;
     },
   };
+  const planned = { subject: "plugin@market", first: { transport: "https", url: rawUrl } };
 
   // act
-  const outcome = await probeInstallClone({ source, seam, locations, auth: pluginAuth });
+  const outcome = await probeInstallClone({
+    source,
+    seam,
+    locations,
+    subject: "plugin@market",
+  });
 
   // assert
   assert.deepStrictEqual(outcome, {
@@ -346,24 +339,27 @@ test("sends the unpinned mirror the identity url and the typed wire url", async 
   });
   assert.deepStrictEqual(calls, [
     {
-      auth: { credentialOps: pluginAuth.credentialOps, host: "example.com" },
+      auth: { host: "example.com" },
       cloneUrl,
-      networkUrl: rawUrl,
       locations,
       ref: "main",
+      transport: { ...planned, note: undefined },
+      submodules: true,
     },
     {
-      auth: { credentialOps: pluginAuth.credentialOps, host: "example.com" },
+      auth: { host: "example.com" },
       cloneUrl,
-      networkUrl: rawUrl,
       locations,
       sha: SHA,
+      transport: { ...planned, note: undefined },
+      submodules: true,
     },
   ]);
 });
 
 test("returns a refreshed unpinned mirror result with ref and auth", async (testContext) => {
   // arrange
+  setGitHubBaseUrl(testContext, undefined);
   const { locations, root } = await freshLocations(testContext);
   const mirrorRoot = path.join(root, "mirror-clone");
   await mkdir(mirrorRoot, { recursive: true });
@@ -373,15 +369,6 @@ test("returns a refreshed unpinned mirror result with ref and auth", async (test
     owner: "owner",
     repo: "repo",
     ref: "main",
-  };
-  const authMemo = new Map<string, AuthAttemptResult>();
-  const deviceFlowHttp: DeviceFlowHttp = {
-    requestCode() {
-      return Promise.reject(new Error("device flow must stay lazy"));
-    },
-    pollToken() {
-      return Promise.reject(new Error("device flow must stay lazy"));
-    },
   };
   const seam: InstallCloneCacheSeam = {
     resolvePluginPin() {
@@ -393,7 +380,7 @@ test("returns a refreshed unpinned mirror result with ref and auth", async (test
     materializeOrRefreshPluginMirror(options) {
       assert.strictEqual(options.cloneUrl, "https://github.com/owner/repo");
       assert.strictEqual(options.ref, "main");
-      assert.ok(options.auth !== undefined);
+      assert.deepStrictEqual(options.auth, { host: "github.com" });
       return Promise.resolve({ pluginRoot: mirrorRoot, resolvedSha: SHA });
     },
     materializePluginCommitCopy: () => Promise.resolve(mirrorRoot),
@@ -401,10 +388,10 @@ test("returns a refreshed unpinned mirror result with ref and auth", async (test
 
   // act
   const outcome = await probeInstallClone({
+    subject: "plugin@market",
     source,
     seam,
     locations,
-    auth: { ...auth(), deviceFlowHttp, authMemo },
   });
 
   // assert
@@ -426,17 +413,13 @@ test("returns a missing-subdir result without exposing the resolved sha", async 
     path: "plugins/missing",
     sha: SHA,
   };
-  const pluginAuth = auth();
   const seam: InstallCloneCacheSeam = {
     resolvePluginPin() {
       return Promise.resolve({ cloneUrl: "https://example.com/mono", pin: SHA, ref: "main" });
     },
     materializePluginClone(options) {
       assert.strictEqual(options.ref, "main");
-      assert.deepStrictEqual(
-        { credentialOps: options.resolveAuth().credentialOps, host: options.resolveAuth().host },
-        { credentialOps: pluginAuth.credentialOps, host: "example.com" },
-      );
+      assert.deepStrictEqual(options.resolveAuth(), { host: "example.com" });
       return Promise.resolve(cloneRoot);
     },
     materializeOrRefreshPluginMirror() {
@@ -448,7 +431,12 @@ test("returns a missing-subdir result without exposing the resolved sha", async 
   };
 
   // act
-  const outcome = await probeInstallClone({ source, seam, locations, auth: pluginAuth });
+  const outcome = await probeInstallClone({
+    source,
+    seam,
+    locations,
+    subject: "plugin@market",
+  });
 
   // assert
   assert.deepStrictEqual(outcome, {
@@ -485,7 +473,12 @@ test("returns an escaping-subdir result without exposing the mirror sha", async 
   };
 
   // act
-  const outcome = await probeInstallClone({ source, seam, locations, auth: auth() });
+  const outcome = await probeInstallClone({
+    source,
+    seam,
+    locations,
+    subject: "plugin@market",
+  });
 
   // assert
   assert.deepStrictEqual(outcome, {
@@ -524,7 +517,184 @@ test("propagates a pinned clone failure unchanged", async (testContext) => {
 
   // act & assert
   await assert.rejects(
-    probeInstallClone({ source, seam, locations, auth: auth() }),
+    probeInstallClone({ source, seam, locations, subject: "plugin@market" }),
     (error: unknown) => error === cloneFailure,
   );
+});
+
+const OWNER_REPO_SOURCE = {
+  kind: "github",
+  raw: "acme/ghp",
+  owner: "acme",
+  repo: "ghp",
+} satisfies GitBackedSource;
+
+/** A seam whose unpinned mirror step keeps the transport it is given. */
+function transportKeepingSeam(root: string): {
+  readonly seam: InstallCloneCacheSeam;
+  readonly transports: (CloneTransport | undefined)[];
+} {
+  const transports: (CloneTransport | undefined)[] = [];
+  return {
+    transports,
+    seam: {
+      resolvePluginPin: () => Promise.reject(new Error("unexpected pin resolution")),
+      materializePluginClone: () => Promise.reject(new Error("unexpected pinned clone")),
+      materializeOrRefreshPluginMirror({ transport }) {
+        transports.push(transport);
+        return Promise.resolve({ pluginRoot: root, resolvedSha: SHA });
+      },
+      materializePluginCommitCopy: () => Promise.resolve(root),
+    },
+  };
+}
+
+/** A transport context whose user override answers `override`, with no other check. */
+function contextWithOverride(override: boolean): PluginTransportContext {
+  return createPluginTransportContext({
+    env: {},
+    ssh: {
+      probe: () => Promise.reject(new Error("the override keeps the probe from running")),
+      userOverride: () => Promise.resolve(override),
+      urlRewritten: () => Promise.reject(new Error("the override keeps the url check")),
+      showsDirectGitHub: () => Promise.reject(new Error("the override keeps ssh -G")),
+      showsDirectGitHubThroughGit: () => Promise.reject(new Error("the override keeps -G")),
+    },
+  });
+}
+
+test("D-SG-18: a clone under a transport context plans with its checks and notes under the subject", async (testContext) => {
+  // arrange
+  const { locations, root } = await freshLocations(testContext);
+  setGitHubBaseUrl(testContext, undefined);
+  const { seam, transports } = transportKeepingSeam(root);
+  const context = contextWithOverride(true);
+
+  // act
+  await probeInstallClone({
+    source: OWNER_REPO_SOURCE,
+    seam,
+    locations,
+    transportContext: context,
+    subject: "ghp@gits",
+  });
+
+  // assert
+  const [transport] = transports;
+  assert.strictEqual(transport?.notes, context.notes);
+  assert.deepStrictEqual(await plannedTransport(transport), {
+    subject: "ghp@gits",
+    first: { transport: "ssh", url: "git@github.com:acme/ghp.git" },
+    note: "via-ssh",
+  });
+});
+
+test("D-SG-19: a clone with no transport context makes one for the call and follows the install's checks", async (testContext) => {
+  // arrange
+  // The run's ssh stand-in finds no configured key and shows a direct hop,
+  // and nothing forces https, so the install's checks let https go first.
+  const { locations, root } = await freshLocations(testContext);
+  setGitHubBaseUrl(testContext, undefined);
+  const { seam, transports } = transportKeepingSeam(root);
+
+  // act
+  await probeInstallClone({
+    source: OWNER_REPO_SOURCE,
+    seam,
+    locations,
+    subject: "ghp@gits",
+  });
+
+  // assert
+  assert.deepStrictEqual(await plannedTransport(transports[0]), {
+    subject: "ghp@gits",
+    first: { transport: "https", url: "https://github.com/acme/ghp.git" },
+    note: "ssh-not-configured",
+  });
+});
+
+test("D-SG-21: a clone with no transport context clones once over https under the base override", async (testContext) => {
+  // arrange
+  const { locations, root } = await freshLocations(testContext);
+  setGitHubBaseUrl(testContext, "https://mirror.example/base");
+  const { seam, transports } = transportKeepingSeam(root);
+
+  // act
+  await probeInstallClone({
+    source: OWNER_REPO_SOURCE,
+    seam,
+    locations,
+    subject: "ghp@gits",
+  });
+
+  // assert
+  assert.deepStrictEqual(await plannedTransport(transports[0]), {
+    subject: "ghp@gits",
+    first: { transport: "https", url: "https://github.com/acme/ghp.git" },
+    note: "via-https",
+  });
+});
+
+test("SG-SSH-05: a Windows clone that ssh refuses for its key retries over https under the context", async (testContext) => {
+  // arrange
+  const { locations, root } = await freshLocations(testContext);
+  setGitHubBaseUrl(testContext, undefined);
+  const context = createPluginTransportContext({
+    env: {},
+    platform: "win32",
+    ssh: {
+      probe: () => Promise.reject(new Error("no probe runs on Windows")),
+      userOverride: () => Promise.resolve(false),
+      urlRewritten: () => Promise.resolve({ rewritten: false, exitCode: 0 }),
+      showsDirectGitHub: () => Promise.reject(new Error("Windows reads -G through git")),
+      showsDirectGitHubThroughGit: () => Promise.resolve(true),
+    },
+  });
+  const attempts: TransportAttempt[] = [];
+  const seam: InstallCloneCacheSeam = {
+    resolvePluginPin: () => Promise.reject(new Error("unexpected pin resolution")),
+    materializePluginClone: () => Promise.reject(new Error("unexpected pinned clone")),
+    async materializeOrRefreshPluginMirror({ transport }) {
+      assert.ok(transport !== undefined);
+      await cloneOverGitHubTransports({
+        plan: await transport.plan(),
+        notes: transport.notes,
+        subject: transport.subject,
+        surface: "plugin",
+        attempt: (attempt) => {
+          attempts.push(attempt);
+          return attempt.transport === "ssh"
+            ? Promise.reject(
+                new GitCommandError(
+                  { kind: "ssh-auth", detail: "publickey" },
+                  { operation: "clone --depth", exitCode: 128 },
+                ),
+              )
+            : Promise.resolve();
+        },
+      });
+      return { pluginRoot: root, resolvedSha: SHA };
+    },
+    materializePluginCommitCopy: () => Promise.resolve(root),
+  };
+
+  // act
+  await probeInstallClone({
+    source: OWNER_REPO_SOURCE,
+    seam,
+    locations,
+    transportContext: context,
+    subject: "ghp@gits",
+  });
+
+  // assert
+  assert.deepStrictEqual(attempts, [
+    { transport: "ssh", url: "git@github.com:acme/ghp.git" },
+    { transport: "https", url: "https://github.com/acme/ghp.git" },
+  ]);
+  assert.deepStrictEqual(context.notes.noteFor("ghp@gits"), {
+    note: "via-ssh",
+    url: "git@github.com:acme/ghp.git",
+    retries: ["https://github.com/acme/ghp.git"],
+  });
 });

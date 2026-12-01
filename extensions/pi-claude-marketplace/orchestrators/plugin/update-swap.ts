@@ -160,7 +160,6 @@ import type { DegradeKind } from "../../shared/notify-reasons.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ClaudeContentOptions } from "../../shared/vars.ts";
-import type { AuthAttemptResult, CredentialOps, DeviceFlowHttp } from "../auth-host.ts";
 import type {
   PluginUpdateFailedOutcome,
   PluginUpdateOutcome,
@@ -245,9 +244,8 @@ export interface ThreePhaseArgsBase {
   readonly readRecordDegradeBaseline?: RecordDegradeBaselineReader;
   readonly cloneCacheSeam?: UpdateCloneCacheSeam;
   readonly cloneCandidates?: Set<string>;
-  readonly credentialOps?: CredentialOps;
-  readonly deviceFlowHttp?: DeviceFlowHttp;
-  readonly authMemo?: Map<string, AuthAttemptResult>;
+  /** D-SG-19: the command's GitHub transport context (`PreparePluginUpdateOptions`). */
+  readonly transportContext?: NonNullable<PreparePluginUpdateOptions["transportContext"]>;
   /**
    * D-10-18: the run-scoped tag memos, one per repository URL and one per
    * marketplace root, threaded into every target's preflight so one bulk run
@@ -278,13 +276,6 @@ export interface ThreePhaseArgsBase {
    * prepare and before the intent mark.
    */
   readonly onStagingWarnings?: (warnings: readonly StagingWarning[]) => void;
-  /**
-   * UPD-DEP-D1: the command's context for a cascade-mode run's credential
-   * prompts. A dependency move runs in cascade mode, so its rows return to the
-   * command; on an interactive command it still authenticates as the command
-   * does (Device Flow included).
-   */
-  readonly preflightNotification?: PreparePluginUpdateOptions["notification"];
   /** UPD-DEP-D1: the plugins a dependency move is made for (`PreparePluginUpdateOptions`). */
   readonly requesters?: NonNullable<PreparePluginUpdateOptions["requesters"]>;
   /** UPD-DEP-D1: the version the dependency plan chose (`PreparePluginUpdateOptions`). */

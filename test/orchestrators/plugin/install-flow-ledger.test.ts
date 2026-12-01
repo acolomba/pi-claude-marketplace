@@ -28,10 +28,12 @@ import {
 import {
   pluginCloneKey,
   pluginMirrorKey,
+  pluginSubmoduleCopyKey,
 } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { WORKFLOW_SCRIPT_MAX_BYTES } from "../../../extensions/pi-claude-marketplace/domain/workflow-script.ts";
+import { defaultPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import { runInstallLedger } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts";
 import { createInstallOperation } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -43,6 +45,7 @@ import { createCompletionCache } from "../../../extensions/pi-claude-marketplace
 import { McpServerCollisionError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   DependencyCascadeError,
+  GitCommandError,
   InvalidGitHubBaseUrlError,
   InvalidMarketplaceManifestError,
   MarketplaceInLocalLayerOnlyError,
@@ -60,16 +63,13 @@ import {
   type Phase,
 } from "../../../extensions/pi-claude-marketplace/transaction/phase-ledger.ts";
 import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
-import { createDeviceFlowFake } from "../../domain/device-flow-fake.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
-import { createCredentialOpsFake } from "../../platform/credential-ops-fake.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
 import {
-  INSTALL_DEVICE_CODE,
   createGitOps,
   createInstallMissingDependency,
   createInstallPlugin,
@@ -83,7 +83,6 @@ import { seedMarketplaceRecord } from "./marketplace-seed.ts";
 import { retryTree } from "./scope-tree-inventory.ts";
 
 import type { ParsedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
-import type { AuthAttemptResult } from "../../../extensions/pi-claude-marketplace/orchestrators/auth-host.ts";
 import type { GitAuthBundle } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type { InstallCloneCacheSeam } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-clone-probe.ts";
 import type { InstallHooksRouting } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-disable-cascade.ts";
@@ -218,6 +217,10 @@ for (const orchestrated of [false, true]) {
     });
   });
 }
+
+// D-SG-33: the HTTPS auth remedy of a failure whose error names no remote.
+const HTTPS_AUTH_REMEDY =
+  "HTTPS authentication with this host failed. Make sure that your git credential helper has a valid credential for this host, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds.";
 
 const filesystemPromises = createRequire(import.meta.url)(
   "node:fs/promises",
@@ -6662,7 +6665,7 @@ test("WR-07 / LAYER-07: a clone a failure arm cannot remove goes to the debug lo
       // assert
       assert.equal(outcome.status, "failed");
       assert.deepStrictEqual(logged, [
-        `[hooks] install saved no state; failed to clean up marketplace final clone ${cloneDir} at ${cloneDir}: ${await removalFailure(cloneDir)}`,
+        `[hooks] install saved no state; failed to clean up marketplace final clone ${path.basename(cloneDir)} at ${path.basename(cloneDir)}: ${(await removalFailure(cloneDir)).replaceAll(cloneDir, path.basename(cloneDir))}`,
       ]);
     } finally {
       await chmod(lockedDir, 0o755);
@@ -6740,6 +6743,111 @@ test("LAYER-07 / D-03-INV / D-SEED-01: a saved install settles each marketplace 
       // assert
       assert.equal(outcome.status, "installed");
       assert.deepStrictEqual(settled, [{ scope: "project", name: "deps-mp", saved: true }]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+/** D-SG-22 / D-MF-04: the note a github add of `deps-mp` records. */
+const DEPS_ADD_NOTE = { note: "via-https", url: "https://github.com/acme/deps-mp.git" } as const;
+
+/**
+ * D-SG-22 / D-MF-04: `seam`, whose `record` first records the clone note a
+ * github clone of the added marketplace would, then runs `record` itself.
+ */
+function notingAdd(seam: MarketplaceAddSeam): MarketplaceAddSeam {
+  return {
+    record: (args) => {
+      args.cloneNotes?.record("any subject", DEPS_ADD_NOTE);
+      return seam.record(args);
+    },
+    settle: seam.settle,
+  };
+}
+
+test("D-SG-22 / D-MF-04: an install names its dependency marketplace's add clone on a block after its own", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "install-add-note-"));
+    try {
+      // arrange
+      const projectLocations = locationsFor("project", cwd);
+      const sourceRoot = await seedProjectRootWithUserDependency(cwd);
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      const outcome = await installPlugin({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "hello",
+        transportContext: defaultPluginTransportContext({}),
+        marketplaceAdd: notingAdd(
+          stubMarketplaceAdd({
+            name: "deps-mp",
+            sourceRoot,
+            cloneDir: path.join(projectLocations.extensionRoot, "sources", "deps-mp"),
+            settled: [],
+          }),
+        ),
+      });
+
+      // assert
+      assert.equal(outcome.status, "installed");
+      assert.deepStrictEqual(notifications[0]?.message.split("\n"), [
+        "● mp [project]",
+        "  ● hello v0.0.1 (installed)",
+        "  ● some-other-plugin@deps-mp v0.0.1 (installed)",
+        "",
+        "● deps-mp [project]",
+        "  Cloning via HTTPS: https://github.com/acme/deps-mp.git",
+        "",
+        "/reload to pick up changes",
+      ]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+test("D-SG-22 / D-MF-04: an install whose dependency marketplace add fails names that add's clone on its block", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "install-add-note-fail-"));
+    try {
+      // arrange
+      await seedProjectRootWithUserDependency(cwd);
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      const outcome = await installPlugin({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "hello",
+        transportContext: defaultPluginTransportContext({}),
+        marketplaceAdd: notingAdd({
+          record: () => Promise.reject(new Error("clone refused")),
+          settle: () => Promise.reject(new Error("a failed install settles nothing")),
+        }),
+      });
+
+      // assert
+      assert.equal(outcome.status, "failed");
+      assert.deepStrictEqual(notifications[0]?.message.split("\n"), [
+        "Some plugin operations have failed.",
+        "",
+        "● mp [project]",
+        "  ⊘ hello (failed) {dependency failed}",
+        "  ⊘ some-other-plugin@deps-mp (failed)",
+        "    cause: clone refused",
+        "",
+        "● deps-mp [project]",
+        "  Cloning via HTTPS: https://github.com/acme/deps-mp.git",
+      ]);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -7873,8 +7981,11 @@ test("Orchestrated-PI-3: plugin not found -> outcome.status 'failed' with not-fo
   });
 });
 
-test("Orchestrated-PI-4: non-installable plugin -> outcome.status 'uninstallable', no notification", async () => {
+test("Orchestrated-PI-4: non-installable plugin -> outcome.status 'uninstallable', no notification", async (t) => {
   // Gap: classifyInstallFailure path for 'is not installable' branch.
+  // SG-TRN-07: the github source clones with system git, so the base points
+  // it at a closed loopback port and no request leaves the machine.
+  setGitHubBaseUrl(t, "https://127.0.0.1:9");
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-orch-pi4-"));
     try {
@@ -11898,19 +12009,6 @@ test("FORCE-05: force cannot bypass a missing marketplace", async () => {
 
 const GIT_SOURCE_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 
-function installDeviceFlow(
-  options: {
-    readonly pollResponses?: Parameters<typeof createDeviceFlowFake>[0]["pollResponses"];
-  } = {},
-): ReturnType<typeof createDeviceFlowFake> {
-  return createDeviceFlowFake({
-    boundary: "memory",
-    deviceCode: INSTALL_DEVICE_CODE,
-    network: "disabled",
-    ...(options.pollResponses === undefined ? {} : { pollResponses: options.pollResponses }),
-  });
-}
-
 function captureInstallAuth(inner: InstallCloneCacheSeam): {
   readonly calls: Array<{ readonly auth: GitAuthBundle | undefined; readonly cloneUrl: string }>;
   readonly seam: InstallCloneCacheSeam;
@@ -12620,6 +12718,56 @@ test("GIT-01: an unpinned url source installs a per-commit copy at the mirror HE
   });
 });
 
+test("D-SG-36: a cold unpinned url root whose copy has filled submodules installs from that copy", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "install-submodule-copy-"));
+    try {
+      // arrange
+      const fixtureRepoDir = path.join(cwd, "repo-fixture");
+      await seedGitSourceMarketplace({
+        cwd,
+        marketplaceRoot: path.join(cwd, "mp-src"),
+        marketplaceName: "mp",
+        pluginName: "gp",
+        source: { source: "url", url: "https://example.com/org/repo" },
+        fixtureRepoDir,
+      });
+      const headSha = "0f1e2d3c4b5a69788796a5b4c3d2e1f0aabbccdd";
+      const { gitOps } = createGitOps({
+        fixtureSourceDir: fixtureRepoDir,
+        head: headSha,
+        localRefs: { "refs/heads/main": headSha },
+        remoteRefs: { "refs/remotes/origin/main": headSha },
+      });
+      const locations = locationsFor("project", cwd);
+      const cloneUrl = "https://example.com/org/repo";
+      const filledRoot = await locations.pluginCloneDir(pluginSubmoduleCopyKey(cloneUrl, headSha));
+      await cp(fixtureRepoDir, filledRoot, { recursive: true });
+      const { ctx, run } = makeCtx();
+
+      // act
+      await installPlugin({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "gp",
+        cloneCacheSeam: seamWith(gitOps),
+      });
+
+      // assert
+      const record = (await loadState(locations.extensionRoot)).marketplaces["mp"]?.plugins["gp"];
+      assert.deepStrictEqual(
+        { resolvedSource: record?.resolvedSource, resolvedSha: record?.resolvedSha },
+        { resolvedSource: filledRoot, resolvedSha: headSha },
+      );
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
 test("GIT-01: an unpinned git-subdir source installs under the per-commit copy", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-purl-unpinned-subdir-"));
@@ -13235,7 +13383,7 @@ test("D-141-03: an orchestrated install carries the same warning on postCommitWa
   });
 });
 
-test("plugin install authentication: threads a GitHub provider bundle to the pinned clone", async () => {
+test("plugin install authentication: threads the github.com bundle to the pinned clone", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-auth-github-"));
     try {
@@ -13251,18 +13399,13 @@ test("plugin install authentication: threads a GitHub provider bundle to the pin
       });
       const git = createGitOps({ fixtureSourceDir: fixtureRepoDir });
       const authCapture = captureInstallAuth(seamWith(git.gitOps));
-      const credentials = createCredentialOpsFake({ boundary: "memory" });
-      const deviceFlow = installDeviceFlow();
       const { ctx, notifications, run } = makeCtx();
 
       // act
       const outcome = await installPlugin({
-        authMemo: new Map(),
         cloneCacheSeam: authCapture.seam,
-        credentialOps: credentials.credentialOps,
         ctx,
         cwd,
-        deviceFlowHttp: deviceFlow.http,
         marketplace: "mp",
         notifications: { mode: "orchestrated" },
         run,
@@ -13282,23 +13425,9 @@ test("plugin install authentication: threads a GitHub provider bundle to the pin
       assert.deepStrictEqual(notifications, []);
       assert.strictEqual(authCapture.calls.length, 1);
       assert.deepStrictEqual(
-        authCapture.calls.map(({ auth, cloneUrl }) => ({
-          authHost: auth?.host,
-          authKind: auth?.kind,
-          cloneUrl,
-          credentialOps: auth?.credentialOps,
-        })),
-        [
-          {
-            authHost: "github.com",
-            authKind: "device-flow",
-            cloneUrl: "https://github.com/org/repo",
-            credentialOps: credentials.credentialOps,
-          },
-        ],
+        authCapture.calls.map(({ auth, cloneUrl }) => ({ auth, cloneUrl })),
+        [{ auth: { host: "github.com" }, cloneUrl: "https://github.com/org/repo" }],
       );
-      assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
-      assert.deepStrictEqual(deviceFlow.calls, { pollToken: [], requestCode: [] });
     } finally {
       await rm(cwd, { force: true, recursive: true });
     }
@@ -13665,13 +13794,11 @@ test("plugin install authentication: threads a host-keyed bundle for a host the 
       });
       const git = createGitOps({ fixtureSourceDir: fixtureRepoDir });
       const authCapture = captureInstallAuth(seamWith(git.gitOps));
-      const credentials = createCredentialOpsFake({ boundary: "memory" });
       const { ctx, notifications, run } = makeCtx();
 
       // act
       const outcome = await installPlugin({
         cloneCacheSeam: authCapture.seam,
-        credentialOps: credentials.credentialOps,
         ctx,
         cwd,
         marketplace: "mp",
@@ -13693,23 +13820,15 @@ test("plugin install authentication: threads a host-keyed bundle for a host the 
       assert.deepStrictEqual(notifications, []);
       assert.deepStrictEqual(
         authCapture.calls.map(({ auth, cloneUrl: capturedUrl }) => ({
-          authHost: auth?.host,
-          authKind: auth?.kind,
+          auth,
           cloneUrl: capturedUrl,
-          credentialOps: auth?.credentialOps,
         })),
-        [
-          {
-            authHost: "gitlab.example.com",
-            authKind: "stored-credential",
-            cloneUrl,
-            credentialOps: credentials.credentialOps,
-          },
-        ],
+        [{ auth: { host: "gitlab.example.com" }, cloneUrl }],
       );
       assert.deepStrictEqual(
-        git.state.cloneCalls.map(({ auth, ref, singleBranch, url }) => ({
+        git.state.cloneCalls.map(({ auth, noCheckout, ref, singleBranch, url }) => ({
           authHost: auth?.host,
+          noCheckout,
           ref,
           singleBranch,
           url,
@@ -13717,23 +13836,21 @@ test("plugin install authentication: threads a host-keyed bundle for a host the 
         [
           {
             authHost: "gitlab.example.com",
+            // SG-TRN-02: the first rung of the pin ladder checks nothing out.
+            noCheckout: true,
             ref: undefined,
             singleBranch: undefined,
             url: cloneUrl,
           },
         ],
       );
-      // Attaching a bundle consults nothing on its own: the credential helper
-      // is queried only when the server issues a challenge, and this clone
-      // succeeds without one.
-      assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     } finally {
       await rm(cwd, { force: true, recursive: true });
     }
   });
 });
 
-test("plugin install authentication: threads the GitLab provider bundle onto the canonical clone", async () => {
+test("plugin install authentication: threads the gitlab.com bundle onto the canonical clone", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-auth-gitlab-"));
     try {
@@ -13750,17 +13867,13 @@ test("plugin install authentication: threads the GitLab provider bundle onto the
       });
       const git = createGitOps({ fixtureSourceDir: fixtureRepoDir });
       const authCapture = captureInstallAuth(seamWith(git.gitOps));
-      const credentials = createCredentialOpsFake({ boundary: "memory" });
-      const deviceFlow = installDeviceFlow();
       const { ctx, notifications, run } = makeCtx();
 
       // act
       const outcome = await installPlugin({
         cloneCacheSeam: authCapture.seam,
-        credentialOps: credentials.credentialOps,
         ctx,
         cwd,
-        deviceFlowHttp: deviceFlow.http,
         marketplace: "mp",
         notifications: { mode: "orchestrated" },
         run,
@@ -13781,160 +13894,22 @@ test("plugin install authentication: threads the GitLab provider bundle onto the
       assert.strictEqual(authCapture.calls.length, 1);
       assert.deepStrictEqual(
         authCapture.calls.map(({ auth, cloneUrl: recordedCloneUrl }) => ({
-          authHost: auth?.host,
+          auth,
           cloneUrl: recordedCloneUrl,
-          credentialOps: auth?.credentialOps,
         })),
-        [{ authHost: "gitlab.com", cloneUrl, credentialOps: credentials.credentialOps }],
+        [{ auth: { host: "gitlab.com" }, cloneUrl }],
       );
       assert.deepStrictEqual(
         git.state.cloneCalls.map(({ url }) => url),
         [cloneUrl],
       );
-      assert.deepStrictEqual(deviceFlow.calls, { pollToken: [], requestCode: [] });
     } finally {
       await rm(cwd, { force: true, recursive: true });
     }
   });
 });
 
-test("plugin install authentication: memoizes one Device Flow result across same-host installs", async () => {
-  await withHermeticHome(async ({ installPlugin }) => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "install-auth-memo-"));
-    try {
-      // arrange
-      const fixtureRepoDir = path.join(cwd, "repo-fixture");
-      const marketplaceRoot = path.join(cwd, "mp-src");
-      await seedGitSourceMarketplace({
-        cwd,
-        fixtureRepoDir,
-        marketplaceName: "mp",
-        marketplaceRoot,
-        pluginName: "first",
-        source: { source: "github", repo: "org/repo", sha: GIT_SOURCE_SHA },
-      });
-      const secondSha = "b2c3d4e5f60718293a4b5c6d7e8f901234567890";
-      await writeFile(
-        path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-        JSON.stringify({
-          name: "mp",
-          plugins: [
-            { name: "first", source: { source: "github", repo: "org/repo", sha: GIT_SOURCE_SHA } },
-            {
-              name: "second",
-              source: { source: "github", repo: "org/private", sha: secondSha },
-            },
-          ],
-        }),
-      );
-      const git = createGitOps({ fixtureSourceDir: fixtureRepoDir });
-      const authCapture = captureInstallAuth(seamWith(git.gitOps));
-      const credentials = createCredentialOpsFake({ boundary: "memory" });
-      const deviceFlow = installDeviceFlow({
-        pollResponses: [
-          { accessToken: "token", kind: "success", scope: "repo", tokenType: "bearer" },
-        ],
-      });
-      const authMemo = new Map<string, AuthAttemptResult>();
-      const { ctx, notifications, run } = makeCtx();
-
-      // act
-      const firstOutcome = await installPlugin({
-        authMemo,
-        cloneCacheSeam: authCapture.seam,
-        credentialOps: credentials.credentialOps,
-        ctx,
-        cwd,
-        deviceFlowHttp: deviceFlow.http,
-        marketplace: "mp",
-        notifications: { mode: "orchestrated" },
-        run,
-        plugin: "first",
-        scope: "project",
-      });
-      const secondOutcome = await installPlugin({
-        authMemo,
-        cloneCacheSeam: authCapture.seam,
-        credentialOps: credentials.credentialOps,
-        ctx,
-        cwd,
-        deviceFlowHttp: deviceFlow.http,
-        marketplace: "mp",
-        notifications: { mode: "orchestrated" },
-        run,
-        plugin: "second",
-        scope: "project",
-      });
-      const firstAuth = authCapture.calls[0]?.auth;
-      const secondAuth = authCapture.calls[1]?.auth;
-      assert.ok(firstAuth?.kind === "device-flow" && secondAuth?.kind === "device-flow");
-      const firstAuthResult = await firstAuth.onAuthRequired();
-      const secondAuthResult = await secondAuth.onAuthRequired();
-
-      // assert
-      assert.deepStrictEqual(
-        [firstOutcome, secondOutcome],
-        [
-          {
-            declaresAgents: false,
-            declaresMcp: false,
-            declaresWorkflows: false,
-            resourcesChanged: true,
-            status: "installed",
-            version: "9.9.9",
-          },
-          {
-            declaresAgents: false,
-            declaresMcp: false,
-            declaresWorkflows: false,
-            resourcesChanged: true,
-            status: "installed",
-            version: "9.9.9",
-          },
-        ],
-      );
-      assert.deepStrictEqual(notifications, [
-        {
-          message: "Open https://github.com/login/device and enter: ABCD-1234",
-          severity: "info",
-        },
-      ]);
-      assert.deepStrictEqual(
-        [firstAuthResult, secondAuthResult],
-        [
-          {
-            cred: { password: "token", username: "x-access-token" },
-            ok: true,
-          },
-          {
-            cred: { password: "token", username: "x-access-token" },
-            ok: true,
-          },
-        ],
-      );
-      assert.deepStrictEqual(deviceFlow.calls, {
-        pollToken: [
-          { clientId: "Ov23liNcyK08uGdU0mMl", deviceCode: "MOCK_DEVICE_CODE", intervalSec: 0 },
-        ],
-        requestCode: [{ clientId: "Ov23liNcyK08uGdU0mMl", scope: "repo" }],
-      });
-      assert.deepStrictEqual(credentials.calls, {
-        approve: [
-          {
-            credential: { password: "token", username: "x-access-token" },
-            host: "github.com",
-          },
-        ],
-        fill: [],
-        reject: [],
-      });
-    } finally {
-      await rm(cwd, { force: true, recursive: true });
-    }
-  });
-});
-
-test("plugin install authentication: classifies a providerless 401 without a cause line", async () => {
+test("plugin install authentication: classifies a providerless 401 and shows its typed line and remedy (D-SG-31)", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-auth-401-"));
     try {
@@ -13952,18 +13927,16 @@ test("plugin install authentication: classifies a providerless 401 without a cau
           sha: GIT_SOURCE_SHA,
         },
       });
-      const cloneError = Object.assign(new Error("HTTP 401 from clone"), {
-        code: "HttpError",
-        data: { statusCode: 401 },
-      });
+      const cloneError = new GitCommandError(
+        { kind: "https-auth", detail: "rejected" },
+        { operation: "clone", exitCode: 128 },
+      );
       const git = createGitOps({ cloneThrows: cloneError, fixtureSourceDir: fixtureRepoDir });
-      const credentials = createCredentialOpsFake({ boundary: "memory" });
       const { ctx, notifications, run } = makeCtx();
 
       // act
       const outcome = await installPlugin({
         cloneCacheSeam: seamWith(git.gitOps),
-        credentialOps: credentials.credentialOps,
         ctx,
         cwd,
         marketplace: "mp",
@@ -13974,18 +13947,18 @@ test("plugin install authentication: classifies a providerless 401 without a cau
 
       // assert
       assert.deepStrictEqual(outcome, {
-        cause: "HTTP 401 from clone\n\ncause: HTTP 401 from clone",
+        cause: `git clone failed: https-auth, exit code 128\n\ncause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
         error: cloneError,
         status: "failed",
       });
       assert.deepStrictEqual(notifications, [
         {
           message:
-            "A plugin operation has failed.\n\n● mp [project]\n  ⊘ private (failed) {authentication required}",
+            "A plugin operation has failed.\n\n● mp [project]\n  ⊘ private (failed) {authentication required}\n" +
+            `    cause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
           severity: "error",
         },
       ]);
-      assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     } finally {
       await rm(cwd, { force: true, recursive: true });
     }
@@ -14006,17 +13979,16 @@ test("plugin install authentication: names a network failure network unreachable
         pluginName: "network",
         source: { source: "url", url: "https://gitlab.example.com/o/r", sha: GIT_SOURCE_SHA },
       });
-      const cloneError = Object.assign(new Error("connect ENETUNREACH 10.0.0.1:443"), {
-        code: "ENETUNREACH",
-      });
+      const cloneError = new GitCommandError(
+        { kind: "network", curlCode: 7 },
+        { operation: "clone", exitCode: 128 },
+      );
       const git = createGitOps({ cloneThrows: cloneError, fixtureSourceDir: fixtureRepoDir });
-      const credentials = createCredentialOpsFake({ boundary: "memory" });
       const { ctx, notifications, run } = makeCtx();
 
       // act
       const outcome = await installPlugin({
         cloneCacheSeam: seamWith(git.gitOps),
-        credentialOps: credentials.credentialOps,
         ctx,
         cwd,
         marketplace: "mp",
@@ -14027,18 +13999,18 @@ test("plugin install authentication: names a network failure network unreachable
 
       // assert
       assert.deepStrictEqual(outcome, {
-        cause: "connect ENETUNREACH 10.0.0.1:443\n\ncause: connect ENETUNREACH 10.0.0.1:443",
+        cause:
+          "git clone failed: network, exit code 128\n\ncause: git clone failed: network, exit code 128",
         error: cloneError,
         status: "failed",
       });
       assert.deepStrictEqual(notifications, [
         {
           message:
-            "A plugin operation has failed.\n\n● mp [project]\n  ⊘ network (failed) {network unreachable}\n    cause: connect ENETUNREACH 10.0.0.1:443",
+            "A plugin operation has failed.\n\n● mp [project]\n  ⊘ network (failed) {network unreachable}\n    cause: git clone failed: network, exit code 128",
           severity: "error",
         },
       ]);
-      assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     } finally {
       await rm(cwd, { force: true, recursive: true });
     }
@@ -14071,13 +14043,11 @@ test("plugin install authentication: contains a non-Error clone failure without 
         },
         resolvePluginPin: cloneCache.resolvePluginPin,
       };
-      const credentials = createCredentialOpsFake({ boundary: "memory" });
       const { ctx, notifications, run } = makeCtx();
 
       // act
       const outcome = await installPlugin({
         cloneCacheSeam: seam,
-        credentialOps: credentials.credentialOps,
         ctx,
         cwd,
         marketplace: "mp",
@@ -14099,16 +14069,15 @@ test("plugin install authentication: contains a non-Error clone failure without 
           severity: "error",
         },
       ]);
-      assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
     } finally {
       await rm(cwd, { force: true, recursive: true });
     }
   });
 });
 
-test("plugin install authentication: classifies a cancelled Device Flow clone without a cause line", async () => {
+test("plugin install authentication: classifies a GitHub clone that git found no credential for as {authentication required} with its https clone note", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "install-auth-cancelled-"));
+    const cwd = await mkdtemp(path.join(tmpdir(), "install-auth-no-credential-"));
     try {
       // arrange
       const fixtureRepoDir = path.join(cwd, "repo-fixture");
@@ -14120,40 +14089,41 @@ test("plugin install authentication: classifies a cancelled Device Flow clone wi
         pluginName: "private",
         source: { source: "github", repo: "org/private", sha: GIT_SOURCE_SHA },
       });
-      const cloneError = Object.assign(new Error("cancelled"), { code: "UserCanceledError" });
+      const cloneError = new GitCommandError(
+        { kind: "https-auth", detail: "no-credential" },
+        { operation: "clone", exitCode: 128 },
+      );
       const git = createGitOps({ cloneThrows: cloneError, fixtureSourceDir: fixtureRepoDir });
-      const credentials = createCredentialOpsFake({ boundary: "memory" });
-      const deviceFlow = installDeviceFlow();
       const { ctx, notifications, run } = makeCtx();
 
-      // act
+      // act: D-SG-24 keeps the clone on its one https attempt, so no ssh
+      // retry follows the refusal this case is about.
       const outcome = await installPlugin({
         cloneCacheSeam: seamWith(git.gitOps),
-        credentialOps: credentials.credentialOps,
         ctx,
         cwd,
-        deviceFlowHttp: deviceFlow.http,
         marketplace: "mp",
         run,
         plugin: "private",
         scope: "project",
+        transportContext: defaultPluginTransportContext({ CLAUDE_CODE_PLUGIN_PREFER_HTTPS: "1" }),
       });
 
       // assert
       assert.deepStrictEqual(outcome, {
-        cause: "cancelled\n\ncause: cancelled",
+        cause: `git clone failed: https-auth, exit code 128\n\ncause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
         error: cloneError,
         status: "failed",
       });
       assert.deepStrictEqual(notifications, [
         {
           message:
-            "A plugin operation has failed.\n\n● mp [project]\n  ⊘ private (failed) {authentication required}",
+            "A plugin operation has failed.\n\n● mp [project]\n  ⊘ private (failed) {authentication required}\n" +
+            "    Cloning via HTTPS: https://github.com/org/private.git\n" +
+            `    cause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
           severity: "error",
         },
       ]);
-      assert.deepStrictEqual(credentials.calls, { approve: [], fill: [], reject: [] });
-      assert.deepStrictEqual(deviceFlow.calls, { pollToken: [], requestCode: [] });
     } finally {
       await rm(cwd, { force: true, recursive: true });
     }
@@ -14884,8 +14854,20 @@ test("an unpinned ref-only source forwards the moving ref to its cold mirror clo
         version: "9.9.9",
       });
       assert.deepStrictEqual(
-        git.state.cloneCalls.map(({ ref, singleBranch, url }) => ({ ref, singleBranch, url })),
-        [{ ref: "main", singleBranch: true, url: "https://example.com/org/repo" }],
+        git.state.cloneCalls.map(({ ref, singleBranch, recurseSubmodules, url }) => ({
+          ref,
+          singleBranch,
+          recurseSubmodules,
+          url,
+        })),
+        [
+          {
+            ref: "main",
+            singleBranch: true,
+            recurseSubmodules: true,
+            url: "https://example.com/org/repo",
+          },
+        ],
       );
       assert.deepStrictEqual(notifications, []);
       assert.equal(
@@ -18875,7 +18857,7 @@ test("WLIF-01: an install succeeds unchanged when the staging sweep throws", asy
       ]);
       assert.equal(await readFile(locations.workflowsStagingDir, "utf8"), "not a directory");
       assert.deepStrictEqual(logged, [
-        `[hooks] install: workflows staging GC failed for hello@mp: ENOTDIR: not a directory, scandir '${locations.workflowsStagingDir}'`,
+        "[hooks] install: workflows staging GC failed for hello@mp: ENOTDIR: not a directory, scandir 'workflows-staging'",
       ]);
     } finally {
       await rm(cwd, { force: true, recursive: true });
@@ -18928,7 +18910,7 @@ test("WLIF-01: install debug-logs a leak when the staging sweep cannot remove an
         { message: "● mp [project]\n  ● hello v0.0.1 (installed)\n\n/reload to pick up changes" },
       ]);
       assert.deepStrictEqual(logged, [
-        `[hooks] install: workflows staging GC left 1 tree(s) for hello@mp: abandoned: EACCES: permission denied, rmdir '${abandoned}'`,
+        "[hooks] install: workflows staging GC left 1 tree(s) for hello@mp: abandoned: EACCES: permission denied, rmdir 'abandoned'",
       ]);
     } finally {
       await rm(cwd, { force: true, recursive: true });

@@ -45,7 +45,7 @@ import {
 } from "@cucumber/cucumber";
 
 import { inLoadOrder, resolveCompanion } from "../lib/companions.ts";
-import { GITHUB_REDIRECT_EXTENSION } from "../lib/github-device-flow/extension.ts";
+import { GITHUB_REDIRECT_EXTENSION } from "../lib/github-redirect/extension.ts";
 import { openHookGate, stopHookScripts } from "../lib/hook-files.ts";
 import {
   classifyMcpImplementation,
@@ -74,7 +74,12 @@ import { currentRun } from "./pi-process.ts";
 import type { CompanionName } from "../lib/companions.ts";
 import type { GitPluginRepository } from "../lib/git-plugin.ts";
 import type { HookGate } from "../lib/hook-files.ts";
-import type { GitHostTraffic, HttpsGitHost, RequestWindow } from "../lib/https-git-host/server.ts";
+import type {
+  GitHostRequestHeaders,
+  GitHostTraffic,
+  HttpsGitHost,
+  RequestWindow,
+} from "../lib/https-git-host/server.ts";
 import type { McpImplementation, McpProfile } from "../lib/mcp-implementation.ts";
 import type { NpmRegistryRequest } from "../lib/npm-registry.ts";
 import type { NotificationPayload, OfferedSkill, SessionReport } from "../lib/pi-commands.ts";
@@ -87,6 +92,8 @@ import type { PluginCompletion } from "../lib/plugin-completions.ts";
 import type { PublicationSites, PublishedMarketplace } from "../lib/published-marketplace.ts";
 import type { RunTokens } from "../lib/run-tokens.ts";
 import type { ScriptStep } from "../lib/scripted-model/script.ts";
+import type { SshGitHost } from "../lib/ssh-git-host/host.ts";
+import type { SshLaunchRecord } from "../lib/ssh-git-host/launch.ts";
 
 // Starting Pi takes most of a second and a command a tenth of that; the
 // margin covers a loaded CI runner.
@@ -174,12 +181,28 @@ export interface PiProfile {
    * `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL`, and a terminal session the
    * scenario starts afterwards gets the same environment and loads the same
    * `extraExtensions` (D-BG-01). `usePiWithProfile()` refuses it when
-   * `extraExtensions` lacks the GitHub redirect, because such a Pi would reach
-   * GitHub's real address with nothing to keep its requests on this machine.
-   * It also refuses it with `leadingExtensions`, which the terminal session
-   * cannot load ahead of the real extension.
+   * `extraExtensions` lacks the GitHub redirect, or when `httpsProxy` names no
+   * CONNECT proxy, because such a Pi or its system git would reach GitHub's
+   * real address with nothing to keep its requests on this machine
+   * (SG-HRN-01).
+   * It also refuses it with `leadingExtensions`, which the terminal
+   * session cannot load ahead of the real extension.
    */
   readonly withoutGitHubBaseOverride?: true;
+  /**
+   * The `https_proxy` of a profile Pi without the GitHub base override and of
+   * its terminal session: the harness CONNECT proxy that keeps every system
+   * git request of that Pi on this machine (D-BG-01). `usePiWithProfile()`
+   * refuses it on a profile that keeps the override.
+   */
+  readonly httpsProxy?: string;
+  /**
+   * Upstream's transport variables of a profile Pi without the GitHub base
+   * override and of its terminal session (D-SG-24). The run's shared Pi
+   * never sets them. `usePiWithProfile()` refuses them on a profile that
+   * keeps the override, whose GitHub clones never probe.
+   */
+  readonly variables?: ProfilePiVariables;
   /**
    * The profile Pi saves its session in the sandbox's sessions folder instead
    * of starting with `--no-session`, so a restart can start a new session or
@@ -239,6 +262,36 @@ const SESSION_KEEPING_RESTARTS: ReadonlySet<PiRestart> = new Set([
   "fork-session",
 ]);
 
+// The variables a scenario's own Pi may add to the run's git environment, one
+// at a time: the background update delay (D-PL8-09), upstream's git timeout
+// and keep variables (D-SG-13, D-SG-15), the debug log switch (OBS-01), and
+// the user's git transport list (D-SG-38).
+type ScenarioPiVariables = Pick<
+  RpcGitEnvironment,
+  | "PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS"
+  | "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS"
+  | "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE"
+  | "PI_CLAUDE_MARKETPLACE_DEBUG"
+  | "GIT_ALLOW_PROTOCOL"
+>;
+
+/**
+ * The variables a profile Pi without the GitHub base override may add to the
+ * run's git environment: upstream's switch to https and its remote-session
+ * marker (D-SG-24), the user's ssh command or program (D-SG-18), and the
+ * token variables a user's shell may hold, which the product never reads
+ * (SG-AUTH-01).
+ */
+export type ProfilePiVariables = Pick<
+  RpcGitEnvironment,
+  | "CLAUDE_CODE_PLUGIN_PREFER_HTTPS"
+  | "CLAUDE_CODE_REMOTE"
+  | "GIT_SSH_COMMAND"
+  | "GIT_SSH"
+  | "GITHUB_TOKEN"
+  | "GH_TOKEN"
+>;
+
 // What a profile Pi starts with: its profile, whether it starts with
 // `--no-mcp`, and its session flags.
 interface ProfileLaunch extends Omit<PiProfile, "session"> {
@@ -280,6 +333,9 @@ export class ScenarioWorld extends World {
   uncomparedSessionResults: readonly string[] = [];
   // A TUI message may produce background notices; its assertion compares the complete set.
   uncomparedTuiNotices = false;
+  // Where the TUI output stood when the scenario sent its message, so a notice
+  // step reads only what the message caused.
+  tuiMessageMark: number | undefined = undefined;
   backgroundForegroundWaitMs: number | undefined = undefined;
   backgroundRequestWindow: RequestWindow | undefined = undefined;
   // The scope bytes the config steps remembered, by scope.
@@ -304,8 +360,14 @@ export class ScenarioWorld extends World {
   npmRegistry: NpmRegistry | undefined = undefined;
   // The npm registry's log length when the last `When` step started; `support/npm-registry.ts` sets it.
   npmRequestWindow: number | undefined = undefined;
+  // The ssh stand-in's launch count when the last `When` step started; `support/ssh-git-host.ts` sets it.
+  sshLaunchWindow: number | undefined = undefined;
+  // The length of the stderr of the scenario's own Pi when the last `When`
+  // step started, so a debug-log step reads only that command's lines;
+  // `support/pi-debug-log.ts` sets it.
+  debugLogWindow: number | undefined = undefined;
   // The line count of each log in the profile Pi's harness directory when the
-  // last `When` step started; `support/github-device-flow.ts` sets it.
+  // last `When` step started; `support/github-redirect.ts` sets it.
   harnessLogWindow: ReadonlyMap<string, number> | undefined = undefined;
   private readonly published = new Map<string, PublishedMarketplace>();
   private readonly gitRepositories = new Map<string, GitPluginRepository>();
@@ -346,12 +408,22 @@ export class ScenarioWorld extends World {
 
   /**
    * The Pi the steps talk to: the one this scenario started with
-   * `usePiWithGitHubBaseUrl()`, `usePiWithBackgroundUpdateDelay()`, or
-   * `usePiWithProfile()`, or else the run's Pi, which the `Before()` hook has
-   * reset for this scenario.
+   * `usePiWithGitHubBaseUrl()`, `usePiWithBackgroundUpdateDelay()`,
+   * `usePiWithGitTimeout()`, `usePiWithKeptMarketplaceOnFailure()`,
+   * `usePiWithDebugLog()`, `usePiWithGitTransports()`, or
+   * `usePiWithProfile()`, or else the run's Pi,
+   * which the `Before()` hook has reset for this scenario.
    */
   get pi(): PiProcess {
     return this.scenarioPi ?? currentRun().pi;
+  }
+
+  /**
+   * Whether this scenario started a Pi of its own, so a step that reads what
+   * only such a Pi can hold, such as the debug log, can refuse the run's Pi.
+   */
+  get ownPiStarted(): boolean {
+    return this.scenarioPi !== undefined;
   }
 
   /**
@@ -385,6 +457,11 @@ export class ScenarioWorld extends World {
   /** The run's https git host, which the `Before()` hook has reset for this scenario. */
   get gitHost(): HttpsGitHost {
     return currentRun().gitHost;
+  }
+
+  /** The run's ssh stand-in, first on every Pi's PATH, which the `Before()` hook has reset. */
+  get sshHost(): SshGitHost {
+    return currentRun().sshHost;
   }
 
   /** Where the marketplace steps publish marketplaces of every source kind. */
@@ -576,6 +653,29 @@ export class ScenarioWorld extends World {
   }
 
   /**
+   * Returns the path and the headers of each request the git host received
+   * since the last `When` step started (SG-AUTH-01).
+   */
+  requestHeadersOfLastCommand(): readonly GitHostRequestHeaders[] {
+    const window = this.requestWindow;
+    if (window === undefined) {
+      throw new Error("no command has run in this scenario");
+    }
+
+    return this.gitHost.requestHeadersSince(window);
+  }
+
+  /** Returns the launches of the ssh stand-in since the last `When` step started. */
+  async sshLaunchesOfLastCommand(): Promise<SshLaunchRecord[]> {
+    const window = this.sshLaunchWindow;
+    if (window === undefined) {
+      throw new Error("no command has run in this scenario");
+    }
+
+    return this.sshHost.launchesSince(window);
+  }
+
+  /**
    * Returns the npm registry of this scenario, starting it the first time.
    * Starting it writes the sandbox `.npmrc` that points npm at it, before any
    * plugin ships a package file, so no npm run reaches the public registry.
@@ -755,6 +855,37 @@ export class ScenarioWorld extends World {
   }
 
   /**
+   * Starts a second Pi as `usePiWithGitHubBaseUrl()` does, except that its
+   * PATH is one empty directory that the scenario owns, so the extension finds
+   * no git (SG-PRC-06). Pi itself starts from the absolute Node path, so it
+   * needs nothing on PATH. The environment keeps its key set; only the value
+   * of PATH changes. The scenario's release stops that Pi and then removes
+   * the directory.
+   */
+  async usePiWithoutGit(): Promise<void> {
+    const run = currentRun();
+    const searchPath = await mkdtemp(path.join(run.root, "no-git-path-"));
+    this.onRelease(() => rm(searchPath, { recursive: true, force: true }));
+    await this.usePiWith({ ...run.piEnvironment, PATH: searchPath });
+  }
+
+  /**
+   * Starts a second Pi as `usePiWithoutGit()` does, except that its one PATH
+   * directory holds an executable `git`, a `/bin/sh` script that exits with
+   * code 1 and prints nothing for every command. So every git command the
+   * extension runs fails with no output, the class whose remedy points to the
+   * debug log (D-SG-33, D-SG-34). The script runs nothing else. The
+   * scenario's release stops that Pi and then removes the directory.
+   */
+  async usePiWithSilentGit(): Promise<void> {
+    const run = currentRun();
+    const searchPath = await mkdtemp(path.join(run.root, "silent-git-path-"));
+    this.onRelease(() => rm(searchPath, { recursive: true, force: true }));
+    await writeFile(path.join(searchPath, "git"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    await this.usePiWith({ ...run.piEnvironment, PATH: searchPath });
+  }
+
+  /**
    * Starts a second Pi as `usePiWithGitHubBaseUrl()` does, except that the
    * maximum delay of the background update is `value` (D-PL8-09) instead of
    * the GitHub base override. A Pi's environment is fixed when it starts, and
@@ -762,12 +893,49 @@ export class ScenarioWorld extends World {
    * ten-minute maximum.
    */
   async usePiWithBackgroundUpdateDelay(value: string): Promise<void> {
-    const environment = {
-      ...currentRun().piEnvironment,
-      PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS: value,
-    } satisfies RpcGitEnvironment;
-    this.tuiEnvironment = environment;
-    await this.usePiWith(environment);
+    await this.usePiWithVariables({ PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS: value });
+  }
+
+  /**
+   * Starts a second Pi as `usePiWithBackgroundUpdateDelay()` does, except
+   * that upstream's `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS` is `value` (D-SG-13).
+   * The run's Pi never sets that variable, so its git commands keep the
+   * 120-second default, and no other scenario's Pi sees the value.
+   */
+  async usePiWithGitTimeout(value: string): Promise<void> {
+    await this.usePiWithVariables({ CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS: value });
+  }
+
+  /**
+   * Starts a second Pi as `usePiWithBackgroundUpdateDelay()` does, except
+   * that upstream's `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE` is
+   * `value` (D-SG-15). The run's Pi never sets that variable, so its update
+   * of an unreachable marketplace fails, and no other scenario's Pi sees the
+   * value.
+   */
+  async usePiWithKeptMarketplaceOnFailure(value: string): Promise<void> {
+    await this.usePiWithVariables({ CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE: value });
+  }
+
+  /**
+   * Starts a second Pi as `usePiWithBackgroundUpdateDelay()` does, except
+   * that `PI_CLAUDE_MARKETPLACE_DEBUG` is `value`, so the extension writes its
+   * debug log to that Pi's stderr (OBS-01). The run's Pi never sets that
+   * variable, so its stderr holds no debug line, and no other scenario's Pi
+   * sees the value.
+   */
+  async usePiWithDebugLog(value: string): Promise<void> {
+    await this.usePiWithVariables({ PI_CLAUDE_MARKETPLACE_DEBUG: value });
+  }
+
+  /**
+   * Starts a second Pi as `usePiWithBackgroundUpdateDelay()` does, except
+   * that git's `GIT_ALLOW_PROTOCOL` is `value`, the user's own list of the
+   * transports git may use (D-SG-38). The run's Pi never sets that variable,
+   * and no other scenario's Pi sees the value.
+   */
+  async usePiWithGitTransports(value: string): Promise<void> {
+    await this.usePiWithVariables({ GIT_ALLOW_PROTOCOL: value });
   }
 
   /**
@@ -797,7 +965,21 @@ export class ScenarioWorld extends World {
     }
 
     if (profile.withoutGitHubBaseOverride === true) {
+      // SG-HRN-01: without the CONNECT proxy, the system git of a Pi
+      // that has no base override would reach the real github.com.
+      if (profile.httpsProxy === undefined) {
+        throw new Error(
+          "a profile Pi without the GitHub base override needs the harness CONNECT proxy as its https_proxy",
+        );
+      }
+
       this.keepTerminalSessionLocal(profile);
+    } else if (profile.httpsProxy !== undefined) {
+      throw new Error("only a profile Pi without the GitHub base override takes a proxy");
+    } else if (profile.variables !== undefined) {
+      throw new Error(
+        "only a profile Pi without the GitHub base override takes upstream's transport variables",
+      );
     }
 
     const harness = harnessDirectory(currentRun().sandbox.home);
@@ -1230,6 +1412,18 @@ export class ScenarioWorld extends World {
     }
   }
 
+  // Starts a Pi with the run's git environment plus `variables`, as
+  // `usePiWith()` does, and gives a terminal session of the scenario the same
+  // environment.
+  private async usePiWithVariables(variables: ScenarioPiVariables): Promise<void> {
+    const environment = {
+      ...currentRun().piEnvironment,
+      ...variables,
+    } satisfies RpcGitEnvironment;
+    this.tuiEnvironment = environment;
+    await this.usePiWith(environment);
+  }
+
   // Starts a Pi in the run's sandbox with `environment`, stops it with the
   // scenario, and makes it the Pi the steps talk to.
   private async usePiWith(environment: RpcGitEnvironment): Promise<void> {
@@ -1322,17 +1516,21 @@ async function savedPayloads(pi: PiProcess): Promise<readonly NotificationPayloa
 }
 
 // The run's git environment for a profile Pi, without the GitHub base
-// override when the profile asks for that (D-BG-01).
+// override and with the profile's proxy and upstream variables when the
+// profile asks for that (D-BG-01, D-SG-24).
 function profileGitEnvironment(
-  profile: Pick<PiProfile, "withoutGitHubBaseOverride">,
+  profile: Pick<PiProfile, "withoutGitHubBaseOverride" | "httpsProxy" | "variables">,
 ): RpcGitEnvironment {
   const { piEnvironment } = currentRun();
   if (profile.withoutGitHubBaseOverride !== true) {
     return piEnvironment;
   }
 
-  const { PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL: _override, ...environment } = piEnvironment;
-  return environment;
+  const { PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL: _override, ...base } = piEnvironment;
+  const environment = { ...base, ...profile.variables };
+  return profile.httpsProxy === undefined
+    ? environment
+    : { ...environment, https_proxy: profile.httpsProxy, no_proxy: "127.0.0.1" };
 }
 
 // The launch of a profile Pi after `restart` changes `launch`. An open or a

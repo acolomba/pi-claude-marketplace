@@ -15,7 +15,7 @@
 
 import { createHash } from "node:crypto";
 
-import { GITHUB_ORIGIN } from "../shared/github-base-url.ts";
+import { GITHUB_ORIGIN, gitHubAddressOf } from "../shared/github-base-url.ts";
 
 import { ensureGitSuffix, parsePluginSource, stripSlashAndFragment } from "./source.ts";
 
@@ -39,6 +39,68 @@ const KEY_TRUNC = 12;
 export function pluginCloneKey(canonicalUrl: string, fullSha: string): string {
   const left = createHash("sha256").update(canonicalUrl).digest("hex").slice(0, KEY_TRUNC);
   return `${left}-${fullSha.slice(0, KEY_TRUNC)}`;
+}
+
+/**
+ * D-SG-36: the key of a per-commit copy whose submodules are filled,
+ * `pluginCloneKey(canonicalUrl, fullSha)` followed by `-submodules`.
+ *
+ * A copy's tree is identified by its clone URL, its commit, and whether its
+ * submodules are filled. Only the copy of a `github` or `url` source whose
+ * tree has `.gitmodules` is filled, so only that copy takes this key, and a
+ * pinned or `git-subdir` copy of the same commit, whose submodule directories
+ * stay empty, keeps `pluginCloneKey`'s. The two trees never share a
+ * directory, and a plain copy made before submodules were filled is never
+ * read as a filled one. The read-only presence probe never computes this
+ * key: it looks for the mirror of an unpinned source and the plain key of a
+ * pinned one.
+ */
+export function pluginSubmoduleCopyKey(canonicalUrl: string, fullSha: string): string {
+  return `${pluginCloneKey(canonicalUrl, fullSha)}-submodules`;
+}
+
+/**
+ * D-SG-09, D-SG-39: the key of the release-tag copy of a `github` or `url`
+ * marketplace, `pluginCloneKey(canonicalUrl, fullSha)` followed by
+ * `-marketplace`.
+ *
+ * The tag copy runs the marketplace submodule step, so it holds the
+ * submodules that hold the tag's plugin files and no other. A pinned plugin
+ * copy of the same repository and commit holds none, and a filled plugin
+ * copy holds every one, so neither tree may serve as the other. A tag copy
+ * made before the step ran also holds none, and it keeps the plain key, so
+ * it is never read as one that has them.
+ */
+export function marketplaceTagCopyKey(canonicalUrl: string, fullSha: string): string {
+  return `${pluginCloneKey(canonicalUrl, fullSha)}-marketplace`;
+}
+
+/**
+ * Every key a `plugin-clones/` entry can have: a mirror key (`pluginMirrorKey`)
+ * alone, or with the `-<sha12>` of a per-commit copy (`pluginCloneKey`),
+ * optionally followed by `-submodules` (`pluginSubmoduleCopyKey`, D-SG-36) or
+ * `-marketplace` (`marketplaceTagCopyKey`, D-SG-39). Group 1 is the mirror
+ * key, and group 2 the per-commit part.
+ */
+const PLUGIN_CLONE_KEY = /^([0-9a-f]{12})(-[0-9a-f]{12}(?:-submodules|-marketplace)?)?$/;
+
+/**
+ * UF-1 / NFR-10: whether `key` is the key of a `plugin-clones/` entry, a
+ * mirror or a per-commit copy of any kind. This is the one rule for the key
+ * shapes, so the containment check and the clone GC accept the same entries.
+ */
+export function isPluginCloneKey(key: string): boolean {
+  return PLUGIN_CLONE_KEY.test(key);
+}
+
+/**
+ * GIT-02 / D-16-07: the mirror key of the per-commit copy key `key`, its
+ * left 12 hex digits, or undefined when `key` is a mirror key or no plugin
+ * clone key at all.
+ */
+export function perCommitMirrorKey(key: string): string | undefined {
+  const match = PLUGIN_CLONE_KEY.exec(key);
+  return match?.[2] === undefined ? undefined : match[1];
 }
 
 /**
@@ -108,29 +170,45 @@ export function networkCloneUrl(source: UrlSource | GitSubdirSource | GitHubSour
 }
 
 /**
- * Q-03 / MA-12: whether a leftover clone's recorded `origin` url names the same
- * repository as `source`. Both sides reduce to their `canonicalCloneUrl`
- * identity and compare after WHATWG URL normalization, so the host compares
- * case-insensitively (RFC 3986 section 3.2.2). github spellings fold through
- * the parser (D-76-02), so a leftover created before that fold is recognized.
- * A trailing `.git` and a `#<ref>` strip through the identity composition. The
- * path compares exactly (D-3-01), so `owner/Repo` and `owner/repo` differ even
- * where GitHub treats them as one repository (the IN-05 limitation). An origin
- * that parses to another kind, or whose identity is not a URL, never matches.
+ * D-SG-23: whether two repository identities name one GitHub repository, the
+ * way Claude Code folds them: true or false when either folds through
+ * `gitHubAddressOf` (a GitHub identity never matches a non-GitHub one), and
+ * undefined when neither does, so the caller runs its own exact compare.
+ */
+export function gitHubRepositoriesMatch(identity: string, other: string): boolean | undefined {
+  const repository = gitHubAddressOf(identity)?.repository;
+  const otherRepository = gitHubAddressOf(other)?.repository;
+  return repository === undefined && otherRepository === undefined
+    ? undefined
+    : repository === otherRepository;
+}
+
+/**
+ * Q-03 / MA-12 / D-SG-23: whether a leftover clone's recorded `origin` url
+ * names the same repository as `source`. Every GitHub spelling folds first
+ * (`gitHubRepositoriesMatch`), so `git@github.com:Acme/Tools.git`,
+ * `ssh://git@github.com/acme/tools`, and the github source `acme/tools` are
+ * one repository, the owner and repo compared without case (closes IN-05). A
+ * non-GitHub origin reduces to its `canonicalCloneUrl` identity, which strips
+ * a trailing `.git` and a `#<ref>`, and compares exactly with the source's:
+ * after WHATWG URL normalization when both are URLs, so the host compares
+ * case-insensitively (RFC 3986 section 3.2.2), and as text when either is an
+ * scp address. An origin that parses to another kind never matches.
  */
 export function originMatchesSource(originUrl: string, source: GitHubSource | UrlSource): boolean {
+  const sourceIdentity = canonicalCloneUrl(source);
+  const gitHubMatch = gitHubRepositoriesMatch(originUrl, sourceIdentity);
+  if (gitHubMatch !== undefined) {
+    return gitHubMatch;
+  }
+
   const origin = parsePluginSource(originUrl);
   if (origin.kind !== "github" && origin.kind !== "url") {
     return false;
   }
 
-  const originIdentity = normalizedIdentity(canonicalCloneUrl(origin));
-  return (
-    originIdentity !== undefined && originIdentity === normalizedIdentity(canonicalCloneUrl(source))
-  );
-}
-
-/** The WHATWG-normalized `href` of a clone identity, or undefined when it is not a URL. */
-function normalizedIdentity(identity: string): string | undefined {
-  return URL.canParse(identity) ? new URL(identity).href : undefined;
+  const originIdentity = canonicalCloneUrl(origin);
+  return URL.canParse(originIdentity) && URL.canParse(sourceIdentity)
+    ? new URL(originIdentity).href === new URL(sourceIdentity).href
+    : originIdentity === sourceIdentity;
 }

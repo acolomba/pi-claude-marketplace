@@ -36,7 +36,6 @@ import { devNull } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import * as git from "isomorphic-git";
 import lockfile from "proper-lockfile";
 import { mock, verify, when } from "strong-mock";
 
@@ -48,6 +47,7 @@ import {
   githubSource,
   pathSource,
 } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { createPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
   materializeOrRefreshPluginMirror,
   materializePluginClone,
@@ -67,6 +67,7 @@ import {
 import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { softDepStatus } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import {
+  GitCommandError,
   InvalidGitHubBaseUrlError,
   StateLockCompromisedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -76,8 +77,8 @@ import {
   mergeMarketplaceIntoState,
   seedAutoupdateConfig,
 } from "../../edge/handlers/marketplace-seed.ts";
-import { createCredentialOpsFake } from "../../platform/credential-ops-fake.ts";
 import { createGitOpsFake } from "../../platform/git-ops-fake.ts";
+import { gitTestCheckout, initGitTestCheckout } from "../../platform/git-test-repository.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { noStatusReaders, statusReaders, statusSnapshot } from "../../platform/mcp-status-seed.ts";
 import {
@@ -90,6 +91,10 @@ import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification
 import { whileStateLockHeld } from "../state-lock.ts";
 
 import type { ParsedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import type {
+  CloneTransport,
+  PluginTransportContext,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type { GitOps } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type * as InfoOrchestrator from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/info.ts";
 import type { McpStatusReaders } from "../../../extensions/pi-claude-marketplace/platform/mcp-status.ts";
@@ -97,7 +102,10 @@ import type {
   CommandInventoryItem,
   ToolInventoryItem,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { GitFailure } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
+import type { CloneTransportNote } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TestContext } from "node:test";
 
@@ -221,22 +229,9 @@ async function withFsPromiseFault<T>(
   return actionOutcome;
 }
 
-function createCredentialOps() {
-  const credentials = createCredentialOpsFake({ boundary: "memory" });
-  return {
-    credOps: credentials.credentialOps,
-    state: {
-      get approveCalls() {
-        return credentials.calls.approve;
-      },
-      get fillCalls() {
-        return credentials.calls.fill;
-      },
-      get rejectCalls() {
-        return credentials.calls.reject;
-      },
-    },
-  };
+/** SG-PRC-05: a system-git clone that failed as `failure`. */
+function cloneFailure(failure: GitFailure): GitCommandError {
+  return new GitCommandError(failure, { operation: "clone", exitCode: 128 });
 }
 
 interface GitOpsAdapterOptions {
@@ -257,6 +252,7 @@ const ALLOWED_INFO_REMOTES = [
   "https://example.com/repo",
   "https://example.com/repo.git",
   "https://example.com/warmdecl",
+  "https://github.com/acme/alpha.git",
   "https://github.com/owner/gh-mp.git",
 ] as const;
 
@@ -297,20 +293,8 @@ function createGitOps(initial: GitOpsAdapterOptions = {}) {
     async clone(options) {
       await git.gitOps.clone(options);
     },
-    async fetch(options) {
-      await git.gitOps.fetch(options);
-    },
     async resolveRef(options) {
-      try {
-        return await git.gitOps.resolveRef(options);
-      } catch (error) {
-        const remoteOid = git.state.remoteRefs[options.ref];
-        if (remoteOid !== undefined) {
-          return remoteOid;
-        }
-
-        throw error;
-      }
+      return (await git.gitOps.resolveRef(options)) ?? git.state.remoteRefs[options.ref];
     },
     async resolveRemoteRef(options) {
       return git.gitOps.resolveRemoteRef(options);
@@ -323,8 +307,8 @@ function createGitOps(initial: GitOpsAdapterOptions = {}) {
       get cloneCalls() {
         return git.state.calls.clone;
       },
-      get fetchCalls() {
-        return git.state.calls.fetch;
+      get resolveRemoteRefCalls() {
+        return git.state.calls.resolveRemoteRef;
       },
     },
   };
@@ -558,14 +542,8 @@ async function seedWarmMirror(opts: {
     await writeFile(abs, "", "utf8");
   }
 
-  await git.init({ fs, dir: mirrorDir, defaultBranch: "main" });
-  await git.add({ fs, dir: mirrorDir, filepath: ".claude-plugin/plugin.json" });
-  await git.commit({
-    fs,
-    dir: mirrorDir,
-    message: "initial",
-    author: { name: "test", email: "test@example.com" },
-  });
+  const checkout = await initGitTestCheckout(mirrorDir);
+  await checkout.commitPaths("initial", [".claude-plugin/plugin.json"]);
 }
 
 /**
@@ -604,14 +582,8 @@ async function seedWarmSubdirMirror(opts: {
     await writeFile(abs, "", "utf8");
   }
 
-  await git.init({ fs, dir: mirrorDir, defaultBranch: "main" });
-  await git.add({ fs, dir: mirrorDir, filepath: "." });
-  await git.commit({
-    fs,
-    dir: mirrorDir,
-    message: "initial",
-    author: { name: "test", email: "test@example.com" },
-  });
+  const checkout = await initGitTestCheckout(mirrorDir);
+  await checkout.commitAll("initial");
 }
 
 // ---------------------------------------------------------------------------
@@ -4162,14 +4134,6 @@ test("plugin info manifest absent: D-96-04 / ENBL-17: `info --fetch` on a disabl
       scope: "user",
       cwd,
       fetch: true,
-      deviceFlowHttp: {
-        requestCode() {
-          return Promise.reject(new Error("device flow was not expected"));
-        },
-        pollToken() {
-          return Promise.reject(new Error("device flow was not expected"));
-        },
-      },
     });
 
     // assert
@@ -4371,9 +4335,9 @@ test("plugin info manifest absent: D-96-04: a mixed disabled + state-only `--fet
 // the guard by threading a `fetchCtx` into `buildStateOnlyInstalledRow` and
 // probing, and these tests go red.
 //
-// The clone-cache seam and the credential ops are the ONLY two routes from this
-// file to a network call or a credential read, so pinning all five counters at
-// zero covers the whole boundary.
+// The clone-cache seam is the ONLY route from this file to a network call, and
+// a credential is read only by a git run behind that seam, so pinning both of
+// its counters at zero covers the whole boundary.
 
 /** The byte-exact single-scope state-only block, shared by the INFO-12 cases. */
 const STATE_ONLY_BLOCK = [
@@ -4382,7 +4346,7 @@ const STATE_ONLY_BLOCK = [
   "    skills: alpha-skill",
 ].join("\n");
 
-test("plugin info manifest absent: INFO-12 / NFR-5: `info --fetch` on a manifest-absent record makes ZERO clone-seam and ZERO credential-seam calls", async () => {
+test("plugin info manifest absent: INFO-12 / NFR-5: `info --fetch` on a manifest-absent record makes ZERO clone-seam calls", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -4396,7 +4360,6 @@ test("plugin info manifest absent: INFO-12 / NFR-5: `info --fetch` on a manifest
     });
 
     const { gitOps, state: gitState } = createGitOps({});
-    const { credOps: credentialOps, state: credState } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx(2);
     // act
     await getPluginInfo({
@@ -4408,26 +4371,14 @@ test("plugin info manifest absent: INFO-12 / NFR-5: `info --fetch` on a manifest
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // assert
     assert.equal(gitState.cloneCalls.length, 0, "INFO-12: the state-only arm must not clone");
-    assert.equal(gitState.fetchCalls.length, 0, "INFO-12: the state-only arm must not fetch");
     assert.equal(
-      credState.fillCalls.length,
+      gitState.resolveRemoteRefCalls.length,
       0,
-      "INFO-12: the state-only arm must not read a credential",
-    );
-    assert.equal(
-      credState.approveCalls.length,
-      0,
-      "INFO-12: the state-only arm must not store a credential",
-    );
-    assert.equal(
-      credState.rejectCalls.length,
-      0,
-      "INFO-12: the state-only arm must not erase a credential",
+      "INFO-12: the state-only arm must not ask the remote",
     );
 
     // The row itself is byte-identical to the bare INFO-09 render: `--fetch`
@@ -4451,7 +4402,6 @@ test("plugin info manifest absent: INFO-12 / NFR-5: bare `info` on a manifest-ab
 
     // The seams are supplied but `fetch` is omitted: nothing may run.
     const { gitOps, state: gitState } = createGitOps({});
-    const { credOps: credentialOps, state: credState } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
     // act
     await getPluginInfo({
@@ -4462,19 +4412,15 @@ test("plugin info manifest absent: INFO-12 / NFR-5: bare `info` on a manifest-ab
       scope: "user",
       cwd,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // assert
     assert.equal(gitState.cloneCalls.length, 0, "INFO-12: bare info must not clone");
-    assert.equal(gitState.fetchCalls.length, 0, "INFO-12: bare info must not fetch");
-    assert.equal(credState.fillCalls.length, 0, "INFO-12: bare info must not read a credential");
     assert.equal(
-      credState.approveCalls.length,
+      gitState.resolveRemoteRefCalls.length,
       0,
-      "INFO-12: bare info must not store a credential",
+      "INFO-12: bare info must not ask the remote",
     );
-    assert.equal(credState.rejectCalls.length, 0, "INFO-12: bare info must not erase a credential");
     assert.equal(notifications[0]!.message, STATE_ONLY_BLOCK);
   });
 });
@@ -4496,7 +4442,6 @@ test("plugin info manifest absent: INFO-12 / NFR-5: a git-source-shaped manifest
     });
 
     const { gitOps, state: gitState } = createGitOps({});
-    const { credOps: credentialOps, state: credState } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx(2);
     // act
     await getPluginInfo({
@@ -4508,26 +4453,14 @@ test("plugin info manifest absent: INFO-12 / NFR-5: a git-source-shaped manifest
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // assert
     assert.equal(gitState.cloneCalls.length, 0, "INFO-12: a remote-shaped record must not clone");
-    assert.equal(gitState.fetchCalls.length, 0, "INFO-12: a remote-shaped record must not fetch");
     assert.equal(
-      credState.fillCalls.length,
+      gitState.resolveRemoteRefCalls.length,
       0,
-      "INFO-12: a remote-shaped record must not read a credential",
-    );
-    assert.equal(
-      credState.approveCalls.length,
-      0,
-      "INFO-12: a remote-shaped record must not store a credential",
-    );
-    assert.equal(
-      credState.rejectCalls.length,
-      0,
-      "INFO-12: a remote-shaped record must not erase a credential",
+      "INFO-12: a remote-shaped record must not ask the remote",
     );
     assert.equal(notifications[0]!.message, STATE_ONLY_BLOCK);
   });
@@ -4562,7 +4495,6 @@ test("plugin info manifest absent: ENBL-17 / NFR-5: a DISABLED manifest-absent r
     });
 
     const { gitOps, state: gitState } = createGitOps({});
-    const { credOps: credentialOps, state: credState } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx(2);
     // act
     await getPluginInfo({
@@ -4574,26 +4506,14 @@ test("plugin info manifest absent: ENBL-17 / NFR-5: a DISABLED manifest-absent r
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // assert
     assert.equal(gitState.cloneCalls.length, 0, "ENBL-17: the disabled arm must not clone");
-    assert.equal(gitState.fetchCalls.length, 0, "ENBL-17: the disabled arm must not fetch");
     assert.equal(
-      credState.fillCalls.length,
+      gitState.resolveRemoteRefCalls.length,
       0,
-      "ENBL-17: the disabled arm must not read a credential",
-    );
-    assert.equal(
-      credState.approveCalls.length,
-      0,
-      "ENBL-17: the disabled arm must not store a credential",
-    );
-    assert.equal(
-      credState.rejectCalls.length,
-      0,
-      "ENBL-17: the disabled arm must not erase a credential",
+      "ENBL-17: the disabled arm must not ask the remote",
     );
 
     // Zero calls AND the full inventory: a guard that reached zero by returning
@@ -4641,7 +4561,6 @@ test("plugin info manifest absent: ENBL-17 / NFR-5: `info --fetch` on a DISABLED
     });
 
     const { gitOps, state: gitState } = createGitOps({});
-    const { credOps: credentialOps, state: credState } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx(2);
     // act
     await getPluginInfo({
@@ -4653,7 +4572,6 @@ test("plugin info manifest absent: ENBL-17 / NFR-5: `info --fetch` on a DISABLED
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // assert
@@ -4663,24 +4581,9 @@ test("plugin info manifest absent: ENBL-17 / NFR-5: `info --fetch` on a DISABLED
       "ENBL-17: a disabled declared record must not clone",
     );
     assert.equal(
-      gitState.fetchCalls.length,
+      gitState.resolveRemoteRefCalls.length,
       0,
-      "ENBL-17: a disabled declared record must not fetch",
-    );
-    assert.equal(
-      credState.fillCalls.length,
-      0,
-      "ENBL-17: a disabled declared record must not read a credential",
-    );
-    assert.equal(
-      credState.approveCalls.length,
-      0,
-      "ENBL-17: a disabled declared record must not store a credential",
-    );
-    assert.equal(
-      credState.rejectCalls.length,
-      0,
-      "ENBL-17: a disabled declared record must not erase a credential",
+      "ENBL-17: a disabled declared record must not ask the remote",
     );
 
     // The rendered pair, so a guard that reached zero by dropping the block
@@ -6583,11 +6486,11 @@ test("NFR-5: info renders an uninstalled git plugin `(remote)` with no plugin-cl
 //
 // A real clone-cache seam over a mock gitOps lets the fetch hook materialize a
 // cold clone/mirror without touching the network; the production
-// `buildAuthForHost` runs inside info. Tests inject this via
+// `authBundleFor` runs inside info. Tests inject this via
 // `GetPluginInfoOptions.cloneCacheSeam`.
 function fetchSeamWith(gitOps: GitOps): InfoCloneCacheSeam {
   return {
-    resolvePluginPin: (args) => resolvePluginPin({ ...args, gitOps }),
+    resolvePluginPin,
     materializePluginClone: (args) => materializePluginClone({ ...args, gitOps }),
     materializeOrRefreshPluginMirror: (args) =>
       materializeOrRefreshPluginMirror({ ...args, gitOps }),
@@ -6637,7 +6540,6 @@ test("FTCH-03: info --fetch on a COLD pinned git plugin materializes the clone t
     });
 
     const { gitOps, state: gitState } = createGitOps({ fixtureSourceDir: fixtureRepoDir });
-    const { credOps: credentialOps } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -6650,7 +6552,6 @@ test("FTCH-03: info --fetch on a COLD pinned git plugin materializes the clone t
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // The mirror was materialized (network on cache miss), then resolved warm.
@@ -6683,11 +6584,8 @@ test("D-81-04: info --fetch degrades to `components: not resolved` + an existing
 
     // A network-typed clone failure: the fetch hook must catch it and fall
     // through to the componentsResolved: false arm with `network unreachable`.
-    const netErr = Object.assign(new Error("getaddrinfo ENOTFOUND example.com"), {
-      code: "ENOTFOUND",
-    });
+    const netErr = cloneFailure({ kind: "network", curlCode: 6 });
     const { gitOps } = createGitOps({ cloneThrows: netErr });
-    const { credOps: credentialOps } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
 
     // getPluginInfo MUST resolve (not reject) even though the fetch threw.
@@ -6701,7 +6599,6 @@ test("D-81-04: info --fetch degrades to `components: not resolved` + an existing
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // assert
@@ -6731,7 +6628,6 @@ test("NFR-5: bare info (no --fetch) on a COLD git plugin makes ZERO git-seam cal
 
     // The seam is provided but `fetch` is omitted: the hook must NOT run.
     const { gitOps, state: gitState } = createGitOps({});
-    const { credOps: credentialOps } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -6743,12 +6639,15 @@ test("NFR-5: bare info (no --fetch) on a COLD git plugin makes ZERO git-seam cal
       scope: "user",
       cwd,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // assert
     assert.equal(gitState.cloneCalls.length, 0, "bare info must not clone (network-free)");
-    assert.equal(gitState.fetchCalls.length, 0, "bare info must not fetch (network-free)");
+    assert.equal(
+      gitState.resolveRemoteRefCalls.length,
+      0,
+      "bare info must not ask the remote (network-free)",
+    );
     const msg = notifications[0]!.message;
     assert.match(msg, /◌ gplug v1\.0\.0 \(remote\)/, msg);
   });
@@ -6775,7 +6674,6 @@ test("OUT-05 / NFR-5 / OUT-03: a COLD git plugin whose entry declares `defaultEn
     // this evidence: a source grep says the module holds no git import, while
     // the count says the injected surface was never reached at run time.
     const { gitOps, state: gitState } = createGitOps({});
-    const { credOps: credentialOps } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -6787,7 +6685,6 @@ test("OUT-05 / NFR-5 / OUT-03: a COLD git plugin whose entry declares `defaultEn
       scope: "user",
       cwd,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // The pair asserted in one run: the claim IS made, and nothing was fetched
@@ -6797,7 +6694,7 @@ test("OUT-05 / NFR-5 / OUT-03: a COLD git plugin whose entry declares `defaultEn
     // bytes, so the row cannot testify about its own source.
     // assert
     assert.equal(gitState.cloneCalls.length, 0, "the claim must cost no clone");
-    assert.equal(gitState.fetchCalls.length, 0, "the claim must cost no fetch");
+    assert.equal(gitState.resolveRemoteRefCalls.length, 0, "the claim must cost no ls-remote");
     assert.deepStrictEqual(notifications, [
       {
         message: [
@@ -6835,11 +6732,8 @@ test("D-78-04 / D-81-04: info --fetch on an INSTALLED git plugin with a missing 
       installed: { gplug: { version: "1.0.0" } },
     });
 
-    const netErr = Object.assign(new Error("getaddrinfo ENOTFOUND example.com"), {
-      code: "ENOTFOUND",
-    });
+    const netErr = cloneFailure({ kind: "network", curlCode: 6 });
     const { gitOps } = createGitOps({ cloneThrows: netErr });
-    const { credOps: credentialOps } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -6852,7 +6746,6 @@ test("D-78-04 / D-81-04: info --fetch on an INSTALLED git plugin with a missing 
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // assert
@@ -6885,7 +6778,6 @@ test("GHB-03: info --fetch on a not-installed GitHub plugin fails the command on
     });
     setGitHubBaseUrl(t, "http://mirror.example");
     const { gitOps, state: gitState } = createGitOps({});
-    const { credOps: credentialOps } = createCredentialOps();
     const ctx = mock<ExtensionContext>({ exactParams: true, name: "invalid base context" });
 
     // act & assert
@@ -6900,7 +6792,6 @@ test("GHB-03: info --fetch on a not-installed GitHub plugin fails the command on
           cwd,
           fetch: true,
           cloneCacheSeam: fetchSeamWith(gitOps),
-          credentialOps,
         }),
       (error: unknown) => {
         assert.deepStrictEqual(
@@ -6913,7 +6804,7 @@ test("GHB-03: info --fetch on a not-installed GitHub plugin fails the command on
 
     // assert
     assert.deepStrictEqual(gitState.cloneCalls, []);
-    assert.deepStrictEqual(gitState.fetchCalls, []);
+    assert.deepStrictEqual(gitState.resolveRemoteRefCalls, []);
     verify(ctx);
   });
 });
@@ -6936,7 +6827,6 @@ test("GHB-03: info --fetch on an installed GitHub plugin fails the command on an
     });
     setGitHubBaseUrl(t, "http://mirror.example");
     const { gitOps, state: gitState } = createGitOps({});
-    const { credOps: credentialOps } = createCredentialOps();
     const ctx = mock<ExtensionContext>({ exactParams: true, name: "invalid base context" });
 
     // act & assert
@@ -6951,7 +6841,6 @@ test("GHB-03: info --fetch on an installed GitHub plugin fails the command on an
           cwd,
           fetch: true,
           cloneCacheSeam: fetchSeamWith(gitOps),
-          credentialOps,
         }),
       (error: unknown) => {
         assert.deepStrictEqual(
@@ -6964,7 +6853,7 @@ test("GHB-03: info --fetch on an installed GitHub plugin fails the command on an
 
     // assert
     assert.deepStrictEqual(gitState.cloneCalls, []);
-    assert.deepStrictEqual(gitState.fetchCalls, []);
+    assert.deepStrictEqual(gitState.resolveRemoteRefCalls, []);
     verify(ctx);
   });
 });
@@ -6986,7 +6875,6 @@ test("GHB-04 / NFR-5: bare info on a GitHub plugin ignores an invalid base", asy
     });
     setGitHubBaseUrl(t, "http://mirror.example");
     const { gitOps, state: gitState } = createGitOps({});
-    const { credOps: credentialOps } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -6998,7 +6886,6 @@ test("GHB-04 / NFR-5: bare info on a GitHub plugin ignores an invalid base", asy
       scope: "user",
       cwd,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // assert
@@ -7012,7 +6899,7 @@ test("GHB-04 / NFR-5: bare info on a GitHub plugin ignores an invalid base", asy
       },
     ]);
     assert.deepStrictEqual(gitState.cloneCalls, []);
-    assert.deepStrictEqual(gitState.fetchCalls, []);
+    assert.deepStrictEqual(gitState.resolveRemoteRefCalls, []);
   });
 });
 
@@ -7054,7 +6941,6 @@ test("NFR-5: info --fetch on an installed pinned GitHub plugin with a warm clone
     const { gitOps, state: gitState } = createGitOps({
       cloneThrows: new Error("network unreachable: clone"),
     });
-    const { credOps: credentialOps } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -7067,7 +6953,6 @@ test("NFR-5: info --fetch on an installed pinned GitHub plugin with a warm clone
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // assert
@@ -7081,7 +6966,7 @@ test("NFR-5: info --fetch on an installed pinned GitHub plugin with a warm clone
       },
     ]);
     assert.deepStrictEqual(gitState.cloneCalls, []);
-    assert.deepStrictEqual(gitState.fetchCalls, []);
+    assert.deepStrictEqual(gitState.resolveRemoteRefCalls, []);
   });
 });
 
@@ -7123,7 +7008,6 @@ test("FTCH-03 / D-78-04: info --fetch on an installed git plugin with a missing 
     });
 
     const { gitOps, state: gitState } = createGitOps({ fixtureSourceDir: fixtureRepoDir });
-    const { credOps: credentialOps } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -7136,7 +7020,6 @@ test("FTCH-03 / D-78-04: info --fetch on an installed git plugin with a missing 
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // The clone was materialized, then the now-warm tree resolved on the
@@ -7172,7 +7055,7 @@ test("FTCH-03 / MIRR-02: info --fetch on an UNPINNED not-installed source clones
     );
 
     // An UNPINNED source (no sha) drives the URL-keyed mirror path. The mock
-    // pre-seeds refs so refreshGitHubClone's default-branch form resolves:
+    // pre-seeds refs so the mirror's default-branch reads resolve:
     // refs/remotes/origin/HEAD + refs/heads/main + HEAD all read MIRROR_HEAD.
     const MIRROR_HEAD = "fedcba9876543210fedcba9876543210fedcba98";
     await seedPathMarketplace({
@@ -7192,7 +7075,6 @@ test("FTCH-03 / MIRR-02: info --fetch on an UNPINNED not-installed source clones
       localRefs: { "refs/heads/main": MIRROR_HEAD },
       remoteRefs: { "refs/remotes/origin/HEAD": MIRROR_HEAD },
     });
-    const { credOps: credentialOps } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -7205,7 +7087,6 @@ test("FTCH-03 / MIRR-02: info --fetch on an UNPINNED not-installed source clones
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // Cold mirror: the first clone IS the consented fetch on the unpinned arm,
@@ -7215,7 +7096,11 @@ test("FTCH-03 / MIRR-02: info --fetch on an UNPINNED not-installed source clones
     // assert
     assert.equal(gitState.cloneCalls.length, 1);
     assert.equal(gitState.cloneCalls[0]?.url, "https://example.com/repo.git");
-    assert.equal(gitState.fetchCalls.length, 0, "a fresh clone is not fetched again (MIRR-02)");
+    assert.equal(
+      gitState.resolveRemoteRefCalls.length,
+      0,
+      "a fresh clone is not checked again (MIRR-02)",
+    );
     assert.equal(notifications.length, 1);
     const msg = notifications[0]!.message;
     assert.match(msg, /○ gplug v1\.0\.0 \(available\)/, msg);
@@ -7225,7 +7110,7 @@ test("FTCH-03 / MIRR-02: info --fetch on an UNPINNED not-installed source clones
   });
 });
 
-test("FTCH-06: info --fetch folds an HttpError 401 seam throw to `{authentication required}`", async () => {
+test("FTCH-06: info --fetch folds an https-auth seam throw to `{authentication required}`", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -7240,14 +7125,9 @@ test("FTCH-06: info --fetch folds an HttpError 401 seam throw to `{authenticatio
       },
     });
 
-    // The isomorphic-git HttpError shape: `.code === "HttpError"` with the
-    // status on `.data.statusCode` (duck-typed by classifyFetchFailure).
-    const authErr = Object.assign(new Error("auth"), {
-      code: "HttpError",
-      data: { statusCode: 401 },
-    });
+    // git reads a 401 answer as https-auth (SG-PRC-05).
+    const authErr = cloneFailure({ kind: "https-auth", detail: "rejected" });
     const { gitOps } = createGitOps({ cloneThrows: authErr });
-    const { credOps: credentialOps } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -7260,7 +7140,6 @@ test("FTCH-06: info --fetch folds an HttpError 401 seam throw to `{authenticatio
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // assert
@@ -7271,7 +7150,7 @@ test("FTCH-06: info --fetch folds an HttpError 401 seam throw to `{authenticatio
   });
 });
 
-test("FTCH-06: info --fetch folds a UserCanceledError (denied/expired Device Flow) to `{authentication required}`", async () => {
+test("FTCH-06: info --fetch folds a clone with no credential to `{authentication required}`", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -7286,13 +7165,10 @@ test("FTCH-06: info --fetch folds a UserCanceledError (denied/expired Device Flo
       },
     });
 
-    // isomorphic-git throws UserCanceledError when onAuth returns
-    // `{ cancel: true }` -- the shape a denied/expired Device Flow surfaces.
-    const canceledErr = Object.assign(new Error("auth canceled"), {
-      code: "UserCanceledError",
-    });
+    // GAUTH-04: git found no credential, so the clone fails as https-auth
+    // with no credential.
+    const canceledErr = cloneFailure({ kind: "https-auth", detail: "no-credential" });
     const { gitOps } = createGitOps({ cloneThrows: canceledErr });
-    const { credOps: credentialOps } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -7305,7 +7181,6 @@ test("FTCH-06: info --fetch folds a UserCanceledError (denied/expired Device Flo
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // assert
@@ -7316,26 +7191,31 @@ test("FTCH-06: info --fetch folds a UserCanceledError (denied/expired Device Flo
   });
 });
 
-for (const { title, statusCode, installed, expectedRow } of [
+for (const { title, failure, installed, expectedRow } of [
   {
     title: "GLK-01: info --fetch reads a host 404 on a not-installed plugin as source missing",
-    statusCode: 404,
+    failure: { kind: "repository-not-found", httpStatus: 404 },
     installed: {},
     expectedRow: "  ◌ gplug v1.0.0 (remote) {source missing}",
   },
   {
     title: "GLK-01: info --fetch reads a host 503 on a not-installed plugin as network error",
-    statusCode: 503,
+    failure: { kind: "network", httpStatus: 503 },
     installed: {},
     expectedRow: "  ◌ gplug v1.0.0 (remote) {network error}",
   },
   {
     title: "GLK-01: info --fetch appends source missing to an installed plugin's row on a host 404",
-    statusCode: 404,
+    failure: { kind: "repository-not-found", httpStatus: 404 },
     installed: { gplug: { version: "1.0.0" } },
     expectedRow: "  ● gplug v1.0.0 (installed) {source missing}",
   },
-]) {
+] satisfies ReadonlyArray<{
+  title: string;
+  failure: GitFailure;
+  installed: Record<string, { version: string }>;
+  expectedRow: string;
+}>) {
   test(title, async () => {
     await withHermeticHome(async ({ home, cwd }) => {
       // arrange
@@ -7350,12 +7230,8 @@ for (const { title, statusCode, installed, expectedRow } of [
         },
         installed,
       });
-      const hostAnswer = Object.assign(new Error(`HTTP Error: ${statusCode}`), {
-        code: "HttpError",
-        data: { statusCode },
-      });
+      const hostAnswer = cloneFailure(failure);
       const { gitOps } = createGitOps({ cloneThrows: hostAnswer });
-      const { credOps: credentialOps } = createCredentialOps();
       const { ctx, run, notifications } = makeCtx();
 
       // act
@@ -7368,7 +7244,6 @@ for (const { title, statusCode, installed, expectedRow } of [
         cwd,
         fetch: true,
         cloneCacheSeam: fetchSeamWith(gitOps),
-        credentialOps,
       });
 
       // assert
@@ -7738,11 +7613,8 @@ test("OUT-05 / OUT-03: a degraded `(remote)` row reporting a read failure carrie
       },
     });
 
-    const netErr = Object.assign(new Error("getaddrinfo ENOTFOUND example.com"), {
-      code: "ENOTFOUND",
-    });
+    const netErr = cloneFailure({ kind: "network", curlCode: 6 });
     const { gitOps } = createGitOps({ cloneThrows: netErr });
-    const { credOps: credentialOps } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -7755,7 +7627,6 @@ test("OUT-05 / OUT-03: a degraded `(remote)` row reporting a read failure carrie
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // The two facts are ORTHOGONAL and neither suppresses the other: the
@@ -9428,7 +9299,6 @@ test("a generic explicit-fetch failure uses the probe fallback exactly", async (
       },
     });
     const { gitOps } = createGitOps({ cloneThrows: new Error("fetch failed") });
-    const { credOps: credentialOps } = createCredentialOps();
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -9441,7 +9311,6 @@ test("a generic explicit-fetch failure uses the probe fallback exactly", async (
       cwd,
       fetch: true,
       cloneCacheSeam: fetchSeamWith(gitOps),
-      credentialOps,
     });
 
     // assert
@@ -10570,7 +10439,7 @@ test("D-77-01: a WARM git clone whose entry declares no version shows the clone'
       componentDirs: ["skills/warm-skill"],
     });
     const mirrorDir = await locationsFor("user", cwd).pluginCloneDir(pluginMirrorKey(cloneUrl));
-    const head = await git.resolveRef({ fs, dir: mirrorDir, ref: "HEAD" });
+    const head = await gitTestCheckout(mirrorDir).run("rev-parse", "HEAD");
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -11787,7 +11656,6 @@ for (const { title, source, installed, expectedRow, expectedLockObservations } o
         localRefs: { "refs/heads/main": LOCKED_READ_HEAD },
         remoteRefs: { "refs/remotes/origin/HEAD": LOCKED_READ_HEAD },
       });
-      const { credOps: credentialOps } = createCredentialOps();
       const { ctx, run, notifications } = makeCtx();
 
       // act
@@ -11800,7 +11668,6 @@ for (const { title, source, installed, expectedRow, expectedLockObservations } o
         cwd,
         fetch: true,
         cloneCacheSeam: fetchSeamWith(gitOps),
-        credentialOps,
       });
 
       // assert
@@ -12395,6 +12262,513 @@ test("D-P3-08: a record-only row whose recorded servers are stdio names mcp miss
           "    requires: mcp (missing)",
         ].join("\n"),
       },
+    ]);
+  });
+});
+
+// ─── OQ-7, D-SG-19: one GitHub transport context per info --fetch ───────────
+
+/**
+ * OQ-7: a transport context whose user has no ssh setting and whose probe
+ * finds no configured ssh, so an `owner/repo` plan clones over HTTPS first.
+ * `probes` counts the probes.
+ */
+function httpsFirstContext(probes: { count: number }): PluginTransportContext {
+  return createPluginTransportContext({
+    env: {},
+    platform: "linux",
+    ssh: {
+      probe: () => {
+        probes.count += 1;
+        return Promise.resolve("not-configured");
+      },
+      userOverride: () => Promise.resolve(false),
+      urlRewritten: () => Promise.resolve({ rewritten: false, exitCode: 1 }),
+      showsDirectGitHub: () => Promise.resolve({ kind: "ran", direct: true, exitCode: 0 }),
+      showsDirectGitHubThroughGit: () => Promise.resolve(true),
+    },
+  });
+}
+
+/** What one clone-cache call received as its transport. */
+interface SeenTransport {
+  readonly call: string;
+  readonly subject: string | undefined;
+  readonly sharesNotes: boolean;
+  readonly first: string | undefined;
+}
+
+/**
+ * D-SG-22: whether a note `transport` records reaches the command's own
+ * collector in `context`. The note goes under a subject no row reads, so it
+ * changes no row.
+ */
+function reachesCommandNotes(
+  transport: CloneTransport,
+  context: PluginTransportContext | undefined,
+): boolean {
+  const note: CloneTransportNote = { note: "via-https", url: "https://github.com/probe.git" };
+  transport.notes.record("seam-probe", note);
+  return context?.notes.noteFor("seam-probe") === note;
+}
+
+/**
+ * OQ-7: a seam that clones nothing. Each call records the transport it got
+ * and makes its plan, as a clone step would, so the context's checks run.
+ */
+function transportRecordingSeam(
+  cwd: string,
+  contexts: readonly PluginTransportContext[],
+  seen: SeenTransport[],
+): InfoCloneCacheSeam {
+  const record = async (call: string, transport: CloneTransport | undefined): Promise<void> => {
+    seen.push({
+      call,
+      subject: transport?.subject,
+      sharesNotes: transport !== undefined && reachesCommandNotes(transport, contexts[0]),
+      first: transport === undefined ? undefined : (await transport.plan()).first.url,
+    });
+  };
+
+  return {
+    async materializeOrRefreshPluginMirror(args) {
+      await record("mirror", args.transport);
+      return { pluginRoot: path.join(cwd, "not-written"), resolvedSha: "a".repeat(40) };
+    },
+    async materializePluginClone(args) {
+      await record("clone", args.transport);
+      return path.join(cwd, "not-written");
+    },
+    resolvePluginPin(args) {
+      return Promise.resolve({ cloneUrl: "https://github.com/acme/alpha", pin: args.source.sha });
+    },
+  };
+}
+
+/** OQ-7: `alpha@mp` from github `acme/alpha`, pinned in the user scope and unpinned in the project scope. */
+async function seedGitHubAlphaInBothScopes(home: string, cwd: string): Promise<void> {
+  await seedPathMarketplace({
+    scope: "project",
+    scopeRoot: path.join(cwd, ".pi"),
+    cwd,
+    mpName: "mp",
+    manifest: {
+      name: "mp",
+      plugins: [{ name: "alpha", source: { source: "github", repo: "acme/alpha" } }],
+    },
+  });
+  await seedPathMarketplace({
+    scope: "user",
+    scopeRoot: path.join(home, ".pi", "agent"),
+    cwd,
+    mpName: "mp",
+    manifest: {
+      name: "mp",
+      plugins: [
+        { name: "alpha", source: { source: "github", repo: "acme/alpha", sha: "8".repeat(40) } },
+      ],
+    },
+  });
+}
+
+test("OQ-7, D-SG-19: info --fetch makes one transport context, and every clone-cache call of both scopes plans over it", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedGitHubAlphaInBothScopes(home, cwd);
+    const probes = { count: 0 };
+    const contexts: PluginTransportContext[] = [];
+    const seen: SeenTransport[] = [];
+    const getInfo = withDefaultMcpStatus(
+      createGetPluginInfo(NODE_READER, process.env, () => {
+        const context = httpsFirstContext(probes);
+        contexts.push(context);
+        return context;
+      }),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getInfo({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "alpha",
+      cwd,
+      fetch: true,
+      cloneCacheSeam: transportRecordingSeam(cwd, contexts, seen),
+    });
+
+    // assert
+    // The two scopes' clone-cache calls settle in either order.
+    const byCall = [...seen].sort((a, b) => a.call.localeCompare(b.call));
+    assert.deepStrictEqual(
+      { made: contexts.length, probes: probes.count, seen: byCall },
+      {
+        made: 1,
+        probes: 1,
+        seen: [
+          {
+            call: "clone",
+            subject: "alpha@mp",
+            sharesNotes: true,
+            first: "https://github.com/acme/alpha.git",
+          },
+          {
+            call: "mirror",
+            subject: "alpha@mp",
+            sharesNotes: true,
+            first: "https://github.com/acme/alpha.git",
+          },
+        ],
+      },
+    );
+    // The seam clones nothing, so each scope's row names its source missing.
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [project] <no autoupdate>",
+          "  ⊘ alpha v#aaaaaaa (unavailable) {source missing}",
+          "",
+          "● mp [user] <no autoupdate>",
+          "  ⊘ alpha v#8888888 (unavailable) {source missing}",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("OQ-7: info --fetch given a transport context plans over it and makes none", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedGitHubAlphaInBothScopes(home, cwd);
+    const probes = { count: 0 };
+    const given = httpsFirstContext(probes);
+    let made = 0;
+    const seen: SeenTransport[] = [];
+    const getInfo = withDefaultMcpStatus(
+      createGetPluginInfo(NODE_READER, process.env, () => {
+        made += 1;
+        return httpsFirstContext(probes);
+      }),
+    );
+    const { ctx, run } = makeCtx();
+
+    // act
+    await getInfo({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "alpha",
+      scope: "project",
+      cwd,
+      fetch: true,
+      cloneCacheSeam: transportRecordingSeam(cwd, [given], seen),
+      transportContext: given,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      { made, probes: probes.count, seen },
+      {
+        made: 0,
+        probes: 1,
+        seen: [
+          {
+            call: "mirror",
+            subject: "alpha@mp",
+            sharesNotes: true,
+            first: "https://github.com/acme/alpha.git",
+          },
+        ],
+      },
+    );
+  });
+});
+
+test("NFR-5: info without --fetch makes no transport context", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedGitHubAlphaInBothScopes(home, cwd);
+    let made = 0;
+    const seen: SeenTransport[] = [];
+    const getInfo = withDefaultMcpStatus(
+      createGetPluginInfo(NODE_READER, process.env, () => {
+        made += 1;
+        return httpsFirstContext({ count: 0 });
+      }),
+    );
+    const { ctx, run } = makeCtx();
+
+    // act
+    await getInfo({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "alpha",
+      scope: "project",
+      cwd,
+      cloneCacheSeam: transportRecordingSeam(cwd, [], seen),
+    });
+
+    // assert
+    assert.deepStrictEqual({ made, seen }, { made: 0, seen: [] });
+  });
+});
+
+// ─── D-SG-22: an info --fetch row names the transport of its own clone ──────
+
+/** D-SG-22: a plugin tree named `alpha` at 1.0.0 with one skill, the clone fixture. */
+async function writeAlphaFixture(cwd: string): Promise<string> {
+  const fixture = path.join(cwd, "alpha-fixture");
+  await mkdir(path.join(fixture, ".claude-plugin"), { recursive: true });
+  await writeFile(
+    path.join(fixture, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "alpha", version: "1.0.0" }),
+  );
+  await mkdir(path.join(fixture, "skills", "fetched-skill"), { recursive: true });
+  await writeFile(
+    path.join(fixture, "skills", "fetched-skill", "SKILL.md"),
+    "---\nname: fetched-skill\n---\n\nHello.\n",
+  );
+  return fixture;
+}
+
+/** D-SG-22: the marketplace `mp` of `scope` offering github `acme/alpha` pinned at `pin`. */
+async function seedPinnedGitHubAlpha(
+  home: string,
+  cwd: string,
+  scope: Scope,
+  pin: string,
+): Promise<void> {
+  await seedPathMarketplace({
+    scope,
+    scopeRoot: scope === "user" ? path.join(home, ".pi", "agent") : path.join(cwd, ".pi"),
+    cwd,
+    mpName: "mp",
+    manifest: {
+      name: "mp",
+      plugins: [
+        {
+          name: "alpha",
+          source: { source: "github", repo: "acme/alpha", sha: pin },
+          version: "1.0.0",
+        },
+      ],
+    },
+  });
+}
+
+test("D-SG-22: info --fetch that clones a github plugin names the transport under its row", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedPinnedGitHubAlpha(home, cwd, "user", "6".repeat(40));
+    const { gitOps } = createGitOps({ fixtureSourceDir: await writeAlphaFixture(cwd) });
+    const getInfo = withDefaultMcpStatus(
+      createGetPluginInfo(NODE_READER, process.env, () => httpsFirstContext({ count: 0 })),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getInfo({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "alpha",
+      scope: "user",
+      cwd,
+      fetch: true,
+      cloneCacheSeam: fetchSeamWith(gitOps),
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ alpha v1.0.0 (available)",
+          "    SSH not configured, cloning via HTTPS: https://github.com/acme/alpha.git",
+          "    skills: fetched-skill",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-SG-22: info --fetch over both scopes names each clone under its own scope's row only", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userPin = "7".repeat(40);
+    await seedPinnedGitHubAlpha(home, cwd, "project", "6".repeat(40));
+    await seedPinnedGitHubAlpha(home, cwd, "user", userPin);
+    const { gitOps } = createGitOps({ fixtureSourceDir: await writeAlphaFixture(cwd) });
+    const seam = fetchSeamWith(gitOps);
+    let projectCloned: () => void = () => undefined;
+    const cloned = new Promise<void>((resolve) => {
+      projectCloned = resolve;
+    });
+    const getInfo = withDefaultMcpStatus(
+      createGetPluginInfo(NODE_READER, process.env, () => httpsFirstContext({ count: 0 })),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getInfo({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "alpha",
+      cwd,
+      fetch: true,
+      cloneCacheSeam: {
+        ...seam,
+        // The user scope's clone fails only once the project scope's clone has
+        // noted its transport, so its row is read after that note exists.
+        async resolvePluginPin(args) {
+          if (args.source.sha === userPin) {
+            await cloned;
+            throw cloneFailure({ kind: "network", curlCode: 7 });
+          }
+
+          return seam.resolvePluginPin(args);
+        },
+        async materializePluginClone(args) {
+          const root = await seam.materializePluginClone(args);
+          projectCloned();
+          return root;
+        },
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [project] <no autoupdate>",
+          "  ○ alpha v1.0.0 (available)",
+          "    SSH not configured, cloning via HTTPS: https://github.com/acme/alpha.git",
+          "    skills: fetched-skill",
+          "",
+          "● mp [user] <no autoupdate>",
+          "  ◌ alpha v1.0.0 (remote) {network unreachable}",
+          "    components: not resolved",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-SG-22, OQ-3: info --fetch of a github plugin whose pinned clone is warm names no clone", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const pin = "6".repeat(40);
+    await seedPinnedGitHubAlpha(home, cwd, "user", pin);
+    const { gitOps } = createGitOps({ fixtureSourceDir: await writeAlphaFixture(cwd) });
+    const getInfo = withDefaultMcpStatus(
+      createGetPluginInfo(NODE_READER, process.env, () => httpsFirstContext({ count: 0 })),
+    );
+    const fetchOnce = async (): Promise<readonly NotifyRecord[]> => {
+      const { ctx, run, notifications } = makeCtx();
+      await getInfo({
+        ctx,
+        run,
+        marketplace: "mp",
+        plugin: "alpha",
+        scope: "user",
+        cwd,
+        fetch: true,
+        cloneCacheSeam: fetchSeamWith(gitOps),
+      });
+      return notifications;
+    };
+
+    await fetchOnce();
+
+    // act
+    const notifications = await fetchOnce();
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ alpha v1.0.0 (available)",
+          "    skills: fetched-skill",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-SG-36: info --fetch refreshes the mirror of a github or url source with its submodules, and of a git-subdir source without", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [
+          { name: "hub", source: { source: "github", repo: "acme/hub" }, version: "1.0.0" },
+          {
+            name: "web",
+            source: { source: "url", url: "https://example.com/web.git" },
+            version: "1.0.0",
+          },
+          {
+            name: "mono",
+            source: { source: "git-subdir", url: "https://example.com/mono.git", path: "sub" },
+            version: "1.0.0",
+          },
+        ],
+      },
+    });
+    const asked: Array<{ readonly cloneUrl: string; readonly submodules: boolean }> = [];
+    const cloneCacheSeam: InfoCloneCacheSeam = {
+      resolvePluginPin() {
+        return Promise.reject(new Error("pinned materialization was not expected"));
+      },
+      materializePluginClone() {
+        return Promise.reject(new Error("pinned materialization was not expected"));
+      },
+      materializeOrRefreshPluginMirror(args) {
+        asked.push({ cloneUrl: args.cloneUrl, submodules: args.submodules });
+        return Promise.reject(new Error("the mirror stays cold"));
+      },
+    };
+    const messages: string[] = [];
+
+    // act
+    for (const plugin of ["hub", "web", "mono"]) {
+      const { ctx, run, notifications } = makeCtx();
+      await getPluginInfo({
+        ctx,
+        run,
+        marketplace: "mp",
+        plugin,
+        scope: "user",
+        cwd,
+        fetch: true,
+        cloneCacheSeam,
+      });
+      messages.push(...notifications.map(({ message }) => message));
+    }
+
+    // assert
+    assert.deepStrictEqual(
+      messages,
+      ["hub", "web", "mono"].map(
+        (plugin) =>
+          "● mp [user] <no autoupdate>\n" +
+          `  ◌ ${plugin} v1.0.0 (remote) {unreadable}\n` +
+          "    components: not resolved",
+      ),
+    );
+    assert.deepStrictEqual(asked, [
+      { cloneUrl: "https://github.com/acme/hub", submodules: true },
+      { cloneUrl: "https://example.com/web", submodules: true },
+      { cloneUrl: "https://example.com/mono.git", submodules: false },
     ]);
   });
 });

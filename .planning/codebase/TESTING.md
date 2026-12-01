@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Testing Patterns
 
-**Analysis Date:** 2026-10-25
+**Analysis Date:** 2026-11-30
 
 ## Test Framework
 
@@ -25,9 +25,10 @@ npm run test:coverage:direct -- <paths>   # one or more pairs, each run alone
 npm run test:coverage:direct:commit       # --staged: pairs of the staged files; every pair when shared test support, package.json, package-lock.json, tsconfig.json, scripts/test-coverage-direct.mjs, or scripts/test-reporter.mjs is staged
 npm run check:commit     # pre-commit gate: check:static && test:unpaired && test:coverage:direct:commit
 npm run test:integration # scripts/install-test-peers.mjs, then test/integration/**/*.test.ts
-npm run test:e2e         # test/e2e/**/*.test.ts (PI_CM_E2E_REF=pinned)
+npm run test:cucumber    # scripts/install-test-peers.mjs, then the cucumber suite under the adapter profile, then the builtin profile
+npm run test:e2e         # test/e2e/**/*.test.ts (PI_CM_E2E_REF=pinned, CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1)
 npm run test:coverage    # rm -rf coverage, then direct coverage for every pair, then integration and e2e under --experimental-test-coverage, emits coverage/{direct,integration,e2e}.lcov
-npm run check            # check:static (typecheck, lint, lint:workflows, fallow, format:check, test:corresponding, in parallel) && test:unpaired && test:integration && test:coverage:direct:all (no e2e)
+npm run check            # check:static (typecheck, lint, lint:workflows, fallow, format:check, test:corresponding, check:features, in parallel) && test:unpaired && test:integration && test:cucumber && test:coverage:direct:all (no e2e)
 ```
 
 Every `node --test` script and each direct-coverage pair run use `scripts/test-reporter.mjs`. A passing run prints nothing. A failing run prints Node's `spec` report, any coverage shortfall, and the count line. When `CI` is not empty, as on GitHub Actions, the reporter passes every event to Node's `spec` reporter, so passing and skipped tests, coverage tables, and counts print too.
@@ -38,7 +39,7 @@ Every `node --test` script and each direct-coverage pair run use `scripts/test-r
 
 **Location:** separate `test/` tree, not co-located with source. Mirrors the `extensions/pi-claude-marketplace/` layer structure one-to-one.
 
-**Verified directory listing of `test/` (2026-10-05):**
+**Verified directory listing of `test/` (2026-11-30):**
 
 ```
 test/
@@ -55,18 +56,19 @@ test/
 ├── platform/
 ├── shared/
 ├── transaction/
+├── chmod-denial.ts   # support module: whether a chmod mode denies this process (suites provoke EACCES with it)
 └── index.test.ts     # top-level suite for the extension factory; named as its own glob argument
 ```
 
 There is **no `test/docs` directory** — do not reference one. `test/fixtures/` and `test/live-uat/` hold zero `.test.ts` suites; `live-uat/*.mjs` are standalone command-line drivers, each invoked directly with `node test/live-uat/<file>.mjs`, never imported by any module (each carries a `fallow-ignore-file unused-file` marker for that reason).
 
-**Verified counts (2026-10-05):**
-- 343 total `.test.ts` files under `test/` (49 in `test/architecture/`)
-- 321 of those fall under the `npm test` glob (`architecture,bridges,domain,edge,orchestrators,persistence,platform,shared,transaction`, plus the separately-named `test/index.test.ts`)
-- 16 under `test/integration/`
-- 6 under `test/e2e/`
+**Verified counts (2026-11-30):**
+- 514 total `.test.ts` files under `test/` (73 in `test/architecture/`)
+- 479 of those fall under the `npm test` glob (`architecture,bridges,domain,edge,orchestrators,persistence,platform,shared,transaction`, plus the separately-named `test/index.test.ts`)
+- 27 under `test/integration/`
+- 8 under `test/e2e/`
 
-321 + 16 + 6 = 343, so the three scripts partition the suite with nothing left over.
+479 + 27 + 8 = 514, so the three scripts partition the suite with nothing left over.
 
 **Naming:**
 - `<subject>.test.ts`, e.g. `atomic-json.test.ts` for `shared/atomic-json.ts`, `reconcile-planner-purity.test.ts` for the architecture gate it enforces
@@ -105,51 +107,53 @@ test("happy path: write succeeds with 2-space indent + trailing newline (AS-1)",
 
 ## Mocking
 
-**Framework:** `strong-mock` (`^9.2.2`, devDependency) is the mocking library, imported as `{ mock, when, verify }` by 40 test files. It covers ad-hoc collaborator stubbing: `mock<T>({ exactParams: true, name: "..." })` builds a typed double, `when(...)` declares expectations, and `verify(...)` asserts they were met.
+**Framework:** `strong-mock` (`^9.2.2`, devDependency) is the mocking library, imported as `{ mock, when, verify }` by 60 test files. It covers ad-hoc collaborator stubbing: `mock<T>({ exactParams: true, name: "..." })` builds a typed double, `when(...)` declares expectations, and `verify(...)` asserts they were met.
 
 Alongside it, each side-effecting port owns a reusable `*-fake.ts` module co-located with that concern's own test directory, paired with a `*-contract.ts` case set that the real port and its fake both run. Use the fake (not `strong-mock`) when a test needs stateful behavior rather than a per-call expectation:
 
 | port | fake | shared contract | run against production by |
 |---|---|---|---|
-| `CredentialOps` | `test/platform/credential-ops-fake.ts` | `test/platform/credential-ops-contract.ts` | `test/platform/git-credential.test.ts` |
-| `GitOps` | `test/platform/git-ops-fake.ts` | `test/platform/git-ops-contract.ts` | `test/platform/git.test.ts` |
+| `GitOps` | `test/platform/git-ops-fake.ts` | `test/platform/git-ops-contract.ts` | `test/platform/git.test.ts`, on real system git through `systemGitOps` in `test/platform/system-git-ops.ts` |
 | `RemovalOps` | `test/platform/removal-ops-fake.ts` | `test/platform/removal-ops-contract.ts` | `test/shared/fs-utils.test.ts` |
-| `DeviceFlowHttp` | `test/domain/device-flow-fake.ts` | `test/domain/device-flow-contract.ts` | `test/domain/github-auth.test.ts` |
 
-`test/platform/credential-process-fake.ts` is a lower-level double for the credential subprocess and carries no contract suite. The contract modules export a `register*Contract(factory)` function called twice — once with the production implementation, once with the fake — so a fake that drifts from the real port fails the same cases the real one passes.
+The contract modules export a `register*Contract(factory)` function called twice — once with the production implementation, once with the fake — so a fake that drifts from the real port fails the same cases the real one passes.
 
-**Patterns** (`test/platform/credential-ops-fake.ts`, mirroring `test/platform/git-ops-fake.ts`):
+**Patterns** (`test/platform/git-ops-fake.ts`, abridged):
 
 ```typescript
-export interface CredentialOpsFakeOptions {
+export interface GitOpsFakeOptions {
   readonly boundary: "memory";
-  readonly credentials?: ReadonlyArray<readonly [host: string, credential: GitCredentials]>;
-  readonly fillError?: Error;
-  readonly approveError?: Error;
-  readonly rejectError?: Error;
+  readonly remoteRefs?: Readonly<Record<string, string>>;
+  readonly cloneFixture?: {
+    readonly boundary: "local";
+    readonly sourceDir: string;
+  };
+  readonly cloneError?: Error;
+  readonly checkoutError?: Error;
+  readonly absentCommits?: readonly string[];
 }
 
-export interface CredentialOpsFake {
-  readonly credentialOps: CredentialOps;
-  readonly calls: CredentialOpsFakeCalls;
-  storedCredential(host: string): GitCredentials | null;
+export interface GitOpsFake {
+  readonly gitOps: GitOps;
+  readonly state: GitOpsFakeState;
+  readFile(dir: string, filepath: string): Promise<string | null>;
 }
 ```
 
-- `create*Fake(options)` factory naming (`createCredentialOpsFake`, `createGitOpsFake`, `createRemovalOpsFake`, `createDeviceFlowFake`, `createCredentialProcessFake`), each returning the production-shaped port plus a readonly `calls` bag the test asserts against
-- Every options bag declares its boundary explicitly, and the factory **throws** when the declaration is missing or wrong (`createCredentialOpsFake requires the explicit memory boundary`) — the boundary is enforced at runtime, not merely documented. `boundary: "memory"` is the default discipline: no filesystem ops, no environment mutation, no subprocess spawn
-- Reaching past that boundary requires a separately-named opt-in, so it cannot happen implicitly: `git-ops-fake.ts`'s `cloneFixture: { boundary: "local" }` copies a real directory with `cp`, and `removal-ops-fake.ts`'s `DelegatingRemovalOpsOptions` takes `boundary: "delegate"` plus the collaborator every unfaulted call forwards to. `device-flow-fake.ts` additionally requires `network: "disabled"`
-- Fakes import production contracts with `import type` only, so a support module never pulls runtime production code into the test tree (`git-ops-fake.ts`'s one value import is `node:fs/promises`, not production code)
-- Failure injection is opt-in per operation via `*Error?: Error` option fields (`fillError`, `approveError`, `rejectError`, `cloneError`, `fetchError`, `checkoutError`, `resolveRemoteRefError`), so a test can exercise its own try/catch around one specific seam
+- `create*Fake(options)` factory naming (`createGitOpsFake`, `createRemovalOpsFake`), each returning the production-shaped port plus the calls the test asserts against (`state.calls` for `GitOps`, `calls` for `RemovalOps`)
+- Every options bag declares its boundary explicitly, and the factory **throws** when the declaration is missing or wrong (`createGitOpsFake requires the explicit memory boundary`) — the boundary is enforced at runtime, not merely documented. `boundary: "memory"` is the default discipline: no filesystem ops, no environment mutation, no subprocess spawn
+- Reaching past that boundary requires a separately-named opt-in, so it cannot happen implicitly: `git-ops-fake.ts`'s `cloneFixture: { boundary: "local" }` copies a real directory with `cp`, and `removal-ops-fake.ts`'s `DelegatingRemovalOpsOptions` takes `boundary: "delegate"` plus the collaborator every unfaulted call forwards to
+- Fakes import production contracts with `import type` where they can, so a support module pulls little runtime production code into the test tree. `git-ops-fake.ts` has one production value import, `GitCommandError` from `shared/errors.ts`, because its failures are the typed errors system git gives (`checkoutFailure(ref)` is `commit-missing` or `local-ref-missing`)
+- Failure injection is opt-in per operation via `*Error?: Error` option fields (`cloneError`, `checkoutError`, `resolveRemoteRefError`), so a test can exercise its own try/catch around one specific seam. The `GitOps` fake also takes `absentCommits`, the commits its clones lack, and `recordedCalls(calls)` returns only the members a command called, so a test that asserts "no git call" does not list every member
 
 **What to Mock:**
-- External subprocess/network/credential-store boundaries: `git` operations (`GitOps`), OS credential helper subprocess calls (`CredentialOps`), device-flow HTTP calls (`DeviceFlowHttp`), and destructive filesystem removal (`RemovalOps`, injected as a port)
+- External subprocess and network boundaries: `git` operations (`GitOps`), the hosted catalog download (`HostedManifestFetch`), and destructive filesystem removal (`RemovalOps`, injected as a port)
 
 **What NOT to Mock:**
-- The filesystem for state/config I/O — tests use real `mkdtemp` temp directories throughout, never an in-memory fs layer. `withHermeticHome` wrappers do exist and are **not** a counter-example: they delegate to `test/platform/hermetic-environment.ts`, which `mkdtemp`s a real root and repoints `HOME` and `PI_CODING_AGENT_DIR` at real directories inside it, then restores both and removes the tree. It relocates the filesystem rather than interposing a fake one. The name is per-suite rather than shared — 15 local definitions, of which only `test/orchestrators/plugin/update-flow.test.ts` exports one and only `test/orchestrators/plugin/update-swap.test.ts` imports it; `createHermeticEnvironment(t, prefix)` is the variant that registers cleanup via `t.after`
+- The filesystem for state/config I/O — tests use real `mkdtemp` temp directories throughout, never an in-memory fs layer. `withHermeticHome` wrappers do exist and are **not** a counter-example: they delegate to `test/platform/hermetic-environment.ts`, which `mkdtemp`s a real root and repoints `HOME` and `PI_CODING_AGENT_DIR` at real directories inside it, then restores both and removes the tree. It relocates the filesystem rather than interposing a fake one. The name is per-suite rather than shared — 12 local definitions, of which only `test/orchestrators/plugin/update-flow.test.ts` (imported by `update-swap.test.ts`) and `test/orchestrators/plugin/install-flow-fixture.ts` (imported by the four `install-flow*` suites) export one; `createHermeticEnvironment(t, prefix)` is the variant that registers cleanup via `t.after`
 - Production modules under test — dependency injection is used instead of module-mocking/monkey-patching; see CONVENTIONS.md's "Dependency injection over test-only seams" for the underlying principle (`bridges/hooks/routing-state.ts` is the non-test worked example of the same discipline)
 
-**Public-interface testing philosophy:** tests are written against a module's exported public interface, not against internals reached by exporting them solely "for test." When testing a unit is hard through its public surface, that difficulty is treated as signal that an inner concern wants to be extracted into its own module (with its own public interface) — not a reason to widen the original module's exports to satisfy a test. Passing a dependency (e.g. `spawn`, `gitOps`, `credentialOps`) into a function as a parameter is the sanctioned way to make that dependency testable, because it becomes part of the function's real public interface rather than a back door; a module-global `_setSpawnForTest`-style seam is the anti-pattern this guards against.
+**Public-interface testing philosophy:** tests are written against a module's exported public interface, not against internals reached by exporting them solely "for test." When testing a unit is hard through its public surface, that difficulty is treated as signal that an inner concern wants to be extracted into its own module (with its own public interface) — not a reason to widen the original module's exports to satisfy a test. Passing a dependency (e.g. `spawn`, `gitOps`, `removalOps`) into a function as a parameter is the sanctioned way to make that dependency testable, because it becomes part of the function's real public interface rather than a back door; a module-global `_setSpawnForTest`-style seam is the anti-pattern this guards against.
 
 ## Fixtures and Factories
 
@@ -159,6 +163,17 @@ export interface CredentialOpsFake {
 
 **Location:**
 - `test/fixtures/` for static data. There is **no single shared helper directory** — support modules sit beside the concern they serve: `test/edge/handlers/marketplace-seed.ts`, `test/architecture/source-scan.ts` (`stripComments`/`assertNoForbiddenSurface`, the scan mechanics the architecture gates run on), `test/platform/hermetic-environment.ts`, and the `*-fake.ts`/`*-contract.ts` pairs listed under Mocking. A support module that needs its own tests gets them in the same directory.
+
+## System Git in the Suites
+
+Every git operation of the extension runs the user's system git (D-SG-01), so the suites run real git, with no in-process git library. Each git a suite runs besides Pi's own has a scratch environment, and a case that must not touch the network uses a stand-in host.
+
+- **Hermetic git environment:** `features/lib/hermetic-git.ts` (`hermeticGitEnvironment`) gives every git the suites run besides Pi's (the git host's CGI, the cucumber fixture commands, and the unit and integration fixtures) a scratch `HOME`, no system config, and an empty global config. It names each variable a call may add, so no git or ssh variable of the shell that runs the suites reaches a fixture (DRV-03, SG-HRN-01). `test/architecture/hermetic-git-environment.test.ts` checks that every environment the suites build for a process they start is made from scratch (SG-HRN-04): it plants the git, ssh, proxy, and upstream variables, then asserts the exact key set of each builder.
+- **System-git `GitOps`:** `test/platform/system-git-ops.ts` gives `hermeticGitProcess`, a `GitProcess` over real system git with a scratch `HOME` and its own neutral directory, `recordingGitProcess`, which also records each request, and `systemGitOps`, the production `GitOps` with each verb bound to that process. `test/platform/git.test.ts` runs the `GitOps` contract against it.
+- **HTTPS git host:** `features/lib/https-git-host/` serves bare repositories over loopback HTTPS through `git http-backend` (the CGI in `cgi.ts`, the server in `server.ts`), records each request, and takes per-repository arms (an error status, a dropped connection, a required credential, a refused fetch by SHA). A run starts one per worker, before its Pi.
+- **SSH stand-in:** `features/lib/ssh-git-host/` is a `bin/ssh` wrapper over a stub that a run puts first on every Pi's `PATH`. It serves the same bare repositories, so a repository a scenario publishes clones over SSH and over HTTPS alike, and it logs each launch.
+- **GitHub redirect:** `features/lib/github-redirect/` is a harness Pi extension that replaces the `request` and `get` functions of `node:https` and `node:http` and `globalThis.fetch` in Pi's process, so a Pi without the GitHub base override still reaches the stand-in, and a connect proxy (`connect-proxy.ts`) carries git's own requests there (D-BG-01).
+- **Tests of the harness:** `test/architecture/` tests each of these modules: `hermetic-git-environment.test.ts`, `https-git-host-cgi.test.ts`, `https-git-host-server.test.ts`, `ssh-git-host.test.ts`, `github-redirect.test.ts`, and `github-connect-proxy.test.ts`.
 
 ## Coverage
 
@@ -198,7 +213,7 @@ npm run test:coverage:direct:all   # direct.lcov only, the gated report
   - A case that fits none of these classes moves to the unit test of its source pair, or to `test/architecture/` when no single source pair owns it. If a scenario or a unit test already covers the case, delete it: first break the behavior on purpose, see that scenario or test fail, and undo the break.
 
 **E2E Tests:**
-- `test/e2e/` (6 files, `npm run test:e2e`) — exercise the extension against a real upstream ref, selected via `PI_CM_E2E_REF` (`pinned` or `main`); run with `--experimental-test-coverage` under `test:coverage:e2e`
+- `test/e2e/` (8 files, `npm run test:e2e`) — exercise the extension against a real upstream ref, selected via `PI_CM_E2E_REF` (`pinned` or `main`); run with `--experimental-test-coverage` under `test:coverage:e2e`
 
 **Live UAT (not a `.test.ts` category):**
 - `test/live-uat/*.mjs` — standalone, human-invoked scripted drivers (e.g. `manifest-absence-canary.mjs`, `workflow-storage-canary.mjs`) that exercise the extension against a live Pi process end-to-end; run manually via `node test/live-uat/<file>.mjs`, never picked up by any `npm test*` script or import graph
@@ -225,4 +240,4 @@ test("concurrent writes serialize cleanly (NFR-1 -- write-file-atomic queue)", a
 
 ---
 
-*Testing analysis: 2026-10-25*
+*Testing analysis: 2026-11-30*

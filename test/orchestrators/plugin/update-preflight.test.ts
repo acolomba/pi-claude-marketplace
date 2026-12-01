@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import * as git from "isomorphic-git";
 import lockfile from "proper-lockfile";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { createPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
   isUpdatePreflightOutcome,
   preparePluginUpdate,
@@ -20,25 +20,26 @@ import {
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   CleanupLeakError,
+  GitCommandError,
   InvalidGitHubBaseUrlError,
   StateLockHeldError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
-import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
+import { initGitTestCheckout } from "../../platform/git-test-repository.ts";
+import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 
 import type { ActiveMcpImplementation } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type { GitBackedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import type {
-  AuthAttemptResult,
-  CredentialOps,
-  DeviceFlowHttp,
-} from "../../../extensions/pi-claude-marketplace/orchestrators/auth-host.ts";
+  CloneTransport,
+  PluginTransportContext,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type {
   MaterializationPolicy,
   PreparePluginUpdateOptions,
   UpdateCloneCacheSeam,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import type { NotificationContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { GitFailure } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import type { TestContext } from "node:test";
 
 type PluginRecord = ExtensionState["marketplaces"][string]["plugins"][string];
@@ -184,10 +185,7 @@ async function prepare(
     readonly constraintTagMemo?: PreparePluginUpdateOptions["constraintTagMemo"];
     readonly constraintMarketplaceTagMemo?: PreparePluginUpdateOptions["constraintMarketplaceTagMemo"];
     readonly cleanupClones?: () => Promise<void>;
-    readonly notification?: PreparePluginUpdateOptions["notification"];
-    readonly credentialOps?: CredentialOps;
-    readonly deviceFlowHttp?: DeviceFlowHttp;
-    readonly authMemo?: Map<string, AuthAttemptResult>;
+    readonly transport?: Pick<PreparePluginUpdateOptions, "transportContext">;
     readonly onRecord?: PreparePluginUpdateOptions["onRecord"];
     readonly move?: Pick<PreparePluginUpdateOptions, "expectVersion" | "requesters">;
     readonly judgeOnly?: true;
@@ -214,10 +212,7 @@ async function prepare(
     ...(options.constraintMarketplaceTagMemo !== undefined && {
       constraintMarketplaceTagMemo: options.constraintMarketplaceTagMemo,
     }),
-    ...(options.notification !== undefined && { notification: options.notification }),
-    ...(options.credentialOps !== undefined && { credentialOps: options.credentialOps }),
-    ...(options.deviceFlowHttp !== undefined && { deviceFlowHttp: options.deviceFlowHttp }),
-    ...(options.authMemo !== undefined && { authMemo: options.authMemo }),
+    ...options.transport,
     ...(options.onRecord !== undefined && { onRecord: options.onRecord }),
     ...options.move,
     ...(options.judgeOnly !== undefined && { judgeOnly: options.judgeOnly }),
@@ -1930,6 +1925,10 @@ test("UPDT-01: a path-source pin materializes through the marketplace's own tag 
   assert.strictEqual(calls[0]?.marketplaceRoot, path.join(seed.cwd, "marketplace"));
   assert.strictEqual(calls[0]?.marketplaceName, "mp");
   assert.deepStrictEqual(calls[0]?.marketplaceSource, pathSource("./marketplace"));
+  // D-SG-09: a git marketplace's tag copy fetches with the bundle the clone
+  // probe builds for the marketplace host.
+  const bundle = calls[0]?.resolveAuth?.("https://example.com/acme/marketplace", "url");
+  assert.deepStrictEqual(bundle, { host: "example.com" });
   assert.deepStrictEqual(cloneCandidates, new Set(["path-clone"]));
 });
 
@@ -1942,17 +1941,13 @@ test("UPDT-01: without an injected pathPinProbe, a path-source pin uses the real
   const seed = await seedUpdate({ installed: pluginRecord("1.0.0"), version: "1.2.0" });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const marketplaceRoot = path.join(seed.cwd, "marketplace");
-  await git.init({ fs, dir: marketplaceRoot, defaultBranch: "main" });
-  await git.add({ fs, dir: marketplaceRoot, filepath: ".claude-plugin/marketplace.json" });
-  await git.add({ fs, dir: marketplaceRoot, filepath: "plugins/hello/.claude-plugin/plugin.json" });
-  await git.add({ fs, dir: marketplaceRoot, filepath: "plugins/hello/skills/tool/SKILL.md" });
-  const oid = await git.commit({
-    fs,
-    dir: marketplaceRoot,
-    message: "seed marketplace",
-    author: { name: "test", email: "test@example.com" },
-  });
-  await git.tag({ fs, dir: marketplaceRoot, ref: "hello--v1.2.0", object: oid });
+  const checkout = await initGitTestCheckout(marketplaceRoot);
+  const oid = await checkout.commitPaths("seed marketplace", [
+    ".claude-plugin/marketplace.json",
+    "plugins/hello/.claude-plugin/plugin.json",
+    "plugins/hello/skills/tool/SKILL.md",
+  ]);
+  await checkout.run("tag", "hello--v1.2.0", oid);
   const constraintGate: PreparePluginUpdateOptions["constraintGate"] = () =>
     Promise.resolve({
       kind: "admits",
@@ -2190,20 +2185,20 @@ test("UPD-DEP-D1: a candidate at another version than the dependency plan chose 
 test("sends the unpinned mirror the identity url and the typed wire url", async (t) => {
   // arrange
   // D-2-01 / D-2-03: the manifest url carries a `.git`, so the mirror seam's
-  // identity `cloneUrl` and wire `networkUrl` arguments differ.
+  // identity `cloneUrl` and the wire url its transport plans differ.
   const mirrorSha = "3333333333333333333333333333333333333333";
   const seed = await seedUpdate({
     installed: pluginRecord("sha-000000000000"),
     source: { source: "url", url: "https://example.com/mirror.git" },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
-  const mirrorCalls: { readonly cloneUrl: string; readonly networkUrl: string }[] = [];
+  const mirrorCalls: { readonly cloneUrl: string; readonly wireUrl: string }[] = [];
   const cloneCacheSeam: UpdateCloneCacheSeam = {
     resolvePluginPin: () => Promise.reject(new Error("unexpected pin resolution")),
     materializePluginClone: () => Promise.reject(new Error("unexpected immutable clone")),
-    materializeOrRefreshPluginMirror: ({ cloneUrl, networkUrl }) => {
-      mirrorCalls.push({ cloneUrl, networkUrl });
-      return Promise.resolve({ pluginRoot: seed.pluginRoot, resolvedSha: mirrorSha });
+    materializeOrRefreshPluginMirror: async ({ cloneUrl, transport }) => {
+      mirrorCalls.push({ cloneUrl, wireUrl: (await transport.plan()).first.url });
+      return { pluginRoot: seed.pluginRoot, resolvedSha: mirrorSha };
     },
     materializePluginCommitCopy: () => Promise.resolve(seed.pluginRoot),
   };
@@ -2215,7 +2210,7 @@ test("sends the unpinned mirror the identity url and the typed wire url", async 
   assert.deepStrictEqual(mirrorCalls, [
     {
       cloneUrl: "https://example.com/mirror",
-      networkUrl: "https://example.com/mirror.git",
+      wireUrl: "https://example.com/mirror.git",
     },
   ]);
   assert.ok(!("partition" in prepared));
@@ -2422,12 +2417,26 @@ test("D-18-11: an enabled record at the same version under another root is prepa
   assert.strictEqual(prepared.installable.pluginRoot, seed.pluginRoot);
 });
 
-const offline = Object.assign(new Error("offline"), { code: "ENETUNREACH" });
-const refusedWith = (status: number, message: string): Error =>
-  new git.Errors.HttpError(status, message, "");
-const notFound = refusedWith(404, "Not Found");
-const unavailable = refusedWith(503, "Service Unavailable");
-const challenge = refusedWith(401, "Unauthorized");
+// SG-PRC-05: each refusal is the `GitCommandError` that system git's clone of
+// the source gives, with the line git prints for it.
+const refusedWith = (failure: GitFailure, stderr: string): GitCommandError =>
+  new GitCommandError(failure, { operation: "clone --depth", exitCode: 128, stderr });
+const offline = refusedWith(
+  { kind: "network", curlCode: 56 },
+  "fatal: unable to access 'https://example.com/private/': Recv failure: Connection reset by peer\n",
+);
+const notFound = refusedWith(
+  { kind: "repository-not-found", httpStatus: 404 },
+  "fatal: repository 'https://example.com/private/' not found\n",
+);
+const unavailable = refusedWith(
+  { kind: "network", httpStatus: 503 },
+  "fatal: unable to access 'https://example.com/private/': The requested URL returned error: 503\n",
+);
+const challenge = refusedWith(
+  { kind: "https-auth", detail: "no-credential" },
+  "fatal: could not read Username for 'https://example.com': terminal prompts disabled\n",
+);
 const leakedChallenge = new CleanupLeakError(challenge, "clone tmp left at /tmp/x");
 
 for (const { title, error, reasons, cause } of [
@@ -2450,10 +2459,10 @@ for (const { title, error, reasons, cause } of [
     cause: new Error("503 on https://example.com/private", { cause: unavailable }),
   },
   {
-    title: "an authentication challenge fails bare as authentication required",
+    title: "an authentication challenge fails as authentication required and keeps its cause",
     error: challenge,
     reasons: ["authentication required"],
-    cause: undefined,
+    cause: challenge,
   },
   {
     title: "an authentication challenge behind a cleanup leak keeps the leak as its cause",
@@ -2641,7 +2650,7 @@ test("WR-05: sweeps clones when a disabled refresh clears the record's resolvedS
   assert.strictEqual(cleanupCalls, 1);
 });
 
-test("passes authenticated clone context and refs through both clone arms", async (t) => {
+test("D-3-04: passes the address's auth bundle and refs through both clone arms", async (t) => {
   // arrange
   const sha = "4444444444444444444444444444444444444444";
   const pinned = await seedUpdate({
@@ -2655,24 +2664,11 @@ test("passes authenticated clone context and refs through both clone arms", asyn
   t.after(() =>
     Promise.all([pinned.cwd, unpinned.cwd].map((cwd) => rm(cwd, { force: true, recursive: true }))),
   );
-  const credentialOps: CredentialOps = {
-    approve: () => Promise.resolve(),
-    fill: () => Promise.resolve(null),
-    reject: () => Promise.resolve(),
-  };
-  const ctx: NotificationContext = { mode: "tui", hasUI: true, ui: { notify: () => undefined } };
-  const deviceFlowHttp: DeviceFlowHttp = {
-    requestCode: () => Promise.reject(new Error("unexpected device flow")),
-    pollToken: () => Promise.reject(new Error("unexpected device flow")),
-  };
-  const authMemo = new Map<string, AuthAttemptResult>();
   const pinnedSeam: UpdateCloneCacheSeam = {
-    resolvePluginPin: (options) => {
-      assert.strictEqual(options.auth?.host, "github.com");
-      return Promise.resolve({ cloneUrl: "https://github.com/org/repo", pin: sha, ref: "stable" });
-    },
+    resolvePluginPin: () =>
+      Promise.resolve({ cloneUrl: "https://github.com/org/repo", pin: sha, ref: "stable" }),
     materializePluginClone: (options) => {
-      assert.strictEqual(options.resolveAuth().host, "github.com");
+      assert.deepStrictEqual(options.resolveAuth(), { host: "github.com" });
       assert.strictEqual(options.ref, "stable");
       return Promise.resolve(pinned.pluginRoot);
     },
@@ -2683,92 +2679,20 @@ test("passes authenticated clone context and refs through both clone arms", asyn
     resolvePluginPin: () => Promise.reject(new Error("unexpected pin resolution")),
     materializePluginClone: () => Promise.reject(new Error("unexpected immutable clone")),
     materializeOrRefreshPluginMirror: (options) => {
-      assert.strictEqual(options.auth?.host, "github.com");
+      assert.deepStrictEqual(options.auth, { host: "github.com" });
       assert.strictEqual(options.ref, "next");
       return Promise.resolve({ pluginRoot: unpinned.pluginRoot, resolvedSha: sha });
     },
     materializePluginCommitCopy: (options) => {
-      assert.strictEqual(options.resolveAuth().host, "github.com");
+      assert.deepStrictEqual(options.resolveAuth(), { host: "github.com" });
       assert.strictEqual(options.sha, sha);
       return Promise.resolve(unpinned.pluginRoot);
     },
   };
 
   // act
-  const auth = {
-    notification: { ctx, run: runWithNothingLoaded() },
-    credentialOps,
-    deviceFlowHttp,
-    authMemo,
-  };
-  const pinnedPrepared = await prepare(pinned, { cloneCacheSeam: pinnedSeam, ...auth });
-  const unpinnedPrepared = await prepare(unpinned, { cloneCacheSeam: unpinnedSeam, ...auth });
-
-  // assert
-  assert.ok(!("partition" in pinnedPrepared));
-  assert.strictEqual(pinnedPrepared.resolvedSha, sha);
-  assert.ok(!("partition" in unpinnedPrepared));
-  assert.strictEqual(unpinnedPrepared.resolvedSha, sha);
-});
-
-test("D-3-04: gives the autoupdate cascade a github.com stored-credential bundle when it has no notification context", async (t) => {
-  // arrange
-  // The cascade shape: prepare() with `ctx` omitted, mirroring
-  // update-flow.ts's PluginUpdateFn, which never threads one through.
-  const sha = "9999999999999999999999999999999999999999";
-  const pinned = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
-    source: { source: "github", repo: "org/repo", ref: "stable", sha },
-  });
-  const unpinned = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
-    source: { source: "github", repo: "org/repo", ref: "next" },
-  });
-  t.after(() =>
-    Promise.all([pinned.cwd, unpinned.cwd].map((cwd) => rm(cwd, { force: true, recursive: true }))),
-  );
-  const credentialOps: CredentialOps = {
-    approve: () => Promise.resolve(),
-    fill: () => Promise.resolve(null),
-    reject: () => Promise.resolve(),
-  };
-  const pinnedSeam: UpdateCloneCacheSeam = {
-    resolvePluginPin: (options) => {
-      assert.deepStrictEqual(options.auth, {
-        kind: "stored-credential",
-        credentialOps,
-        host: "github.com",
-      });
-      return Promise.resolve({ cloneUrl: "https://github.com/org/repo", pin: sha, ref: "stable" });
-    },
-    materializePluginClone: (options) => {
-      assert.deepStrictEqual(options.resolveAuth(), {
-        kind: "stored-credential",
-        credentialOps,
-        host: "github.com",
-      });
-      return Promise.resolve(pinned.pluginRoot);
-    },
-    materializeOrRefreshPluginMirror: () => Promise.reject(new Error("unexpected mirror refresh")),
-    materializePluginCommitCopy: () => Promise.reject(new Error("unexpected commit copy")),
-  };
-  const unpinnedSeam: UpdateCloneCacheSeam = {
-    resolvePluginPin: () => Promise.reject(new Error("unexpected pin resolution")),
-    materializePluginClone: () => Promise.reject(new Error("unexpected immutable clone")),
-    materializeOrRefreshPluginMirror: (options) => {
-      assert.deepStrictEqual(options.auth, {
-        kind: "stored-credential",
-        credentialOps,
-        host: "github.com",
-      });
-      return Promise.resolve({ pluginRoot: unpinned.pluginRoot, resolvedSha: sha });
-    },
-    materializePluginCommitCopy: () => Promise.resolve(unpinned.pluginRoot),
-  };
-
-  // act
-  const pinnedPrepared = await prepare(pinned, { cloneCacheSeam: pinnedSeam, credentialOps });
-  const unpinnedPrepared = await prepare(unpinned, { cloneCacheSeam: unpinnedSeam, credentialOps });
+  const pinnedPrepared = await prepare(pinned, { cloneCacheSeam: pinnedSeam });
+  const unpinnedPrepared = await prepare(unpinned, { cloneCacheSeam: unpinnedSeam });
 
   // assert
   assert.ok(!("partition" in pinnedPrepared));
@@ -3101,4 +3025,174 @@ test("GIT-03 / UPR-03: an unpinned update under a held state lock throws lock he
   }
 
   assert.deepStrictEqual(reported, ["1.0.0"]);
+});
+
+/**
+ * D-SG-18: a transport context for a user with no ssh setting whose probe
+ * answers `probe`, and a direct `ssh -G` hop.
+ */
+function transportContextFor(probe: "configured" | "not-configured"): PluginTransportContext {
+  return createPluginTransportContext({
+    env: {},
+    platform: "linux",
+    ssh: {
+      probe: () => Promise.resolve(probe),
+      userOverride: () => Promise.resolve(false),
+      urlRewritten: () => Promise.resolve({ rewritten: false, exitCode: 1 }),
+      showsDirectGitHub: () => Promise.resolve({ kind: "ran", direct: true, exitCode: 0 }),
+      showsDirectGitHubThroughGit: () => Promise.resolve(true),
+    },
+  });
+}
+
+/** A clone transport's first attempt and note, with the notes and subject it reports under. */
+async function plannedTransport(transport: CloneTransport | undefined): Promise<unknown> {
+  assert.ok(transport !== undefined, "the clone step got a transport");
+  const plan = await transport.plan();
+  return { first: plan.first, note: plan.note, notes: transport.notes, subject: transport.subject };
+}
+
+test("D-SG-19, OQ-4: an unpinned github update source refreshes its mirror and copies its commit over the plan of the command's context", async (t) => {
+  // arrange
+  setGitHubBaseUrl(t, undefined);
+  const sha = "5555555555555555555555555555555555555555";
+  const seed = await seedUpdate({
+    installed: pluginRecord("sha-000000000000"),
+    source: { source: "github", repo: "org/repo" },
+  });
+  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+  const transportContext = transportContextFor("not-configured");
+  const transports: Array<CloneTransport | undefined> = [];
+  const cloneCacheSeam: UpdateCloneCacheSeam = {
+    resolvePluginPin: () => Promise.reject(new Error("unexpected pin resolution")),
+    materializePluginClone: () => Promise.reject(new Error("unexpected immutable clone")),
+    materializeOrRefreshPluginMirror: (options) => {
+      transports.push(options.transport);
+      return Promise.resolve({ pluginRoot: seed.pluginRoot, resolvedSha: sha });
+    },
+    materializePluginCommitCopy: (options) => {
+      transports.push(options.transport);
+      return Promise.resolve(seed.pluginRoot);
+    },
+  };
+
+  // act
+  const prepared = await prepare(seed, {
+    cloneCacheSeam,
+    transport: { transportContext },
+    constraintGate: ADMITTING_GATE,
+  });
+
+  // assert
+  assert.ok(!("partition" in prepared));
+  assert.strictEqual(transports.length, 2);
+  assert.strictEqual(transports[0], transports[1], "the mirror and the copy share one transport");
+  assert.deepStrictEqual(await plannedTransport(transports[0]), {
+    first: { transport: "https", url: "https://github.com/org/repo.git" },
+    note: "ssh-not-configured",
+    notes: transportContext.notes,
+    subject: "hello@mp",
+  });
+});
+
+test("D-SG-19: a pinned github update source clones over one transport of the command's context", async (t) => {
+  // arrange
+  setGitHubBaseUrl(t, undefined);
+  const sha = "6666666666666666666666666666666666666666";
+  const seed = await seedUpdate({
+    installed: pluginRecord("sha-000000000000"),
+    source: { source: "github", repo: "org/repo", sha },
+  });
+  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+  const transportContext = transportContextFor("configured");
+  const transports: Array<CloneTransport | undefined> = [];
+  const cloneCacheSeam: UpdateCloneCacheSeam = {
+    resolvePluginPin: () => Promise.resolve({ cloneUrl: "https://github.com/org/repo", pin: sha }),
+    materializePluginClone: (options) => {
+      transports.push(options.transport);
+      return Promise.resolve(seed.pluginRoot);
+    },
+    materializeOrRefreshPluginMirror: () => Promise.reject(new Error("unexpected mirror refresh")),
+    materializePluginCommitCopy: () => Promise.reject(new Error("unexpected commit copy")),
+  };
+
+  // act
+  const prepared = await prepare(seed, {
+    cloneCacheSeam,
+    transport: { transportContext },
+    constraintGate: ADMITTING_GATE,
+  });
+
+  // assert
+  assert.ok(!("partition" in prepared));
+  assert.strictEqual(transports.length, 1);
+  assert.deepStrictEqual(await plannedTransport(transports[0]), {
+    first: { transport: "ssh", url: "git@github.com:org/repo.git" },
+    note: "via-ssh",
+    notes: transportContext.notes,
+    subject: "hello@mp",
+  });
+});
+
+test("D-SG-19: an update source with no transport context plans every clone step over the install's checks", async (t) => {
+  // arrange
+  // The run's ssh stand-in finds no configured key and shows a direct hop,
+  // and nothing forces https, so a context made for the preflight lets https
+  // go first.
+  setGitHubBaseUrl(t, undefined);
+  const sha = "7777777777777777777777777777777777777777";
+  const pinned = await seedUpdate({
+    installed: pluginRecord("sha-000000000000"),
+    source: { source: "github", repo: "org/repo", sha },
+  });
+  const unpinned = await seedUpdate({
+    installed: pluginRecord("sha-000000000000"),
+    source: { source: "github", repo: "org/repo" },
+  });
+  t.after(() =>
+    Promise.all([pinned.cwd, unpinned.cwd].map((cwd) => rm(cwd, { force: true, recursive: true }))),
+  );
+  const planned: unknown[] = [];
+  const record = async (step: string, transport: CloneTransport): Promise<void> => {
+    const plan = await transport.plan();
+    planned.push({ step, first: plan.first.url, note: plan.note, subject: transport.subject });
+  };
+
+  const cloneCacheSeam = (root: string): UpdateCloneCacheSeam => ({
+    resolvePluginPin: () => Promise.resolve({ cloneUrl: "https://github.com/org/repo", pin: sha }),
+    materializePluginClone: async (options) => {
+      await record("clone", options.transport);
+      return root;
+    },
+    materializeOrRefreshPluginMirror: async (options) => {
+      await record("mirror", options.transport);
+      return { pluginRoot: root, resolvedSha: sha };
+    },
+    materializePluginCommitCopy: async (options) => {
+      await record("copy", options.transport);
+      return root;
+    },
+  });
+
+  // act
+  await prepare(pinned, {
+    cloneCacheSeam: cloneCacheSeam(pinned.pluginRoot),
+    constraintGate: ADMITTING_GATE,
+  });
+  await prepare(unpinned, {
+    cloneCacheSeam: cloneCacheSeam(unpinned.pluginRoot),
+    constraintGate: ADMITTING_GATE,
+  });
+
+  // assert
+  const https = "https://github.com/org/repo.git";
+  assert.deepStrictEqual(
+    planned,
+    ["clone", "mirror", "copy"].map((step) => ({
+      step,
+      first: https,
+      note: "ssh-not-configured",
+      subject: "hello@mp",
+    })),
+  );
 });

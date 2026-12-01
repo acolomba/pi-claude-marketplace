@@ -41,6 +41,14 @@ import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts"
 import { type ContentReason } from "../../shared/notification-types.ts";
 import { type Reason } from "../../shared/notification-types.ts";
 import { narrowProbeError } from "../../shared/probe-classifiers.ts";
+import {
+  redactAbsolutePaths,
+  redactCauseChain,
+  redactedGitFailure,
+  redactedRollbackPartials,
+  splitDependencyPartials,
+} from "../../shared/redact-absolute-paths.ts";
+import { cloneNoteOf } from "../github-transport.ts";
 import { narrowNotInstallableReasons } from "../plugin/install.messaging.ts";
 
 import {
@@ -49,9 +57,10 @@ import {
 } from "./reconcile.messaging.ts";
 
 import type { Dependency } from "../../shared/concerns/soft-dep.ts";
-import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { CloneTransportNote, McpConfigNotice } from "../../shared/notification-types.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { CloneNoted, GitHubCloneNotes } from "../github-transport.ts";
 import type { DeclarerReadFailure } from "../plugin/dependency-index.ts";
 import type { EnableDegradationSignals } from "../plugin/enable-disable.ts";
 import type { StagingDiagnostic } from "../plugin/staging-diagnostics.ts";
@@ -77,14 +86,20 @@ export interface PluginOutcomeBase extends OutcomeBase {
 }
 
 /** Marketplace add success outcome. */
-export interface MpAddedOutcome extends OutcomeBase {
+export interface MpAddedOutcome extends OutcomeBase, CloneNoted {
   readonly kind: "mp-added";
 }
 
 /** Marketplace add failure outcome. */
-export interface MpAddFailedOutcome extends OutcomeBase {
+export interface MpAddFailedOutcome extends OutcomeBase, CloneNoted {
   readonly kind: "mp-add-failed";
   readonly reason: Reason;
+  /**
+   * D-SG-31: the redacted chain of an add that failed on a git command, so the
+   * row shows the remedy and git's output that the direct `marketplace add`
+   * row shows. Omitted for any other failure (NREG-01).
+   */
+  readonly cause?: Error;
 }
 
 /** Marketplace remove success outcome. */
@@ -129,7 +144,10 @@ export interface MpRemovePartialOutcome extends OutcomeBase {
  * `(partially-installed)`, which is for DROPPED supported components.
  */
 export interface PluginInstalledOutcome
-  extends PluginOutcomeBase, Pick<EnableDegradationSignals, "orphanRewake" | "degradedKinds"> {
+  extends
+    PluginOutcomeBase,
+    CloneNoted,
+    Pick<EnableDegradationSignals, "orphanRewake" | "degradedKinds"> {
   readonly kind: "plugin-installed";
   readonly version?: string;
   readonly dependencies: readonly Dependency[];
@@ -186,7 +204,10 @@ export interface PluginInstalledOutcome
  * `unsupported` kind list below, read off the runner's partial-degrade result.
  */
 export interface PluginBackfilledOutcome
-  extends PluginOutcomeBase, Pick<EnableDegradationSignals, "orphanRewake" | "degradedKinds"> {
+  extends
+    PluginOutcomeBase,
+    CloneNoted,
+    Pick<EnableDegradationSignals, "orphanRewake" | "degradedKinds"> {
   readonly kind: "plugin-backfilled";
   readonly version?: string;
   /**
@@ -210,7 +231,7 @@ export interface PluginBackfilledOutcome
 }
 
 /** Plugin install failure outcome. */
-export interface PluginInstallFailedOutcome extends PluginOutcomeBase {
+export interface PluginInstallFailedOutcome extends PluginOutcomeBase, CloneNoted {
   readonly kind: "plugin-install-failed";
   readonly reason: Reason;
   /**
@@ -224,7 +245,11 @@ export interface PluginInstallFailedOutcome extends PluginOutcomeBase {
    * (D-05-16). RESV-06 sets it when the failure is attributable to a
    * DEPENDENCY (`reason === "dependency failed"`). MIM-03 also sets it, as a
    * redacted rebuild of the install error, when the failed install left
-   * rollback partials. Every other failed install leaves it unset.
+   * rollback partials. D-SG-31 sets it for a git failure, as the redacted
+   * chain that keeps each git link, so the row shows the remedy and git's
+   * output the direct install row shows, and for the install's own failed
+   * marketplace add (D-MF-04), as the add's redacted chain. Every other
+   * failed install leaves it unset.
    *
    * Redacted at the apply.ts push site (T-55-02-02 / T-53-02-02, D-PL6-12):
    * the closure/constraint arms build their message from `name@marketplace`
@@ -305,7 +330,8 @@ export interface PluginUninstallFailedOutcome extends PluginOutcomeBase {
  * row carries no `dependencies` field of its own for that reason: the list is
  * derived from the signals, never passed in beside them.
  */
-export interface PluginEnabledOutcome extends PluginOutcomeBase, EnableDegradationSignals {
+export interface PluginEnabledOutcome
+  extends PluginOutcomeBase, CloneNoted, EnableDegradationSignals {
   readonly kind: "plugin-enabled";
   readonly version?: string;
   /**
@@ -317,10 +343,14 @@ export interface PluginEnabledOutcome extends PluginOutcomeBase, EnableDegradati
 }
 
 /** Plugin enable failure outcome. */
-export interface PluginEnableFailedOutcome extends PluginOutcomeBase {
+export interface PluginEnableFailedOutcome extends PluginOutcomeBase, CloneNoted {
   readonly kind: "plugin-enable-failed";
   readonly reason: Reason;
-  /** The redacted failure chain when an enable leaves work to recover manually. */
+  /**
+   * The redacted failure chain when an enable leaves work to recover manually,
+   * or when its re-clone failed on a git command, so the row shows the remedy
+   * and git's output (D-SG-31).
+   */
   readonly cause?: Error;
   /** Failed undo steps, with every cause redacted at the apply boundary. */
   readonly rollbackPartials?: readonly { readonly phase: string; readonly cause?: Error }[];
@@ -332,9 +362,10 @@ export interface PluginEnableFailedOutcome extends PluginOutcomeBase {
  * install-disabled cascade (DFEN-04 -- the install ran whole and then unstaged
  * because the plugin's own `defaultEnabled` said so). The three optional fields
  * below are what tell the two apart on the rendered row; the toggle path omits
- * all three.
+ * all three. D-SG-22: the install-disabled cascade also carries the note of
+ * the GitHub clone its install ran; a toggle disable clones nothing.
  */
-export interface PluginDisabledOutcome extends PluginOutcomeBase {
+export interface PluginDisabledOutcome extends PluginOutcomeBase, CloneNoted {
   readonly kind: "plugin-disabled";
   readonly version?: string;
   /**
@@ -817,7 +848,7 @@ export function classifyOrchestratorThrow(err: unknown): ContentReason {
  * reason.
  * A reason the caller already holds (a dependency's `cross-marketplace`) wins.
  */
-export function installFailureReasonFields(
+function installFailureReasonFields(
   err: unknown,
   known?: ContentReason,
 ): {
@@ -892,6 +923,211 @@ export function carriedMcpConfigNotices(carrier: {
 }
 
 /**
+ * RESV-06 / T-55-02-02 / T-53-02-02: rebuild a dependency-cascade failure's
+ * message AND its nested cause chain with every absolute path redacted, so
+ * the reconcile row's cause-chain trailer (`causeChainTrailer`, which walks
+ * `.cause` WITHOUT redacting) never surfaces a leaked path from a
+ * dependency's own ledger failure. `key` rides along unchanged so the
+ * rebuilt value is the same error, not a new one.
+ */
+function redactedDependencyCascadeError(error: DependencyCascadeError): DependencyCascadeError {
+  const message = redactAbsolutePaths(error.message);
+  const cause = redactCauseChain(error.cause);
+  return cause === undefined
+    ? new DependencyCascadeError(message, error.key)
+    : new DependencyCascadeError(message, error.key, { cause });
+}
+
+/**
+ * The cause the row of a failed install with no rollback partials carries:
+ * a dependency-cascade failure's redacted rebuild (RESV-06), a directory pin's
+ * refusal, built from names and ranges alone (GV-01), the install's own failed
+ * marketplace add's redacted chain (D-MF-04, D-SG-31), and otherwise a git
+ * failure's redacted chain (D-SG-31). Any other failure has none.
+ *
+ * The add's chain shows whatever the add's reason, as the direct install row
+ * shows it: the add's redacted chain is the cause this error was built with.
+ */
+function installFailureCause(error: Error): Error | undefined {
+  if (error instanceof DependencyCascadeError) {
+    return redactedDependencyCascadeError(error);
+  }
+
+  if (error instanceof DirectoryPinUnsatisfiedError) {
+    return error;
+  }
+
+  if (error instanceof InstallMarketplaceAddError) {
+    return redactCauseChain(error);
+  }
+
+  return redactedGitFailure(error);
+}
+
+/** `{ cause }` when `cause` is set, so an absent cause stays absent (NREG-01). */
+function withCause(cause: Error | undefined): { readonly cause?: Error } {
+  return cause === undefined ? {} : { cause };
+}
+
+/** The failed arm of an orchestrated install, as `installFailedOutcomes` reads it. */
+export type FailedPluginInstall = Parameters<typeof carriedMcpConfigNotices>[0] & {
+  readonly error: Error;
+  readonly reason?: "cross-marketplace";
+  readonly rollbackPartials?: readonly { readonly phase: string; readonly cause?: Error }[];
+};
+
+/**
+ * MIM-03 / D-PL6-05: the row of a dependency whose undo could not finish,
+ * under the dependency's own marketplace and by its bare name, as apply's
+ * other dependency rows read. The key splits at its last `@`, as a plugin key
+ * does (T-06-12). D-SG-22: the row names the dependency's own clone, the note
+ * `notes` keeps for its key.
+ */
+function dependencyRollbackOutcome(
+  scope: Scope,
+  error: DependencyCascadeError,
+  rollbackPartials: NonNullable<FailedPluginInstall["rollbackPartials"]>,
+  notes: GitHubCloneNotes,
+): PluginInstallFailedOutcome {
+  const at = error.key.lastIndexOf("@");
+  return {
+    kind: "plugin-install-failed",
+    scope,
+    marketplace: error.key.slice(at + 1),
+    plugin: error.key.slice(0, at),
+    ...cloneNoteOf(notes, error.key),
+    reason: "rollback partial",
+    cause: redactedDependencyCascadeError(error),
+    rollbackPartials,
+  };
+}
+
+/** Whether `outcome` is a failed-install row of `dependency` that lists its rollback phases. */
+function showsFailedDependency(
+  outcome: PerEntryOutcome,
+  dependency: PluginInstallFailedOutcome,
+): boolean {
+  return (
+    outcome.kind === "plugin-install-failed" &&
+    outcome.rollbackPartials !== undefined &&
+    outcome.scope === dependency.scope &&
+    outcome.marketplace === dependency.marketplace &&
+    outcome.plugin === dependency.plugin
+  );
+}
+
+/**
+ * The rows of one failed install in `applyPluginInstalls` and
+ * `applyDependencyInstalls`.
+ *
+ * MIM-03 / D-PL6-05: an install whose undo could not finish reads `(failed)
+ * {rollback partial}` with the per-phase rows, as `install` does, and its
+ * cause is the install error rebuilt with every link redacted (D-PL6-12).
+ * When the undo that could not finish was a dependency's, the dependency gets
+ * that row of its own, and the requested plugin's row reads `{dependency
+ * failed}` with no cause, as `install`'s does.
+ *
+ * RESV-06 / D-SG-31: otherwise the row carries the cause
+ * `installFailureCause` gives: a dependency-cascade failure's, a directory
+ * pin's refusal (GV-01), the install's own failed marketplace add's (D-MF-04),
+ * or a git failure's, and no other. Redact defensively (T-55-02-02 /
+ * T-53-02-02) -- the closure/constraint arms build their message from keys and
+ * version constraints alone, but a dependency's own ledger failure or a git
+ * failure can carry a path anywhere in its cause chain. `causeChainTrailer`
+ * walks `.cause` without redacting, so `redactedDependencyCascadeError`,
+ * `redactCauseChain`, and `redactedGitFailure` rebuild the FULL chain with
+ * every link redacted, instead of dropping it.
+ *
+ * Two installs can fail on the same dependency, so the dependency's row is
+ * left out when `outcomes` already holds one that carries its rollback phases.
+ * An earlier row for it without phases (its own planned install failed) does
+ * not count, so this row still shows the phases.
+ *
+ * The undo steps of the other members the cascade had materialized ride the
+ * requested plugin's row, because they belong to those members and not to the
+ * dependency that failed.
+ *
+ * D-PL6-15: the requested plugin's row and the dependency's row are ordered by
+ * name, as `install` and import order them. The order shows only when the
+ * dependency comes from the requested plugin's marketplace, because rows of
+ * other marketplaces go to their own blocks.
+ *
+ * AFILE-04: dependencies that committed before the failure rewrote the MCP
+ * config, so their notices ride the requested plugin's failed row.
+ *
+ * D-SG-22: `notes` is the install call's own view of the run's clone notes.
+ * The requested plugin's row names the clone it tried, the note kept for its
+ * `<plugin>@<marketplace>`; a dependency's own row names the dependency's.
+ */
+export function installFailedOutcomes(
+  op: { readonly scope: Scope; readonly marketplace: string; readonly plugin: string },
+  result: FailedPluginInstall,
+  outcomes: readonly PerEntryOutcome[],
+  notes: GitHubCloneNotes,
+): PluginInstallFailedOutcome[] {
+  const { error, rollbackPartials = [] } = result;
+  const subject = {
+    kind: "plugin-install-failed",
+    scope: op.scope,
+    marketplace: op.marketplace,
+    plugin: op.plugin,
+    ...cloneNoteOf(notes, `${op.plugin}@${op.marketplace}`),
+  } as const;
+  if (rollbackPartials.length === 0) {
+    return [
+      {
+        ...subject,
+        ...installFailureReasonFields(error, result.reason),
+        ...withCause(installFailureCause(error)),
+        ...carriedMcpConfigNotices(result),
+      },
+    ];
+  }
+
+  if (error instanceof DependencyCascadeError) {
+    const { dependency: own, others } = splitDependencyPartials(error.key, rollbackPartials);
+    const requested: PluginInstallFailedOutcome = {
+      ...subject,
+      reason: "dependency failed",
+      ...(others.length > 0 && { rollbackPartials: redactedRollbackPartials(others) }),
+      ...carriedMcpConfigNotices(result),
+    };
+    if (own.length === 0) {
+      return [requested];
+    }
+
+    const dependency = dependencyRollbackOutcome(
+      op.scope,
+      error,
+      redactedRollbackPartials(own),
+      notes,
+    );
+    if (outcomes.some((outcome) => showsFailedDependency(outcome, dependency))) {
+      return [requested];
+    }
+
+    return [requested, dependency].sort((a, b) =>
+      compareByNameThenScope(
+        { name: a.plugin, scope: a.scope },
+        { name: b.plugin, scope: b.scope },
+      ),
+    );
+  }
+
+  const phases = redactedRollbackPartials(rollbackPartials);
+  const cause = redactCauseChain(error);
+  return [
+    {
+      ...subject,
+      reason: "rollback partial",
+      cause,
+      rollbackPartials: phases,
+      ...carriedMcpConfigNotices(result),
+    },
+  ];
+}
+
+/**
  * D-PL1-09: lift an orchestrated outcome's staging warnings onto the reconcile
  * outcome built from it, as `carriedMcpConfigNotices` does for the notices.
  * The orchestrated outcomes set the member only when non-empty, so an absent
@@ -901,6 +1137,48 @@ export function carriedStagingWarnings(carrier: {
   readonly stagingWarnings?: readonly StagingWarning[];
 }): Pick<PluginEnabledOutcome, "stagingWarnings"> {
   return carrier.stagingWarnings === undefined ? {} : { stagingWarnings: carrier.stagingWarnings };
+}
+
+/**
+ * D-SG-22: a catalog move's outcomes with the move's clone note on each row
+ * that can show one and shows none yet: an installed, updated,
+ * partially-installed, or failed row, and a backfill. A row that already
+ * names a clone, such as the one an enable after the move ran, keeps its own.
+ */
+export function withMoveClone(
+  outcomes: readonly PerEntryOutcome[],
+  noted: CloneNoted,
+): PerEntryOutcome[] {
+  const clone = noted.clone;
+  if (clone === undefined) {
+    return [...outcomes];
+  }
+
+  return outcomes.map((outcome) => {
+    if (outcome.kind === "plugin-backfilled") {
+      return { clone, ...outcome };
+    }
+
+    return outcome.kind === "plugin-converged"
+      ? { ...outcome, row: rowWithClone(outcome.row, clone) }
+      : outcome;
+  });
+}
+
+// The row with `clone` when its kind can show a clone and it names none yet.
+function rowWithClone(row: ReconcileAppliedMsg, clone: CloneTransportNote): ReconcileAppliedMsg {
+  switch (row.status) {
+    case "installed":
+    case "updated":
+    case "partially-installed":
+    case "failed":
+      return { clone, ...row };
+    case "uninstalled":
+    case "disabled":
+    case "skipped":
+    case "partially-upgradable":
+      return row;
+  }
 }
 
 /**

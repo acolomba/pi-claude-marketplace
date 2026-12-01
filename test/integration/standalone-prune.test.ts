@@ -194,12 +194,16 @@ test("prune removes an orphan dependency through the registered command", async 
     ]);
     assert.deepStrictEqual(gitCalls, {
       checkout: [],
+      checkoutPinnedCommit: [],
       clone: [],
-      currentBranch: [],
-      fetch: [],
-      forceUpdateRef: [],
+      fetchCommit: [],
+      grepCached: [],
+      listIndexEntries: [],
+      readGitlinkCommit: [],
+      readSubmodulePaths: [],
       resolveRef: [],
       resolveRemoteRef: [],
+      updateSubmodules: [],
     });
   });
 });
@@ -235,12 +239,16 @@ test("prune --dry-run previews the orphan without writing current state", async 
     await assert.rejects(stat(locations.stateLockFile), { code: "ENOENT" });
     assert.deepStrictEqual(gitCalls, {
       checkout: [],
+      checkoutPinnedCommit: [],
       clone: [],
-      currentBranch: [],
-      fetch: [],
-      forceUpdateRef: [],
+      fetchCommit: [],
+      grepCached: [],
+      listIndexEntries: [],
+      readGitlinkCommit: [],
+      readSubmodulePaths: [],
       resolveRef: [],
       resolveRemoteRef: [],
+      updateSubmodules: [],
     });
   });
 });

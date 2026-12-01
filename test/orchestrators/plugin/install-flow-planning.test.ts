@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 
-import git from "isomorphic-git";
 import lockfile from "proper-lockfile";
 
 import {
@@ -31,11 +29,9 @@ import {
   StateLockHeldError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { withExistingScopeLock } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
-import { createDeviceFlowFake } from "../../domain/device-flow-fake.ts";
-import { createCredentialOpsFake } from "../../platform/credential-ops-fake.ts";
+import { initGitTestCheckout } from "../../platform/git-test-repository.ts";
 
 import {
-  INSTALL_DEVICE_CODE,
   INSTALL_HOST_HEAD,
   createGitOps,
   installAppCountingResolves,
@@ -331,38 +327,20 @@ test("removes a ruled-out clone after resolver backtracking", async (t) => {
     });
     await installed(owner, cwd, "fff");
     await installed(owner, cwd, "yyy");
-    await git.init({ fs, dir: marketplaceRoot, defaultBranch: "main" });
-    await git.add({ fs, dir: marketplaceRoot, filepath: "." });
-    await git.commit({
-      fs,
-      dir: marketplaceRoot,
-      message: "seed catalog",
-      author: { name: "test", email: "test@example.com" },
-    });
+    const checkout = await initGitTestCheckout(marketplaceRoot);
+    await checkout.commitAll("seed catalog");
     await publishCatalog(marketplaceRoot, {
       fff: { version: "2.0.0" },
       yyy: { version: "2.0.0", dependencies: ["fff@^2.0.0"] },
     });
-    await git.add({ fs, dir: marketplaceRoot, filepath: "." });
-    const landedOid = await git.commit({
-      fs,
-      dir: marketplaceRoot,
-      message: "publish yyy 2",
-      author: { name: "test", email: "test@example.com" },
-    });
-    await git.tag({ fs, dir: marketplaceRoot, ref: "yyy--v2.0.0", object: landedOid });
+    const landedOid = await checkout.commitAll("publish yyy 2");
+    await checkout.run("tag", "yyy--v2.0.0", landedOid);
     await publishCatalog(marketplaceRoot, {
       fff: { version: "2.0.0" },
       yyy: { version: "2.1.0", dependencies: ["fff@^3.0.0"] },
     });
-    await git.add({ fs, dir: marketplaceRoot, filepath: "." });
-    const ruledOutOid = await git.commit({
-      fs,
-      dir: marketplaceRoot,
-      message: "publish yyy 2.1",
-      author: { name: "test", email: "test@example.com" },
-    });
-    await git.tag({ fs, dir: marketplaceRoot, ref: "yyy--v2.1.0", object: ruledOutOid });
+    const ruledOutOid = await checkout.commitAll("publish yyy 2.1");
+    await checkout.run("tag", "yyy--v2.1.0", ruledOutOid);
     await publishCatalog(marketplaceRoot, {
       app: { version: "1.0.0", dependencies: ["yyy@^2.0.0", "fff@^2.0.0"] },
       fff: { version: "2.0.0" },
@@ -392,6 +370,98 @@ test("removes a ruled-out clone after resolver backtracking", async (t) => {
     });
     assert.deepStrictEqual((await readdir(locations.pluginClonesDir)).sort(), [landedKey]);
     assert.notStrictEqual(landedKey, ruledOutKey);
+  });
+});
+
+/**
+ * Installs the url-source `app@mp` from `repository`, whose mirror step records
+ * the clone note of its subject as the clone runner does, and returns the
+ * notification lines.
+ */
+async function installNotingRootClone(
+  owner: InstallTestOwner,
+  cwd: string,
+  repository: string,
+): Promise<readonly string[] | undefined> {
+  const inner = seamWith(
+    createGitOps({
+      fixtureSourceDir: repository,
+      head: INSTALL_HOST_HEAD,
+      localRefs: { "refs/heads/main": INSTALL_HOST_HEAD },
+      remoteRefs: { "refs/remotes/origin/main": INSTALL_HOST_HEAD },
+    }).gitOps,
+  );
+  const { ctx, run, notifications } = makeCtx();
+  const outcome = await owner.installPlugin({
+    ctx,
+    run,
+    scope: "project",
+    cwd,
+    marketplace: "mp",
+    plugin: "app",
+    cloneCacheSeam: {
+      ...inner,
+      materializeOrRefreshPluginMirror: (args) => {
+        args.transport?.notes.record(args.transport.subject, {
+          note: "ssh-not-configured",
+          url: "https://github.com/acme/app.git",
+        });
+        return inner.materializeOrRefreshPluginMirror(args);
+      },
+    },
+  });
+  assert.strictEqual(outcome.status, "failed");
+  return notifications[0]?.message.split("\n");
+}
+
+test("D-SG-22: an install whose plan refuses after its preview cloned names the clone on the failed row", async () => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const { cwd, marketplaceRoot } = await seedCatalogScope(owner.root, {
+      lib: { version: "1.2.0" },
+    });
+    await installed(owner, cwd, "lib");
+    const repository = await offerGitPlugin(marketplaceRoot, "app", ["lib@^2.0.0"]);
+
+    // act
+    const lines = await installNotingRootClone(owner, cwd, repository);
+
+    // assert
+    assert.deepStrictEqual(lines?.slice(2, 6), [
+      "● mp [project]",
+      "  ⊘ app (failed) {dependency failed}",
+      "    SSH not configured, cloning via HTTPS: https://github.com/acme/app.git",
+      "  ⊘ lib@mp v1.2.0 (failed) {already installed, version conflict}",
+    ]);
+  });
+});
+
+test("D-SG-22: an install whose dependency move fails after it cloned names the clone on its row", async () => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const { cwd, marketplaceRoot } = await seedCatalogScope(owner.root, {
+      lib: { version: "1.2.0", mcp: true },
+    });
+    await installed(owner, cwd, "lib");
+    await publishCatalog(marketplaceRoot, {
+      lib: { version: "2.0.0", mcp: true },
+      zzz: { version: "1.0.0" },
+    });
+    const repository = await offerGitPlugin(marketplaceRoot, "app", ["lib@^2.0.0", "zzz"]);
+    const adapterPath = locationsFor("project", cwd).mcpAdapterJsonPath;
+    await rm(adapterPath, { force: true });
+    await mkdir(adapterPath, { recursive: true });
+
+    // act
+    const lines = await installNotingRootClone(owner, cwd, repository);
+
+    // assert
+    assert.deepStrictEqual(lines?.slice(2, 6), [
+      "● mp [project]",
+      "  ⊘ app (failed) {dependency failed}",
+      "    SSH not configured, cloning via HTTPS: https://github.com/acme/app.git",
+      "  ⊘ lib@mp v1.2.0 (failed)",
+    ]);
   });
 });
 
@@ -1120,12 +1190,6 @@ describe("createUpdateDependencyResolver", () => {
         widget: { version: "1.1.0", dependencies: ["zcore"] },
         zcore: { version: "1.0.0" },
       });
-      const credentials = createCredentialOpsFake({ boundary: "memory" });
-      const deviceFlow = createDeviceFlowFake({
-        boundary: "memory",
-        network: "disabled",
-        deviceCode: INSTALL_DEVICE_CODE,
-      });
       const { ctx, run } = makeCtx();
       const settle = createUpdateDependencyResolver(
         owner.transaction,
@@ -1139,9 +1203,6 @@ describe("createUpdateDependencyResolver", () => {
           ...updateArgs(owner, cwd, "widget"),
           mapModel: true,
           partial: true,
-          credentialOps: credentials.credentialOps,
-          deviceFlowHttp: deviceFlow.http,
-          authMemo: new Map(),
         },
         await preparedUpdate(cwd, "widget"),
         { ctx, run },
@@ -1152,8 +1213,6 @@ describe("createUpdateDependencyResolver", () => {
         settlement.rows.map((row) => [row.status, row.name]),
         [["installed", "zcore@mp"]],
       );
-      assert.deepStrictEqual(credentials.calls, { fill: [], approve: [], reject: [] });
-      assert.deepStrictEqual(deviceFlow.calls, { requestCode: [], pollToken: [] });
     });
   });
 });

@@ -2,13 +2,13 @@
  * test/architecture/notify-closed-set-locks.test.ts -- closed-set length
  * tripwires for the notification vocabulary (OUT-08 / SNM-02).
  *
- * `Reason`, `StatusToken`, `PluginStatus`, `MarketplaceStatus`, and
- * `McpServerStatus` are the closed sets the renderer, the catalog, and the per-command
- * `satisfies CommandContext` checks are written against. The compile-time proofs
- * (`notify-reasons.ts`'s partition gate, the renderer's exhaustive switches) catch
- * a member that is REMOVED or RENAMED, but an ADDITIVE drift -- a new literal
- * appended to a set and given a home everywhere the type system looks -- is
- * silently absorbed.
+ * `Reason`, `StatusToken`, `PluginStatus`, `MarketplaceStatus`,
+ * `McpServerStatus`, and `CloneNoteKind` are the closed sets the renderer, the
+ * catalog, and the per-command `satisfies CommandContext` checks are written
+ * against. The compile-time proofs (`notify-reasons.ts`'s partition gate, the
+ * renderer's exhaustive switches) catch a member that is REMOVED or RENAMED,
+ * but an ADDITIVE drift -- a new literal appended to a set and given a home
+ * everywhere the type system looks -- is silently absorbed.
  *
  * These exact-length assertions are the deliberate-bump tripwire for that case:
  * appending a closed-set member forces a conscious update here, which is the
@@ -29,6 +29,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type {
+  CloneNoteKind,
   ContentReason,
   MarketplaceStatus,
   McpServerStatus,
@@ -121,6 +122,7 @@ const REASON_ENROLLMENT: Record<Reason, true> = {
   "requires mcp": true,
   "requires builtin mcp": true,
   "options not set": true,
+  "git missing": true,
 };
 
 const STATUS_TOKEN_ENROLLMENT: Record<StatusToken, true> = {
@@ -203,6 +205,13 @@ const MCP_SERVER_STATUS_ENROLLMENT: Record<McpServerStatus, true> = {
   "project not trusted": true,
 };
 
+const CLONE_NOTE_KIND_ENROLLMENT: Record<CloneNoteKind, true> = {
+  "via-ssh": true,
+  "via-https": true,
+  "via-http": true,
+  "ssh-not-configured": true,
+};
+
 // Standalone notifications have their own discriminator set. Scoped prune
 // results and committed warnings are members; the cascade's absent kind remains optional.
 const NOTIFICATION_KIND_ENROLLMENT: Record<
@@ -221,7 +230,7 @@ const NOTIFICATION_KIND_ENROLLMENT: Record<
   "reconcile-applied-cascade": true,
 };
 
-test("OUT-08: Reason is the closed 81-entry reason set", () => {
+test("OUT-08: Reason is the closed 82-entry reason set", () => {
   // The set is append-only and its declared order is catalog-stable, so this
   // length is a tripwire: an additive drift has to be a deliberate bump made
   // here, in the same edit as the member. The MEMBERSHIP is pinned separately by
@@ -235,7 +244,7 @@ test("OUT-08: Reason is the closed 81-entry reason set", () => {
   const memberCount = Object.keys(REASON_ENROLLMENT).length;
 
   // assert
-  assert.strictEqual(memberCount, 81);
+  assert.strictEqual(memberCount, 82);
 });
 
 test("SNM-02: StatusToken is the closed 27-entry token set", () => {
@@ -285,6 +294,14 @@ test("ASTAT-02: McpServerStatus is the closed 12-entry MCP server status set", (
   assert.strictEqual(memberCount, 12);
 });
 
+test("D-SG-22, IN-A-02: CloneNoteKind is the closed 4-entry clone note set", () => {
+  // act
+  const memberCount = Object.keys(CLONE_NOTE_KIND_ENROLLMENT).length;
+
+  // assert
+  assert.strictEqual(memberCount, 4);
+});
+
 test("standalone notification kinds include scoped prune outcomes exactly", () => {
   // act
   const memberCount = Object.keys(NOTIFICATION_KIND_ENROLLMENT).length;
@@ -310,6 +327,7 @@ void (true satisfies IsExact<keyof typeof STATUS_TOKEN_ENROLLMENT, StatusToken>)
 void (true satisfies IsExact<keyof typeof PLUGIN_STATUS_ENROLLMENT, PluginStatus>);
 void (true satisfies IsExact<keyof typeof MARKETPLACE_STATUS_ENROLLMENT, MarketplaceStatus>);
 void (true satisfies IsExact<keyof typeof MCP_SERVER_STATUS_ENROLLMENT, McpServerStatus>);
+void (true satisfies IsExact<keyof typeof CLONE_NOTE_KIND_ENROLLMENT, CloneNoteKind>);
 void (true satisfies IsExact<
   keyof typeof NOTIFICATION_KIND_ENROLLMENT,
   Exclude<NotificationMessage["kind"], undefined>

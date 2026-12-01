@@ -100,7 +100,7 @@ command_entries=$(jq -c -s --arg invocation "$invocation_id" '
 ' "$input_file") || exit $?
 ```
 
-An outcome reports a command result. The fifteen kinds in `outcome` above match the extension's command-outcome classifier. An empty `cascade` counts as an outcome. `diagnostic`, `device-flow-prompt`, and lifecycle-only kinds do not. Silence, unrelated events, or only prompts and diagnostics fail with exactly `No command outcome received`.
+An outcome reports a command result. The fifteen kinds in `outcome` above match the extension's command-outcome classifier. An empty `cascade` counts as an outcome. `diagnostic` and lifecycle-only kinds do not. Silence, unrelated events, or only diagnostics fail with exactly `No command outcome received`.
 
 Unknown kinds remain in the selected data but cannot establish an outcome. Additional fields are preserved. An unfamiliar severity, a nonboolean `needsReload`, or an unsupported schema version fails with `Unsupported command envelope`. These checks cover the fields used here. They do not replace validation of the full payload against the schema.
 
@@ -162,6 +162,8 @@ Completed changes remain. The severity example prints `error`, and the reload ex
 ## Schema reference
 
 The current `schemaVersion` is `1`. A new optional field, a new kind, or a new closed-set member keeps the same version. Removing or renaming a field, changing its type, or changing its meaning requires a version bump.
+
+Removing a kind that no command emits any more keeps the same version. For example, the version stayed `1` when the extension removed the `device-flow-prompt` kind together with Device Flow (D-SG-27).
 
 A closed set lists the currently supported values. Consumers must handle unfamiliar values conservatively even when the version stays the same. Preserve unknown fields and kinds when forwarding records. Do not treat an unfamiliar kind as proof of a command outcome. If a new severity or other value prevents a safe verdict, report an unsupported value instead of assuming success. The examples above follow this policy. The committed schema describes the current producer and rejects additional object properties. An older copy of that strict schema can therefore reject valid additive output from a newer producer.
 
@@ -461,21 +463,6 @@ An out-of-band warning. It does not establish a command outcome.
 
 <!-- /fields -->
 
-#### device-flow-prompt
-
-Authorization instructions. It does not establish a command outcome or carry an access token.
-
-<!-- fields: kind:device-flow-prompt -->
-
-<!-- use: common-fields -->
-
-| Field path        | Type   | Presence | Meaning                                       |
-| ----------------- | ------ | -------- | --------------------------------------------- |
-| `verificationUri` | string | required | Address where the user authorizes the device. |
-| `userCode`        | string | required | Code the user enters at that address.         |
-
-<!-- /fields -->
-
 #### async-rewake-summary
 
 A plugin author's asynchronous hook summary.
@@ -623,14 +610,15 @@ An unexpected command failure or a final outcome when ordinary delivery failed. 
 
 <!-- fields: marketplace-block -->
 
-| Field path | Type                                        | Presence | Meaning                                              |
-| ---------- | ------------------------------------------- | -------- | ---------------------------------------------------- |
-| `name`     | string                                      | required | Marketplace name.                                    |
-| `scope`    | Scope                                       | required | Marketplace scope.                                   |
-| `plugins`  | [Plugin row](#plugin-row)[]                 | required | Plugin rows in model order. An empty array is valid. |
-| `status`   | MarketplaceStatus                           | optional | Result of the marketplace operation.                 |
-| `details`  | [Marketplace details](#marketplace-details) | optional | Autoupdate and last-update information.              |
-| `reasons`  | Reason[]                                    | optional | Resolved marketplace reasons.                        |
+| Field path | Type                                        | Presence | Meaning                                                                  |
+| ---------- | ------------------------------------------- | -------- | ------------------------------------------------------------------------ |
+| `name`     | string                                      | required | Marketplace name.                                                        |
+| `scope`    | Scope                                       | required | Marketplace scope.                                                       |
+| `plugins`  | [Plugin row](#plugin-row)[]                 | required | Plugin rows in model order. An empty array is valid.                     |
+| `status`   | MarketplaceStatus                           | optional | Result of the marketplace operation.                                     |
+| `details`  | [Marketplace details](#marketplace-details) | optional | Autoupdate and last-update information.                                  |
+| `reasons`  | Reason[]                                    | optional | Resolved marketplace reasons.                                            |
+| `clone`    | [Clone note](#clone-note)                   | optional | Transport of the GitHub clone that the command ran for this marketplace. |
 
 <!-- /fields -->
 
@@ -656,6 +644,7 @@ An unexpected command failure or a final outcome when ordinary delivery failed. 
 | `cause`           | [Cause](#cause)                     | optional | Serialized cause line: a failure, a remedy, or the constraint disclosure of an updated, reinstalled, or partially installed row.                                                                                                                                                                                                                                                                    |
 | `leaks`           | string[]                            | optional | Paths left behind by failed cleanup, after redaction.                                                                                                                                                                                                                                                                                                                                               |
 | `rollbackPartial` | [Rollback phase](#rollback-phase)[] | optional | Rollback phases that did not finish.                                                                                                                                                                                                                                                                                                                                                                |
+| `clone`           | [Clone note](#clone-note)           | optional | Transport of the GitHub clone that produced this row.                                                                                                                                                                                                                                                                                                                                               |
 
 <!-- /fields -->
 
@@ -730,6 +719,7 @@ Each source has exactly one branch. Branch-specific fields are absent from the o
 | `description`        | string                                            | optional    | Plugin description.                                                                                                                                                                                                                                                        |
 | `notes`              | string[]                                          | optional    | Ordered advisory lines about component files.                                                                                                                                                                                                                              |
 | `dependencies`       | string[]                                          | optional    | Dependency addresses with any version or SHA constraints, sorted by dependency name.                                                                                                                                                                                       |
+| `clone`              | [Clone note](#clone-note)                         | optional    | Transport of the GitHub clone that `info --fetch` ran for this row's scope.                                                                                                                                                                                                |
 | `componentsResolved` | boolean                                           | required    | Selects the resolved (`true`) or unresolved (`false`) branch.                                                                                                                                                                                                              |
 | `components`         | [Components](#components)                         | conditional | Required when `componentsResolved` is `true`. Absent when it is `false`.                                                                                                                                                                                                   |
 | `requires`           | [Companion requirement](#companion-requirement)[] | optional    | Companions (extensions or MCP implementations) the resolved components need, sorted by name. The MCP entry names `mcp` (either implementation runs every server), `pi-mcp-adapter`, or `builtin mcp`. Absent when none is needed and when `componentsResolved` is `false`. |
@@ -892,10 +882,10 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 
 <!-- fields: cause -->
 
-| Field path   | Type     | Presence | Meaning                                                            |
-| ------------ | -------- | -------- | ------------------------------------------------------------------ |
-| `causeChain` | string[] | required | Serialized error messages, outermost first, after redaction.       |
-| `truncated`  | boolean  | required | Whether serialization stopped before the whole chain was included. |
+| Field path   | Type     | Presence | Meaning                                                                                                                                                                                                   |
+| ------------ | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `causeChain` | string[] | required | The serialized cause, outermost first, with credentials and absolute paths redacted (D-SG-35). A git command failure yields up to three entries: its typed line, its remedy, and `git printed: <output>`. |
+| `truncated`  | boolean  | required | Whether serialization stopped before the whole chain was included.                                                                                                                                        |
 
 <!-- /fields -->
 
@@ -907,6 +897,21 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 | ---------- | --------------- | -------- | -------------------------------------- |
 | `phase`    | string          | required | Name of the incomplete rollback phase. |
 | `cause`    | [Cause](#cause) | optional | Failure from that rollback phase.      |
+
+<!-- /fields -->
+
+### Clone note
+
+A GitHub clone names the transport it used first. `retries` names each later attempt, in order. The text form shows the note as lines under its marketplace header or plugin row.
+
+<!-- fields: clone-note -->
+
+| Field path | Type          | Presence | Meaning                                                                                     |
+| ---------- | ------------- | -------- | ------------------------------------------------------------------------------------------- |
+| `note`     | CloneNoteKind | required | How the first attempt chose its transport.                                                  |
+| `url`      | string        | required | URL of the first attempt, in github.com terms.                                              |
+| `retries`  | string[]      | optional | URL of each later attempt, in order. Absent when one attempt ran.                           |
+| `plugin`   | string        | optional | `<plugin>@<marketplace>` whose clone the note reports, when the row reports another plugin. |
 
 <!-- /fields -->
 
@@ -959,7 +964,9 @@ These are native wire values, including spaces and hyphens. They are not the lab
 
 `RowHint`: `partial-install`, `partial-update`, `catalog-partial-update`, `stale-gate-update`, `enable`.
 
-`Reason`: `up-to-date`, `not found`, `already installed`, `already added`, `not installed`, `not in manifest`, `invalid manifest`, `no longer installable`, `unsupported source`, `unsupported component`, `unsupported hooks`, `lsp`, `requires pi-subagents`, `requires pi-mcp-adapter`, `rollback partial`, `unreadable`, `unparseable`, `unreadable manifest`, `source mismatch`, `plugins remain`, `concurrently uninstalled`, `concurrently updated`, `stale clone`, `duplicate name`, `lock held`, `already autoupdate`, `already no autoupdate`, `already enabled`, `already disabled`, `permission denied`, `source missing`, `network unreachable`, `marketplace not added`, `marketplace not added to user scope`, `marketplace not added to project scope`, `orphan rewake`, `authentication required`, `dangling reference`, `malformed mcp`, `malformed skill`, `malformed command`, `installs disabled`, `marketplace in user scope`, `marketplace in project scope`, `data kept`, `no matching version`, `version conflict`, `constraint too complex`, `invalid version constraint`, `dependency marketplace not added`, `dependency cycle`, `dependency failed`, `dependency promoted`, `dependency pruned`, `dependency unsatisfied`, `dependency version unsatisfied`, `dependents unsatisfied`, `dependency current copy`, `dependency enabled`, `dependents remain`, `dependency installed`, `dependents constrain`, `cross-marketplace`, `stale workflow command`, `requires pi-dynamic-workflows`, `components now supported`, `unsupported mcp`, `marketplace in local layer only`, `marketplace in base layer only`, `plugin in local layer only`, `plugin in base layer only`, `already installed in base layer`, `already installed in local layer`, `still installed in base layer`, `still installed in local layer`, `disabled in local layer`, `enabled in local layer`, `network error`, `requires mcp`, `requires builtin mcp`, `options not set`.
+`CloneNoteKind`: `via-ssh` (`Cloning via SSH`), `via-https` (`Cloning via HTTPS`), `via-http` (`Cloning via HTTP`), `ssh-not-configured` (`SSH not configured, cloning via HTTPS`).
+
+`Reason`: `up-to-date`, `not found`, `already installed`, `already added`, `not installed`, `not in manifest`, `invalid manifest`, `no longer installable`, `unsupported source`, `unsupported component`, `unsupported hooks`, `lsp`, `requires pi-subagents`, `requires pi-mcp-adapter`, `rollback partial`, `unreadable`, `unparseable`, `unreadable manifest`, `source mismatch`, `plugins remain`, `concurrently uninstalled`, `concurrently updated`, `stale clone`, `duplicate name`, `lock held`, `already autoupdate`, `already no autoupdate`, `already enabled`, `already disabled`, `permission denied`, `source missing`, `network unreachable`, `marketplace not added`, `marketplace not added to user scope`, `marketplace not added to project scope`, `orphan rewake`, `authentication required`, `dangling reference`, `malformed mcp`, `malformed skill`, `malformed command`, `installs disabled`, `marketplace in user scope`, `marketplace in project scope`, `data kept`, `no matching version`, `version conflict`, `constraint too complex`, `invalid version constraint`, `dependency marketplace not added`, `dependency cycle`, `dependency failed`, `dependency promoted`, `dependency pruned`, `dependency unsatisfied`, `dependency version unsatisfied`, `dependents unsatisfied`, `dependency current copy`, `dependency enabled`, `dependents remain`, `dependency installed`, `dependents constrain`, `cross-marketplace`, `stale workflow command`, `requires pi-dynamic-workflows`, `components now supported`, `unsupported mcp`, `marketplace in local layer only`, `marketplace in base layer only`, `plugin in local layer only`, `plugin in base layer only`, `already installed in base layer`, `already installed in local layer`, `still installed in base layer`, `still installed in local layer`, `disabled in local layer`, `enabled in local layer`, `network error`, `requires mcp`, `requires builtin mcp`, `options not set`, `git missing`.
 
 `McpServerStatus`: `connected`, `cached, connects on first use`, `needs authentication`, `pending approval`, `disabled`, `not connected`, `failed`, `status unknown`, `not loaded`, `overridden by project scope`, `overridden by mcp.json`, `project not trusted`.
 
@@ -983,7 +990,7 @@ Print mode uses Pi's silent `notify` behavior. Scripts that need plugin output m
 
 Entries emitted during `session_start` and `resources_discover` are not streamed in JSON or RPC mode. These hooks run before the output subscription starts. RPC clients can retrieve those entries with `get_entries`. The absence of a startup entry from the stream does not mean that the hook did not run.
 
-RPC front-ends receive custom `claude-plugin` entries through the JSON strategy. They do not also receive the human `notify` text. Front-ends must render these entries, at least the `device-flow-prompt` fields `verificationUri` and `userCode`, so users can authorize the device.
+RPC front-ends receive custom `claude-plugin` entries through the JSON strategy. They do not also receive the human `notify` text. Front-ends must render these entries.
 
 A slash-command-only run does not create its initial session file until an assistant message exists. This applies even when persistence is enabled. The independent `--no-session` flag disables persistence altogether. An entry in session memory or the event stream therefore does not prove that Pi wrote a session file.
 

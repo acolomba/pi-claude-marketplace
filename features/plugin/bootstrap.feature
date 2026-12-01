@@ -12,11 +12,12 @@ Feature: Plugin bootstrap
       | kind    | severity | needs reload |
       | cascade | info     | false        |
     Then the results list these marketplaces and plugins:
-      | marketplace name        | marketplace scope | marketplace status |
-      | claude-plugins-official | user              | added              |
+      | marketplace name        | marketplace scope | marketplace status | marketplace clone note | marketplace clone url                                     |
+      | claude-plugins-official | user              | added              | via-https              | https://github.com/anthropics/claude-plugins-official.git |
     Then the git host receives these requests:
       | method | path                                                                      | status |
       | GET    | /anthropics/claude-plugins-official.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /anthropics/claude-plugins-official.git/git-upload-pack                   | 200    |
       | POST   | /anthropics/claude-plugins-official.git/git-upload-pack                   | 200    |
     Then the "claude-plugins.json" file of the user scope declares these marketplaces:
       | name                    | source                             |
@@ -30,11 +31,12 @@ Feature: Plugin bootstrap
       | kind    | severity | needs reload |
       | cascade | info     | false        |
     Then the results list these marketplaces and plugins:
-      | marketplace name        | marketplace scope | marketplace status |
-      | claude-plugins-official | user              | added              |
+      | marketplace name        | marketplace scope | marketplace status | marketplace clone note | marketplace clone url                                     |
+      | claude-plugins-official | user              | added              | via-https              | https://github.com/anthropics/claude-plugins-official.git |
     Then the git host receives these requests:
       | method | path                                                                      | status |
       | GET    | /anthropics/claude-plugins-official.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /anthropics/claude-plugins-official.git/git-upload-pack                   | 200    |
       | POST   | /anthropics/claude-plugins-official.git/git-upload-pack                   | 200    |
     Then the "claude-plugins.json" file of the user scope declares these marketplaces:
       | name                    | source                             |
@@ -47,10 +49,12 @@ Feature: Plugin bootstrap
     Then pi's terminal shows this result of the command:
       """
       ● claude-plugins-official [user] (added)
+        Cloning via HTTPS: https://github.com/anthropics/claude-plugins-official.git
       """
     Then the git host receives these requests:
       | method | path                                                                      | status |
       | GET    | /anthropics/claude-plugins-official.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /anthropics/claude-plugins-official.git/git-upload-pack                   | 200    |
       | POST   | /anthropics/claude-plugins-official.git/git-upload-pack                   | 200    |
 
   Scenario: Bootstrapping a second time leaves the official marketplace as it is
@@ -104,8 +108,8 @@ Feature: Plugin bootstrap
       | kind    | severity | needs reload |
       | cascade | info     | true         |
     Then the results list these marketplaces and plugins:
-      | marketplace name        | marketplace scope | marketplace status | id                          | name                        | status    | reasons              | scope | version |
-      | claude-plugins-official | user              | added              | lib@claude-plugins-official | lib@claude-plugins-official | installed | dependency installed | user  | 1.0.0   |
+      | marketplace name        | marketplace scope | marketplace status | id                          | name                        | status    | reasons              | scope | version | marketplace clone note | marketplace clone url                                     |
+      | claude-plugins-official | user              | added              | lib@claude-plugins-official | lib@claude-plugins-official | installed | dependency installed | user  | 1.0.0   | via-https              | https://github.com/anthropics/claude-plugins-official.git |
     Then the installation record of the user scope holds these plugins:
       | id                          | version | enabled |
       | app@tools                   | 1.0.0   | true    |
@@ -121,8 +125,23 @@ Feature: Plugin bootstrap
       | needs reload | false                        |
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
-      | marketplace name                   | marketplace scope | marketplace status | id                                 | name                               | status | reasons        | scope | cause chain                                                                                  | cause truncated | leaks | rollback partial |
-      | anthropics/claude-plugins-official | user              | failed             | anthropics/claude-plugins-official | anthropics/claude-plugins-official | failed | source missing | user  | HTTP Error: 404 Not Found, fetched https://{git host}/anthropics/claude-plugins-official.git | false           |       |                  |
+      | marketplace name                   | marketplace scope | marketplace status | id                                 | name                               | status | reasons        | scope | cause chain                                                                                                                                                                                                                                                       | cause truncated | leaks | rollback partial | marketplace clone note | marketplace clone url                                     |
+      | anthropics/claude-plugins-official | user              | failed             | anthropics/claude-plugins-official | anthropics/claude-plugins-official | failed | source missing | user  | git clone --depth failed: repository-not-found, exit code 128, git printed: {git output}, fetched https://{git host}/anthropics/claude-plugins-official.git | false           |       |                  | via-https              | https://github.com/anthropics/claude-plugins-official.git |
+    Then the "claude-plugins.json" file of the user scope does not exist
+    Then the user scope holds no git clones
+
+  Scenario: Bootstrapping when the official marketplace's manifest is invalid names the clone on its failed result
+    Given the marketplace "claude-plugins-official" is published as the official marketplace
+    Given the manifest of the marketplace "claude-plugins-official" has become invalid
+    When the user runs "/claude:plugin bootstrap"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | error                               |
+      | needs reload | false                               |
+      | summary      | A marketplace operation has failed. |
+    Then the result lists these marketplaces:
+      | name                               | scope | status | reasons          | clone note | clone url                                                 |
+      | anthropics/claude-plugins-official | user  | failed | invalid manifest | via-https  | https://github.com/anthropics/claude-plugins-official.git |
     Then the "claude-plugins.json" file of the user scope does not exist
     Then the user scope holds no git clones
 

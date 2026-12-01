@@ -16,38 +16,53 @@
 // tree materialization (no manifest read / duplicate-name / state mutation;
 // the resolver reads the manifest afterward).
 //
-// `resolvePluginPin` canonicalizes the clone url and resolves the pin
-// (sha over ref; unpinned resolves remote HEAD via resolveRemoteRef, D-77-05).
+// `resolvePluginPin` canonicalizes the clone url of a pinned source and gives
+// its sha as the pin; an unpinned source takes the mirror path (D-77-05).
 
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, readFile, rename, rm } from "node:fs/promises";
+import { cp, lstat, mkdir, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 
 import {
   canonicalCloneUrl,
-  networkCloneUrl,
+  gitHubRepositoriesMatch,
+  marketplaceTagCopyKey,
   pluginCloneKey,
   pluginMirrorKey,
+  pluginSubmoduleCopyKey,
 } from "../../domain/clone-key.ts";
+import { isCommitIdRef } from "../../domain/commit-pin.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { parsePluginSource, urlPathIdentity } from "../../domain/source.ts";
 import { loadState } from "../../persistence/state-io.ts";
-import { resolveTagOid } from "../../platform/git.ts";
-import { appendLeakToError, PinnedCommitMissingError } from "../../shared/errors.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
+import {
+  appendLeakToError,
+  errorMessage,
+  GitCommandError,
+  PluginMirrorInUseError,
+  type GitFailure,
+} from "../../shared/errors.ts";
 import {
   cleanupStaging,
   createRemovalOps,
   pathExists,
+  readDirEntriesTolerant,
   resolveGitSubdirRoot,
   type RemovalOps,
 } from "../../shared/fs-utils.ts";
 import { ownValue } from "../../shared/own-key.ts";
+import { cloneOverGitHubTransports } from "../github-transport.ts";
 import {
-  DEFAULT_GIT_OPS,
-  refreshGitHubClone,
-  type GitAuthBundle,
-  type GitOps,
-} from "../marketplace/shared.ts";
+  DEFAULT_RENAME_OPS,
+  installedRootsInside,
+  refreshCloneBySwap,
+  type CloneSwapArgs,
+  type RenameOps,
+} from "../marketplace/clone-swap.ts";
+import { DEFAULT_GIT_OPS, type GitAuthBundle, type GitOps } from "../marketplace/shared.ts";
+import { runMarketplaceSubmoduleStep } from "../marketplace/submodule-step.ts";
+import { checkSubmoduleCommits } from "../submodule-check.ts";
 
 import type { GitPluginRootResult } from "../../domain/resolver-types.ts";
 import type {
@@ -58,25 +73,15 @@ import type {
   UrlSource,
 } from "../../domain/source.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { CloneTransport } from "../github-transport.ts";
 
 /**
- * Recognize isomorphic-git's `CommitNotFetchedError` without importing the
- * library into the orchestrator tier (D-13). The class sets both `name` and
- * `code` to the string `"CommitNotFetchedError"` (see
- * `node_modules/isomorphic-git` `index.cjs` --
- * `CommitNotFetchedError.code = 'CommitNotFetchedError'` and
- * `this.code = this.name = CommitNotFetchedError.code`); `checkout` throws it
- * when the target commit's objects are absent locally. Matching on the name
- * keeps the isomorphic-git boundary in `platform/git.ts` intact (mirrors
- * `shared.ts::isGitNotFoundError`).
+ * SG-PRC-05: whether `err` is a failed git command of one of `kinds`. A
+ * checkout of a commit the clone does not hold fails as `commit-missing`, and
+ * one of a name it does not hold as `local-ref-missing`.
  */
-function isGitCommitNotFetchedError(err: unknown): boolean {
-  return err instanceof Error && err.name === "CommitNotFetchedError";
-}
-
-/** isomorphic-git's `NotFoundError`: the object a checkout names is absent. */
-function isGitNotFoundError(err: unknown): boolean {
-  return err instanceof Error && err.name === "NotFoundError";
+function isGitFailureOf(err: unknown, kinds: readonly GitFailure["kind"][]): boolean {
+  return err instanceof GitCommandError && kinds.includes(err.kind);
 }
 
 /**
@@ -115,65 +120,153 @@ async function promoteStagingToClone(
 }
 
 /**
- * Clone `url` into `stagingDir`: a ref hint clones only that ref's branch,
- * and no ref clones the default branch.
+ * D-SG-18: the clone step of a plugin clone into `stagingDir`. The
+ * transport's plan is made now, and the step runs over it
+ * (`cloneOverGitHubTransports`, the plugin surface): an HTTPS attempt
+ * carries the auth bundle, an SSH attempt none, because no bundle answers an
+ * ssh failure. Before a retry the staging directory is removed, so the next
+ * attempt starts as the first did. Only the clone step runs here: a later
+ * fetch, checkout, or submodule commit check never retries (upstream `N1t`),
+ * so a clone this extension refused to use reaches the caller as the refusal.
  */
-async function cloneIntoStaging(
-  gitOps: GitOps,
-  stagingDir: string,
-  url: string,
-  args: { readonly ref?: string; readonly auth: GitAuthBundle },
+async function runCloneStep(
+  step: {
+    readonly transport: CloneTransport;
+    readonly auth: GitAuthBundle;
+    readonly stagingDir: string;
+    readonly removalOps: RemovalOps;
+  },
+  clone: (url: string, auth: GitAuthBundle | undefined) => Promise<void>,
 ): Promise<void> {
-  await gitOps.clone({
-    dir: stagingDir,
-    url,
-    ...(args.ref !== undefined && { ref: args.ref, singleBranch: true }),
-    auth: args.auth,
+  const { transport } = step;
+  await cloneOverGitHubTransports({
+    plan: await transport.plan(),
+    attempt: (attempt) => clone(attempt.url, attempt.transport === "ssh" ? undefined : step.auth),
+    beforeRetry: () => step.removalOps.rm(step.stagingDir, { recursive: true, force: true }),
+    notes: transport.notes,
+    subject: transport.subject,
+    surface: "plugin",
   });
 }
 
 /**
- * Check out the exact pin, recovering from a stale ref hint.
+ * The clone shape of a plugin mirror, which the cold clone and every D-SG-10
+ * re-clone attempt make: a depth-1 clone (C5) of the ref's branch, or of the
+ * default branch when there is no ref.
  *
- * PURL-04: a `singleBranch` ref-hint clone fetches only that ref's closure.
- * When the pinned sha moved ahead of a stale hint it sits outside the closure,
- * so checkout throws `CommitNotFetchedError`. The recovery applies ONLY after
- * a ref-hint clone -- a no-ref clone already fetched every head, so the same
- * error there is a genuinely unreachable sha that must fail clean. The clone
- * left the wildcard fetch refspec, so one full fetch pulls every head and
- * every tag (INR-06) and the retry succeeds. A sha the fresh clone still
- * lacks, with or without the refetch, throws `PinnedCommitMissingError`
- * (INR-03) into the caller's fail-clean fold.
+ * D-SG-36, upstream `GHi`: with `submodules`, the clone is recursive and
+ * shallow (`recurseSubmodules`), so the mirror's `.git/modules` holds every
+ * submodule level at depth 1, and a per-commit copy of the mirror fills its
+ * submodules from those stores with no network. Without it, the clone passes
+ * `--no-recurse-submodules` as before. A recursive clone whose submodule
+ * fails keeps the superproject it cloned, so each caller removes its staging
+ * directory on every failure (MA-9).
  */
-async function checkoutPinWithRefetch(
+function mirrorCloneShape(submodules: boolean): CloneSwapArgs["cloneShape"] {
+  return ({ gitOps, dir, url, ref, auth }) =>
+    gitOps.clone({
+      dir,
+      url,
+      ...(ref !== undefined && { ref, singleBranch: true }),
+      ...(submodules && { recurseSubmodules: true }),
+      ...(auth !== undefined && { auth }),
+    });
+}
+
+/**
+ * D-SG-36, upstream `o9e`: after a recursive mirror clone, the submodule
+ * commit check (`checkSubmoduleCommits`), so a clone whose submodules are off
+ * their recorded commits, or outside the clone, fails in staging and is
+ * never promoted or swapped in. It runs once, after the transport loop and
+ * outside every attempt: upstream retries only a failed clone step, so a
+ * refusal is never cloned again over the other transport, and the user reads
+ * the refusal's own reason. A plain clone runs no check.
+ */
+function mirrorCheck(submodules: boolean): CloneSwapArgs["checkStaging"] {
+  return submodules ? ({ gitOps, dir }) => checkSubmoduleCommits(gitOps, dir) : undefined;
+}
+
+/**
+ * SG-TRN-02, C5, D-SG-41: Claude Code's pin ladder. A depth-1 clone with no
+ * checkout and no `--branch`, then `fetchCommit` (`fetch --depth 1 origin
+ * <pin>`, and `fetch --unshallow origin [<ref>]` when the clone is shallow),
+ * then a checkout of the pin, then a check that `HEAD` is the pin.
+ *
+ * The pin is lower-cased first, so a mixed-case 40-hex pin is fetched,
+ * checked out, and compared as git prints it. A fetch that brings no such
+ * commit (`commit-missing`, which a complete clone throws because it skips
+ * the unshallow rung) leaves the answer to the checkout; any other fetch
+ * failure propagates. A checkout that fails, a commit the host lacks
+ * included, propagates as git's own failure, as Claude Code's does (D-SG-41).
+ * A `HEAD` other than the pin is a
+ * `pin-mismatch` GitCommandError (`source missing`), and the caller removes
+ * the staging tree before anything is promoted.
+ */
+async function cloneAtPin(
   gitOps: GitOps,
-  stagingDir: string,
+  step: Parameters<typeof runCloneStep>[0],
   args: { readonly pin: string; readonly ref?: string; readonly auth: GitAuthBundle },
 ): Promise<void> {
+  const { stagingDir } = step;
+  const pin = args.pin.toLowerCase();
+  await runCloneStep(step, (url, auth) =>
+    gitOps.clone({
+      dir: stagingDir,
+      url,
+      noCheckout: true,
+      ...(auth !== undefined && { auth }),
+    }),
+  );
   try {
-    await gitOps.checkout({ dir: stagingDir, ref: args.pin });
-  } catch (checkoutErr) {
-    if (args.ref === undefined || !isGitCommitNotFetchedError(checkoutErr)) {
-      throw asPinnedCommitMissing(checkoutErr, args.pin);
+    await gitOps.fetchCommit({
+      dir: stagingDir,
+      sha: pin,
+      ...(args.ref !== undefined && { ref: args.ref }),
+      auth: args.auth,
+    });
+  } catch (fetchErr) {
+    if (!isGitFailureOf(fetchErr, ["commit-missing"])) {
+      throw fetchErr;
     }
+  }
 
-    await gitOps.fetch({ dir: stagingDir, remote: "origin", tags: true, auth: args.auth });
-    try {
-      await gitOps.checkout({ dir: stagingDir, ref: args.pin });
-    } catch (retryErr) {
-      throw asPinnedCommitMissing(retryErr, args.pin);
-    }
+  await gitOps.checkout({ dir: stagingDir, ref: pin });
+
+  const head = await gitOps.resolveRef({ dir: stagingDir, ref: "HEAD" });
+  if (head !== pin) {
+    throw new GitCommandError({ kind: "pin-mismatch" }, { operation: "rev-parse --verify" });
   }
 }
 
 /**
- * INR-03: a fresh clone that still lacks the pin means the git host does not
- * have it. Any other checkout throw passes through unchanged. INR-06: the
- * library's error is not chained, because its only addition is advice ("Do a
- * git fetch") a Pi user cannot act on.
+ * Reach `pin` in a new staging directory by the `cloneAtPin` ladder and return
+ * that directory. A throw removes the staging directory and rethrows with the
+ * cleanup leak appended (MA-9).
  */
-function asPinnedCommitMissing(err: unknown, pin: string): unknown {
-  return isGitCommitNotFetchedError(err) ? new PinnedCommitMissingError(pin) : err;
+async function cloneCommitIntoStaging(
+  gitOps: GitOps,
+  removalOps: RemovalOps,
+  args: {
+    readonly locations: ScopedLocations;
+    readonly transport: CloneTransport;
+    readonly pin: string;
+    readonly ref?: string;
+    readonly auth: GitAuthBundle;
+  },
+): Promise<string> {
+  const stagingDir = await args.locations.sourcesStagingDir(randomUUID());
+  try {
+    await cloneAtPin(
+      gitOps,
+      { transport: args.transport, auth: args.auth, stagingDir, removalOps },
+      args,
+    );
+  } catch (err) {
+    const leak = await cleanupStaging(removalOps, stagingDir, "plugin clone staging");
+    throw appendLeakToError(err, leak);
+  }
+
+  return stagingDir;
 }
 
 /**
@@ -184,42 +277,41 @@ function asPinnedCommitMissing(err: unknown, pin: string): unknown {
  *   1. key = pluginCloneKey(cloneUrl, pin); cloneRoot = pluginCloneDir(key).
  *   2. Warm-cache short-circuit: if cloneRoot exists, return it -- NO clone,
  *      NO network (PURL-02 offline / PURL-04 dedup).
- *   3. Clone into a staging dir (ref-hint singleBranch fetch when a ref is
- *      given), then checkout the exact `pin` (sha over ref). When the pin is
- *      outside the ref hint's history the singleBranch fetch never pulled the
- *      pinned commit, so the checkout throws `CommitNotFetchedError`; the
- *      clone left a wildcard fetch refspec, so one full fetch widens the
- *      staging clone to every head and tag (INR-06) and the checkout is
- *      retried ONCE. A genuinely unreachable pin throws
- *      `PinnedCommitMissingError` (INR-03) and folds into the fail-clean path.
- *      A clone/checkout throw cleans staging and append-leak-rethrows (MA-9).
+ *   3. Reach the exact `pin` (sha over ref) in a staging dir by the
+ *      `cloneAtPin` ladder: a depth-1 no-checkout clone, a fetch of the pin
+ *      (unshallowing the ref, or the default branch, when the shallow fetch
+ *      fails), a checkout, and a `HEAD` check. A checkout that fails throws
+ *      git's own failure (D-SG-41) and a `HEAD` other than the pin
+ *      `pin-mismatch`; both fold into the fail-clean path. Any throw
+ *      cleans staging and append-leak-rethrows (MA-9).
  *   4. Atomic same-FS rename staging -> cloneRoot. An EEXIST/ENOTEMPTY rename
  *      means a concurrent install of the same url+sha already won the race;
  *      its tree is byte-equivalent (same key => same content), so clean our
  *      staging and return cloneRoot as a warm-cache win. Any other rename
  *      errno append-leak-rethrows (MA-9).
  *
- * `resolveAuth` builds the bundle forwarded to `gitOps.clone`, and the bundle's
- * credentials thread into the clone so a private source on the bundle's own
- * host authenticates, whichever host that is (PROV-03/D-79-01, GAUTH-03).
- * Every install, reinstall, fetch, `info --fetch`, and update caller passes
- * one. It runs only on a cold key, so a caller that builds the bundle inside
- * it reads the GitHub base variable only when the clone reaches the network
- * (NFR-5).
+ * `resolveAuth` builds the bundle forwarded to `gitOps.clone`. The bundle names
+ * the host whose refused credential maps to `StoredCredentialRejectedError`;
+ * git asks the user's credential helpers for that host itself (GAUTH-03,
+ * GAUTH-04). Every install, reinstall, fetch, `info --fetch`, and update
+ * caller passes one. It runs only on a cold key, so a caller that builds the
+ * bundle inside it reads the GitHub base variable only when the clone reaches
+ * the network (NFR-5).
  *
- * `networkUrl` is caller-computed (D-2-03): the `url` arm of the derivation
- * needs `source.raw`, which is not recoverable from `cloneUrl` once the
- * parse-time strip has run.
+ * D-SG-18, D-2-03: the clone step runs over the attempts of `transport`'s
+ * plan (`runCloneStep`), each sent to its attempt's wire URL; the key still
+ * comes from the canonical `cloneUrl`, so an SSH clone fills the directory
+ * an HTTPS clone of the same source would (SG-SSH-06).
  */
 export async function materializePluginClone(args: {
   locations: ScopedLocations;
   cloneUrl: string;
-  networkUrl: string;
   pin: string;
   ref?: string;
   gitOps?: GitOps;
   resolveAuth: () => GitAuthBundle;
   onCloneCreated?: (key: string) => void;
+  transport: CloneTransport;
 }): Promise<string> {
   const gitOps = args.gitOps ?? DEFAULT_GIT_OPS;
   // D-08-12: this verb owns a staging lifecycle, so it is the composition root
@@ -228,9 +320,8 @@ export async function materializePluginClone(args: {
   // cannot go uninjected.
   const removalOps = createRemovalOps();
   const key = pluginCloneKey(args.cloneUrl, args.pin);
-  // D-2-03: the key hashes the canonical identity url; the caller-supplied
-  // wire url is the only thing sent to the remote.
-  const networkUrl = args.networkUrl;
+  // D-2-03: the key hashes the canonical identity url; only the wire urls of
+  // the transport's attempts are sent to the remote.
   const cloneRoot = await args.locations.pluginCloneDir(key);
 
   // PURL-02 / PURL-04: a present key dir is a byte-equivalent warm cache.
@@ -238,32 +329,41 @@ export async function materializePluginClone(args: {
     return cloneRoot;
   }
 
-  const cold = { ...args, auth: args.resolveAuth() };
-  const stagingDir = await args.locations.sourcesStagingDir(randomUUID());
+  // The recorded commit is the pin even when a moving tag/branch ref is given.
+  const stagingDir = await cloneCommitIntoStaging(gitOps, removalOps, {
+    ...args,
+    auth: args.resolveAuth(),
+  });
+  return promoteAndReport(removalOps, stagingDir, {
+    dest: cloneRoot,
+    key,
+    label: "plugin clone staging",
+    ...(args.onCloneCreated !== undefined && { onCloneCreated: args.onCloneCreated }),
+  });
+}
 
-  // Clone the ref-hint (or default branch), then checkout the exact pin so the
-  // recorded commit is the pin even when a moving tag/branch ref is given.
-  try {
-    await cloneIntoStaging(gitOps, stagingDir, networkUrl, cold);
-    await checkoutPinWithRefetch(gitOps, stagingDir, cold);
-  } catch (err) {
-    const leak = await cleanupStaging(removalOps, stagingDir, "plugin clone staging");
-    throw appendLeakToError(err, leak);
-  }
-
-  // A `raced` promotion means a concurrent install of the same url+sha won;
-  // its tree is byte-equivalent, so the existing root is a warm cache win.
-  const promotion = await promoteStagingToClone(
-    removalOps,
-    stagingDir,
-    cloneRoot,
-    "plugin clone staging",
-  );
+/**
+ * Promote `staging` to `target.dest` (`promoteStagingToClone`) and return
+ * that root. Only a rename this call made reports `target.key` as created: a
+ * `raced` promotion means a concurrent materialization of the same key won,
+ * and its tree is byte-equivalent, so the existing root is a warm cache win.
+ */
+async function promoteAndReport(
+  ops: RemovalOps,
+  staging: string,
+  target: {
+    readonly dest: string;
+    readonly key: string;
+    readonly label: string;
+    readonly onCloneCreated?: (key: string) => void;
+  },
+): Promise<string> {
+  const promotion = await promoteStagingToClone(ops, staging, target.dest, target.label);
   if (promotion === "renamed") {
-    args.onCloneCreated?.(key);
+    target.onCloneCreated?.(target.key);
   }
 
-  return cloneRoot;
+  return target.dest;
 }
 
 /**
@@ -271,13 +371,15 @@ export async function materializePluginClone(args: {
  * empty staging dir `staging`, the one copy-and-checkout step every
  * per-commit copy and tag clone shares.
  *
- * Only `.git` is copied (symlinks verbatim), and its index is dropped, so the
- * non-forced checkout compares against an empty tree and writes exactly the
- * commit's tree: no untracked or edited file of the source work tree rides
- * along, a relative symlink stays relative instead of pointing back into the
- * source (NFR-10), and a directory that holds only a symlink checks out
- * (a forced checkout refuses it). Throws raw; the caller owns the staging
- * cleanup.
+ * Only `.git` is copied (symlinks verbatim), and its index is dropped, so no
+ * stat data of the source work tree carries over and the checkout writes
+ * exactly the commit's tree: no untracked or edited file of the source work
+ * tree rides along, a relative symlink stays relative instead of pointing
+ * back into the source (NFR-10), and a directory that holds only a symlink
+ * checks out. D-SG-11, SG-MIG-01: the checkout first unsets the clone keys
+ * that a clone made before the system git transport (D-SG-01) carries in the
+ * copied config, so a copy of an old clone writes a symlink as a link. Throws
+ * raw; the caller owns the staging cleanup.
  */
 async function checkoutGitDirCopy(
   gitOps: GitOps,
@@ -285,19 +387,61 @@ async function checkoutGitDirCopy(
   staging: string,
   ref: string,
 ): Promise<void> {
-  await mkdir(staging, { recursive: true });
-  await cp(gitDir, path.join(staging, ".git"), { recursive: true, verbatimSymlinks: true });
-  await rm(path.join(staging, ".git", "index"), { force: true });
-  await gitOps.checkout({ dir: staging, ref });
+  await copyGitDir(gitDir, staging);
+  await gitOps.checkout({ dir: staging, ref, fromCopiedGitDir: true });
 }
 
 /**
- * GIT-01: check out `sha` into `dest` from the URL-keyed mirror of
- * `cloneUrl`, local only. Returns false when there is no mirror or the mirror
- * does not hold `sha`, so the caller clones instead. A checkout failure other
- * than a missing commit propagates with the staging leak appended (MA-9).
+ * The copy half of `checkoutGitDirCopy`: `gitDir` copied into the empty
+ * staging dir `staging`, symlinks verbatim, with its index dropped.
+ *
+ * D-SG-36: the index of every module git directory under `.git/modules`,
+ * nested ones included, is dropped too, so a later local submodule fill
+ * checks each submodule out of its copied store as written, with no stat data
+ * of the source's submodule work trees. Nothing else in a module git
+ * directory changes.
  */
-async function copyMirrorAtCommit(
+async function copyGitDir(gitDir: string, staging: string): Promise<void> {
+  await mkdir(staging, { recursive: true });
+  const copiedGitDir = path.join(staging, ".git");
+  await cp(gitDir, copiedGitDir, { recursive: true, verbatimSymlinks: true });
+  await rm(path.join(copiedGitDir, "index"), { force: true });
+  await dropModuleIndexes(path.join(copiedGitDir, "modules"));
+}
+
+/**
+ * D-SG-36: drop the `index` of each module git directory under `dir`. A
+ * directory that holds `HEAD` is a module git directory, whose own nested
+ * modules live in its `modules` directory; any other directory is a step of a
+ * submodule name that holds a slash, such as `.git/modules/libs/sub`. A
+ * missing directory holds none.
+ */
+async function dropModuleIndexes(dir: string): Promise<void> {
+  const isModuleGitDir = await pathExists(path.join(dir, "HEAD"));
+  if (isModuleGitDir) {
+    await rm(path.join(dir, "index"), { force: true });
+  }
+
+  const walked = isModuleGitDir ? path.join(dir, "modules") : dir;
+  const entries = await readDirEntriesTolerant(walked);
+  await Promise.all(
+    entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => dropModuleIndexes(path.join(walked, entry.name))),
+  );
+}
+
+/** The staging label of a per-commit copy. */
+const COMMIT_COPY_STAGING = "plugin commit copy staging";
+
+/**
+ * GIT-01: check out `sha` from the URL-keyed mirror of `cloneUrl` into a new
+ * staging directory, local only, and return that directory. Returns undefined
+ * when there is no mirror or the mirror does not hold `sha`, so the caller
+ * clones instead. A checkout failure other than a missing commit propagates
+ * with the staging leak appended (MA-9).
+ */
+async function checkoutMirrorIntoStaging(
   ops: RemovalOps,
   args: {
     readonly locations: ScopedLocations;
@@ -305,8 +449,7 @@ async function copyMirrorAtCommit(
     readonly sha: string;
     readonly gitOps: GitOps;
   },
-  dest: string,
-): Promise<"renamed" | "raced" | undefined> {
+): Promise<string | undefined> {
   const mirrorRoot = await args.locations.pluginCloneDir(pluginMirrorKey(args.cloneUrl));
   if (!(await pathExists(mirrorRoot))) {
     return undefined;
@@ -316,15 +459,124 @@ async function copyMirrorAtCommit(
   try {
     await checkoutGitDirCopy(args.gitOps, path.join(mirrorRoot, ".git"), staging, args.sha);
   } catch (err) {
-    const leak = await cleanupStaging(ops, staging, "plugin commit copy staging");
-    if (isGitCommitNotFetchedError(err) || isGitNotFoundError(err)) {
+    const leak = await cleanupStaging(ops, staging, COMMIT_COPY_STAGING);
+    if (isGitFailureOf(err, ["commit-missing", "local-ref-missing"])) {
+      if (leak !== undefined) {
+        hookDebugLog(leak, "git");
+      }
+
       return undefined;
     }
 
     throw appendLeakToError(err, leak);
   }
 
-  return promoteStagingToClone(ops, staging, dest, "plugin commit copy staging");
+  return staging;
+}
+
+/** Whether the checked-out tree at `dir` holds a regular `.gitmodules` file. */
+async function holdsGitmodulesFile(dir: string): Promise<boolean> {
+  const file = path.join(dir, ".gitmodules");
+  return (await pathExists(file)) && (await lstat(file)).isFile();
+}
+
+/**
+ * D-SG-36: fill the submodules of the checked-out copy at `dir`, every level,
+ * when its tree holds a regular `.gitmodules` file, and answer whether it
+ * did. The fill runs on the local lane first, from the module stores the
+ * copied `.git` holds, with no transport. Only a `protocol-refused` local
+ * run, which means a store lacks a commit, falls back to the network lane at
+ * depth 1 with the source's bundle; any other failure propagates. A filled
+ * copy then runs the submodule commit check (`checkSubmoduleCommits`,
+ * upstream `o9e`), whose refusal propagates too.
+ */
+async function fillCopySubmodules(
+  gitOps: GitOps,
+  dir: string,
+  resolveAuth: () => GitAuthBundle,
+): Promise<boolean> {
+  if (!(await holdsGitmodulesFile(dir))) {
+    return false;
+  }
+
+  try {
+    await gitOps.updateSubmodules({ dir, lane: "local" });
+  } catch (err) {
+    if (!isGitFailureOf(err, ["protocol-refused"])) {
+      throw err;
+    }
+
+    await gitOps.updateSubmodules({ dir, lane: "network", auth: resolveAuth() });
+  }
+
+  await checkSubmoduleCommits(gitOps, dir);
+  return true;
+}
+
+/**
+ * D-SG-36: the per-commit copy of a source that wants its submodules.
+ *
+ * A present `-submodules` copy (`pluginSubmoduleCopyKey`) is returned as it
+ * is, and so is a present plain copy whose tree has no `.gitmodules`, which
+ * has nothing to fill. A present plain copy that has one is left alone: it
+ * may be a pinned or `git-subdir` copy of the commit, or a copy made before
+ * submodules were filled, and its submodule directories are empty.
+ *
+ * Otherwise the commit's tree is staged from the mirror, or, when the mirror
+ * lacks the commit, by the `cloneAtPin` ladder in a staging directory of its
+ * own; the staged tree's submodules are filled there (`fillCopySubmodules`),
+ * and only then is it promoted: under the `-submodules` key when it was
+ * filled, and under `plain`'s key otherwise. A failed fill, or a filled copy
+ * the submodule commit check refuses, removes the staging directory and
+ * rethrows with the cleanup leak appended (MA-9), so nothing of it is used.
+ */
+async function materializeSubmoduleCopy(
+  removalOps: RemovalOps,
+  args: Parameters<typeof materializePluginCommitCopy>[0] & { readonly gitOps: GitOps },
+  plain: { readonly key: string; readonly dest: string },
+): Promise<string> {
+  const filledKey = pluginSubmoduleCopyKey(args.cloneUrl, args.sha);
+  const filledDest = await args.locations.pluginCloneDir(filledKey);
+  if (await pathExists(filledDest)) {
+    return filledDest;
+  }
+
+  if ((await pathExists(plain.dest)) && !(await holdsGitmodulesFile(plain.dest))) {
+    return plain.dest;
+  }
+
+  const staging =
+    (await checkoutMirrorIntoStaging(removalOps, args)) ??
+    (await cloneCommitIntoStaging(args.gitOps, removalOps, {
+      ...args,
+      pin: args.sha,
+      auth: args.resolveAuth(),
+    }));
+  const filled = await fillCopySubmodules(args.gitOps, staging, args.resolveAuth).catch(
+    async (err: unknown) => {
+      const leak = await cleanupStaging(removalOps, staging, COMMIT_COPY_STAGING);
+      throw appendLeakToError(err, leak);
+    },
+  );
+  return promoteAndReport(
+    removalOps,
+    staging,
+    filled ? copyTarget(args, filledDest, filledKey) : copyTarget(args, plain.dest, plain.key),
+  );
+}
+
+/** The promotion target of the per-commit copy `key` at `dest`. */
+function copyTarget(
+  args: { readonly onCloneCreated?: (key: string) => void },
+  dest: string,
+  key: string,
+): Parameters<typeof promoteAndReport>[2] {
+  return {
+    dest,
+    key,
+    label: COMMIT_COPY_STAGING,
+    ...(args.onCloneCreated !== undefined && { onCloneCreated: args.onCloneCreated }),
+  };
 }
 
 /**
@@ -335,34 +587,81 @@ async function copyMirrorAtCommit(
  *
  * A present copy is returned as is. Otherwise the URL-keyed mirror, when it
  * holds `sha`, is copied and checked out at `sha` with no network access;
- * failing that, `materializePluginClone` clones the commit.
+ * failing that, `materializePluginClone` clones the commit over `transport`
+ * (D-SG-18).
+ *
+ * D-SG-36: with `submodules`, the copy also gets the submodules its tree
+ * declares, filled in staging before the copy is promoted under its own
+ * `-submodules` key (`materializeSubmoduleCopy`): from the copied module
+ * stores with no network, and over the network only when a store lacks a
+ * commit. `onCloneCreated` reports the key the copy took. That
+ * fallback, like the clone of a commit the mirror lacks, runs only in the
+ * commands that already clone on a cache miss (NFR-5).
  */
 export async function materializePluginCommitCopy(args: {
   locations: ScopedLocations;
   cloneUrl: string;
-  networkUrl: string;
   sha: string;
   gitOps?: GitOps;
   resolveAuth: () => GitAuthBundle;
   onCloneCreated?: (key: string) => void;
+  transport: CloneTransport;
+  submodules?: boolean;
 }): Promise<string> {
   const gitOps = args.gitOps ?? DEFAULT_GIT_OPS;
   const key = pluginCloneKey(args.cloneUrl, args.sha);
   const dest = await args.locations.pluginCloneDir(key);
+  const removalOps = createRemovalOps();
+  if (args.submodules === true) {
+    return materializeSubmoduleCopy(removalOps, { ...args, gitOps }, { key, dest });
+  }
+
   if (await pathExists(dest)) {
     return dest;
   }
 
-  const promotion = await copyMirrorAtCommit(createRemovalOps(), { ...args, gitOps }, dest);
-  if (promotion !== undefined) {
-    if (promotion === "renamed") {
-      args.onCloneCreated?.(key);
-    }
-
-    return dest;
+  const staging = await checkoutMirrorIntoStaging(removalOps, { ...args, gitOps });
+  if (staging === undefined) {
+    return materializePluginClone({ ...args, gitOps, pin: args.sha });
   }
 
-  return materializePluginClone({ ...args, gitOps, pin: args.sha });
+  return promoteAndReport(removalOps, staging, copyTarget(args, dest, key));
+}
+
+/**
+ * D-SG-36, upstream `QHi`: whether the per-commit copy of `source` gets its
+ * submodules, and so whether its mirror is cloned with them. A `github` or
+ * `url` source does; a `git-subdir` source, whose plugin is one directory of
+ * its repository, does not. A source pinned to a commit never reaches the
+ * mirror or the copy: it takes the pin ladder, whose clone passes
+ * `--no-recurse-submodules` and runs no submodule step.
+ */
+export function sourceWantsSubmodules(source: GitBackedSource): boolean {
+  return source.kind !== "git-subdir";
+}
+
+/**
+ * D-SG-36: the per-commit copy of `source` at `sha` whose submodules the copy
+ * step filled, read from disk with no git and no network, or undefined when
+ * the source gets no submodules or no such copy is present. A caller that
+ * reads the copy an unpinned install just made reads this first and the
+ * plain per-commit key after it, the order the copy step keys them in.
+ */
+export async function filledCommitCopy(
+  locations: ScopedLocations,
+  source: GitBackedSource,
+  sha: string,
+): Promise<GitPluginRootResult | undefined> {
+  if (!sourceWantsSubmodules(source)) {
+    return undefined;
+  }
+
+  const copyRoot = await locations.pluginCloneDir(
+    pluginSubmoduleCopyKey(canonicalCloneUrl(source), sha),
+  );
+  return (await pathExists(copyRoot))
+    ? resolveGitPluginRootWithSubdir(source, copyRoot, sha)
+    : undefined;
 }
 
 /** The two clone-cache steps an unpinned source materializes through. */
@@ -380,6 +679,14 @@ export interface UnpinnedSourceSteps {
  *
  * The caller holds the scope's state lock around this call (GIT-03), so no
  * `fetch` refreshes the mirror while its commit is read and copied.
+ *
+ * D-SG-18: the `transport` reaches both steps, so a cold mirror and a copy
+ * that must clone both run their clone step over its plan.
+ *
+ * D-SG-36: the mirror of a `github` or `url` source is cloned with its
+ * submodules (`sourceWantsSubmodules`), and its copy fills them from the
+ * mirror's module stores, over the network only when a store lacks a commit,
+ * inside these commands, which already clone on a cache miss (NFR-5).
  */
 export async function materializeUnpinnedSource(
   steps: UnpinnedSourceSteps,
@@ -389,27 +696,30 @@ export async function materializeUnpinnedSource(
     readonly auth: GitAuthBundle;
     readonly refresh?: boolean;
     readonly onCloneCreated?: (key: string) => void;
+    readonly transport: CloneTransport;
   },
 ): Promise<GitPluginRootResult> {
-  const { locations, source, auth } = args;
+  const { locations, source, auth, transport } = args;
   const cloneUrl = canonicalCloneUrl(source);
-  const networkUrl = networkCloneUrl(source);
+  const submodules = sourceWantsSubmodules(source);
   const mirror = await steps.materializeOrRefreshPluginMirror({
     locations,
     cloneUrl,
-    networkUrl,
     ...(source.ref !== undefined && { ref: source.ref }),
     auth,
     ...(args.refresh !== undefined && { refresh: args.refresh }),
     ...(args.onCloneCreated !== undefined && { onCloneCreated: args.onCloneCreated }),
+    transport,
+    submodules,
   });
   const copyRoot = await steps.materializePluginCommitCopy({
     locations,
     cloneUrl,
-    networkUrl,
     sha: mirror.resolvedSha,
     resolveAuth: () => auth,
     ...(args.onCloneCreated !== undefined && { onCloneCreated: args.onCloneCreated }),
+    transport,
+    submodules,
   });
   return resolveGitPluginRootWithSubdir(source, copyRoot, mirror.resolvedSha);
 }
@@ -425,8 +735,8 @@ export async function materializeUnpinnedSource(
  * `materializePluginCommitCopy` and never records the mirror itself.
  *
  * This is the marketplace clone lifecycle applied to a URL-keyed directory
- * (D-79.1-01): one mirror per canonical URL, refreshed in place on mutating
- * verbs, so multi-clone ambiguity is impossible by construction.
+ * (D-79.1-01): one mirror per canonical URL, refreshed on mutating verbs, so
+ * multi-clone ambiguity is impossible by construction.
  *
  * Flow:
  *   1. mirrorRoot = pluginCloneDir(pluginMirrorKey(cloneUrl)) (SC-7 chokepoint).
@@ -439,41 +749,66 @@ export async function materializeUnpinnedSource(
  *      through to the refresh path -- the winner's tree still needs a HEAD read
  *      (D-79.1-03).
  *   3. When the mirror was already present, or a concurrent create won the
- *      rename race, refresh it in place via `refreshGitHubClone` -- fetch +
- *      force-update ref + checkout, the SAME function marketplace update uses
- *      (refresh-on-warm, D-79.1-02). A mirror this call just cloned is not
- *      refreshed: the clone already fetched the remote, and `marketplace add`
- *      and Claude Code both clone a source once. Reads (list/info) never call
- *      this seam, so NFR-5 is untouched. With `refresh: false` a present
- *      mirror answers the commit its last fetch recorded for the declared ref,
- *      with no network (reinstall, D-18-04): the ref's tracking ref, or else
- *      the local tag of that name (D-PL7-10, GLK-08). A missing mirror, or a
- *      ref the mirror holds neither way, is the NFR-5 cache miss and still
- *      reaches it.
+ *      rename race, refresh it by D-SG-10's re-clone and swap, the swap
+ *      `marketplace update` runs (refresh-on-warm, D-79.1-02): a backup that an
+ *      interrupted swap left in `plugin-clones-backup/<key>` is put back or
+ *      removed, then `ls-remote` of the source's ref (`HEAD` with none) decides.
+ *      A current mirror is left as it is. A stale mirror, or one whose HEAD
+ *      cannot be read, is cloned again into `sources-staging/` and swapped in
+ *      through `plugin-clones-backup/<key>`, carrying the packages of any
+ *      installed plugin root inside it (D-PL9-10). A failed clone leaves the
+ *      mirror untouched. A mirror is never kept on failure: an unreachable
+ *      remote is cloned again, and that clone's failure is the refresh's; a
+ *      mirror that cannot be moved aside fails as `PluginMirrorInUseError`
+ *      (`permission denied`), so no stale revision installs. A mirror gets no
+ *      MA-12 ownership marker. A mirror this call just cloned is not
+ *      refreshed: the clone already read the remote, and `marketplace add` and
+ *      Claude Code both clone a source once. Reads (list/info) never call this
+ *      seam, so NFR-5 is untouched. With `refresh: false` a present mirror
+ *      answers the commit its last clone recorded for the declared ref, with
+ *      no network (reinstall, D-18-04): the ref's tracking ref, or else the
+ *      local tag of that name (D-PL7-10, GLK-08). A missing mirror, or a ref
+ *      the mirror holds neither way, is the NFR-5 cache miss and still reaches
+ *      it.
  *   4. Read the pin: resolvedSha = resolveRef({ dir: mirrorRoot, ref: "HEAD" }).
+ *      A mirror whose HEAD names no commit fails as `local-ref-missing`.
  *
- * `auth` threads into the clone and the refresh fetch the way
- * `materializePluginClone`'s bundle does (no mirror-specific auth path). Either
- * the clone or the refresh reaches the network, so the caller builds the bundle
- * up front. Derive-not-persist: mirror-dir existence IS the fetched-state -- no
- * migration stamp, no refcount.
- * All git surface (refreshGitHubClone, gitOps, resolveRef, DEFAULT_GIT_OPS)
- * stays confined to this file, never surfaced to install/list/info.
+ * `auth` threads into the clone, the freshness check, and the re-clone the way
+ * `materializePluginClone`'s bundle does (no mirror-specific auth path). Each
+ * of them reaches the network, so the caller builds the bundle up front.
+ * Derive-not-persist: mirror-dir existence IS the fetched-state -- no
+ * migration stamp, no refcount. The caller holds the scope's state lock around
+ * the whole refresh (GIT-03), so a second Pi on the scope never sees a
+ * half-swapped mirror. All git surface (the swap, gitOps, resolveRef,
+ * DEFAULT_GIT_OPS) stays confined to this file, never surfaced to
+ * install/list/info.
  *
- * `networkUrl` is caller-computed (D-2-03): the `url` arm of the derivation
- * needs `source.raw`, which is not recoverable from `cloneUrl` once the
- * parse-time strip has run.
+ * D-2-03, D-SG-18, OQ-4: a cold clone runs over the attempts of
+ * `transport`'s plan (`runCloneStep`), and so do a warm refresh's freshness
+ * check and re-clone (`mirrorRefreshPlans`); each sends its attempt's wire
+ * URL, never the canonical `cloneUrl` the key hashes.
+ *
+ * D-SG-36, upstream `GHi`: the required `submodules` is the source's
+ * `sourceWantsSubmodules`. When it is true, the cold clone and the swap's
+ * re-clone are recursive and shallow (`mirrorCloneShape`), so the download
+ * cache also holds the module store of every submodule level, and a
+ * per-commit copy fills its submodules from those stores with no network. A
+ * current mirror is kept as it is, so a mirror an earlier version cloned
+ * without module stores stays until its remote moves, and each copy of it
+ * fills over the network meanwhile. The submodules are fetched inside the
+ * same network commands that already refresh the mirror (NFR-5).
  */
 export async function materializeOrRefreshPluginMirror(args: {
   locations: ScopedLocations;
   cloneUrl: string;
-  networkUrl: string;
   ref?: string;
   gitOps?: GitOps;
-  resolveTagOid?: typeof resolveTagOid;
+  renameOps?: RenameOps;
   auth: GitAuthBundle;
   refresh?: boolean;
   onCloneCreated?: (key: string) => void;
+  transport: CloneTransport;
+  submodules: boolean;
 }): Promise<{ pluginRoot: string; resolvedSha: string }> {
   const gitOps = args.gitOps ?? DEFAULT_GIT_OPS;
   // D-08-12: this verb owns a staging lifecycle, so it is the composition root
@@ -484,28 +819,42 @@ export async function materializeOrRefreshPluginMirror(args: {
   const key = pluginMirrorKey(args.cloneUrl);
   const mirrorRoot = await args.locations.pluginCloneDir(key);
   // D-2-03: same split as `materializePluginClone` -- the mirror key hashes the
-  // canonical identity url, and the caller-supplied wire url is what a COLD
-  // clone sends. The refresh below fetches the `origin` remote isomorphic-git
-  // recorded at that first clone, so two sources sharing one identity share the
-  // first writer's wire url on every warm refresh.
-  const networkUrl = args.networkUrl;
+  // canonical identity url, and a clone and the freshness check send the wire
+  // urls of the transport's attempts.
 
   // MIRR-01: materialize the mirror on a cold key (no fixed-pin checkout; the
   // mirror tracks a moving ref).
   let promotion: "renamed" | "raced" | undefined;
   if (!(await pathExists(mirrorRoot))) {
-    const stagingDir = await args.locations.sourcesStagingDir(randomUUID());
+    // NFR-3: the staging name is fixed and the caller holds the scope lock,
+    // so a staging directory already there is an interrupted run's leftover.
+    const stagingDir = await args.locations.pluginMirrorStagingDir(key);
+    if (await pathExists(stagingDir)) {
+      await removalOps.rm(stagingDir, { recursive: true, force: true });
+    }
 
+    const cloneShape = mirrorCloneShape(args.submodules);
     try {
-      await cloneIntoStaging(gitOps, stagingDir, networkUrl, args);
+      await runCloneStep(
+        { transport: args.transport, auth: args.auth, stagingDir, removalOps },
+        (url, auth) =>
+          cloneShape({
+            gitOps,
+            dir: stagingDir,
+            url,
+            ...(args.ref !== undefined && { ref: args.ref }),
+            ...(auth !== undefined && { auth }),
+          }),
+      );
+      await mirrorCheck(args.submodules)?.({ gitOps, dir: stagingDir });
     } catch (err) {
       const leak = await cleanupStaging(removalOps, stagingDir, "plugin mirror staging");
       throw appendLeakToError(err, leak);
     }
 
     // MIRR-03 / D-79.1-03: a `raced` promotion falls through to the refresh
-    // path -- the winner's byte-equivalent tree still needs an in-place refresh
-    // plus a HEAD read.
+    // path -- the winner's byte-equivalent tree still needs a refresh plus a
+    // HEAD read.
     promotion = await promoteStagingToClone(
       removalOps,
       stagingDir,
@@ -517,83 +866,159 @@ export async function materializeOrRefreshPluginMirror(args: {
     }
   }
 
-  // MIRR-02 / D-79.1-02: refresh a warm mirror in place (marketplace parity).
-  // The HEAD sha read below is the fetched-state; no separate advance flag is
-  // consumed here. D-18-04: with `refresh: false` the declared ref is read
-  // from the mirror's last fetch instead, and only a ref the mirror never
-  // fetched falls back to the refresh, as a cache miss would.
+  // MIRR-02 / D-79.1-02 / D-SG-10: refresh a warm mirror by re-clone and swap
+  // (marketplace parity). The HEAD sha read below is the fetched-state; no
+  // separate advance flag is consumed here. D-18-04: with `refresh: false` the
+  // declared ref is read from the mirror's last clone instead, and only a ref
+  // the mirror never received falls back to the refresh, as a cache miss
+  // would.
   if (promotion !== "renamed") {
     const fetchedSha =
       args.refresh === false
-        ? await resolveFetchedRefOffline(
-            gitOps,
-            args.resolveTagOid ?? resolveTagOid,
-            mirrorRoot,
-            args.ref,
-          )
+        ? await resolveFetchedRefOffline(gitOps, mirrorRoot, args.ref)
         : undefined;
     if (fetchedSha !== undefined) {
       return { pluginRoot: mirrorRoot, resolvedSha: fetchedSha };
     }
 
-    await refreshGitHubClone(mirrorRoot, args.ref, gitOps, undefined, args.auth);
+    await refreshMirrorBySwap({ ...args, gitOps, removalOps, key, mirrorRoot });
   }
 
   const resolvedSha = await gitOps.resolveRef({ dir: mirrorRoot, ref: "HEAD" });
+  if (resolvedSha === undefined) {
+    throw new GitCommandError({ kind: "local-ref-missing" }, { operation: "rev-parse --verify" });
+  }
+
   return { pluginRoot: mirrorRoot, resolvedSha };
 }
 
+/** D-SG-10: the file whose presence makes a plugin mirror a valid checkout. */
+const MIRROR_LIVE_MARKER = path.join(".git", "HEAD");
+
 /**
- * D-18-04 / REI-04: the commit a present mirror last fetched for the ref a
+ * D-PL9-10: the roots inside `mirrorRoot` of the scope's installed plugins. A
+ * record from before the per-commit copies (GIT-01) may still run from the
+ * mirror, so the swap carries its packages over. The carry is best effort, as
+ * in the swap itself: a state file that cannot be read carries nothing, and a
+ * debug-log line says so.
+ */
+async function installedRootsInMirror(
+  locations: ScopedLocations,
+  mirrorRoot: string,
+): Promise<readonly string[]> {
+  try {
+    const state = await loadState(locations.extensionRoot);
+    return installedRootsInside(mirrorRoot, state.marketplaces);
+  } catch (err) {
+    hookDebugLog(`mirror ${mirrorRoot} carries no packages: ${errorMessage(err)}`, "git");
+    return [];
+  }
+}
+
+/**
+ * OQ-4: the plans of a mirror refresh. The freshness check and the re-clone
+ * both run over the caller's `transport`'s plan, and the re-clone records its
+ * note under the transport's subject. D-SG-10: each re-clone attempt makes
+ * the mirror's depth-1 clone of its ref, or of the default branch, and
+ * D-SG-36: with `submodules`, a recursive and shallow one
+ * (`mirrorCloneShape`), which the submodule commit check then checks once,
+ * outside every attempt (`mirrorCheck`).
+ */
+function mirrorRefreshPlans(
+  transport: CloneTransport,
+  submodules: boolean,
+): Pick<
+  CloneSwapArgs,
+  "freshness" | "reclone" | "cloneShape" | "checkStaging" | "notes" | "subject"
+> {
+  const checkStaging = mirrorCheck(submodules);
+  return {
+    freshness: transport.plan,
+    reclone: transport.plan,
+    cloneShape: mirrorCloneShape(submodules),
+    ...(checkStaging !== undefined && { checkStaging }),
+    notes: transport.notes,
+    subject: transport.subject,
+  };
+}
+
+/**
+ * D-SG-10 / SG-TRN-03: refresh the present mirror at `mirrorRoot` by re-clone
+ * and swap, over the plans `mirrorRefreshPlans` gives (OQ-4). The keep
+ * variable of D-SG-15 is for marketplaces only, so an unreachable remote is
+ * cloned again, and a mirror that cannot be moved aside fails as
+ * `PluginMirrorInUseError`.
+ *
+ * D-SG-36: the mirror is a download cache, and with `submodules` the re-clone
+ * also brings the module store of every submodule level, so a copy of the new
+ * commit fills its submodules offline. A re-clone whose submodule fails keeps
+ * its superproject in staging; the swap removes the staging directory and
+ * leaves the mirror untouched, as on any failed re-clone.
+ */
+async function refreshMirrorBySwap(args: {
+  readonly locations: ScopedLocations;
+  readonly ref?: string;
+  readonly gitOps: GitOps;
+  readonly renameOps?: RenameOps;
+  readonly auth: GitAuthBundle;
+  readonly removalOps: RemovalOps;
+  readonly key: string;
+  readonly mirrorRoot: string;
+  readonly transport: CloneTransport;
+  readonly submodules: boolean;
+}): Promise<void> {
+  const swapped = await refreshCloneBySwap({
+    liveDir: args.mirrorRoot,
+    backupDir: await args.locations.pluginCloneBackupDir(args.key),
+    stagingDir: await args.locations.pluginMirrorStagingDir(args.key),
+    ...mirrorRefreshPlans(args.transport, args.submodules),
+    surface: "plugin",
+    ...(args.ref !== undefined && { ref: args.ref }),
+    gitOps: args.gitOps,
+    auth: args.auth,
+    liveMarker: MIRROR_LIVE_MARKER,
+    keepOnUnreachable: false,
+    ownershipMarker: false,
+    carryOver: await installedRootsInMirror(args.locations, args.mirrorRoot),
+    removalOps: args.removalOps,
+    renameOps: args.renameOps ?? DEFAULT_RENAME_OPS,
+  });
+  if (swapped.kind === "kept-in-use") {
+    throw new PluginMirrorInUseError(swapped.cause);
+  }
+}
+
+/**
+ * D-18-04 / REI-04: the commit a present mirror last received for the ref a
  * source declares, read with no network. The mirror is keyed by URL only, so
  * its checked-out HEAD belongs to whichever source refreshed it last, which
  * can be another plugin with a different `ref`, or this entry before its
  * `ref` changed. The remote-tracking ref is this source's own: the default
  * branch (`refs/remotes/origin/HEAD`) when no ref is declared, otherwise
- * `refs/remotes/origin/<ref>`.
+ * `refs/remotes/origin/<ref>`. A depth-1 clone writes the first for the
+ * default branch and the second for `--branch=<branch>` (D-SG-10).
  *
  * A declared ref with no tracking ref falls back to the local tag of that
  * name (D-PL7-10, GLK-08): a clone for a tag writes `refs/tags/<ref>` and no
- * tracking ref, because the fetch refspec maps branches only.
- * `resolveTagOid` peels an annotated tag to its commit.
+ * tracking ref, because the fetch refspec maps branches only. `resolveRef`
+ * peels an annotated tag to its commit.
  *
  * Returns undefined when the mirror holds no such ref, for example a branch
  * no fetch brought in yet, or a tag that names no commit. The caller then
- * refreshes.
+ * refreshes. A read that fails propagates.
  */
 async function resolveFetchedRefOffline(
   gitOps: GitOps,
-  resolveTag: typeof resolveTagOid,
   mirrorRoot: string,
   ref: string | undefined,
 ): Promise<string | undefined> {
   const trackingRef = ref === undefined ? "refs/remotes/origin/HEAD" : `refs/remotes/origin/${ref}`;
-  try {
-    return await gitOps.resolveRef({ dir: mirrorRoot, ref: trackingRef });
-  } catch (err) {
-    if (!isGitNotFoundError(err)) {
-      throw err;
-    }
+  const trackedSha = await gitOps.resolveRef({ dir: mirrorRoot, ref: trackingRef });
+  if (trackedSha !== undefined || ref === undefined) {
+    return trackedSha;
   }
 
-  return ref === undefined ? undefined : resolveLocalTagOffline(resolveTag, mirrorRoot, ref);
-}
-
-/** The commit the mirror's local tag `ref` names, or undefined when it has none. */
-async function resolveLocalTagOffline(
-  resolveTag: typeof resolveTagOid,
-  mirrorRoot: string,
-  ref: string,
-): Promise<string | undefined> {
-  try {
-    return await resolveTag({ dir: mirrorRoot, name: ref, cache: {} });
-  } catch (err) {
-    if (isGitNotFoundError(err)) {
-      return undefined;
-    }
-
-    throw err;
-  }
+  return gitOps.resolveRef({ dir: mirrorRoot, ref: `refs/tags/${ref}` });
 }
 
 /**
@@ -644,7 +1069,9 @@ async function readOriginRemoteUrl(checkoutRoot: string): Promise<string | undef
  * canonicalization). A github/url marketplace source canonicalizes its own
  * record; a path source's URL is read fs-only from the checkout's `.git/config`
  * origin remote (network-free, NFR-5) and reparsed through the SAME
- * `parsePluginSource` + `canonicalCloneUrl` the plugin sources use. Returns
+ * `parsePluginSource` + `canonicalCloneUrl` the plugin sources use, so an scp
+ * origin such as `git@github.com:acme/tools.git` is a url source whose
+ * identity the seeding compare folds (D-SG-17, D-SG-23). Returns
  * undefined when no same-repo URL can be discovered (a non-git dir, no origin,
  * or an origin that does not canonicalize to a git source) -- nothing to seed.
  */
@@ -670,6 +1097,63 @@ async function deriveMarketplaceUrl(
   }
 
   return undefined;
+}
+
+/**
+ * D-SG-09: the marketplace's own git source when it is a `github` or `url`
+ * marketplace, whose checkout is a depth-1 clone that may lack a tag's
+ * commit, or, at a commit id (D-SG-40), a whole-history clone that may lack
+ * its files; undefined for a directory marketplace, whose repository holds
+ * both.
+ */
+function gitMarketplaceSource(storedSource: unknown): GitHubSource | UrlSource | undefined {
+  const source = parsePluginSource(storedSource);
+  return source.kind === "github" || source.kind === "url" ? source : undefined;
+}
+
+/**
+ * D-SG-09, D-SG-40: check the tag commit `tagOid` out in `staging`, a copy of
+ * the marketplace's `.git`. A directory marketplace (`remote` undefined) holds
+ * the commit and its files, so the checkout runs on the local lane. A git
+ * marketplace pinned to a commit holds the commit but maybe not its files, so
+ * the checkout asks for lazy fetch with the host's bundle. Any other git
+ * marketplace first fetches the one commit, then checks it out locally.
+ *
+ * D-SG-39, CONTEXT follow-up: the checkout of a git marketplace's tag copy is
+ * a marketplace checkout, so the marketplace submodule step then runs on the
+ * copy with the host's bundle, as after the marketplace's own clone: it
+ * fetches the submodules that hold the tag's plugin files and checks their
+ * commits. A directory marketplace's copy runs none, because it is not a
+ * checkout of a git source.
+ */
+async function checkOutMarketplaceTagCopy(
+  gitOps: GitOps,
+  staging: string,
+  tagOid: string,
+  remote: GitHubSource | UrlSource | undefined,
+  resolveAuth: ((cloneUrl: string, kind: GitBackedSource["kind"]) => GitAuthBundle) | undefined,
+): Promise<void> {
+  if (remote === undefined) {
+    await gitOps.checkout({ dir: staging, ref: tagOid, fromCopiedGitDir: true });
+    return;
+  }
+
+  const auth = resolveAuth?.(canonicalCloneUrl(remote), remote.kind);
+  const authOption = auth === undefined ? {} : { auth };
+  if (remote.ref !== undefined && isCommitIdRef(remote.ref)) {
+    await gitOps.checkout({
+      dir: staging,
+      ref: tagOid,
+      fromCopiedGitDir: true,
+      lazyFetch: true,
+      ...authOption,
+    });
+  } else {
+    await gitOps.fetchCommit({ dir: staging, sha: tagOid, unshallow: false, ...authOption });
+    await gitOps.checkout({ dir: staging, ref: tagOid, fromCopiedGitDir: true });
+  }
+
+  await runMarketplaceSubmoduleStep(gitOps, { dir: staging, ...authOption });
 }
 
 /**
@@ -815,8 +1299,11 @@ export async function seedSameRepoPluginMirrors(args: {
     // SEED-03: a different-repo git source is unaffected -- skip it so it keeps
     // its normal `(remote)` -> network-clone behavior. A git-subdir url compares
     // in identity form, so `repo`, `repo/`, `repo.git`, and `repo.git/` name one
-    // repo (D-SEED-01).
-    if (repositoryIdentity(src) !== marketplaceUrl) {
+    // repo (D-SEED-01). D-SG-23: GitHub spellings fold, so a checkout whose
+    // origin is `git@github.com:acme/tools.git` is the github plugin
+    // `acme/tools`; other identities compare exactly.
+    const identity = repositoryIdentity(src);
+    if (!(gitHubRepositoriesMatch(identity, marketplaceUrl) ?? identity === marketplaceUrl)) {
       continue;
     }
 
@@ -830,54 +1317,36 @@ export async function seedSameRepoPluginMirrors(args: {
   }
 }
 
+/** A git plugin source pinned to one commit by its `sha`. */
+export type PinnedGitSource = GitBackedSource & { readonly sha: string };
+
+/** Whether `source` is pinned to a commit, so its clone needs no remote read for the pin. */
+export function isPinnedSource(source: GitBackedSource): source is PinnedGitSource {
+  return source.sha !== undefined;
+}
+
 /**
- * D-77-04..06 / PURL-09: canonicalize the clone url and resolve the pin for a
- * git plugin source.
+ * D-77-04..06 / PURL-09: canonicalize the clone url and give the pin of a
+ * pinned git plugin source. The pin is the source's `sha` (a moving ref never
+ * overrides it), so nothing is sent (NFR-5). An unpinned source goes through
+ * the mirror path instead (`materializeOrRefreshPluginMirror`), which reads the
+ * remote HEAD itself, so every caller asks only for a pinned source.
  *
  * cloneUrl reconstruction is single-sourced through `canonicalCloneUrl`
- * (domain/clone-key.ts, which owns the clone-key identity invariant).
- *
- * pin resolution (sha over ref):
- *   - source.sha set: that is the pin (a moving ref never overrides it).
- *   - else source.ref set: resolveRemoteRef({ url, ref }) (D-77-05).
- *   - else unpinned: resolveRemoteRef({ url }) resolves remote HEAD (D-77-05).
- *
- * `ref` is returned as the clone's singleBranch fetch hint.
+ * (domain/clone-key.ts, which owns the clone-key identity invariant); it is
+ * the cache-key identity, not a wire form (MURL-01, D-2-03). `ref` is
+ * returned as the clone's singleBranch fetch hint.
  */
-export async function resolvePluginPin(args: {
-  source: UrlSource | GitSubdirSource | GitHubSource;
-  gitOps?: GitOps;
-  auth?: GitAuthBundle;
+export function resolvePluginPin(args: {
+  readonly source: PinnedGitSource;
 }): Promise<{ cloneUrl: string; pin: string; ref?: string }> {
-  const gitOps = args.gitOps ?? DEFAULT_GIT_OPS;
-  const { source, auth } = args;
-
+  const { source } = args;
   const cloneUrl = canonicalCloneUrl(source);
-  // MURL-01 / PURL-09: `cloneUrl` is the cache-key identity and is what this
-  // function RETURNS; `networkUrl` is the verbatim wire form (D-2-03) and is
-  // only ever sent to the remote.
-  const networkUrl = networkCloneUrl(source);
-
-  // PROV-03 (Q1): forward the optional auth bundle into resolveRemoteRef so an
-  // unpinned PRIVATE-repo HEAD resolution authenticates; a pinned sha never
-  // touches the network so no auth is needed there.
-  let pin: string;
-  if (source.sha !== undefined) {
-    pin = source.sha;
-  } else if (source.ref !== undefined) {
-    pin = await gitOps.resolveRemoteRef({
-      url: networkUrl,
-      ref: source.ref,
-      ...(auth !== undefined && { auth }),
-    });
-  } else {
-    pin = await gitOps.resolveRemoteRef({
-      url: networkUrl,
-      ...(auth !== undefined && { auth }),
-    });
-  }
-
-  return source.ref === undefined ? { cloneUrl, pin } : { cloneUrl, pin, ref: source.ref };
+  return Promise.resolve(
+    source.ref === undefined
+      ? { cloneUrl, pin: source.sha }
+      : { cloneUrl, pin: source.sha, ref: source.ref },
+  );
 }
 
 // PURL-03 / NFR-10 / D-77-03: `resolveGitSubdirRoot` lives in shared/fs-utils.ts
@@ -930,20 +1399,35 @@ export async function resolveGitPluginRootWithSubdir(
  *
  * Construction (D-07-04, developer-confirmed): copy ONLY the marketplace's
  * `.git` dir into an otherwise-empty staging dir, then check the tag out
- * there. The tag is checked out inside a COPY's own gitdir, never against a
- * `gitdir` naming the marketplace clone -- verified against the installed
- * isomorphic-git source that a checkout writes `${gitdir}/index` regardless
- * of `noUpdateHead`, which would silently desync the marketplace clone's own
- * index. Copying `.git` alone (not the work tree) means every index read and
+ * there. D-SG-09: a `github` or `url` marketplace is a depth-1 clone, so
+ * between the copy and the checkout the copy fetches the tag's commit
+ * (`fetch --depth 1 origin <oid>`) with the marketplace host's auth bundle; a
+ * failed fetch cleans the staging dir and fails the copy. D-SG-40: a `github`
+ * or `url` marketplace whose ref is a commit id is a whole-history clone that
+ * holds every tag's commit, often with a blob filter, so the copy fetches
+ * nothing and checks the tag out with lazy fetch and the host's bundle, and
+ * git downloads the tag's files from the marketplace's recorded origin; a
+ * failed checkout cleans the staging dir and fails the copy. D-SG-39: after
+ * the checkout, a git marketplace's copy runs the marketplace submodule step
+ * in staging, before promotion, so the tag's plugin files that live in a
+ * submodule arrive as they do in the marketplace's own checkout; a failed
+ * step cleans the staging dir and fails the copy. The tag is checked
+ * out inside a COPY's own gitdir, never against a `gitdir` naming the
+ * marketplace clone: a checkout writes the index of the gitdir it runs
+ * against, which would silently desync the marketplace clone's own index. Copying `.git` alone (not the work tree) means every index read and
  * write lands on the copy, the marketplace clone is never opened by any git
  * API at all, AND the checkout is the only thing that ever writes into the
  * work tree -- an untracked or gitignored file in the marketplace root
  * cannot ride along, because the staging dir never had a work tree to copy
  * one from.
  *
- * Keying: `pluginCloneKey(marketplaceUrl, tagOid)`, the SAME key shape a
- * pinned git-source clone uses, so `clone-gc.ts::deriveLiveCloneKeys` needs no
- * new logic to protect this directory. `marketplaceUrl` is derived through
+ * Keying: a directory marketplace's copy takes `pluginCloneKey(marketplaceUrl,
+ * tagOid)`, the key shape a pinned git-source clone uses, because its tree is
+ * the plain checkout of the tag. D-SG-39: a git marketplace's copy holds the
+ * submodules the step fetched, so it takes `marketplaceTagCopyKey`, and it
+ * never shares a directory with a pinned or filled plugin copy of the same
+ * commit, nor with a copy made before the step ran. `clone-gc.ts` accepts
+ * both key shapes through `perCommitMirrorKey`. `marketplaceUrl` is derived through
  * the EXISTING `deriveMarketplaceUrl` (reused, not reinvented); a marketplace
  * checkout with no discoverable origin remote (RESEARCH assumption A2) still
  * needs a derivable key, so the URL half falls back to the marketplace's own
@@ -961,6 +1445,13 @@ export async function materializeMarketplaceTagClone(args: {
   pathSource: PathSource;
   tagOid: string;
   gitOps?: GitOps;
+  /**
+   * D-SG-09: builds the auth bundle of a git marketplace's host for the tag
+   * commit's fetch, or for the lazy checkout of a marketplace pinned to a
+   * commit (D-SG-40). It runs only on a cold key of a git marketplace, so a
+   * warm copy and a directory marketplace build none.
+   */
+  resolveAuth?: (cloneUrl: string, kind: GitBackedSource["kind"]) => GitAuthBundle;
   onCloneCreated?: (key: string) => void;
 }): Promise<GitPluginRootResult> {
   const gitOps = args.gitOps ?? DEFAULT_GIT_OPS;
@@ -972,23 +1463,26 @@ export async function materializeMarketplaceTagClone(args: {
   const marketplaceUrl =
     (await deriveMarketplaceUrl(args.marketplaceSource, args.marketplaceRoot)) ??
     `marketplace-name:${args.marketplaceName}`;
-  const key = pluginCloneKey(marketplaceUrl, args.tagOid);
+  const remote = gitMarketplaceSource(args.marketplaceSource);
+  const key =
+    remote === undefined
+      ? pluginCloneKey(marketplaceUrl, args.tagOid)
+      : marketplaceTagCopyKey(marketplaceUrl, args.tagOid);
   const dest = await args.locations.pluginCloneDir(key);
 
   // A present key dir is a byte-equivalent warm cache (same key => same tag
   // content): no re-copy, no re-checkout.
   if (!(await pathExists(dest))) {
     const staging = await args.locations.sourcesStagingDir(randomUUID());
-    // GIT-04: the shared step checks the tag out of a copy of the
-    // marketplace's gitdir into an empty tree, so the checkout is the only
-    // thing that writes the work tree and it writes exactly the tag's tree.
+    // GIT-04: the tag is checked out of a copy of the marketplace's gitdir
+    // into an empty tree, so the checkout is the only thing that writes the
+    // work tree and it writes exactly the tag's tree. D-SG-09: a git
+    // marketplace is a depth-1 clone, so the copy first fetches the tag's
+    // commit, and that commit alone, from the marketplace remote with
+    // `fetch --depth 1`; a directory marketplace's repository already holds it.
     try {
-      await checkoutGitDirCopy(
-        gitOps,
-        path.join(args.marketplaceRoot, ".git"),
-        staging,
-        args.tagOid,
-      );
+      await copyGitDir(path.join(args.marketplaceRoot, ".git"), staging);
+      await checkOutMarketplaceTagCopy(gitOps, staging, args.tagOid, remote, args.resolveAuth);
     } catch (err) {
       const leak = await cleanupStaging(removalOps, staging, "marketplace tag clone staging");
       throw appendLeakToError(err, leak);

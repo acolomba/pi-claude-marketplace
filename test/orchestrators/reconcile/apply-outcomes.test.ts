@@ -1,19 +1,21 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import { UninstallRefusedError } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/uninstall.ts";
 import {
   carriedMcpConfigNotices,
   carriedStagingWarnings,
   classifyOrchestratorThrow,
-  installFailureReasonFields,
   classifyReadPassThrow,
   cascadeDisabledOutcome,
   dependencyDisabledOutcome,
+  installFailedOutcomes,
   MigrateConfigSaveError,
   sourceMismatchOutcomeSubject,
   sourceMismatchOutcomes,
   stagingDiagnosticsOf,
+  withMoveClone,
   type InvalidBlockOutcome,
   type LayerMarketplaceGapOutcome,
   type MpAddedOutcome,
@@ -42,9 +44,12 @@ import {
   appendLeakToError,
   DependencyCascadeError,
   DirectoryPinUnsatisfiedError,
+  GitCommandError,
+  GitHubTransportsFailedError,
   InstallMarketplaceAddError,
   InvalidMarketplaceManifestError,
   PluginShapeError,
+  serializeCauseChain,
   StateLockHeldError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
@@ -52,8 +57,10 @@ import {
   hygieneWarning,
 } from "../../../extensions/pi-claude-marketplace/shared/staging-warnings.ts";
 
+import type { GitHubCloneNotes } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type { UninstallPluginOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/uninstall.ts";
 import type { ReconcilePlan } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
+import type { CloneTransportNote } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 void ({ scope: "project", marketplace: "official" } satisfies OutcomeBase);
 void ({ scope: "user", marketplace: "official", plugin: "formatter" } satisfies PluginOutcomeBase);
@@ -647,7 +654,22 @@ describe("sourceMismatchOutcomes", () => {
   });
 });
 
-describe("installFailureReasonFields", () => {
+describe("installFailedOutcomes: the reasons of a failed row", () => {
+  /** REC-06: the reason fields of the one row a failed install of `error` gives. */
+  function reasonFieldsOf(
+    error: Error,
+    known?: "cross-marketplace",
+  ): { readonly reason: string; readonly reasons?: readonly string[] } {
+    const [row] = installFailedOutcomes(
+      { scope: "project", marketplace: "official", plugin: "formatter" },
+      { error, ...(known !== undefined && { reason: known }) },
+      [],
+      createGitHubCloneNotes(),
+    );
+    assert.ok(row);
+    return { reason: row.reason, ...(row.reasons !== undefined && { reasons: row.reasons }) };
+  }
+
   test("REC-06: narrows a plugin that cannot be installed as install does", () => {
     // arrange
     const error = new PluginShapeError({
@@ -659,7 +681,7 @@ describe("installFailureReasonFields", () => {
     });
 
     // act
-    const fields = installFailureReasonFields(error);
+    const fields = reasonFieldsOf(error);
 
     // assert
     assert.deepStrictEqual(fields, {
@@ -678,7 +700,7 @@ describe("installFailureReasonFields", () => {
     });
 
     // act
-    const fields = installFailureReasonFields(error);
+    const fields = reasonFieldsOf(error);
 
     // assert
     assert.deepStrictEqual(fields, { reason: "no longer installable", reasons: ["lsp"] });
@@ -693,7 +715,7 @@ describe("installFailureReasonFields", () => {
     });
 
     // act
-    const fields = installFailureReasonFields(error);
+    const fields = reasonFieldsOf(error);
 
     // assert
     assert.deepStrictEqual(fields, { reason: "not in manifest" });
@@ -704,7 +726,7 @@ describe("installFailureReasonFields", () => {
     const error = new Error("cross-marketplace dependency");
 
     // act
-    const fields = installFailureReasonFields(error, "cross-marketplace");
+    const fields = reasonFieldsOf(error, "cross-marketplace");
 
     // assert
     assert.deepStrictEqual(fields, { reason: "cross-marketplace" });
@@ -715,7 +737,7 @@ describe("installFailureReasonFields", () => {
     const error = new StateLockHeldError("project", "/work/project/.state-lock");
 
     // act
-    const fields = installFailureReasonFields(error);
+    const fields = reasonFieldsOf(error);
 
     // assert
     assert.deepStrictEqual(fields, { reason: "lock held" });
@@ -828,10 +850,10 @@ describe("classifyOrchestratorThrow", () => {
 
   test("INR-01: classifies a clone the git host refused with the host's reason", () => {
     // arrange
-    const error = Object.assign(new Error("HTTP Error: 404 Not Found"), {
-      code: "HttpError",
-      data: { statusCode: 404 },
-    });
+    const error = new GitCommandError(
+      { kind: "repository-not-found", httpStatus: 404 },
+      { operation: "clone", exitCode: 128 },
+    );
 
     // act
     const reason = classifyOrchestratorThrow(error);
@@ -1436,5 +1458,478 @@ describe("stagingDiagnosticsOf", () => {
       diagnostics.map(({ plugin }) => plugin),
       ["linter", "formatter"],
     );
+  });
+});
+
+describe("installFailedOutcomes", () => {
+  const op = { scope: "project", marketplace: "mp", plugin: "app" } as const;
+  const APP_CLONE = {
+    note: "ssh-not-configured",
+    url: "https://github.com/acme/app.git",
+  } as const satisfies CloneTransportNote;
+  const LIB_CLONE = {
+    note: "via-ssh",
+    url: "git@github.com:acme/lib.git",
+  } as const satisfies CloneTransportNote;
+  const SECRET = "/home/someone/secret";
+
+  /** The clone notes of one install call, holding `entries` by subject. */
+  function notesOf(entries: Readonly<Record<string, CloneTransportNote>>): GitHubCloneNotes {
+    const notes = createGitHubCloneNotes();
+    for (const [subject, note] of Object.entries(entries)) {
+      notes.record(subject, note);
+    }
+
+    return notes;
+  }
+
+  /** A dependency cascade failure of `key` whose cause names an absolute path. */
+  function cascadeError(key: string): DependencyCascadeError {
+    return new DependencyCascadeError(`${key} failed at ${SECRET}`, key, {
+      cause: new Error(`unlink ${SECRET}/data.txt`),
+    });
+  }
+
+  /** The plugin, reason, and clone of each row, the fields this suite reads. */
+  function summary(
+    outcomes: readonly PluginInstallFailedOutcome[],
+  ): readonly { readonly plugin: string; readonly reason: string; readonly clone?: unknown }[] {
+    return outcomes.map((outcome) => ({
+      plugin: outcome.plugin,
+      reason: outcome.reason,
+      ...("clone" in outcome && { clone: outcome.clone }),
+    }));
+  }
+
+  test("D-SG-22, T-04-72: a dependency whose undo could not finish names its own clone, and the requested plugin keeps its own", () => {
+    // arrange
+    const notes = notesOf({ "app@mp": APP_CLONE, "lib@mp": LIB_CLONE });
+    const failedInstall = {
+      error: cascadeError("lib@mp"),
+      rollbackPartials: [{ phase: "skills", cause: new Error(`EACCES ${SECRET}`) }],
+    };
+
+    // act
+    const outcomes = installFailedOutcomes(op, failedInstall, [], notes);
+
+    // assert
+    assert.deepStrictEqual(summary(outcomes), [
+      { plugin: "app", reason: "dependency failed", clone: APP_CLONE },
+      { plugin: "lib", reason: "rollback partial", clone: LIB_CLONE },
+    ]);
+    const [requested, dependency] = outcomes;
+    assert.equal(requested !== undefined && "rollbackPartials" in requested, false);
+    assert.ok(dependency);
+    assert.equal(dependency.marketplace, "mp");
+    assert.deepStrictEqual(
+      dependency.rollbackPartials?.map((partial) => partial.phase),
+      ["skills"],
+    );
+    assert.equal(JSON.stringify(dependency.rollbackPartials).includes(SECRET), false);
+    assert.ok(dependency.cause instanceof DependencyCascadeError);
+    assert.equal(dependency.cause.key, "lib@mp");
+    assert.equal(dependency.cause.message.includes(SECRET), false);
+    assert.equal(String(dependency.cause.cause).includes(SECRET), false);
+  });
+
+  test("D-SG-22, OQ-3: an install call that cloned nothing gives neither row a clone", () => {
+    // arrange
+    const failedInstall = {
+      error: cascadeError("lib@mp"),
+      rollbackPartials: [{ phase: "skills" }],
+    };
+
+    // act
+    const outcomes = installFailedOutcomes(op, failedInstall, [], notesOf({}));
+
+    // assert
+    assert.deepStrictEqual(summary(outcomes), [
+      { plugin: "app", reason: "dependency failed" },
+      { plugin: "lib", reason: "rollback partial" },
+    ]);
+  });
+
+  test("D-PL6-15: the dependency's row of another marketplace keeps the name order, under its own marketplace", () => {
+    // arrange
+    const notes = notesOf({ "app@mp": APP_CLONE, "aaa@other": LIB_CLONE });
+    const failedInstall = {
+      error: cascadeError("aaa@other"),
+      rollbackPartials: [{ phase: "skills" }],
+    };
+
+    // act
+    const outcomes = installFailedOutcomes(op, failedInstall, [], notes);
+
+    // assert
+    assert.deepStrictEqual(summary(outcomes), [
+      { plugin: "aaa", reason: "rollback partial", clone: LIB_CLONE },
+      { plugin: "app", reason: "dependency failed", clone: APP_CLONE },
+    ]);
+    assert.deepStrictEqual(
+      outcomes.map((outcome) => outcome.marketplace),
+      ["other", "mp"],
+    );
+  });
+
+  test("MIM-03: a dependency an earlier row shows with its phases gets no second row", () => {
+    // arrange
+    const shown: PluginInstallFailedOutcome = {
+      kind: "plugin-install-failed",
+      scope: "project",
+      marketplace: "mp",
+      plugin: "lib",
+      reason: "rollback partial",
+      rollbackPartials: [{ phase: "skills" }],
+    };
+    const { rollbackPartials: _phases, ...withoutPhases } = shown;
+    const nearMisses: readonly PerEntryOutcome[] = [
+      {
+        kind: "plugin-installed",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "lib",
+        dependencies: [],
+      },
+      withoutPhases,
+      { ...shown, scope: "user" },
+      { ...shown, marketplace: "other" },
+      { ...shown, plugin: "lab" },
+    ];
+    const failedInstall = {
+      error: cascadeError("lib@mp"),
+      rollbackPartials: [{ phase: "skills" }],
+    };
+    const notes = notesOf({});
+
+    // act
+    const beside = installFailedOutcomes(op, failedInstall, nearMisses, notes);
+    const after = installFailedOutcomes(op, failedInstall, [...nearMisses, shown], notes);
+
+    // assert
+    assert.deepStrictEqual(
+      beside.map((outcome) => outcome.plugin),
+      ["app", "lib"],
+    );
+    assert.deepStrictEqual(
+      after.map((outcome) => outcome.plugin),
+      ["app"],
+    );
+  });
+
+  test("MIM-03: the undo steps of another member ride the requested plugin's row", () => {
+    // arrange
+    const notes = notesOf({ "app@mp": APP_CLONE, "lib@mp": LIB_CLONE });
+    const failedInstall = {
+      error: cascadeError("lib@mp"),
+      rollbackPartials: [{ phase: "other@mp", cause: new Error(`EACCES ${SECRET}`) }],
+      mcpConfigNotices: [{ kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" }],
+    } as const;
+
+    // act
+    const outcomes = installFailedOutcomes(op, failedInstall, [], notes);
+
+    // assert
+    assert.deepStrictEqual(summary(outcomes), [
+      { plugin: "app", reason: "dependency failed", clone: APP_CLONE },
+    ]);
+    const [requested] = outcomes;
+    assert.ok(requested);
+    assert.deepStrictEqual(
+      requested.rollbackPartials?.map((partial) => partial.phase),
+      ["other@mp"],
+    );
+    assert.deepStrictEqual(requested.mcpConfigNotices, failedInstall.mcpConfigNotices);
+  });
+
+  test("RESV-06: a failure with no unfinished undo is one row, with the cause a cascade or a pin carries", () => {
+    // arrange
+    const notes = notesOf({ "app@mp": APP_CLONE });
+    const pin = new DirectoryPinUnsatisfiedError({
+      plugin: "app",
+      manifestVersion: "1.0.0",
+      ranges: ">=2",
+      requiredBy: [],
+    });
+    const bare = new DependencyCascadeError(`lib failed at ${SECRET}`, "lib@mp");
+
+    // act
+    const [cascade] = installFailedOutcomes(op, { error: bare }, [], notes);
+    const [pinned] = installFailedOutcomes(op, { error: pin }, [], notes);
+    const [plain] = installFailedOutcomes(
+      op,
+      { error: new Error("boom"), reason: "cross-marketplace" },
+      [],
+      notes,
+    );
+
+    // assert
+    assert.ok(cascade);
+    assert.ok(cascade.cause instanceof DependencyCascadeError);
+    assert.equal(cascade.cause.message.includes(SECRET), false);
+    assert.equal(cascade.cause.cause, undefined);
+    assert.deepStrictEqual(cascade.clone, APP_CLONE);
+    assert.ok(pinned);
+    assert.strictEqual(pinned.cause, pin);
+    assert.ok(plain);
+    assert.deepStrictEqual(summary([plain]), [
+      { plugin: "app", reason: "cross-marketplace", clone: APP_CLONE },
+    ]);
+    assert.equal("cause" in plain, false);
+  });
+
+  /** The serialized cause chain of the one row a failed install of `error` gives. */
+  function rowCauseOf(error: Error): ReturnType<typeof serializeCauseChain> {
+    const outcomes = installFailedOutcomes(op, { error }, [], notesOf({}));
+    assert.equal(outcomes.length, 1);
+    return serializeCauseChain(outcomes[0]?.cause);
+  }
+
+  /** A clone the git host refused with 404, whose output names a staging path. */
+  function refusedClone(): GitCommandError {
+    return new GitCommandError(
+      { kind: "repository-not-found", httpStatus: 404 },
+      {
+        operation: "clone --depth",
+        exitCode: 128,
+        stderr: `Cloning into '${SECRET}/9b2f0c1e'...\nfatal: repository 'https://git.example/acme/app.git/' not found`,
+      },
+    );
+  }
+
+  test("D-SG-31: a clone the git host refused keeps its typed line and git's output, every path cut", () => {
+    // arrange
+    const error = refusedClone();
+
+    // act
+    const chain = rowCauseOf(error);
+
+    // assert
+    assert.deepStrictEqual(chain, {
+      causeChain: [
+        "git clone --depth failed: repository-not-found, exit code 128",
+        "git printed: Cloning into '9b2f0c1e'...; fatal: repository 'https://git.example/acme/app.git/' not found",
+      ],
+      truncated: false,
+    });
+  });
+
+  test("D-SG-31: a clone that failed over both transports keeps the last attempt's git output", () => {
+    // arrange
+    const error = new GitHubTransportsFailedError("plugin", [
+      {
+        transport: "ssh",
+        url: "git@github.com:acme/app.git",
+        error: new GitCommandError(
+          { kind: "ssh-auth", detail: "publickey" },
+          { operation: "clone --depth", exitCode: 128, stderr: "Permission denied (publickey)." },
+        ),
+      },
+      { transport: "https", url: "https://github.com/acme/app.git", error: refusedClone() },
+    ]);
+
+    // act
+    const chain = rowCauseOf(error);
+
+    // assert
+    assert.ok(chain);
+    assert.deepStrictEqual(chain.causeChain.slice(1), [
+      "git clone --depth failed: repository-not-found, exit code 128",
+      "git printed: Cloning into '9b2f0c1e'...; fatal: repository 'https://git.example/acme/app.git/' not found",
+    ]);
+    assert.equal(JSON.stringify(chain).includes(SECRET), false);
+  });
+
+  test("D-MF-04 / D-SG-31: the install's own failed marketplace add keeps the add's chain", () => {
+    // arrange
+    const error = new InstallMarketplaceAddError(
+      "source missing",
+      "git clone --depth failed: repository-not-found, exit code 128",
+      { cause: new Error(`git printed: Cloning into '${SECRET}/tools'...`) },
+    );
+
+    // act
+    const chain = rowCauseOf(error);
+
+    // assert
+    assert.deepStrictEqual(chain, {
+      causeChain: [
+        "git clone --depth failed: repository-not-found, exit code 128",
+        "git printed: Cloning into 'tools'...",
+      ],
+      truncated: false,
+    });
+  });
+
+  for (const { name, error } of [
+    { name: "a held lock", error: new StateLockHeldError("project", `${SECRET}/.state-lock`) },
+    {
+      name: "a plugin missing from its manifest",
+      error: new PluginShapeError({ kind: "not-in-manifest", plugin: "app", marketplace: "mp" }),
+    },
+  ]) {
+    test(`RESV-06: ${name} keeps no cause`, () => {
+      // act
+      const [row] = installFailedOutcomes(op, { error }, [], notesOf({}));
+
+      // assert
+      assert.ok(row);
+      assert.equal("cause" in row, false);
+    });
+  }
+
+  test("MIM-03 / D-PL6-12: an undo of the plugin's own that could not finish reads rollback partial, redacted", () => {
+    // arrange
+    const notes = notesOf({ "app@mp": APP_CLONE });
+    const failedInstall = {
+      error: new Error(`read ${SECRET}`),
+      rollbackPartials: [{ phase: "skills", cause: new Error(`EACCES ${SECRET}`) }],
+    };
+
+    // act
+    const outcomes = installFailedOutcomes(op, failedInstall, [], notes);
+
+    // assert
+    assert.deepStrictEqual(summary(outcomes), [
+      { plugin: "app", reason: "rollback partial", clone: APP_CLONE },
+    ]);
+    const [row] = outcomes;
+    assert.ok(row);
+    assert.equal(String(row.cause).includes(SECRET), false);
+    assert.equal(JSON.stringify(row.rollbackPartials).includes(SECRET), false);
+  });
+});
+
+describe("withMoveClone", () => {
+  const CLONE = { note: "via-https", url: "https://github.com/acme/formatter.git" } as const;
+  const where = { scope: "project", marketplace: "official", plugin: "formatter" } as const;
+
+  /** A converged outcome whose row is `row`. */
+  function converged(row: PluginConvergedOutcome["row"]): PluginConvergedOutcome {
+    return { kind: "plugin-converged", ...where, row };
+  }
+
+  const base = { name: "formatter", severity: "info", needsReload: true } as const;
+
+  test("D-SG-22: puts the move's note on each row that can show a clone", () => {
+    // arrange
+    const outcomes: PerEntryOutcome[] = [
+      converged({ ...base, status: "installed", dependencies: [] }),
+      converged({ ...base, status: "updated", from: "1.0.0", to: "2.0.0", dependencies: [] }),
+      converged({ ...base, status: "partially-installed", dependencies: [], reasons: [] }),
+      converged({ ...base, status: "failed", reasons: [], severity: "error", needsReload: false }),
+    ];
+
+    // act
+    const moved = withMoveClone(outcomes, { clone: CLONE });
+
+    // assert
+    assert.deepStrictEqual(moved, [
+      converged({ ...base, status: "installed", dependencies: [], clone: CLONE }),
+      converged({
+        ...base,
+        status: "updated",
+        from: "1.0.0",
+        to: "2.0.0",
+        dependencies: [],
+        clone: CLONE,
+      }),
+      converged({
+        ...base,
+        status: "partially-installed",
+        dependencies: [],
+        reasons: [],
+        clone: CLONE,
+      }),
+      converged({
+        ...base,
+        status: "failed",
+        reasons: [],
+        severity: "error",
+        needsReload: false,
+        clone: CLONE,
+      }),
+    ]);
+  });
+
+  test("D-SG-22: leaves a row whose kind shows no clone as it is", () => {
+    // arrange
+    const outcomes: PerEntryOutcome[] = [
+      converged({ ...base, status: "uninstalled" }),
+      converged({ ...base, status: "disabled" }),
+      converged({
+        ...base,
+        status: "skipped",
+        reasons: ["dependents constrain"],
+        severity: "warning",
+        needsReload: false,
+      }),
+      converged({
+        ...base,
+        status: "partially-upgradable",
+        reasons: [],
+        severity: "warning",
+        needsReload: false,
+      }),
+      { kind: "plugin-uninstalled", ...where },
+    ];
+
+    // act
+    const moved = withMoveClone(outcomes, { clone: CLONE });
+
+    // assert
+    assert.deepStrictEqual(moved, outcomes);
+  });
+
+  test("D-SG-22: puts the move's note on a backfill", () => {
+    // arrange
+    const backfill: PluginBackfilledOutcome = {
+      kind: "plugin-backfilled",
+      ...where,
+      dependencies: [],
+      installable: true,
+      unsupported: [],
+    };
+
+    // act
+    const moved = withMoveClone([backfill], { clone: CLONE });
+
+    // assert
+    assert.deepStrictEqual(moved, [{ ...backfill, clone: CLONE }]);
+  });
+
+  test("D-SG-22: keeps the clone a row already names, such as its enable's", () => {
+    // arrange
+    const own = { note: "via-ssh", url: "git@github.com:acme/formatter.git" } as const;
+    const outcomes: PerEntryOutcome[] = [
+      converged({ ...base, status: "installed", dependencies: [], clone: own }),
+      {
+        kind: "plugin-backfilled",
+        ...where,
+        dependencies: [],
+        installable: true,
+        unsupported: [],
+        clone: own,
+      },
+    ];
+
+    // act
+    const moved = withMoveClone(outcomes, { clone: CLONE });
+
+    // assert
+    assert.deepStrictEqual(moved, outcomes);
+  });
+
+  test("D-SG-22, OQ-3: a move that cloned nothing leaves every row as it is", () => {
+    // arrange
+    const outcomes: PerEntryOutcome[] = [
+      converged({ ...base, status: "updated", from: "1.0.0", to: "2.0.0", dependencies: [] }),
+    ];
+
+    // act
+    const moved = withMoveClone(outcomes, {});
+
+    // assert
+    assert.deepStrictEqual(moved, outcomes);
+    assert.notStrictEqual(moved, outcomes);
   });
 });

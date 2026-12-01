@@ -10,13 +10,16 @@
 // The child environment is an allowlist built from scratch. A prompt that is
 // not an extension command falls through to Pi's model path, and inherited
 // provider credentials would let it reach a real provider over the network.
-// The cucumber run adds a typed git and trust environment, plus the background
-// update delay for a scenario's own Pi, and nothing else. A scenario's profile
-// Pi (D-CF1-15) also loads the scripted model and the companions after the
-// real extension, and gets a typed `TMPDIR` inside the sandbox home, so the
-// temporary files of Pi and its companions stay in the sandbox (HAR-05), and
-// pi-subagents' background-child marker `PI_SUBAGENT_CHILD` when its profile
-// sets it (D-BG-10). The shell's `TMPDIR` and marker are never inherited.
+// The cucumber run adds a typed git and trust environment, plus, for a
+// scenario's own Pi, the background update delay or one of upstream's git
+// timeout and keep variables, and nothing else. That environment names the CA
+// file for Node and for system git, and the `PATH` Pi runs with, which
+// replaces the worker's, so a stand-in can go first on it (SG-HRN-02). A
+// scenario's profile Pi (D-CF1-15) also loads the scripted model and the
+// companions after the real extension, and gets a typed `TMPDIR` inside the
+// sandbox home, so the temporary files of Pi and its companions stay in the
+// sandbox (HAR-05), and pi-subagents' background-child marker
+// `PI_SUBAGENT_CHILD` when its profile sets it (D-BG-10). The shell's `TMPDIR` and marker are never inherited.
 // `--no-extensions` is never passed, because it also removes `builtin:mcp`.
 import { spawn } from "node:child_process";
 import { realpath } from "node:fs/promises";
@@ -42,19 +45,28 @@ export interface RpcSandbox {
 
 /**
  * The trust and git settings the cucumber run adds to Pi's allowlist: the CA
- * file of its loopback git host, and git config that skips the system file and
- * reads a global file under the sandbox HOME (DRV-03, HOST-01). The run also
- * points the GitHub base override at its git host, so GitHub sources clone
- * from it (GHB-01, D-MF-01).
+ * file of its loopback git host, for Node and for system git, git config that
+ * skips the system file and reads a global file under the sandbox HOME, and
+ * the `PATH` Pi runs with (DRV-03, HOST-01, SG-HRN-02). The run also points
+ * the GitHub base override at its git host, so GitHub sources clone from it
+ * (GHB-01, D-MF-01).
  */
 export interface RpcGitEnvironment {
   readonly NODE_EXTRA_CA_CERTS: string;
   readonly GIT_CONFIG_NOSYSTEM: "1";
   readonly GIT_CONFIG_GLOBAL: string;
   /**
+   * The CA file system git trusts the git host through. System git ignores
+   * `NODE_EXTRA_CA_CERTS`, which stays for Node's own requests (SG-HRN-02).
+   */
+  readonly GIT_SSL_CAINFO: string;
+  /** Pi's `PATH`, which the run states, so a stand-in can go first on it. */
+  readonly PATH: string;
+  /**
    * The GitHub base override, copied only when set. A scenario Pi that
    * reaches GitHub's real address through an in-process redirect starts
-   * without it, so GHB-02 does not turn Device Flow off (D-BG-01).
+   * without it, so it runs GitHub's transport rules and the ssh probe
+   * (D-BG-01).
    */
   readonly PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL?: string;
   /**
@@ -63,6 +75,80 @@ export interface RpcGitEnvironment {
    * keeps the ten-minute maximum and a new session cancels it.
    */
   readonly PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS?: string;
+  /**
+   * The time limit of one git command, upstream's variable, set only for a
+   * scenario's own Pi (D-SG-13). The run's shared Pi never sets it, so its
+   * git keeps the 120-second default, and the shell's value never reaches a
+   * child.
+   */
+  readonly CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS?: string;
+  /**
+   * Upstream's switch that keeps a marketplace's checkout when its remote is
+   * unreachable, set only for a scenario's own Pi (D-SG-15). The run's shared
+   * Pi never sets it, so its update of an unreachable marketplace fails, and
+   * the shell's value never reaches a child.
+   */
+  readonly CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE?: string;
+  /**
+   * The switch that turns the extension's debug log on, set only for a
+   * scenario's own Pi (OBS-01, D-SG-35). The run's shared Pi never sets it,
+   * so its stderr holds no debug line, and the shell's value never reaches a
+   * child.
+   */
+  readonly PI_CLAUDE_MARKETPLACE_DEBUG?: string;
+  /**
+   * The user's git transport list, set only for a scenario's own Pi, which
+   * proves that a list naming `file` lets no submodule read a repository on
+   * disk (D-SG-38). The run's shared Pi never sets it, and the shell's value
+   * never reaches a child.
+   */
+  readonly GIT_ALLOW_PROTOCOL?: string;
+  /**
+   * Upstream's switch that clones every GitHub address over https with no
+   * ssh probe, set only for a scenario's own Pi (D-SG-24). The run's shared
+   * Pi never sets it, so its GitHub clones keep the probe's order, and the
+   * shell's value never reaches a child.
+   */
+  readonly CLAUDE_CODE_PLUGIN_PREFER_HTTPS?: string;
+  /**
+   * Upstream's marker of a remote session, set only for a scenario's own Pi.
+   * The product does not read it (D-SG-24), and a scenario pins that; the
+   * run's shared Pi never sets it, and the shell's value never reaches a
+   * child.
+   */
+  readonly CLAUDE_CODE_REMOTE?: string;
+  /**
+   * The user's ssh command, set only for a scenario's own Pi, and only to the
+   * ssh stand-in's name or the empty string (D-SG-18). The run's shared Pi
+   * never sets it, and the shell's value never reaches a child.
+   */
+  readonly GIT_SSH_COMMAND?: string;
+  /** The user's ssh program, under the same rule as `GIT_SSH_COMMAND` (D-SG-18). */
+  readonly GIT_SSH?: string;
+  /**
+   * A GitHub token a user's shell may hold, set only for a scenario's own Pi,
+   * which proves that the product reads no token variable (SG-AUTH-01). The
+   * run's shared Pi never sets it, and the shell's value never reaches a
+   * child.
+   */
+  readonly GITHUB_TOKEN?: string;
+  /** The GitHub CLI's token variable, under the same rule as `GITHUB_TOKEN` (SG-AUTH-01). */
+  readonly GH_TOKEN?: string;
+  /**
+   * The harness CONNECT proxy, set only for the routed profile, which runs
+   * without the GitHub base override, so a system git request of that Pi
+   * reaches `github.com` through the git host or is refused and logged
+   * (D-BG-01). Lowercase, the spelling git and curl
+   * read. The shell's own proxy never reaches a child.
+   */
+  readonly https_proxy?: string;
+  /**
+   * The hosts the proxy leaves out, set with `https_proxy`. Pi's own `fetch`
+   * honors the proxy variables too (undici's `EnvHttpProxyAgent`), and the
+   * GitHub redirect sends Pi's `github.com` requests to `127.0.0.1`, which the
+   * proxy refuses, so `127.0.0.1` is left out.
+   */
+  readonly no_proxy?: string;
 }
 
 /**
@@ -186,9 +272,28 @@ export async function resolveRpcSandbox(sandbox: RpcSandbox): Promise<RpcSandbox
   };
 }
 
+/** The members of `RpcGitEnvironment` that a child gets only when they are set. */
+const OPTIONAL_GIT_VARIABLES = [
+  "PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL",
+  "PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS",
+  "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS",
+  "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE",
+  "PI_CLAUDE_MARKETPLACE_DEBUG",
+  "GIT_ALLOW_PROTOCOL",
+  "CLAUDE_CODE_PLUGIN_PREFER_HTTPS",
+  "CLAUDE_CODE_REMOTE",
+  "GIT_SSH_COMMAND",
+  "GIT_SSH",
+  "GITHUB_TOKEN",
+  "GH_TOKEN",
+  "https_proxy",
+  "no_proxy",
+] as const satisfies ReadonlyArray<keyof RpcGitEnvironment>;
+
 /**
  * Returns the allowlist environment of every Pi child, plus `git` and the
- * profile's `TMPDIR`, background-child marker, and hook gate when given.
+ * profile's `TMPDIR`, background-child marker, and hook gate when given. The
+ * `PATH` of a given `git` replaces the worker's.
  */
 export function rpcChildEnvironment(
   sandbox: RpcSandbox,
@@ -205,13 +310,13 @@ export function rpcChildEnvironment(
     environment.NODE_EXTRA_CA_CERTS = git.NODE_EXTRA_CA_CERTS;
     environment.GIT_CONFIG_NOSYSTEM = git.GIT_CONFIG_NOSYSTEM;
     environment.GIT_CONFIG_GLOBAL = git.GIT_CONFIG_GLOBAL;
-    if (git.PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL !== undefined) {
-      environment.PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL = git.PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL;
-    }
-
-    if (git.PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS !== undefined) {
-      environment.PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS =
-        git.PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS;
+    environment.GIT_SSL_CAINFO = git.GIT_SSL_CAINFO;
+    environment.PATH = git.PATH;
+    for (const name of OPTIONAL_GIT_VARIABLES) {
+      const value = git[name];
+      if (value !== undefined) {
+        environment[name] = value;
+      }
     }
   }
 

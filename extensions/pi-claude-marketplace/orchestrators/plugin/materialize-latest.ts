@@ -18,11 +18,7 @@ import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { PluginUpdateFailedOutcome, RevisionMove } from "../types.ts";
 import type { PackageInstallOps } from "./package-install.ts";
-import type {
-  MaterializationPolicy,
-  PreparedPluginUpdate,
-  PreparePluginUpdateOptions,
-} from "./update-preflight.ts";
+import type { MaterializationPolicy, PreparedPluginUpdate } from "./update-preflight.ts";
 import type {
   ThreePhaseArgs,
   ThreePhaseArgsBase,
@@ -90,17 +86,19 @@ export function reportedStagingWarnings(
  *
  * D-PL9-12: `packageInstallOps` drives the updated plugin's package install;
  * production callers omit it and get the real package manager.
+ *
+ * D-SG-19: `args.transportContext`, the calling command's one GitHub
+ * transport context, reaches the preflight and the dependency settle, so the
+ * candidate's clones and the moves its dependencies need follow one probe for
+ * the whole command. A caller with no context gets a new one, with the full
+ * skip checks and probe, from the preflight.
  */
 export async function materializeLatestVersion(
   args: ThreePhaseArgs,
   policy: MaterializationPolicy,
   packageInstallOps: PackageInstallOps = DEFAULT_PACKAGE_INSTALL_OPS,
 ): Promise<UpdateRunOutcome> {
-  const preflight = await preparePluginUpdate({
-    ...args,
-    policy,
-    ...preflightNotification(args),
-  });
+  const preflight = await preparePluginUpdate({ ...args, policy });
   if (isUpdatePreflightOutcome(preflight)) {
     return preflight;
   }
@@ -193,19 +191,6 @@ function settleNoticesFirst(
  */
 function revisionMoved(move: RevisionMove): boolean {
   return move.toCommit !== move.fromCommit || move.toVersion !== move.fromVersion;
-}
-
-/** The command's context for the preflight's prompts, when it has one. */
-function preflightNotification(
-  args: ThreePhaseArgs,
-): Pick<PreparePluginUpdateOptions, "notification"> {
-  if (!args.cascade) {
-    return { notification: { ctx: args.ctx, run: args.run } };
-  }
-
-  return args.preflightNotification === undefined
-    ? {}
-    : { notification: args.preflightNotification };
 }
 
 /**

@@ -3,12 +3,16 @@ import { describe, test } from "node:test";
 
 import {
   causeChainTrailer,
+  GitCommandError,
   ManualRecoveryError,
 } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
   redactAbsolutePaths,
   redactCauseChain,
+  redactedGitFailure,
   redactedRollbackPartials,
+  redactOnwardChain,
+  redactShownText,
   splitDependencyPartials,
 } from "../../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts";
 
@@ -170,6 +174,11 @@ describe("redactAbsolutePaths", () => {
       name: "redacts an extended UNC path to its basename",
       input: String.raw`invalid \\?\UNC\server\share\secret.json detail`,
       expected: "invalid secret.json detail",
+    },
+    {
+      name: "D-SG-35: redacts a path past the 4096-character bound of a prefixed rule",
+      input: `Failed to read /${"ab/".repeat(2000)}secret.json: EACCES`,
+      expected: "Failed to read secret.json: EACCES",
     },
     {
       name: "preserves a safe relative path",
@@ -1046,6 +1055,252 @@ describe("redactCauseChain", () => {
     // assert
     assert.deepStrictEqual(rebuilt, new ManualRecoveryError("undo failed at alpha", ["alpha"]));
   });
+
+  test("D-SG-31 keeps a git link a GitCommandError with its facts and its stderr redacted", () => {
+    // arrange
+    const remote = { url: "https://127.0.0.1:1/acme/tools.git", gitHub: false };
+    const error = new Error("add failed at /srv/state.json", {
+      cause: new GitCommandError(
+        { kind: "repository-not-found" },
+        {
+          operation: "clone --depth",
+          exitCode: 128,
+          stderr: "Cloning into '/srv/staging/9b2f0c1e'...",
+          remote,
+        },
+      ),
+    });
+
+    // act
+    const rebuilt = redactCauseChain(error);
+
+    // assert
+    assert.deepStrictEqual(
+      rebuilt,
+      new Error("add failed at state.json", {
+        cause: new GitCommandError(
+          { kind: "repository-not-found" },
+          {
+            operation: "clone --depth",
+            exitCode: 128,
+            stderr: "Cloning into '9b2f0c1e'...",
+            remote,
+          },
+        ),
+      }),
+    );
+  });
+
+  test("D-SG-31 keeps a git link with no exit code and no remote", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "timeout", timeoutMs: 120000 },
+      { operation: "clone --depth" },
+    );
+
+    // act
+    const rebuilt = redactCauseChain(error);
+
+    // assert
+    assert.deepStrictEqual(
+      rebuilt,
+      new GitCommandError({ kind: "timeout", timeoutMs: 120000 }, { operation: "clone --depth" }),
+    );
+  });
+});
+
+describe("redactOnwardChain", () => {
+  test("D-SG-31 follows a git error's message with its remedy and git's output, paths cut", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "timeout", timeoutMs: 1000 },
+      { operation: "clone --depth", stderr: "Cloning into '/srv/staging/9b2f0c1e'..." },
+    );
+
+    // act
+    const onward = redactOnwardChain(error);
+
+    // assert
+    assert.deepStrictEqual(
+      onward,
+      new Error(
+        "This extension stopped git after 1 second, the time limit for one git command. A " +
+          "large repository can need more time. To raise the limit, start Pi with " +
+          "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS set to a number of milliseconds, for example " +
+          "300000 for 5 minutes.",
+        { cause: new Error("git printed: Cloning into '9b2f0c1e'...") },
+      ),
+    );
+  });
+
+  test("RESV-06 follows a git error's details with its own cause, every path cut", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "repository-not-found", httpStatus: 404 },
+      {
+        operation: "clone --depth",
+        exitCode: 128,
+        stderr: "fatal: repository 'https://127.0.0.1:1/acme/tools.git/' not found",
+      },
+      {
+        cause: new Error("spawned in /srv/work/clone", {
+          cause: new Error("leaf failure at /home/user/.pi/cache/entry.json"),
+        }),
+      },
+    );
+
+    // act
+    const trailer = causeChainTrailer(redactOnwardChain(error));
+
+    // assert
+    assert.strictEqual(
+      trailer,
+      "cause: git printed: fatal: repository 'https://127.0.0.1:1/acme/tools.git/' not found -> " +
+        "spawned in clone -> leaf failure at entry.json",
+    );
+  });
+
+  test("RESV-06 gives another error's own cause chain, every path cut", () => {
+    // arrange
+    const error = new Error("install failed at /srv/state/plugin.json", {
+      cause: new Error("staging failed at /var/lib/marketplace/manifest.json"),
+    });
+
+    // act
+    const onward = redactOnwardChain(error);
+
+    // assert
+    assert.deepStrictEqual(onward, new Error("staging failed at manifest.json"));
+  });
+
+  for (const { name, error } of [
+    { name: "an error with no cause", error: new Error("install failed") },
+    {
+      name: "a git error with no remedy, no output, and no cause",
+      error: new GitCommandError({ kind: "failed" }, { operation: "fetch" }),
+    },
+  ]) {
+    test(`RESV-06 has no onward chain for ${name}`, () => {
+      // act
+      const onward = redactOnwardChain(error);
+
+      // assert
+      assert.strictEqual(onward, undefined);
+    });
+  }
+});
+
+describe("redactedGitFailure", () => {
+  test("D-SG-31 keeps a git failure's chain with its git link and every path cut", () => {
+    // arrange
+    const error = new Error("install failed at /srv/state/plugin.json", {
+      cause: new GitCommandError(
+        { kind: "repository-not-found", httpStatus: 404 },
+        {
+          operation: "clone --depth",
+          exitCode: 128,
+          stderr: "Cloning into '/srv/staging/9b2f0c1e'...\nfatal: repository 'x' not found",
+        },
+      ),
+    });
+
+    // act
+    const trailer = causeChainTrailer(redactedGitFailure(error));
+
+    // assert
+    assert.strictEqual(
+      trailer,
+      "cause: install failed at plugin.json -> " +
+        "git clone --depth failed: repository-not-found, exit code 128 -> " +
+        "git printed: Cloning into '9b2f0c1e'...; fatal: repository 'x' not found",
+    );
+  });
+
+  test("D-SG-31 cuts a path in a link below the git link", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "failed" },
+      { operation: "fetch", exitCode: 1 },
+      { cause: new Error("spawned in /srv/work/clone") },
+    );
+
+    // act
+    const trailer = causeChainTrailer(redactedGitFailure(error));
+
+    // assert
+    assert.strictEqual(trailer, "cause: git fetch failed: failed, exit code 1 -> spawned in clone");
+  });
+
+  for (const { name, error } of [
+    { name: "an error with no git link", error: new Error("lock held at /srv/state/.state-lock") },
+    { name: "a thrown string", error: "git clone failed" },
+    { name: "no error", error: undefined },
+  ]) {
+    test(`D-SG-31 gives no cause for ${name}`, () => {
+      // act
+      const cause = redactedGitFailure(error);
+
+      // assert
+      assert.strictEqual(cause, undefined);
+    });
+  }
+});
+
+describe("redactShownText", () => {
+  test("D-SG-35 keeps each line of git's output when a quoted path precedes a URL line", () => {
+    // arrange
+    const stderr =
+      "Cloning into '/home/u/.pi/agent/pi-claude-marketplace/sources-staging/9b2f0c1e'...\n" +
+      "fatal: repository 'https://127.0.0.1:4443/acme/tools.git/' not found";
+
+    // act
+    const shown = redactShownText(stderr);
+
+    // assert
+    assert.strictEqual(
+      shown,
+      "Cloning into '9b2f0c1e'...\n" +
+        "fatal: repository 'https://127.0.0.1:4443/acme/tools.git/' not found",
+    );
+  });
+
+  test("D-SG-35 replaces a spelling of the request URL before the credential rules run", () => {
+    // arrange
+    const stderr =
+      "fatal: repository 'https://127.0.0.1:1/acme/tools.git?private_token=tok/' not found";
+
+    // act
+    const shown = redactShownText(stderr, [
+      "https://alice:pw@127.0.0.1:1/acme/tools.git?private_token=tok",
+    ]);
+
+    // assert
+    assert.strictEqual(shown, "fatal: repository 'https://127.0.0.1:1/acme/tools.git/' not found");
+  });
+
+  test("D-SG-35 runs the credential rules when no request URL is given", () => {
+    // arrange
+    const stderr = "fatal: unable to access 'https://alice:pw@host/x.git/': 403";
+
+    // act
+    const shown = redactShownText(stderr);
+
+    // assert
+    assert.strictEqual(shown, "fatal: unable to access 'https://***@host/x.git/': 403");
+  });
+
+  for (const { name, text } of [
+    { name: "an empty text", text: "" },
+    { name: "a credential-free text", text: "fatal: not a git repository" },
+  ]) {
+    test(`D-SG-35 passes ${name} through unchanged`, () => {
+      // act
+      const shown = redactShownText(text, ["https://alice:pw@host/x.git"]);
+
+      // assert
+      assert.strictEqual(shown, text);
+    });
+  }
 });
 
 describe("redactedRollbackPartials", () => {

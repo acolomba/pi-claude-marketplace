@@ -58,9 +58,36 @@ The plugin-row `[<scope>]` bracket is emitted ONLY when the plugin's `scope` fie
 
 This 0 / 2 / 4 / 6 ladder is the byte-exact contract `notify()` emits at the `ctx.ui.notify` boundary, captured **before** any markdown/tui display layer. The interactive pi-tui markdown renderer can add a single leading space when it displays the message, so a header may **appear** at one space and plugin rows at three (a "1/3" visual). That appearance is a display-layer artifact, not a renderer deviation: the binding contract is the pre-tui byte ladder above, which `test/architecture/catalog-uat/catalog-contract.test.ts` (byte-equality against this document) and the renderer indent cases in `test/shared/notification-dispatch.test.ts` (explicit leading whitespace inside the expected strings) both lock at 0 / 2 / 4 / 6 (SNM-38 / G-MIL-03, D-25-09 -- refuted: not a renderer bug).
 
+### Clone transport lines
+
+A marketplace block or a plugin row whose command cloned a GitHub repository names the transport of that clone, as Claude Code's progress lines do (D-SG-22). These blocks and rows can carry the lines:
+
+- The marketplace blocks of `marketplace add`, `marketplace update`, and the PUP-2 marketplace sync of `plugin update`.
+- The separate block of a dependency's marketplace that an install adds to its scope (D-MF-04). This block holds no plugin rows, and it shows only when that add cloned.
+- The blocks and rows of a bulk update that changed nothing. That update keeps the block of a marketplace sync that cloned, and the up-to-date row of each plugin that it cloned.
+- The plugin rows of every install, update, reinstall, fetch, `info --fetch`, enable, apply, and import outcome that follows a clone, the `skipped`, `partially-upgradable`, `manual recovery`, and `disabled` rows included.
+- The failed row of an enable whose cascade failed. That row carries the lines of the cascade member that failed, labelled with the name of that member.
+
+The first line is one of four:
+
+```text
+Cloning via SSH: <url>
+Cloning via HTTPS: <url>
+Cloning via HTTP: <url>
+SSH not configured, cloning via HTTPS: <url>
+```
+
+`Cloning via SSH` means the clone ran over SSH. `SSH not configured, cloning via HTTPS` means the ssh probe found that the user's ssh does not sign in to github.com. `Cloning via HTTPS` means the clone ran over HTTPS with no such choice: the source was a GitHub https URL, or a transport was forced. `Cloning via HTTP` names a GitHub address written with `http://` and cloned as written (IN-A-02). Claude Code has no such line. Each retry adds one more line:
+
+```text
+<T1> clone failed, retrying with <T2>: <url>
+```
+
+`<T1>` is the transport of the attempt before it, and `<T2>` and `<url>` are those of the retry. A failed block or row keeps the lines of every attempt it made, and a clone that failed over both transports shows both attempts in its cause. The lines sit 2 spaces under a marketplace header, and 4 spaces under a plugin row, after its description and before its hint and cause lines. JSON carries the same note as `clone.note`, `clone.url`, and `clone.retries` (`docs/json-output.md`). A line that names another plugin's clone starts with that plugin's `<plugin>@<marketplace>` and a colon, such as `dep@gits: Cloning via SSH: <url>`, and JSON carries that name as `clone.plugin`. Only the failed row of an enable shows such a line. A command that cloned nothing (a warm or current clone, a path source, a hosted catalog, a host that is not GitHub) shows no such line.
+
 ### Reasons rendering
 
-Reasons render inside a single `{}` block, comma-space separated. Each reason is 1-3 words lowercase, hyphenated where natural (`{up-to-date}`, `{rollback partial}`, `{not in manifest}`). Typed-kind carve-outs render `{lsp}` for `lspServers`. HOOK-04 / D-58-02: `{unsupported hooks}` is a normal 2-word reason (no longer a manifest-field carve-out -- under v1.13 the `hooks` component kind is supported, and the reason is sourced through `shared/probe-classifiers.ts::narrowResolverNotes` against `parseHooksConfig` prefix tokens). The `Reason` union in `extensions/pi-claude-marketplace/shared/notification-types.ts` defines the closed set. `test/architecture/notify-closed-set-locks.test.ts` pins its size, and `test/architecture/compat-01-no-expansion.test.ts` pins its membership. `{unsupported mcp}` (ANAME-07) is the one aggregate reason for a plugin whose MCP server uses a Claude Code feature that the active MCP implementation cannot run. Like `{unsupported hooks}`, it comes from a typed kind (`mcpServers`), not from a resolver note. `{options not set}` (D-PG10-06) is the reason for a plugin with a required option that has no default. It comes from the typed kind `userConfig`, and the option keys ride the resolver note and the `info` surface, because a reason token cannot hold a key. `workflows` carries no unsupported-kind carve-out: the kind is a fully supported bridge, not a probed carve-out like `lspServers`.
+Reasons render inside a single `{}` block, comma-space separated. Each reason is 1-3 words lowercase, hyphenated where natural (`{up-to-date}`, `{rollback partial}`, `{not in manifest}`). Typed-kind carve-outs render `{lsp}` for `lspServers`. HOOK-04 / D-58-02: `{unsupported hooks}` is a normal 2-word reason (no longer a manifest-field carve-out -- under v1.13 the `hooks` component kind is supported, and the reason is sourced through `shared/probe-classifiers.ts::narrowResolverNotes` against `parseHooksConfig` prefix tokens). The `Reason` union in `extensions/pi-claude-marketplace/shared/notification-types.ts` defines the closed set. `test/architecture/notify-closed-set-locks.test.ts` pins its size, and `test/architecture/compat-01-no-expansion.test.ts` pins its membership. `{unsupported mcp}` (ANAME-07) is the one aggregate reason for a plugin whose MCP server uses a Claude Code feature that the active MCP implementation cannot run. Like `{unsupported hooks}`, it comes from a typed kind (`mcpServers`), not from a resolver note. `{options not set}` (D-PG10-06) is the reason for a plugin with a required option that has no default. It comes from the typed kind `userConfig`, and the option keys ride the resolver note and the `info` surface, because a reason token cannot hold a key. `{git missing}` (D-SG-07) is the reason for a git-source operation that found no usable git on PATH, and the requirement text rides the row's cause line. `workflows` carries no unsupported-kind carve-out: the kind is a fully supported bridge, not a probed carve-out like `lspServers`.
 
 An `unavailable` row takes its reasons from the resolver notes through `narrowResolverNotes`. When every note names an unsupported kind, the plugin is unavailable only because it has no supported component, and the row shows each kind's own token through `narrowKindNotes` (D-NSC-01). On such a row, `{unsupported hooks}`, `{unsupported mcp}`, and `{options not set}` come from the notes. A kind note beside a structural note reads `{unsupported source}` (D-90-05). Partial rows derive typed unsupported kinds through `narrowUnsupportedKinds`.
 
@@ -826,6 +853,48 @@ A plugin operation has failed.
 ```
 
 `failed` variant carrying both `cause?` and `rollbackPartial`. The per-plugin `cause:` trailer renders at 4-space indent first; the rollback-partial child rows render at 4-space indent next (one `[<phase>] (rollback failed)` row per phase), each carrying an optional 6-space-indent cause-chain trailer when `phase.cause` is set (D-16-08). Severity: `error`. No reload-hint.
+
+### Failure -- submodule URL that git refuses (D-SG-36, D-SG-38)
+
+Triggered when `install` of a git-source plugin fills the submodules of the plugin's copy, and git refuses the transport of a submodule URL in the plugin repository's `.gitmodules`: a `file://` URL, a path on disk, or an `ext::` command. Git's own protocol rules decide, whatever the user's `GIT_ALLOW_PROTOCOL` says (D-SG-38). The reason is `{unsupported source}`. The cause line holds system git's typed line for the `submodule update` command and `git printed:` with git's own output. A refused transport has no remedy, so no remedy entry shows (D-SG-34). A recursive mirror clone that git refuses for the same reason renders the same row, with `clone --depth` as the command. The install records nothing and leaves no plugin copy. Severity `error`; no reload-hint.
+
+<!-- catalog-state: failure-submodule-url-refused -->
+
+```text
+A plugin operation has failed.
+
+● official [user]
+  ⊘ helper (failed) {unsupported source}
+    cause: git submodule update failed: protocol-refused, exit code 1 -> git printed: Cloning into 'skills'...; fatal: transport 'file' not allowed; Failed to clone 'skills'. Retry scheduled; Cloning into 'skills'...; fatal: transport 'file' not allowed; Failed to clone 'skills' a second time, aborting
+```
+
+### Failure -- submodule at another commit than the one recorded (D-SG-36)
+
+Triggered when the submodule commit check, which always runs after a plugin's submodules arrive, finds a submodule checked out at another commit than the one its parent repository records (`SubmoduleCommitMismatchError`, upstream `o9e`). The submodule's remote may no longer have the recorded commit, or it may have a branch with the commit's name. The reason is `{source missing}`, as for a pinned commit the repository does not have. The cause line names the submodule path and both commits, each on one plain line. The check runs before anything is promoted, so the install records nothing and leaves no plugin copy. Severity `error`; no reload-hint.
+
+<!-- catalog-state: failure-submodule-commit-mismatch -->
+
+```text
+A plugin operation has failed.
+
+● official [user]
+  ⊘ helper (failed) {source missing}
+    cause: The submodule vendor/toolkit is at commit fedcba9876543210fedcba9876543210fedcba98, but its parent repository records commit 0123456789abcdef0123456789abcdef01234567. The submodule's remote may no longer have the recorded commit, or it may have a branch with the same name as the commit. This extension does not use the repository. Ask the repository's maintainer to fix the submodule.
+```
+
+### Failure -- submodules the check cannot confirm (D-SG-36, D-SG-33)
+
+Triggered when the submodule commit check cannot confirm the submodules of a plugin's clone (`SubmoduleCheckError`): a submodule path is, or sits under, a symlink or a file, or does not resolve inside the clone (NFR-10); a submodule directory holds files but no `.git` entry; or a listing, a commit, or a directory could not be read. The reason is `{unreadable}`. The cause line names no path. It tells the user to start Pi with `PI_CLAUDE_MARKETPLACE_DEBUG=1`, and the debug log then holds the detail (D-SG-33). The check runs before anything is promoted, so the install records nothing and leaves no plugin copy. Severity `error`; no reload-hint.
+
+<!-- catalog-state: failure-submodule-unconfirmed -->
+
+```text
+A plugin operation has failed.
+
+● official [user]
+  ⊘ helper (failed) {unreadable}
+    cause: This extension could not confirm that the repository's submodules are at the commits the repository records, so it does not use the repository. To see why, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1. Then run the command again.
+```
 
 ### Failure -- marketplace not added (ATTR-01 / ATTR-08)
 
@@ -2074,14 +2143,14 @@ A plugin operation has failed.
 ● official [user]
   ● alpha v0.5.0 → v1.0.0 (updated)
   ⊘ delta v1.0.0 (failed) {network unreachable}
-    cause: connect ECONNREFUSED 127.0.0.1:443
+    cause: git ls-remote failed: network, exit code 128 -> git printed: fatal: unable to access 'https://git.example.com/acme/delta.git/': Failed to connect to git.example.com port 443 after 0 ms: Couldn't connect to server
 
 Plugin update: 1 failure, 1 updated
 
 /reload to pick up changes
 ```
 
-UGRM-01: a bulk `update` suppresses the per-plugin `(skipped) {up-to-date}` row for every unchanged plugin, so the `beta` up-to-date row is absent here. UGRM-02/D-04: the headline counts realized transitions only -- the one `failed` row composes ahead of the one `updated` row as `1 failure, 1 updated` (the failure category is the unchanged `countRowsBySeverity` math; the updates-only `tally` override owns the success category, rendered with the verb `updated`, which has no plural-s). The `updated` variant emits `v<from> → v<to>` (both sides carry the `v` prefix per `composeVersionArrow`). When a side is a PI-7 hash-version it is shortened to git-style `v#<7hex>`, e.g. `v#2ea95f8 → v#1c3d9a0` (SNM-35, D-23-05). A `failed` row shows the arrow from the installed to the attempted version when it failed after its candidate was derived, the installed version alone when it failed before, and no version when there is no install record (UPR-03). `delta` here failed to reach its source, before any candidate, so its row shows the installed version, and the error the host connection raised rides its cause line, as on install's row for the same failure (SRC-01). Severity: `error`. Reload-hint fires because `alpha` was updated.
+UGRM-01: a bulk `update` suppresses the per-plugin `(skipped) {up-to-date}` row for every unchanged plugin, so the `beta` up-to-date row is absent here. UGRM-02/D-04: the headline counts realized transitions only -- the one `failed` row composes ahead of the one `updated` row as `1 failure, 1 updated` (the failure category is the unchanged `countRowsBySeverity` math; the updates-only `tally` override owns the success category, rendered with the verb `updated`, which has no plural-s). The `updated` variant emits `v<from> → v<to>` (both sides carry the `v` prefix per `composeVersionArrow`). When a side is a PI-7 hash-version it is shortened to git-style `v#<7hex>`, e.g. `v#2ea95f8 → v#1c3d9a0` (SNM-35, D-23-05). A `failed` row shows the arrow from the installed to the attempted version when it failed after its candidate was derived, the installed version alone when it failed before, and no version when there is no install record (UPR-03). `delta` here failed to reach its source, before any candidate, so its row shows the installed version. Its cause line holds system git's typed line and `git printed:` with git's own output, as on install's row for the same failure (SRC-01, D-SG-31). A refused connection has no remedy, so no remedy entry shows (D-SG-34). Severity: `error`. Reload-hint fires because `alpha` was updated.
 
 ### Failed with rollback-partial cause chain
 
@@ -2126,7 +2195,7 @@ A plugin operation has failed.
 ● official [user]
   ● alpha v0.5.0 → v1.0.0 (updated)
   ⊘ delta v1.0.0 (failed) {network unreachable}
-    cause: connect ECONNREFUSED 127.0.0.1:443
+    cause: git ls-remote failed: network, exit code 128 -> git printed: fatal: unable to access 'https://git.example.com/acme/delta.git/': Failed to connect to git.example.com port 443 after 0 ms: Couldn't connect to server
 
 Plugin update: 1 failure, 2 updated
 
@@ -2395,15 +2464,16 @@ Some plugin operations have failed.
 
 ● official [user]
   ⊘ alpha v1.0.0 (failed) {network unreachable}
-    cause: connect ECONNREFUSED 127.0.0.1:443
+    cause: git ls-remote failed: network, exit code 128 -> git printed: fatal: unable to access 'https://git.example.com/acme/alpha.git/': Failed to connect to git.example.com port 443 after 0 ms: Couldn't connect to server
   ⊘ beta v1.0.0 (failed) {authentication required}
+    cause: git ls-remote failed: https-auth, exit code 128 -> HTTPS authentication with git.example.com failed. Make sure that your git credential helper has a valid credential for git.example.com, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds. -> git printed: fatal: could not read Username for 'https://git.example.com': terminal prompts disabled
 
 Plugin update: 2 failures
 ```
 
-A git-source update whose clone or fetch the host refuses fails with the reason `install` reports for the same answer, from install's host ladder: `{network unreachable}` for a connection that could not be made or was dropped, `{source missing}` for a 404 or 410 or a pinned commit the clone does not hold, `{network error}` for another HTTP status, and `{authentication required}` for a credential challenge. Each row shows the installed version and keeps the thrown error as its cause line, except the authentication row, which stays bare as install's does, unless a cleanup leaked, because then its cause carries the manual-cleanup hint. When the host answered with an HTTP status, 404 included, the first frame of the cause line is `{status} on {url}`: the status and the URL the clone fetched, with URL credentials redacted. The transport's own message follows, as on `marketplace update` (`update-host-http-error`). A plugin update first refreshes the plugin's marketplace. That refresh is the same operation as `marketplace update`, so a host HTTP answer to it, 404 included, reads `{network error}` with the same frame (UPD-11 / D-PL7-02). Claude Code also fails an update whose source it cannot fetch. `reinstall` renders the same rows when its cache misses, and the autoupdate cascade renders them under its marketplace header.
+A git-source update whose clone or fetch the host refuses fails with the reason `install` reports for the same answer, from install's host ladder: `{network unreachable}` for a connection that could not be made or was dropped, `{source missing}` for a 404 or 410 or a pinned commit the clone does not hold, `{network error}` for another HTTP status, and `{authentication required}` for a credential challenge. Each row shows the installed version and keeps the thrown error as its cause line, the authentication row included, as install's does. For a git failure, the cause line holds system git's typed line, then the remedy of its class where it has one, then `git printed:` with git's own output (D-SG-31, D-SG-32, D-SG-34). The authentication row gets the HTTPS remedy, and a refused connection gets no remedy. When the host answered with an HTTP status, 404 included, the first frame of the cause line is `{status} on {url}`: the status and the URL the clone fetched, with URL credentials redacted. The git entries follow, as on `marketplace update` (`update-host-http-error`). A plugin update first refreshes the plugin's marketplace. That refresh is the same operation as `marketplace update`, so a host HTTP answer to it, 404 included, reads `{network error}` with the same frame (UPD-11 / D-PL7-02). Claude Code also fails an update whose source it cannot fetch. `reinstall` renders the same rows when its cache misses, and the autoupdate cascade renders them under its marketplace header.
 
-The autoupdate cascade and `apply`'s catalog moves read a failure the way the direct update does, through one ladder (GLK-02 / D-PL7-04). The typed errors come first. Then a host failure reads its reason from the ladder above, and a filesystem failure reads its errno reason. A failure that nothing classifies reads `{unreadable manifest}`. The autoupdate row carries the thrown error as its cause line, as the direct row does (D-PL7-12). `apply`'s catalog-move row shows the same reason, but it still shows no cause line. `{not in manifest}` stays for a plugin that the catalog does not list. Severity `error`; no reload-hint.
+The autoupdate cascade and `apply`'s catalog moves read a failure the way the direct update does, through one ladder (GLK-02 / D-PL7-04). The typed errors come first. Then a host failure reads its reason from the ladder above, and a filesystem failure reads its errno reason. A failure that nothing classifies reads `{unreadable manifest}`. The autoupdate row carries the thrown error as its cause line, as the direct row does (D-PL7-12). `apply`'s catalog-move row shows the same reason. For a git failure it also shows the cause line, with the typed line, the remedy, and git's output (D-SG-31). For any other failure it shows no cause line. `{not in manifest}` stays for a plugin that the catalog does not list. Severity `error`; no reload-hint.
 
 ### Failure -- a failure no ladder classifies (SRC-01)
 
@@ -2771,7 +2841,10 @@ A path-source marketplace with no `autoupdate` value takes the default for its n
 
 ```text
 ● claude-plugins-official [user] (added)
+  SSH not configured, cloning via HTTPS: https://github.com/anthropics/claude-plugins-official.git
 ```
+
+The line under the header names the transport the clone used, as Claude Code does (D-SG-22): `Cloning via SSH: <url>` when the user's ssh authenticates to github.com, `SSH not configured, cloning via HTTPS: <url>` otherwise, or `Cloning via HTTPS: <url>` when a GitHub URL or a forced https clone made no choice. A clone that retried adds one `<T1> clone failed, retrying with <T2>: <url>` line, and a failed add keeps the lines of the attempts it made. An add that cloned nothing (already added, a path source, a hosted catalog, a host that is not GitHub) has no such line.
 
 `marketplace add` writes no `autoupdate` value for any source kind (github or path). Without a value, a marketplace takes the default for its name: on for an official Claude Code marketplace name other than `knowledge-work-plugins` and `first-party-plugins`, off for any other name (D-PL8-07). Otherwise autoupdate is opt-in -- enabled later via an explicit `marketplace autoupdate`. The `added` state-change arm carries `(added)`; subsequent `marketplace list` surfaces show the `<autoupdate>` marker on the SUB-BRANCH B list-surface header only once autoupdate is on, by a set value or by the default. No reload-hint: a marketplace record is not a Pi-visible resource (SNM-33 / D-22-01).
 
@@ -2801,7 +2874,7 @@ Bare `failed` marketplace header at column 0; no plugin children. Severity: `err
 
 ### Failure -- fetched URL under the GitHub base override (GHB-01)
 
-Triggered when `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL` rewrote the clone URL and the clone fails. The marketplace header is a bare `(failed)`, and one failed child row carries the reason and a cause line that names the fetched URL (D-03), the same shape `marketplace update` uses (SNM-10). With the variable unset, the failure renders as the reason-brace header above, byte-unchanged (GHB-04). Severity `error`; no reload-hint.
+Triggered when `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL` rewrote the clone URL and the clone fails. The marketplace header is a bare `(failed)`, and one failed child row carries the reason and a cause line that names the fetched URL (D-03), the same shape `marketplace update` uses (SNM-10). The cause line holds system git's typed line and `git printed:` with git's own output, then the fetched URL. A 404 has no remedy, so no remedy entry shows (D-SG-34). With the variable unset, a failed git clone takes the same child row, and its cause line has no `fetched` entry (D-SG-31, GHB-04). Severity `error`; no reload-hint.
 
 <!-- catalog-state: add-fetched-url -->
 
@@ -2810,7 +2883,7 @@ Some operations have failed.
 
 ⊘ anthropics/claude-plugins-official [project] (failed)
   ⊘ anthropics/claude-plugins-official (failed) {source missing}
-    cause: HTTP Error: 404 -> fetched https://mirror.example/git/anthropics/claude-plugins-official.git
+    cause: git clone --depth failed: repository-not-found, exit code 128 -> git printed: fatal: repository 'https://mirror.example/git/anthropics/claude-plugins-official.git/' not found -> fetched https://mirror.example/git/anthropics/claude-plugins-official.git
 ```
 
 ### Failure -- duplicate name (ATTR-07)
@@ -2889,7 +2962,7 @@ A marketplace operation has failed.
 
 ### Failure -- authentication required (D-76-08)
 
-Triggered when a `url`-source `marketplace add` clones a private/unauthorized repo and the HTTP transport returns a 401/403 auth challenge (`HttpError` from isomorphic-git -- not an errno, so `classifyAddError` gains a dedicated arm rather than falling through to `unparseable`). Truthful attribution: the reason is `{authentication required}`, NOT `{network unreachable}` -- an auth failure is distinct from a network-reachability failure. The reason and the HTTP cause chain ride a synthetic-child failed row at 4-space indent (marketplace headers carry no `cause`; SNM-10), mirroring the `update-path-invalid-manifest` recipe. Pre-name failure: the subject is the user-typed URL. The synthetic child makes the cascade a mixed-subject failure, so the summary prefix is the generic `Some operations have failed.` (the child counts as one plugin operation). Severity `error`; no reload-hint. `PROV-04`'s provider-auth fail-clean case reuses this same token.
+Triggered when a `url`-source `marketplace add` clones a private repository and system git finds no credential that the host accepts: git reports the `https-auth` failure (a 401 or 403 answer, no credential, or a refused one). Truthful attribution: the reason is `{authentication required}`, NOT `{network unreachable}` -- an auth failure is distinct from a network-reachability failure. The cause line holds system git's typed line, then the HTTPS remedy, which names the host, then `git printed:` with git's own output (D-SG-31, D-SG-32, D-SG-33). The reason and the cause line ride a synthetic-child failed row at 4-space indent (marketplace headers carry no `cause`; SNM-10), mirroring the `update-path-invalid-manifest` recipe. Pre-name failure: the subject is the user-typed URL. The synthetic child makes the cascade a mixed-subject failure, so the summary prefix is the generic `Some operations have failed.` (the child counts as one plugin operation). Severity `error`; no reload-hint. `PROV-04`'s provider-auth fail-clean case reuses this same token.
 
 <!-- catalog-state: add-authentication-required -->
 
@@ -2898,12 +2971,12 @@ Some operations have failed.
 
 ⊘ https://gitlab.com/acme/private-mp [user] (failed)
   ⊘ https://gitlab.com/acme/private-mp (failed) {authentication required}
-    cause: HTTP Error: 401 Unauthorized
+    cause: git clone --depth failed: https-auth, exit code 128 -> HTTPS authentication with gitlab.com failed. Make sure that your git credential helper has a valid credential for gitlab.com, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds. -> git printed: fatal: could not read Username for 'https://gitlab.com': terminal prompts disabled
 ```
 
 ### Failure -- git host HTTP error (ADD-10)
 
-Triggered when a github or url `marketplace add` clones and the git host answers with an HTTP status other than the 401/403 auth challenge and the 404/410 repository-absence answers (ADD-09 keeps those as `{source missing}`): a 5xx, a 408, a 429, or any other status. The reason is `{network error}`, because the host was reached and refused. `{network unreachable}` stays for connection failures, meaning the network errno codes. The first frame of the cause line names the status and the URL the clone fetched, as `{status} on {url}`, with URL credentials redacted, and the transport's own message follows. This is the same frame `marketplace update` renders (`update-host-http-error`). The reason and the cause ride a synthetic-child failed row, as in `add-authentication-required`. Pre-name failure: the subject is the user-typed source. Severity `error`; no reload-hint.
+Triggered when a github or url `marketplace add` clones and the git host answers with an HTTP status other than the 401/403 auth challenge and the 404/410 repository-absence answers (ADD-09 keeps those as `{source missing}`): a 5xx, a 408, a 429, or any other status. The reason is `{network error}`, because the host was reached and refused. `{network unreachable}` stays for connection failures, where git got no HTTP answer. The first frame of the cause line names the status and the URL the clone fetched, as `{status} on {url}`, with URL credentials redacted. System git's typed line and `git printed:` with git's own output follow. An HTTP status has no remedy, so no remedy entry shows (D-SG-34). This is the same frame `marketplace update` renders (`update-host-http-error`). The reason and the cause ride a synthetic-child failed row, as in `add-authentication-required`. Pre-name failure: the subject is the user-typed source. Severity `error`; no reload-hint.
 
 <!-- catalog-state: add-host-http-error -->
 
@@ -2912,7 +2985,64 @@ Some operations have failed.
 
 ⊘ https://git.example.com/acme/flaky-mp [user] (failed)
   ⊘ https://git.example.com/acme/flaky-mp (failed) {network error}
-    cause: 503 on https://git.example.com/acme/flaky-mp -> HTTP Error: 503 Service Unavailable
+    cause: 503 on https://git.example.com/acme/flaky-mp -> git clone --depth failed: network, exit code 128 -> git printed: fatal: unable to access 'https://git.example.com/acme/flaky-mp/': The requested URL returned error: 503
+```
+
+### Failure -- commit that no branch or tag holds (D-SG-40)
+
+Triggered when a github or url `marketplace add` has a `ref` that is a full lower-case commit id (40 or 64 characters), and no branch or tag of the repository holds that commit (`MarketplaceCommitRefusedError`, refusal `not-contained`). The add clones the whole history for such a ref, as Claude Code does, and checks the commit out only when a branch or tag holds it. The reason is `{source missing}`, as for a ref the repository does not have. The refusal is the whole cause line, on a synthetic-child failed row, as in `add-authentication-required` (SNM-10). The add records nothing, writes no `claude-plugins.json` entry, and leaves no checkout. Pre-name failure: the subject is the user-typed source. Severity `error`; no reload-hint.
+
+<!-- catalog-state: add-commit-not-contained -->
+
+```text
+Some operations have failed.
+
+⊘ https://git.example.com/acme/tools#0123456789abcdef0123456789abcdef01234567 [user] (failed)
+  ⊘ https://git.example.com/acme/tools#0123456789abcdef0123456789abcdef01234567 (failed) {source missing}
+    cause: This marketplace's ref names commit 0123456789abcdef0123456789abcdef01234567, but no branch or tag of the repository holds that commit. Check the commit id, and check that a branch or tag still holds the commit.
+```
+
+### Failure -- commit id that git refuses (D-SG-40)
+
+Triggered when the commit id that a marketplace's `ref` names is in the repository, but git does not point HEAD at it, such as the id of an annotated tag object, or HEAD then reads another value (`MarketplaceCommitRefusedError`, refusal `not-a-commit`). The reason is `{unsupported source}`. The cause line shows the refusal, then, when git refused the step, system git's typed line and `git printed:` with git's own output. A `failed` git command has no remedy, so no remedy entry shows (D-SG-34). The add records nothing, writes no `claude-plugins.json` entry, and leaves no checkout. Pre-name failure: the subject is the user-typed source. Severity `error`; no reload-hint.
+
+<!-- catalog-state: add-commit-refused -->
+
+```text
+Some operations have failed.
+
+⊘ https://git.example.com/acme/tools#89abcdef0123456789abcdef0123456789abcdef [user] (failed)
+  ⊘ https://git.example.com/acme/tools#89abcdef0123456789abcdef0123456789abcdef (failed) {unsupported source}
+    cause: This marketplace's ref names 89abcdef0123456789abcdef0123456789abcdef, but git does not read it as a commit id in this repository. Check that the id has the right length for this repository: 40 characters, or 64. -> git update-ref --no-deref failed: failed, exit code 128 -> git printed: fatal: update_ref failed for ref 'HEAD': cannot update ref 'HEAD': trying to write non-commit object 89abcdef0123456789abcdef0123456789abcdef to branch 'HEAD'
+```
+
+### Failure -- reserved name at a commit id (D-SG-40, MKT-01)
+
+Triggered when the manifest of a marketplace whose `ref` is a commit id declares a name that Claude Code reserves for official Anthropic marketplaces (`ReservedMarketplaceNameError`). The official marketplaces follow a branch or tag, so the name is refused even from the `anthropics` organization. The cause line is Claude Code's own sentence, word for word. The reason is `{invalid manifest}`, as for every reserved-name refusal. The header keeps the clone note of the clone the add made (D-SG-22). The add records nothing, writes no `claude-plugins.json` entry, and leaves no checkout. Pre-name failure: the subject is the user-typed source. Severity `error`; no reload-hint.
+
+<!-- catalog-state: add-reserved-name-at-commit -->
+
+```text
+Some operations have failed.
+
+⊘ anthropics/claude-plugins-official#0123456789abcdef0123456789abcdef01234567 [user] (failed)
+  SSH not configured, cloning via HTTPS: https://github.com/anthropics/claude-plugins-official.git
+  ⊘ anthropics/claude-plugins-official#0123456789abcdef0123456789abcdef01234567 (failed) {invalid manifest}
+    cause: The name 'claude-plugins-official' is reserved for official Anthropic marketplaces, which follow a branch or tag. Remove `ref`, or use a branch or tag.
+```
+
+### Failure -- submodule URL that git refuses (D-SG-38, D-SG-39)
+
+Triggered when a github or url `marketplace add` fetches the submodules that hold its plugins, and git refuses the transport of a submodule URL in the marketplace's `.gitmodules`: a `file://` URL, a path on disk, or an `ext::` command. Git's own protocol rules decide, whatever the user's `GIT_ALLOW_PROTOCOL` says (D-SG-38). The reason is `{unsupported source}`. The cause line holds system git's typed line for the `submodule update` command and `git printed:` with git's own output. The status of a submodule's remote is not a status of the marketplace URL, so the line has no `{status} on {url}` frame, and a refused transport has no remedy entry (D-SG-34). The add records nothing, writes no `claude-plugins.json` entry, and leaves no checkout. Pre-name failure: the subject is the user-typed source. Severity `error`; no reload-hint.
+
+<!-- catalog-state: add-submodule-url-refused -->
+
+```text
+Some operations have failed.
+
+⊘ https://git.example.com/acme/tools [user] (failed)
+  ⊘ https://git.example.com/acme/tools (failed) {unsupported source}
+    cause: git submodule update failed: protocol-refused, exit code 1 -> git printed: Cloning into 'demo'...; fatal: transport 'file' not allowed; Failed to clone 'plugins/demo'. Retry scheduled; Cloning into 'demo'...; fatal: transport 'file' not allowed; Failed to clone 'plugins/demo' a second time, aborting
 ```
 
 ______________________________________________________________________
@@ -4632,7 +4762,7 @@ A plugin operation has failed.
   ● alpha v0.5.0 → v1.0.0 (updated)
   ⊘ beta (skipped) {up-to-date}
   ⊘ delta v1.0.0 (failed) {network unreachable}
-    cause: connect ECONNREFUSED 127.0.0.1:443
+    cause: git ls-remote failed: network, exit code 128 -> git printed: fatal: unable to access 'https://git.example.com/acme/delta.git/': Failed to connect to git.example.com port 443 after 0 ms: Couldn't connect to server
 
 /reload to pick up changes
 ```
@@ -4694,7 +4824,7 @@ Some operations have failed.
 
 ### Marketplace update failed (git host HTTP error)
 
-Triggered when `marketplace update <name>` fetches a github or url marketplace and the git host answers with an HTTP status other than the 401/403 auth challenge: a 5xx, a 404, or any other status (UPD-11). The reason is `{network error}`, because the host was reached and refused. `{network unreachable}` stays for connection failures, meaning the network errno codes. The first frame of the cause line names the status and the URL the refresh fetched, as `{status} on {url}`, with URL credentials redacted, and the transport's own message follows. The reason rides the synthetic child, as in `update-path-invalid-manifest`. Severity `error`; no reload-hint.
+Triggered when `marketplace update <name>` fetches a github or url marketplace and the git host answers with an HTTP status other than the 401/403 auth challenge: a 5xx, a 404, or any other status (UPD-11). The reason is `{network error}`, because the host was reached and refused. `{network unreachable}` stays for connection failures, where git got no HTTP answer. The first frame of the cause line names the status and the URL the refresh fetched, as `{status} on {url}`, with URL credentials redacted. System git's typed line and `git printed:` with git's own output follow, with no remedy entry for an HTTP status (D-SG-34). The reason rides the synthetic child, as in `update-path-invalid-manifest`. Severity `error`; no reload-hint.
 
 <!-- catalog-state: update-host-http-error -->
 
@@ -4703,7 +4833,7 @@ Some operations have failed.
 
 ⊘ official [user] (failed)
   ⊘ official (failed) {network error}
-    cause: 404 on https://git.example.com/acme/official.git -> HTTP Error: 404 Not Found
+    cause: 404 on https://git.example.com/acme/official.git -> git ls-remote failed: repository-not-found, exit code 128 -> git printed: fatal: repository 'https://git.example.com/acme/official.git/' not found
 ```
 
 ### Failure -- marketplace not added, explicit scope (SC#1 / ATTR-06 / D-48-C)
@@ -5240,23 +5370,9 @@ ______________________________________________________________________
 
 ## Out-of-band notifications
 
-Notifications emitted directly via `ctx.ui.notify(message, severity?)` from outside the structured `notify(ctx, pi, NotificationMessage)` entrypoint. These bypass the renderer's severity / reload-hint / soft-dep pipeline and are reserved for surfaces that pre-date the `NotificationMessage` payload contract (e.g. interactive Device Flow prompts where the domain supplies `verificationUri`/`userCode` and the dispatch module's text strategy renders the message).
+Notifications emitted directly via `ctx.ui.notify(message, severity?)` from outside the structured `notify(ctx, pi, NotificationMessage)` entrypoint. These bypass the renderer's severity, reload-hint, and soft-dependency pipeline. Only surfaces that pre-date the `NotificationMessage` payload contract use them.
 
 The byte form is locked by per-surface unit tests (NOT by `test/architecture/catalog-uat/catalog-contract.test.ts`, whose driver only knows the structured `notify()` entrypoint). The `<!-- catalog-state: -->` annotations below are for human-readable discoverability; the catalog-uat parser intentionally skips this section because its H2 title is not a `/claude:plugin` command header.
-
-### Device Flow user-code prompt (AUTH-03)
-
-<!-- catalog-state: device-flow-prompt -->
-
-```text
-Open https://github.com/login/device and enter: ABCD-1234
-```
-
-The dispatch module's text strategy renders this prompt through `formatRawSurface` in `shared/notification-grammar.ts`. `initiateDeviceFlow` (in `extensions/pi-claude-marketplace/domain/github-auth.ts`) supplies `verificationUri` and `userCode` through its callback exactly once after a successful `POST /login/device/code` and before the poll loop starts. The literal example shows GitHub's standard verification URL plus a mock user code; the domain maps those values from `deviceCode.verification_uri` and `deviceCode.user_code` in the GitHub response. Severity: `info` (the second arg to `ctx.ui.notify` is the magic string `"info"`).
-
-AUTH-03 contract: the user is shown a one-time code (`user_code`) AND a verification URL (`verification_uri`) so they can authorize the OAuth App from any browser. AUTH-09 contract: the access token is NOT yet acquired when this notification fires (the poll loop runs AFTER), so `access_token` / `accessToken` / `cred.password` are NOT interpolatable into this message. The text strategy's byte form is locked by `test/shared/notification-grammar.test.ts` and `test/shared/notification-dispatch.test.ts`; `test/domain/github-auth.test.ts` checks the callback values. Any change to the emission string requires a lockstep update of the catalog AND the byte-form lock tests.
-
-Triggers: `marketplace add <owner>/<private-repo>` (first access; Phase 35 Plan 35-01) and -- rarely -- `marketplace update <name>` when the stored credential has been evicted from the OS keychain (Phase 35 Plan 35-02). The post-Phase-35-01 happy path on `marketplace update` is silent reuse (AUTH-02): the stored token in the keychain hits on `credentialOps.fill`, no Device Flow runs, no notification fires.
 
 ### Autoapply status (AAP-04 / AAP-D2)
 

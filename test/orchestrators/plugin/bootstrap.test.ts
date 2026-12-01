@@ -23,6 +23,7 @@ import {
   saveState,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { GitCommandError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createGitOpsFake } from "../../platform/git-ops-fake.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -42,6 +43,12 @@ import type { TestContext } from "node:test";
 
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
 const BOOTSTRAP_REMOTE = "https://github.com/anthropics/claude-plugins-official.git";
+// SG-SSH-02: the run's refusing ssh makes the probe answer not-configured, so
+// the add clones over https first and retries a failed clone over ssh.
+const BOOTSTRAP_SSH_REMOTE = "git@github.com:anthropics/claude-plugins-official.git";
+// D-SG-22: the added block of the bootstrap add, with its clone note line. The
+// run's refusing ssh makes the probe answer not-configured.
+const BOOTSTRAP_ADDED = `● claude-plugins-official [user] (added)\n  SSH not configured, cloning via HTTPS: ${BOOTSTRAP_REMOTE}`;
 const BOOTSTRAP_MANIFEST_JSON = JSON.stringify({
   name: "claude-plugins-official",
   owner: { name: "Quick 260516-02r Tests" },
@@ -78,7 +85,7 @@ function createBootstrapGitOps(options: BootstrapGitOptions = {}): {
 } {
   const git = createGitOpsFake({
     boundary: "memory",
-    allowedRemoteUrls: [BOOTSTRAP_REMOTE],
+    allowedRemoteUrls: [BOOTSTRAP_REMOTE, BOOTSTRAP_SSH_REMOTE],
     cloneFixture: { boundary: "local", sourceDir: fixtureClaudePluginsOfficial() },
     ...(options.cloneError === undefined ? {} : { cloneError: options.cloneError }),
   });
@@ -199,11 +206,16 @@ async function seedAddedMarketplace(
   );
 }
 
-/** Every path a clean bootstrap leaves under the user scope root. */
+/**
+ * Every path a clean bootstrap leaves under the user scope root. The add's
+ * ssh probe of GitHub runs in the neutral directory, so the add makes it
+ * (SG-SSH-02, SG-PRC-03).
+ */
 function bootstrappedScopeTree(): readonly string[] {
   return [
     "claude-plugins.json",
     "pi-claude-marketplace/",
+    "pi-claude-marketplace/git-neutral/",
     "pi-claude-marketplace/sources/",
     "pi-claude-marketplace/sources/claude-plugins-official/",
     "pi-claude-marketplace/sources/claude-plugins-official/.claude-plugin/",
@@ -213,6 +225,14 @@ function bootstrappedScopeTree(): readonly string[] {
     "pi-claude-marketplace/sources-staging/",
     "pi-claude-marketplace/state.json",
   ];
+}
+
+/**
+ * What a failed add leaves under the user scope root: the extension root,
+ * and the neutral directory its ssh probe ran in (SG-SSH-02, SG-PRC-03).
+ */
+function failedAddScopeTree(): readonly string[] {
+  return ["pi-claude-marketplace/", "pi-claude-marketplace/git-neutral/"];
 }
 
 /** The seeded tree, which a bootstrap that clones nothing leaves as it is. */
@@ -269,7 +289,7 @@ test("D-PL8-19: adds the canonical marketplace, whose autoupdate is on by defaul
   );
 
   // assert
-  assert.deepStrictEqual(notifications, [{ message: "● claude-plugins-official [user] (added)" }]);
+  assert.deepStrictEqual(notifications, [{ message: BOOTSTRAP_ADDED }]);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
     schemaVersion: 3,
     marketplaces: {
@@ -329,7 +349,7 @@ test("D-PL2-09: hands its missing-dependency step to the add, which runs it in t
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "● claude-plugins-official [user] (added)\n" +
+        `${BOOTSTRAP_ADDED}\n` +
         "  ● lib@claude-plugins-official v1.0.0 (installed) {dependency installed}\n" +
         "\n" +
         "/reload to pick up changes",
@@ -362,7 +382,7 @@ test("a missing-dependency step that throws after the add committed rejects with
     assert.strictEqual(err.cause, stepError);
     return true;
   });
-  assert.deepStrictEqual(notifications, [{ message: "● claude-plugins-official [user] (added)" }]);
+  assert.deepStrictEqual(notifications, [{ message: BOOTSTRAP_ADDED }]);
   assert.deepStrictEqual(JSON.parse(await readFile(locations.baseConfigJsonPath, "utf8")), {
     schemaVersion: 1,
     marketplaces: {
@@ -402,7 +422,7 @@ test("converges on a second bootstrap without changing the recorded state or the
 
   // assert
   assert.deepStrictEqual(notifications, [
-    { message: "● claude-plugins-official [user] (added)" },
+    { message: BOOTSTRAP_ADDED },
     // MPA-01: the re-run reports the add as a no-op; the benign reason routes
     // to info, which the renderer emits with no severity argument (UXG-02 / UXG-04).
     { message: "● claude-plugins-official [user] (skipped) {already added}" },
@@ -571,19 +591,19 @@ test("propagates a clone failure silently", async (t) => {
     schemaVersion: 3,
     marketplaces: {},
   });
-  assert.deepStrictEqual(await retryTree(locations.scopeRoot), ["pi-claude-marketplace/"]);
-  assert.deepStrictEqual(clonedUrls(), [BOOTSTRAP_REMOTE]);
+  assert.deepStrictEqual(await retryTree(locations.scopeRoot), failedAddScopeTree());
+  assert.deepStrictEqual(clonedUrls(), [BOOTSTRAP_REMOTE, BOOTSTRAP_SSH_REMOTE]);
   verifyBoundary();
 });
 
-test("renders a failed add as marketplace add does and never reaches the missing-dependency step", async (t) => {
+test("D-SG-22: renders a failed add as marketplace add does, naming its clone, and never reaches the missing-dependency step", async (t) => {
   // arrange
   const { cwd, locations } = await createHermeticUserScope(t, "missing-source");
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const cloneError = Object.assign(new Error("HTTP Error: 404"), {
-    code: "HttpError",
-    data: { statusCode: 404 },
-  });
+  const cloneError = new GitCommandError(
+    { kind: "repository-not-found", httpStatus: 404 },
+    { operation: "clone", exitCode: 128 },
+  );
   const { gitOps, clonedUrls } = createBootstrapGitOps({ cloneError });
   const completionCache = createCompletionCache();
 
@@ -601,8 +621,12 @@ test("renders a failed add as marketplace add does and never reaches the missing
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "A marketplace operation has failed.\n\n" +
-        "⊘ anthropics/claude-plugins-official [user] (failed) {source missing}",
+        "Some operations have failed.\n\n" +
+        "⊘ anthropics/claude-plugins-official [user] (failed)\n" +
+        `  SSH not configured, cloning via HTTPS: ${BOOTSTRAP_REMOTE}\n` +
+        `  HTTPS clone failed, retrying with SSH: ${BOOTSTRAP_SSH_REMOTE}\n` +
+        "  ⊘ anthropics/claude-plugins-official (failed) {source missing}\n" +
+        "    cause: git clone failed: repository-not-found, exit code 128",
       severity: "error",
     },
   ]);
@@ -610,12 +634,12 @@ test("renders a failed add as marketplace add does and never reaches the missing
     schemaVersion: 3,
     marketplaces: {},
   });
-  assert.deepStrictEqual(await retryTree(locations.scopeRoot), ["pi-claude-marketplace/"]);
-  assert.deepStrictEqual(clonedUrls(), [BOOTSTRAP_REMOTE]);
+  assert.deepStrictEqual(await retryTree(locations.scopeRoot), failedAddScopeTree());
+  assert.deepStrictEqual(clonedUrls(), [BOOTSTRAP_REMOTE, BOOTSTRAP_SSH_REMOTE]);
   verifyBoundary();
 });
 
-test("MPA-01: refuses a different source under the official name as a duplicate name", async (t) => {
+test("MPA-01 / D-SG-22: refuses a different source under the official name as a duplicate name, naming its clone", async (t) => {
   // arrange
   const { cwd, locations } = await createHermeticUserScope(t, "fork");
   await mkdir(locations.extensionRoot, { recursive: true });
@@ -652,7 +676,9 @@ test("MPA-01: refuses a different source under the official name as a duplicate 
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "A marketplace operation has failed.\n\n⊘ claude-plugins-official [user] (failed) {duplicate name}",
+        "A marketplace operation has failed.\n\n" +
+        "⊘ claude-plugins-official [user] (failed) {duplicate name}\n" +
+        `  SSH not configured, cloning via HTTPS: ${BOOTSTRAP_REMOTE}`,
       severity: "error",
     },
   ]);

@@ -28,6 +28,20 @@ Feature: Marketplace add
       | source kind | source                            |
       | url         | https://{git host}/acme/tools.git |
 
+  Scenario Outline: Adding a github marketplace records it in the chosen scope and names its clone transport
+    Given the marketplace "tools" is published as a <source kind> source
+    When the user runs "/claude:plugin marketplace add <source> --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope   | status | clone note | clone url                         |
+      | tools | project | added  | via-https  | https://github.com/acme/tools.git |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source   |
+      | tools | <source> |
+
     @github
     Examples:
       | source kind | source     |
@@ -88,6 +102,24 @@ Feature: Marketplace add
     Examples:
       | source kind | source                            |
       | url         | https://{git host}/acme/tools.git |
+
+  Scenario Outline: Adding a github marketplace the user scope holds to the project scope records it in both scopes and names its clone transport
+    Given the marketplace "tools" is published as a <source kind> source
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin marketplace add <source> --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope   | status | clone note | clone url                         |
+      | tools | project | added  | via-https  | https://github.com/acme/tools.git |
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source   |
+      | tools | <source> |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source   |
+      | tools | <source> |
 
     @github
     Examples:
@@ -236,6 +268,42 @@ Feature: Marketplace add
       | source kind | source     |
       | github      | acme/tools |
 
+  Scenario: Adding Acme/Tools after acme/tools reports the marketplace already added
+    Given the marketplace "tools" is published as a github source
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin marketplace add Acme/Tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope   | status  | reasons       |
+      | tools | project | skipped | already added |
+    Then the git host receives no request
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source     |
+      | tools | acme/tools |
+
+  Scenario: Adding a github marketplace over a leftover checkout whose origin is its ssh address replaces it
+    Given the marketplace "tools" is published as a github source
+    Given the project scope holds a checkout of the marketplace "tools" with the origin "git@github.com:acme/tools.git" that an interrupted add left
+    When the user runs "/claude:plugin marketplace add acme/tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope   | status | clone note | clone url                         |
+      | tools | project | added  | via-https  | https://github.com/acme/tools.git |
+    Then the checkout of the marketplace "tools" in the project scope holds these files:
+      | file                            |
+      | .claude-plugin/marketplace.json |
+    Then the git host receives these requests:
+      | method | path                                              | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+
   Scenario Outline: Adding again a marketplace whose checkout is gone restores it and keeps its installed plugins
     Given the marketplace "tools" is published as a <source kind> source
     Given the marketplace "tools" offers these plugins:
@@ -259,11 +327,37 @@ Feature: Marketplace add
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
       | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
 
     @url
     Examples:
       | source kind | source                            |
       | url         | https://{git host}/acme/tools.git |
+
+  Scenario Outline: Adding again a github marketplace whose checkout is gone restores it, keeps its installed plugins, and names its clone transport
+    Given the marketplace "tools" is published as a <source kind> source
+    Given the marketplace "tools" offers these plugins:
+      | name      | version |
+      | formatter | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install formatter@tools --scope project"
+    Given the project scope has lost the checkout of the marketplace "tools"
+    When the user runs "/claude:plugin marketplace add <source> --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope   | status | clone note | clone url                         |
+      | tools | project | added  | via-https  | https://github.com/acme/tools.git |
+    Then the installation record of the project scope holds these plugins:
+      | id              | version | enabled |
+      | formatter@tools | 1.0.0   | true    |
+    Then the git host receives these requests:
+      | method | path                                              | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
 
     @github
     Examples:

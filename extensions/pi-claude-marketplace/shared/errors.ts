@@ -1,16 +1,9 @@
+import { boundedNote, compactOutput } from "./child-output.ts";
+import { gitFailureRemedy } from "./git-failure-remedy.ts";
 import { redactCredentials } from "./redact-credentials.ts";
 
+import type { GitRemedyClass } from "./git-failure-remedy.ts";
 import type { ContentReason } from "./notification-types.ts";
-
-/** Refuses a new device flow when print mode cannot show its authorization prompt. */
-export class DeviceFlowUnavailableError extends Error {
-  constructor() {
-    super(
-      "Device-flow authentication is unavailable in print mode. Retry with --mode json or interactive Pi.",
-    );
-    this.name = "DeviceFlowUnavailableError";
-  }
-}
 
 /** Rejects a host mode before an operation starts or output is delivered. */
 export class UnsupportedModeError extends Error {
@@ -155,7 +148,7 @@ export function cleanupFailuresFromError(err: unknown): readonly CleanupFailure[
 
 /**
  * D-11: one `Error.cause` chain as display data. `causeChain` holds the
- * rendered text of each link, head first. `truncated` is set when the walk
+ * rendered entries of each link, head first. `truncated` is set when the walk
  * stopped at the depth bound and the last link still carries an onward cause.
  */
 export interface SerializedCauseChain {
@@ -172,9 +165,12 @@ export interface SerializedCauseChain {
  *   - Depth bound 5 prevents pathological cycles (T-13-04 DoS mitigation).
  *   - Cycle detection: `current.cause !== current` -- an Error whose own
  *     `.cause` is itself terminates the walk at depth 1.
- *   - Each link is its `Error.message` verbatim. A `CleanupContextError` link
- *     appends its `(cleanup: ...)` facts with every path reduced to its
- *     basename. A `string` cause renders verbatim; any other value renders
+ *   - Each link is its `Error.message` verbatim. A `GitCommandError` link
+ *     yields up to three entries in this order: its typed line, the remedy
+ *     of its class, and `git printed: <output>` (D-SG-31, D-SG-32,
+ *     `gitFailureDetails`). The depth bound counts links, not entries. A
+ *     `CleanupContextError` link appends its `(cleanup: ...)` facts with
+ *     every path reduced to its basename. A `string` cause renders verbatim; any other value renders
  *     via `Object.prototype.toString.call(c)`, so a `{x: 1}` cause renders as
  *     `[object Object]` without the `String()` coercion the ESLint rule
  *     `@typescript-eslint/no-base-to-string` forbids.
@@ -182,9 +178,10 @@ export interface SerializedCauseChain {
  *     last link still has an onward cause.
  *
  * NFR-9: surfaces only `Error.message` (or the `String` /
- * `Object.prototype.toString` fallback for non-Error). No `.stack`, no
- * absolute cleanup paths. This is the single serialization site for cause
- * chains, and it redacts the credentials of every link (PMOD-04, D-07).
+ * `Object.prototype.toString` fallback for non-Error) and the details of a
+ * git link. No `.stack`, no absolute cleanup paths. This is the single
+ * serialization site for cause chains, and it redacts the credentials of
+ * every entry (PMOD-04, D-07, D-SG-35).
  * `linkMessage` stays unredacted, because `redactCauseChain` rebuilds links
  * from it before they are serialized here.
  */
@@ -198,7 +195,7 @@ export function serializeCauseChain(err: unknown): SerializedCauseChain | undefi
   // onward cause, which is exactly the truncation condition.
   const links = [...causeChain(err)];
   return {
-    causeChain: links.map((link) => redactCredentials(linkMessage(link))),
+    causeChain: links.flatMap(linkEntries).map((entry) => redactCredentials(entry)),
     truncated: hasOnwardCause(links.at(-1)),
   };
 }
@@ -250,6 +247,14 @@ export function linkMessage(link: unknown): string {
   return Object.prototype.toString.call(link);
 }
 
+// A git link expands into its typed line and its details; any other link is
+// one entry.
+function linkEntries(link: unknown): readonly string[] {
+  return link instanceof GitCommandError
+    ? [link.message, ...gitFailureDetails(link)]
+    : [linkMessage(link)];
+}
+
 function renderCleanupFailure(failure: CleanupFailure): string {
   const basename = failure.path.replace(/^.*[\\/]/u, "");
   const diagnostic = failure.cause.message.split(failure.path).join(basename);
@@ -295,6 +300,7 @@ export function appendLeakToError(err: unknown, leak: string | undefined): Error
  * MA-9 / INR-02: an error whose cleanup leaked. `cause` is the original
  * failure, so a classifier reads the reason through the wrapper.
  */
+// fallow-ignore-next-line unused-export -- appendLeakToError builds it and withoutCleanupLeaks reads it in production, and the tests narrow on it with instanceof.
 export class CleanupLeakError extends Error {
   override readonly cause: Error;
   constructor(original: Error, leak: string) {
@@ -538,15 +544,18 @@ export class PluginInBaseLayerOnlyError extends Error {
  * `marketplace add` reports for the same failure, so the install row carries
  * it too.
  *
- * The install row prints the message as its cause line, so the caller passes
- * text whose absolute paths are already reduced to their last segment (NFR-9).
+ * The install row prints the message as the first entry of its cause line, so
+ * the caller passes the add error's message with its absolute paths already
+ * reduced to their last segment (NFR-9). The cause is the add failure's onward
+ * chain (`redactOnwardChain`), so a git failure's remedy and git's output
+ * follow that message, as they follow it on the explicit add's row (D-SG-31).
  * The add's own error is not kept as `cause`: the cause-chain trailer would
  * print its unreduced message.
  */
 export class InstallMarketplaceAddError extends Error {
   readonly reason: ContentReason;
-  constructor(reason: ContentReason, message: string) {
-    super(message);
+  constructor(reason: ContentReason, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = "InstallMarketplaceAddError";
     this.reason = reason;
   }
@@ -579,59 +588,12 @@ export class MarketplaceBaselineUnreadableError extends Error {
 }
 
 /**
- * Q-02 / GAUTH-06: a hop reached after a redirect left the original request's
- * origin answered 401 or 203. The HTTP client in `platform/git.ts` throws this
- * before isomorphic-git's auth loop runs, so no credential is looked up,
- * evicted or minted for a server the bound credential never reaches. git would
- * ask the credential helper for the target's own credential, but isomorphic-git
- * calls `onAuth` only with the original URL, so this stays the recorded DD-3
- * capability gap. Classified as `{authentication required}`.
- *
- * AUTH-09: `origin` is a `URL.origin` value, which never carries userinfo, a
- * path or a query.
- */
-export class CrossOriginChallengeError extends Error {
-  constructor(origin: string) {
-    super(
-      `redirected request to ${origin} asked for credentials; a credential is not sent after a redirect to another origin`,
-    );
-    this.name = "CrossOriginChallengeError";
-  }
-}
-
-/**
- * GAUTH-04: the host answered a stored credential with a second challenge, so
- * the credential was found and sent, and the host refused it. The keychain
- * keeps it, because nothing can mint a replacement (D-1-01). Classified as
- * `{authentication required}`.
- *
- * AUTH-09: the message names the host and nothing else.
- */
-export class StoredCredentialRejectedError extends Error {
-  readonly host: string;
-  constructor(host: string) {
-    super(`${host} rejected the stored credential`);
-    this.name = "StoredCredentialRejectedError";
-    this.host = host;
-  }
-}
-
-/** IN-03: the HTTP client in `platform/git.ts` met an eleventh consecutive redirect. */
-export class TooManyRedirectsError extends Error {
-  constructor() {
-    super("too many redirects");
-    this.name = "TooManyRedirectsError";
-  }
-}
-
-/**
  * D-PL5-07 / D-PL5-10: the host answered a hosted catalog download with a
- * status that is not 2xx. `code` and `data.statusCode` have the shape of an
- * isomorphic-git `HttpError`, so the git host ladder classifies a hosted
- * status as it classifies a clone's: 401/403, 404/410, or any other status.
+ * status that is not 2xx. `shared/git-failure-classifiers.ts` reads
+ * `data.statusCode` as it reads a git host's status: 401/403, 404/410, or any
+ * other status.
  */
-export class HostedManifestHttpError extends Error implements HttpStatusError {
-  readonly code = "HttpError";
+export class HostedManifestHttpError extends Error {
   readonly data: { readonly statusCode: number };
   constructor(url: string, statusCode: number) {
     super(
@@ -640,16 +602,6 @@ export class HostedManifestHttpError extends Error implements HttpStatusError {
     this.name = "HostedManifestHttpError";
     this.data = { statusCode };
   }
-}
-
-/**
- * The shape of isomorphic-git's `HttpError`, which `shared/git-failure-classifiers.ts`
- * reads without importing the library (D-13). `HostedManifestHttpError`
- * implements it, so a hosted HTTP status takes the same ladder.
- */
-export interface HttpStatusError extends Error {
-  readonly code: "HttpError";
-  readonly data?: { readonly statusCode?: unknown };
 }
 
 /**
@@ -700,11 +652,14 @@ const INVALID_GITHUB_BASE_URL_RULES = {
   userinfo: "must not contain a user name or password.",
   query: "must not contain a query.",
   fragment: "must not contain a fragment.",
+  "equals-sign": "must not contain an equals sign.",
 } as const;
 
 /**
  * GHB-03: the GitHub base URL variable is set to a value the override refuses.
- * `problem` names the first rule the value breaks.
+ * `problem` names the first rule the value breaks. `equals-sign` exists because
+ * the base becomes part of a `-c url.<base>/.insteadOf=` key, and git splits a
+ * `-c` pair at its first `=` (D-SG-16).
  *
  * AUTH-09: the message names the variable and the rule, never the value, which
  * can carry a token. It contains no slash, because json and rpc command-failure
@@ -713,10 +668,10 @@ const INVALID_GITHUB_BASE_URL_RULES = {
  */
 export class InvalidGitHubBaseUrlError extends Error {
   readonly variable: string;
-  readonly problem: "not-a-url" | "scheme" | "userinfo" | "query" | "fragment";
+  readonly problem: "not-a-url" | "scheme" | "userinfo" | "query" | "fragment" | "equals-sign";
   constructor(
     variable: string,
-    problem: "not-a-url" | "scheme" | "userinfo" | "query" | "fragment",
+    problem: "not-a-url" | "scheme" | "userinfo" | "query" | "fragment" | "equals-sign",
   ) {
     super(`${variable} ${INVALID_GITHUB_BASE_URL_RULES[problem]}`);
     this.name = "InvalidGitHubBaseUrlError";
@@ -1281,16 +1236,484 @@ export class DependencyCascadeError extends Error {
 }
 
 /**
- * INR-03: a fresh clone of a git plugin source does not hold the commit the
- * marketplace pins. The message is the whole cause (INR-06).
+ * D-SG-40, D-SG-36: a clone git made that this extension refuses to use. Only
+ * its subclasses are built, one per refusal, and each message is the whole
+ * cause. When git or the filesystem refused a step, its error is the cause.
  */
-export class PinnedCommitMissingError extends Error {
+export abstract class RepositoryRefusedError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "RepositoryRefusedError";
+  }
+}
+
+/**
+ * D-SG-40: the commit that a marketplace's `ref` names cannot be checked out.
+ *   - `not-contained`: no branch or tag of the repository holds the commit,
+ *     or git cannot read the id as an object of the repository.
+ *   - `not-a-commit`: git would not point HEAD at the id, such as the id of an
+ *     annotated tag object, or HEAD then read as another value. When git
+ *     refused, its error is the cause.
+ *
+ * The text states Claude Code's facts in plain words (D-SG-33). It names no
+ * administrator, because Pi has no managed settings.
+ */
+export class MarketplaceCommitRefusedError extends RepositoryRefusedError {
+  readonly refusal: "not-contained" | "not-a-commit";
   readonly sha: string;
-  constructor(sha: string) {
-    super(`A fresh clone from the git host does not hold the commit ${sha}`);
-    this.name = "PinnedCommitMissingError";
+  constructor(
+    refusal: "not-contained" | "not-a-commit",
+    sha: string,
+    options?: { cause?: GitCommandError },
+  ) {
+    super(commitRefusalMessage(refusal, sha), options);
+    this.name = "MarketplaceCommitRefusedError";
+    this.refusal = refusal;
     this.sha = sha;
   }
+}
+
+function commitRefusalMessage(refusal: "not-contained" | "not-a-commit", sha: string): string {
+  switch (refusal) {
+    case "not-contained":
+      return `This marketplace's ref names commit ${sha}, but no branch or tag of the repository holds that commit. Check the commit id, and check that a branch or tag still holds the commit.`;
+    case "not-a-commit":
+      return `This marketplace's ref names ${sha}, but git does not read it as a commit id in this repository. Check that the id has the right length for this repository: 40 characters, or 64.`;
+  }
+}
+
+/**
+ * D-SG-36, upstream `o9e`: a submodule of a clone is checked out at another
+ * commit than the one its parent repository records. Its remote may no
+ * longer have the recorded commit, or a branch there may have the commit's
+ * name. `path` is the submodule's path from the clone root, `actual` its
+ * HEAD, and `recorded` the commit its parent records.
+ *
+ * D-SG-33: the text states Claude Code's facts in plain words. The path and
+ * both commits are compacted to one line first (`compactOutput`), so a
+ * repository cannot put a line break or a terminal control sequence into the
+ * notice.
+ */
+export class SubmoduleCommitMismatchError extends RepositoryRefusedError {
+  readonly path: string;
+  readonly actual: string;
+  readonly recorded: string;
+  constructor(path: string, actual: string, recorded: string, options?: { cause?: unknown }) {
+    super(
+      `The submodule ${compactOutput(path)} is at commit ${compactOutput(actual)}, but its parent repository records commit ${compactOutput(recorded)}. The submodule's remote may no longer have the recorded commit, or it may have a branch with the same name as the commit. This extension does not use the repository. Ask the repository's maintainer to fix the submodule.`,
+      options,
+    );
+    this.name = "SubmoduleCommitMismatchError";
+    this.path = path;
+    this.actual = actual;
+    this.recorded = recorded;
+  }
+}
+
+/**
+ * D-SG-36, upstream `o9e` and `_vi`: the submodules of a clone could not be
+ * confirmed at the commits the clone records.
+ *   - `blocked`: the submodule path is, or sits under, a symlink or a file,
+ *     or it does not resolve inside the clone root (NFR-10).
+ *   - `untracked`: the submodule directory holds files but no `.git` entry.
+ *   - `unreadable`: a listing, a commit, or the directory could not be read.
+ *
+ * `path` is the submodule's path from the clone root, empty for the clone's
+ * own submodule list. D-SG-33: the text names no path; it tells the user to
+ * start Pi with `PI_CLAUDE_MARKETPLACE_DEBUG=1`, where the debug log holds
+ * the detail. When git or the filesystem refused a read, its error is the
+ * cause.
+ */
+export class SubmoduleCheckError extends RepositoryRefusedError {
+  readonly detail: "blocked" | "untracked" | "unreadable";
+  readonly path: string;
+  constructor(
+    detail: "blocked" | "untracked" | "unreadable",
+    path: string,
+    options?: { cause?: unknown },
+  ) {
+    super(
+      "This extension could not confirm that the repository's submodules are at the commits the repository records, so it does not use the repository. To see why, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1. Then run the command again.",
+      options,
+    );
+    this.name = "SubmoduleCheckError";
+    this.detail = detail;
+    this.path = path;
+  }
+}
+
+/**
+ * D-SG-10 / SG-TRN-03: a plugin mirror whose new clone could not be swapped
+ * in, because the live mirror could not be moved aside. A mirror is never kept
+ * on failure, so no stale revision installs: the plugin's row fails as
+ * `permission denied`, and the next command tries again. `code` is the errno
+ * every plugin row reads for that reason: the rename's own `EACCES` or
+ * `EPERM`, and `EPERM` for `EBUSY`, which Windows reports for a folder another
+ * process holds open. The rename's error is the cause.
+ */
+export class PluginMirrorInUseError extends Error {
+  readonly code: "EACCES" | "EPERM";
+  constructor(cause: Error) {
+    super(
+      "Could not replace the plugin mirror because it is in use; the existing copy was kept and the next command will try again.",
+      { cause },
+    );
+    this.name = "PluginMirrorInUseError";
+    this.code = isErrnoException(cause) && cause.code === "EACCES" ? "EACCES" : "EPERM";
+  }
+}
+
+/**
+ * SG-PRC-05: the closed set of git failure kinds a `GitCommandError` carries,
+ * read from git's exit status and its stderr under `LC_MESSAGES=C`. It holds
+ * Claude Code's classes (timeout with its limit, the host key and auth
+ * classes, network, git missing, proxy refused, remote error, no stderr, pin
+ * mismatch, refused input) and Pi's own (the ref and commit classes,
+ * repository not found, protocol refused, dubious ownership, aborted, git too
+ * old). `not-a-repository` and `failed` complete that list, so every git
+ * failure has a kind and the set is total.
+ *
+ * `git-missing` records how the lookup failed (D-SG-04): no git on PATH, the
+ * macOS xcrun shim in its place, or only a batch launcher. `https-auth`
+ * records which authentication failure git reported (D-1-02, GAUTH-04), and
+ * `ssh-auth` whether ssh confirmed a key refusal.
+ */
+export type GitFailure =
+  | {
+      readonly kind: "git-missing";
+      readonly detail: "not-found" | "macos-shim" | "batch-launcher";
+    }
+  | { readonly kind: "timeout"; readonly timeoutMs: number }
+  | { readonly kind: "network"; readonly httpStatus?: number; readonly curlCode?: number }
+  | { readonly kind: "repository-not-found"; readonly httpStatus?: number }
+  | {
+      readonly kind: "https-auth";
+      /**
+       * Whether git found no credential to send (`no-credential`) or the host
+       * refused the one a helper gave (`rejected`, which is GAUTH-04's error).
+       * Only git's `Authentication failed for` line is `rejected`: a bare 401
+       * or 403 status line does not show that a credential was sent, so it is
+       * `no-credential`. The detail stays internal: both read as the same
+       * HTTPS auth failure (D-SG-31), and `platform/git.ts` maps `rejected`
+       * to the class D-SG-26 reads.
+       */
+      readonly detail: "no-credential" | "rejected";
+    }
+  | {
+      readonly kind: "ssh-auth";
+      /**
+       * Whether ssh printed its `Permission denied (publickey` line, so the
+       * host refused every key (`publickey`), or git printed only its
+       * `Could not read from remote repository` line, which also follows a
+       * missing ssh or any other ssh failure (`unconfirmed`). The transport
+       * retry rules read this detail, never stderr text (D-SG-22, SG-SSH-05).
+       */
+      readonly detail: "publickey" | "unconfirmed";
+    }
+  | {
+      readonly kind:
+        | "git-too-old"
+        | "aborted"
+        | "ssh-host-key-unknown"
+        | "ssh-host-key-changed"
+        | "proxy-refused"
+        | "remote-ref-missing"
+        | "local-ref-missing"
+        | "commit-missing"
+        | "pin-mismatch"
+        | "refused-input"
+        | "protocol-refused"
+        | "dubious-ownership"
+        | "not-a-repository"
+        | "remote-error"
+        | "no-stderr"
+        | "failed";
+    };
+
+/**
+ * D-SG-35: the remote a network git request reached. `url` is the URL git
+ * sent, after the D-SG-16 base rewrite, and `gitHub` says whether
+ * `gitHubAddressOf` reads it as a GitHub address (D-SG-23). D-SG-33 reads it
+ * to name the host in a remedy.
+ *
+ * D-SG-36, D-SG-39: `submodule` marks the remote of a submodule that failed
+ * inside a request to another repository, such as a recursive clone or a
+ * submodule fill. `url` is then the URL git named in its failure line, so a
+ * remedy names the submodule's host, and no status frame or stored credential
+ * of the request's own repository is read from the failure.
+ */
+export interface GitRemote {
+  readonly url: string;
+  readonly gitHub: boolean;
+  readonly submodule?: true;
+}
+
+/**
+ * SG-PRC-05: one git command failed. Callers narrow with `instanceof
+ * GitCommandError` and then read `kind` (or `failure` for the fields of a
+ * kind), never the error's name or message.
+ *
+ * The error holds facts, and the wording of each kind is chosen when it is
+ * shown. `stderr` is git's stderr with its credentials redacted (PMOD-04,
+ * D-SG-35), and `remote`, when the command reached one, is that remote with
+ * its URL's credentials redacted. The message holds the operation, the kind,
+ * a timeout's limit, and the exit code only, never stderr, an operand, or
+ * stdin. A cause chain shows the message, then the remedy of the kind and
+ * git's bounded output (`gitFailureDetails`, D-SG-31, D-SG-32).
+ *
+ * A `git-missing` message names the requirement in Claude Code's words
+ * (D-SG-01): its macOS text for the xcrun shim, and otherwise its
+ * marketplace text without the restart hint, because a later lookup finds a
+ * newly installed git with no Pi restart (D-SG-04, NFR-2).
+ */
+export class GitCommandError extends Error {
+  readonly failure: GitFailure;
+  readonly kind: GitFailure["kind"];
+  readonly operation: string;
+  readonly exitCode: number | null;
+  readonly stderr: string;
+  readonly remote?: GitRemote;
+
+  constructor(
+    failure: GitFailure,
+    details: Readonly<{
+      operation: string;
+      exitCode?: number;
+      stderr?: string;
+      remote?: GitRemote;
+    }>,
+    options?: ErrorOptions,
+  ) {
+    const exitCode = details.exitCode ?? null;
+    super(gitCommandMessage(failure, details.operation, exitCode), options);
+    this.name = "GitCommandError";
+    this.failure = failure;
+    this.kind = failure.kind;
+    this.operation = details.operation;
+    this.exitCode = exitCode;
+    this.stderr = redactCredentials(details.stderr ?? "");
+    if (details.remote !== undefined) {
+      this.remote = {
+        url: redactCredentials(details.remote.url),
+        gitHub: details.remote.gitHub,
+        ...(details.remote.submodule === true && { submodule: true }),
+      };
+    }
+  }
+}
+
+/**
+ * SG-PRC-05: only `git-missing` and `timeout` have their own text; every other
+ * kind names the operation, the kind, and the exit code when there is one.
+ */
+function gitCommandMessage(
+  failure: GitFailure,
+  operation: string,
+  exitCode: number | null,
+): string {
+  if (failure.kind === "git-missing") {
+    return failure.detail === "macos-shim"
+      ? "git is not installed on this Mac. To install it, run xcode-select --install, then try again."
+      : "Git is required to install marketplaces.";
+  }
+
+  if (failure.kind === "timeout") {
+    return `git ${operation} timed out after ${failure.timeoutMs} ms`;
+  }
+
+  return exitCode === null
+    ? `git ${operation} failed: ${failure.kind}`
+    : `git ${operation} failed: ${failure.kind}, exit code ${exitCode}`;
+}
+
+/**
+ * D-SG-33, D-SG-34: the remedy class of each kind. A kind Claude Code gives no
+ * remedy is `"none"`, so its cause chain shows git's output only. The
+ * `satisfies Record` makes a new kind a compile error.
+ */
+const GIT_REMEDY_CLASSES = {
+  "git-missing": "none",
+  timeout: "timeout",
+  network: "network",
+  "repository-not-found": "none",
+  "https-auth": "https-auth",
+  "ssh-auth": "ssh-auth",
+  "git-too-old": "none",
+  aborted: "none",
+  "ssh-host-key-unknown": "ssh-host-key-unknown",
+  "ssh-host-key-changed": "ssh-host-key-changed",
+  "proxy-refused": "none",
+  "remote-ref-missing": "none",
+  "local-ref-missing": "none",
+  "commit-missing": "none",
+  "pin-mismatch": "none",
+  "refused-input": "none",
+  "protocol-refused": "none",
+  "dubious-ownership": "none",
+  "not-a-repository": "none",
+  "remote-error": "none",
+  "no-stderr": "no-stderr",
+  failed: "none",
+} as const satisfies Record<GitFailure["kind"], GitRemedyClass | "none">;
+
+/**
+ * D-SG-31, D-SG-32: what a cause chain shows after the typed line of `error`:
+ * the remedy of its class when it has one, then `git printed: <output>` when
+ * git printed anything. The output is git's redacted stderr as one line, cut
+ * to its last 500 characters, because git prints its reason last. A
+ * `git-missing` failure has no output entry, because git did not run.
+ */
+export function gitFailureDetails(error: GitCommandError): readonly string[] {
+  const remedyClass = GIT_REMEDY_CLASSES[error.kind];
+  const remedy =
+    remedyClass === "none"
+      ? undefined
+      : gitFailureRemedy({
+          remedyClass,
+          ...(error.failure.kind === "timeout" && { timeoutMs: error.failure.timeoutMs }),
+          exitCode: error.exitCode,
+          stderr: error.stderr,
+          ...(error.remote !== undefined && { remote: error.remote }),
+        });
+  const output =
+    error.kind === "git-missing" ? "" : boundedNote(compactOutput(error.stderr), "tail");
+  return [
+    ...(remedy === undefined ? [] : [remedy]),
+    ...(output === "" ? [] : [`git printed: ${output}`]),
+  ];
+}
+
+/**
+ * D-SG-31: whether a link of the bounded cause-chain walk of `error` is a
+ * `GitCommandError`, a subclass included. A cascade row that keeps a cause
+ * only for some failures keeps it for a git failure too, so the row shows the
+ * remedy and git's output that the direct command shows (success criterion 2).
+ * A both-transports failure counts through its last attempt, which is its
+ * cause, and a cleanup leak counts through the failure it wraps.
+ */
+export function hasGitFailure(error: unknown): boolean {
+  for (const link of causeChain(error)) {
+    if (link instanceof GitCommandError) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * GAUTH-04, as amended by the one-message HTTPS auth decision of D-SG-31: the
+ * host refused the credential one of the user's credential helpers gave, so
+ * the credential was found and sent, and the host refused it. The extension
+ * never evicts it: it stores no credential, so the user's own helper owns it
+ * (D-SG-27, D-SG-28).
+ *
+ * It is the refused `GitCommandError` itself, with the same failure,
+ * operation, exit code, stderr, and remote and no cause link, so its message
+ * is the typed line every HTTPS auth failure shows and it is classified as
+ * `{authentication required}` like any other `https-auth` failure. `host` and
+ * the class stay internal: D-SG-26 reads the class to prefer a refused
+ * credential over a later failure of the same refresh.
+ */
+export class StoredCredentialRejectedError extends GitCommandError {
+  readonly host: string;
+  constructor(host: string, refused: GitCommandError) {
+    super(refused.failure, {
+      operation: refused.operation,
+      ...(refused.exitCode !== null && { exitCode: refused.exitCode }),
+      stderr: refused.stderr,
+      ...(refused.remote !== undefined && { remote: refused.remote }),
+    });
+    this.name = "StoredCredentialRejectedError";
+    this.host = host;
+  }
+}
+
+/** D-SG-22 / OQ-8: one failed attempt to clone a GitHub source over one transport. */
+export interface GitHubTransportAttemptFailure {
+  readonly transport: "ssh" | "https";
+  readonly url: string;
+  readonly error: Error;
+}
+
+/**
+ * D-SG-22 / OQ-8: a GitHub clone failed over both transports. `attempts`
+ * holds the two failures in the order they ran, frozen. `cause` is the last
+ * attempt's error, so the failure classifies by that attempt until SG-ERR-01
+ * gives the case a reason of its own.
+ *
+ * The message is Claude Code's for the surface. A marketplace names each
+ * attempt's transport, URL, and message. A plugin shows the first message,
+ * then the retry's, named by its transport (Claude Code's `The retry over SSH
+ * failed too` for its HTTPS-then-SSH pair), then Claude Code's remedy. Its
+ * last sentence names no verb, where upstream's names install, because
+ * install, update, reinstall, apply, and import all show it. The whole text
+ * is redacted, so a URL's userinfo never shows (T-04-06).
+ *
+ * As Claude Code does, a marketplace clone whose two messages are equal
+ * throws the second error unchanged, so a marketplace error of this class
+ * holds two different failures. A plugin clone that fails twice always throws
+ * this class, as Claude Code's plugin install does.
+ */
+export class GitHubTransportsFailedError extends Error {
+  readonly surface: "marketplace" | "plugin";
+  readonly attempts: readonly [GitHubTransportAttemptFailure, GitHubTransportAttemptFailure];
+
+  constructor(
+    surface: "marketplace" | "plugin",
+    attempts: readonly [GitHubTransportAttemptFailure, GitHubTransportAttemptFailure],
+  ) {
+    const [first, last] = attempts;
+    super(redactCredentials(gitHubTransportsMessage(surface, first, last)), {
+      cause: last.error,
+    });
+    this.name = "GitHubTransportsFailedError";
+    this.surface = surface;
+    this.attempts = Object.freeze([Object.freeze({ ...first }), Object.freeze({ ...last })]);
+  }
+}
+
+/**
+ * IN-A-01 / D-SG-18: a `github` plugin source whose repository is not an
+ * `owner/repo` pair. Claude Code's plugin clone (`zHi`, 2.1.332) refuses it
+ * before it builds a clone URL, runs a probe, or reads its HTTPS force, and
+ * this class carries its message. `repository` is the value upstream checks:
+ * the `repo` of a manifest `{ source: "github" }` object as written, or
+ * `<owner>/<repo>` for a source spelled any other way.
+ */
+export class InvalidGitHubRepositoryError extends Error {
+  readonly repository: string;
+  constructor(repository: string) {
+    super(`Invalid GitHub repository format: ${repository}. Expected format: owner/repo`);
+    this.name = "InvalidGitHubRepositoryError";
+    this.repository = repository;
+  }
+}
+
+/**
+ * D-SG-22: each GitHub transport in Claude Code's words, which the clone
+ * runner's debug lines and the both-failed messages share.
+ */
+export const GITHUB_TRANSPORT_LABELS = { ssh: "SSH", https: "HTTPS" } as const satisfies Record<
+  GitHubTransportAttemptFailure["transport"],
+  string
+>;
+
+function gitHubTransportsMessage(
+  surface: "marketplace" | "plugin",
+  first: GitHubTransportAttemptFailure,
+  last: GitHubTransportAttemptFailure,
+): string {
+  if (surface === "plugin") {
+    // eslint-disable-next-line local/no-github-literal -- GHB-02: Claude Code's user-facing remedy names github.com verbatim
+    return `${first.error.message}\nThe retry over ${GITHUB_TRANSPORT_LABELS[last.transport]} failed too: ${last.error.message}\nCheck the repository and ref in the marketplace entry and that github.com can be reached. If the repository is private, add an SSH key to your GitHub account or set up a git credential helper for https://github.com. Then run the command again.`;
+  }
+
+  return `Fetching the marketplace from GitHub failed on both attempts. ${attemptText(first)}\n\n${attemptText(last)}`;
+}
+
+function attemptText(attempt: GitHubTransportAttemptFailure): string {
+  return `${GITHUB_TRANSPORT_LABELS[attempt.transport]} (${attempt.url}): ${attempt.error.message}`;
 }
 
 function quotedName(name: string): string {

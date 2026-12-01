@@ -1,14 +1,19 @@
 /**
  * @fileoverview Steps that publish plugins, shared by every plugin verb: the
  * plugins a git repository on the git host holds, the plugins a marketplace
- * offers from those repositories, and the changes to a plugin a marketplace
- * already offers.
+ * offers from those repositories, the skill repositories a repository holds
+ * as submodules, the planted submodules that git refuses or cannot fetch, and
+ * the changes to a plugin a marketplace already offers.
  *
- * The first statement of a git repository's plugins publishes it, and each
- * later one publishes a new revision. A marketplace offers git plugins after
+ * The first statement of a git repository's plugins, or of a skill
+ * repository's skills, publishes it, and each later one publishes a new
+ * revision. A marketplace offers git plugins after
  * the repositories hold them. A step that changes a plugin the marketplace
  * already offers, such as giving it a component Pi does not support, an
  * agent, or an executable file, follows the plugins the marketplace offers.
+ * One `Then` reads the file outside a marketplace that a published plugin's
+ * manifest links to, which only that publishing step writes. The other checks
+ * that the command of a planted submodule URL never wrote its file.
  */
 
 import assert from "node:assert/strict";
@@ -25,21 +30,38 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 
-import { type DataTable, Given } from "@cucumber/cucumber";
+import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
 import {
   gitPluginEntry,
   offerGitPlugins,
   publishPluginRepository,
   pushLinkedManifest,
+  pushLinkedSkillFile,
   pushPluginRepository,
   readGitPluginOffers,
   readRepositoryPlugins,
   repositoryPluginRoot,
 } from "../../lib/git-plugin.ts";
-import { runGit } from "../../lib/hermetic-git.ts";
+import {
+  assertPushedSubmodule,
+  attachSubmodule,
+  attachSubmoduleByPath,
+  COMMAND_SUBMODULE_URL,
+  latestRevision,
+  plantSubmodule,
+  publishSkillRepository,
+  pushSkillRepository,
+  readRepositorySkills,
+  siblingUrl,
+  SUBMODULE_COMMAND_MARKER,
+  submoduleEntries,
+} from "../../lib/git-submodules.ts";
+import { runFailingGit, runGit } from "../../lib/hermetic-git.ts";
+import { LINKED_SKILL_TARGET } from "../../lib/path-marketplace.ts";
 import {
   linkPublishedManifest,
+  linkPublishedSkillFile,
   publishAgent,
   publishOutputStyle,
   publishReadOnlySkillDirectory,
@@ -53,6 +75,7 @@ import {
 import { READ_ONLY_SKILL_REMOVAL_ERROR_TOKEN } from "../../lib/run-tokens.ts";
 
 import type { GitPluginRepository, RepositoryPlugin } from "../../lib/git-plugin.ts";
+import type { RepositorySkill } from "../../lib/git-submodules.ts";
 import type { PublishedMarketplace } from "../../lib/published-marketplace.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -121,9 +144,161 @@ Given(
   },
 );
 
+/**
+ * Publishes the skill repository `name` holding `skills` the first time a
+ * scenario names it, in a work tree its release removes, and pushes a new
+ * revision of it every later time.
+ */
+async function publishSkillRevision(
+  world: ScenarioWorld,
+  name: string,
+  skills: readonly RepositorySkill[],
+): Promise<GitPluginRepository> {
+  const recorded = world.gitRepository(name);
+  if (recorded !== undefined) {
+    return pushSkillRepository(recorded, skills);
+  }
+
+  const workTree = path.join(world.tokens.home, PLUGIN_REPOSITORIES_DIRECTORY, name);
+  world.onRelease(() => rm(workTree, { recursive: true, force: true }));
+  return publishSkillRepository(world.gitHost, workTree, name, skills);
+}
+
+// D-SG-36: a skill repository is published beside the plugin repositories
+// and recorded with them, so a later step can attach it. A later statement
+// publishes a new revision that keeps the repository's own submodules, so
+// attaching it again moves the gitlink of its parent.
+Given(
+  "the git repository {string} holds these skills:",
+  async function (this: ScenarioWorld, name: string, table: DataTable) {
+    const skills = readRepositorySkills(table);
+    const repository = await publishSkillRevision(this, name, skills);
+    this.recordGitRepository(repository);
+    const pushed = await runGit(
+      repository.bareRepository,
+      repository.gitHome,
+      "ls-tree",
+      "-r",
+      "--name-only",
+      "main",
+    );
+    assert.deepStrictEqual(
+      pushed.split("\n").sort(),
+      [
+        ...skills.map((skill) => path.posix.join(skill.path, "SKILL.md")),
+        ...(await submoduleEntries(repository)),
+      ].sort(),
+    );
+  },
+);
+
+Given(
+  "the git repository {string} holds the git repository {string} as a submodule at {string}",
+  async function (this: ScenarioWorld, parent: string, child: string, at: string) {
+    const attached = this.requireGitRepository(child);
+    const repository = await attachSubmodule(this.requireGitRepository(parent), attached, at);
+    this.recordGitRepository(repository);
+    await assertPushedSubmodule(repository, at, siblingUrl(child), latestRevision(attached));
+  },
+);
+
+// D-SG-38: the `.gitmodules` URL is the absolute path of the child's bare
+// repository on disk, which git refuses for a submodule when Pi clones the
+// parent.
+Given(
+  "the git repository {string} holds the git repository {string} as a submodule at {string}, named by its absolute path",
+  async function (this: ScenarioWorld, parent: string, child: string, at: string) {
+    const attached = this.requireGitRepository(child);
+    const repository = await attachSubmoduleByPath(this.requireGitRepository(parent), attached, at);
+    this.recordGitRepository(repository);
+    await assertPushedSubmodule(repository, at, attached.bareRepository, latestRevision(attached));
+  },
+);
+
+/**
+ * Plants a submodule of the git repository `parent` at `at` whose
+ * `.gitmodules` URL is `url` and whose gitlink records a commit of `parent`
+ * itself, which no other repository holds, records the new revision, and
+ * checks that it was pushed.
+ */
+async function plantSubmoduleRevision(
+  world: ScenarioWorld,
+  parent: string,
+  at: string,
+  url: string,
+): Promise<void> {
+  const published = world.requireGitRepository(parent);
+  const repository = await plantSubmodule(published, at, url);
+  world.recordGitRepository(repository);
+  await assertPushedSubmodule(repository, at, url, latestRevision(published));
+}
+
+// D-SG-38: the `.gitmodules` URL is written as the scenario gives it.
+Given(
+  "the git repository {string} holds a submodule at {string} with the url {string}",
+  async function (this: ScenarioWorld, parent: string, at: string, url: string) {
+    await plantSubmoduleRevision(this, parent, at, url);
+  },
+);
+
+// The gitlink names the child by its relative URL, as an attached
+// submodule does, but records a commit of the parent, which the child's
+// repository does not hold.
+Given(
+  "the git repository {string} holds the git repository {string} as a submodule at {string}, at a commit it does not hold",
+  async function (this: ScenarioWorld, parent: string, child: string, at: string) {
+    const attached = this.requireGitRepository(child);
+    const commit = latestRevision(this.requireGitRepository(parent));
+    await runFailingGit(attached.bareRepository, attached.gitHome, {}, "cat-file", "-e", commit);
+    await plantSubmoduleRevision(this, parent, at, siblingUrl(child));
+  },
+);
+
+// The gitlink names, by its relative URL, a repository of the
+// parent's owner that the git host does not serve.
+Given(
+  "the git repository {string} holds a submodule at {string} from the git repository {string}, which the git host does not have",
+  async function (this: ScenarioWorld, parent: string, at: string, child: string) {
+    assert.strictEqual(this.gitRepository(child), undefined);
+    await assert.rejects(stat(this.gitHost.repositoryPath(child)), { code: "ENOENT" });
+    await plantSubmoduleRevision(this, parent, at, siblingUrl(child));
+  },
+);
+
+// D-SG-38: the `.gitmodules` URL is an `ext::` command that would
+// write a file in Pi's home directory. No such file may exist beforehand.
+Given(
+  "the git repository {string} holds a submodule at {string} whose url runs a command",
+  async function (this: ScenarioWorld, parent: string, at: string) {
+    await assert.rejects(stat(path.join(this.tokens.home, SUBMODULE_COMMAND_MARKER)), {
+      code: "ENOENT",
+    });
+    await plantSubmoduleRevision(this, parent, at, COMMAND_SUBMODULE_URL);
+  },
+);
+
 // Files that a plugin's manifest links to from outside its repository live
 // apart from the work trees, which a later revision replaces.
 const LINKED_MANIFESTS_DIRECTORY = "linked-manifests";
+
+/**
+ * Asserts that `file`, inside the work tree of `published`, is a symbolic
+ * link, and that the `main` branch of its bare repository holds it as a link.
+ */
+async function assertPushedLink(
+  published: {
+    readonly workTree: string;
+    readonly bareRepository: string;
+    readonly gitHome: string;
+  },
+  file: string,
+): Promise<void> {
+  const { workTree, bareRepository, gitHome } = published;
+  const relative = path.relative(workTree, file).split(path.sep).join("/");
+  assert.strictEqual((await lstat(file)).isSymbolicLink(), true, `${relative} is not a link`);
+  const entry = await runGit(bareRepository, gitHome, "ls-tree", "main", "--", relative);
+  assert.strictEqual(entry.split(" ")[0], "120000", `${relative} is not a pushed link`);
+}
 
 /**
  * Pushes the manifest of the plugin `plugin` of the git repository `name` as
@@ -138,25 +313,10 @@ async function pushLinkedManifestRevision(
 ): Promise<void> {
   const repository = await pushLinkedManifest(world.requireGitRepository(name), plugin, target);
   world.recordGitRepository(repository);
-  const manifest = path.posix.join(
-    path.relative(repository.workTree, repositoryPluginRoot(repository, plugin)),
-    ".claude-plugin",
-    "plugin.json",
+  await assertPushedLink(
+    repository,
+    path.join(repositoryPluginRoot(repository, plugin), ".claude-plugin", "plugin.json"),
   );
-  assert.strictEqual(
-    (await lstat(path.join(repository.workTree, manifest))).isSymbolicLink(),
-    true,
-    `${manifest} of ${name} is not a link`,
-  );
-  const entry = await runGit(
-    repository.bareRepository,
-    repository.gitHome,
-    "ls-tree",
-    "main",
-    "--",
-    manifest,
-  );
-  assert.strictEqual(entry.split(" ")[0], "120000", `${manifest} of ${name} is not a pushed link`);
 }
 
 Given(
@@ -174,6 +334,19 @@ Given(
     this.onRelease(() => rm(directory, { recursive: true, force: true }));
     await mkdir(directory, { recursive: true });
     await pushLinkedManifestRevision(this, name, plugin, path.join(directory, "plugin.json"));
+  },
+);
+
+// D-SG-11, SG-MIG-01: the revision commits the link, so a mirror holds a link
+// that a copy writes as a link, or as a text file when the copy keeps the git
+// settings of a mirror an earlier version made.
+Given(
+  "the plugin {string} of the git repository {string} links a file of its skill to another file of the skill",
+  async function (this: ScenarioWorld, plugin: string, name: string) {
+    const { repository, link } = await pushLinkedSkillFile(this.requireGitRepository(name), plugin);
+    this.recordGitRepository(repository);
+    assert.strictEqual(await readlink(link), LINKED_SKILL_TARGET);
+    await assertPushedLink(repository, link);
   },
 );
 
@@ -207,6 +380,21 @@ Given(
       await readFile(path.join(published.root, "plugins", plugin, file), "utf8"),
       text,
     );
+  },
+);
+
+// D-SG-11, SG-MIG-01: a git publication commits the link, so its clone holds
+// a link that system git writes as a link, or as a text file in a clone whose
+// settings an earlier version made.
+Given(
+  "the published plugin {string} of the marketplace {string} links a file of its skill to another file of the skill",
+  async function (this: ScenarioWorld, plugin: string, name: string) {
+    const published = this.requirePublished(name);
+    const link = await linkPublishedSkillFile(published, plugin);
+    assert.strictEqual(await readlink(link), LINKED_SKILL_TARGET);
+    if (published.kind === "url" || published.kind === "github") {
+      await assertPushedLink({ ...published, workTree: published.root }, link);
+    }
   },
 );
 
@@ -375,3 +563,21 @@ Given(
     assert.strictEqual((await stat(target)).mode & 0o777, 0o755);
   },
 );
+
+// D-PL2-17, D-PL2-24: a refused manifest is read through its link only to
+// decide the refusal, so the file outside keeps the text the publication wrote.
+Then(
+  "the file outside the marketplace that the published plugin {string} of the marketplace {string} links its manifest to holds this text:",
+  async function (this: ScenarioWorld, plugin: string, name: string, text: string) {
+    const target = path.join(this.tokens.home, LINKED_MANIFESTS_DIRECTORY, name, `${plugin}.json`);
+    assert.strictEqual(await readFile(target, "utf8"), text);
+  },
+);
+
+// D-SG-38: the command of a submodule URL never ran, so the file it
+// would write in Pi's home directory does not exist.
+Then("the command of the submodule url has not run", async function (this: ScenarioWorld) {
+  await assert.rejects(stat(path.join(this.tokens.home, SUBMODULE_COMMAND_MARKER)), {
+    code: "ENOENT",
+  });
+});

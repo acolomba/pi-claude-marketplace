@@ -27,6 +27,7 @@
 
 import path from "node:path";
 
+import { isPluginCloneKey } from "../../domain/clone-key.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { resolveStrict } from "../../domain/plugin-resolver.ts";
@@ -222,9 +223,6 @@ function refusal(
   return new RecordedServersUnreadableError(reason, source.pluginName, source.marketplace.name);
 }
 
-/** `pluginCloneKey` (`<12hex>-<sha12>`) and `pluginMirrorKey` (`<12hex>`) outputs. */
-const CLONE_KEY = /^[0-9a-f]{12}(?:-[0-9a-f]{12})?$/;
-
 /**
  * D-PL2-23: the `plugin-clones/` entry that owns a record, or `undefined` when
  * the record runs in place in its marketplace. Records carry no source kind,
@@ -269,7 +267,7 @@ async function owningRoot(source: LegacyServersSource): Promise<string> {
 
   const cloneKey = cloneKeyOf(record, locations.pluginClonesDir);
   if (cloneKey !== undefined) {
-    if (!CLONE_KEY.test(cloneKey)) {
+    if (!isPluginCloneKey(cloneKey)) {
       throw new Error(`plugin root is not inside a plugin clone: ${cloneKey}`);
     }
 

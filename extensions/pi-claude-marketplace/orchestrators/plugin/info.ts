@@ -114,8 +114,13 @@ import {
 } from "../../shared/probe-classifiers.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
-import { DEFAULT_CREDENTIAL_OPS, buildCloneAuth } from "../auth-host.ts";
-import { crossScopeFlag, marketplaceNotAddedMessage } from "../marketplace/shared.ts";
+import { authBundleFor } from "../auth-host.ts";
+import { pluginCloneTransport, withOwnCloneNotes } from "../github-transport.ts";
+import {
+  crossScopeFlag,
+  defaultPluginTransportContext,
+  marketplaceNotAddedMessage,
+} from "../marketplace/shared.ts";
 import {
   legacyServersSourceFor,
   readLegacyServers,
@@ -125,16 +130,21 @@ import { collectMarketplaceRecordsByScope, type ScopedMarketplaceRecord } from "
 
 import {
   canonicalCloneUrl,
+  isPinnedSource,
   materializeOrRefreshPluginMirror,
   materializePluginClone,
-  networkCloneUrl,
   resolveGitPluginRootWithSubdir,
   resolvePluginPin,
+  sourceWantsSubmodules,
 } from "./clone-cache.ts";
 import { workflowAgentNotes } from "./discover-names.ts";
 import { makePresenceProbe } from "./git-source-probe.ts";
 import { withMcpServerStatus } from "./info-mcp-status.ts";
-import { PLUGIN_INFO_CONTEXT, type PluginInfoCascadeMsg } from "./info.messaging.ts";
+import {
+  PLUGIN_INFO_CONTEXT,
+  type PluginInfoCascadeMsg,
+  withInfoCloneNote,
+} from "./info.messaging.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { mcpDependencyOf, recordMcpDependency } from "./mcp-verdict.ts";
 import { resolveDeclaredPluginVersion } from "./shared.ts";
@@ -153,7 +163,8 @@ import type { NotificationContext, SoftDepStatus } from "../../platform/pi-api.t
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { AuthAttemptResult, CredentialOps, DeviceFlowHttp } from "../auth-host.ts";
+import type { CloneTransport, PluginTransportContext } from "../github-transport.ts";
+import type { PinnedGitSource } from "./clone-cache.ts";
 import type { WorkflowNoteScript } from "./discover-names.ts";
 import type { Dirent } from "node:fs";
 
@@ -208,12 +219,11 @@ export interface GetPluginInfoOptions {
    * inject mock-backed versions so `info --fetch` runs without the network.
    */
   readonly cloneCacheSeam?: InfoCloneCacheSeam;
-  /** FTCH-06 credential seam (install parity); tests inject a mock. */
-  readonly credentialOps?: CredentialOps;
-  /** FTCH-06 Device Flow HTTP seam (install parity); tests inject a mock. */
-  readonly deviceFlowHttp?: DeviceFlowHttp;
-  /** FTCH-06 / D-79-02 once-per-host auth memo. */
-  readonly authMemo?: Map<string, AuthAttemptResult>;
+  /**
+   * OQ-7, D-SG-19: the command's GitHub transport context for `--fetch`.
+   * Omitted, `info --fetch` makes one for the command.
+   */
+  readonly transportContext?: PluginTransportContext;
 }
 
 /**
@@ -246,25 +256,27 @@ export interface InfoCloneCacheSeam {
  * FTCH-03 / D-81-05: derive the per-command fetch context from the caller
  * options. Returns undefined unless `--fetch` was passed (so every row builder
  * stays fs-only for bare info). Production defaults to the real clone-cache
- * imports + `DEFAULT_CREDENTIAL_OPS`; tests inject mock-backed seams. The
- * command-scope auth memo caps a Device Flow at once per host (D-79-02).
+ * imports; tests inject mock-backed seams. Every clone binds the bundle of
+ * its address (`authBundleFor`, FTCH-06), and the command's one transport
+ * context, the caller's or one `newTransportContext` makes, gives every clone
+ * of both scopes one probe (OQ-7, D-SG-19).
  */
-function buildInfoFetchContext(opts: GetPluginInfoOptions): InfoFetchContext | undefined {
+function buildInfoFetchContext(
+  opts: GetPluginInfoOptions,
+  newTransportContext: () => PluginTransportContext,
+): InfoFetchContext | undefined {
   if (opts.fetch !== true) {
     return undefined;
   }
 
   return {
-    ctx: opts.ctx,
-    run: opts.run,
     seam: opts.cloneCacheSeam ?? {
       resolvePluginPin,
       materializePluginClone,
       materializeOrRefreshPluginMirror,
     },
-    credentialOps: opts.credentialOps ?? DEFAULT_CREDENTIAL_OPS,
-    ...(opts.deviceFlowHttp !== undefined && { deviceFlowHttp: opts.deviceFlowHttp }),
-    authMemo: opts.authMemo ?? new Map<string, AuthAttemptResult>(),
+    transportContext: opts.transportContext ?? newTransportContext(),
+    subject: `${opts.plugin}@${opts.marketplace}`,
   };
 }
 
@@ -2457,20 +2469,19 @@ function buildNonPathInstalledRow(
 }
 
 /**
- * FTCH-06 / D-81-05: the per-command auth + seam context for the `info --fetch`
+ * FTCH-06 / D-81-05: the per-command seam context for the `info --fetch`
  * hook. Built once in `getPluginInfoWithReader` when `opts.fetch === true`,
  * threaded down to the git-source row builders. `locations` are supplied
- * per-block by the caller. Mirrors the install clone-probe's auth bundle
- * wiring; info reaches the git surface ONLY through the `clone-cache.ts` seam
- * + `auth-host.ts` re-exports (BLOCK F in `eslint.config.js`, NFR-5).
+ * per-block by the caller. Each clone binds `authBundleFor` of its address,
+ * as the install clone probe does; info reaches the git surface ONLY through
+ * the `clone-cache.ts` seam (BLOCK F in `eslint.config.js`, NFR-5).
  */
 interface InfoFetchContext {
-  readonly ctx: NotificationContext;
-  readonly run: NotificationRun;
   readonly seam: InfoCloneCacheSeam;
-  readonly credentialOps: CredentialOps;
-  readonly deviceFlowHttp?: DeviceFlowHttp;
-  readonly authMemo?: Map<string, AuthAttemptResult>;
+  /** OQ-7: the command's transport context, shared by both scopes' clones. */
+  readonly transportContext: PluginTransportContext;
+  /** D-SG-22: the subject the clones note under, `<plugin>@<marketplace>`. */
+  readonly subject: string;
 }
 
 /**
@@ -2493,38 +2504,50 @@ type GitProbe = (source: GitBackedSource) => Promise<GitPluginRootResult>;
  * `install-clone-probe.ts::probeInstallClone`; the pinned/unpinned fork lives inside the
  * callback so info still names no git surface (it reaches the seam only by name).
  * The probe takes no lock itself: the row builders run it and the row read in
- * one locked body (`runFetchLocked`, GLK-05).
+ * one locked body (`runFetchLocked`, GLK-05). OQ-7: the clone and the mirror
+ * refresh get a transport over the command's context; a pinned source's pin is
+ * its sha and sends nothing.
+ *
+ * D-SG-36: the mirror of a `github` or `url` source is refreshed with its
+ * submodules (`sourceWantsSubmodules`), so a later install copies them from
+ * the mirror with no network. The submodules come inside `info --fetch`,
+ * which already reaches the network; plain `info` never refreshes (NFR-5).
  */
 function makeFetchProbe(locations: ScopedLocations, fetchCtx: InfoFetchContext): GitProbe {
+  const transportOf = (gitSource: GitBackedSource): CloneTransport =>
+    pluginCloneTransport(fetchCtx.transportContext, gitSource, fetchCtx.subject);
+
   async function probeUnpinned(gitSource: GitBackedSource): Promise<GitPluginRootResult> {
     const cloneUrl = canonicalCloneUrl(gitSource);
-    const authBundle = buildCloneAuth(cloneUrl, gitSource.kind, fetchCtx);
+    const authBundle = authBundleFor(cloneUrl, gitSource.kind);
     const { pluginRoot: mirrorRoot, resolvedSha } =
       await fetchCtx.seam.materializeOrRefreshPluginMirror({
         locations,
         cloneUrl,
-        networkUrl: networkCloneUrl(gitSource),
         ...(gitSource.ref !== undefined && { ref: gitSource.ref }),
         auth: authBundle,
+        transport: transportOf(gitSource),
+        submodules: sourceWantsSubmodules(gitSource),
       });
     return resolveGitPluginRootWithSubdir(gitSource, mirrorRoot, resolvedSha);
   }
 
-  async function probePinned(gitSource: GitBackedSource): Promise<GitPluginRootResult> {
+  async function probePinned(gitSource: PinnedGitSource): Promise<GitPluginRootResult> {
+    const transport = transportOf(gitSource);
     const { cloneUrl, pin, ref } = await fetchCtx.seam.resolvePluginPin({ source: gitSource });
     const cloneRoot = await fetchCtx.seam.materializePluginClone({
       locations,
       cloneUrl,
-      networkUrl: networkCloneUrl(gitSource),
       pin,
       ...(ref !== undefined && { ref }),
-      resolveAuth: () => buildCloneAuth(cloneUrl, gitSource.kind, fetchCtx),
+      resolveAuth: () => authBundleFor(cloneUrl, gitSource.kind),
+      transport,
     });
     return resolveGitPluginRootWithSubdir(gitSource, cloneRoot, pin);
   }
 
   return (gitSource) =>
-    gitSource.sha === undefined ? probeUnpinned(gitSource) : probePinned(gitSource);
+    isPinnedSource(gitSource) ? probePinned(gitSource) : probeUnpinned(gitSource);
 }
 
 /**
@@ -2574,11 +2597,12 @@ function lockHeldRow(pluginName: string, version: string | undefined): PluginInf
 /**
  * FTCH-04 / D-81-04 / GLK-01: fold a git-source fetch/read throw to a
  * closed-set reason. An `info --fetch` materialize failure narrows through the
- * shared host ladder with the plugin-clone rule (D-PL7-02): HttpError 401/403
- * and a denied/expired Device Flow's `UserCanceledError` -> `authentication
- * required`, network errnos -> `network unreachable`, a host 404/410 or a
- * missing pin -> `source missing`, any other HTTP status -> `network error`,
- * as `fetch` and install read the same answer. Info rows have no cause slot,
+ * shared host ladder with the plugin-clone rule (D-PL7-02): git's `https-auth`
+ * failure (GAUTH-04) ->
+ * `authentication required`, a host git cannot reach -> `network
+ * unreachable`, a host 404/410 or a missing pin -> `source missing`, any
+ * other HTTP status -> `network error`, as `fetch` and install read the same
+ * answer. Info rows have no cause slot,
  * so the reason token is the whole report (D-PL7-03). Any other throw
  * (warm-tree disk error, etc.) falls through to the existing
  * `narrowProbeError` ladder. Never returns a new REASONS member.
@@ -3639,9 +3663,58 @@ async function readProjectInstallRecord(
   }
 }
 
+/**
+ * Builds the block of one scope the info fan-out found, with its companion
+ * requirements and its MCP server states. D-SG-22: under `--fetch` the scope
+ * clones over its own view of the command's notes, so its row names the
+ * GitHub clone this scope ran and never the other scope's.
+ */
+async function buildScopeBlock(args: {
+  readonly reader: PluginInfoReader;
+  readonly env: ClaudeEnv;
+  readonly opts: GetPluginInfoOptions;
+  readonly scoped: ScopedMarketplaceRecord;
+  readonly fetchCtx: InfoFetchContext | undefined;
+  readonly projectRecord: PluginInstallRecord | undefined;
+}): Promise<InfoBlock> {
+  const { reader, env, opts, scoped, fetchCtx, projectRecord } = args;
+  const scopeFetch =
+    fetchCtx === undefined
+      ? undefined
+      : { ...fetchCtx, transportContext: withOwnCloneNotes(fetchCtx.transportContext) };
+  const scopeBlock = await buildBlock({
+    reader,
+    env,
+    marketplace: opts.marketplace,
+    pluginName: opts.plugin,
+    scope: scoped.scope,
+    mpRecord: scoped.record,
+    autoupdate: scoped.autoupdate,
+    declaredEnabled: scoped.declaredEnabled,
+    cwd: opts.cwd,
+    mcpImplementation: opts.run.softDeps.mcpImplementation,
+    ...(scopeFetch !== undefined && { fetchCtx: scopeFetch }),
+  });
+  const noted: InfoBlock = {
+    ...scopeBlock,
+    block: withInfoCloneNote(
+      scopeBlock.block,
+      scopeFetch?.transportContext.notes,
+      `${opts.plugin}@${opts.marketplace}`,
+    ),
+  };
+  return withServerStatus(
+    withCompanionRequirements(noted, opts.run.softDeps),
+    scoped,
+    opts,
+    projectRecord,
+  );
+}
+
 async function getPluginInfoWithReader(
   reader: PluginInfoReader,
   env: ClaudeEnv,
+  newTransportContext: () => PluginTransportContext,
   opts: GetPluginInfoOptions,
 ): Promise<void> {
   // INFO-03 iteration order: project-first per MSG-GR-3 when both
@@ -3653,7 +3726,7 @@ async function getPluginInfoWithReader(
   // miss when pinned, on the mirror refresh when unpinned -- MIRR-02) before
   // resolving. Omitted `fetch` leaves it undefined -> every row builder stays
   // on the fs-only presence probe (bare info is network-free).
-  const fetchCtx = buildInfoFetchContext(opts);
+  const fetchCtx = buildInfoFetchContext(opts, newTransportContext);
 
   // Collect (scope, record) tuples so the fan-out renderer preserves the
   // outer-loop iteration order. The fan-out itself is shared with the
@@ -3705,27 +3778,11 @@ async function getPluginInfoWithReader(
   // Destructure to make the branch choice unambiguous and avoid the
   // silent fall-through hazard `if (found.length === 1) / if (sole !==
   // undefined)` has under `noUncheckedIndexedAccess`.
+  const buildScope = (scoped: ScopedMarketplaceRecord): Promise<InfoBlock> =>
+    buildScopeBlock({ reader, env, opts, scoped, fetchCtx, projectRecord });
   const [sole, ...rest] = found;
   if (sole !== undefined && rest.length === 0) {
-    const soleBlock = await buildBlock({
-      reader,
-      env,
-      marketplace: opts.marketplace,
-      pluginName: opts.plugin,
-      scope: sole.scope,
-      mpRecord: sole.record,
-      autoupdate: sole.autoupdate,
-      declaredEnabled: sole.declaredEnabled,
-      cwd: opts.cwd,
-      mcpImplementation: opts.run.softDeps.mcpImplementation,
-      ...(fetchCtx !== undefined && { fetchCtx }),
-    });
-    const built = await withServerStatus(
-      withCompanionRequirements(soleBlock, opts.run.softDeps),
-      sole,
-      opts,
-      projectRecord,
-    );
+    const built = await buildScope(sole);
     notify(opts.ctx, opts.run, built.block);
     emitFetchSkip(opts, scopes, [built]);
     return;
@@ -3746,29 +3803,7 @@ async function getPluginInfoWithReader(
   // rule on the partial-failure path so a failure in one scope cannot hide
   // behind a healthy other-scope render; callers wanting strict IL-2 must pass
   // `--scope`. Block order follows the project-first scope iteration (MSG-GR-3).
-  const built = await Promise.all(
-    found.map(async (f) => {
-      const scopeBlock = await buildBlock({
-        reader,
-        env,
-        marketplace: opts.marketplace,
-        pluginName: opts.plugin,
-        scope: f.scope,
-        mpRecord: f.record,
-        autoupdate: f.autoupdate,
-        declaredEnabled: f.declaredEnabled,
-        cwd: opts.cwd,
-        mcpImplementation: opts.run.softDeps.mcpImplementation,
-        ...(fetchCtx !== undefined && { fetchCtx }),
-      });
-      return withServerStatus(
-        withCompanionRequirements(scopeBlock, opts.run.softDeps),
-        f,
-        opts,
-        projectRecord,
-      );
-    }),
-  );
+  const built = await Promise.all(found.map(buildScope));
   const blocks = built.map((b) => b.block);
   const infoBlocks = blocks.filter((b) => b.plugin.status !== "failed");
   const failedBlocks = blocks.filter((b) => b.plugin.status === "failed");
@@ -3803,11 +3838,13 @@ async function getPluginInfoWithReader(
  * Creates the plugin-info command with an explicit read-only filesystem
  * capability. `env` is the environment the MCP server variable lists are
  * computed from (AVAR-04, AVAR-05); production passes Pi's process
- * environment.
+ * environment. `newTransportContext` makes the one transport context of an
+ * `info --fetch` command whose caller gives none (OQ-7, D-SG-19).
  */
 export function createGetPluginInfo(
   reader: PluginInfoReader,
   env: ClaudeEnv = process.env,
+  newTransportContext: () => PluginTransportContext = defaultPluginTransportContext,
 ): (opts: GetPluginInfoOptions) => Promise<void> {
-  return (opts) => getPluginInfoWithReader(reader, env, opts);
+  return (opts) => getPluginInfoWithReader(reader, env, newTransportContext, opts);
 }

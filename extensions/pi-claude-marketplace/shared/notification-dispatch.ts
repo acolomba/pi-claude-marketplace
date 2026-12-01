@@ -29,6 +29,7 @@
 import { hookDebugLog } from "./debug-log.ts";
 import { resolveCommandError } from "./notification-command-error.ts";
 import {
+  composeMarketplaceCloneLines,
   composePluginLines,
   composeReconcileAppliedBody,
   formatEnvelopeArguments,
@@ -79,7 +80,6 @@ import type {
   AutoapplyStatusSurface,
   BackgroundUpdatePlugin,
   CascadeNotificationMessage,
-  DeviceFlowPrompt,
   HookSurface,
   LoadSurface,
   McpConfigNotice,
@@ -125,7 +125,6 @@ function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentatio
     case "internal-error":
       return true;
     case "diagnostic":
-    case "device-flow-prompt":
     case "reconcile-aborted":
     case "plugin-path-skipped":
     case "async-rewake-summary":
@@ -377,29 +376,6 @@ export function notifyDiagnostic(
 }
 
 /**
- * RAWS-03 / D-09: shows the Device Flow prompt as the `device-flow-prompt`
- * kind. `auth-host.ts` binds the domain's device-code callback to this helper.
- * AUTH-09: it copies the two prompt values by name, so no other member of
- * `prompt` reaches the kind. The text strategy composes the sentence at
- * explicit `"info"` severity.
- */
-export function notifyDeviceFlowPrompt(
-  ctx: NotificationContext,
-  run: NotificationRun,
-  prompt: DeviceFlowPrompt,
-): void {
-  emitPresentation(
-    ctx,
-    run,
-    resolveRawSurface({
-      kind: "device-flow-prompt",
-      verificationUri: prompt.verificationUri,
-      userCode: prompt.userCode,
-    }),
-  );
-}
-
-/**
  * AFILE-04 / AFILE-02 / AFILE-06 / AVAR-04 / ANAME-07 / AMIG-01 / D-PG9-14 /
  * D-PG10-21: the one surface for MCP config notices. Bridges report the facts and
  * orchestrators call this after their own row. It emits one
@@ -555,13 +531,14 @@ function foldAdvisories(
 }
 
 /**
- * One text block per marketplace: its header, then its plugin lines. It writes
- * the same lines as grammar's `composeMarketplaceBlock`; the dispatch and
- * notify-context owner suites pin the bytes.
+ * One text block per marketplace: its header, its clone note (D-SG-22), then
+ * its plugin lines. It writes the same lines as grammar's
+ * `composeMarketplaceBlock`; the dispatch and notify-context owner suites pin
+ * the bytes.
  */
 function composeContextBlocks(marketplaces: readonly ResolvedMarketplace[]): string[] {
   return marketplaces.map((mp) => {
-    const lines = [renderMpHeader(mp)];
+    const lines = [renderMpHeader(mp), ...composeMarketplaceCloneLines(mp)];
     for (const row of mp.plugins) {
       lines.push(...composePluginLines(row, mp.scope));
     }

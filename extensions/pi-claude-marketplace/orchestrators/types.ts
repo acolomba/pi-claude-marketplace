@@ -15,6 +15,7 @@ import type { McpDependency } from "../shared/concerns/soft-dep.ts";
 import type { CleanupFailure } from "../shared/errors.ts";
 import type { NotificationRun } from "../shared/notification-run.ts";
 import type {
+  CloneTransportNote,
   McpConfigNotice,
   PluginFailedMessage,
   PluginInstalledMessage,
@@ -25,6 +26,7 @@ import type { DegradeKind } from "../shared/notify-reasons.ts";
 import type { DiscoveryWarning, StagingWarning } from "../shared/staging-warnings.ts";
 import type { Scope } from "../shared/types.ts";
 import type { RollbackPartial } from "../transaction/phase-ledger.ts";
+import type { PluginTransportContext } from "./github-transport.ts";
 import type { LedgerDegradationSignals } from "./plugin/shared.ts";
 
 export interface ReinstallOutcomeBase {
@@ -342,6 +344,14 @@ export interface PluginUpdateBase {
   readonly dependencyRows?: readonly UpdateDependencyRow[];
   /** D-PL10-16: dependency warnings retain their member identity through an update. */
   readonly dependencyStagingDiagnostics?: readonly DependencyStagingDiagnostic[];
+  /**
+   * D-SG-22: the transport note of the GitHub clone this update ran, which
+   * the autoupdate cascade's row shows under it. Only the autoupdate seam
+   * (`PluginUpdateFn`) sets it, from the target's own view of the run's
+   * notes; the direct update reads its own notes and leaves it unset. Absent
+   * when the update cloned nothing over GitHub (NREG-01, OQ-3).
+   */
+  readonly clone?: CloneTransportNote;
 }
 
 /** UPD-DEP-D1: a dependency a move changed, with the row that reports it. */
@@ -676,6 +686,13 @@ export interface ScopeDependencyInstallRequest {
     readonly marketplace: string;
     readonly declarers: readonly string[];
   }) => boolean;
+  /**
+   * D-SG-18: the transport context of the command that runs the step, so a
+   * command that runs the step for several marketplaces, beside its own
+   * plugin updates, probes once. A step whose request carries none makes one
+   * of its own.
+   */
+  readonly transportContext?: PluginTransportContext;
 }
 
 /**
@@ -742,6 +759,12 @@ export interface PluginConvergeTarget {
    * runner's own collector applies when absent.
    */
   readonly cleanupClones?: (locations: ScopedLocations) => Promise<unknown>;
+  /**
+   * D-SG-19: the GitHub transport context of the command that runs the move,
+   * so every move of one run follows one probe. Absent, the converge entry
+   * makes one for the call.
+   */
+  readonly transportContext?: PluginTransportContext;
 }
 
 /**

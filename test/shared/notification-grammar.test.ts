@@ -30,11 +30,15 @@ import type {
   MarketplaceNotAddedMessage,
   MarketplaceNotificationMessage,
   McpServerSummaryEntry,
+  PluginDisabledMessage,
   PluginFailedMessage,
   PluginInfoMessage,
   PluginInstalledMessage,
+  PluginManualRecoveryMessage,
   PluginNotificationMessage,
   PluginPartiallyInstalledMessage,
+  PluginPartiallyUpgradableMessage,
+  PluginUpdateSkippedMessage,
   PruneEmptyMessage,
   Reason,
 } from "../../extensions/pi-claude-marketplace/shared/notification-types.ts";
@@ -425,6 +429,288 @@ test("composes descriptions, hints, causes, leaks, and rollback failures in orde
   ]);
 });
 
+test("D-SG-22: renders an installed row's clone note under the row", () => {
+  // arrange
+  const plugin = {
+    status: "installed",
+    severity: "info",
+    needsReload: true,
+    name: "ghp",
+    reasons: [],
+    clone: { note: "ssh-not-configured", url: "https://github.com/acme/ghp.git" },
+  } satisfies ResolvedRow<PluginInstalledMessage>;
+
+  // act
+  const lines = composePluginLines(plugin, "user");
+
+  // assert
+  assert.deepStrictEqual(lines, [
+    "  ● ghp (installed)",
+    "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
+  ]);
+});
+
+test("D-SG-22: renders a marketplace block's clone note and its retry under the header", () => {
+  // arrange
+  const marketplace = {
+    ...MARKETPLACE_BASE,
+    name: "tools",
+    status: "added",
+    clone: {
+      note: "via-ssh",
+      url: "git@github.com:acme/tools.git",
+      retries: ["https://github.com/acme/tools.git"],
+    },
+  } as const satisfies ResolvedMarketplace;
+
+  // act
+  const rendered = composeReconcileAppliedBody([marketplace]);
+
+  // assert
+  assert.equal(
+    rendered,
+    [
+      "● tools [user] (added)",
+      "  Cloning via SSH: git@github.com:acme/tools.git",
+      "  SSH clone failed, retrying with HTTPS: https://github.com/acme/tools.git",
+    ].join("\n"),
+  );
+});
+
+test("D-SG-22: renders a failed row's clone note and each retry before its cause line", () => {
+  // arrange
+  const plugin = {
+    status: "failed",
+    severity: "error",
+    name: "ghp",
+    reasons: ["authentication required"],
+    clone: {
+      note: "via-https",
+      url: "https://github.com/acme/ghp.git",
+      retries: ["git@github.com:acme/ghp.git", "https://github.com/acme/ghp.git"],
+    },
+    failure: {
+      cause: { causeChain: ["both failed"], truncated: false },
+      leaks: [],
+      rollbackPartial: [],
+    },
+  } satisfies ResolvedRow<PluginFailedMessage>;
+
+  // act
+  const lines = composePluginLines(plugin, "user");
+
+  // assert
+  assert.deepStrictEqual(lines, [
+    "  ⊘ ghp (failed) {authentication required}",
+    "    Cloning via HTTPS: https://github.com/acme/ghp.git",
+    "    HTTPS clone failed, retrying with SSH: git@github.com:acme/ghp.git",
+    "    SSH clone failed, retrying with HTTPS: https://github.com/acme/ghp.git",
+    "    cause: both failed",
+  ]);
+});
+
+for (const { retry, transport } of [
+  { retry: "git@github.com:acme/ghp.git", transport: "SSH" },
+  { retry: "ssh://git@github.com/acme/ghp.git", transport: "SSH" },
+  { retry: "git+ssh://git@github.com/acme/ghp.git", transport: "SSH" },
+  { retry: "ssh+git://git@github.com/acme/ghp.git", transport: "SSH" },
+  { retry: "SSH://git@github.com/acme/ghp.git", transport: "SSH" },
+  { retry: "https://github.com/acme/ghp.git", transport: "HTTPS" },
+  { retry: "http://git.example/acme/ghp.git", transport: "HTTP" },
+  { retry: "HTTP://github.com/acme/ghp.git", transport: "HTTP" },
+]) {
+  test(`D-SG-22: names ${transport} as the transport of a retry over ${retry}`, () => {
+    // arrange
+    const plugin = {
+      status: "installed",
+      severity: "info",
+      needsReload: true,
+      name: "ghp",
+      reasons: [],
+      clone: { note: "via-https", url: "https://github.com/acme/ghp.git", retries: [retry] },
+    } satisfies ResolvedRow<PluginInstalledMessage>;
+
+    // act
+    const lines = composePluginLines(plugin, "user");
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      "  ● ghp (installed)",
+      "    Cloning via HTTPS: https://github.com/acme/ghp.git",
+      `    HTTPS clone failed, retrying with ${transport}: ${retry}`,
+    ]);
+  });
+}
+
+test("IN-A-02: renders the via-http note of a marketplace block under its header", () => {
+  // arrange
+  const marketplace = {
+    ...MARKETPLACE_BASE,
+    name: "tools",
+    status: "added",
+    clone: { note: "via-http", url: "http://github.com/acme/tools.git" },
+  } as const satisfies ResolvedMarketplace;
+
+  // act
+  const rendered = composeReconcileAppliedBody([marketplace]);
+
+  // assert
+  assert.equal(
+    rendered,
+    ["● tools [user] (added)", "  Cloning via HTTP: http://github.com/acme/tools.git"].join("\n"),
+  );
+});
+
+test("IN-A-02: renders the via-http note of a plugin row and names an http attempt HTTP in its retry", () => {
+  // arrange
+  const plugin = {
+    status: "installed",
+    severity: "info",
+    needsReload: true,
+    name: "ghp",
+    reasons: [],
+    clone: {
+      note: "via-http",
+      url: "http://github.com/acme/ghp.git",
+      retries: ["git@github.com:acme/ghp.git"],
+    },
+  } satisfies ResolvedRow<PluginInstalledMessage>;
+
+  // act
+  const lines = composePluginLines(plugin, "user");
+
+  // assert
+  assert.deepStrictEqual(lines, [
+    "  ● ghp (installed)",
+    "    Cloning via HTTP: http://github.com/acme/ghp.git",
+    "    HTTP clone failed, retrying with SSH: git@github.com:acme/ghp.git",
+  ]);
+});
+
+test("D-SG-22: starts each line of a labelled clone note with the plugin it names", () => {
+  // arrange
+  const plugin = {
+    status: "failed",
+    severity: "error",
+    name: "app",
+    reasons: ["dependency failed"],
+    clone: {
+      note: "ssh-not-configured",
+      url: "https://github.com/acme/dep.git",
+      retries: ["git@github.com:acme/dep.git"],
+      plugin: "dep@gits",
+    },
+    failure: {
+      cause: { causeChain: ["both failed"], truncated: false },
+      leaks: [],
+      rollbackPartial: [],
+    },
+  } satisfies ResolvedRow<PluginFailedMessage>;
+
+  // act
+  const lines = composePluginLines(plugin, "user");
+
+  // assert
+  assert.deepStrictEqual(lines, [
+    "  ⊘ app (failed) {dependency failed}",
+    "    dep@gits: SSH not configured, cloning via HTTPS: https://github.com/acme/dep.git",
+    "    dep@gits: HTTPS clone failed, retrying with SSH: git@github.com:acme/dep.git",
+    "    cause: both failed",
+  ]);
+});
+
+const ROW_CLONE = { note: "via-ssh", url: "git@github.com:acme/ghp.git" } as const;
+
+/** The resolved failure of a row whose only failure detail is the cause `text`. */
+function causeFailure(text: string): NonNullable<ResolvedRow["failure"]> {
+  return { cause: { causeChain: [text], truncated: false }, leaks: [], rollbackPartial: [] };
+}
+
+for (const { title, row, expectedLines } of [
+  {
+    title: "an update skipped row before its cause line",
+    row: {
+      status: "skipped",
+      name: "ghp",
+      reasons: ["dependents constrain"],
+      failure: causeFailure("held by beta@mp"),
+      clone: ROW_CLONE,
+    } satisfies ResolvedRow<PluginUpdateSkippedMessage>,
+    expectedLines: [
+      "  ⊘ ghp (skipped) {dependents constrain}",
+      "    Cloning via SSH: git@github.com:acme/ghp.git",
+      "    cause: held by beta@mp",
+    ],
+  },
+  {
+    title: "a partially-upgradable row after its description and before its hint",
+    row: {
+      status: "partially-upgradable",
+      name: "ghp",
+      reasons: ["lsp"],
+      description: "summary",
+      hint: "partial-update",
+      clone: ROW_CLONE,
+    } satisfies ResolvedRow<PluginPartiallyUpgradableMessage>,
+    expectedLines: [
+      "  ● ghp (partially-upgradable) {lsp}",
+      "    summary",
+      "    Cloning via SSH: git@github.com:acme/ghp.git",
+      "    Re-run with --partial to update with the supported components.",
+    ],
+  },
+  {
+    title: "a manual recovery row before its cause line",
+    row: {
+      status: "manual recovery",
+      name: "ghp",
+      reasons: ["rollback partial"],
+      failure: causeFailure("restore failed"),
+      clone: ROW_CLONE,
+    } satisfies ResolvedRow<PluginManualRecoveryMessage>,
+    expectedLines: [
+      "  ⊘ ghp (manual recovery) {rollback partial}",
+      "    Cloning via SSH: git@github.com:acme/ghp.git",
+      "    cause: restore failed",
+    ],
+  },
+  {
+    title: "a disabled row after its description and before its hint",
+    row: {
+      status: "disabled",
+      severity: "info",
+      needsReload: true,
+      name: "ghp",
+      reasons: [],
+      description: "summary",
+      hint: "enable",
+      clone: ROW_CLONE,
+    } satisfies ResolvedRow<PluginDisabledMessage>,
+    expectedLines: [
+      "  ◍ ghp (disabled)",
+      "    summary",
+      "    Cloning via SSH: git@github.com:acme/ghp.git",
+      "    Run enable on this plugin to use its components.",
+    ],
+  },
+]) {
+  test(`D-SG-22: renders the clone note of ${title}, and no note line without one`, () => {
+    // arrange
+    const { clone: _clone, ...withoutNote } = row;
+
+    // act
+    const lines = composePluginLines(row, "user");
+    const bare = composePluginLines(withoutNote, "user");
+
+    // assert
+    assert.deepStrictEqual(lines, expectedLines);
+    assert.deepStrictEqual(
+      bare,
+      expectedLines.filter((line) => !line.startsWith("    Cloning via")),
+    );
+  });
+}
+
 test("renders the remedy cause line of a realized disabled row", () => {
   // arrange
   const row = {
@@ -750,6 +1036,44 @@ for (const [status, glyph] of [
     );
   });
 }
+
+test("D-SG-22: renders an info row's clone note and its retry after the description and before the components", () => {
+  // arrange
+  const message: PluginInfoMessage = {
+    kind: "plugin-info",
+    marketplaceName: "gits",
+    marketplaceScope: "user",
+    marketplaceDetails: { autoupdate: false },
+    plugin: {
+      status: "available",
+      name: "ghp",
+      description: "Greets.",
+      componentsResolved: true,
+      components: { skills: ["greet"] },
+      clone: {
+        note: "ssh-not-configured",
+        url: "https://github.com/acme/ghp.git",
+        retries: ["git@github.com:acme/ghp.git"],
+      },
+    },
+  };
+
+  // act
+  const rendered = renderPluginInfo(message);
+
+  // assert
+  assert.equal(
+    rendered,
+    [
+      "● gits [user] <no autoupdate>",
+      "  ○ ghp (available)",
+      "    Greets.",
+      "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
+      "    HTTPS clone failed, retrying with SSH: git@github.com:acme/ghp.git",
+      "    skills: greet",
+    ].join("\n"),
+  );
+});
 
 test("renders the entry-declared dependencies line after the unresolved marker (D-01-32)", () => {
   // arrange
@@ -2117,16 +2441,6 @@ const RAW_SURFACE_ROWS: {
     surface: { kind: "diagnostic", header: "Warnings", lines: ["first", "second"] },
     expectedArguments: ["Warnings\n\nfirst\nsecond", "warning"],
   },
-  // The example values come from catalog-state `device-flow-prompt` in
-  // docs/output-catalog.md; this row holds that byte lock.
-  "device-flow-prompt": {
-    surface: {
-      kind: "device-flow-prompt",
-      verificationUri: "https://github.com/login/device",
-      userCode: "ABCD-1234",
-    },
-    expectedArguments: ["Open https://github.com/login/device and enter: ABCD-1234", "info"],
-  },
   "async-rewake-summary": {
     surface: { kind: "async-rewake-summary", summary: "ready" },
     expectedArguments: ["ready", "info"],
@@ -2290,8 +2604,7 @@ test("AAP-04: formatRawSurface shows the default autoapply and every listed file
 // in caller order, duplicates and empty strings included, and only a
 // zero-length line list emits nothing. RAWS-05 / D-07 / D-08: the hook kinds
 // pass the author's summary and the plugin id through untouched, the cap is
-// data, and only a zero-length summary emits nothing. RAWS-03 / D-09: the
-// device-flow values pass through verbatim, empty or carrying a query string.
+// data, and only a zero-length summary emits nothing.
 for (const { title, surface, expectedArguments } of [
   {
     title: "keeps both blocks when the message equals the usage",
@@ -2344,23 +2657,6 @@ for (const { title, surface, expectedArguments } of [
     title: "keeps duplicate and empty diagnostic lines in caller order",
     surface: { kind: "diagnostic", header: "Warnings", lines: ["a", "", "a"] },
     expectedArguments: ["Warnings\n\na\n\na", "warning"],
-  },
-  {
-    title: "renders empty device-flow values verbatim",
-    surface: { kind: "device-flow-prompt", verificationUri: "", userCode: "" },
-    expectedArguments: ["Open  and enter: ", "info"],
-  },
-  {
-    title: "passes a device-flow URI with a query string through verbatim",
-    surface: {
-      kind: "device-flow-prompt",
-      verificationUri: "https://verify.example/device?user_code=ab%2Fcd&lang=EN",
-      userCode: "ab-CD",
-    },
-    expectedArguments: [
-      "Open https://verify.example/device?user_code=ab%2Fcd&lang=EN and enter: ab-CD",
-      "info",
-    ],
   },
   {
     title: "emits nothing for an empty async-rewake summary",

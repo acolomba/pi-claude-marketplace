@@ -36,6 +36,7 @@ El comando `/claude:plugin` gestiona los mercados y complementos de Claude, como
 ## Requisitos previos
 
 - [Pi Coding Agent](https://pi.dev) 1.5.1 o posterior
+- [Git](https://git-scm.com) 2.25 o posterior.
 - [pi-subagents](https://pi.dev/packages/pi-subagents) 0.87.0 o posterior (opcional pero recomendado, `pi install npm:pi-subagents`)
   - Las herramientas MCP directas del entorno en agentes en segundo plano sin restricciones o solo con exclusiones requieren pi-subagents 0.88.1 o posterior.
 - [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) 7.0.1 o una versión 7.x posterior (opcional, `pi install npm:pi-mcp-adapter`). Admite más funciones de MCP que el MCP integrado de Pi.
@@ -201,8 +202,6 @@ El valor predeterminado es `false`. Cuando `autoapply` está activada, la carga 
 
 Cualquier configuración puede fijar `autoapply`. Gana la configuración más específica que la fija, en este orden: la configuración local del proyecto, la configuración base del proyecto, la configuración local del usuario y la configuración base del usuario. Si una configuración no es válida, por ejemplo porque `autoapply` no es `true` ni `false`, la carga no aplica nada e informa de esa configuración.
 
-Una configuración de usuario no puede desactivar el `autoapply` de un proyecto, porque las configuraciones del proyecto son más específicas. Para desactivarlo en tu máquina, pon `"autoapply": false` en la configuración local del proyecto. Una carga nunca te pide iniciar sesión. Si un clon necesita una credencial que no guardaste, su fila falla, y después `/claude:plugin apply` puede pedirte que inicies sesión.
-
 > [!WARNING]
 > La configuración base de un proyecto suele estar en el control de versiones. Si fija `autoapply` en `true`, iniciar `pi` en ese proyecto instala sus complementos, incluidos sus hooks y servidores MCP, sin preguntar. Lee `.pi/claude-plugins.json` antes de iniciar `pi` en un proyecto que clonaste. Claude Code no tiene este ajuste: no instala un complemento que solo activa la configuración de un proyecto, y tú lo instalas con un comando.
 
@@ -245,7 +244,7 @@ Agrega un mercado desde la abreviatura de repositorio de GitHub `owner/repo`.
 ```
 
 > [!NOTE]
-> Si Git no está autenticado, un repositorio privado desencadenará una autenticación Device Flow.
+> Un repositorio privado necesita autenticación de Git en tu máquina. Para más información, consulta [Autenticación de Git](docs/git-authentication.md).
 
 Agrega el mismo mercado desde una URL de GitHub.
 

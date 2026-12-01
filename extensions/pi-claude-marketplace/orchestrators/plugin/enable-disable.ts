@@ -78,7 +78,11 @@ import { ownValue, setOwn } from "../../shared/own-key.ts";
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { runPhases } from "../../transaction/phase-ledger.ts";
-import { foldUnstageNotices, mcpConfigNoticesMember } from "../marketplace/shared.ts";
+import {
+  defaultPluginTransportContext,
+  foldUnstageNotices,
+  mcpConfigNoticesMember,
+} from "../marketplace/shared.ts";
 
 import {
   buildScopeDeclarationIndex,
@@ -91,13 +95,14 @@ import {
   composeEnableMissingDependencyCause,
   DISABLE_CONTEXT,
   ENABLE_CONTEXT,
+  enableFailureReasons,
   narrowDisableFailure,
-  narrowEnableFailure,
   staleGateDropped,
   type DisableMsg,
   type EnableCascadeMemberRow,
   type EnableMsg,
 } from "./enable-disable.messaging.ts";
+import { withCloneNote } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
   absentTargetReasons,
@@ -137,6 +142,7 @@ import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { Phase, RollbackPartial, RunPhasesResult } from "../../transaction/phase-ledger.ts";
 import type { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
+import type { GitHubCloneNotes, PluginTransportContext } from "../github-transport.ts";
 import type { cascadeUnstagePlugin } from "../marketplace/shared.ts";
 import type { UnstageOutcome } from "../marketplace/shared.ts";
 import type { RecordDeclarations } from "./dependency-index.ts";
@@ -290,15 +296,25 @@ export interface EnableDisablePluginOptions {
    * (undefined) === `{ mode: "standalone" }` -- matches standalone behavior.
    */
   readonly notifications?: EnableDisablePluginNotifications;
+  /**
+   * D-SG-19: the run's GitHub transport context, which `apply` and `import`
+   * pass so one run probes once. Omitted, the enable makes one for the
+   * command. An enable re-clones a git plugin whose clone is gone, and the
+   * root and every re-enabled member clone over this one context. A disable
+   * clones nothing and reads it nowhere.
+   */
+  readonly transportContext?: PluginTransportContext;
 }
 
 /**
  * The options a `createSetPluginEnabled` operation runs with: the caller's
  * options plus the environment its factory was built with. D-08-06: the
- * enable branch stages MCP servers with `env`.
+ * enable branch stages MCP servers with `env`. D-SG-19: `transportContext`
+ * is the caller's, or the one the entry made for the command.
  */
 interface SetEnabledRunOptions extends EnableDisablePluginOptions {
   readonly env: ClaudeEnv;
+  readonly transportContext: PluginTransportContext;
 }
 
 /** Owns only the semantic transaction steps composed by enable and disable. */
@@ -363,6 +379,14 @@ type SetEnabledOutcome =
       cause: Error;
       recordedVersion?: string;
       rollbackPartials?: readonly RollbackPartial[];
+      /**
+       * D-SG-22: the key of the cascade member whose phase failed, whose clone
+       * the root's failed row names, labelled with this key. Absent when the
+       * root's own phase or the config phase failed, and on every path that
+       * runs no cascade. Module-private: the typed result an orchestrated
+       * caller gets has no such member.
+       */
+      failingMember?: string;
     }
   | {
       kind: "disable-failed";
@@ -455,6 +479,8 @@ async function materializeEnableRoot(
       // the required removal port.
       removalOps: createRemovalOps(),
       env: opts.env,
+      // D-SG-19: a clone that is gone re-clones over the command's context.
+      transportContext: opts.transportContext,
     },
     capture,
   );
@@ -903,6 +929,13 @@ interface EnableCascadeRun {
    * beside `root`. A member's warnings never land here.
    */
   rootStagingWarnings?: readonly StagingWarning[];
+  /**
+   * D-SG-22: the key of the member whose phase threw, set by that phase's
+   * catch before it rethrows. `runPhases` reports the error and not the phase,
+   * so the run is the one place that knows it. Unset when the root's or the
+   * config phase threw, or when nothing did.
+   */
+  failingMember?: string;
 }
 
 /**
@@ -1041,6 +1074,8 @@ function buildEnableCascadeMemberPhase(
             consentView: "none",
             removalOps: createRemovalOps(),
             env: opts.env,
+            // D-SG-19: the member shares the root's transport context.
+            transportContext: opts.transportContext,
           },
           capture,
         );
@@ -1049,6 +1084,8 @@ function buildEnableCascadeMemberPhase(
         // rethrows (mirrors `runEnableBranch`'s own I4 comment) -- carry it
         // into the run so the caller can thread it into the failed outcome.
         run.rollbackPartials.push(...capture.rollbackPartials);
+        // D-SG-22: the root's failed row names this member's clone.
+        run.failingMember = member.key;
         throw err;
       }
 
@@ -1229,6 +1266,51 @@ function enableCascadeRollbackPartials(
 }
 
 /**
+ * The `ok: false` result of an enable cascade ledger that `runPhases`
+ * reported failed. D-SG-22: `failingMember` is the member whose phase threw,
+ * absent when the root's or the config phase did.
+ */
+interface EnableCascadeFailure {
+  readonly ok: false;
+  readonly error: Error;
+  readonly rollbackPartials: readonly RollbackPartial[];
+  readonly mcpConfigNotices: readonly McpConfigNotice[];
+  readonly failingMember?: string;
+}
+
+/** The `ok: false` result of `run`'s failed ledger `result`. */
+function enableCascadeFailure(
+  run: EnableCascadeRun,
+  result: RunPhasesResult & { readonly error: Error },
+): EnableCascadeFailure {
+  return {
+    ok: false,
+    error: result.error,
+    rollbackPartials: enableCascadeRollbackPartials(run, result),
+    mcpConfigNotices: run.mcpConfigNotices,
+    ...(run.failingMember !== undefined && { failingMember: run.failingMember }),
+  };
+}
+
+/**
+ * The `enable-failed` outcome of an enable cascade ledger that failed, for
+ * the root `installed`. D-SG-22: it carries the failing member, whose clone
+ * the root's failed row names.
+ */
+function enableCascadeFailedOutcome(
+  failure: EnableCascadeFailure,
+  installed: InstalledPluginRecord,
+): SetEnabledOutcome {
+  return {
+    kind: "enable-failed",
+    cause: failure.error,
+    recordedVersion: installed.version,
+    ...(failure.rollbackPartials.length > 0 && { rollbackPartials: failure.rollbackPartials }),
+    ...(failure.failingMember !== undefined && { failingMember: failure.failingMember }),
+  };
+}
+
+/**
  * WR-08: the config write(s) that overwrite a member's -- and, on the
  * fresh-root path, the root's own -- stale `enabled: false` entry, as the
  * FINAL phase of the SAME ledger the cascade's members (and, on that path,
@@ -1288,12 +1370,7 @@ async function runEnableCascadeMembers(
       readonly hydratable: readonly EnableCascadeHydratableMember[];
       readonly mcpConfigNotices: readonly McpConfigNotice[];
     }
-  | {
-      readonly ok: false;
-      readonly error: Error;
-      readonly rollbackPartials: readonly RollbackPartial[];
-      readonly mcpConfigNotices: readonly McpConfigNotice[];
-    }
+  | EnableCascadeFailure
 > {
   const { run, phases } = buildEnableCascadeMemberPhases(
     transaction,
@@ -1311,12 +1388,7 @@ async function runEnableCascadeMembers(
   const result = await runPhases(phases, run);
   if (!result.ok) {
     assertFailedPhasesHasError(result);
-    return {
-      ok: false,
-      error: result.error,
-      rollbackPartials: enableCascadeRollbackPartials(run, result),
-      mcpConfigNotices: run.mcpConfigNotices,
-    };
+    return enableCascadeFailure(run, result);
   }
 
   return {
@@ -1355,12 +1427,7 @@ async function runEnableCascadeWithRoot(args: {
       readonly mcpConfigNotices: readonly McpConfigNotice[];
       readonly rootStagingWarnings: readonly StagingWarning[];
     }
-  | {
-      readonly ok: false;
-      readonly error: Error;
-      readonly rollbackPartials: readonly RollbackPartial[];
-      readonly mcpConfigNotices: readonly McpConfigNotice[];
-    }
+  | EnableCascadeFailure
 > {
   const {
     transaction,
@@ -1389,12 +1456,7 @@ async function runEnableCascadeWithRoot(args: {
   const result = await runPhases(phases, run);
   if (!result.ok) {
     assertFailedPhasesHasError(result);
-    return {
-      ok: false,
-      error: result.error,
-      rollbackPartials: enableCascadeRollbackPartials(run, result),
-      mcpConfigNotices: run.mcpConfigNotices,
-    };
+    return enableCascadeFailure(run, result);
   }
 
   assertRootMaterialized(run);
@@ -2228,17 +2290,7 @@ async function settleIdempotentEnableCascade(args: {
   );
   sink.mcpConfigNotices = materialized.mcpConfigNotices;
   if (!materialized.ok) {
-    return {
-      rows: [],
-      outcome: {
-        kind: "enable-failed",
-        cause: materialized.error,
-        recordedVersion: installed.version,
-        ...(materialized.rollbackPartials.length > 0 && {
-          rollbackPartials: materialized.rollbackPartials,
-        }),
-      },
-    };
+    return { rows: [], outcome: enableCascadeFailedOutcome(materialized, installed) };
   }
 
   if (materialized.wrote) {
@@ -2311,15 +2363,7 @@ async function runFreshEnableCascadeWithRoot(args: {
   });
   sink.mcpConfigNotices = merged.mcpConfigNotices;
   if (!merged.ok) {
-    return {
-      rows: [],
-      outcome: {
-        kind: "enable-failed",
-        cause: merged.error,
-        recordedVersion: installed.version,
-        ...(merged.rollbackPartials.length > 0 && { rollbackPartials: merged.rollbackPartials }),
-      },
-    };
+    return { rows: [], outcome: enableCascadeFailedOutcome(merged, installed) };
   }
 
   // D-PL1-12: only a merged ledger that completed reports the root's
@@ -2643,22 +2687,31 @@ async function runSetEnabledOutcome(
       // marketplace) carries the reason that names the fact its cause line
       // states. FLR-01 / D-02: a held state lock reads `lock held`. Every other
       // transaction throw keeps the brace-less `(failed)` row.
+      //
+      // D-SG-22: an enable that threw after its ledger re-cloned the root (a
+      // failed save, for instance) names that clone, read under the root's
+      // key. A throw before the ledger finds no note, and a disable clones
+      // nothing, so both rows keep their bytes.
       emitEnableDisableFailedRow({
         ctx,
         run,
         enable,
         marketplace,
         scope,
-        row: {
-          status: "failed",
-          name: plugin,
-          reasons: standaloneTransactionThrowReasons(cause),
-          cause,
-          // D-03/D-06: a transaction-throw enable/disable failure -> error, no
-          // reload.
-          severity: "error",
-          needsReload: false,
-        },
+        row: withCloneNote<PluginFailedMessage>(
+          {
+            status: "failed",
+            name: plugin,
+            reasons: standaloneTransactionThrowReasons(cause),
+            cause,
+            // D-03/D-06: a transaction-throw enable/disable failure -> error, no
+            // reload.
+            severity: "error",
+            needsReload: false,
+          },
+          enable ? opts.transportContext.notes : undefined,
+          `${plugin}@${marketplace}`,
+        ),
       });
       // AFILE-04: a throw after a rewrite (a config write or the save) still
       // reports the comments that rewrite removed.
@@ -2686,6 +2739,7 @@ async function runSetEnabledOutcome(
       configBasename,
       outcome,
       cascadeRows: enableCascadeRows,
+      notes: opts.transportContext.notes,
     });
     surfaceEnableStagingWarnings({ ctx, run, plugin, scope, enable, outcome, sink });
     // AFILE-04: the notices follow the rows, on success and on failure.
@@ -2713,12 +2767,14 @@ export interface SetPluginEnabledOperation {
 /**
  * D-08-06: `env` is the environment the enable branch stages MCP servers with.
  * It defaults to Pi's process environment here, at the entry point, the way
- * `createGetPluginInfo` binds it.
+ * `createGetPluginInfo` binds it. D-SG-19: `newTransportContext` makes the
+ * command's one transport context when the caller gives none.
  */
 export function createSetPluginEnabled(
   transaction: EnableDisableTransaction,
   hooksRouting: EnableDisableHooksRouting,
   env: ClaudeEnv = process.env,
+  newTransportContext: () => PluginTransportContext = defaultPluginTransportContext,
 ): SetPluginEnabledOperation {
   function configuredSetPluginEnabled(
     opts: EnableDisablePluginOptions & { notifications: { mode: "orchestrated" } },
@@ -2729,7 +2785,11 @@ export function createSetPluginEnabled(
   function configuredSetPluginEnabled(
     opts: EnableDisablePluginOptions,
   ): Promise<EnableDisablePluginOutcome | undefined> {
-    return setPluginEnabledWithTransaction(transaction, hooksRouting, { ...opts, env });
+    return setPluginEnabledWithTransaction(transaction, hooksRouting, {
+      ...opts,
+      env,
+      transportContext: opts.transportContext ?? newTransportContext(),
+    });
   }
 
   return configuredSetPluginEnabled;
@@ -3030,7 +3090,7 @@ function outcomeToTypedResult(args: {
       const reason: ContentReason =
         partials.length > 0
           ? "rollback partial"
-          : (narrowEnableFailure(outcome.cause)[0] ?? "unreadable");
+          : (enableFailureReasons(outcome.cause, outcome.failingMember)[0] ?? "unreadable");
       return {
         status: "failed",
         reason,
@@ -3076,9 +3136,24 @@ function dispatchOutcome(args: {
   readonly outcome: SetEnabledOutcome;
   /** EDEP-01: the enable cascade's classified member rows; empty for `disable`. */
   readonly cascadeRows: readonly EnableCascadeMemberRow[];
+  /**
+   * D-SG-22: the command's clone notes, which the enable rows read by subject;
+   * absent where the command reached no plugin.
+   */
+  readonly notes?: GitHubCloneNotes;
 }): void {
-  const { ctx, run, marketplace, scope, plugin, enable, configBasename, outcome, cascadeRows } =
-    args;
+  const {
+    ctx,
+    run,
+    marketplace,
+    scope,
+    plugin,
+    enable,
+    configBasename,
+    outcome,
+    cascadeRows,
+    notes,
+  } = args;
   // SEV-01 / D-05: the row composer stamps severity from the run's snapshot,
   // the same one `notifyWithContext` composes the `{requires pi-...}` markers
   // from. The composer holds no Pi reference of its own.
@@ -3111,7 +3186,22 @@ function dispatchOutcome(args: {
     // notification -- root plus every classified member, sorted. A
     // one-element sort is a no-op, so a root with no members composes to
     // `[enableRow]` alone (pinned by the `enable-fresh` catalog state).
-    const rows = composeEnableCascadeRows({ scope, rootRow: enableRow, members: cascadeRows });
+    //
+    // D-SG-22: the root row names the root's own clone, or, when a cascade
+    // member's phase failed, that member's clone, labelled with its key.
+    const failingMember = outcome.kind === "enable-failed" ? outcome.failingMember : undefined;
+    const rows = composeEnableCascadeRows({
+      scope,
+      rootRow: enableRow,
+      members: cascadeRows,
+      ...(notes !== undefined && {
+        clones: {
+          notes,
+          rootSubject: `${plugin}@${marketplace}`,
+          ...(failingMember !== undefined && { failingMember }),
+        },
+      }),
+    });
     notifyWithContext(
       ctx,
       run,
@@ -3245,9 +3335,16 @@ function enableFailedRow(
   outcome: Extract<SetEnabledOutcome, { kind: "enable-failed" }>,
 ): PluginFailedMessage {
   const partials = outcome.rollbackPartials ?? [];
-  const staleGate = partials.length > 0 ? undefined : staleGateDropped(outcome.cause);
+  // A member's failure is the member's fact, so the root's stale gate is not
+  // read from it: the root's row reads `dependency failed` (D-PL3-15).
+  const staleGate =
+    partials.length > 0 || outcome.failingMember !== undefined
+      ? undefined
+      : staleGateDropped(outcome.cause);
   const baseReasons =
-    partials.length > 0 ? (["rollback partial"] as const) : narrowEnableFailure(outcome.cause);
+    partials.length > 0
+      ? (["rollback partial"] as const)
+      : enableFailureReasons(outcome.cause, outcome.failingMember);
   return {
     status: "failed",
     name: plugin,

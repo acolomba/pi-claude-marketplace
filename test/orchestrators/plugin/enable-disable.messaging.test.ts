@@ -1,25 +1,34 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
   composeDisableRefusalCause,
   composeEnableCascadeRows,
   composeEnableMissingDependencyCause,
   DISABLE_CONTEXT,
   ENABLE_CONTEXT,
+  enableFailureReasons,
   narrowDisableFailure,
-  narrowEnableFailure,
   staleGateDropped,
   type DisableMsg,
   type EnableCascadeMemberRow,
   type EnableMsg,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.messaging.ts";
-import { PluginShapeError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import {
+  CleanupLeakError,
+  GitCommandError,
+  GitHubTransportsFailedError,
+  PluginShapeError,
+  StoredCredentialRejectedError,
+} from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { composePluginLines } from "../../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 import { resolveRows } from "../../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
+import type { GitFailure } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import type { ResolvedRow } from "../../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
+import type { ContentReason } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 test("exports the complete enable and disable command contexts", () => {
   // arrange
@@ -349,7 +358,7 @@ test("narrowDisableFailure classifies a nested errno by the outer Error fallback
   assert.deepStrictEqual(reasons, ["unreadable"]);
 });
 
-test("narrowEnableFailure gives a direct ENOENT precedence over its nested cause", () => {
+test("enableFailureReasons gives a direct ENOENT precedence over its nested cause", () => {
   // arrange
   const nested: NodeJS.ErrnoException = new Error("access denied");
   nested.code = "EACCES";
@@ -357,73 +366,73 @@ test("narrowEnableFailure gives a direct ENOENT precedence over its nested cause
   cause.code = "ENOENT";
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, ["source missing"]);
 });
 
-test("narrowEnableFailure classifies a nested ENOENT as source missing", () => {
+test("enableFailureReasons classifies a nested ENOENT as source missing", () => {
   // arrange
   const nested: NodeJS.ErrnoException = new Error("source gone");
   nested.code = "ENOENT";
   const cause = new Error("enable failed", { cause: nested });
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, ["source missing"]);
 });
 
-test("narrowEnableFailure keeps an unsupported direct errno brace-less", () => {
+test("enableFailureReasons keeps an unsupported direct errno brace-less", () => {
   // arrange
   const cause: NodeJS.ErrnoException = new Error("access denied");
   cause.code = "EACCES";
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, []);
 });
 
-test("narrowEnableFailure keeps an unsupported nested errno brace-less", () => {
+test("enableFailureReasons keeps an unsupported nested errno brace-less", () => {
   // arrange
   const nested: NodeJS.ErrnoException = new Error("input output failure");
   nested.code = "EIO";
   const cause = new Error("enable failed", { cause: nested });
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, []);
 });
 
-test("narrowEnableFailure keeps a non-Error nested throw brace-less", () => {
+test("enableFailureReasons keeps a non-Error nested throw brace-less", () => {
   // arrange
   const cause = new Error("enable failed", { cause: "thrown string" });
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, []);
 });
 
-test("narrowEnableFailure keeps a plain Error brace-less", () => {
+test("enableFailureReasons keeps a plain Error brace-less", () => {
   // arrange
   const cause = new Error("enable failed");
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, []);
 });
 
-test("narrowEnableFailure classifies a missing clone directory as source missing", () => {
+test("enableFailureReasons classifies a missing clone directory as source missing", () => {
   // arrange
   const cause = new PluginShapeError({
     kind: "not-installable",
@@ -434,13 +443,13 @@ test("narrowEnableFailure classifies a missing clone directory as source missing
   });
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, ["source missing"]);
 });
 
-test("narrowEnableFailure keeps an unrelated not-installable shape brace-less", () => {
+test("enableFailureReasons keeps an unrelated not-installable shape brace-less", () => {
   // arrange
   const cause = new PluginShapeError({
     kind: "not-installable",
@@ -451,10 +460,126 @@ test("narrowEnableFailure keeps an unrelated not-installable shape brace-less", 
   });
 
   // act
-  const reasons = narrowEnableFailure(cause);
+  const reasons = enableFailureReasons(cause, undefined);
 
   // assert
   assert.deepStrictEqual(reasons, []);
+});
+
+function gitCommandFailure(failure: GitFailure, options?: ErrorOptions): GitCommandError {
+  return new GitCommandError(failure, { operation: "clone", exitCode: 128 }, options);
+}
+
+function spawnNotFound(): NodeJS.ErrnoException {
+  const spawnError: NodeJS.ErrnoException = new Error("spawn git ENOENT");
+  spawnError.code = "ENOENT";
+  return spawnError;
+}
+
+for (const { failure, createCause, expectedReasons } of [
+  {
+    failure: "a repository-not-found failure",
+    createCause: () => gitCommandFailure({ kind: "repository-not-found", httpStatus: 404 }),
+    expectedReasons: ["source missing"],
+  },
+  {
+    failure: "a network failure with no HTTP status",
+    createCause: () => gitCommandFailure({ kind: "network" }),
+    expectedReasons: ["network unreachable"],
+  },
+  {
+    failure: "a network failure with HTTP status 503",
+    createCause: () => gitCommandFailure({ kind: "network", httpStatus: 503 }),
+    expectedReasons: ["network error"],
+  },
+  {
+    failure: "an https-auth failure",
+    createCause: () => gitCommandFailure({ kind: "https-auth", detail: "no-credential" }),
+    expectedReasons: ["authentication required"],
+  },
+  {
+    failure: "a stored credential the host refused",
+    createCause: () =>
+      new StoredCredentialRejectedError(
+        "git.example.com",
+        gitCommandFailure({ kind: "https-auth", detail: "rejected" }),
+      ),
+    expectedReasons: ["authentication required"],
+  },
+  {
+    failure: "a git-missing failure whose cause is git's ENOENT spawn error",
+    createCause: () =>
+      gitCommandFailure({ kind: "git-missing", detail: "not-found" }, { cause: spawnNotFound() }),
+    expectedReasons: ["git missing"],
+  },
+  {
+    failure: "a GitHub clone that failed over both transports, ending in ssh-auth",
+    createCause: () =>
+      new GitHubTransportsFailedError("plugin", [
+        {
+          transport: "https",
+          url: "https://github.com/acme/ghp.git",
+          error: gitCommandFailure({ kind: "repository-not-found", httpStatus: 404 }),
+        },
+        {
+          transport: "ssh",
+          url: "git@github.com:acme/ghp.git",
+          error: gitCommandFailure({ kind: "ssh-auth", detail: "publickey" }),
+        },
+      ]),
+    expectedReasons: ["authentication required"],
+  },
+  {
+    failure: "a cleanup leak over a repository-not-found failure",
+    createCause: () =>
+      new CleanupLeakError(
+        gitCommandFailure({ kind: "repository-not-found", httpStatus: 404 }),
+        "staging leaked",
+      ),
+    expectedReasons: ["source missing"],
+  },
+  {
+    failure: "a local-ref-missing failure the plugin-clone rule leaves unclassified",
+    createCause: () => gitCommandFailure({ kind: "local-ref-missing" }),
+    expectedReasons: [],
+  },
+] satisfies readonly {
+  readonly failure: string;
+  readonly createCause: () => Error;
+  readonly expectedReasons: readonly ContentReason[];
+}[]) {
+  test(`D-PL7-01: enableFailureReasons reads ${failure} as install does: [${expectedReasons.join(", ")}]`, () => {
+    // arrange
+    const cause = createCause();
+
+    // act
+    const reasons = enableFailureReasons(cause, undefined);
+
+    // assert
+    assert.deepStrictEqual(reasons, expectedReasons);
+  });
+}
+
+test("D-PL3-15: enableFailureReasons reads a cascade member's git failure as dependency failed", () => {
+  // arrange
+  const cause = gitCommandFailure({ kind: "https-auth", detail: "no-credential" });
+
+  // act
+  const reasons = enableFailureReasons(cause, "ghp@gits");
+
+  // assert
+  assert.deepStrictEqual(reasons, ["dependency failed"]);
+});
+
+test("D-PL7-01: enableFailureReasons narrows the root's own failure as install does", () => {
+  // arrange
+  const cause = gitCommandFailure({ kind: "repository-not-found", httpStatus: 404 });
+
+  // act
+  const reasons = enableFailureReasons(cause, undefined);
+
+  // assert
+  assert.deepStrictEqual(reasons, ["source missing"]);
 });
 
 test("staleGateDropped ignores an empty unsupported-kind list", () => {
@@ -628,6 +753,60 @@ describe("composeEnableCascadeRows", () => {
     assert.deepStrictEqual(rows, [memberRow, rootRow]);
   });
 
+  test("D-SG-22: gives the root row its subject's clone note and each re-enabled member row its key's", () => {
+    // arrange
+    const notes = createGitHubCloneNotes();
+    const rootClone = {
+      note: "ssh-not-configured",
+      url: "https://github.com/acme/helper.git",
+    } as const;
+    const memberClone = { note: "via-ssh", url: "git@github.com:acme/formatter.git" } as const;
+    notes.record("helper@official", rootClone);
+    notes.record("formatter@tools", memberClone);
+    const rootRow = {
+      status: "installed",
+      name: "helper",
+      dependencies: [],
+      version: "1.0.0",
+      severity: "info",
+      needsReload: true,
+    } satisfies EnableMsg;
+    const clonedMember = {
+      status: "installed",
+      name: "formatter@tools",
+      version: "2.1.0",
+      dependencies: [],
+      reasons: ["dependency enabled"],
+      severity: "info",
+      needsReload: true,
+    } satisfies EnableCascadeMemberRow;
+    const keptMember = { ...clonedMember, name: "linter@tools" } satisfies EnableCascadeMemberRow;
+    const skippedMember = {
+      status: "skipped",
+      name: "helper@official",
+      version: "1.0.0",
+      reasons: ["already enabled"],
+      severity: "info",
+      needsReload: false,
+    } satisfies EnableCascadeMemberRow;
+
+    // act
+    const rows = composeEnableCascadeRows({
+      scope: "user",
+      rootRow,
+      members: [keptMember, clonedMember, skippedMember],
+      clones: { notes, rootSubject: "helper@official" },
+    });
+
+    // assert
+    assert.deepStrictEqual(rows, [
+      { ...clonedMember, clone: memberClone },
+      { ...rootRow, clone: rootClone },
+      skippedMember,
+      keptMember,
+    ]);
+  });
+
   test("carries a skipped already-enabled member row through unchanged", () => {
     // arrange
     const rootRow = {
@@ -731,5 +910,145 @@ describe("composeDisableRefusalCause", () => {
     // assert
     assert.equal(cause, "Disable 1 other plugin first, then shared-lib@official.");
     assert.ok(!cause.includes("alpha@official@extra"));
+  });
+});
+
+describe("composeEnableCascadeRows clone notes", () => {
+  test("D-SG-22: gives a partially installed or failed root row its subject's clone note", () => {
+    // arrange
+    const notes = createGitHubCloneNotes();
+    const clone = { note: "via-https", url: "https://github.com/acme/helper.git" } as const;
+    notes.record("helper@official", clone);
+    const rootRows: readonly EnableMsg[] = [
+      {
+        status: "partially-installed",
+        name: "helper",
+        dependencies: [],
+        reasons: ["lsp"],
+        severity: "info",
+        needsReload: true,
+      },
+      {
+        status: "failed",
+        name: "helper",
+        reasons: [],
+        severity: "error",
+        needsReload: false,
+      },
+    ];
+
+    // act
+    const composed = rootRows.map((rootRow) =>
+      composeEnableCascadeRows({
+        scope: "user",
+        rootRow,
+        members: [],
+        clones: { notes, rootSubject: "helper@official" },
+      }),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      composed,
+      rootRows.map((rootRow) => [{ ...rootRow, clone }]),
+    );
+  });
+
+  test("D-SG-22: gives a failed root row the clone note of the cascade member that failed, labelled with its key", () => {
+    // arrange
+    const notes = createGitHubCloneNotes();
+    const memberClone = {
+      note: "ssh-not-configured",
+      url: "https://github.com/acme/formatter.git",
+      retries: ["git@github.com:acme/formatter.git"],
+    } as const;
+    notes.record("helper@official", { note: "via-ssh", url: "git@github.com:acme/helper.git" });
+    notes.record("formatter@tools", memberClone);
+    const rootRow: EnableMsg = {
+      status: "failed",
+      name: "helper",
+      reasons: [],
+      severity: "error",
+      needsReload: false,
+    };
+
+    // act
+    const rows = composeEnableCascadeRows({
+      scope: "user",
+      rootRow,
+      members: [],
+      clones: { notes, rootSubject: "helper@official", failingMember: "formatter@tools" },
+    });
+
+    // assert
+    assert.deepStrictEqual(rows, [
+      { ...rootRow, clone: { ...memberClone, plugin: "formatter@tools" } },
+    ]);
+  });
+
+  test("D-SG-22: leaves a failed root row unchanged when the member that failed cloned nothing over GitHub", () => {
+    // arrange
+    const notes = createGitHubCloneNotes();
+    notes.record("helper@official", { note: "via-ssh", url: "git@github.com:acme/helper.git" });
+    const rootRow: EnableMsg = {
+      status: "failed",
+      name: "helper",
+      reasons: [],
+      severity: "error",
+      needsReload: false,
+    };
+
+    // act
+    const [row] = composeEnableCascadeRows({
+      scope: "user",
+      rootRow,
+      members: [],
+      clones: { notes, rootSubject: "helper@official", failingMember: "formatter@tools" },
+    });
+
+    // assert
+    assert.equal(row, rootRow);
+  });
+
+  test("D-SG-22: leaves a skipped root row, and a root whose subject cloned nothing, unchanged", () => {
+    // arrange
+    const notes = createGitHubCloneNotes();
+    notes.record("helper@official", { note: "via-ssh", url: "git@github.com:acme/helper.git" });
+    const skipped: EnableMsg = {
+      status: "skipped",
+      name: "helper",
+      reasons: ["already enabled"],
+      severity: "info",
+      needsReload: false,
+    };
+    const installed: EnableMsg = {
+      status: "installed",
+      name: "quiet",
+      dependencies: [],
+      severity: "info",
+      needsReload: true,
+    };
+
+    // act
+    const [skippedRows, quietRows] = [
+      composeEnableCascadeRows({
+        scope: "user",
+        rootRow: skipped,
+        members: [],
+        clones: { notes, rootSubject: "helper@official" },
+      }),
+      composeEnableCascadeRows({
+        scope: "user",
+        rootRow: installed,
+        members: [],
+        clones: { notes, rootSubject: "quiet@official" },
+      }),
+    ];
+
+    // assert
+    assert.deepStrictEqual(
+      [skippedRows?.[0] === skipped, quietRows?.[0] === installed],
+      [true, true],
+    );
   });
 });

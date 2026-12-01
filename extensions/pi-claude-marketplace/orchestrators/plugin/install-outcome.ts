@@ -139,7 +139,7 @@ import { pathExists, type RemovalOps } from "../../shared/fs-utils.ts";
 import { type DegradeKind } from "../../shared/notify-reasons.ts";
 import { ownValue, setOwn } from "../../shared/own-key.ts";
 import { PathContainmentError } from "../../shared/path-safety.ts";
-import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
+import { redactAbsolutePaths, redactOnwardChain } from "../../shared/redact-absolute-paths.ts";
 import {
   discoveryWarning,
   hygieneWarning,
@@ -152,12 +152,7 @@ import {
   type RunPhasesResult,
 } from "../../transaction/phase-ledger.ts";
 import { formatRollbackError } from "../../transaction/rollback.ts";
-import {
-  DEFAULT_CREDENTIAL_OPS,
-  type AuthAttemptResult,
-  type CredentialOps,
-  type DeviceFlowHttp,
-} from "../auth-host.ts";
+import { authBundleFor } from "../auth-host.ts";
 import {
   addMarketplaceToState,
   classifyAddError,
@@ -208,6 +203,7 @@ import type {
   StagingWarning,
 } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { GitHubCloneNotes, PluginTransportContext } from "../github-transport.ts";
 import type { InstallPluginOutcome } from "../types.ts";
 
 /** Controls how install orchestration surfaces notifications. */
@@ -300,9 +296,13 @@ export interface InstallLedgerOptions {
    * mcp phase stages servers. The operation's entry point binds it.
    */
   readonly env: ClaudeEnv;
-  readonly credentialOps?: CredentialOps;
-  readonly deviceFlowHttp?: DeviceFlowHttp;
-  readonly authMemo?: Map<string, AuthAttemptResult>;
+  /**
+   * D-SG-18: the command's GitHub transport context, which every git clone of
+   * the ledger runs through, so one command probes once. Every command root,
+   * enable included, passes one; omitted, the clone probe makes a new context
+   * with the full skip checks and probe (`installCloneTransport`).
+   */
+  readonly transportContext?: PluginTransportContext;
   /**
    * LAYER-07 / D-MF-04: adds a marketplace the target scope does not record
    * yet, through the `marketplace add` code. Mirrors `cloneProbe`: a real
@@ -591,20 +591,19 @@ export type TargetScopeAddOptions = Pick<
   | "scope"
   | "cwd"
   | "removalOps"
-  | "credentialOps"
-  | "deviceFlowHttp"
-  | "authMemo"
   | "marketplaceAdd"
   | "addedMarketplaces"
+  | "transportContext"
 >;
 
 /**
- * WR-04: runs the add body and, when it fails the way `marketplace add`
- * classifies, rethrows the failure with that reason and a path-free message,
- * so the install row reads as the explicit add's row does. An authentication
- * challenge keeps its own error: the install row already maps it to
- * `{authentication required}` with no cause line (D-79-03). An unclassified
- * error, such as an invalid GitHub base override (GHB-03), propagates as is.
+ * WR-04 / D-MF-04: runs the add body and, when it fails the way `marketplace
+ * add` classifies, rethrows the failure with that reason, a path-free message,
+ * and the add error's onward chain as its cause, so the install row reads as
+ * the explicit add's row does. A git failure, an authentication challenge
+ * included, therefore shows its typed line, its remedy, and git's output under
+ * the install row (D-SG-31, amending D-79-03). An unclassified error, such as
+ * an invalid GitHub base override (GHB-03), propagates as is.
  */
 async function recordAsInstallFailure(
   record: typeof addMarketplaceToState,
@@ -614,12 +613,33 @@ async function recordAsInstallFailure(
     return await record(args);
   } catch (err: unknown) {
     const reason = classifyAddError(err);
-    if (reason === undefined || reason === "authentication required") {
+    // The add classifies only an `Error`; the second test narrows `err`.
+    if (reason === undefined || !(err instanceof Error)) {
       throw err;
     }
 
-    throw new InstallMarketplaceAddError(reason, redactAbsolutePaths(errorMessage(err)));
+    const cause = redactOnwardChain(err);
+    throw new InstallMarketplaceAddError(
+      reason,
+      redactAbsolutePaths(errorMessage(err)),
+      cause === undefined ? undefined : { cause },
+    );
   }
+}
+
+/**
+ * D-SG-22 / D-MF-04: `notes` as a target-scope add records into it: the add's
+ * clone note is kept under the marketplace's name, which no
+ * `<plugin>@<marketplace>` subject equals, so the install's block for that
+ * marketplace can name the clone (`marketplaceBlockClone`).
+ */
+function underMarketplaceName(notes: GitHubCloneNotes, marketplace: string): GitHubCloneNotes {
+  return {
+    record: (_subject, note) => {
+      notes.record(marketplace, note);
+    },
+    noteFor: notes.noteFor,
+  };
 }
 
 /**
@@ -644,17 +664,14 @@ async function addTargetScopeMarketplace(
   record: typeof addMarketplaceToState,
 ): Promise<MarketplaceRecord> {
   const rawSource = (sourceRecord.source as ParsedSource).raw;
+  const notes = opts.transportContext?.notes;
   const added = await recordAsInstallFailure(record, {
     state,
     locations,
     source: parseAddableSource(rawSource),
     cwd: opts.cwd,
-    ctx: opts.ctx,
-    run: opts.run,
     removalOps: opts.removalOps,
-    credentialOps: opts.credentialOps,
-    deviceFlowHttp: opts.deviceFlowHttp,
-    authMemo: opts.authMemo,
+    ...(notes !== undefined && { cloneNotes: underMarketplaceName(notes, marketplace) }),
   });
   opts.addedMarketplaces?.push({ marketplace: added.name, rawSource, cloneDir: added.cloneDir });
   const targetRecord = ownValue(state.marketplaces, marketplace);
@@ -824,14 +841,9 @@ async function preflightInstallResolve(
             : { ...gitSource, sha: opts.sourcePinOverride },
         locations,
         ...(opts.cloneCacheSeam !== undefined && { seam: opts.cloneCacheSeam }),
-        auth: {
-          ctx: opts.ctx,
-          run: opts.run,
-          credentialOps: opts.credentialOps ?? DEFAULT_CREDENTIAL_OPS,
-          ...(opts.deviceFlowHttp !== undefined && { deviceFlowHttp: opts.deviceFlowHttp }),
-          ...(opts.authMemo !== undefined && { authMemo: opts.authMemo }),
-        },
         ...(opts.cloneCandidates !== undefined && { cloneCandidates: opts.cloneCandidates }),
+        ...(opts.transportContext !== undefined && { transportContext: opts.transportContext }),
+        subject: `${plugin}@${marketplace}`,
       });
       resolvedSha = clone.resolvedSha;
       return clone.result;
@@ -850,6 +862,9 @@ async function preflightInstallResolve(
           marketplaceName: targetMp.name,
           pathSource,
           tagOid: pin,
+          // D-SG-09: a git marketplace's tag copy fetches the tag's commit
+          // with the bundle of its address, as a clone of that host does.
+          resolveAuth: authBundleFor,
           ...(opts.cloneCandidates !== undefined && {
             onCloneCreated: (key: string) => opts.cloneCandidates?.add(key),
           }),

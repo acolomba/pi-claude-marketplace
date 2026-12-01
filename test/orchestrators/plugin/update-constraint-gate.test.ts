@@ -13,14 +13,9 @@ import {
   DependencyDeclarationsUnreadableError,
   StateLockHeldError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
-import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 import { whileStateLockHeld } from "../state-lock.ts";
 
 import type { GitBackedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
-import type {
-  CredentialOps,
-  DeviceFlowHttp,
-} from "../../../extensions/pi-claude-marketplace/orchestrators/auth-host.ts";
 import type { ConstraintHolder } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/constraint-fold.ts";
 import type { AddressedDependency } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-index.ts";
 import type {
@@ -34,7 +29,6 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-constraint-gate.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { RemoteTag } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
-import type { NotificationContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 type PluginStateRecord = ExtensionState["marketplaces"][string]["plugins"][string];
 
@@ -74,19 +68,6 @@ function dependency(
   overrides: Partial<AddressedDependency> & { readonly name: string },
 ): AddressedDependency {
   return { marketplace: "mp", ...overrides };
-}
-
-function credentialOps(): CredentialOps {
-  return {
-    approve: () => Promise.resolve(),
-    fill: () => Promise.resolve(null),
-    reject: () => Promise.resolve(),
-  };
-}
-
-/** A no-op ui context, for the git-arm cases whose auth threading needs one. */
-function silentCtx(): NotificationContext {
-  return { mode: "tui", hasUI: true, ui: { notify: () => undefined } };
 }
 
 /** The target's own git source repository, for the git-arm cases below. */
@@ -138,9 +119,9 @@ function options(overrides: Partial<UpdateConstraintOptions> = {}): UpdateConstr
     marketplace: "mp",
     entry: { name: "target", source: pathSource("./plugins/target") },
     marketplaceRoot: "/cwd/mp",
+    marketplaceSource: pathSource("/cwd/mp"),
     state: stateOf({ mp: { target: pluginRecord() } }),
     locations: locationsFor("project", "/cwd"),
-    auth: { credentialOps: credentialOps() },
     ...overrides,
   };
 }
@@ -354,9 +335,6 @@ describe("evaluateUpdateConstraint", () => {
     const state = stateOf({ mp: { target: pluginRecord(), alpha: pluginRecord() } });
     const source = gitSource();
     const calls: DependencyTagProbeOptions[] = [];
-    const ctx: NotificationContext = { mode: "tui", hasUI: true, ui: { notify: () => undefined } };
-    const credOps = credentialOps();
-    const run = runWithNothingLoaded();
     const seam: UpdateConstraintSeam = {
       buildScopeDeclarationDetail: () => Promise.resolve({ ok: true, declarations }),
       probeDependencyTags: (probeOptions) => {
@@ -379,7 +357,6 @@ describe("evaluateUpdateConstraint", () => {
         state,
         entry: { name: "target", source },
         seam,
-        auth: { notification: { ctx, run }, credentialOps: credOps },
       }),
     );
 
@@ -394,11 +371,9 @@ describe("evaluateUpdateConstraint", () => {
       disclosure:
         'already the highest version the combined range admits (^1.0.0) -- required by "alpha@mp"',
     });
-    assert.strictEqual(calls.length, 1);
-    assert.strictEqual(calls[0]?.pluginName, "target");
-    assert.deepStrictEqual(calls[0]?.source, source);
-    assert.strictEqual(calls[0]?.range, ">=1.0.0 <2.0.0-0");
-    assert.deepStrictEqual(calls[0]?.auth, { ctx, run, credentialOps: credOps });
+    // The probe gets no auth context: it binds the bundle of the source's
+    // address itself (AUTH-09).
+    assert.deepStrictEqual(calls, [{ pluginName: "target", source, range: ">=1.0.0 <2.0.0-0" }]);
   });
 
   test("GV-01: a plugin directory entry queries no tag listing and admits its range unpinned", async () => {
@@ -435,10 +410,6 @@ describe("evaluateUpdateConstraint", () => {
         state,
         entry: { name: "target", source: gitSource() },
         seam,
-        auth: {
-          notification: { ctx: silentCtx(), run: runWithNothingLoaded() },
-          credentialOps: credentialOps(),
-        },
       }),
     );
 
@@ -490,10 +461,6 @@ describe("evaluateUpdateConstraint", () => {
         state,
         entry: { name: "target", source },
         seam,
-        auth: {
-          notification: { ctx: silentCtx(), run: runWithNothingLoaded() },
-          credentialOps: credentialOps(),
-        },
       }),
     );
 
@@ -511,65 +478,20 @@ describe("evaluateUpdateConstraint", () => {
     assert.deepStrictEqual(calls[0]?.source, source);
   });
 
-  test("UPDT-01: the git arm threads the caller's auth bundle untouched", async () => {
-    // arrange
+  test("D-SG-30: a run with no notification context lists the git source's tags", async () => {
+    // arrange -- `options()` carries no notification context, as the
+    // background autoupdate cascade's run does not.
     const declarations = new Map<string, readonly AddressedDependency[]>([
       ["alpha@mp", [dependency({ name: "target", version: "^1.0.0" })]],
     ]);
     const state = stateOf({ mp: { target: pluginRecord(), alpha: pluginRecord() } });
     const source = gitSource();
-    const ctx: NotificationContext = { mode: "tui", hasUI: true, ui: { notify: () => undefined } };
-    const credOps = credentialOps();
-    const run = runWithNothingLoaded();
-    const deviceFlowHttp: DeviceFlowHttp = {
-      requestCode: () => Promise.reject(new Error("not used")),
-      pollToken: () => Promise.reject(new Error("not used")),
-    };
-    const authMemo = new Map<string, never>();
-    const calls: DependencyTagProbeOptions[] = [];
+    const ranges: string[] = [];
     const seam: UpdateConstraintSeam = {
       buildScopeDeclarationDetail: () => Promise.resolve({ ok: true, declarations }),
       probeDependencyTags: (probeOptions) => {
-        calls.push(probeOptions);
-        return Promise.resolve({ kind: "no-matching-tag", range: probeOptions.range });
-      },
-      probeMarketplaceTags: () => {
-        throw new Error("not expected on a git-backed entry source");
-      },
-    };
-
-    // act
-    await evaluateUpdateConstraint(
-      options({
-        state,
-        entry: { name: "target", source },
-        seam,
-        auth: { notification: { ctx, run }, credentialOps: credOps, deviceFlowHttp, authMemo },
-      }),
-    );
-
-    // assert -- credentialOps/deviceFlowHttp/authMemo reach the probe as the
-    // SAME objects the caller supplied, composing no second credential
-    // acquisition path (AUTH-09).
-    assert.strictEqual(calls.length, 1);
-    assert.strictEqual(calls[0]?.auth.ctx, ctx);
-    assert.strictEqual(calls[0]?.auth.run, run);
-    assert.strictEqual(calls[0]?.auth.credentialOps, credOps);
-    assert.strictEqual(calls[0]?.auth.deviceFlowHttp, deviceFlowHttp);
-    assert.strictEqual(calls[0]?.auth.authMemo, authMemo);
-  });
-
-  test("UPDT-01: the git arm skips the tag query when no ui context was threaded", async () => {
-    // arrange -- `options()` defaults `auth` to no `ctx` at all.
-    const declarations = new Map<string, readonly AddressedDependency[]>([
-      ["alpha@mp", [dependency({ name: "target", version: "^1.0.0" })]],
-    ]);
-    const state = stateOf({ mp: { target: pluginRecord(), alpha: pluginRecord() } });
-    const source = gitSource();
-    const seam: UpdateConstraintSeam = {
-      buildScopeDeclarationDetail: () => Promise.resolve({ ok: true, declarations }),
-      probeDependencyTags: () => {
-        throw new Error("not expected: no ui context to authenticate the query with");
+        ranges.push(probeOptions.range);
+        return Promise.resolve({ kind: "no-matching-tag" });
       },
       probeMarketplaceTags: () => {
         throw new Error("not expected on a git-backed entry source");
@@ -581,7 +503,9 @@ describe("evaluateUpdateConstraint", () => {
       options({ state, entry: { name: "target", source }, seam }),
     );
 
-    // assert -- defers to a later stage instead of failing outright.
+    // assert -- no satisfying tag leaves the outcome to a later stage, and a
+    // git source claims no fallback to the marketplace's current copy.
+    assert.deepStrictEqual(ranges, [">=1.0.0 <2.0.0-0"]);
     assert.deepStrictEqual(verdict, {
       kind: "admits",
       range: ">=1.0.0 <2.0.0-0",
@@ -631,6 +555,36 @@ describe("evaluateUpdateConstraint", () => {
     assert.strictEqual(calls[0]?.pluginName, "target");
     assert.strictEqual(calls[0]?.marketplaceRoot, "/cwd/mp");
     assert.strictEqual(calls[0]?.range, ">=1.0.0 <2.0.0-0");
+    assert.deepStrictEqual(calls[0]?.marketplaceSource, pathSource("/cwd/mp"));
+  });
+
+  test("D-SG-09: a path entry source hands the probe a git marketplace's source", async () => {
+    // arrange
+    const declarations = new Map<string, readonly AddressedDependency[]>([
+      ["alpha@mp", [dependency({ name: "target", version: "^1.0.0" })]],
+    ]);
+    const state = stateOf({ mp: { target: pluginRecord(), alpha: pluginRecord() } });
+    const calls: Parameters<UpdateConstraintSeam["probeMarketplaceTags"]>[0][] = [];
+    const seam: UpdateConstraintSeam = {
+      buildScopeDeclarationDetail: () => Promise.resolve({ ok: true, declarations }),
+      probeDependencyTags: () => {
+        throw new Error("not expected on a path entry source");
+      },
+      probeMarketplaceTags: (probeOptions) => {
+        calls.push(probeOptions);
+        return Promise.resolve({ kind: "no-matching-tag" });
+      },
+    };
+    const marketplaceSource = "https://example.com/acme/marketplace.git";
+
+    // act
+    await evaluateUpdateConstraint(options({ state, seam, marketplaceSource }));
+
+    // assert
+    assert.deepStrictEqual(
+      calls.map((call) => call.marketplaceSource),
+      [marketplaceSource],
+    );
   });
 
   test("D-10-14: a path source with no satisfying tag falls back and is re-checked", async () => {
@@ -649,10 +603,6 @@ describe("evaluateUpdateConstraint", () => {
         state,
         entry: { name: "target", source: gitSource() },
         seam: seamReturning(declarations),
-        auth: {
-          notification: { ctx: silentCtx(), run: runWithNothingLoaded() },
-          credentialOps: credentialOps(),
-        },
       }),
     );
 
@@ -673,9 +623,14 @@ describe("evaluateUpdateConstraint", () => {
     ]);
     const state = stateOf({ mp: { target: pluginRecord(), alpha: pluginRecord() } });
     const listingSeam: MarketplaceTagListingSeam = {
-      listTags: () => Promise.resolve(["target--v1.2.0", "target--v0.9.0"]),
-      resolveTagOid: (opts) =>
-        Promise.resolve(opts.name === "target--v1.2.0" ? "oid-1.2.0" : "oid-0.9.0"),
+      listRemoteTags: () => {
+        throw new Error("not expected on a directory marketplace");
+      },
+      listLocalTags: () =>
+        Promise.resolve([
+          { name: "target--v1.2.0", oid: "oid-1.2.0" },
+          { name: "target--v0.9.0", oid: "oid-0.9.0" },
+        ]),
     };
     const seam: UpdateConstraintSeam = {
       buildScopeDeclarationDetail: () => Promise.resolve({ ok: true, declarations }),
@@ -719,10 +674,6 @@ describe("evaluateUpdateConstraint", () => {
         state,
         entry: { name: "target", source },
         seam,
-        auth: {
-          notification: { ctx: silentCtx(), run: runWithNothingLoaded() },
-          credentialOps: credentialOps(),
-        },
       }),
     );
 
@@ -789,10 +740,6 @@ describe("evaluateUpdateConstraint", () => {
         state,
         entry: { name: "target", source },
         seam,
-        auth: {
-          notification: { ctx: silentCtx(), run: runWithNothingLoaded() },
-          credentialOps: credentialOps(),
-        },
       }),
     );
 
@@ -859,17 +806,13 @@ describe("evaluateUpdateConstraint", () => {
       },
     };
     const tagMemo = new Map<string, readonly RemoteTag[]>();
-    const auth = {
-      notification: { ctx: silentCtx(), run: runWithNothingLoaded() },
-      credentialOps: credentialOps(),
-    };
 
     // act
     await evaluateUpdateConstraint(
-      options({ state, entry: { name: "target", source }, seam, tagMemo, auth }),
+      options({ state, entry: { name: "target", source }, seam, tagMemo }),
     );
     await evaluateUpdateConstraint(
-      options({ state, entry: { name: "target", source }, seam, tagMemo, auth }),
+      options({ state, entry: { name: "target", source }, seam, tagMemo }),
     );
 
     // assert
@@ -882,13 +825,15 @@ describe("evaluateUpdateConstraint", () => {
       ["alpha@mp", [dependency({ name: "target", version: "^1.0.0" })]],
     ]);
     const state = stateOf({ mp: { target: pluginRecord(), alpha: pluginRecord() } });
-    const listTagsCalls: { dir: string }[] = [];
+    const listLocalTagsCalls: { dir: string }[] = [];
     const listingSeam: MarketplaceTagListingSeam = {
-      listTags: (opts) => {
-        listTagsCalls.push(opts);
-        return Promise.resolve(["target--v1.0.0"]);
+      listRemoteTags: () => {
+        throw new Error("not expected on a directory marketplace");
       },
-      resolveTagOid: () => Promise.resolve("oid-1.0.0"),
+      listLocalTags: (opts) => {
+        listLocalTagsCalls.push(opts);
+        return Promise.resolve([{ name: "target--v1.0.0", oid: "oid-1.0.0" }]);
+      },
     };
     const seam: UpdateConstraintSeam = {
       buildScopeDeclarationDetail: () => Promise.resolve({ ok: true, declarations }),
@@ -905,7 +850,7 @@ describe("evaluateUpdateConstraint", () => {
     await evaluateUpdateConstraint(options({ state, seam, marketplaceTagMemo }));
 
     // assert
-    assert.strictEqual(listTagsCalls.length, 1);
+    assert.strictEqual(listLocalTagsCalls.length, 1);
   });
 
   test("D-10-18: a failed listing is re-queried on the next evaluation in the same run", async () => {
@@ -935,17 +880,13 @@ describe("evaluateUpdateConstraint", () => {
       },
     };
     const tagMemo = new Map<string, readonly RemoteTag[]>();
-    const auth = {
-      notification: { ctx: silentCtx(), run: runWithNothingLoaded() },
-      credentialOps: credentialOps(),
-    };
 
     // act
     const first = await evaluateUpdateConstraint(
-      options({ state, entry: { name: "target", source }, seam, tagMemo, auth }),
+      options({ state, entry: { name: "target", source }, seam, tagMemo }),
     );
     const second = await evaluateUpdateConstraint(
-      options({ state, entry: { name: "target", source }, seam, tagMemo, auth }),
+      options({ state, entry: { name: "target", source }, seam, tagMemo }),
     );
 
     // assert -- the failed attempt wrote no memo entry, so the second

@@ -10,11 +10,9 @@ import {
   cleanupFailuresFromError,
   composeErrorWithCauseChain,
   ConcurrentInstallError,
-  CrossOriginChallengeError,
   CrossPluginConflictError,
   DependencyCascadeError,
   DependencyDeclarationsUnreadableError,
-  DeviceFlowUnavailableError,
   DirectoryPinUnsatisfiedError,
   errorMessage,
   errorWithCleanupFailures,
@@ -22,10 +20,15 @@ import {
   FetchedUrlCause,
   findManualRecoveryError,
   formatCauseChain,
+  GitCommandError,
+  gitFailureDetails,
+  GitHubTransportsFailedError,
   hasFetchedUrlCause,
+  hasGitFailure,
   HostedManifestFetchError,
   HostedManifestHttpError,
   InvalidGitHubBaseUrlError,
+  InvalidGitHubRepositoryError,
   InstallMarketplaceAddError,
   InvalidMarketplaceManifestError,
   isErrnoException,
@@ -33,18 +36,20 @@ import {
   ManualRecoveryError,
   manualRecoveryLeaks,
   MarketplaceBaselineUnreadableError,
+  MarketplaceCommitRefusedError,
   MarketplaceInBaseLayerOnlyError,
   MarketplaceInLocalLayerOnlyError,
   MarketplaceDuplicateNameError,
   MarketplaceNotFoundError,
   MarketplaceSourceUndeclarableError,
   MarketplaceUpdateError,
-  PinnedCommitMissingError,
   PluginInBaseLayerOnlyError,
   PluginInLocalLayerOnlyError,
+  PluginMirrorInUseError,
   PluginShapeError,
   PluginUpdateConcurrencyError,
   PluginUpdatePhase3Error,
+  RepositoryRefusedError,
   ReservedMarketplaceNameError,
   rethrowInvalidGitHubBaseUrl,
   serializeCauseChain,
@@ -52,7 +57,8 @@ import {
   StateLockCompromisedError,
   StateLockHeldError,
   StoredCredentialRejectedError,
-  TooManyRedirectsError,
+  SubmoduleCheckError,
+  SubmoduleCommitMismatchError,
   UnreadableSourceCloneError,
   UnremovableLeftoverCloneError,
   UnsupportedSourceError,
@@ -60,24 +66,6 @@ import {
   UnsafeGeneratedNameError,
   withoutCleanupLeaks,
 } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
-
-describe("DeviceFlowUnavailableError", () => {
-  test("names the print refusal and its exact remedy", () => {
-    // arrange
-    const message =
-      "Device-flow authentication is unavailable in print mode. Retry with --mode json or interactive Pi.";
-
-    // act
-    const error = new DeviceFlowUnavailableError();
-
-    // assert
-    assert.ok(error instanceof Error);
-    assert.deepStrictEqual(
-      { name: error.name, message: error.message },
-      { name: "DeviceFlowUnavailableError", message },
-    );
-  });
-});
 
 describe("UnsupportedModeError", () => {
   test("preserves the unsupported runtime mode as structured data", () => {
@@ -505,6 +493,256 @@ describe("serializeCauseChain", () => {
       truncated: false,
     });
   });
+
+  test("D-SG-31, D-SG-32 expands a git link into its typed line, its remedy, and git's output", () => {
+    // arrange
+    const error = new Error("Failed to update marketplace", {
+      cause: new GitCommandError(
+        { kind: "https-auth", detail: "no-credential" },
+        {
+          operation: "ls-remote",
+          exitCode: 128,
+          stderr:
+            "remote: Forbidden\nfatal: unable to access 'x': The requested URL returned error: 403\n",
+          remote: { url: "https://127.0.0.1:8443/acme/tools.git", gitHub: false },
+        },
+      ),
+    });
+
+    // act
+    const chain = serializeCauseChain(error);
+
+    // assert
+    assert.deepStrictEqual(chain, {
+      causeChain: [
+        "Failed to update marketplace",
+        "git ls-remote failed: https-auth, exit code 128",
+        "HTTPS authentication with 127.0.0.1:8443 failed. Make sure that your git credential helper has a valid credential for 127.0.0.1:8443, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds.",
+        "git printed: remote: Forbidden; fatal: unable to access 'x': The requested URL returned error: 403",
+      ],
+      truncated: false,
+    });
+  });
+
+  test("D-SG-32 adds no output entry when git printed only blank lines", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "https-auth", detail: "rejected" },
+      {
+        operation: "clone",
+        exitCode: 128,
+        stderr: " \n\t\n",
+        remote: { url: "https://127.0.0.1:8443/acme/tools.git", gitHub: false },
+      },
+    );
+
+    // act
+    const chain = serializeCauseChain(error);
+
+    // assert
+    assert.deepStrictEqual(chain, {
+      causeChain: [
+        "git clone failed: https-auth, exit code 128",
+        "HTTPS authentication with 127.0.0.1:8443 failed. Make sure that your git credential helper has a valid credential for 127.0.0.1:8443, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds.",
+      ],
+      truncated: false,
+    });
+  });
+
+  test("D-SG-07 shows a git-missing link as its own text alone", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "git-missing", detail: "macos-shim" },
+      { operation: "lookup", exitCode: 1, stderr: "xcrun: error: invalid active developer path" },
+    );
+
+    // act
+    const chain = serializeCauseChain(error);
+
+    // assert
+    assert.deepStrictEqual(chain, {
+      causeChain: [
+        "git is not installed on this Mac. To install it, run xcode-select --install, then try again.",
+      ],
+      truncated: false,
+    });
+  });
+
+  test("D-SG-34 shows a kind with no remedy as its typed line and git's output", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "dubious-ownership" },
+      {
+        operation: "rev-parse",
+        exitCode: 128,
+        stderr: "fatal: detected dubious ownership in repository at 'clone'",
+      },
+    );
+
+    // act
+    const chain = serializeCauseChain(error);
+
+    // assert
+    assert.deepStrictEqual(chain, {
+      causeChain: [
+        "git rev-parse failed: dubious-ownership, exit code 128",
+        "git printed: fatal: detected dubious ownership in repository at 'clone'",
+      ],
+      truncated: false,
+    });
+  });
+
+  test("D-SG-31 counts a git link once toward the depth bound and keeps the truncation mark", () => {
+    // arrange
+    const error = new Error("link-1", {
+      cause: new Error("link-2", {
+        cause: new Error("link-3", {
+          cause: new Error("link-4", {
+            cause: new GitCommandError(
+              { kind: "failed" },
+              { operation: "fetch", exitCode: 1, stderr: "fatal: odd" },
+              { cause: new Error("link-6") },
+            ),
+          }),
+        }),
+      }),
+    });
+
+    // act
+    const chain = serializeCauseChain(error);
+
+    // assert
+    assert.deepStrictEqual(chain, {
+      causeChain: [
+        "link-1",
+        "link-2",
+        "link-3",
+        "link-4",
+        "git fetch failed: failed, exit code 1",
+        "git printed: fatal: odd",
+      ],
+      truncated: true,
+    });
+  });
+
+  test("PMOD-04 redacts a token that git's output shows only once its escape codes are gone", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "failed" },
+      {
+        operation: "clone",
+        exitCode: 128,
+        stderr: "fatal: token ghp_\u001b[0m0123456789abcdefghijklmnopqrstuvwxyz refused",
+      },
+    );
+
+    // act
+    const chain = serializeCauseChain(error);
+
+    // assert
+    assert.deepStrictEqual(chain, {
+      causeChain: [
+        "git clone failed: failed, exit code 128",
+        "git printed: fatal: token *** refused",
+      ],
+      truncated: false,
+    });
+  });
+
+  test("D-SG-22 expands only the last attempt of a both-transports failure", () => {
+    // arrange
+    const first = new GitCommandError(
+      { kind: "ssh-auth", detail: "publickey" },
+      { operation: "clone", exitCode: 128, stderr: "git@host: Permission denied (publickey)." },
+    );
+    const last = new GitCommandError(
+      { kind: "repository-not-found", httpStatus: 404 },
+      { operation: "clone", exitCode: 128, stderr: "fatal: repository 'x' not found" },
+    );
+    const error = new GitHubTransportsFailedError("marketplace", [
+      { transport: "ssh", url: "git@github.com:acme/tools.git", error: first },
+      { transport: "https", url: "https://github.com/acme/tools.git", error: last },
+    ]);
+
+    // act
+    const chain = serializeCauseChain(error);
+
+    // assert
+    assert.deepStrictEqual(chain, {
+      causeChain: [
+        "Fetching the marketplace from GitHub failed on both attempts. SSH (git@github.com:acme/tools.git): git clone failed: ssh-auth, exit code 128\n\nHTTPS (https://github.com/acme/tools.git): git clone failed: repository-not-found, exit code 128",
+        "git clone failed: repository-not-found, exit code 128",
+        "git printed: fatal: repository 'x' not found",
+      ],
+      truncated: false,
+    });
+  });
+});
+
+describe("gitFailureDetails", () => {
+  test("D-SG-33 gives a timeout the remedy that names its limit in seconds", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "timeout", timeoutMs: 120_000 },
+      { operation: "clone", stderr: "Cloning into 'x'..." },
+    );
+
+    // act
+    const details = gitFailureDetails(error);
+
+    // assert
+    assert.deepStrictEqual(details, [
+      "This extension stopped git after 120 seconds, the time limit for one git command. A large repository can need more time. To raise the limit, start Pi with CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS set to a number of milliseconds, for example 300000 for 5 minutes.",
+      "git printed: Cloning into 'x'...",
+    ]);
+  });
+
+  test("D-SG-33 gives a failure with no output the remedy that names its exit code", () => {
+    // arrange
+    const error = new GitCommandError({ kind: "no-stderr" }, { operation: "clone", exitCode: 1 });
+
+    // act
+    const details = gitFailureDetails(error);
+
+    // assert
+    assert.deepStrictEqual(details, [
+      "git exited with code 1 and printed no error output. To see the git command that failed, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1. Then run the command again.",
+    ]);
+  });
+
+  test("D-SG-34 gives a network failure with no remedy text its output only", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "network", httpStatus: 502 },
+      {
+        operation: "clone",
+        exitCode: 128,
+        stderr: "fatal: unable to access 'x': The requested URL returned error: 502",
+      },
+    );
+
+    // act
+    const details = gitFailureDetails(error);
+
+    // assert
+    assert.deepStrictEqual(details, [
+      "git printed: fatal: unable to access 'x': The requested URL returned error: 502",
+    ]);
+  });
+
+  test("D-SG-32 keeps the last 500 characters of a long output", () => {
+    // arrange
+    const error = new GitCommandError(
+      { kind: "failed" },
+      { operation: "clone", exitCode: 1, stderr: `${"a".repeat(600)}\nfatal: end` },
+    );
+
+    // act
+    const details = gitFailureDetails(error);
+
+    // assert
+    assert.deepStrictEqual(details, [`git printed: ${"a".repeat(488)}; fatal: end`]);
+  });
 });
 
 describe("formatCauseChain", () => {
@@ -684,23 +922,520 @@ describe("DirectoryPinUnsatisfiedError", () => {
   });
 });
 
-describe("PinnedCommitMissingError", () => {
-  test("names the commit a fresh clone does not hold, with no chained cause", () => {
-    // arrange
-    const sha = "0123abc";
-
+describe("InvalidGitHubRepositoryError", () => {
+  test("IN-A-01, upstream zHi: names the repository in Claude Code's words", () => {
     // act
-    const error = new PinnedCommitMissingError(sha);
+    const error = new InvalidGitHubRepositoryError("evil:x/ghp");
 
     // assert
     assert.deepStrictEqual(
-      { name: error.name, message: error.message, sha: error.sha, cause: error.cause },
       {
-        name: "PinnedCommitMissingError",
-        message: "A fresh clone from the git host does not hold the commit 0123abc",
-        sha: "0123abc",
+        isError: error instanceof Error,
+        name: error.name,
+        message: error.message,
+        repository: error.repository,
+      },
+      {
+        isError: true,
+        name: "InvalidGitHubRepositoryError",
+        message: "Invalid GitHub repository format: evil:x/ghp. Expected format: owner/repo",
+        repository: "evil:x/ghp",
+      },
+    );
+  });
+});
+
+describe("MarketplaceCommitRefusedError", () => {
+  test("names a commit no branch or tag holds, with no chained cause", () => {
+    // arrange
+    const sha = "0123456789abcdef0123456789abcdef01234567";
+
+    // act
+    const error = new MarketplaceCommitRefusedError("not-contained", sha);
+
+    // assert
+    assert.ok(error instanceof RepositoryRefusedError);
+    assert.deepStrictEqual(
+      {
+        name: error.name,
+        message: error.message,
+        refusal: error.refusal,
+        sha: error.sha,
+        cause: error.cause,
+      },
+      {
+        name: "MarketplaceCommitRefusedError",
+        message:
+          "This marketplace's ref names commit 0123456789abcdef0123456789abcdef01234567, but no branch or tag of the repository holds that commit. Check the commit id, and check that a branch or tag still holds the commit.",
+        refusal: "not-contained",
+        sha: "0123456789abcdef0123456789abcdef01234567",
         cause: undefined,
       },
+    );
+  });
+
+  test("names an id git does not read as a commit, with git's error as its cause", () => {
+    // arrange
+    const sha = "0123456789abcdef0123456789abcdef01234567";
+    const gitError = new GitCommandError(
+      { kind: "failed" },
+      { operation: "update-ref --no-deref", exitCode: 128 },
+    );
+
+    // act
+    const error = new MarketplaceCommitRefusedError("not-a-commit", sha, { cause: gitError });
+
+    // assert
+    assert.ok(error instanceof RepositoryRefusedError);
+    assert.deepStrictEqual(
+      {
+        name: error.name,
+        message: error.message,
+        refusal: error.refusal,
+        sha: error.sha,
+        cause: error.cause,
+      },
+      {
+        name: "MarketplaceCommitRefusedError",
+        message:
+          "This marketplace's ref names 0123456789abcdef0123456789abcdef01234567, but git does not read it as a commit id in this repository. Check that the id has the right length for this repository: 40 characters, or 64.",
+        refusal: "not-a-commit",
+        sha: "0123456789abcdef0123456789abcdef01234567",
+        cause: gitError,
+      },
+    );
+  });
+});
+
+describe("SubmoduleCommitMismatchError", () => {
+  test("names the submodule, its commit, and the commit its parent records", () => {
+    // arrange
+    const actual = "1111111111111111111111111111111111111111";
+    const recorded = "2222222222222222222222222222222222222222";
+
+    // act
+    const error = new SubmoduleCommitMismatchError("libs/sub", actual, recorded);
+
+    // assert
+    assert.ok(error instanceof RepositoryRefusedError);
+    assert.deepStrictEqual(
+      {
+        name: error.name,
+        message: error.message,
+        path: error.path,
+        actual: error.actual,
+        recorded: error.recorded,
+        cause: error.cause,
+      },
+      {
+        name: "SubmoduleCommitMismatchError",
+        message:
+          "The submodule libs/sub is at commit 1111111111111111111111111111111111111111, but its parent repository records commit 2222222222222222222222222222222222222222. The submodule's remote may no longer have the recorded commit, or it may have a branch with the same name as the commit. This extension does not use the repository. Ask the repository's maintainer to fix the submodule.",
+        path: "libs/sub",
+        actual,
+        recorded,
+        cause: undefined,
+      },
+    );
+  });
+
+  test("puts a path or commit with line breaks and control sequences on one plain line", () => {
+    // arrange
+    const path = "libs/\u001b[31msub\nfake line";
+    const actual = "1111\r\n\u202eabc";
+    const recorded = "2222\u0007";
+
+    // act
+    const error = new SubmoduleCommitMismatchError(path, actual, recorded);
+
+    // assert
+    assert.deepStrictEqual(
+      { message: error.message, path: error.path, actual: error.actual, recorded: error.recorded },
+      {
+        message:
+          "The submodule libs/sub; fake line is at commit 1111; abc, but its parent repository records commit 2222. The submodule's remote may no longer have the recorded commit, or it may have a branch with the same name as the commit. This extension does not use the repository. Ask the repository's maintainer to fix the submodule.",
+        path,
+        actual,
+        recorded,
+      },
+    );
+  });
+});
+
+describe("SubmoduleCheckError", () => {
+  for (const detail of ["blocked", "untracked", "unreadable"] as const) {
+    test(`reads the generic refusal that names the debug variable for a ${detail} submodule`, () => {
+      // arrange
+      const readFailure = new Error("read refused");
+
+      // act
+      const error = new SubmoduleCheckError(detail, "libs/sub", { cause: readFailure });
+
+      // assert
+      assert.ok(error instanceof RepositoryRefusedError);
+      assert.deepStrictEqual(
+        {
+          name: error.name,
+          message: error.message,
+          detail: error.detail,
+          path: error.path,
+          cause: error.cause,
+        },
+        {
+          name: "SubmoduleCheckError",
+          message:
+            "This extension could not confirm that the repository's submodules are at the commits the repository records, so it does not use the repository. To see why, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1. Then run the command again.",
+          detail,
+          path: "libs/sub",
+          cause: readFailure,
+        },
+      );
+    });
+  }
+});
+
+describe("PluginMirrorInUseError", () => {
+  for (const { renameCode, code } of [
+    { renameCode: "EACCES", code: "EACCES" },
+    { renameCode: "EPERM", code: "EPERM" },
+    { renameCode: "EBUSY", code: "EPERM" },
+  ] as const) {
+    test(`D-SG-10: a mirror rename refused with ${renameCode} carries ${code} and the rename's error`, () => {
+      // arrange
+      const renameError = Object.assign(new Error(`${renameCode}: rename refused`), {
+        code: renameCode,
+      });
+
+      // act
+      const error = new PluginMirrorInUseError(renameError);
+
+      // assert
+      assert.deepStrictEqual(
+        { name: error.name, message: error.message, code: error.code, cause: error.cause },
+        {
+          name: "PluginMirrorInUseError",
+          message:
+            "Could not replace the plugin mirror because it is in use; the existing copy was kept and the next command will try again.",
+          code,
+          cause: renameError,
+        },
+      );
+    });
+  }
+
+  test("D-SG-10: a mirror rename refused with no errno code carries EPERM", () => {
+    // act
+    const error = new PluginMirrorInUseError(new Error("rename refused"));
+
+    // assert
+    assert.strictEqual(error.code, "EPERM");
+  });
+});
+
+describe("GitCommandError", () => {
+  test("SG-PRC-05: names the git requirement when no git is found", () => {
+    // act
+    const error = new GitCommandError(
+      { kind: "git-missing", detail: "not-found" },
+      { operation: "lookup" },
+    );
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.deepStrictEqual(
+      {
+        name: error.name,
+        kind: error.kind,
+        failure: error.failure,
+        operation: error.operation,
+        exitCode: error.exitCode,
+        stderr: error.stderr,
+        message: error.message,
+        cause: error.cause,
+      },
+      {
+        name: "GitCommandError",
+        kind: "git-missing",
+        failure: { kind: "git-missing", detail: "not-found" },
+        operation: "lookup",
+        exitCode: null,
+        stderr: "",
+        message: "Git is required to install marketplaces.",
+        cause: undefined,
+      },
+    );
+  });
+
+  test("D-SG-01: names the xcode-select remedy when the macOS shim stands in for git", () => {
+    // act
+    const error = new GitCommandError(
+      { kind: "git-missing", detail: "macos-shim" },
+      { operation: "lookup" },
+    );
+
+    // assert
+    assert.strictEqual(
+      error.message,
+      "git is not installed on this Mac. To install it, run xcode-select --install, then try again.",
+    );
+  });
+
+  test("D-SG-04: names the git requirement when only a batch launcher is found", () => {
+    // act
+    const error = new GitCommandError(
+      { kind: "git-missing", detail: "batch-launcher" },
+      { operation: "lookup" },
+    );
+
+    // assert
+    assert.strictEqual(error.message, "Git is required to install marketplaces.");
+  });
+
+  test("SG-PRC-05: names the operation and the limit of a timeout", () => {
+    // act
+    const error = new GitCommandError(
+      { kind: "timeout", timeoutMs: 5000 },
+      { operation: "ls-remote" },
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      { kind: error.kind, message: error.message },
+      { kind: "timeout", message: "git ls-remote timed out after 5000 ms" },
+    );
+  });
+
+  test("SG-PRC-05: names the operation, the kind, and the exit code but never stderr", () => {
+    // act
+    const error = new GitCommandError(
+      { kind: "failed" },
+      { operation: "clone", exitCode: 128, stderr: "fatal: secret-looking detail" },
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        kind: error.kind,
+        exitCode: error.exitCode,
+        stderr: error.stderr,
+        message: error.message,
+      },
+      {
+        kind: "failed",
+        exitCode: 128,
+        stderr: "fatal: secret-looking detail",
+        message: "git clone failed: failed, exit code 128",
+      },
+    );
+  });
+
+  test("SG-PRC-05: names the operation and the kind when git gave no exit code", () => {
+    // act
+    const error = new GitCommandError({ kind: "aborted" }, { operation: "fetch" });
+
+    // assert
+    assert.deepStrictEqual(
+      { exitCode: error.exitCode, message: error.message },
+      { exitCode: null, message: "git fetch failed: aborted" },
+    );
+  });
+
+  test("PMOD-04: stores git's stderr with the URL credentials redacted", () => {
+    // act
+    const error = new GitCommandError(
+      { kind: "network" },
+      {
+        operation: "clone",
+        exitCode: 128,
+        stderr: "fatal: unable to access 'https://alice:s3cret@host/x.git/': Failed to connect",
+      },
+    );
+
+    // assert
+    assert.strictEqual(
+      error.stderr,
+      "fatal: unable to access 'https://***@host/x.git/': Failed to connect",
+    );
+  });
+
+  test("D-SG-35: holds the remote with its URL credentials redacted and keeps it out of the message", () => {
+    // act
+    const error = new GitCommandError(
+      { kind: "repository-not-found" },
+      {
+        operation: "ls-remote",
+        exitCode: 128,
+        remote: {
+          url: "https://alice:pw-word@127.0.0.1:1/acme/tools.git?private_token=token-word",
+          gitHub: false,
+        },
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      { remote: error.remote, message: error.message },
+      {
+        remote: { url: "https://***@127.0.0.1:1/acme/tools.git?private_token=***", gitHub: false },
+        message: "git ls-remote failed: repository-not-found, exit code 128",
+      },
+    );
+  });
+
+  test("D-SG-36: keeps the mark of a submodule's remote", () => {
+    // act
+    const error = new GitCommandError(
+      { kind: "repository-not-found", httpStatus: 404 },
+      {
+        operation: "clone --depth",
+        exitCode: 1,
+        remote: { url: "https://modules.example/acme/sub.git/", gitHub: false, submodule: true },
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(error.remote, {
+      url: "https://modules.example/acme/sub.git/",
+      gitHub: false,
+      submodule: true,
+    });
+  });
+
+  test("D-SG-35: holds no remote when the command reached none", () => {
+    // act
+    const error = new GitCommandError({ kind: "failed" }, { operation: "rev-parse" });
+
+    // assert
+    assert.strictEqual(error.remote, undefined);
+  });
+
+  test("keeps the cause passed in its options", () => {
+    // arrange
+    const cause = new Error("spawn git ENOENT");
+
+    // act
+    const error = new GitCommandError(
+      { kind: "git-missing", detail: "not-found" },
+      { operation: "clone" },
+      { cause },
+    );
+
+    // assert
+    assert.strictEqual(error.cause, cause);
+  });
+});
+
+describe("GitHubTransportsFailedError", () => {
+  test("OQ-8: composes the marketplace message from both attempts and keeps the last error as its cause", () => {
+    // arrange
+    const sshError = new Error("ssh refused");
+    const httpsError = new Error("https refused");
+
+    // act
+    const error = new GitHubTransportsFailedError("marketplace", [
+      { transport: "ssh", url: "git@github.com:acme/tools.git", error: sshError },
+      { transport: "https", url: "https://github.com/acme/tools.git", error: httpsError },
+    ]);
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.deepStrictEqual(
+      { name: error.name, surface: error.surface, message: error.message },
+      {
+        name: "GitHubTransportsFailedError",
+        surface: "marketplace",
+        message:
+          "Fetching the marketplace from GitHub failed on both attempts. SSH (git@github.com:acme/tools.git): ssh refused\n\nHTTPS (https://github.com/acme/tools.git): https refused",
+      },
+    );
+    assert.strictEqual(error.cause, httpsError);
+  });
+
+  test("OQ-8: composes the plugin message with the SSH retry and a remedy that names no verb", () => {
+    // arrange
+    const httpsError = new Error("https refused");
+    const sshError = new Error("ssh refused");
+
+    // act
+    const error = new GitHubTransportsFailedError("plugin", [
+      { transport: "https", url: "https://github.com/acme/ghp.git", error: httpsError },
+      { transport: "ssh", url: "git@github.com:acme/ghp.git", error: sshError },
+    ]);
+
+    // assert
+    assert.deepStrictEqual(
+      { surface: error.surface, message: error.message },
+      {
+        surface: "plugin",
+        message:
+          "https refused\nThe retry over SSH failed too: ssh refused\nCheck the repository and ref in the marketplace entry and that github.com can be reached. If the repository is private, add an SSH key to your GitHub account or set up a git credential helper for https://github.com. Then run the command again.",
+      },
+    );
+    assert.strictEqual(error.cause, sshError);
+  });
+
+  test("names the transport of the last attempt in a plugin retry over HTTPS", () => {
+    // arrange
+    const sshError = new Error("ssh refused");
+    const httpsError = new Error("https refused");
+
+    // act
+    const error = new GitHubTransportsFailedError("plugin", [
+      { transport: "ssh", url: "git@github.com:acme/ghp.git", error: sshError },
+      { transport: "https", url: "https://github.com/acme/ghp.git", error: httpsError },
+    ]);
+
+    // assert
+    assert.strictEqual(
+      error.message,
+      "ssh refused\nThe retry over HTTPS failed too: https refused\nCheck the repository and ref in the marketplace entry and that github.com can be reached. If the repository is private, add an SSH key to your GitHub account or set up a git credential helper for https://github.com. Then run the command again.",
+    );
+  });
+
+  test("OQ-8: keeps both attempts in order in a frozen list", () => {
+    // arrange
+    const sshError = new Error("ssh refused");
+    const httpsError = new Error("https refused");
+    const attempts = [
+      { transport: "ssh", url: "git@github.com:acme/tools.git", error: sshError },
+      { transport: "https", url: "https://github.com/acme/tools.git", error: httpsError },
+    ] as const;
+
+    // act
+    const error = new GitHubTransportsFailedError("marketplace", attempts);
+
+    // assert
+    assert.deepStrictEqual(error.attempts, [
+      { transport: "ssh", url: "git@github.com:acme/tools.git", error: sshError },
+      { transport: "https", url: "https://github.com/acme/tools.git", error: httpsError },
+    ]);
+    assert.deepStrictEqual(
+      [
+        Object.isFrozen(error.attempts),
+        ...error.attempts.map((attempt) => Object.isFrozen(attempt)),
+      ],
+      [true, true, true],
+    );
+  });
+
+  test("T-04-06: redacts the credentials that a URL or an attempt message carries", () => {
+    // arrange
+    const attempts = [
+      {
+        transport: "https",
+        url: "https://user:secret123@github.com/acme/tools.git",
+        error: new Error("denied for https://user:secret123@github.com/acme/tools.git"),
+      },
+      { transport: "ssh", url: "git@github.com:acme/tools.git", error: new Error("ssh refused") },
+    ] as const;
+
+    // act
+    const error = new GitHubTransportsFailedError("marketplace", attempts);
+
+    // assert
+    assert.strictEqual(
+      error.message,
+      "Fetching the marketplace from GitHub failed on both attempts. HTTPS (https://***@github.com/acme/tools.git): denied for https://***@github.com/acme/tools.git\n\nSSH (git@github.com:acme/tools.git): ssh refused",
     );
   });
 });
@@ -1196,6 +1931,28 @@ describe("InstallMarketplaceAddError", () => {
       },
     );
   });
+
+  test("D-SG-31 carries the add failure's onward chain as its cause", () => {
+    // arrange
+    const onward = new Error("git printed: fatal: repository not found");
+
+    // act
+    const error = new InstallMarketplaceAddError(
+      "source missing",
+      "git clone --depth failed: repository-not-found, exit code 128",
+      { cause: onward },
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      { reason: error.reason, message: error.message, cause: error.cause },
+      {
+        reason: "source missing",
+        message: "git clone --depth failed: repository-not-found, exit code 128",
+        cause: onward,
+      },
+    );
+  });
 });
 
 describe("MarketplaceUpdateError", () => {
@@ -1275,76 +2032,69 @@ describe("MarketplaceBaselineUnreadableError", () => {
   });
 });
 
-describe("CrossOriginChallengeError", () => {
-  test("names the challenging origin and why no credential is sent", () => {
-    // arrange
-    const origin = "https://sso.example.com";
-
-    // act
-    const error = new CrossOriginChallengeError(origin);
-
-    // assert
-    assert.ok(error instanceof CrossOriginChallengeError);
-    assert.ok(error instanceof Error);
-    assert.deepStrictEqual(
-      { name: error.name, message: error.message, cause: error.cause },
-      {
-        name: "CrossOriginChallengeError",
-        message:
-          "redirected request to https://sso.example.com asked for credentials; a credential is not sent after a redirect to another origin",
-        cause: undefined,
-      },
-    );
-  });
-});
-
 describe("StoredCredentialRejectedError", () => {
-  test("names the host that rejected the stored credential", () => {
+  test("GAUTH-04, D-SG-31: is the refused git failure with its typed line, its facts, the host, and no cause", () => {
     // arrange
-    const host = "git.example.com:8443";
+    const remote = { url: "https://git.example.com:8443/acme/tools.git", gitHub: false };
+    const refused = new GitCommandError(
+      { kind: "https-auth", detail: "rejected" },
+      { operation: "ls-remote", exitCode: 128, stderr: "fatal: Authentication failed", remote },
+    );
 
     // act
-    const error = new StoredCredentialRejectedError(host);
+    const error = new StoredCredentialRejectedError("git.example.com:8443", refused);
 
     // assert
     assert.ok(error instanceof StoredCredentialRejectedError);
-    assert.ok(error instanceof Error);
+    assert.ok(error instanceof GitCommandError);
     assert.deepStrictEqual(
-      { name: error.name, message: error.message, host: error.host, cause: error.cause },
+      {
+        name: error.name,
+        message: error.message,
+        host: error.host,
+        failure: error.failure,
+        kind: error.kind,
+        operation: error.operation,
+        exitCode: error.exitCode,
+        stderr: error.stderr,
+        remote: error.remote,
+        cause: error.cause,
+      },
       {
         name: "StoredCredentialRejectedError",
-        message: "git.example.com:8443 rejected the stored credential",
-        host,
+        message: "git ls-remote failed: https-auth, exit code 128",
+        host: "git.example.com:8443",
+        failure: { kind: "https-auth", detail: "rejected" },
+        kind: "https-auth",
+        operation: "ls-remote",
+        exitCode: 128,
+        stderr: "fatal: Authentication failed",
+        remote,
         cause: undefined,
       },
     );
   });
-});
 
-describe("TooManyRedirectsError", () => {
-  test("reports the redirect cap", () => {
+  test("GAUTH-04: keeps a refused failure that has no exit code and no remote without either", () => {
     // arrange
-    const expectedError = {
-      name: "TooManyRedirectsError",
-      message: "too many redirects",
-      cause: undefined,
-    };
+    const refused = new GitCommandError(
+      { kind: "https-auth", detail: "rejected" },
+      { operation: "fetch" },
+    );
 
     // act
-    const error = new TooManyRedirectsError();
+    const error = new StoredCredentialRejectedError("git.example.com", refused);
 
     // assert
-    assert.ok(error instanceof TooManyRedirectsError);
-    assert.ok(error instanceof Error);
     assert.deepStrictEqual(
-      { name: error.name, message: error.message, cause: error.cause },
-      expectedError,
+      { message: error.message, exitCode: error.exitCode, remote: error.remote },
+      { message: "git fetch failed: https-auth", exitCode: null, remote: undefined },
     );
   });
 });
 
 describe("HostedManifestHttpError", () => {
-  test("carries the status in the shape the git host ladder reads", () => {
+  test("D-PL5-10: carries the status the classifier reads and no other field", () => {
     // arrange
     const url = "https://catalog.example/acme/marketplace.json";
 
@@ -1357,17 +2107,17 @@ describe("HostedManifestHttpError", () => {
       {
         name: error.name,
         message: error.message,
-        code: error.code,
         data: error.data,
         cause: error.cause,
+        ownFields: Object.keys(error),
       },
       {
         name: "HostedManifestHttpError",
         message:
           "HTTP 404 error while downloading marketplace from https://catalog.example/acme/marketplace.json. The marketplace file may not exist at this URL.",
-        code: "HttpError",
         data: { statusCode: 404 },
         cause: undefined,
+        ownFields: ["data", "name"],
       },
     );
   });
@@ -1467,6 +2217,53 @@ describe("hasFetchedUrlCause", () => {
   }
 });
 
+describe("hasGitFailure", () => {
+  const gitError = (): GitCommandError =>
+    new GitCommandError(
+      { kind: "repository-not-found", httpStatus: 404 },
+      { operation: "clone", exitCode: 128, stderr: "fatal: repository 'x' not found" },
+    );
+  for (const { title, error, expected } of [
+    { title: "a git command failure", error: gitError(), expected: true },
+    {
+      title: "a stored credential the host refused",
+      error: new StoredCredentialRejectedError("github.com", gitError()),
+      expected: true,
+    },
+    {
+      title: "a both-transports failure, through its last attempt",
+      error: new GitHubTransportsFailedError("plugin", [
+        { transport: "ssh", url: "git@github.com:acme/ghp.git", error: gitError() },
+        { transport: "https", url: "https://github.com/acme/ghp.git", error: gitError() },
+      ]),
+      expected: true,
+    },
+    {
+      title: "a cleanup leak over a git failure",
+      error: appendLeakToError(gitError(), "tmp leaked"),
+      expected: true,
+    },
+    {
+      title: "a plain error with a git failure two links down",
+      error: new Error("install failed", {
+        cause: new Error("clone failed", { cause: gitError() }),
+      }),
+      expected: true,
+    },
+    { title: "a plain error", error: new Error("git clone failed"), expected: false },
+    { title: "a thrown string", error: "git clone failed", expected: false },
+    { title: "no error", error: undefined, expected: false },
+  ]) {
+    test(`D-SG-31 answers ${expected} for ${title}`, () => {
+      // act
+      const found = hasGitFailure(error);
+
+      // assert
+      assert.strictEqual(found, expected);
+    });
+  }
+});
+
 describe("InvalidGitHubBaseUrlError", () => {
   for (const { problem, message } of [
     {
@@ -1488,6 +2285,10 @@ describe("InvalidGitHubBaseUrlError", () => {
     {
       problem: "fragment",
       message: "PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL must not contain a fragment.",
+    },
+    {
+      problem: "equals-sign",
+      message: "PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL must not contain an equals sign.",
     },
   ] as const) {
     test(`names the variable and the ${problem} rule`, () => {

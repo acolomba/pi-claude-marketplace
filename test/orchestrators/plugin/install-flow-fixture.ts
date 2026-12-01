@@ -222,21 +222,13 @@ export function createGitOps(options: {
  */
 export function seamWith(gitOps: GitOps): InstallCloneCacheSeam {
   return {
-    resolvePluginPin: (args) => resolvePluginPin({ ...args, gitOps }),
+    resolvePluginPin,
     materializePluginClone: (args) => materializePluginClone({ ...args, gitOps }),
     materializeOrRefreshPluginMirror: (args) =>
       materializeOrRefreshPluginMirror({ ...args, gitOps }),
     materializePluginCommitCopy: (args) => materializeCommitCopyWith(gitOps, args),
   };
 }
-
-export const INSTALL_DEVICE_CODE = {
-  device_code: "MOCK_DEVICE_CODE",
-  expires_in: 900,
-  interval: 0,
-  user_code: "ABCD-1234",
-  verification_uri: "https://github.com/login/device",
-} as const;
 
 export interface CatalogPlugin {
   readonly version: string;

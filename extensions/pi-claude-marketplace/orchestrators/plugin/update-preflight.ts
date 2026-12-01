@@ -18,7 +18,6 @@ import {
 } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
-  CleanupLeakError,
   errorMessage,
   PluginShapeError,
   rethrowInvalidGitHubBaseUrl,
@@ -32,15 +31,13 @@ import {
   withLockedStateTransaction,
   type LockedStateTransactionDeps,
 } from "../../transaction/with-state-guard.ts";
-import {
-  DEFAULT_CREDENTIAL_OPS,
-  buildCloneAuth,
-  buildStoredCredentialAuth,
-  hostFromCloneUrl,
-} from "../auth-host.ts";
+import { authBundleFor } from "../auth-host.ts";
+import { pluginCloneTransport } from "../github-transport.ts";
+import { defaultPluginTransportContext } from "../marketplace/shared.ts";
 
 import {
   canonicalCloneUrl,
+  isPinnedSource,
   materializeMarketplaceTagClone,
   materializeOrRefreshPluginMirror,
   materializePluginClone,
@@ -78,14 +75,16 @@ import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { ContentReason } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { AuthAttemptResult, CredentialOps, DeviceFlowHttp } from "../auth-host.ts";
-import type { GitAuthBundle, GitOps } from "../marketplace/shared.ts";
+import type { CloneTransport, PluginTransportContext } from "../github-transport.ts";
+import type { RenameOps } from "../marketplace/clone-swap.ts";
+import type { GitAuthBundle, GitHubSshOps, GitOps } from "../marketplace/shared.ts";
 import type {
   PluginUpdateFailedOutcome,
   PluginUpdateSkippedOutcome,
   PluginUpdateUnchangedOutcome,
   UpdateConstraintDisclosure,
 } from "../types.ts";
+import type { PinnedGitSource } from "./clone-cache.ts";
 import type {
   ConstraintRequester,
   UpdateConstraintVerdict,
@@ -116,13 +115,22 @@ export interface UpdatePluginsOptions {
   readonly cwd: string;
   readonly target: UpdatePluginsTarget;
   readonly gitOps?: GitOps;
+  /** SG-SSH-02: the ssh probe the marketplace sync plans with; the user's own by default. */
+  readonly gitHubSsh?: GitHubSshOps;
   readonly cloneCacheSeam?: UpdateCloneCacheSeam;
   readonly mapModel?: boolean;
   readonly local?: boolean;
   readonly partial?: boolean;
-  readonly credentialOps?: CredentialOps;
-  readonly deviceFlowHttp?: DeviceFlowHttp;
-  readonly authMemo?: Map<string, AuthAttemptResult>;
+  /**
+   * D-SG-19: the command's GitHub transport context, which every plugin clone
+   * and `ls-remote` of the command shares. The update root creates one when
+   * the caller gives none.
+   */
+  readonly transportContext?: PluginTransportContext;
+  /** D-SG-10: the rename the marketplace sync's swap moves a checkout with. */
+  readonly renameOps?: RenameOps;
+  /** D-SG-15: the environment the keep variable is read from; the process's by default. */
+  readonly environment?: NodeJS.ProcessEnv;
 }
 
 /** Candidate state required by the staged update swap. */
@@ -223,7 +231,6 @@ export interface PreparePluginUpdateOptions {
    * user-run update leaves it out and keeps today's rules (D-P3-12).
    */
   readonly readRecordDegradeBaseline?: RecordDegradeBaselineReader;
-  readonly notification?: { readonly ctx: NotificationContext; readonly run: NotificationRun };
   readonly cloneCacheSeam?: UpdateCloneCacheSeam;
   /** Exact clone-cache keys created by the current dependency-planning attempt. */
   readonly cloneCandidates?: Set<string>;
@@ -241,9 +248,13 @@ export interface PreparePluginUpdateOptions {
    * pin materialization is testable without a real clone.
    */
   readonly pathPinProbe?: typeof materializeMarketplaceTagClone;
-  readonly credentialOps?: CredentialOps;
-  readonly deviceFlowHttp?: DeviceFlowHttp;
-  readonly authMemo?: Map<string, AuthAttemptResult>;
+  /**
+   * D-SG-19, OQ-4: the command's GitHub transport context, whose plan the
+   * candidate's clones run over. Every command root passes one; a direct
+   * caller that passes none gets a new context made for this preflight
+   * (`updateCloneTransport`), with the full skip checks and probe.
+   */
+  readonly transportContext?: PluginTransportContext;
   /**
    * D-10-18: the run-scoped tag memos an update run allocates once and
    * threads into every target's gate evaluation, so a repository or
@@ -328,40 +339,36 @@ type PartialableUpdateShapeError = PluginShapeError & {
 interface UpdateCloneProbe {
   readonly probe: (source: GitBackedSource) => Promise<GitPluginRootResult>;
   readonly resolvedSha: () => string | undefined;
+  /** The host-bound auth bundle the probe clones with, for the tag copy's fetch too. */
+  readonly cloneAuth: (cloneUrl: string, kind: GitBackedSource["kind"]) => GitAuthBundle;
 }
 
 /**
- * `cloneAuth` supplies the host-bound auth bundle for both arms below. The
- * autoupdate cascade calls this probe with no notification context, so it gets
- * `buildStoredCredentialAuth`'s bundle: the Device Flow renders a user code
- * through the context and the cascade has none (D-3-04). Every other caller
- * gets `buildCloneAuth`'s bundle.
+ * `cloneAuth` supplies the host-bound auth bundle for both arms below:
+ * `authBundleFor` of the clone address. The autoupdate cascade calls this
+ * probe with no notification context and gets the same bundle as every other
+ * caller, because the bundle depends only on the address (D-3-04).
  *
  * `refreshSource` is the policy knob the unpinned arm passes to the mirror
  * (D-18-04). The pinned arm never fetches a present clone, so it ignores it.
+ *
+ * D-SG-19, OQ-4: `transportFor` gives both arms the source's clone transport,
+ * so a mirror's clone and freshness check and a copy's clone all walk one
+ * plan. A pinned source's pin is its sha, so its pin sends nothing.
  */
 function makeUpdateCloneProbe(
   seam: UpdateCloneCacheSeam,
   locations: ScopedLocations,
-  auth: {
-    readonly notification?: { readonly ctx: NotificationContext; readonly run: NotificationRun };
-    readonly credentialOps: CredentialOps;
-    readonly deviceFlowHttp?: DeviceFlowHttp;
-    readonly authMemo?: Map<string, AuthAttemptResult>;
-  },
   refreshSource: boolean,
   cloneCandidates: Set<string> | undefined,
+  transportFor: (source: GitBackedSource) => CloneTransport,
 ): UpdateCloneProbe {
   let captured: string | undefined;
   const onCloneCreated = (key: string): void => {
     cloneCandidates?.add(key);
   };
 
-  function cloneAuth(cloneUrl: string, kind: GitBackedSource["kind"]): GitAuthBundle {
-    return auth.notification === undefined
-      ? buildStoredCredentialAuth(hostFromCloneUrl(cloneUrl, kind), auth.credentialOps)
-      : buildCloneAuth(cloneUrl, kind, { ...auth, ...auth.notification });
-  }
+  const cloneAuth = authBundleFor;
 
   async function probeUnpinned(gitSource: GitBackedSource): Promise<GitPluginRootResult> {
     // GIT-01 / GIT-04 / GIT-03: the shared unpinned step, under the scope's
@@ -374,6 +381,7 @@ function makeUpdateCloneProbe(
         auth: cloneAuth(canonicalCloneUrl(gitSource), gitSource.kind),
         refresh: refreshSource,
         onCloneCreated,
+        transport: transportFor(gitSource),
       }),
     );
     if (result.kind === "materialized") {
@@ -383,20 +391,18 @@ function makeUpdateCloneProbe(
     return result;
   }
 
-  async function probePinned(gitSource: GitBackedSource): Promise<GitPluginRootResult> {
+  async function probePinned(gitSource: PinnedGitSource): Promise<GitPluginRootResult> {
     const authBundle = cloneAuth(canonicalCloneUrl(gitSource), gitSource.kind);
-    const pin = await seam.resolvePluginPin({
-      source: gitSource,
-      auth: authBundle,
-    });
+    const transport = transportFor(gitSource);
+    const pin = await seam.resolvePluginPin({ source: gitSource });
     const cloneRoot = await seam.materializePluginClone({
       locations,
       cloneUrl: pin.cloneUrl,
-      networkUrl: networkCloneUrl(gitSource),
       pin: pin.pin,
       ...(pin.ref !== undefined && { ref: pin.ref }),
       resolveAuth: () => authBundle,
       onCloneCreated,
+      transport,
     });
     if (gitSource.kind === "git-subdir") {
       const subdir = await resolveGitSubdirRoot(cloneRoot, gitSource.path);
@@ -413,8 +419,9 @@ function makeUpdateCloneProbe(
   }
 
   return {
-    probe: (source) => (source.sha === undefined ? probeUnpinned(source) : probePinned(source)),
+    probe: (source) => (isPinnedSource(source) ? probePinned(source) : probeUnpinned(source)),
     resolvedSha: () => captured,
+    cloneAuth,
   };
 }
 
@@ -509,7 +516,7 @@ async function dropsNothingNew(
 async function resolveUpdateCandidate(
   entry: PluginEntry,
   marketplace: ExtensionState["marketplaces"][string],
-  resolveGitPluginRoot: (source: GitBackedSource) => Promise<GitPluginRootResult>,
+  clone: Pick<UpdateCloneProbe, "cloneAuth" | "probe">,
   options: {
     readonly plugin: string;
     readonly fromVersion: string;
@@ -538,7 +545,7 @@ async function resolveUpdateCandidate(
         // a constrained update. `clone.resolvedSha()` (read by the caller
         // after this call returns) already captures whatever this probe
         // resolves to, pinned or not, so nothing here needs to intercept it.
-        return resolveGitPluginRoot(
+        return clone.probe(
           options.pin === undefined ? gitSource : { ...gitSource, sha: options.pin.oid },
         );
       },
@@ -561,6 +568,9 @@ async function resolveUpdateCandidate(
               marketplaceName: marketplace.name,
               pathSource,
               tagOid: tagPin,
+              // D-SG-09: a git marketplace's tag copy fetches the tag's
+              // commit with the bundle the clone probe builds for its host.
+              resolveAuth: clone.cloneAuth,
               onCloneCreated: (key) => options.cloneCandidates?.add(key),
             }),
           );
@@ -630,11 +640,11 @@ function candidateFailure(
   const classified = classifyGitFailure(error, { notFound: "source missing" }, options.remoteUrl);
   if (classified !== undefined) {
     const { reason, frame } = classified;
-    // The bare auth row keeps no cause, unless a cleanup leaked: its cause
-    // carries the manual-cleanup hint (MA-9, INR-02). An auth row has no frame.
-    const keepsCause = reason !== "authentication required" || error instanceof CleanupLeakError;
+    // Every classified row keeps its cause, the auth row included, so a git
+    // failure shows its typed line, its remedy, and git's output, and a cleanup
+    // leak its manual-cleanup hint (D-SG-31 amending D-79-03, MA-9, INR-02).
     const rowCause = frame === undefined ? cause : new Error(frame, { cause });
-    return failedCandidate(options, notes, [reason], keepsCause ? rowCause : undefined);
+    return failedCandidate(options, notes, [reason], rowCause);
   }
 
   if (isPartialableUpdateShapeError(error)) {
@@ -1040,7 +1050,7 @@ async function resolvePinnedUpdateCandidate(
   // names -- threads into candidate resolution below; `unconstrained` and a
   // no-satisfying-tag `admits` both carry no pin.
   const pin = verdict.kind === "admits" ? verdict.pin : undefined;
-  const resolution = await resolveUpdateCandidate(entry, marketplace, clone.probe, {
+  const resolution = await resolveUpdateCandidate(entry, marketplace, clone, {
     ...base,
     ...(pin !== undefined && { pin }),
     ...(pathPinProbe !== undefined && { pathPinProbe }),
@@ -1130,23 +1140,18 @@ function unchangedDirectoryPin(
 }
 
 /**
- * AUTH-09: the ONE credential composition `preparePluginUpdate` shares
- * between the constraint gate and the clone probe -- kept out of its own
- * body for the same cognitive-complexity reason as the other extractions
- * on this file.
+ * D-SG-19: the clone transport of one update source under the command's
+ * context: the plan reads the context's force, checks, and platform, and the
+ * note goes to its notes under `<plugin>@<marketplace>`. Every update root
+ * passes its context; a direct caller that passes none gets one made for
+ * this preflight, so no clone runs without the install's checks.
  */
-function buildUpdateAuth(options: PreparePluginUpdateOptions): {
-  readonly notification?: { readonly ctx: NotificationContext; readonly run: NotificationRun };
-  readonly credentialOps: CredentialOps;
-  readonly deviceFlowHttp?: DeviceFlowHttp;
-  readonly authMemo?: Map<string, AuthAttemptResult>;
-} {
-  return {
-    ...(options.notification !== undefined && { notification: options.notification }),
-    credentialOps: options.credentialOps ?? DEFAULT_CREDENTIAL_OPS,
-    ...(options.deviceFlowHttp !== undefined && { deviceFlowHttp: options.deviceFlowHttp }),
-    ...(options.authMemo !== undefined && { authMemo: options.authMemo }),
-  };
+function updateCloneTransport(
+  options: PreparePluginUpdateOptions,
+): (source: GitBackedSource) => CloneTransport {
+  const context = options.transportContext ?? defaultPluginTransportContext();
+  const subject = `${options.plugin}@${options.marketplace}`;
+  return (source) => pluginCloneTransport(context, source, subject);
 }
 
 /**
@@ -1220,9 +1225,6 @@ export async function preparePluginUpdate(
   }
 
   options.onRecord?.(triaged.record.version);
-  // AUTH-09: ONE credential composition in this function, shared by the
-  // constraint gate and the clone probe below.
-  const auth = buildUpdateAuth(options);
 
   // D-10-03: the gate runs after triage (there must be a record and a
   // manifest entry to constrain) and before candidate resolution (a held
@@ -1236,9 +1238,9 @@ export async function preparePluginUpdate(
       marketplace: options.marketplace,
       entry: triaged.entry,
       marketplaceRoot: marketplace.marketplaceRoot,
+      marketplaceSource: marketplace.source,
       state,
       locations: options.locations,
-      auth,
     }),
   );
   if (verdict.kind === "held") {
@@ -1262,9 +1264,9 @@ export async function preparePluginUpdate(
       materializePluginCommitCopy,
     },
     options.locations,
-    auth,
     options.policy.refreshSource,
     options.cloneCandidates,
+    updateCloneTransport(options),
   );
   const { candidate, resolvedSha, pin } = await resolvePinnedUpdateCandidate(
     triaged.entry,

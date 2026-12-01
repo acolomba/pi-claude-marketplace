@@ -5,14 +5,20 @@
  * A plugin repository is a work tree under the sandbox HOME that holds one or
  * more plugins, each at the repository root or at a path inside it, published
  * as a bare repository the git host serves. Stating its plugins again commits
- * and pushes a new revision, as does turning a plugin's manifest into a link. A
- * plugin may also be published with no manifest at all. A marketplace offers a
- * plugin of such a repository as a `github` source, which the GitHub base
- * override sends to the git host, or as a `url` or `git-subdir` source that
- * names the host's loopback address, unpinned or pinned to the repository's
- * latest revision, and its entry may declare dependencies. A url marketplace
- * can also offer a plugin of its own repository as a `git-subdir` source,
- * unpinned or pinned to the marketplace's latest commit (D-SEED-01).
+ * and pushes a new revision, as does turning a plugin's manifest into a link or
+ * linking a file of its skill to another. A plugin may also be published with
+ * no manifest at all. A marketplace offers a plugin of such a repository as a
+ * `github` source, which the GitHub base override sends to the git host, or as
+ * a `url` or `git-subdir` source that names the host's loopback address,
+ * unpinned or pinned to the repository's latest revision, and its entry may
+ * declare dependencies. The `ssh` kind is a `url` source whose url is the scp
+ * address `git@127.0.0.1:<owner>/<name>.git`, which the ssh stand-in serves
+ * from the git host's repositories (D-SG-17). The `github ssh` kind is a `url`
+ * source whose url is the scp address `git@github.com:<owner>/<name>.git`,
+ * which the GitHub base override sends to the git host over https (D-SG-21). A
+ * url marketplace can also offer a plugin of its own repository as a
+ * `git-subdir` source, unpinned or pinned to the marketplace's latest commit
+ * (D-SEED-01).
  */
 
 import assert from "node:assert/strict";
@@ -21,7 +27,12 @@ import path from "node:path";
 
 import { publishGitRepository, pushGitRepository, pushGitTag } from "./git-marketplace.ts";
 import { runGit } from "./hermetic-git.ts";
-import { readDependencyCell, requireColumns, writePluginFiles } from "./path-marketplace.ts";
+import {
+  readDependencyCell,
+  requireColumns,
+  writeLinkedSkillFile,
+  writePluginFiles,
+} from "./path-marketplace.ts";
 
 import type { OfferedPlugin, RangedDependency } from "./path-marketplace.ts";
 import type { GitRepositoryHost } from "./published-marketplace.ts";
@@ -53,9 +64,21 @@ export interface GitPluginRepository {
 }
 
 /** A kind of git source a marketplace offers a plugin as. */
-export type GitPluginSourceKind = "github" | "url" | "git-subdir";
+export type GitPluginSourceKind = "github" | "url" | "git-subdir" | "ssh" | "github ssh";
 
-const GIT_PLUGIN_SOURCE_KINDS: readonly GitPluginSourceKind[] = ["github", "url", "git-subdir"];
+const GIT_PLUGIN_SOURCE_KINDS: readonly GitPluginSourceKind[] = [
+  "github",
+  "url",
+  "git-subdir",
+  "ssh",
+  "github ssh",
+];
+
+/** The host of the scp address an `ssh` offer names, which a scenario registers with the ssh stand-in. */
+const SSH_SOURCE_HOST = "127.0.0.1";
+
+/** The scp user and host of a `github ssh` offer, the spelling GitHub gives its ssh clone URLs. */
+const GITHUB_SSH_SOURCE_PREFIX = "git@github.com:";
 
 /**
  * A plugin a marketplace offers from the git repository `repository`, as a
@@ -72,7 +95,7 @@ export interface GitPluginOffer {
 
 /** The `source` object of a marketplace entry that offers a git plugin. */
 export interface GitPluginSource {
-  readonly source: GitPluginSourceKind;
+  readonly source: Exclude<GitPluginSourceKind, "ssh" | "github ssh">;
   readonly repo?: string;
   readonly url?: string;
   readonly path?: string;
@@ -111,7 +134,7 @@ export function readRepositoryPlugins(table: DataTable): RepositoryPlugin[] {
       name: String(row.name),
       version: String(row.version),
       path: pluginPath,
-      ...(dependencies.length > 0 && { dependencies }),
+      ...(dependencies.length > 0 ? { dependencies } : {}),
     };
   });
   const paths = plugins.map((plugin) => plugin.path);
@@ -260,6 +283,24 @@ export async function pushLinkedManifest(
   };
 }
 
+/**
+ * Gives the skill of the plugin `pluginName` of `repository` a file that is a
+ * relative symbolic link to another file of the skill, as
+ * `writeLinkedSkillFile` writes them, and pushes the result as a new revision
+ * (D-SG-11, SG-MIG-01). Returns the repository with that revision appended and
+ * the path of the link in its work tree.
+ */
+export async function pushLinkedSkillFile(
+  repository: GitPluginRepository,
+  pluginName: string,
+): Promise<{ readonly repository: GitPluginRepository; readonly link: string }> {
+  const { workTree, gitHome } = repository;
+  const link = await writeLinkedSkillFile(repositoryPluginRoot(repository, pluginName), pluginName);
+  await pushGitRepository(workTree, gitHome);
+  const revision = await runGit(workTree, gitHome, "rev-parse", "HEAD");
+  return { repository: { ...repository, revisions: [...repository.revisions, revision] }, link };
+}
+
 function parseGitPluginSourceKind(text: string): GitPluginSourceKind {
   const kind = GIT_PLUGIN_SOURCE_KINDS.find((candidate) => candidate === text);
   if (kind === undefined) {
@@ -287,8 +328,9 @@ const OFFER_COLUMNS = ["name", "source kind", "repository", "pinned"] as const;
 /**
  * Reads a `| name | source kind | repository | pinned |` table, or one with a
  * last `dependencies` column that `readDependencyCell` reads, throwing on a
- * missing or unknown column, a source kind other than `github`, `url`, and
- * `git-subdir`, and a pinned cell other than `true` and `false`.
+ * missing or unknown column, a source kind other than `github`, `url`,
+ * `git-subdir`, `ssh`, and `github ssh`, and a pinned cell other than `true`
+ * and `false`.
  */
 export function readGitPluginOffers(table: DataTable): GitPluginOffer[] {
   const declaresDependencies = table.raw()[0]?.length === OFFER_COLUMNS.length + 1;
@@ -316,9 +358,9 @@ function latestRevision(repository: GitPluginRepository): string {
 
 /**
  * Returns the marketplace entry that offers the plugin of `offer` from
- * `repository` on `host`. A github or url source clones the whole repository,
- * so it needs the plugin at the root; a git-subdir source names the plugin's
- * path. A pinned offer carries the repository's latest revision as its `sha`,
+ * `repository` on `host`. A github, url, ssh, or github ssh source clones the
+ * whole repository, so it needs the plugin at the root; a git-subdir source
+ * names the plugin's path. A pinned offer carries the repository's latest revision as its `sha`,
  * and an offer that declares dependencies carries them on the entry.
  */
 export function gitPluginEntry(
@@ -363,6 +405,18 @@ function gitPluginSource(
       return { source: offer.kind, url, ...sha };
     case "git-subdir":
       return { source: offer.kind, url, path: pluginPath, ...sha };
+    case "ssh":
+      return {
+        source: "url",
+        url: `git@${SSH_SOURCE_HOST}:${repository.owner}/${repository.name}.git`,
+        ...sha,
+      };
+    case "github ssh":
+      return {
+        source: "url",
+        url: `${GITHUB_SSH_SOURCE_PREFIX}${repository.owner}/${repository.name}.git`,
+        ...sha,
+      };
   }
 }
 

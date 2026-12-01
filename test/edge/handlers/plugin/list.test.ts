@@ -73,16 +73,15 @@
 // scope declares the SAME two marketplaces and the same plugins at a different
 // version, so a row read out of the wrong scope carries the wrong version.
 //
-// The git transport door (`https.request`) is replaced by a counting fail-fast
-// throw, and every case asserts it recorded zero calls. The fixture declares a
-// COLD git source (`far`), whose clone is not materialized, so the zero is
-// asserted over an input that would need the network to resolve any further --
-// not over an all-path-source fixture where no code path could reach the
-// transport at all. `globalThis.fetch` is deliberately NOT the door watched
-// here: the git transport reaches the wire through `simple-get` ->
-// `https.request`, and this repo's only `fetch` caller is the device-flow
-// credential path, which no list invocation enters. This verb has no flag that
-// turns materialization on, so unlike the info verb there is no positive control
+// `https.request`, Node's in-process HTTPS client, is replaced by a counting
+// fail-fast throw, and every case asserts it recorded zero calls. The fixture
+// declares a COLD git source (`far`), whose clone is not materialized, and the
+// zero over it guards in-process HTTP only. `globalThis.fetch` is deliberately
+// NOT the door watched here: its only production caller is the hosted catalog
+// download in `platform/hosted-manifest-fetch.ts`, which no list invocation
+// enters, and git runs as a child process that `platform/git-process.ts` starts
+// (D-SG-01), which the trap does not see. This verb has no flag that turns
+// materialization on, so unlike the info verb there is no positive control
 // available: the zero is a regression guard on NFR-5, and the `(remote)` row
 // beside it is what says the workflow chose the offline answer.
 //
@@ -133,15 +132,15 @@ interface HermeticWorkspace {
   readonly projectRoot: string;
   /** `<HOME>/.pi/agent` -- the user scope root (SC-1). */
   readonly userRoot: string;
-  /** Calls recorded by the fail-fast git transport door (NFR-5). */
+  /** Calls recorded by the fail-fast `https.request` trap (NFR-5). */
   readonly transportCalls: () => number;
 }
 
 /**
  * One temporary working directory and one temporary home per case, with the
- * agent-directory variable cleared and the git transport door replaced by a
- * counting fail-fast throw. Removal and both environment restores are registered
- * before the handler runs.
+ * agent-directory variable cleared and `https.request` replaced by a counting
+ * fail-fast throw. Removal and both environment restores are registered before
+ * the handler runs.
  */
 async function createHermeticWorkspace(t: TestContext, label: string): Promise<HermeticWorkspace> {
   const { cwd, agentDir } = await createHermeticEnvironment(t, `plugin-list-${label}-`);

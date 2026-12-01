@@ -20,10 +20,10 @@ import test, { type TestContext } from "node:test";
 import lockfile from "proper-lockfile";
 import { mock, verify, when } from "strong-mock";
 
-import { NO_STORED_CREDENTIAL_CAUSE } from "../../../extensions/pi-claude-marketplace/orchestrators/auth-host.ts";
 import {
   addMarketplace as addMarketplaceWithCache,
   addMarketplaceToState,
+  createAddCloneNotes,
   notifyAddFailure,
   parseAddableSource,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts";
@@ -33,12 +33,13 @@ import {
   loadState,
   saveState,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import { buildAuthCallbacks } from "../../../extensions/pi-claude-marketplace/platform/git-auth-callbacks.ts";
 import { listRemotes } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
   CleanupLeakError,
   FetchedUrlCause,
+  GitCommandError,
+  GitHubTransportsFailedError,
   HostedManifestFetchError,
   HostedManifestHttpError,
   InvalidGitHubBaseUrlError,
@@ -46,6 +47,7 @@ import {
   MarketplaceDuplicateNameError,
   StaleSourceCloneError,
   StateLockHeldError,
+  StoredCredentialRejectedError,
   UnremovableLeftoverCloneError,
   UnsupportedSourceError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -55,10 +57,9 @@ import {
 } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { openNotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
-import { createDeviceFlowFake } from "../../domain/device-flow-fake.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
-import { createCredentialOpsFake } from "../../platform/credential-ops-fake.ts";
 import { createGitOpsFake } from "../../platform/git-ops-fake.ts";
+import { initGitTestCheckout } from "../../platform/git-test-repository.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
@@ -68,15 +69,14 @@ import {
 } from "../state-lock.ts";
 
 import type {
-  DeviceCodeResponse,
-  PollResult,
-} from "../../../extensions/pi-claude-marketplace/domain/github-auth.ts";
-import type {
   AddMarketplaceOptions,
   AddMarketplaceOutcome,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts";
 import type { HostedManifestFetch } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/hosted-catalog.ts";
-import type { GitOps } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
+import type {
+  GitHubSshOps,
+  GitOps,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type {
   ScopeDependencyInstallFn,
   ScopeDependencyInstallResult,
@@ -84,13 +84,13 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/types.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import type { AuthAttemptResult } from "../../../extensions/pi-claude-marketplace/platform/git-auth-callbacks.ts";
 import type {
-  GitCredentials,
   ListRemotesResult,
+  PinnedCommitCheckout,
 } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { CompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import type { GitFailure } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
@@ -137,63 +137,13 @@ function fixtureMarketplaceDir(
   return path.join(path.dirname(new URL(import.meta.url).pathname), "_fixtures", name);
 }
 
-interface CredentialAdapterOptions {
-  readonly store?: ReadonlyMap<string, GitCredentials>;
-}
-
-function createCredentialOps(initial: CredentialAdapterOptions = {}) {
-  const credentials = createCredentialOpsFake({
-    boundary: "memory",
-    credentials: [...(initial.store ?? new Map<string, GitCredentials>()).entries()],
-  });
-
-  return {
-    credOps: credentials.credentialOps,
-    state: {
-      get fillCalls() {
-        return credentials.calls.fill;
-      },
-      get approveCalls() {
-        return credentials.calls.approve.map(({ host, credential: cred }) => ({ host, cred }));
-      },
-    },
-  };
-}
-
-interface DeviceFlowAdapterOptions {
-  readonly deviceCode?: DeviceCodeResponse;
-  readonly pollQueue?: readonly PollResult[];
-}
-
-function createDeviceFlowHttp(initial: DeviceFlowAdapterOptions = {}) {
-  const deviceFlow = createDeviceFlowFake({
-    boundary: "memory",
-    network: "disabled",
-    deviceCode: initial.deviceCode ?? {
-      device_code: "MOCK_DEVICE_CODE",
-      user_code: "ABCD-1234",
-      verification_uri: "https://github.com/login/device",
-      expires_in: 900,
-      interval: 0,
-    },
-    ...(initial.pollQueue === undefined ? {} : { pollResponses: initial.pollQueue }),
-  });
-
-  return {
-    http: deviceFlow.http,
-    state: {
-      get requestCodeCalls() {
-        return deviceFlow.calls.requestCode;
-      },
-    },
-  };
-}
-
 interface GitOpsAdapterOptions {
   readonly fixtureSourceDir?: string;
   readonly cloneThrows?: unknown;
   readonly onClone?: (directory: string) => Promise<void>;
   readonly listRemotesResult?: ListRemotesResult;
+  readonly remoteRefs?: Readonly<Record<string, string>>;
+  readonly pinnedCheckoutAnswer?: PinnedCommitCheckout;
 }
 
 // D-2-01: only a `kind: "github"` source gets the `.git` suffix -- every
@@ -215,7 +165,33 @@ const ALLOWED_MARKETPLACE_REMOTES = [
   // D-2-02: stands in for a host that serves ONLY its `.git`-suffixed path --
   // admitted here suffixed so a verbatim (non-github) request is refused.
   "https://gitlab.example.com/team/git-only-mp.git",
+  // SG-SSH-02: the SSH clone URLs of owner/repo sources. The run's refusing
+  // ssh makes the default probe answer not-configured, so an add whose https
+  // clone fails retries over ssh.
+  "git@github.com:acme/mp.git",
+  "git@github.com:anthropics/claude-plugins-official.git",
 ] as const;
+
+/** SG-SSH-02: the user's ssh, answering the probe with `answer`. */
+function userSsh(answer: Awaited<ReturnType<GitHubSshOps["probe"]>>): GitHubSshOps {
+  return { probe: () => Promise.resolve(answer) };
+}
+
+/**
+ * D-SG-22: the clone note line of an add of the GitHub `repository` that went
+ * https first because the user's ssh is not set up, which is what the run's
+ * refusing ssh makes the probe answer.
+ */
+function sshNotConfiguredNote(repository: string): string {
+  return `  SSH not configured, cloning via HTTPS: https://github.com/${repository}.git`;
+}
+
+/** D-SG-22: the clone note line of an add of anthropics/claude-plugins-official. */
+const OFFICIAL_NOTE = sshNotConfiguredNote("anthropics/claude-plugins-official");
+
+/** D-SG-22: the same add's note while the GitHub base override forces https. */
+const OFFICIAL_OVERRIDE_NOTE =
+  "  Cloning via HTTPS: https://github.com/anthropics/claude-plugins-official.git";
 
 function createGitOps(initial: GitOpsAdapterOptions = {}) {
   const git = createGitOpsFake({
@@ -232,6 +208,10 @@ function createGitOps(initial: GitOpsAdapterOptions = {}) {
     ...(initial.listRemotesResult === undefined
       ? {}
       : { listRemotesResult: initial.listRemotesResult }),
+    ...(initial.remoteRefs !== undefined && { remoteRefs: initial.remoteRefs }),
+    ...(initial.pinnedCheckoutAnswer !== undefined && {
+      pinnedCheckoutAnswer: initial.pinnedCheckoutAnswer,
+    }),
   });
   const gitOps: GitOps = {
     ...git.gitOps,
@@ -246,15 +226,10 @@ function createGitOps(initial: GitOpsAdapterOptions = {}) {
 
   return {
     gitOps,
+    pinnedCheckoutCalls: git.state.calls.checkoutPinnedCommit,
     state: {
       get cloneCalls() {
         return git.state.calls.clone;
-      },
-      get fetchCalls() {
-        return git.state.calls.fetch;
-      },
-      get forceUpdateRefCalls() {
-        return git.state.calls.forceUpdateRef;
       },
       get checkoutCalls() {
         return git.state.calls.checkout;
@@ -409,19 +384,58 @@ function makeCtx(
   return { ctx, run: runWithNothingLoaded(), notifications };
 }
 
-function httpError(statusCode: number): Error {
-  return Object.assign(new Error(`HTTP Error: ${statusCode}`), {
-    code: "HttpError",
-    data: { statusCode },
-  });
+/**
+ * SG-PRC-05: the system-git failure of a clone the host answered with
+ * `statusCode`, in the kind `platform/git-failure-kind.ts` reads from git's
+ * stderr: a 401 is `https-auth` with no credential, a 403 `https-auth` with a
+ * refused one, a 404 or 410 a missing repository, and any other status a
+ * network failure.
+ */
+function httpError(statusCode: number): GitCommandError {
+  return new GitCommandError(hostAnswer(statusCode), { operation: "clone", exitCode: 128 });
 }
 
-function refNotFoundError(ref: string): Error {
-  return Object.assign(new Error(`Could not find ${ref}.`), {
-    code: "NotFoundError",
-    name: "NotFoundError",
-  });
+function hostAnswer(statusCode: number): GitFailure {
+  switch (statusCode) {
+    case 401:
+      return { kind: "https-auth", detail: "no-credential" };
+    case 403:
+      return { kind: "https-auth", detail: "rejected" };
+    case 404:
+    case 410:
+      return { kind: "repository-not-found", httpStatus: statusCode };
+    default:
+      return { kind: "network", httpStatus: statusCode };
+  }
 }
+
+/** GAUTH-04: a clone that failed because git found no credential to send. */
+function noCredentialFailure(): GitCommandError {
+  return new GitCommandError(
+    { kind: "https-auth", detail: "no-credential" },
+    { operation: "clone", exitCode: 128 },
+  );
+}
+
+/**
+ * SG-TRN-02: the failure of a system-git `clone --depth 1 --branch=<ref>` of a
+ * branch the remote lacks; git prints `fatal: Remote branch <ref> not found
+ * in upstream origin`.
+ */
+function remoteRefMissingError(ref: string): GitCommandError {
+  return new GitCommandError(
+    { kind: "remote-ref-missing" },
+    {
+      operation: "clone --depth",
+      exitCode: 128,
+      stderr: `fatal: Remote branch ${ref} not found in upstream origin\n`,
+    },
+  );
+}
+
+/** D-SG-33: the HTTPS auth remedy of a failure that names no remote. */
+const HTTPS_AUTH_REMEDY =
+  "HTTPS authentication with this host failed. Make sure that your git credential helper has a valid credential for this host, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds.";
 
 async function withTmpScope<T>(
   fn: (env: { cwd: string; locations: ScopedLocations }) => Promise<T>,
@@ -501,10 +515,573 @@ test("MA-5: github source clones, validates, renames, mutates state, emits V2 su
     // SNM-33 / D-22-01: the catalog collapses github + path source onto one
     // `(added)` shape. A marketplace record is not a Pi-visible resource, so
     // NO `/reload` trailer.
-    assert.equal(note.message, "● valid-marketplace [project] (added)");
+    assert.equal(note.message, `● valid-marketplace [project] (added)\n${OFFICIAL_NOTE}`);
     assert.equal(note.severity, undefined);
     // SNM-33 / D-22-01: empty-plugins add never triggers the reload-hint.
     assert.equal(note.message.includes("/reload to pick up changes"), false);
+  });
+});
+
+test("SG-SSH-02: clones an owner/repo source over ssh without the auth bundle when the user's ssh authenticates to GitHub", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run } = makeCtx();
+    const { gitOps, state } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "acme/mp#main",
+      gitOps,
+      gitHubSsh: userSsh("configured"),
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      state.cloneCalls.map(({ url, ref, singleBranch, auth }) => ({
+        url,
+        ref,
+        singleBranch,
+        auth,
+      })),
+      [{ url: "git@github.com:acme/mp.git", ref: "main", singleBranch: true, auth: undefined }],
+    );
+  });
+});
+
+test("D-SG-22: names the ssh clone of an owner/repo source under the added block", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "acme/mp",
+      gitOps,
+      gitHubSsh: userSsh("configured"),
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● valid-marketplace [project] (added)\n  Cloning via SSH: git@github.com:acme/mp.git",
+      },
+    ]);
+  });
+});
+
+/**
+ * A JSON-mode context and run whose entries `capture` records, with the
+ * inventory reads one notification makes.
+ */
+function jsonNotification(): {
+  readonly ctx: ExtensionContext;
+  readonly run: NotificationRun;
+  readonly capture: ReturnType<typeof createJsonCapture>;
+  readonly verifyReads: () => void;
+} {
+  const capture = createJsonCapture();
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+  when(() => ctx.mode)
+    .thenReturn("json")
+    .once();
+  const inventory = mock<
+    Pick<Parameters<typeof openNotificationRun>[0], "getAllTools" | "getCommands">
+  >({ exactParams: true, name: "inventory" });
+  when(() => inventory.getAllTools())
+    .thenReturn([])
+    .times(3);
+  when(() => inventory.getCommands())
+    .thenReturn([])
+    .once();
+  const run = openNotificationRun(
+    {
+      getAllTools: () => inventory.getAllTools(),
+      getCommands: () => inventory.getCommands(),
+      appendEntry: capture.entrySink.appendEntry,
+    },
+    { kind: "command", commandId: "plugin", invocationId: "test-run" },
+  );
+  return {
+    ctx,
+    run,
+    capture,
+    verifyReads: () => {
+      verify(inventory);
+      verify(ctx);
+    },
+  };
+}
+
+test("D-SG-22: puts the clone note of an owner/repo source on the added block in JSON", async (t) => {
+  await createHermeticEnvironment(t, "mp-add-clone-note-json-home-");
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, capture, verifyReads } = jsonNotification();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "acme/mp",
+      gitOps,
+      gitHubSsh: userSsh("configured"),
+    });
+
+    // assert
+    assert.deepStrictEqual(capture.entries, [
+      {
+        customType: "claude-plugin",
+        payload: {
+          schemaVersion: 1,
+          origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+          kind: "cascade",
+          severity: "info",
+          needsReload: false,
+          marketplaces: [
+            {
+              name: "valid-marketplace",
+              scope: "project",
+              status: "added",
+              clone: { note: "via-ssh", url: "git@github.com:acme/mp.git" },
+              plugins: [],
+            },
+          ],
+        },
+      },
+    ]);
+    capture.assertValid();
+    verifyReads();
+  });
+});
+
+test("D-SG-22: names the clone of an add whose manifest fails after the clone above the bare failed row", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("invalid-manifest"),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "acme/mp",
+      gitOps,
+      gitHubSsh: userSsh("configured"),
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A marketplace operation has failed.\n\n" +
+          "⊘ acme/mp [project] (failed) {unparseable}\n" +
+          "  Cloning via SSH: git@github.com:acme/mp.git",
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-22: an add given a collector records its clone's note there and reports its added block as before", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+    });
+    const cloneNotes = createAddCloneNotes();
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "acme/mp",
+      gitOps,
+      gitHubSsh: userSsh("configured"),
+      cloneNotes,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● valid-marketplace [project] (added)\n  Cloning via SSH: git@github.com:acme/mp.git",
+      },
+    ]);
+    assert.deepStrictEqual(cloneNotes.note(), {
+      note: "via-ssh",
+      url: "git@github.com:acme/mp.git",
+    });
+  });
+});
+
+test("D-SG-22: an orchestrated add given a collector returns the same outcome and records its note there", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run } = makeCtx(0);
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+    });
+    const cloneNotes = createAddCloneNotes();
+
+    // act
+    const outcome = await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "acme/mp",
+      gitOps,
+      gitHubSsh: userSsh("configured"),
+      notifications: { mode: "orchestrated" },
+      cloneNotes,
+    });
+
+    // assert
+    const clone = { note: "via-ssh", url: "git@github.com:acme/mp.git" } as const;
+    assert.deepStrictEqual(outcome, { status: "added", name: "valid-marketplace", clone });
+    assert.deepStrictEqual(cloneNotes.note(), clone);
+  });
+});
+
+test("D-SG-22: notifyAddFailure names the clone a caught add ran, as the add's own failure does", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("invalid-manifest"),
+    });
+    const options = {
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "acme/mp",
+      completionCache: createCompletionCache(),
+      gitOps,
+      gitHubSsh: userSsh("configured"),
+      rethrowPreconditionErrors: true,
+      cloneNotes: createAddCloneNotes(),
+    } as const;
+    const failure = await addMarketplace(options).then(
+      () => assert.fail("the add of an invalid manifest must fail"),
+      (error: unknown) => error,
+    );
+
+    // act
+    notifyAddFailure(options, failure);
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A marketplace operation has failed.\n\n" +
+          "⊘ acme/mp [project] (failed) {unparseable}\n" +
+          "  Cloning via SSH: git@github.com:acme/mp.git",
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-22, OQ-3: notifyAddFailure names no clone when its collector holds none", () => {
+  // arrange
+  const { ctx, run, notifications } = makeCtx();
+
+  // act
+  notifyAddFailure(
+    {
+      ctx,
+      run,
+      scope: "user",
+      cwd: "/unused",
+      rawSource: "acme/tools",
+      completionCache: createCompletionCache(),
+      cloneNotes: createAddCloneNotes(),
+    },
+    httpError(404),
+  );
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "Some operations have failed.\n\n" +
+        "⊘ acme/tools [user] (failed)\n" +
+        "  ⊘ acme/tools (failed) {source missing}\n" +
+        "    cause: git clone failed: repository-not-found, exit code 128",
+      severity: "error",
+    },
+  ]);
+});
+
+for (const answer of ["not-configured", "unknown"] as const) {
+  test(`SG-SSH-02: clones an owner/repo source over https with the auth bundle when the ssh probe answers ${answer}`, async () => {
+    await withTmpScope(async ({ cwd }) => {
+      // arrange
+      const { ctx, run } = makeCtx();
+      const { gitOps, state } = createGitOps({
+        fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      });
+
+      // act
+      await addMarketplace({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        rawSource: "acme/mp",
+        gitOps,
+        gitHubSsh: userSsh(answer),
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        state.cloneCalls.map(({ url, auth }) => ({ url, authHost: auth?.host })),
+        [{ url: "https://github.com/acme/mp.git", authHost: "github.com" }],
+      );
+    });
+  });
+}
+
+test("SG-SSH-02: clones a github URL source as written and runs no ssh probe", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run } = makeCtx();
+    const { gitOps, state } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+    });
+    const gitHubSsh = mock<GitHubSshOps>({ exactParams: true, name: "user's ssh" });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "https://github.com/acme/mp",
+      gitOps,
+      gitHubSsh,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      state.cloneCalls.map(({ url }) => url),
+      ["https://github.com/acme/mp.git"],
+    );
+    verify(gitHubSsh);
+  });
+});
+
+test("SG-SSH-02: removes the staging directory and clones over https after the ssh clone fails", async () => {
+  await withTmpScope(async ({ cwd, locations }) => {
+    // arrange
+    const { ctx, run } = makeCtx();
+    const fake = createGitOps({ fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace") });
+    const stagingAtEachClone: string[][] = [];
+    const gitOps: GitOps = {
+      ...fake.gitOps,
+      async clone(options) {
+        stagingAtEachClone.push(await readdir(options.dir).catch(() => ["<absent>"]));
+        if (stagingAtEachClone.length > 1) {
+          await fake.gitOps.clone(options);
+          return;
+        }
+
+        await mkdir(options.dir, { recursive: true });
+        await writeFile(path.join(options.dir, "half-cloned"), "");
+        throw new Error("ERROR: Repository not found.");
+      },
+    };
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "acme/mp",
+      gitOps,
+      gitHubSsh: userSsh("configured"),
+    });
+
+    // assert
+    assert.deepStrictEqual(stagingAtEachClone, [["<absent>"], ["<absent>"]]);
+    assert.deepStrictEqual(
+      fake.state.cloneCalls.map(({ url, auth }) => ({ url, authHost: auth?.host })),
+      [{ url: "https://github.com/acme/mp.git", authHost: "github.com" }],
+    );
+    const persisted = await loadState(locations.extensionRoot);
+    assert.deepStrictEqual(Object.keys(persisted.marketplaces), ["valid-marketplace"]);
+    assert.deepStrictEqual(
+      await readdir(path.join(locations.extensionRoot, "sources-staging")),
+      [],
+    );
+  });
+});
+
+/** SG-SSH-02: git ops whose https clone fails with `https` and whose ssh clone fails with `ssh`. */
+function failingOverBoth(https: Error, ssh: Error): GitOps {
+  const { gitOps } = createGitOps({ fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace") });
+  return {
+    ...gitOps,
+    clone: (options) => Promise.reject(options.url.startsWith("https:") ? https : ssh),
+  };
+}
+
+const SSH_PUBLICKEY_FAILURE = new GitCommandError(
+  { kind: "ssh-auth", detail: "publickey" },
+  { operation: "clone --depth", exitCode: 128 },
+);
+
+test("D-SG-22, OQ-8: fails as the last attempt's reason, with both attempts in the error, when both transports fail", async () => {
+  await withTmpScope(async ({ cwd, locations }) => {
+    // arrange
+    const { ctx, run } = makeCtx();
+    const httpsFailure = httpError(404);
+
+    // act
+    const outcome = await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "acme/mp",
+      gitOps: failingOverBoth(httpsFailure, SSH_PUBLICKEY_FAILURE),
+      gitHubSsh: userSsh("not-configured"),
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.ok(outcome?.status === "failed");
+    assert.strictEqual(outcome.reason, "authentication required");
+    assert.ok(outcome.error instanceof GitHubTransportsFailedError);
+    assert.deepStrictEqual(
+      outcome.error.attempts.map(({ transport, url, error }) => ({ transport, url, error })),
+      [
+        { transport: "https", url: "https://github.com/acme/mp.git", error: httpsFailure },
+        { transport: "ssh", url: "git@github.com:acme/mp.git", error: SSH_PUBLICKEY_FAILURE },
+      ],
+    );
+    assert.deepStrictEqual(
+      Object.keys((await loadState(locations.extensionRoot)).marketplaces),
+      [],
+    );
+  });
+});
+
+test("D-SG-22, OQ-8: shows both attempts in the cause of the failed row when both transports fail", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "acme/mp",
+      gitOps: failingOverBoth(httpError(404), SSH_PUBLICKEY_FAILURE),
+      gitHubSsh: userSsh("not-configured"),
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      notifications.map(({ severity }) => severity),
+      ["error"],
+    );
+    const message = notifications[0]?.message ?? "";
+    assert.ok(message.includes("(failed) {authentication required}"), message);
+    assert.ok(
+      message.includes(
+        "Fetching the marketplace from GitHub failed on both attempts. HTTPS (https://github.com/acme/mp.git): git clone failed: repository-not-found, exit code 128",
+      ),
+      message,
+    );
+  });
+});
+
+test("D-SG-22: names both attempts of a clone that failed over both transports above the failed row", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "acme/mp",
+      gitOps: failingOverBoth(httpError(404), SSH_PUBLICKEY_FAILURE),
+      gitHubSsh: userSsh("not-configured"),
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications[0]?.message.split("\n").slice(0, 6), [
+      "Some operations have failed.",
+      "",
+      "⊘ acme/mp [project] (failed)",
+      "  SSH not configured, cloning via HTTPS: https://github.com/acme/mp.git",
+      "  HTTPS clone failed, retrying with SSH: git@github.com:acme/mp.git",
+      "  ⊘ acme/mp (failed) {authentication required}",
+    ]);
+  });
+});
+
+test("D-SG-21: clones an owner/repo source once over https and runs no ssh probe while the GitHub base override is set", async (t) => {
+  setGitHubBaseUrl(t, "https://mirror.example/git");
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run } = makeCtx();
+    const { gitOps, state } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+    });
+    const gitHubSsh = mock<GitHubSshOps>({ exactParams: true, name: "user's ssh" });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "acme/mp",
+      gitOps,
+      gitHubSsh,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      state.cloneCalls.map(({ url }) => url),
+      ["https://github.com/acme/mp.git"],
+    );
+    verify(gitHubSsh);
   });
 });
 
@@ -574,7 +1151,7 @@ test("MA-6 / ATTR-07: pre-existing non-empty sources/<name>/ renders (failed) {s
     // notify() prepends the UXG-07 summary line for error severity.
     assert.equal(
       note.message,
-      "A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {stale clone}",
+      `A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {stale clone}\n${OFFICIAL_NOTE}`,
     );
     assert.equal(note.severity, "error");
   });
@@ -583,31 +1160,48 @@ test("MA-6 / ATTR-07: pre-existing non-empty sources/<name>/ renders (failed) {s
 interface Ma12RecognizedOrigin {
   readonly rawSource: string;
   readonly origin: string;
+  /** The added block's clone note lines: a GitHub add has one (D-SG-22). */
+  readonly note: string;
 }
 
-// MA-12 / Q-03: an owned leftover is recognized when its origin names the
-// source, with the host compared case-insensitively and github spellings
-// folded through the parser.
+// MA-12 / Q-03 / D-SG-23: an owned leftover is recognized when its origin
+// names the source, with the host compared case-insensitively and every
+// GitHub spelling folded to one owner/repo, ssh forms and letter case
+// included.
 const MA12_RECOGNIZED_ORIGINS: readonly Ma12RecognizedOrigin[] = [
   {
     rawSource: "anthropics/claude-plugins-official",
+    note: `\n${OFFICIAL_NOTE}`,
     origin: "https://github.com/anthropics/claude-plugins-official.git",
   },
   {
     rawSource: "anthropics/claude-plugins-official",
+    note: `\n${OFFICIAL_NOTE}`,
     origin: "https://GitHub.com/anthropics/claude-plugins-official",
   },
   {
     rawSource: "anthropics/claude-plugins-official",
+    note: `\n${OFFICIAL_NOTE}`,
     origin: "https://www.github.com/anthropics/claude-plugins-official.git",
   },
   {
     rawSource: "https://gitlab.example.com/team/mp",
+    note: "",
     origin: "https://GitLab.Example.com/team/mp",
+  },
+  {
+    rawSource: "anthropics/claude-plugins-official",
+    note: `\n${OFFICIAL_NOTE}`,
+    origin: "https://github.com/Anthropics/claude-plugins-official.git",
+  },
+  {
+    rawSource: "anthropics/claude-plugins-official",
+    note: `\n${OFFICIAL_NOTE}`,
+    origin: "git@github.com:anthropics/claude-plugins-official.git",
   },
 ];
 
-for (const { rawSource, origin } of MA12_RECOGNIZED_ORIGINS) {
+for (const { rawSource, origin, note } of MA12_RECOGNIZED_ORIGINS) {
   test(`MA-12 / Q-03: an owned leftover whose origin is ${origin} recovers for ${rawSource}`, async () => {
     await withTmpScope(async ({ cwd, locations }) => {
       // arrange
@@ -622,7 +1216,9 @@ for (const { rawSource, origin } of MA12_RECOGNIZED_ORIGINS) {
       await addMarketplace({ ctx, run, scope: "project", cwd, rawSource, gitOps });
 
       // assert
-      assert.deepStrictEqual(notifications, [{ message: "● valid-marketplace [project] (added)" }]);
+      assert.deepStrictEqual(notifications, [
+        { message: `● valid-marketplace [project] (added)${note}` },
+      ]);
       const persisted = await loadState(locations.extensionRoot);
       assert.strictEqual(persisted.marketplaces["valid-marketplace"]?.marketplaceRoot, finalDir);
       assert.strictEqual(await pathExists(path.join(finalDir, ".leftover-sentinel")), false);
@@ -659,7 +1255,9 @@ test("GHB-02 / D-02: an owned leftover with a canonical origin recovers under th
     });
 
     // assert
-    assert.deepStrictEqual(notifications, [{ message: "● valid-marketplace [project] (added)" }]);
+    assert.deepStrictEqual(notifications, [
+      { message: `● valid-marketplace [project] (added)\n${OFFICIAL_OVERRIDE_NOTE}` },
+    ]);
     const persisted = await loadState(locations.extensionRoot);
     assert.strictEqual(persisted.marketplaces["valid-marketplace"]?.marketplaceRoot, finalDir);
     assert.strictEqual(await pathExists(path.join(finalDir, ".leftover-sentinel")), false);
@@ -692,8 +1290,7 @@ test("MA-13 / WR-03: a leftover without the ownership marker refuses as stale cl
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message:
-          "A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {stale clone}",
+        message: `A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {stale clone}\n${OFFICIAL_NOTE}`,
         severity: "error",
       },
     ]);
@@ -795,15 +1392,17 @@ test("IN-06: a destination that disappears before recognition reads it proceeds 
     });
 
     // assert
-    assert.deepStrictEqual(notifications, [{ message: "● valid-marketplace [project] (added)" }]);
+    assert.deepStrictEqual(notifications, [
+      { message: `● valid-marketplace [project] (added)\n${OFFICIAL_NOTE}` },
+    ]);
     const persisted = await loadState(locations.extensionRoot);
     assert.strictEqual(persisted.marketplaces["valid-marketplace"]?.marketplaceRoot, finalDir);
   });
 });
 
 // MA-13: every non-matching listRemotes arm of an owned leftover still refuses
-// as stale clone, and the leftover tree stays on disk. The path compares
-// exactly (D-3-01), so a near-miss origin refuses exactly like a foreign tree.
+// as stale clone, and the leftover tree stays on disk. The folded owner/repo
+// compares exactly, so a near-miss origin refuses exactly like a foreign tree.
 
 interface Ma13RefusalArm {
   readonly title: string;
@@ -828,19 +1427,10 @@ const MA13_REFUSAL_ARMS: readonly Ma13RefusalArm[] = [
     },
   },
   {
-    // D-3-01: the path compares exactly, so an owner letter-case difference
-    // refuses even where the host folds.
-    title: "origin differs from the identity only by owner letter case",
+    title: "origin is an ssh-form remote of another repository",
     listRemotesResult: {
       kind: "origin",
-      url: "https://github.com/Anthropics/claude-plugins-official.git",
-    },
-  },
-  {
-    title: "origin is an ssh-form remote",
-    listRemotesResult: {
-      kind: "origin",
-      url: "git@github.com:anthropics/claude-plugins-official.git",
+      url: "git@github.com:anthropics/other-repo.git",
     },
   },
   {
@@ -886,7 +1476,7 @@ for (const { title, listRemotesResult } of MA13_REFUSAL_ARMS) {
       assert.ok(note);
       assert.equal(
         note.message,
-        "A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {stale clone}",
+        `A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {stale clone}\n${OFFICIAL_NOTE}`,
       );
       assert.equal(note.severity, "error");
       assert.equal(await pathExists(path.join(finalDir, ".leftover-sentinel")), true);
@@ -933,7 +1523,7 @@ for (const { listRemotesResult, reason } of MA13_UNREADABLE_ARMS) {
       // assert
       assert.deepStrictEqual(notifications, [
         {
-          message: `A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {${reason}}`,
+          message: `A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {${reason}}\n${OFFICIAL_NOTE}`,
           severity: "error",
         },
       ]);
@@ -953,15 +1543,17 @@ const ORIGIN_WITH_TWO_URLS_CONFIG =
 // The fake's canned `listRemotesResult` cannot express a url-less origin
 // section and skips the config read that decides a multi-url origin (WR-11).
 // This helper composes the real `listRemotes` so it reads the given
-// `.git/config` in the destination. The destination carries the ownership
-// marker, so each refusal comes from the config shape alone.
+// `.git/config` in the destination, a repository system git can open. The
+// destination carries the ownership marker, so each refusal comes from the
+// config shape alone.
 async function arrangeLeftoverWithOriginConfig(
   locations: ScopedLocations,
   config: string,
 ): Promise<{ finalDir: string; configPath: string; gitOps: GitOps }> {
   const finalDir = await locations.sourceCloneDir("valid-marketplace");
   const configPath = path.join(finalDir, ".git", "config");
-  await mkdir(path.join(finalDir, ".git"), { recursive: true });
+  await mkdir(finalDir, { recursive: true });
+  await initGitTestCheckout(finalDir);
   await writeFile(configPath, config);
   await writeFile(path.join(finalDir, OWNERSHIP_MARKER), OWNERSHIP_MARKER_BYTES);
   const gitOps: GitOps = {
@@ -1009,8 +1601,7 @@ for (const { title, config } of LEFTOVER_ORIGIN_CONFIGS) {
       assert.strictEqual(outcome, undefined);
       assert.deepStrictEqual(notifications, [
         {
-          message:
-            "A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {stale clone}",
+          message: `A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {stale clone}\n${OFFICIAL_NOTE}`,
           severity: "error",
         },
       ]);
@@ -1045,6 +1636,10 @@ test("MA-13 / RECON-03: orchestrated mode reports a leftover whose origin sectio
 
     // assert
     assert.deepStrictEqual(outcome, {
+      clone: {
+        note: "ssh-not-configured",
+        url: "https://github.com/anthropics/claude-plugins-official.git",
+      },
       status: "failed",
       reason: "stale clone",
       error: new StaleSourceCloneError(finalDir, "valid-marketplace"),
@@ -1100,7 +1695,7 @@ test("MA-8: a matching leftover still yields (failed) {duplicate name}, not {sta
     assert.ok(note);
     assert.equal(
       note.message,
-      "A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {duplicate name}",
+      `A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {duplicate name}\n${sshNotConfiguredNote("owner/repo")}`,
     );
     assert.equal(note.severity, "error");
   });
@@ -1168,8 +1763,7 @@ async function arrangeUnremovableLeftover(
 }
 
 const UNREMOVABLE_LEFTOVER_NOTIFICATION = {
-  message:
-    "A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {stale clone}\n\n    failed to clean up marketplace leftover clone at valid-marketplace: EACCES: permission denied, rm 'valid-marketplace'",
+  message: `A marketplace operation has failed.\n\n⊘ valid-marketplace [project] (failed) {stale clone}\n${OFFICIAL_NOTE}\n\n    failed to clean up marketplace leftover clone at valid-marketplace: EACCES: permission denied, rm 'valid-marketplace'`,
   severity: "error",
 };
 
@@ -1229,6 +1823,10 @@ test("MA-14: orchestrated mode carries the leftover cleanup failure in the cause
 
     // assert
     assert.deepStrictEqual(outcome, {
+      clone: {
+        note: "ssh-not-configured",
+        url: "https://github.com/anthropics/claude-plugins-official.git",
+      },
       status: "failed",
       reason: "stale clone",
       error: new CleanupLeakError(
@@ -1270,6 +1868,10 @@ test("MA-14: orchestrated mode joins both cleanup failures behind one Error.caus
     const staging = stagingDir();
     const cause = `stale source clone at ${finalDir} (additionally: ${leak}; failed to clean up marketplace clone staging at ${staging}: EACCES: permission denied, rm '${staging}')`;
     assert.deepStrictEqual(outcome, {
+      clone: {
+        note: "ssh-not-configured",
+        url: "https://github.com/anthropics/claude-plugins-official.git",
+      },
       status: "failed",
       reason: "stale clone",
       error: new CleanupLeakError(
@@ -1346,7 +1948,14 @@ test("MPA-01: a same-source add into the declaring layer is skipped as already a
     });
 
     // assert
-    assert.deepStrictEqual(added, { status: "added", name: "valid-marketplace" });
+    assert.deepStrictEqual(added, {
+      status: "added",
+      name: "valid-marketplace",
+      clone: {
+        note: "ssh-not-configured",
+        url: "https://github.com/anthropics/claude-plugins-official.git",
+      },
+    });
     assert.deepStrictEqual(unchanged, { status: "unchanged", name: "valid-marketplace" });
     assert.deepStrictEqual(n2, []);
     assert.deepStrictEqual(declaration.notifications, [
@@ -1552,7 +2161,7 @@ test("D-08-07: refuses a cloned marketplace named __proto__ as an invalid manife
       {
         message:
           "A marketplace operation has failed.\n\n" +
-          "⊘ anthropics/claude-plugins-official [project] (failed) {invalid manifest}",
+          `⊘ anthropics/claude-plugins-official [project] (failed) {invalid manifest}\n${OFFICIAL_NOTE}`,
         severity: "error",
       },
     ]);
@@ -1606,6 +2215,7 @@ test("MKT-01: refuses a reserved name cloned from another github owner and leave
         message:
           "Some operations have failed.\n\n" +
           "⊘ acme/mp [project] (failed)\n" +
+          `${sshNotConfiguredNote("acme/mp")}\n` +
           "  ⊘ acme/mp (failed) {invalid manifest}\n" +
           "    cause: The name 'healthcare' is reserved for official Anthropic marketplaces. Only repositories from 'github.com/anthropics/' can use this name.",
         severity: "error",
@@ -1639,7 +2249,7 @@ test("MKT-01: records a reserved name cloned from the anthropics organization", 
 
     // assert
     assert.deepStrictEqual(notifications, [
-      { message: "● claude-plugins-official [project] (added)" },
+      { message: `● claude-plugins-official [project] (added)\n${OFFICIAL_NOTE}` },
     ]);
     assert.deepStrictEqual(Object.keys((await loadState(locations.extensionRoot)).marketplaces), [
       "claude-plugins-official",
@@ -1741,7 +2351,7 @@ test("MA-9 / MPA-02: a malformed manifest after clone renders (failed) {unparsea
     assert.equal(
       note.message,
       "A marketplace operation has failed.\n\n" +
-        "⊘ anthropics/claude-plugins-official [project] (failed) {unparseable}",
+        `⊘ anthropics/claude-plugins-official [project] (failed) {unparseable}\n${OFFICIAL_NOTE}`,
     );
     assert.equal(note.severity, "error");
 
@@ -1809,7 +2419,7 @@ test("classifies a malformed manifest through a staging-cleanup leak and preserv
       {
         message:
           "A marketplace operation has failed.\n\n" +
-          "⊘ anthropics/claude-plugins-official [project] (failed) {unparseable}",
+          `⊘ anthropics/claude-plugins-official [project] (failed) {unparseable}\n${OFFICIAL_NOTE}`,
         severity: "error",
       },
     ]);
@@ -1827,6 +2437,39 @@ test("classifies a malformed manifest through a staging-cleanup leak and preserv
   });
 });
 
+test("D-SG-17: an add typed on the command line refuses an ssh:// source before any git access", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps, state } = createGitOps();
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "ssh://h.example/acme/tools.git",
+      gitOps,
+      commandLine: true,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      notifications.map((note) => ({ message: note.message, severity: note.severity })),
+      [
+        {
+          message:
+            "A marketplace operation has failed.\n\n" +
+            "⊘ ssh://h.example/acme/tools.git [project] (failed) {unsupported source}",
+          severity: "error",
+        },
+      ],
+    );
+    assert.equal(state.cloneCalls.length, 0);
+  });
+});
+
 test("MA-10 / ATTR-07: unknown source kind renders (failed) {unsupported source}", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
@@ -1841,7 +2484,7 @@ test("MA-10 / ATTR-07: unknown source kind renders (failed) {unsupported source}
       run,
       scope: "project",
       cwd,
-      rawSource: "git@github.com:foo/bar.git",
+      rawSource: "git://github.com/foo/bar.git",
       gitOps,
     });
 
@@ -1851,7 +2494,7 @@ test("MA-10 / ATTR-07: unknown source kind renders (failed) {unsupported source}
     assert.equal(
       note.message,
       "A marketplace operation has failed.\n\n" +
-        "⊘ git@github.com:foo/bar.git [project] (failed) {unsupported source}",
+        "⊘ git://github.com/foo/bar.git [project] (failed) {unsupported source}",
     );
     assert.equal(note.severity, "error");
 
@@ -1901,8 +2544,6 @@ for (const source of [
       assert.deepStrictEqual(state, {
         checkoutCalls: [],
         cloneCalls: [],
-        fetchCalls: [],
-        forceUpdateRefCalls: [],
         resolveRefCalls: [],
       });
       assert.deepStrictEqual(await loadState(locations.extensionRoot), {
@@ -1912,6 +2553,389 @@ for (const source of [
     });
   });
 }
+
+/** A 40-hex commit id with capital letters, and its lower-case form. */
+const MIXED_CASE_COMMIT_REF = "0123456789ABCDEF0123456789abcdef01234567";
+const LOWER_CASE_COMMIT_REF = "0123456789abcdef0123456789abcdef01234567";
+
+/** The SG-TRN-02 refusal text of a ref that looks like a commit id with capital letters. */
+function capitalCommitRefMessage(raw: string, ref: string): string {
+  return (
+    `Cannot add marketplace from "${raw}": the ref "${ref}" looks like a commit id with ` +
+    "capital letters, which git would read as a branch name that can move; write the id " +
+    "in lower case"
+  );
+}
+
+for (const { form, rawSource, ref, messageSource } of [
+  {
+    form: "a url fragment",
+    rawSource: `https://h.example/acme/tools.git#${MIXED_CASE_COMMIT_REF}`,
+    ref: MIXED_CASE_COMMIT_REF,
+    messageSource: `https://h.example/acme/tools.git#${MIXED_CASE_COMMIT_REF}`,
+  },
+  {
+    form: "the github shorthand",
+    rawSource: `acme/tools#${MIXED_CASE_COMMIT_REF}`,
+    ref: MIXED_CASE_COMMIT_REF,
+    messageSource: `acme/tools#${MIXED_CASE_COMMIT_REF}`,
+  },
+  {
+    form: "the github shorthand with @",
+    rawSource: `acme/tools@${MIXED_CASE_COMMIT_REF}`,
+    ref: MIXED_CASE_COMMIT_REF,
+    messageSource: `acme/tools@${MIXED_CASE_COMMIT_REF}`,
+  },
+  {
+    form: "a 64-hex url fragment",
+    rawSource: `https://h.example/acme/tools.git#${"0123456789abcdef".repeat(3)}0123456789abcdeF`,
+    ref: `${"0123456789abcdef".repeat(3)}0123456789abcdeF`,
+    messageSource: `https://h.example/acme/tools.git#${"0123456789abcdef".repeat(3)}0123456789abcdeF`,
+  },
+  {
+    form: "the object form",
+    rawSource: { source: "github", repo: "acme/tools", ref: MIXED_CASE_COMMIT_REF },
+    ref: MIXED_CASE_COMMIT_REF,
+    messageSource: "[object Object]",
+  },
+] as const) {
+  test(`SG-TRN-02: refuses a commit id ref with capital letters in ${form}`, () => {
+    // arrange
+    const expectedMessage = capitalCommitRefMessage(messageSource, ref);
+
+    // act & assert
+    assert.throws(
+      // @ts-expect-error Marketplace add parses an object source defensively at runtime.
+      () => parseAddableSource(rawSource),
+      (error: unknown) => {
+        assert.ok(error instanceof UnsupportedSourceError);
+        assert.deepStrictEqual(
+          { message: error.message, ref: "ref" in error ? error.ref : undefined },
+          { message: expectedMessage, ref },
+        );
+        return true;
+      },
+    );
+  });
+}
+
+for (const { form, ref } of [
+  { form: "a lower-case 40-hex commit id", ref: LOWER_CASE_COMMIT_REF },
+  { form: "a lower-case 64-hex commit id", ref: "0123456789abcdef".repeat(4) },
+  { form: "a 39-hex ref with capitals", ref: MIXED_CASE_COMMIT_REF.slice(0, 39) },
+  { form: "a 41-hex ref with capitals", ref: `${MIXED_CASE_COMMIT_REF}a` },
+  { form: "a 40-digit ref with no letter", ref: "0123456789".repeat(4) },
+  { form: "a tag name", ref: "v1" },
+]) {
+  test(`SG-TRN-02: leaves ${form} to git as a ref`, () => {
+    // arrange
+    const rawSource = `https://h.example/acme/tools.git#${ref}`;
+
+    // act
+    const source = parseAddableSource(rawSource);
+
+    // assert
+    assert.deepStrictEqual(source, {
+      kind: "url",
+      raw: rawSource,
+      url: "https://h.example/acme/tools",
+      ref,
+    });
+  });
+}
+
+for (const rawSource of [
+  "ssh://git@h.example/acme/tools.git",
+  "git+ssh://git@h.example/acme/tools.git",
+  "ssh+git://git@h.example/acme/tools.git",
+  "git://h.example/acme/tools.git",
+  "file:///srv/tools.git",
+  "HTTPS://h.example/acme/tools.git",
+  "file:/srv/tools.git",
+  "ssh:/h.example/acme/tools.git",
+  "acme/tools#feature:one",
+]) {
+  test(`D-SG-17: the command-line form refuses ${rawSource} with Claude Code's format text`, () => {
+    // arrange
+    const expectedMessage = `Cannot add marketplace from "${rawSource}": Invalid marketplace source format. Try: owner/repo, https://..., or ./path`;
+
+    // act & assert
+    assert.throws(
+      () => parseAddableSource(rawSource, "command-line"),
+      (error: unknown) => {
+        assert.ok(error instanceof UnsupportedSourceError);
+        assert.strictEqual(error.message, expectedMessage);
+        return true;
+      },
+    );
+  });
+}
+
+test("D-SG-17: a recorded ssh:// source parses as a url source", () => {
+  // arrange
+  const rawSource = "ssh://git@h.example/acme/tools.git";
+
+  // act
+  const source = parseAddableSource(rawSource);
+
+  // assert
+  assert.deepStrictEqual(source, {
+    kind: "url",
+    raw: rawSource,
+    url: "ssh://git@h.example/acme/tools",
+  });
+});
+
+for (const { rawSource, source } of [
+  {
+    rawSource: "git@h.example:acme/tools.git#main",
+    source: {
+      kind: "url",
+      raw: "git@h.example:acme/tools.git#main",
+      url: "git@h.example:acme/tools",
+      ref: "main",
+    },
+  },
+  {
+    rawSource: "http://h.example/acme/tools.git",
+    source: {
+      kind: "url",
+      raw: "http://h.example/acme/tools.git",
+      url: "http://h.example/acme/tools",
+    },
+  },
+  {
+    rawSource: "https://h.example/acme/tools.git",
+    source: {
+      kind: "url",
+      raw: "https://h.example/acme/tools.git",
+      url: "https://h.example/acme/tools",
+    },
+  },
+  { rawSource: "./tools", source: { kind: "path", raw: "./tools", logical: "./tools" } },
+  {
+    rawSource: "./tools:v1/mp",
+    source: { kind: "path", raw: "./tools:v1/mp", logical: "./tools:v1/mp" },
+  },
+  {
+    rawSource: "acme/tools",
+    source: { kind: "github", raw: "acme/tools", owner: "acme", repo: "tools" },
+  },
+] as const) {
+  test(`D-SG-17: the command-line form accepts ${rawSource}`, () => {
+    // act
+    const parsed = parseAddableSource(rawSource, "command-line");
+
+    // assert
+    assert.deepStrictEqual(parsed, source);
+  });
+}
+
+test("SG-TRN-02: an add of a commit id ref with capital letters fails before any lock, disk, or git access", async () => {
+  await withTmpScope(async ({ cwd, locations }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx(0);
+    const gitOps = mock<GitOps>({ exactParams: true, name: "git ops" });
+    const rawSource = `https://gitlab.example.com/team/mp#${MIXED_CASE_COMMIT_REF}`;
+    const expectedMessage = capitalCommitRefMessage(rawSource, MIXED_CASE_COMMIT_REF);
+
+    // act
+    const outcome = await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource,
+      gitOps,
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.ok(outcome.status === "failed");
+    assert.ok(outcome.error instanceof UnsupportedSourceError);
+    assert.deepStrictEqual(
+      {
+        reason: outcome.reason,
+        cause: outcome.cause,
+        message: outcome.error.message,
+        ref: "ref" in outcome.error ? outcome.error.ref : undefined,
+      },
+      {
+        reason: "unsupported source",
+        cause: expectedMessage,
+        message: expectedMessage,
+        ref: MIXED_CASE_COMMIT_REF,
+      },
+    );
+    assert.deepStrictEqual(notifications, []);
+    assert.deepStrictEqual(await fs.promises.readdir(locations.extensionRoot), []);
+    verify(gitOps);
+  });
+});
+
+test("SG-TRN-02: the refused add of a commit id ref with capital letters shows the refusal as its cause line", async () => {
+  await withTmpScope(async ({ cwd, locations }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const gitOps = mock<GitOps>({ exactParams: true, name: "git ops" });
+    const rawSource = `https://gitlab.example.com/team/mp#${MIXED_CASE_COMMIT_REF}`;
+
+    // act
+    await addMarketplace({ ctx, run, scope: "project", cwd, rawSource, gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          `⊘ ${rawSource} [project] (failed)\n` +
+          `  ⊘ ${rawSource} (failed) {unsupported source}\n` +
+          `    cause: ${capitalCommitRefMessage(rawSource, MIXED_CASE_COMMIT_REF)}`,
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(await fs.promises.readdir(locations.extensionRoot), []);
+    verify(gitOps);
+  });
+});
+
+test("SG-PIN-01: an add of a lower-case commit id ref clones the whole history and checks the commit out", async (t) => {
+  await createHermeticEnvironment(t, "mp-add-commit-ref-home-");
+  await withTmpScope(async ({ cwd, locations }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx(0);
+    const { gitOps, state, pinnedCheckoutCalls } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      remoteRefs: { pinned: LOWER_CASE_COMMIT_REF },
+    });
+
+    // act
+    const outcome = await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: `https://gitlab.example.com/team/mp#${LOWER_CASE_COMMIT_REF}`,
+      gitOps,
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, { status: "added", name: "valid-marketplace" });
+    assert.deepStrictEqual(notifications, []);
+    assert.deepStrictEqual(
+      state.cloneCalls.map(({ url, ref, singleBranch, commitPin }) => ({
+        url,
+        ref,
+        singleBranch,
+        commitPin,
+      })),
+      [
+        {
+          url: "https://gitlab.example.com/team/mp",
+          ref: undefined,
+          singleBranch: undefined,
+          commitPin: { blobFilter: true },
+        },
+      ],
+    );
+    assert.deepStrictEqual(
+      pinnedCheckoutCalls.map(({ sha }) => sha),
+      [LOWER_CASE_COMMIT_REF],
+    );
+    assert.deepStrictEqual(Object.keys((await loadState(locations.extensionRoot)).marketplaces), [
+      "valid-marketplace",
+    ]);
+  });
+});
+
+/** D-SG-40: the refusal of a pinned commit that no branch or tag holds. */
+const NOT_CONTAINED_REFUSAL =
+  `This marketplace's ref names commit ${LOWER_CASE_COMMIT_REF}, but no branch or tag of the ` +
+  "repository holds that commit. Check the commit id, and check that a branch or tag still " +
+  "holds the commit.";
+
+/** D-SG-40: the refusal of a commit id git does not read as a commit. */
+const NOT_A_COMMIT_REFUSAL =
+  `This marketplace's ref names ${LOWER_CASE_COMMIT_REF}, but git does not read it as a ` +
+  "commit id in this repository. Check that the id has the right length for this " +
+  "repository: 40 characters, or 64.";
+
+test("SG-PIN-01: an add of a commit no branch or tag holds renders {source missing} with the refusal on its cause line and records nothing", async (t) => {
+  await createHermeticEnvironment(t, "mp-add-commit-not-contained-home-");
+  await withTmpScope(async ({ cwd, locations }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const rawSource = `https://gitlab.example.com/team/mp#${LOWER_CASE_COMMIT_REF}`;
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      pinnedCheckoutAnswer: { kind: "not-contained" },
+    });
+
+    // act
+    await addMarketplace({ ctx, run, scope: "project", cwd, rawSource, gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          `⊘ ${rawSource} [project] (failed)\n` +
+          `  ⊘ ${rawSource} (failed) {source missing}\n` +
+          `    cause: ${NOT_CONTAINED_REFUSAL}`,
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(await scopeLeftovers(locations), {
+      state: { schemaVersion: 3, marketplaces: {} },
+      config: false,
+      sources: [],
+      staging: [],
+    });
+  });
+});
+
+test("SG-PIN-01: an add of a commit id git refuses renders {unsupported source} with the refusal and git's typed line", async (t) => {
+  await createHermeticEnvironment(t, "mp-add-commit-refused-home-");
+  await withTmpScope(async ({ cwd, locations }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const rawSource = `https://gitlab.example.com/team/mp#${LOWER_CASE_COMMIT_REF}`;
+    const updateRefError = new GitCommandError(
+      { kind: "failed" },
+      {
+        operation: "update-ref --no-deref",
+        exitCode: 128,
+        stderr: "fatal: update-ref refused the id\n",
+      },
+    );
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      pinnedCheckoutAnswer: { kind: "head-refused", cause: updateRefError },
+    });
+
+    // act
+    await addMarketplace({ ctx, run, scope: "project", cwd, rawSource, gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          `⊘ ${rawSource} [project] (failed)\n` +
+          `  ⊘ ${rawSource} (failed) {unsupported source}\n` +
+          `    cause: ${NOT_A_COMMIT_REFUSAL} -> git update-ref --no-deref failed: failed, exit code 128 -> git printed: fatal: update-ref refused the id`,
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(await scopeLeftovers(locations), {
+      state: { schemaVersion: 3, marketplaces: {} },
+      config: false,
+      sources: [],
+      staging: [],
+    });
+  });
+});
 
 test("NFR-5: path-source add never calls gitOps", async () => {
   await withTmpScope(async ({ cwd, locations }) => {
@@ -1933,8 +2957,6 @@ test("NFR-5: path-source add never calls gitOps", async () => {
       // Zero gitOps calls (NFR-5).
       // assert
       assert.equal(state.cloneCalls.length, 0);
-      assert.equal(state.fetchCalls.length, 0);
-      assert.equal(state.forceUpdateRefCalls.length, 0);
       assert.equal(state.checkoutCalls.length, 0);
       assert.equal(state.resolveRefCalls.length, 0);
 
@@ -2031,8 +3053,6 @@ test("normalizes a non-Error config-write throw after a path mutation", async (t
     assert.deepStrictEqual(state, {
       checkoutCalls: [],
       cloneCalls: [],
-      fetchCalls: [],
-      forceUpdateRefCalls: [],
       resolveRefCalls: [],
     });
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
@@ -2149,7 +3169,6 @@ test("CR-02 / MA-4: ~/path is expanded against $HOME for the on-disk probe; sour
     // NFR-5: path source MUST NOT touch gitOps.
     // assert
     assert.equal(state.cloneCalls.length, 0);
-    assert.equal(state.fetchCalls.length, 0);
 
     // State updated; success notification emitted.
     const persisted = await loadState(locations.extensionRoot);
@@ -2224,7 +3243,9 @@ test("D-03-INV :: add invalidates marketplace-names cache for the new scope", as
 
     // assert
     assert.strictEqual(outcome, undefined);
-    assert.deepStrictEqual(notifications, [{ message: "● valid-marketplace [project] (added)" }]);
+    assert.deepStrictEqual(notifications, [
+      { message: `● valid-marketplace [project] (added)\n${OFFICIAL_NOTE}` },
+    ]);
     assert.deepStrictEqual(
       { ...persisted, marketplaces: { "valid-marketplace": stableRecord } },
       {
@@ -2342,7 +3363,9 @@ test("invalidates names before the plugin index only after the add is durable", 
         marketplace: "valid-marketplace",
       },
     ]);
-    assert.deepStrictEqual(notifications, [{ message: "● valid-marketplace [project] (added)" }]);
+    assert.deepStrictEqual(notifications, [
+      { message: `● valid-marketplace [project] (added)\n${OFFICIAL_NOTE}` },
+    ]);
   });
 });
 
@@ -2502,7 +3525,7 @@ test("swallows each cache hygiene failure without rewriting the durable add", as
           true,
         );
         assert.deepStrictEqual(notifications, [
-          { message: "● valid-marketplace [project] (added)" },
+          { message: `● valid-marketplace [project] (added)\n${OFFICIAL_NOTE}` },
         ]);
       });
     });
@@ -2535,8 +3558,6 @@ test("keeps a committed path add successful when marketplace-name cache cleanup 
     assert.deepStrictEqual(state, {
       checkoutCalls: [],
       cloneCalls: [],
-      fetchCalls: [],
-      forceUpdateRefCalls: [],
       resolveRefCalls: [],
     });
     assert.strictEqual((await readdir(locations.marketplaceNamesCacheFile)).length, 0);
@@ -2581,8 +3602,6 @@ test("keeps a committed path add successful when post-commit mirror seeding cann
     assert.deepStrictEqual(state, {
       checkoutCalls: [],
       cloneCalls: [],
-      fetchCalls: [],
-      forceUpdateRefCalls: [],
       resolveRefCalls: [],
     });
     const persisted = await loadState(locations.extensionRoot);
@@ -2812,154 +3831,11 @@ test("CMP-1: same marketplace name in user scope and project scope are independe
 // AUTH-01 auth-wiring tests
 // -----------------------------------------------------------------------
 
-test("AUTH-01 add: credentialOps.fill HIT bypasses Device Flow and clones with the auth bundle", async () => {
-  await withTmpScope(async ({ cwd }) => {
-    // arrange
-    const { ctx, run, notifications } = makeCtx();
-
-    // Pre-seed a stored credential for github.com so fill returns a HIT.
-    const { credOps: credentialOps, state: credState } = createCredentialOps({
-      store: new Map([["github.com", { username: "x-access-token", password: "stored-token" }]]),
-    });
-
-    const { gitOps, state } = createGitOps({
-      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
-    });
-
-    // act
-    await addMarketplace({
-      ctx,
-      run,
-      scope: "project",
-      cwd,
-      rawSource: "anthropics/claude-plugins-official",
-      gitOps,
-      credentialOps,
-    });
-
-    // auth bundle must be forwarded to gitOps.clone.
-    // assert
-    assert.equal(state.cloneCalls.length, 1);
-    assert.ok(state.cloneCalls[0]?.auth !== undefined, "auth bundle must be present on clone call");
-
-    // Verify bundle shape.
-    const recordedAuth = state.cloneCalls[0].auth;
-    assert.equal(recordedAuth.host, "github.com");
-    assert.equal(
-      recordedAuth.credentialOps,
-      credentialOps,
-      "credentialOps should be reference-equal",
-    );
-
-    // Exercise the recorded auth bundle: fill HIT returns the stored credential.
-    const cbs = buildAuthCallbacks(recordedAuth);
-    const credentials = await cbs.onAuth("https://github.com/owner/repo.git");
-    assert.deepStrictEqual(credentials, { username: "x-access-token", password: "stored-token" });
-
-    // fill consulted exactly once via the onAuth call above.
-    assert.equal(credState.fillCalls.length, 1);
-    assert.equal(credState.fillCalls[0]?.host, "github.com");
-
-    // No Device Flow prompt emitted: only the post-add success notification.
-    assert.equal(
-      notifications.filter((n) => n.message.startsWith("Open ")).length,
-      0,
-      "Device Flow prompt must NOT fire on a fill HIT",
-    );
-  });
-});
-
-test("AUTH-01 add: credentialOps.fill MISS triggers Device Flow which produces a token via initiateDeviceFlow", async () => {
-  await withTmpScope(async ({ cwd }) => {
-    // arrange
-    const { ctx, run, notifications } = makeCtx(2, 3);
-
-    // Empty store -> fill returns null (MISS).
-    const { credOps: credentialOps, state: credState } = createCredentialOps();
-
-    // Device Flow http mock: immediate success poll.
-    const { http: deviceFlowHttp } = createDeviceFlowHttp({
-      deviceCode: {
-        device_code: "MOCK_DEVICE_CODE",
-        user_code: "ABCD-1234",
-        verification_uri: "https://github.com/login/device",
-        expires_in: 900,
-        interval: 0,
-      },
-      pollQueue: [
-        {
-          kind: "success",
-          accessToken: "gho_test_token_AUTH01",
-          tokenType: "bearer",
-          scope: "repo",
-        },
-      ],
-    });
-
-    const { gitOps, state } = createGitOps({
-      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
-    });
-
-    // act
-    await addMarketplace({
-      ctx,
-      run,
-      scope: "project",
-      cwd,
-      rawSource: "anthropics/claude-plugins-official",
-      gitOps,
-      credentialOps,
-      deviceFlowHttp,
-    });
-
-    // auth bundle must be forwarded.
-    // assert
-    assert.equal(state.cloneCalls.length, 1);
-    const recordedAuth = state.cloneCalls[0]?.auth;
-    assert.ok(recordedAuth !== undefined, "auth bundle must be forwarded to gitOps.clone");
-
-    // Exercise the miss path: buildAuthCallbacks -> fill miss -> onAuthRequired
-    // -> initiateDeviceFlow (with the injected http mock) -> success.
-    const cbs = buildAuthCallbacks(recordedAuth);
-    const credentials = await cbs.onAuth("https://github.com/owner/repo.git");
-    assert.deepStrictEqual(
-      credentials,
-      { username: "x-access-token", password: "gho_test_token_AUTH01" },
-      "Device Flow must produce the mocked token",
-    );
-
-    // The Device Flow prompt must carry the byte-exact catalog text.
-    assert.ok(
-      notifications.some(
-        (n) =>
-          n.message === "Open https://github.com/login/device and enter: ABCD-1234" &&
-          n.severity === "info",
-      ),
-      "Device Flow must emit the exact catalog byte-form prompt with info severity",
-    );
-
-    // approve called once by initiateDeviceFlow on success.
-    assert.equal(
-      credState.approveCalls.length,
-      1,
-      "credentialOps.approve must be called on success",
-    );
-
-    // fill called once (the onAuth miss that triggered Device Flow).
-    assert.equal(credState.fillCalls.length, 1, "fill called once on the onAuth miss");
-    assert.equal(credState.fillCalls[0]?.host, "github.com");
-  });
-});
-
-test("AUTH-01 add: the GitAuthBundle is forwarded by reference into gitOps.clone (no re-bundling)", async () => {
+test("AUTH-01 add: the clone carries the bundle of github.com", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run } = makeCtx();
 
-    const { credOps: credentialOps } = createCredentialOps();
-
-    const { http: deviceFlowHttp } = createDeviceFlowHttp();
-
     const { gitOps, state } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
     });
@@ -2972,19 +3848,11 @@ test("AUTH-01 add: the GitAuthBundle is forwarded by reference into gitOps.clone
       cwd,
       rawSource: "anthropics/claude-plugins-official",
       gitOps,
-      credentialOps,
-      deviceFlowHttp,
     });
 
     // assert
     assert.equal(state.cloneCalls.length, 1);
-    assert.equal(state.cloneCalls[0]?.auth?.host, "github.com");
-    assert.equal(
-      state.cloneCalls[0]?.auth?.credentialOps,
-      credentialOps,
-      "credentialOps must be reference-equal (no re-bundling)",
-    );
-    assert.equal(state.cloneCalls[0]?.auth?.kind, "device-flow");
+    assert.deepStrictEqual(state.cloneCalls[0]?.auth, { host: "github.com" });
   });
 });
 
@@ -3033,7 +3901,7 @@ test("RECON-03 orchestrated mode -- unsupported source returns { status: 'failed
       run,
       scope: "project",
       cwd,
-      rawSource: "git@github.com:foo/bar.git",
+      rawSource: "git://github.com/foo/bar.git",
       gitOps,
       notifications: { mode: "orchestrated" },
     });
@@ -3054,8 +3922,6 @@ test("RECON-03 orchestrated mode -- unsupported source returns { status: 'failed
 const NO_GIT_CALLS = {
   checkoutCalls: [],
   cloneCalls: [],
-  fetchCalls: [],
-  forceUpdateRefCalls: [],
   resolveRefCalls: [],
 };
 
@@ -3238,8 +4104,6 @@ test("orchestrated mode normalizes a non-Error opaque failure without mutation",
     assert.deepStrictEqual(state, {
       checkoutCalls: [],
       cloneCalls: [],
-      fetchCalls: [],
-      forceUpdateRefCalls: [],
       resolveRefCalls: [],
     });
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
@@ -3370,8 +4234,6 @@ test(
       assert.deepStrictEqual(state, {
         checkoutCalls: [],
         cloneCalls: [],
-        fetchCalls: [],
-        forceUpdateRefCalls: [],
         resolveRefCalls: [],
       });
       assert.deepStrictEqual(await loadState(locations.extensionRoot), {
@@ -3434,6 +4296,10 @@ test(
 
       // assert
       assert.deepStrictEqual(outcome, {
+        clone: {
+          note: "ssh-not-configured",
+          url: "https://github.com/anthropics/claude-plugins-official.git",
+        },
         status: "failed",
         reason: "unreadable",
         error: new Error("[object Object]"),
@@ -3577,7 +4443,10 @@ test("RECON-03 standalone-default mode -- omitted notifications option remains b
     // assert
     assert.equal(outcome, undefined, "standalone (omitted) returns void");
     assert.equal(notifications.length, 1);
-    assert.equal(notifications[0]?.message, "● valid-marketplace [project] (added)");
+    assert.equal(
+      notifications[0]?.message,
+      `● valid-marketplace [project] (added)\n${OFFICIAL_NOTE}`,
+    );
   });
 });
 
@@ -3812,15 +4681,7 @@ test("LAYER-01: declares a github marketplace in the local layer with only the c
       gitState.cloneCalls.map((call) => call.url),
       ["https://github.com/anthropics/claude-plugins-official.git"],
     );
-    assert.deepStrictEqual(
-      [
-        gitState.fetchCalls,
-        gitState.forceUpdateRefCalls,
-        gitState.checkoutCalls,
-        gitState.resolveRefCalls,
-      ],
-      [[], [], [], []],
-    );
+    assert.deepStrictEqual([gitState.checkoutCalls, gitState.resolveRefCalls], [[], []]);
   });
 });
 
@@ -3971,7 +4832,9 @@ test("D-PL5-17: re-adding a github marketplace whose checkout is gone re-clones 
     await addMarketplace({ ctx, run, scope: "project", cwd, rawSource: GITHUB_SOURCE, gitOps });
 
     // assert
-    assert.deepStrictEqual(notifications, [{ message: "● valid-marketplace [project] (added)" }]);
+    assert.deepStrictEqual(notifications, [
+      { message: `● valid-marketplace [project] (added)\n${OFFICIAL_NOTE}` },
+    ]);
     assert.deepStrictEqual(
       gitState.cloneCalls.map((call) => call.url),
       ["https://github.com/anthropics/claude-plugins-official.git"],
@@ -4012,7 +4875,9 @@ test("D-PL5-17: a repair into a layer that does not declare the marketplace decl
     });
 
     // assert
-    assert.deepStrictEqual(notifications, [{ message: "● valid-marketplace [project] (added)" }]);
+    assert.deepStrictEqual(notifications, [
+      { message: `● valid-marketplace [project] (added)\n${OFFICIAL_NOTE}` },
+    ]);
     assert.strictEqual(
       await readFile(locations.localConfigJsonPath, "utf8"),
       declaredMarketplaceBytes("valid-marketplace", GITHUB_SOURCE),
@@ -4041,7 +4906,7 @@ test("D-PL5-17: a re-clone that declares another name fails as a source mismatch
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message: `A marketplace operation has failed.\n\n⊘ ${GITHUB_SOURCE} [project] (failed) {source mismatch}`,
+        message: `A marketplace operation has failed.\n\n⊘ ${GITHUB_SOURCE} [project] (failed) {source mismatch}\n${OFFICIAL_NOTE}`,
         severity: "error",
       },
     ]);
@@ -4075,7 +4940,7 @@ test("D-PL5-17 / WR-07: a repair whose state save fails removes the new checkout
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message: `A marketplace operation has failed.\n\n⊘ ${GITHUB_SOURCE} [project] (failed) {unreadable}`,
+        message: `A marketplace operation has failed.\n\n⊘ ${GITHUB_SOURCE} [project] (failed) {unreadable}\n${OFFICIAL_NOTE}`,
         severity: "error",
       },
     ]);
@@ -4162,7 +5027,14 @@ test("WR-09 / T-56-02-01: orchestrated-mode add SKIPS config write-back (neither
     });
 
     // assert
-    assert.deepStrictEqual(outcome, { status: "added", name: "valid-marketplace" });
+    assert.deepStrictEqual(outcome, {
+      status: "added",
+      name: "valid-marketplace",
+      clone: {
+        note: "ssh-not-configured",
+        url: "https://github.com/anthropics/claude-plugins-official.git",
+      },
+    });
     const { loadConfig } =
       await import("../../../extensions/pi-claude-marketplace/persistence/config-io.ts");
     assert.equal((await loadConfig(locations.baseConfigJsonPath)).status, "absent");
@@ -4497,7 +5369,14 @@ test("D-PL6-19: an add that replaces a recorded github marketplace swaps its clo
     });
 
     // assert
-    assert.deepStrictEqual(outcome, { status: "added", name: "valid-marketplace" });
+    assert.deepStrictEqual(outcome, {
+      status: "added",
+      name: "valid-marketplace",
+      clone: {
+        note: "ssh-not-configured",
+        url: "https://github.com/anthropics/claude-plugins-official.git",
+      },
+    });
     const { lastUpdatedAt, ...record } =
       (await loadState(locations.extensionRoot)).marketplaces["valid-marketplace"] ?? {};
     assert.deepStrictEqual(record, {
@@ -4558,6 +5437,10 @@ test("D-PL6-19: an add whose new manifest names another marketplace fails as an 
 
     // assert
     assert.deepStrictEqual(outcome, {
+      clone: {
+        note: "ssh-not-configured",
+        url: "https://github.com/anthropics/claude-plugins-official.git",
+      },
       status: "failed",
       reason: "invalid manifest",
       error: new InvalidMarketplaceManifestError(message),
@@ -4640,7 +5523,14 @@ test("D-PL6-19: a replaced clone that cannot be removed after the save leaves th
     });
 
     // assert
-    assert.deepStrictEqual(outcome, { status: "added", name: "valid-marketplace" });
+    assert.deepStrictEqual(outcome, {
+      status: "added",
+      name: "valid-marketplace",
+      clone: {
+        note: "ssh-not-configured",
+        url: "https://github.com/anthropics/claude-plugins-official.git",
+      },
+    });
     const [setAside, ...others] = await stagingEntries(locations);
     assert.deepStrictEqual(others, []);
     assert.deepStrictEqual(await readdir(path.join(stagingRoot, setAside ?? "")), [
@@ -4679,10 +5569,15 @@ test("D-PL6-19: an add whose clone fails puts the replaced clone back and keeps 
 
     // assert
     assert.deepStrictEqual(outcome, {
+      clone: {
+        note: "ssh-not-configured",
+        url: "https://github.com/anthropics/claude-plugins-official.git",
+        retries: ["git@github.com:anthropics/claude-plugins-official.git"],
+      },
       status: "failed",
       reason: "source missing",
       error: cloneFailure,
-      cause: "HTTP Error: 404",
+      cause: "git clone failed: repository-not-found, exit code 128",
     });
     assert.deepStrictEqual(await loadState(locations.extensionRoot), state);
     assert.strictEqual(cloneAtFetch, "old", "the replaced clone stays in place while fetching");
@@ -4924,7 +5819,6 @@ test("MURL-08: url source clones the URL as typed, with a bundle bound to its ho
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
     const { gitOps, state } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
     });
@@ -4937,7 +5831,6 @@ test("MURL-08: url source clones the URL as typed, with a bundle bound to its ho
       cwd,
       rawSource: "https://gitlab.example.com/team/mp",
       gitOps,
-      credentialOps,
     });
 
     // D-2-01 / D-2-03: the clone URL derives from source.raw via
@@ -4949,11 +5842,7 @@ test("MURL-08: url source clones the URL as typed, with a bundle bound to its ho
     assert.ok(cloneCall);
     assert.equal(cloneCall.url, "https://gitlab.example.com/team/mp");
     // GAUTH-03: the clone carries a bundle keyed on the source's own host.
-    assert.deepStrictEqual(cloneCall.auth, {
-      credentialOps,
-      host: "gitlab.example.com",
-      kind: "stored-credential",
-    });
+    assert.deepStrictEqual(cloneCall.auth, { host: "gitlab.example.com" });
   });
 });
 
@@ -4961,7 +5850,6 @@ test("MURL-01: url source with a #ref clones at that ref with singleBranch and t
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
     const { gitOps, state } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
     });
@@ -4974,7 +5862,6 @@ test("MURL-01: url source with a #ref clones at that ref with singleBranch and t
       cwd,
       rawSource: "https://gitlab.example.com/team/mp#v1.0",
       gitOps,
-      credentialOps,
     });
 
     // assert
@@ -4994,11 +5881,7 @@ test("MURL-01: url source with a #ref clones at that ref with singleBranch and t
       },
     );
     // GAUTH-03: the bundle rides the pinned-ref arm too.
-    assert.deepStrictEqual(cloneCall.auth, {
-      credentialOps,
-      host: "gitlab.example.com",
-      kind: "stored-credential",
-    });
+    assert.deepStrictEqual(cloneCall.auth, { host: "gitlab.example.com" });
   });
 });
 
@@ -5032,16 +5915,11 @@ test("MURL-01: after a successful url add, state records source.kind === 'url' a
   });
 });
 
-test("D-76-08: a url clone throwing an HttpError with statusCode 401 renders (failed) {authentication required}", async () => {
+test("D-76-08: a url clone failing https-auth with no credential renders (failed) {authentication required}", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
-    // Duck-typed isomorphic-git HttpError shape: code === "HttpError",
-    // data.statusCode carries the HTTP status.
-    const httpErr = Object.assign(new Error("HTTP 401 from clone"), {
-      code: "HttpError",
-      data: { statusCode: 401 },
-    });
+    const httpErr = httpError(401);
     const { gitOps } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
       cloneThrows: httpErr,
@@ -5070,7 +5948,7 @@ test("D-76-08: a url clone throwing an HttpError with statusCode 401 renders (fa
   });
 });
 
-test("D-76-08: a url clone HttpError with statusCode 403 also renders (failed) {authentication required}", async () => {
+test("D-76-08: a url clone failing https-auth with a refused credential also renders (failed) {authentication required}", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
@@ -5097,7 +5975,302 @@ test("D-76-08: a url clone HttpError with statusCode 403 also renders (failed) {
   });
 });
 
-test("D-76-09: a missing repository HttpError renders (failed) {source missing} via notify()", async () => {
+test("SG-PRC-06: a url clone with no git on PATH renders {git missing} with the requirement", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      cloneThrows: new GitCommandError(
+        { kind: "git-missing", detail: "not-found" },
+        { operation: "clone" },
+      ),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "https://gitlab.example.com/team/private-mp",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/private-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/private-mp (failed) {git missing}\n" +
+          "    cause: Git is required to install marketplaces.",
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("SG-PRC-06: a GitHub clone with no git on PATH renders {git missing} with the requirement", async (t) => {
+  await createHermeticEnvironment(t, "mp-add-git-missing-github-home-");
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      cloneThrows: new GitCommandError(
+        { kind: "git-missing", detail: "not-found" },
+        { operation: "clone" },
+      ),
+    });
+
+    // act
+    await addMarketplace({ ctx, run, scope: "project", cwd, rawSource: "acme/mp", gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          "⊘ acme/mp [project] (failed)\n" +
+          `${sshNotConfiguredNote("acme/mp")}\n` +
+          "  ⊘ acme/mp (failed) {git missing}\n" +
+          "    cause: Git is required to install marketplaces.",
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-31: a git auth failure shows its typed line, the HTTPS remedy, and git's output under {authentication required}", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      cloneThrows: new GitCommandError(
+        { kind: "https-auth", detail: "rejected" },
+        { operation: "clone", exitCode: 128, stderr: "fatal: Authentication failed" },
+      ),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "https://gitlab.example.com/team/private-mp",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/private-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/private-mp (failed) {authentication required}\n" +
+          `    cause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY} -> git printed: fatal: Authentication failed`,
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-31, GAUTH-04: a refused stored credential shows the same typed line and HTTPS remedy as any auth failure", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const refused = new GitCommandError(
+      { kind: "https-auth", detail: "rejected" },
+      { operation: "clone", exitCode: 128 },
+    );
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      cloneThrows: new StoredCredentialRejectedError("gitlab.example.com", refused),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "https://gitlab.example.com/team/private-mp",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/private-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/private-mp (failed) {authentication required}\n" +
+          `    cause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-31: a git timeout shows its typed line and the timeout remedy under the failed child row", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      cloneThrows: new GitCommandError(
+        { kind: "timeout", timeoutMs: 1000 },
+        { operation: "clone", stderr: "Cloning into 'private-mp'...\n" },
+      ),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "https://gitlab.example.com/team/private-mp",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/private-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/private-mp (failed) {network unreachable}\n" +
+          "    cause: git clone timed out after 1000 ms -> This extension stopped git after 1 second, the time limit for one git command. A large repository can need more time. To raise the limit, start Pi with CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS set to a number of milliseconds, for example 300000 for 5 minutes. -> git printed: Cloning into 'private-mp'...",
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-31: a host lookup failure shows its typed line, the network remedy, and git's output under the failed child row", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      cloneThrows: new GitCommandError(
+        { kind: "network" },
+        {
+          operation: "clone",
+          exitCode: 128,
+          stderr:
+            "fatal: unable to access 'https://gitlab.example.com/team/private-mp/': Could not resolve host: gitlab.example.com\n",
+        },
+      ),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "https://gitlab.example.com/team/private-mp",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/private-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/private-mp (failed) {network unreachable}\n" +
+          "    cause: git clone failed: network, exit code 128 -> A network error or a network timeout stopped git. Make sure that your internet connection works. Then run the command again. -> git printed: fatal: unable to access 'https://gitlab.example.com/team/private-mp/': Could not resolve host: gitlab.example.com",
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("NFR-9, SG-ERR-02: a git that went missing before it started shows its spawn error with no absolute path", async () => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      cloneThrows: new GitCommandError(
+        { kind: "git-missing", detail: "not-found" },
+        { operation: "clone" },
+        {
+          cause: Object.assign(new Error("spawn /home/alice/.local/bin/git ENOENT"), {
+            code: "ENOENT",
+          }),
+        },
+      ),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "https://gitlab.example.com/team/private-mp",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/private-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/private-mp (failed) {git missing}\n" +
+          "    cause: Git is required to install marketplaces. -> spawn git ENOENT",
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("SG-PRC-05: a git failure with a cause is classified itself, not by its cause", async (t) => {
+  await createHermeticEnvironment(t, "mp-add-git-missing-cause-home-");
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx(0);
+    const cloneThrows = new GitCommandError(
+      { kind: "git-missing", detail: "not-found" },
+      { operation: "clone" },
+      { cause: Object.assign(new Error("spawn git ENOENT"), { code: "ENOENT" }) },
+    );
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      cloneThrows,
+    });
+
+    // act
+    const outcome = await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "https://gitlab.example.com/team/private-mp",
+      gitOps,
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      status: "failed",
+      reason: "git missing",
+      error: cloneThrows,
+      cause: "Git is required to install marketplaces.",
+    });
+    assert.deepStrictEqual(notifications, []);
+  });
+});
+
+test("D-76-09, D-SG-31: a missing repository renders (failed) {source missing} with the git failure as its cause", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
@@ -5120,8 +6293,10 @@ test("D-76-09: a missing repository HttpError renders (failed) {source missing} 
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "A marketplace operation has failed.\n\n" +
-          "⊘ https://gitlab.example.com/team/missing-mp [project] (failed) {source missing}",
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/missing-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/missing-mp (failed) {source missing}\n" +
+          "    cause: git clone failed: repository-not-found, exit code 128",
         severity: "error",
       },
     ]);
@@ -5135,7 +6310,7 @@ test("ADD-09: a clone of a ref the remote lacks renders (failed) {source missing
     const { ctx, run, notifications } = makeCtx();
     const { gitOps } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
-      cloneThrows: refNotFoundError("stable"),
+      cloneThrows: remoteRefMissingError("stable"),
     });
 
     // act
@@ -5152,8 +6327,10 @@ test("ADD-09: a clone of a ref the remote lacks renders (failed) {source missing
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "A marketplace operation has failed.\n\n" +
-          "⊘ https://gitlab.example.com/team/mp#stable [project] (failed) {source missing}",
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/mp#stable [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/mp#stable (failed) {source missing}\n" +
+          "    cause: git clone --depth failed: remote-ref-missing, exit code 128 -> git printed: fatal: Remote branch stable not found in upstream origin",
         severity: "error",
       },
     ]);
@@ -5165,7 +6342,7 @@ test("ADD-09 orchestrated mode -- a clone of a ref the remote lacks returns the 
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx(0);
-    const cloneThrows = refNotFoundError("stable");
+    const cloneThrows = remoteRefMissingError("stable");
     const { gitOps } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
       cloneThrows,
@@ -5187,7 +6364,7 @@ test("ADD-09 orchestrated mode -- a clone of a ref the remote lacks returns the 
       status: "failed",
       reason: "source missing",
       error: cloneThrows,
-      cause: "Could not find stable.",
+      cause: "git clone --depth failed: remote-ref-missing, exit code 128",
     });
     assert.deepStrictEqual(notifications, []);
   });
@@ -5221,7 +6398,7 @@ for (const statusCode of [408, 429, 500, 503]) {
             "Some operations have failed.\n\n" +
             "⊘ https://gitlab.example.com/team/flaky-mp [project] (failed)\n" +
             "  ⊘ https://gitlab.example.com/team/flaky-mp (failed) {network error}\n" +
-            `    cause: ${statusCode} on https://gitlab.example.com/team/flaky-mp -> HTTP Error: ${statusCode}`,
+            `    cause: ${statusCode} on https://gitlab.example.com/team/flaky-mp -> git clone failed: network, exit code 128`,
           severity: "error",
         },
       ]);
@@ -5248,8 +6425,10 @@ test("ADD-10: a GitHub clone the host answers with HTTP 502 names the github.com
         message:
           "Some operations have failed.\n\n" +
           "⊘ acme/mp [project] (failed)\n" +
+          `${sshNotConfiguredNote("acme/mp")}\n` +
+          "  HTTPS clone failed, retrying with SSH: git@github.com:acme/mp.git\n" +
           "  ⊘ acme/mp (failed) {network error}\n" +
-          "    cause: 502 on https://github.com/acme/mp.git -> HTTP Error: 502",
+          "    cause: 502 on https://github.com/acme/mp.git -> git clone failed: network, exit code 128",
         severity: "error",
       },
     ]);
@@ -5323,7 +6502,7 @@ test("ADD-10: a failed git add's JSON child row takes the source as typed as its
                   cause: {
                     causeChain: [
                       "503 on https://gitlab.example.com/team/flaky-mp",
-                      "HTTP Error: 503",
+                      "git clone failed: network, exit code 128",
                     ],
                     truncated: false,
                   },
@@ -5369,7 +6548,7 @@ test("ADD-10 orchestrated mode -- a host HTTP 500 returns the network-error outc
       status: "failed",
       reason: "network error",
       error: cloneThrows,
-      cause: "HTTP Error: 500",
+      cause: "git clone failed: network, exit code 128",
     });
     assert.deepStrictEqual(notifications, []);
   });
@@ -5401,21 +6580,19 @@ test("D-76-09 orchestrated mode -- a gone repository returns the source-missing 
       status: "failed",
       reason: "source missing",
       error: cloneThrows,
-      cause: "HTTP Error: 410",
+      cause: "git clone failed: repository-not-found, exit code 128",
     });
     assert.deepStrictEqual(notifications, []);
   });
 });
 
-test("GAUTH-02: a declined/failed Device Flow (UserCanceledError) renders (failed) {authentication required} via notify(), not a raw throw or {unparseable}", async () => {
+test("GAUTH-04: a github add whose git found no credential renders (failed) {authentication required} via notify(), not a raw throw or {unparseable}", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
-    // A denied/expired Device Flow (or a poll network error) makes
-    // platform/git.ts's onAuth return `{ cancel: true }`, which
-    // isomorphic-git throws as `UserCanceledError` -- NOT an HttpError
-    // 401/403 and NOT a network errno.
-    const authError = Object.assign(new Error("cancelled"), { code: "UserCanceledError" });
+    // GAUTH-04: git found no credential for the github host, so the clone
+    // fails as https-auth, NOT as a network failure.
+    const authError = noCredentialFailure();
     const { gitOps } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
       cloneThrows: authError,
@@ -5435,7 +6612,7 @@ test("GAUTH-02: a declined/failed Device Flow (UserCanceledError) renders (faile
 
     const note = notifications.find((n) => n.severity === "error");
     // assert
-    assert.ok(note, "a declined Device Flow must render a notify()-routed error");
+    assert.ok(note, "a clone with no credential must render a notify()-routed error");
     assert.ok(
       note.message.includes("(failed) {authentication required}"),
       `expected authentication-required row, got: ${note.message}`,
@@ -5445,11 +6622,11 @@ test("GAUTH-02: a declined/failed Device Flow (UserCanceledError) renders (faile
   });
 });
 
-test("GAUTH-02 orchestrated mode -- UserCanceledError returns { status: 'failed', reason: 'authentication required' }, not the mislabeled 'unparseable'", async () => {
+test("GAUTH-04 orchestrated mode -- a github add whose git found no credential returns { status: 'failed', reason: 'authentication required' }, not the mislabeled 'unparseable'", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
-    const authError = Object.assign(new Error("cancelled"), { code: "UserCanceledError" });
+    const authError = noCredentialFailure();
     const { gitOps } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
       cloneThrows: authError,
@@ -5476,7 +6653,7 @@ test("GAUTH-02 orchestrated mode -- UserCanceledError returns { status: 'failed'
   });
 });
 
-test("MURL-01 regression: github source is byte-identical -- Device Flow auth still constructed, cloneUrl still reconstructed", async () => {
+test("MURL-01 regression: a github source clones the reconstructed canonical URL with a github.com bundle", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run } = makeCtx();
@@ -5500,15 +6677,9 @@ test("MURL-01 regression: github source is byte-identical -- Device Flow auth st
     assert.ok(cloneCall);
     // github: URL reconstructed to the canonical https://github.com/.git form.
     assert.equal(cloneCall.url, "https://github.com/anthropics/claude-plugins-official.git");
-    // github: the Device Flow auth bundle IS constructed and passed through.
+    // github: the clone carries an auth bundle bound to github.com.
     assert.ok(cloneCall.auth, "github clone must carry an auth bundle");
     assert.equal(cloneCall.auth.host, "github.com");
-    // github.com runs the provider's Device Flow on a helper miss.
-    assert.equal(cloneCall.auth.kind, "device-flow");
-    assert.ok(
-      buildAuthCallbacks(cloneCall.auth),
-      "github auth bundle must be buildAuthCallbacks-compatible",
-    );
   });
 });
 
@@ -5517,7 +6688,6 @@ test("GHB-02: a GitHub add under the override clones the canonical URL with the 
     // arrange
     setGitHubBaseUrl(t, "https://mirror.example:8443/git");
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
     const { gitOps, state } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
     });
@@ -5530,17 +6700,18 @@ test("GHB-02: a GitHub add under the override clones the canonical URL with the 
       cwd,
       rawSource: "anthropics/claude-plugins-official",
       gitOps,
-      credentialOps,
     });
 
     // assert
-    assert.deepStrictEqual(notifications, [{ message: "● valid-marketplace [project] (added)" }]);
+    assert.deepStrictEqual(notifications, [
+      { message: `● valid-marketplace [project] (added)\n${OFFICIAL_OVERRIDE_NOTE}` },
+    ]);
     assert.deepStrictEqual(
       state.cloneCalls.map(({ url, auth }) => ({ url, auth })),
       [
         {
           url: "https://github.com/anthropics/claude-plugins-official.git",
-          auth: { kind: "stored-credential", credentialOps, host: "mirror.example:8443" },
+          auth: { host: "mirror.example:8443" },
         },
       ],
     );
@@ -5613,13 +6784,40 @@ test("GHB-03: an orchestrated GitHub add rethrows an invalid base instead of ret
   });
 });
 
+test("GHB-04: adding a url marketplace outside GitHub ignores an invalid base", async (t) => {
+  await withTmpScope(async ({ cwd }) => {
+    // arrange
+    setGitHubBaseUrl(t, "http://mirror.example");
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps, state } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+    });
+
+    // act
+    await addMarketplace({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "https://gitlab.example.com/team/mp",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [{ message: "● valid-marketplace [project] (added)" }]);
+    assert.deepStrictEqual(
+      state.cloneCalls.map(({ url }) => url),
+      ["https://gitlab.example.com/team/mp"],
+    );
+  });
+});
+
 test("GHB-01: a GitHub add failing under the override names the fetched URL on a failed child row", async (t) => {
   await createHermeticEnvironment(t, "mp-add-fetched-url-home-");
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
     setGitHubBaseUrl(t, "https://mirror.example/git");
     const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps } = createCredentialOps();
     const cloneThrows = Object.assign(httpError(404), {
       cause: new FetchedUrlCause(
         "https://mirror.example/git/anthropics/claude-plugins-official.git",
@@ -5638,7 +6836,6 @@ test("GHB-01: a GitHub add failing under the override names the fetched URL on a
       cwd,
       rawSource: "anthropics/claude-plugins-official",
       gitOps,
-      credentialOps,
     });
 
     // assert
@@ -5647,8 +6844,9 @@ test("GHB-01: a GitHub add failing under the override names the fetched URL on a
         message:
           "Some operations have failed.\n\n" +
           "⊘ anthropics/claude-plugins-official [project] (failed)\n" +
+          `${OFFICIAL_OVERRIDE_NOTE}\n` +
           "  ⊘ anthropics/claude-plugins-official (failed) {source missing}\n" +
-          "    cause: HTTP Error: 404 -> fetched https://mirror.example/git/anthropics/claude-plugins-official.git",
+          "    cause: git clone failed: repository-not-found, exit code 128 -> fetched https://mirror.example/git/anthropics/claude-plugins-official.git",
         severity: "error",
       },
     ]);
@@ -5662,7 +6860,6 @@ test("GHB-01: an orchestrated GitHub add failing under the override still classi
     // arrange
     setGitHubBaseUrl(t, "https://mirror.example/git");
     const { ctx, run } = makeCtx(0);
-    const { credOps: credentialOps } = createCredentialOps();
     const cloneThrows = Object.assign(httpError(404), {
       cause: new FetchedUrlCause(
         "https://mirror.example/git/anthropics/claude-plugins-official.git",
@@ -5681,33 +6878,30 @@ test("GHB-01: an orchestrated GitHub add failing under the override still classi
       cwd,
       rawSource: "anthropics/claude-plugins-official",
       gitOps,
-      credentialOps,
       notifications: { mode: "orchestrated" },
     });
 
     // assert
     assert.deepStrictEqual(outcome, {
+      clone: {
+        note: "via-https",
+        url: "https://github.com/anthropics/claude-plugins-official.git",
+      },
       status: "failed",
       reason: "source missing",
       error: cloneThrows,
-      cause: "HTTP Error: 404",
+      cause: "git clone failed: repository-not-found, exit code 128",
     });
   });
 });
 
-test("D-79-03: a url add that 401s on a host with no Device Flow renders the bare (failed) {authentication required} row with NO cause line", async () => {
+test("D-79-03, D-SG-31: a url add that 401s shows its typed line and the HTTPS remedy, and no git credential command", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
-    // D-79-03 (amended): a url add that the GitHub base override did not
-    // rewrite renders no child row (D-01/D-10, GHB-04), so the stored-credential
-    // cause line renders ONLY on the update path's cause-carrying child row --
-    // the add row stays the bare closed-set token.
-    const { credOps: credentialOps } = createCredentialOps();
-    const httpErr = Object.assign(new Error("HTTP 401 from clone"), {
-      code: "HttpError",
-      data: { statusCode: 401 },
-    });
+    // D-79-03 (amended by D-SG-31): the auth row keeps its cause and remedy,
+    // and the D-1-02 recipe is gone from every cause line.
+    const httpErr = httpError(401);
     const { gitOps } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
       cloneThrows: httpErr,
@@ -5721,80 +6915,33 @@ test("D-79-03: a url add that 401s on a host with no Device Flow renders the bar
       cwd,
       rawSource: "https://gitlab.example.com/team/private-mp",
       gitOps,
-      credentialOps,
     });
 
-    const note = notifications.find((n) => n.severity === "error");
     // assert
-    assert.ok(note, "401 clone challenge must render an error");
-    assert.ok(
-      note.message.includes("(failed) {authentication required}"),
-      `expected authentication-required row, got: ${note.message}`,
-    );
-    // NO cause trailer and NO stored-credential line on the add surface. The
-    // live constant is imported rather than spelled as a second literal, so
-    // this assertion cannot outlive the text it polices.
-    assert.equal(note.message.includes(NO_STORED_CREDENTIAL_CAUSE("gitlab.example.com")), false);
-    assert.equal(note.message.includes("cause:"), false);
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n\n" +
+          "⊘ https://gitlab.example.com/team/private-mp [project] (failed)\n" +
+          "  ⊘ https://gitlab.example.com/team/private-mp (failed) {authentication required}\n" +
+          `    cause: git clone failed: https-auth, exit code 128 -> ${HTTPS_AUTH_REMEDY}`,
+        severity: "error",
+      },
+    ]);
   });
 });
 
-test("PROV-02: a public url add on a host with no Device Flow carries its bundle but consults nothing -- no credential interaction, no Device Flow prompt", async () => {
-  await withTmpScope(async ({ cwd }) => {
-    // arrange
-    const { ctx, run, notifications } = makeCtx();
-    const { credOps: credentialOps, state: credState } = createCredentialOps();
-    const { http: deviceFlowHttp, state: httpState } = createDeviceFlowHttp();
-    const { gitOps, state } = createGitOps({
-      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
-    });
-
-    // act
-    await addMarketplace({
-      ctx,
-      run,
-      scope: "project",
-      cwd,
-      rawSource: "https://gitlab.example.com/team/mp",
-      gitOps,
-      credentialOps,
-      deviceFlowHttp,
-    });
-
-    // GAUTH-03: the clone carries a host-keyed bundle, and PROV-02's surviving
-    // guarantee is that nothing in it is consulted until the server challenges.
-    // assert
-    assert.equal(state.cloneCalls.length, 1);
-    const cloneCall = state.cloneCalls[0];
-    assert.ok(cloneCall);
-    assert.deepStrictEqual(cloneCall.auth, {
-      credentialOps,
-      host: "gitlab.example.com",
-      kind: "stored-credential",
-    });
-    // The public clone never touched the credential seam or the flow.
-    assert.equal(credState.fillCalls.length, 0);
-    assert.equal(httpState.requestCodeCalls.length, 0);
-    assert.equal(
-      notifications.filter((n) => n.message.startsWith("Open ")).length,
-      0,
-      "Device Flow prompt must NOT fire for a public no-provider url add",
-    );
-  });
-});
-
-test("PROV-01 / D-76-02: an add whose host case-folds to github.com clones as a github source with the provider auth bundle", async () => {
+test("D-76-02: an add whose host case-folds to github.com clones as a github source with a github.com auth bundle", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run } = makeCtx();
     const { gitOps, state } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
     });
-    const { credOps: credentialOps } = createCredentialOps();
 
     // D-76-02: the parser folds the host's case, so this is a `github` source
-    // and clones at the canonical github.com url with the GitHub provider's
-    // bundle (unlike the no-provider gitlab.example.com adds above).
+    // and clones at the canonical github.com url with a bundle bound to
+    // github.com (GAUTH-03).
     // act
     await addMarketplace({
       ctx,
@@ -5803,7 +6950,6 @@ test("PROV-01 / D-76-02: an add whose host case-folds to github.com clones as a 
       cwd,
       rawSource: "https://GitHub.com/acme/mp",
       gitOps,
-      credentialOps,
     });
 
     // assert
@@ -5811,26 +6957,22 @@ test("PROV-01 / D-76-02: an add whose host case-folds to github.com clones as a 
     const cloneCall = state.cloneCalls[0];
     assert.ok(cloneCall);
     assert.equal(cloneCall.url, "https://github.com/acme/mp.git");
-    assert.ok(cloneCall.auth, "provider-registered host must attach an auth bundle");
+    assert.ok(cloneCall.auth, "a github.com host must attach an auth bundle");
     assert.equal(cloneCall.auth.host, "github.com");
-    assert.equal(cloneCall.auth.kind, "device-flow");
   });
 });
 
-test("GAUTH-02 / MURL-08: a gitlab.com url add clones the URL as typed WITH the GitLab provider's auth bundle attached to the same clone call", async () => {
+test("GAUTH-03 / MURL-08: a gitlab.com url add clones the URL as typed WITH an auth bundle bound to gitlab.com on the same clone call", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run } = makeCtx();
     const { gitOps, state } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
     });
-    const { credOps: credentialOps } = createCredentialOps();
 
-    // Unlike the gitlab.example.com adds above (MURL-08, PROV-02), gitlab.com
-    // is claimed by GITLAB_PROVIDER (exact-match hostMatch) -- the real
-    // findProviderForHost/buildAuthForHost path (no mock auth registry) must
-    // attach its auth bundle to the SAME clone call that carries the
-    // verbatim wire URL.
+    // The production `authBundleFor` binds gitlab.com, the url's host, and
+    // the add must attach that bundle to the SAME clone call that carries
+    // the verbatim wire URL (MURL-08).
     // act
     await addMarketplace({
       ctx,
@@ -5839,7 +6981,6 @@ test("GAUTH-02 / MURL-08: a gitlab.com url add clones the URL as typed WITH the 
       cwd,
       rawSource: "https://gitlab.com/team/mp",
       gitOps,
-      credentialOps,
     });
 
     // assert
@@ -5849,9 +6990,9 @@ test("GAUTH-02 / MURL-08: a gitlab.com url add clones the URL as typed WITH the 
     // D-2-01: no `.git` is appended for a non-github host; the wire URL is
     // sent exactly as typed.
     assert.equal(cloneCall.url, "https://gitlab.com/team/mp");
-    // GAUTH-02: the clone carries a bundle bound to gitlab.com, the host the
-    // registry claims for the GitLab provider.
-    assert.ok(cloneCall.auth, "gitlab.com must attach the GitLab provider's auth bundle");
+    // GAUTH-03: the clone carries a bundle bound to gitlab.com, the url's
+    // host.
+    assert.ok(cloneCall.auth, "gitlab.com must attach the auth bundle of its host");
     assert.equal(cloneCall.auth.host, "gitlab.com");
   });
 });
@@ -5884,11 +7025,7 @@ test("MURL-09: a 404 clone failure makes exactly one attempt and keeps its origi
       }),
       (err: unknown) => err === cloneThrows,
     );
-    assert.equal(cloneThrows.message, "HTTP Error: 404");
-    assert.equal((cloneThrows as { code?: string }).code, "HttpError");
-    assert.deepStrictEqual((cloneThrows as { data?: { statusCode: number } }).data, {
-      statusCode: 404,
-    });
+    assert.deepStrictEqual(cloneThrows.failure, { kind: "repository-not-found", httpStatus: 404 });
     assert.equal(state.cloneCalls.length, 1);
     assert.equal(state.cloneCalls[0]?.url, "https://gitlab.example.com/team/missing-mp");
   });
@@ -5917,11 +7054,7 @@ test("MURL-09: a 401 clone failure makes exactly one attempt and keeps its origi
       }),
       (err: unknown) => err === cloneThrows,
     );
-    assert.equal(cloneThrows.message, "HTTP Error: 401");
-    assert.equal((cloneThrows as { code?: string }).code, "HttpError");
-    assert.deepStrictEqual((cloneThrows as { data?: { statusCode: number } }).data, {
-      statusCode: 401,
-    });
+    assert.deepStrictEqual(cloneThrows.failure, { kind: "https-auth", detail: "no-credential" });
     assert.equal(state.cloneCalls.length, 1);
     assert.equal(state.cloneCalls[0]?.url, "https://gitlab.example.com/team/private-mp");
   });
@@ -5958,47 +7091,6 @@ test("MURL-09 / D-2-02: an add against a suffix-only port sends the verbatim URL
   });
 });
 
-for (const { rawSource, host } of [
-  { rawSource: "anthropics/claude-plugins-official", host: "github.com" },
-  { rawSource: "https://gitlab.com/team/mp", host: "gitlab.com" },
-]) {
-  test(`FTCH-06 / D-79-02: an add of ${rawSource} answers its auth challenge from the command's memo`, async () => {
-    await withTmpScope(async ({ cwd, locations }) => {
-      // arrange
-      const { ctx, run } = makeCtx(0);
-      const { credOps: credentialOps } = createCredentialOps();
-      const { http: deviceFlowHttp, state: deviceFlowState } = createDeviceFlowHttp();
-      const { gitOps, state } = createGitOps({
-        fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
-      });
-      const remembered: AuthAttemptResult = { ok: false, reason: "declined earlier" };
-      const snapshot: ExtensionState = { schemaVersion: 2, marketplaces: {} };
-
-      // act
-      await addMarketplaceToState({
-        state: snapshot,
-        locations,
-        source: parseAddableSource(rawSource),
-        cwd,
-        ctx,
-        run,
-        removalOps: createRemovalOps(),
-        credentialOps,
-        deviceFlowHttp,
-        gitOps,
-        authMemo: new Map([[host, remembered]]),
-      });
-      const auth = state.cloneCalls[0]?.auth;
-      assert.ok(auth?.kind === "device-flow");
-      const attempt = await auth.onAuthRequired();
-
-      // assert
-      assert.equal(attempt, remembered);
-      assert.deepStrictEqual(deviceFlowState.requestCodeCalls, []);
-    });
-  });
-}
-
 test("notifyAddFailure renders a caught add failure as the public add command does", () => {
   // arrange
   const { ctx, run, notifications } = makeCtx();
@@ -6020,7 +7112,10 @@ test("notifyAddFailure renders a caught add failure as the public add command do
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "A marketplace operation has failed.\n\n⊘ acme/tools [user] (failed) {source missing}",
+        "Some operations have failed.\n\n" +
+        "⊘ acme/tools [user] (failed)\n" +
+        "  ⊘ acme/tools (failed) {source missing}\n" +
+        "    cause: git clone failed: repository-not-found, exit code 128",
       severity: "error",
     },
   ]);
@@ -6289,7 +7384,7 @@ async function seedHostedRecord(
   return { state, record };
 }
 
-for (const { kind, rawSource, source, marker, markerBytes } of [
+for (const { kind, rawSource, source, marker, markerBytes, cloneNote } of [
   {
     kind: "hosted",
     rawSource: "https://catalog.example/new/marketplace.json",
@@ -6300,6 +7395,7 @@ for (const { kind, rawSource, source, marker, markerBytes } of [
     },
     marker: HOSTED_MARKER,
     markerBytes: hostedMarkerBytes("https://catalog.example/new/marketplace.json"),
+    cloneNote: {},
   },
   {
     kind: "github",
@@ -6312,6 +7408,9 @@ for (const { kind, rawSource, source, marker, markerBytes } of [
     },
     marker: OWNERSHIP_MARKER,
     markerBytes: OWNERSHIP_MARKER_BYTES,
+    cloneNote: {
+      clone: { note: "ssh-not-configured", url: "https://github.com/owner/repo.git" },
+    },
   },
 ]) {
   test(`replaces a hosted marketplace with a ${kind} source and keeps installed records`, async (t) => {
@@ -6342,7 +7441,11 @@ for (const { kind, rawSource, source, marker, markerBytes } of [
       });
 
       // assert
-      assert.deepStrictEqual(outcome, { status: "added", name: "valid-marketplace" });
+      assert.deepStrictEqual(outcome, {
+        status: "added",
+        name: "valid-marketplace",
+        ...cloneNote,
+      });
       const replaced = (await loadState(locations.extensionRoot)).marketplaces["valid-marketplace"];
       assert.ok(replaced);
       assert.deepStrictEqual(replaced, {
@@ -6487,7 +7590,6 @@ for (const { title, marker } of [
 test("D-PL5-20: addMarketplaceToState returns the download directory of a hosted source", async () => {
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
-    const { ctx, run } = makeCtx(0);
     const { hostedManifestFetch } = createHostedManifestFetch();
     const snapshot: ExtensionState = { schemaVersion: 3, marketplaces: {} };
 
@@ -6497,8 +7599,6 @@ test("D-PL5-20: addMarketplaceToState returns the download directory of a hosted
       locations,
       source: parseAddableSource(HOSTED_URL),
       cwd,
-      ctx,
-      run,
       removalOps: createRemovalOps(),
       hostedManifestFetch,
     });
@@ -6513,6 +7613,38 @@ test("D-PL5-20: addMarketplaceToState returns the download directory of a hosted
     );
   });
 });
+
+for (const { answer, clone } of [
+  { answer: "configured", clone: { note: "via-ssh", url: "git@github.com:acme/mp.git" } },
+  {
+    answer: "not-configured",
+    clone: { note: "ssh-not-configured", url: "https://github.com/acme/mp.git" },
+  },
+] as const) {
+  test(`D-SG-22: addMarketplaceToState returns the clone note of an owner/repo source whose ssh probe answers ${answer}`, async () => {
+    await withTmpScope(async ({ cwd, locations }) => {
+      // arrange
+      const { gitOps } = createGitOps({
+        fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
+      });
+      const snapshot: ExtensionState = { schemaVersion: 3, marketplaces: {} };
+
+      // act
+      const added = await addMarketplaceToState({
+        state: snapshot,
+        locations,
+        source: parseAddableSource("acme/mp"),
+        cwd,
+        removalOps: createRemovalOps(),
+        gitOps,
+        gitHubSsh: userSsh(answer),
+      });
+
+      // assert
+      assert.deepStrictEqual(added.cloneNotes?.noteFor("acme/mp"), clone);
+    });
+  });
+}
 
 /** The entry names of `dir`; an absent directory holds none. */
 async function entriesOf(dir: string): Promise<readonly string[]> {

@@ -18,6 +18,8 @@
  * (`tally.success.count` is `tally success count`), and a list joins with
  * commas. A field the result leaves out is a field the table leaves out.
  *
+ * Two steps read the debug log of a Pi the scenario started with it on.
+ *
  * A typed command may carry the run tokens, and result cells carry them too:
  * `{home}` for the sandbox HOME (D-03) and `{scenario time}` for a
  * `last updated at` inside the scenario's window (D-05).
@@ -153,7 +155,7 @@ When(
   },
 );
 
-// D-BG-1101: the same command in a one-shot Pi in print mode. Pi gives the
+// MODE-04: the same command in a one-shot Pi in print mode. Pi gives the
 // extension a notify that does nothing there, so the user sees only an error
 // the command throws, which Pi prints on stderr, and Pi exits 0 either way: a
 // documented Pi limitation (JDOC-02).
@@ -244,13 +246,6 @@ function printModeOutput(world: ScenarioWorld): {
 }
 
 Then(
-  "pi's print mode exits with code {int} and prints this error:",
-  function (this: ScenarioWorld, exitCode: number, text: string) {
-    assert.deepStrictEqual(printModeOutput(this), { exitCode, stdout: "", stderr: `${text}\n` });
-  },
-);
-
-Then(
   "pi's print mode exits with code {int} and prints nothing",
   function (this: ScenarioWorld, exitCode: number) {
     assert.deepStrictEqual(printModeOutput(this), { exitCode, stdout: "", stderr: "" });
@@ -316,6 +311,51 @@ Then("the command result contains no absolute sandbox path", function (this: Sce
 Then("no result of the command contains {string}", function (this: ScenarioWorld, secret: string) {
   const rendered = JSON.stringify(this.resultsOf("command"));
   assert.strictEqual(rendered.includes(secret), false, `a command result contains ${secret}`);
+});
+
+// A command's debug lines can reach Pi's stderr after its answer reached
+// stdout, so a debug-log step reads the log once nothing new arrived for this
+// long. The extension writes each line while the command runs, so the window
+// only covers the two pipes being read in either order.
+const DEBUG_LOG_QUIET_MS = 300;
+
+// D-SG-35, SG-ERR-02: the extension's debug log of the last command is the
+// stderr that a Pi this scenario started with the debug log on wrote after
+// the last `When` began, which also holds Pi's own lines. The run's shared Pi
+// never has the debug log on, so reading it would prove nothing.
+async function lastCommandDebugLog(world: ScenarioWorld): Promise<string> {
+  const window = world.debugLogWindow;
+  if (!world.ownPiStarted || window === undefined) {
+    assert.fail("the debug log is read only from a Pi this scenario started, after a When");
+  }
+
+  return (await world.pi.settledStderr(DEBUG_LOG_QUIET_MS)).slice(window);
+}
+
+// D-SG-33, D-SG-35: the step states every `[git]` line that the last command
+// wrote to the debug log, in the order Pi wrote them, and no line of another
+// tag. It reads Pi's stderr, not a result, so it leaves the results uncompared.
+Then(
+  "pi's debug log holds these git lines:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const lines = (await lastCommandDebugLog(this))
+      .split("\n")
+      .filter((line) => line.startsWith("[git] "))
+      .map((line) => [projectTokens("text", line, this.tokens)]);
+    assert.deepStrictEqual([["line"], ...lines], table.raw());
+  },
+);
+
+// D-SG-35, SG-ERR-02: no line that the last command wrote to the debug log
+// names the sandbox HOME, project, or Pi agent directory. The step first
+// requires one `[git]` line, so it cannot pass over an empty log (D-07-03).
+Then("pi's debug log holds no absolute sandbox path", async function (this: ScenarioWorld) {
+  const log = await lastCommandDebugLog(this);
+  const gitLines = log.split("\n").filter((line) => line.startsWith("[git] "));
+  assert.notDeepStrictEqual(gitLines, [], "the debug log holds no [git] line");
+  for (const root of [this.tokens.home, this.tokens.projectDir, this.tokens.agentDir]) {
+    assert.strictEqual(log.includes(root), false, `the debug log contains ${root}`);
+  }
 });
 
 // The notice of the command the terminal ran, read from the current screen

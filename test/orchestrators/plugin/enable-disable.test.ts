@@ -22,6 +22,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { createPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import { cascadeUnstagePlugin } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import { createSetPluginEnabled } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts";
 import { runInstallLedger } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts";
@@ -56,6 +57,7 @@ import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification
 
 import type { HooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type { PluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type {
   EnableDisableTransaction,
   EnableDisablePluginOptions,
@@ -64,6 +66,7 @@ import type {
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { NotificationContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
+import type { CloneTransportNote } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 /**
  * The reconcile composition: the factory bound to the real selected-state
@@ -7698,7 +7701,7 @@ test("CR-05: a member ledger failure unwinds every member this command already t
         "A plugin operation has failed.",
         "",
         "● official [user]",
-        "  ⊘ a v1.0.0 (failed)",
+        "  ⊘ a v1.0.0 (failed) {dependency failed}",
         "    cause: c's ledger failed",
       ].join("\n"),
     );
@@ -7805,7 +7808,7 @@ test("CR-05: a member's undo tolerates the record vanishing from the snapshot be
         "A plugin operation has failed.",
         "",
         "● official [user]",
-        "  ⊘ a v1.0.0 (failed)",
+        "  ⊘ a v1.0.0 (failed) {dependency failed}",
         "    cause: c's ledger failed",
       ].join("\n"),
     );
@@ -9830,5 +9833,734 @@ test("D-PL1-12: an orchestrated enable whose save fails after the root's ledger 
       cause: "state save denied",
     });
     assert.deepStrictEqual(notifications, []);
+  });
+});
+
+// ─── D-SG-19: one GitHub transport context per enable command ───────────────
+
+/** D-SG-19: a transport context whose checks must not run, for a case that clones nothing. */
+function unplannedTransportContext(): PluginTransportContext {
+  const unasked = (): Promise<never> => Promise.reject(new Error("no plan is made"));
+  return createPluginTransportContext({
+    env: {},
+    platform: "linux",
+    ssh: {
+      probe: unasked,
+      userOverride: unasked,
+      urlRewritten: unasked,
+      showsDirectGitHub: unasked,
+      showsDirectGitHubThroughGit: unasked,
+    },
+  });
+}
+
+/**
+ * D-SG-19: a transaction whose install ledger records, per plugin, the
+ * transport context its options carry, then runs the real ledger.
+ */
+function contextRecordingTransaction(
+  received: Array<{ readonly plugin: string; readonly context: unknown }>,
+): EnableDisableTransaction {
+  return {
+    ...REAL_ENABLE_DISABLE_TRANSACTION,
+    runInstallLedger(state, locations, options, capture) {
+      received.push({ plugin: options.plugin, context: options.transportContext });
+      return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(state, locations, options, capture);
+    },
+  };
+}
+
+test("D-SG-19: an enable makes one transport context and gives it to the root's and every re-enabled member's ledger", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    const made: PluginTransportContext[] = [];
+    const received: Array<{ readonly plugin: string; readonly context: unknown }> = [];
+    const setPluginEnabledForOwner = createSetPluginEnabled(
+      contextRecordingTransaction(received),
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      process.env,
+      () => {
+        const context = unplannedTransportContext();
+        made.push(context);
+        return context;
+      },
+    );
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabledForOwner({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.equal(made.length, 1);
+    assert.deepStrictEqual(
+      received.map(({ plugin, context }) => ({ plugin, shared: context === made[0] })),
+      [
+        { plugin: "b", shared: true },
+        { plugin: "a", shared: true },
+      ],
+    );
+  });
+});
+
+test("D-SG-19: an enable given a transport context passes it to every ledger and makes none", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    const given = unplannedTransportContext();
+    let made = 0;
+    const received: Array<{ readonly plugin: string; readonly context: unknown }> = [];
+    const setPluginEnabledForOwner = createSetPluginEnabled(
+      contextRecordingTransaction(received),
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      process.env,
+      () => {
+        made += 1;
+        return unplannedTransportContext();
+      },
+    );
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabledForOwner({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+      transportContext: given,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        made,
+        received: received.map(({ plugin, context }) => ({ plugin, given: context === given })),
+      },
+      {
+        made: 0,
+        received: [
+          { plugin: "b", given: true },
+          { plugin: "a", given: true },
+        ],
+      },
+    );
+  });
+});
+
+test("D-SG-19: two enable commands make two transport contexts", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    const made: PluginTransportContext[] = [];
+    const received: Array<{ readonly plugin: string; readonly context: unknown }> = [];
+    const setPluginEnabledForOwner = createSetPluginEnabled(
+      contextRecordingTransaction(received),
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      process.env,
+      () => {
+        const context = unplannedTransportContext();
+        made.push(context);
+        return context;
+      },
+    );
+    const enable = async (plugin: string): Promise<void> => {
+      const { ctx } = makeCtx(cwd);
+      await setPluginEnabledForOwner({
+        ctx,
+        run: runWithNothingLoaded(),
+        cwd,
+        marketplace: "official",
+        plugin,
+        enable: true,
+        scope: "user",
+      });
+    };
+
+    // act
+    await enable("a");
+    await enable("b");
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        made: made.length,
+        plugins: received.map(({ plugin }) => plugin),
+        firstOwn: received[0]?.context === made[0],
+        secondOwn: received[1]?.context === made[1],
+        distinct: made[0] !== made[1],
+      },
+      { made: 2, plugins: ["a", "b"], firstOwn: true, secondOwn: true, distinct: true },
+    );
+  });
+});
+
+// ─── D-SG-22: each enable row names the transport of its own clone ──────────
+
+/**
+ * D-SG-22: a transaction whose install ledger, for each plugin `notes` names,
+ * records that note into its options' transport context under the plugin's
+ * `<plugin>@<marketplace>`, as a re-clone of its source does, then runs the
+ * real ledger, or throws `fail` when it is given: for the plugin
+ * `failingSubject` names, or for every plugin without it.
+ */
+function cloningTransaction(
+  notes: Readonly<Record<string, CloneTransportNote>>,
+  fail?: Error,
+  failingSubject?: string,
+): EnableDisableTransaction {
+  return {
+    ...REAL_ENABLE_DISABLE_TRANSACTION,
+    runInstallLedger(state, locations, options, capture) {
+      const subject = `${options.plugin}@${options.marketplace}`;
+      const note = notes[subject];
+      if (note !== undefined) {
+        options.transportContext?.notes.record(subject, note);
+      }
+
+      const fails = fail !== undefined && (failingSubject ?? subject) === subject;
+      return fails
+        ? Promise.reject(fail)
+        : REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(state, locations, options, capture);
+    },
+  };
+}
+
+/** D-SG-22: an enable command over `transaction`, with a context whose checks must not run. */
+function enableOver(
+  transaction: EnableDisableTransaction,
+): ReturnType<typeof createSetPluginEnabled> {
+  return createSetPluginEnabled(
+    transaction,
+    createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    process.env,
+    unplannedTransportContext,
+  );
+}
+
+test("D-SG-22: an enable whose root and a re-enabled member re-clone names each clone under its own row", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    const enable = enableOver(
+      cloningTransaction({
+        "a@official": { note: "ssh-not-configured", url: "https://github.com/acme/a.git" },
+        "b@official": { note: "via-ssh", url: "git@github.com:acme/b.git" },
+      }),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● official [user]",
+          "  ● a v1.0.0 (installed)",
+          "    SSH not configured, cloning via HTTPS: https://github.com/acme/a.git",
+          "  ● b@official v1.0.0 (installed) {dependency enabled}",
+          "    Cloning via SSH: git@github.com:acme/b.git",
+          "",
+          "/reload to pick up changes",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-SG-22, OQ-3: an enable over kept clones names no clone", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    const enable = enableOver(cloningTransaction({}));
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● official [user]",
+          "  ● a v1.0.0 (installed)",
+          "  ● b@official v1.0.0 (installed) {dependency enabled}",
+          "",
+          "/reload to pick up changes",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-SG-22: an enable whose re-clone fails names each attempt under its failed row", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [{ name: "a", version: "1.0.0", enabled: false }]);
+    const enable = enableOver(
+      cloningTransaction(
+        {
+          "a@official": {
+            note: "ssh-not-configured",
+            url: "https://github.com/acme/a.git",
+            retries: ["git@github.com:acme/a.git"],
+          },
+        },
+        new Error("both clones failed"),
+      ),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● official [user]",
+          "  ⊘ a v1.0.0 (failed)",
+          "    SSH not configured, cloning via HTTPS: https://github.com/acme/a.git",
+          "    HTTPS clone failed, retrying with SSH: git@github.com:acme/a.git",
+          "    cause: both clones failed",
+        ].join("\n"),
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-22: an enable given a transport context names the clones its collector keeps for its rows", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [{ name: "a", version: "1.0.0", enabled: false }]);
+    const given = unplannedTransportContext();
+    const enable = enableOver(
+      cloningTransaction({
+        "a@official": { note: "via-https", url: "https://github.com/acme/a.git" },
+      }),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+      transportContext: given,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        kept: given.notes.noteFor("a@official"),
+        message: notifications.map((notification) => notification.message),
+      },
+      {
+        kept: { note: "via-https", url: "https://github.com/acme/a.git" },
+        message: [
+          [
+            "● official [user]",
+            "  ● a v1.0.0 (installed)",
+            "    Cloning via HTTPS: https://github.com/acme/a.git",
+            "",
+            "/reload to pick up changes",
+          ].join("\n"),
+        ],
+      },
+    );
+  });
+});
+
+test("D-SG-22: an enable whose re-enabled member's re-clone fails names that member's clone on the root's failed row", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    const enable = enableOver(
+      cloningTransaction(
+        {
+          "b@official": {
+            note: "ssh-not-configured",
+            url: "https://github.com/acme/b.git",
+            retries: ["git@github.com:acme/b.git"],
+          },
+        },
+        new Error("both clones failed"),
+        "b@official",
+      ),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● official [user]",
+          "  ⊘ a v1.0.0 (failed) {dependency failed}",
+          "    b@official: SSH not configured, cloning via HTTPS: https://github.com/acme/b.git",
+          "    b@official: HTTPS clone failed, retrying with SSH: git@github.com:acme/b.git",
+          "    cause: both clones failed",
+        ].join("\n"),
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-22: an already-enabled plugin whose re-enabled member's re-clone fails names that member's clone on its failed row", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: true },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    const enable = enableOver(
+      cloningTransaction(
+        { "b@official": { note: "via-https", url: "https://github.com/acme/b.git" } },
+        new Error("clone failed"),
+        "b@official",
+      ),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● official [user]",
+          "  ⊘ a v1.0.0 (failed) {dependency failed}",
+          "    b@official: Cloning via HTTPS: https://github.com/acme/b.git",
+          "    cause: clone failed",
+        ].join("\n"),
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-22: an enable whose own re-clone fails after its member's names only its own clone, unlabelled", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    const enable = enableOver(
+      cloningTransaction(
+        {
+          "a@official": { note: "ssh-not-configured", url: "https://github.com/acme/a.git" },
+          "b@official": { note: "via-ssh", url: "git@github.com:acme/b.git" },
+        },
+        new Error("clone failed"),
+        "a@official",
+      ),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● official [user]",
+          "  ⊘ a v1.0.0 (failed)",
+          "    SSH not configured, cloning via HTTPS: https://github.com/acme/a.git",
+          "    cause: clone failed",
+        ].join("\n"),
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-22: an enable whose config write fails after every re-clone names only the root's clone, unlabelled", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    const enable = enableOver({
+      ...cloningTransaction({
+        "a@official": { note: "via-https", url: "https://github.com/acme/a.git" },
+        "b@official": { note: "via-ssh", url: "git@github.com:acme/b.git" },
+      }),
+      writeConfigEntries() {
+        return rejectUnknown(new Error("config write denied"));
+      },
+    });
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● official [user]",
+          "  ⊘ a v1.0.0 (failed)",
+          "    Cloning via HTTPS: https://github.com/acme/a.git",
+          "    cause: config write denied",
+        ].join("\n"),
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+/**
+ * D-SG-22: `transaction` with a locked state transaction whose save rejects
+ * with `fail` after the run reached it.
+ */
+function savingFailsTransaction(
+  transaction: EnableDisableTransaction,
+  fail: Error,
+): EnableDisableTransaction {
+  return {
+    ...transaction,
+    async withLockedStateTransaction(locations, run) {
+      return withLockedStateTransaction(locations, async (tx) =>
+        run({ state: tx.state, save: () => Promise.reject(fail) }),
+      );
+    },
+  };
+}
+
+test("D-SG-22: an enable whose save fails after its re-clone names that clone on its failed row", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    const enable = enableOver(
+      savingFailsTransaction(
+        cloningTransaction({
+          "a@official": { note: "ssh-not-configured", url: "https://github.com/acme/a.git" },
+          "b@official": { note: "via-ssh", url: "git@github.com:acme/b.git" },
+        }),
+        new Error("state.json could not be saved"),
+      ),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● official [user]",
+          "  ⊘ a (failed)",
+          "    SSH not configured, cloning via HTTPS: https://github.com/acme/a.git",
+          "    cause: state.json could not be saved",
+        ].join("\n"),
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-22: an enable whose transaction fails before any clone keeps its failed row", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [{ name: "a", version: "1.0.0", enabled: false }]);
+    const given = unplannedTransportContext();
+    given.notes.record("b@official", { note: "via-ssh", url: "git@github.com:acme/b.git" });
+    const enable = enableOver({
+      ...cloningTransaction({}),
+      withLockedStateTransaction() {
+        return rejectUnknown(new Error("state lock unavailable"));
+      },
+    });
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+      transportContext: given,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● official [user]",
+          "  ⊘ a (failed)",
+          "    cause: state lock unavailable",
+        ].join("\n"),
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+test("D-SG-22: a disable whose transaction fails keeps its failed row, whatever clone the context holds", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [{ name: "a", version: "1.0.0", enabled: true }]);
+    const given = unplannedTransportContext();
+    given.notes.record("a@official", { note: "via-ssh", url: "git@github.com:acme/a.git" });
+    const disable = enableOver({
+      ...REAL_ENABLE_DISABLE_TRANSACTION,
+      withLockedStateTransaction() {
+        return rejectUnknown(new Error("state lock unavailable"));
+      },
+    });
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await disable({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: false,
+      scope: "user",
+      transportContext: given,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● official [user]",
+          "  ⊘ a (failed)",
+          "    cause: state lock unavailable",
+        ].join("\n"),
+        severity: "error",
+      },
+    ]);
   });
 });

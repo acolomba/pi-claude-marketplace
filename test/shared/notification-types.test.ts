@@ -7,10 +7,10 @@ import {
   pluginVersion,
   type AsyncRewakeSummarySurface,
   type BackgroundUpdateSurface,
+  type CloneNoteKind,
+  type CloneTransportNote,
   type ContentReason,
   type CascadeNotificationMessage,
-  type DeviceFlowPrompt,
-  type DeviceFlowPromptSurface,
   type DiagnosticSurface,
   type HookNoticeSurface,
   type HookSurface,
@@ -19,12 +19,17 @@ import {
   type MarketplaceStatus,
   type NotificationMessage,
   type PluginAvailableMessage,
+  type PluginDisabledMessage,
   type PluginFailedMessage,
+  type PluginInfoRow,
   type PluginInstalledMessage,
+  type PluginManualRecoveryMessage,
   type PluginNotificationMessage,
   type PluginPartiallyInstalledMessage,
+  type PluginPartiallyUpgradableMessage,
   type PluginPathSkippedSurface,
   type PluginReinstalledMessage,
+  type PluginRemoteMessage,
   type PluginSkippedMessage,
   type PluginUninstallSkippedMessage,
   type PluginUpdatedMessage,
@@ -175,6 +180,7 @@ const EXPECTED_REASONS = [
   "requires mcp",
   "requires builtin mcp",
   "options not set",
+  "git missing",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [
@@ -365,6 +371,87 @@ void ({
   reasons: ["lock held"],
   severity: "error",
 } satisfies PluginFailedMessage);
+// D-SG-22, IN-A-02: the clone note kinds are upstream's three transport lines and the http line.
+void (true satisfies IsExact<
+  CloneNoteKind,
+  "via-ssh" | "via-https" | "via-http" | "ssh-not-configured"
+>);
+// D-SG-22: a marketplace block and each row a GitHub clone produces carry a clone note.
+void ({
+  name: "tools",
+  scope: "user",
+  status: "added",
+  plugins: [],
+  clone: {
+    note: "via-ssh",
+    url: "git@github.com:acme/tools.git",
+    retries: ["https://github.com/acme/tools.git"],
+  },
+} satisfies MarketplaceNotificationMessage);
+void ({
+  ...installedMessage,
+  clone: { note: "ssh-not-configured", url: "https://github.com/acme/ghp.git" },
+} satisfies PluginInstalledMessage);
+void ({
+  status: "failed",
+  name: "ghp",
+  reasons: ["authentication required"],
+  severity: "error",
+  clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },
+} satisfies PluginFailedMessage);
+void ({
+  status: "available",
+  name: "ghp",
+  clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },
+} satisfies PluginAvailableMessage);
+// D-SG-22: an info row carries the note of the clone an info --fetch ran.
+void ({
+  status: "remote",
+  name: "ghp",
+  componentsResolved: false,
+  clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },
+} satisfies PluginInfoRow);
+void ({
+  ...skippedMessage,
+  // @ts-expect-error D-SG-22: a skipped row ran no clone, so it carries no clone note
+  clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },
+} satisfies PluginSkippedMessage);
+// D-SG-22: the update and reinstall skipped row, the partially-upgradable row,
+// the manual recovery row, and the disabled row can follow a clone.
+void ({
+  ...skippedMessage,
+  clone: { note: "via-ssh", url: "git@github.com:acme/ghp.git" },
+} satisfies PluginUpdateSkippedMessage);
+void ({
+  status: "partially-upgradable",
+  name: "ghp",
+  reasons: ["unsupported component"],
+  clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },
+} satisfies PluginPartiallyUpgradableMessage);
+void ({
+  status: "manual recovery",
+  name: "ghp",
+  reasons: ["rollback partial"],
+  clone: { note: "via-http", url: "http://github.com/acme/ghp.git" },
+} satisfies PluginManualRecoveryMessage);
+void ({
+  status: "disabled",
+  name: "ghp",
+  severity: "warning",
+  needsReload: false,
+  clone: { note: "ssh-not-configured", url: "https://github.com/acme/ghp.git" },
+} satisfies PluginDisabledMessage);
+void ({
+  status: "remote",
+  name: "ghp",
+  // @ts-expect-error D-SG-22: a remote row is read after no clone, so it carries no clone note
+  clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },
+} satisfies PluginRemoteMessage);
+void ({
+  // @ts-expect-error D-SG-22: a clone note kind outside the closed set is no CloneTransportNote
+  note: "via-git",
+  url: "https://github.com/acme/ghp.git",
+} satisfies CloneTransportNote);
 void ({ kind: "prune-empty", scope: "user" } satisfies NotificationMessage);
 // @ts-expect-error a prune empty result must name its selected scope
 void ({ kind: "prune-empty" } satisfies NotificationMessage);
@@ -447,20 +534,6 @@ void ({
   // @ts-expect-error D-07: the cap is a number, not text
   cap: "8",
 } satisfies StopOverrideCapSurface);
-void ({
-  kind: "device-flow-prompt",
-  verificationUri: "https://verify.example/device",
-  userCode: "CODE-1",
-} satisfies DeviceFlowPromptSurface);
-void ({
-  kind: "device-flow-prompt",
-  verificationUri: "https://verify.example/device",
-  userCode: "CODE-1",
-  // @ts-expect-error D-10 / AUTH-09: the prompt carries no token
-  accessToken: "token-1",
-} satisfies DeviceFlowPromptSurface);
-// @ts-expect-error RAWS-03: the prompt is values, not a composed sentence
-void ("Open https://verify.example/device and enter: CODE-1" satisfies DeviceFlowPrompt);
 void installedMessage;
 void skippedMessage;
 void contentReason;

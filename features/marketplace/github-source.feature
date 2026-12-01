@@ -12,14 +12,15 @@ Feature: Marketplace github source
       | severity     | info    |
       | needs reload | false   |
     Then the result lists these marketplaces:
-      | name  | scope   | status |
-      | tools | project | added  |
+      | name  | scope   | status | clone note | clone url                         |
+      | tools | project | added  | via-https  | https://github.com/acme/tools.git |
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
       | name  | source     |
       | tools | acme/tools |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
       | POST   | /acme/tools.git/git-upload-pack                   | 200    |
 
   Scenario Outline: Each spelling of a GitHub URL clones and shows the same repository
@@ -30,14 +31,15 @@ Feature: Marketplace github source
       | severity     | info    |
       | needs reload | false   |
     Then the result lists these marketplaces:
-      | name  | scope   | status |
-      | tools | project | added  |
+      | name  | scope   | status | clone note | clone url                         |
+      | tools | project | added  | via-https  | https://github.com/acme/tools.git |
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
       | name  | source   |
       | tools | <source> |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
       | POST   | /acme/tools.git/git-upload-pack                   | 200    |
     When the user runs "/claude:plugin marketplace info tools --scope project"
     Then the marketplace info result has these fields:
@@ -73,14 +75,15 @@ Feature: Marketplace github source
       | severity     | info    |
       | needs reload | false   |
     Then the result lists these marketplaces:
-      | name  | scope   | status |
-      | tools | project | added  |
+      | name  | scope   | status | clone note | clone url                         |
+      | tools | project | added  | via-https  | https://github.com/acme/tools.git |
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
       | name  | source   |
       | tools | <source> |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
       | POST   | /acme/tools.git/git-upload-pack                   | 200    |
     When the user runs "/claude:plugin marketplace info tools --scope project"
     Then the marketplace info result has these fields:
@@ -115,14 +118,15 @@ Feature: Marketplace github source
       | severity     | info    |
       | needs reload | false   |
     Then the result lists these marketplaces:
-      | name  | scope   | status |
-      | tools | project | added  |
+      | name  | scope   | status | clone note | clone url                         |
+      | tools | project | added  | via-https  | https://github.com/acme/tools.git |
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
       | name  | source                  |
       | tools | acme/tools@release@2026 |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
       | POST   | /acme/tools.git/git-upload-pack                   | 200    |
 
   Scenario: Info on a github marketplace added at a ref that contains an @ shows that ref and its catalog

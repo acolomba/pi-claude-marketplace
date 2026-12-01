@@ -49,12 +49,57 @@ Feature: Plugin fetch
       | severity     | info    |
       | needs reload | false   |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status    | reasons | version |
-      | gits             | project           | ghp@gits | ghp  | available |         | 2.0.0   |
+      | marketplace name | marketplace scope | id       | name | status    | reasons | version | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | available |         | 2.0.0   | via-https  | https://github.com/acme/ghp.git |
     Then the git host receives these requests:
       | method | path                                            | status |
       | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
       | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+      | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+    Then the fetched copy of the plugin "ghp" in the project scope holds revision 2 of its repository
+
+  Scenario: Fetching a git-source plugin whose mirror cannot be moved aside fails as permission denied, and the next fetch replaces it
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 2.0.0   |      |
+    Given the folder that holds the plugin mirrors of the project scope is read-only
+    When the user runs "/claude:plugin fetch ghp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status | reasons           | scope   | cause chain                                                                                                                                                              | cause truncated | leaks | rollback partial | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | failed | permission denied | project | Could not replace the plugin mirror because it is in use; the existing copy was kept and the next command will try again., {read-only plugin mirror folder rename error} | false           |       |                  | via-https  | https://github.com/acme/ghp.git |
+    Then the git host receives these requests:
+      | method | path                                            | status |
+      | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+      | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+    Then the git-source plugin "ghp" installed in the project scope runs revision 1 of its repository
+    When the folder that holds the plugin mirrors of the project scope becomes writable again
+    When the user runs "/claude:plugin fetch ghp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status    | reasons | version | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | available |         | 2.0.0   | via-https  | https://github.com/acme/ghp.git |
     Then the fetched copy of the plugin "ghp" in the project scope holds revision 2 of its repository
 
   Scenario: A fetch installs no new version, so the plugin list shows the installed one as upgradable
@@ -100,8 +145,8 @@ Feature: Plugin fetch
       | ghp  | 2.0.0   |      |
     When the user runs "/claude:plugin fetch ghp@gits --scope project"
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status    | reasons | version |
-      | gits             | project           | ghp@gits | ghp  | available |         | 2.0.0   |
+      | marketplace name | marketplace scope | id       | name | status    | reasons | version | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | available |         | 2.0.0   | via-https  | https://github.com/acme/ghp.git |
     Then the fetched copy of the plugin "ghp" in the project scope holds revision 2 of its repository
     Then the git-source plugin "ghp" installed in the project scope runs revision 1 of its repository
     Then the project scope holds these git clones:
@@ -147,14 +192,18 @@ Feature: Plugin fetch
       | tally warnings      | 0                              |
       | tally success count | 2                              |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id        | name | status    | reasons        | scope   | version | cause chain                                                                                                 | cause truncated | leaks | rollback partial |
-      | gits             | project           | demo@gits | demo | skipped   | up-to-date     | project | 1.0.0   |                                                                                                             |                 |       |                  |
-      | gits             | project           | ghp@gits  | ghp  | failed    | source missing | project |         | 404 on https://{git host}/acme/ghp.git, HTTP Error: 404 Not Found, fetched https://{git host}/acme/ghp.git  | false           |       |                  |
-      | gits             | project           | urlp@gits | urlp | available |                |         | 1.0.0   |                                                                                                             |                 |       |                  |
+      | marketplace name | marketplace scope | id        | name | status    | reasons        | scope   | version | cause chain                                                                                                                                                                                                                                                       | cause truncated | leaks | rollback partial | clone note | clone url                       |
+      | gits             | project           | demo@gits | demo | skipped   | up-to-date     | project | 1.0.0   |                                                                                                                                                                                                                                                                   |                 |       |                  |            |                                 |
+      | gits             | project           | ghp@gits  | ghp  | failed    | source missing | project |         | 404 on https://{git host}/acme/ghp.git, git clone --depth failed: repository-not-found, exit code 128, git printed: {git output}, fetched https://{git host}/acme/ghp.git | false           |       |                  | via-https  | https://github.com/acme/ghp.git |
+      | gits             | project           | urlp@gits | urlp | available |                |         | 1.0.0   |                                                                                                                                                                                                                                                                   |                 |       |                  |            |                                 |
     Then the git host receives these requests:
       | method | path                                             | status |
       | GET    | /acme/ghp.git/info/refs?service=git-upload-pack  | 404    |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
+      | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
       | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
     Then the project scope holds these git clones:
       | clone  | origin                           | revision          |
@@ -177,11 +226,36 @@ Feature: Plugin fetch
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id        | name | status | reasons       | scope   | cause chain                                                                  | cause truncated | leaks | rollback partial |
-      | gits             | project           | urlp@gits | urlp | failed | network error | project | 503 on https://{git host}/acme/urlp.git, HTTP Error: 503 Service Unavailable | false           |       |                  |
+      | marketplace name | marketplace scope | id        | name | status | reasons       | scope   | cause chain                                                                                                                                                                                                                                      | cause truncated | leaks | rollback partial |
+      | gits             | project           | urlp@gits | urlp | failed | network error | project | 503 on https://{git host}/acme/urlp.git, git clone --depth failed: network, exit code 128, git printed: {git output} | false           |       |                  |
     Then the git host receives these requests:
       | method | path                                             | status |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 503    |
+    Then the project scope holds no git clones
+
+  Scenario: Fetching a github plugin whose repository is not an owner/repo pair fails as unsupported source and sends no request
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" publishes this manifest:
+      """
+      {
+        "name": "gits",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "ghp", "source": { "source": "github", "repo": "evil:x/ghp" }, "version": "1.0.0" }
+        ]
+      }
+      """
+    Given the marketplace "gits" is added to the project scope
+    When the user runs "/claude:plugin fetch ghp@gits --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status | reasons            | scope   | cause chain                                                               | cause truncated | leaks | rollback partial | version |
+      | gits             | project           | ghp@gits | ghp  | failed | unsupported source | project | Invalid GitHub repository format: evil:x/ghp. Expected format: owner/repo | false           |       |                  | 1.0.0   |
+    Then the git host receives no request
     Then the project scope holds no git clones
 
   Scenario: A bare fetch continues through every marketplace after one plugin fails
@@ -221,15 +295,16 @@ Feature: Plugin fetch
       | tally warnings      | 0                              |
       | tally success count | 1                              |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id        | name | status    | reasons        | scope   | version | cause chain                                                                                                | cause truncated | leaks | rollback partial |
-      | gits             | project           | ghp@gits  | ghp  | failed    | source missing | project |         | 404 on https://{git host}/acme/ghp.git, HTTP Error: 404 Not Found, fetched https://{git host}/acme/ghp.git | false           |       |                  |
-      | more             | project           | urlp@more | urlp | available |                |         | 1.0.0   |                                                                                                            |                 |       |                  |
+      | marketplace name | marketplace scope | id        | name | status    | reasons        | scope   | version | cause chain                                                                                                                                                                                                                                                       | cause truncated | leaks | rollback partial | clone note | clone url                       |
+      | gits             | project           | ghp@gits  | ghp  | failed    | source missing | project |         | 404 on https://{git host}/acme/ghp.git, git clone --depth failed: repository-not-found, exit code 128, git printed: {git output}, fetched https://{git host}/acme/ghp.git | false           |       |                  | via-https  | https://github.com/acme/ghp.git |
+      | more             | project           | urlp@more | urlp | available |                |         | 1.0.0   |                                                                                                                                                                                                                                                                   |                 |       |                  |            |                                 |
     # A new copy of an unpinned plugin is cloned once, so each repository
     # answers one round.
     Then the git host receives these requests:
       | method | path                                             | status |
       | GET    | /acme/ghp.git/info/refs?service=git-upload-pack  | 404    |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
       | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
 
   Scenario: Fetching a path-source plugin makes no request and reports it up to date

@@ -27,8 +27,9 @@
 // `SubcommandHandlers`, so a case asserting that record has every key would
 // restate a compiler guarantee and is deliberately absent.
 //
-// NFR-5: every case installs a fail-fast replacement of `https.request`, the
-// door the git transport opens. NO CASE ASSERTS A CALL COUNT AGAINST IT. No
+// NFR-5: every case installs fail-fast replacements of `NODE_GIT_PROCESS.run`,
+// which starts every git process, and of `https.request`, Node's in-process
+// HTTPS client. NO CASE ASSERTS A CALL COUNT AGAINST THEM. No
 // input to this module opens a transport -- the completion path reads the two
 // scope roots off disk and the git operations are injected and never invoked --
 // so a zero here could not rise, which is why none is asserted. What the
@@ -67,6 +68,7 @@ import {
   loadState,
   saveState,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { NODE_GIT_PROCESS } from "../../extensions/pi-claude-marketplace/platform/git-process.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { UnsupportedModeError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
@@ -74,7 +76,6 @@ import {
   notifyUsageInfo,
   notifyUsageError,
   notifyDiagnostic,
-  notifyDeviceFlowPrompt,
 } from "../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { openNotificationRun } from "../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import { retryTree } from "../orchestrators/plugin/scope-tree-inventory.ts";
@@ -242,8 +243,8 @@ const CHOSEN_ITEM: AutocompleteItem = { label: "alpha", value: "install alpha " 
 const SESSION_START: SessionStartEvent = { type: "session_start", reason: "startup" };
 
 /**
- * Replace the door the git transport opens with a fail-fast throw owned by the
- * test context, which restores it after the case.
+ * Replace both network doors with fail-fast throws owned by the test context,
+ * which restores them after the case.
  *
  * A HERMETICITY DEVICE, not an offline proof, and no case asserts a call count
  * against it. No input to this module opens a transport -- the completion path
@@ -252,13 +253,16 @@ const SESSION_START: SessionStartEvent = { type: "session_start", reason: "start
  * value of the replacement is that a dial-out reached from any of these cases
  * fails where it happens.
  *
- * The door is `https.request` because that is the one the git transport opens:
- * `isomorphic-git/http/node` reaches the wire through `simple-get`, which calls
- * `https.request`. `globalThis.fetch` is NOT watched -- its only production
- * caller in this repository is the device flow in `domain/github-auth.ts`,
- * which no registration or completion enters.
+ * The doors are `NODE_GIT_PROCESS.run`, which starts every git process the
+ * default port runs (D-SG-01), and `https.request`, Node's in-process HTTPS
+ * client. `globalThis.fetch` is NOT watched -- its only production caller is
+ * the hosted catalog download in `platform/hosted-manifest-fetch.ts`, which no
+ * registration or completion enters.
  */
 function installNetworkTrap(t: TestContext): void {
+  t.mock.method(NODE_GIT_PROCESS, "run", (): Promise<never> =>
+    Promise.reject(new Error("the registration glue must not start a git process")),
+  );
   t.mock.method(https, "request", (): never => {
     throw new Error("the registration glue must not open a network connection");
   });
@@ -535,16 +539,16 @@ for (const mode of ["json", "rpc"]) {
       });
       let late!: () => void;
       const origin = { kind: "command", commandId: "plugin update", invocationId: "run-list-1" };
-      const prompt = {
+      const progress = {
         customType: "claude-plugin",
         payload: {
           schemaVersion: 1,
           origin,
-          kind: "device-flow-prompt",
-          severity: "info",
+          kind: "diagnostic",
+          severity: "warning",
           needsReload: false,
-          verificationUri: "https://example.test/device",
-          userCode: "WAIT-1234",
+          header: "Waiting.",
+          lines: ["Pending."],
         },
       };
       const warning = {
@@ -579,10 +583,10 @@ for (const mode of ["json", "rpc"]) {
               };
       const expected =
         ending === "success"
-          ? [prompt, warning]
+          ? [progress, warning]
           : ending === "throw"
-            ? [prompt, warning, completion]
-            : [prompt, completion];
+            ? [progress, warning, completion]
+            : [progress, completion];
       const { registration, verifyRegistrar } = registerCommandUnderTest({
         runs: 1,
         appendAttempts: expected.length,
@@ -599,10 +603,7 @@ for (const mode of ["json", "rpc"]) {
             notifyDiagnostic(ctx, run, "Late.", ["Ignored."]);
           };
 
-          notifyDeviceFlowPrompt(ctx, run, {
-            verificationUri: "https://example.test/device",
-            userCode: "WAIT-1234",
-          });
+          notifyDiagnostic(ctx, run, "Waiting.", ["Pending."]);
           await pending;
           if (ending === "success" || ending === "throw") {
             notify(ctx, run, {
@@ -644,7 +645,7 @@ for (const mode of ["json", "rpc"]) {
       late();
 
       // assert
-      assert.deepStrictEqual(beforeRelease, [prompt]);
+      assert.deepStrictEqual(beforeRelease, [progress]);
       assert.deepStrictEqual(events, [...expected, "settled"]);
       assert.deepStrictEqual(capture.entries, expected);
       capture.assertValid();
@@ -1081,23 +1082,6 @@ for (const mode of ["json", "rpc"]) {
       },
       earlier: [
         { kind: "diagnostic", severity: "warning", header: "Warning.", lines: ["Detail."] },
-      ],
-    },
-    {
-      name: "prompt-only",
-      emit: (ctx, run) => {
-        notifyDeviceFlowPrompt(ctx, run, {
-          verificationUri: "https://example.test",
-          userCode: "ABCD",
-        });
-      },
-      earlier: [
-        {
-          kind: "device-flow-prompt",
-          severity: "info",
-          verificationUri: "https://example.test",
-          userCode: "ABCD",
-        },
       ],
     },
   ] satisfies Array<{
@@ -2484,7 +2468,12 @@ describe("registerClaudePluginCommand", () => {
 
     // assert
     assert.deepStrictEqual(notifications, [
-      { message: "● claude-plugins-official [user] (added)" },
+      // D-SG-22: the run's refusing ssh makes the probe answer not-configured.
+      {
+        message:
+          "● claude-plugins-official [user] (added)\n" +
+          "  SSH not configured, cloning via HTTPS: https://github.com/anthropics/claude-plugins-official.git",
+      },
     ]);
     assert.deepStrictEqual(await loadState(userLocations.extensionRoot), {
       schemaVersion: 3,
@@ -2515,9 +2504,11 @@ describe("registerClaudePluginCommand", () => {
         },
       },
     });
+    // The add's ssh probe of GitHub runs in the neutral directory (SG-SSH-02).
     assert.deepStrictEqual(userTree, [
       "claude-plugins.json",
       "pi-claude-marketplace/",
+      "pi-claude-marketplace/git-neutral/",
       "pi-claude-marketplace/sources/",
       "pi-claude-marketplace/sources/claude-plugins-official/",
       "pi-claude-marketplace/sources/claude-plugins-official/.claude-plugin/",

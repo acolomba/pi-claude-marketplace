@@ -3,6 +3,7 @@
 - **Analysis date:** 2026-08-10.
 - **Subject:** repository `nklisch/pi-extensions`, commit `175142c7f6029f8676e5d9fcea3037520ff90b86`, package `@nklisch/pi-plugins` v0.3.5, MIT, author Nathan Klisch.
 - **Baseline:** `pi-claude-marketplace` v0.13.0, MIT.
+- **Since the baseline:** the extension now runs the system `git` instead of `isomorphic-git`, accepts SSH git addresses, and fetches git submodules (D-SG-01, D-SG-17, D-SG-36). The claims below about its git transport, SSH, and submodules describe v0.13.0.
 - **Path convention:** competitor paths are relative to `packages/pi-plugins/`. Our paths are relative to the repository root.
 - **Snapshot rule:** every claim about `@nklisch/pi-plugins` describes that one commit. A later release can differ.
 - **Market signals:** the counts in the competitor overview come from the GitHub and npm APIs, queried on 2026-08-10 for the 30-day window that ends 2026-08-09.
@@ -337,7 +338,7 @@ Their redaction has four layers:
 
 The projection hard-omits `cause`, `stack`, `message`, `plaintext`, `headers`, and `environmentValues`. It throws if a raw `SensitiveValue` reaches output, and it strips C0, C1, and Unicode bidi-override scalars.
 
-Our surface here is narrow but real. `redactAbsolutePaths` collapses absolute paths to basenames. `causeChainTrailer` surfaces only `Error.message`, never `.stack`, bounded at depth 5 with cycle detection. `platform/git-credential.ts` spawns `git credential fill`, `approve`, and `reject` with `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, rejects `[\r\n\0]` in attribute values, and never emits `path=`. `domain/github-auth.ts` implements the RFC-8628 device flow. Tokens are never written to any file we own, because git's helper chain puts them in the OS keychain. Only `github.com` is registered, and `auth-host.ts` returns `undefined` for unclaimed hosts so credentials cannot leak across hosts. We have no egress-policy layer at all, so this gap has no seam on our side to reuse.
+Our surface here is narrow but real. `redactAbsolutePaths` collapses absolute paths to basenames. `causeChainTrailer` surfaces only `Error.message`, never `.stack`, bounded at depth 5 with cycle detection. We hold no token, run no OAuth flow, and start no `git credential` command of our own. System git asks the user's own credential helpers, and every git command runs with `GIT_TERMINAL_PROMPT=0`, an empty `GIT_ASKPASS`, `GCM_INTERACTIVE=never`, and `credential.interactive=false`, so nothing prompts. Tokens are never written to any file we own, because the user's helper chain keeps them. `auth-host.ts` binds each request to its host, and a refused credential maps to `StoredCredentialRejectedError` only for a request to that host. We have no egress-policy layer at all, so this gap has no seam on our side to reuse.
 
 ### The interactive manager
 
@@ -609,7 +610,7 @@ Do not adopt their SQLite, lease, and journal state machinery. Copy the outcomes
 
 Their Node `>=24` floor is a direct consequence of `node:sqlite`. Our `>=20.19.0` floor is worth more than the state machinery that raising it would buy.
 
-Their dependency on the `git` binary buys submodule fidelity and credential-helper fidelity, at the cost of portability. Our `isomorphic-git` choice is a deliberate trade and not an oversight.
+Their dependency on the `git` binary buys submodule fidelity and credential-helper fidelity, at the cost of portability. Our `isomorphic-git` choice is a deliberate trade and not an oversight. We have since reversed that choice. The extension now runs the system `git`, as Claude Code does (D-SG-01).
 
 The evidence for the first caution is their own release history, which is unusually candid:
 

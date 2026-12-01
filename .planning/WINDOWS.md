@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 16
-waived_count: 53
-fixed_count: 48
-total_count: 117
-last_updated: 2026-11-21T00:50:22.615Z
+open_count: 37
+waived_count: 55
+fixed_count: 58
+total_count: 150
+last_updated: 2026-12-01T20:18:59.798Z
 ---
 
 # Broken Windows Ledger
@@ -131,7 +131,40 @@ last_updated: 2026-11-21T00:50:22.615Z
 | 114 | 02 | deviation | features/hook/async.feature |  | [parity-gaps] Async lifecycle scenarios intermittently report the wrong exit code, miss rewake, or leave a hook running. Cleanup failure also reproduced on pre-wave commit 309a45559e9f086d76198acae906b038a4c9e1bc, so it predates atomic edit preflight. Preserve assertions and investigate under ASYNCLIFECYCLE-01; no gate waived. | open |  | 2026-11-13T02:44:26.169Z |  |
 | 115 | 03 | deviation | docs/hooks-compatibility.md | 27 | [parity-gaps] 03-08-02 verify 'npx --no prettier --check' on the two compatibility pages cannot pass: prettier and mdformat disagree on two pre-existing lines of hooks-compatibility.md (27, 144; also failing at 1a8aa893); mdformat/markdownlint pass and mcp-compatibility.md passes prettier | open |  | 2026-11-13T23:19:58.582Z |  |
 | 116 | 4 | deviation | .fallowrc.json |  | [parity-gaps] ignoreExports exempts isMarketplaceRootSource (domain/component-paths.ts) from unused-export until orchestrators/plugin/info.ts imports it; remove the entry then | fixed |  | 2026-11-14T03:05:14.930Z | 2026-11-14T04:26:15.162Z |
-| 117 | 261120-i6p | unrun-verify | test/bridges/hooks/dispatch-exec.test.ts |  | [quick] the env -i runs of the portable dispatch case and of the integration hook and fork tests were not run: the session's permission classifier denied env -i | waived | [quick] Maintainer waived: the classifier blocked the env -i cross-check, and the full-environment gate plus a case with an extra 20,000-character variable cover what it was meant to show | 2026-11-20T20:09:16.532Z | 2026-11-21T00:50:22.615Z |
+| 117 | 1 | unrun-verify | .github/workflows/ci.yml |  | [system-git] zizmor's online audits (ref-confusion) could not run on the new git version steps in the sandbox (401 from github.com, also on unchanged lint.yml); offline audits passed; the pull request's Lint workflow runs them | open |  | 2026-11-23T02:48:28.712Z |  |
+| 118 | 02 | deviation | extensions/pi-claude-marketplace/platform/git-process.ts |  | [system-git] three unused-export markers on createGitProcess, NODE_GIT_HOST, NODE_GIT_SPAWN until a production module imports them | open |  | 2026-11-23T15:38:44.200Z |  |
+| 119 | 02 | deviation | .planning/codebase/CONVENTIONS.md |  | [system-git] fallow-ignore marker counts are now 54 total and 16 unused-export | open |  | 2026-11-23T15:38:44.330Z |  |
+| 120 | 2 | unrun-verify | extensions/pi-claude-marketplace/platform/git-process.ts |  | [system-git] the manual macOS and Windows check of the git process module (02-08 steps 1-10: no-git message, shim and lookup rules, no credential window, no console window, no process left after a hanging helper) is deferred to the pull request | open |  | 2026-11-23T18:29:44.674Z |  |
+| 121 | 2 | unrun-verify | extensions/pi-claude-marketplace/platform/git-neutral-directory.ts |  | [system-git] the Windows branches added by the code-review fixes (neutral directory without owner/mode checks, GIT_ALLOW_PROTOCOL spelling intersection, lookup with unreadable real paths) have fake-host unit cases only; the manual Windows check covers them | open |  | 2026-11-23T20:17:06.190Z |  |
+| 122 | 3 | unrun-verify | extensions/pi-claude-marketplace/platform/git.ts |  | [system-git] a copy of an old clone checks out with core.symlinks unset, so Git for Windows' system config decides symlinks; the manual Windows check covers it (A9) | open |  | 2026-11-24T03:43:08.597Z |  |
+| 123 | 3 | unrun-verify | extensions/pi-claude-marketplace/platform/git-one-shot-credential.ts |  | [system-git] the Device Flow retry's '!'-prefixed one-shot credential helper runs through Git for Windows' sh with a Windows path in single quotes; the manual Windows check covers it (A4) | waived | [system-git] the one-shot credential helper was removed with the Device Flow sign-in (D-SG-27); nothing remains to check | 2026-11-24T05:05:07.972Z | 2026-11-28T04:09:38.702Z |
+| 124 | 3 | unrun-verify | extensions/pi-claude-marketplace/orchestrators/marketplace/clone-swap.ts |  | [system-git] a marketplace checkout held open by another process (EBUSY/EPERM on rename) is kept and retried on the next update; only injected renames prove it, and the manual Windows check covers it | open |  | 2026-11-24T08:44:49.906Z |  |
+| 125 | 3 | unrun-verify | extensions/pi-claude-marketplace/orchestrators/plugin/clone-cache.ts |  | [system-git] a plugin mirror held open by another process (EBUSY/EPERM on rename) fails the plugin's row as permission denied and is retried by the next command; only injected renames prove it, and the manual Windows check covers it | open |  | 2026-11-24T10:40:23.053Z |  |
+| 126 | 4 | deviation | extensions/pi-claude-marketplace/orchestrators/github-transport.ts |  | [system-git] The 'SSH configured for GitHub, using SSH for <subject>' debug line keys on the via-ssh note, so it now prints for an scp GitHub url add that ran no probe; key it on the probe (04-04 note) | open |  | 2026-11-25T20:05:15.462Z |  |
+| 127 | 4 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/bootstrap.ts |  | [system-git] A bootstrap add that fails after its clone shows no clone note, because notifyAddFailure has no collector; marketplace add of the same source shows it (D-SG-22) | fixed |  | 2026-11-25T20:05:15.637Z | 2026-11-26T22:21:43.164Z |
+| 128 | 4 | unrun-verify | extensions/pi-claude-marketplace/domain/github-plugin-transport.ts |  | [system-git] the Windows SSH-first github plugin install, the ssh -G check run through Git for Windows' sh (git ls-remote with Pi's wrapped GIT_SSH_COMMAND plus ' -G >&2'), and the HTTPS-then-SSH retry after a publickey or host-key failure are proven by fake-platform unit rows only; the manual Windows check at the pull request covers them (SG-SSH-05) | open |  | 2026-11-25T21:29:31.350Z |  |
+| 129 | 4 | deviation | extensions/pi-claude-marketplace/orchestrators/marketplace/clone-swap.ts |  | [system-git] a url record whose URL now parses as a hosted catalog (pre-D-PL5-04 .json record) still refreshes from its checkout's recorded origin; OQ-5 parity holds for every other source | open |  | 2026-11-25T21:29:31.467Z |  |
+| 130 | 4 | deviation | extensions/pi-claude-marketplace/shared/notification-types.ts |  | [system-git] An install that lands disabled (DFEN-04) shows no clone note: PluginDisabledMessage has no clone field (D-SG-22) | fixed |  | 2026-11-26T00:08:31.423Z | 2026-11-26T22:21:49.653Z |
+| 131 | 4 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-planning.ts |  | [system-git] A failure while an install plans its dependency moves shows no clone note: projectCaughtFailure is called without the install's notes (D-SG-22) | fixed |  | 2026-11-26T00:08:31.525Z | 2026-11-26T22:21:49.779Z |
+| 132 | 4 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts |  | [system-git] A D-MF-04 add of a dependency's other marketplace shows no clone note: the install notification has no block for that marketplace (D-SG-22) | fixed |  | 2026-11-26T00:08:31.629Z | 2026-11-26T22:21:49.898Z |
+| 133 | 4 | deviation | extensions/pi-claude-marketplace/shared/notification-types.ts |  | [system-git] A skipped, partially-upgradable, or manual-recovery update or reinstall row that cloned shows no clone note: the row types have no clone field (D-SG-22) | fixed |  | 2026-11-26T01:23:48.974Z | 2026-11-26T22:21:50.016Z |
+| 134 | 4 | deviation | extensions/pi-claude-marketplace/orchestrators/marketplace/update.ts |  | [system-git] The autoupdate cascade's plugin rows show no clone note for the plugin clones the cascade runs (D-SG-22) | fixed |  | 2026-11-26T01:23:49.108Z | 2026-11-26T22:21:50.132Z |
+| 135 | 4 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/update-flow.ts |  | [system-git] A bulk update where every plugin stayed up to date drops its blocks, so a PUP-2 marketplace sync re-clone there shows no clone note (D-SG-22) | fixed |  | 2026-11-26T01:23:49.245Z | 2026-11-26T22:21:50.247Z |
+| 136 | 4 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts |  | [system-git] A failing enable cascade member's re-clone shows no clone note: the enable reports only the root's failed row (D-SG-22) | fixed |  | 2026-11-26T02:56:01.708Z | 2026-11-26T22:21:50.365Z |
+| 137 | 4 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts |  | [system-git] An enable that fails after its ledger (a transaction-level throw) shows no clone note on its failed row (D-SG-22) | fixed |  | 2026-11-26T02:56:01.845Z | 2026-11-26T22:21:50.481Z |
+| 138 | 4 | deviation | extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts |  | [system-git] An apply or import install whose dependency's rollback failed shows the dependency's row with no clone note (D-SG-22) | fixed |  | 2026-11-26T04:22:27.255Z | 2026-11-26T22:21:50.606Z |
+| 139 | 4 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.messaging.ts |  | [system-git] An enable that re-clones a github plugin whose repository is not owner/repo shows no unsupported source: narrowEnableFailure classifies no clone failure (IN-A-01, D-SG-18) | open |  | 2026-11-26T19:09:36.657Z |  |
+| 140 | 5 | unrun-verify | extensions/pi-claude-marketplace/orchestrators/auth-host.ts |  | [system-git] a real gh or Git Credential Manager credential helper answering a private GitHub clone, with no prompt and no device code, is a manual check on the pull request (05-VALIDATION manual item) | open |  | 2026-11-28T04:09:38.872Z |  |
+| 141 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 real gh or GCM helper on a GitHub HTTPS auth failure: gh auth login remedy shows, retry succeeds | open |  | 2026-11-29T02:06:23.450Z |  |
+| 142 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 real OpenSSH changed-key and unknown-key messages match the remedies | open |  | 2026-11-29T02:06:23.547Z |  |
+| 143 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 a non-GnuTLS git (macOS, Windows) on an unreachable HTTPS host fills the dropped connection error token | open |  | 2026-11-29T02:06:23.647Z |  |
+| 144 | 7 | unrun-verify | README.md |  | [system-git] Verify the November 2026 git submodule advisory batch (github.blog, openwall, NVD unreachable from the sandbox) and add its fix versions to the README note | waived | [system-git] Maintainer waived: the README submodule note was removed at the PR review, so there is no fix-version list to update | 2026-11-29T18:10:00.305Z | 2026-12-01T20:18:59.798Z |
+| 145 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-PIN-01 real github.com SHA-pinned marketplace: add, update, and apply with a changed id through GitHub's partial-clone server and lazy fetch | open |  | 2026-11-30T09:04:40.955Z |  |
+| 146 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01 real GitHub plugin with submodules on the same and another host, over SSH and HTTPS: an auth failure names the submodule's host | open |  | 2026-11-30T09:04:41.106Z |  |
+| 147 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01/SG-SUB-02 Windows (Git for Windows): a submodule plugin install and a submodule marketplace add | open |  | 2026-11-30T09:04:41.271Z |  |
+| 148 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01 a non-GnuTLS or other-distribution git on the refused submodule URL cases (cells pin Ubuntu git 2.43 wording) | open |  | 2026-11-30T09:04:41.412Z |  |
+| 149 | 8 | unrun-verify | README.es.md |  | [system-git] Deferred to the PR: SG-CLS-03 a human read of the Spanish README text the milestone added (git prerequisite, GitHub transport paragraph, Variables de entorno) | open |  | 2026-11-30T11:55:57.336Z |  |
+| 150 | 261120-i6p | unrun-verify | test/bridges/hooks/dispatch-exec.test.ts |  | [quick] the env -i runs of the portable dispatch case and of the integration hook and fork tests were not run: the session's permission classifier denied env -i | waived | [quick] Maintainer waived: the classifier blocked the env -i cross-check, and the full-environment gate plus a case with an extra 20,000-character variable cover what it was meant to show | 2026-12-01T19:28:13.846Z | 2026-12-01T20:13:51.367Z |
 
 ````json
 [
@@ -1590,14 +1623,443 @@ last_updated: 2026-11-21T00:50:22.615Z
   {
     "id": 117,
     "kind": "unrun-verify",
+    "phase": "1",
+    "file": ".github/workflows/ci.yml",
+    "line": null,
+    "description": "[system-git] zizmor's online audits (ref-confusion) could not run on the new git version steps in the sandbox (401 from github.com, also on unchanged lint.yml); offline audits passed; the pull request's Lint workflow runs them",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-23T02:48:28.712Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 118,
+    "kind": "deviation",
+    "phase": "02",
+    "file": "extensions/pi-claude-marketplace/platform/git-process.ts",
+    "line": null,
+    "description": "[system-git] three unused-export markers on createGitProcess, NODE_GIT_HOST, NODE_GIT_SPAWN until a production module imports them",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-23T15:38:44.200Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 119,
+    "kind": "deviation",
+    "phase": "02",
+    "file": ".planning/codebase/CONVENTIONS.md",
+    "line": null,
+    "description": "[system-git] fallow-ignore marker counts are now 54 total and 16 unused-export",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-23T15:38:44.330Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 120,
+    "kind": "unrun-verify",
+    "phase": "2",
+    "file": "extensions/pi-claude-marketplace/platform/git-process.ts",
+    "line": null,
+    "description": "[system-git] the manual macOS and Windows check of the git process module (02-08 steps 1-10: no-git message, shim and lookup rules, no credential window, no console window, no process left after a hanging helper) is deferred to the pull request",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-23T18:29:44.674Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 121,
+    "kind": "unrun-verify",
+    "phase": "2",
+    "file": "extensions/pi-claude-marketplace/platform/git-neutral-directory.ts",
+    "line": null,
+    "description": "[system-git] the Windows branches added by the code-review fixes (neutral directory without owner/mode checks, GIT_ALLOW_PROTOCOL spelling intersection, lookup with unreadable real paths) have fake-host unit cases only; the manual Windows check covers them",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-23T20:17:06.190Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 122,
+    "kind": "unrun-verify",
+    "phase": "3",
+    "file": "extensions/pi-claude-marketplace/platform/git.ts",
+    "line": null,
+    "description": "[system-git] a copy of an old clone checks out with core.symlinks unset, so Git for Windows' system config decides symlinks; the manual Windows check covers it (A9)",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-24T03:43:08.597Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 123,
+    "kind": "unrun-verify",
+    "phase": "3",
+    "file": "extensions/pi-claude-marketplace/platform/git-one-shot-credential.ts",
+    "line": null,
+    "description": "[system-git] the Device Flow retry's '!'-prefixed one-shot credential helper runs through Git for Windows' sh with a Windows path in single quotes; the manual Windows check covers it (A4)",
+    "status": "waived",
+    "reason": "[system-git] the one-shot credential helper was removed with the Device Flow sign-in (D-SG-27); nothing remains to check",
+    "recorded_at": "2026-11-24T05:05:07.972Z",
+    "resolved_at": "2026-11-28T04:09:38.702Z",
+    "milestone": null
+  },
+  {
+    "id": 124,
+    "kind": "unrun-verify",
+    "phase": "3",
+    "file": "extensions/pi-claude-marketplace/orchestrators/marketplace/clone-swap.ts",
+    "line": null,
+    "description": "[system-git] a marketplace checkout held open by another process (EBUSY/EPERM on rename) is kept and retried on the next update; only injected renames prove it, and the manual Windows check covers it",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-24T08:44:49.906Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 125,
+    "kind": "unrun-verify",
+    "phase": "3",
+    "file": "extensions/pi-claude-marketplace/orchestrators/plugin/clone-cache.ts",
+    "line": null,
+    "description": "[system-git] a plugin mirror held open by another process (EBUSY/EPERM on rename) fails the plugin's row as permission denied and is retried by the next command; only injected renames prove it, and the manual Windows check covers it",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-24T10:40:23.053Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 126,
+    "kind": "deviation",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/orchestrators/github-transport.ts",
+    "line": null,
+    "description": "[system-git] The 'SSH configured for GitHub, using SSH for <subject>' debug line keys on the via-ssh note, so it now prints for an scp GitHub url add that ran no probe; key it on the probe (04-04 note)",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-25T20:05:15.462Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 127,
+    "kind": "deviation",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/orchestrators/plugin/bootstrap.ts",
+    "line": null,
+    "description": "[system-git] A bootstrap add that fails after its clone shows no clone note, because notifyAddFailure has no collector; marketplace add of the same source shows it (D-SG-22)",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-25T20:05:15.637Z",
+    "resolved_at": "2026-11-26T22:21:43.164Z",
+    "milestone": null
+  },
+  {
+    "id": 128,
+    "kind": "unrun-verify",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/domain/github-plugin-transport.ts",
+    "line": null,
+    "description": "[system-git] the Windows SSH-first github plugin install, the ssh -G check run through Git for Windows' sh (git ls-remote with Pi's wrapped GIT_SSH_COMMAND plus ' -G >&2'), and the HTTPS-then-SSH retry after a publickey or host-key failure are proven by fake-platform unit rows only; the manual Windows check at the pull request covers them (SG-SSH-05)",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-25T21:29:31.350Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 129,
+    "kind": "deviation",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/orchestrators/marketplace/clone-swap.ts",
+    "line": null,
+    "description": "[system-git] a url record whose URL now parses as a hosted catalog (pre-D-PL5-04 .json record) still refreshes from its checkout's recorded origin; OQ-5 parity holds for every other source",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-25T21:29:31.467Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 130,
+    "kind": "deviation",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/shared/notification-types.ts",
+    "line": null,
+    "description": "[system-git] An install that lands disabled (DFEN-04) shows no clone note: PluginDisabledMessage has no clone field (D-SG-22)",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-26T00:08:31.423Z",
+    "resolved_at": "2026-11-26T22:21:49.653Z",
+    "milestone": null
+  },
+  {
+    "id": 131,
+    "kind": "deviation",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-planning.ts",
+    "line": null,
+    "description": "[system-git] A failure while an install plans its dependency moves shows no clone note: projectCaughtFailure is called without the install's notes (D-SG-22)",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-26T00:08:31.525Z",
+    "resolved_at": "2026-11-26T22:21:49.779Z",
+    "milestone": null
+  },
+  {
+    "id": 132,
+    "kind": "deviation",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts",
+    "line": null,
+    "description": "[system-git] A D-MF-04 add of a dependency's other marketplace shows no clone note: the install notification has no block for that marketplace (D-SG-22)",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-26T00:08:31.629Z",
+    "resolved_at": "2026-11-26T22:21:49.898Z",
+    "milestone": null
+  },
+  {
+    "id": 133,
+    "kind": "deviation",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/shared/notification-types.ts",
+    "line": null,
+    "description": "[system-git] A skipped, partially-upgradable, or manual-recovery update or reinstall row that cloned shows no clone note: the row types have no clone field (D-SG-22)",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-26T01:23:48.974Z",
+    "resolved_at": "2026-11-26T22:21:50.016Z",
+    "milestone": null
+  },
+  {
+    "id": 134,
+    "kind": "deviation",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/orchestrators/marketplace/update.ts",
+    "line": null,
+    "description": "[system-git] The autoupdate cascade's plugin rows show no clone note for the plugin clones the cascade runs (D-SG-22)",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-26T01:23:49.108Z",
+    "resolved_at": "2026-11-26T22:21:50.132Z",
+    "milestone": null
+  },
+  {
+    "id": 135,
+    "kind": "deviation",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/orchestrators/plugin/update-flow.ts",
+    "line": null,
+    "description": "[system-git] A bulk update where every plugin stayed up to date drops its blocks, so a PUP-2 marketplace sync re-clone there shows no clone note (D-SG-22)",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-26T01:23:49.245Z",
+    "resolved_at": "2026-11-26T22:21:50.247Z",
+    "milestone": null
+  },
+  {
+    "id": 136,
+    "kind": "deviation",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts",
+    "line": null,
+    "description": "[system-git] A failing enable cascade member's re-clone shows no clone note: the enable reports only the root's failed row (D-SG-22)",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-26T02:56:01.708Z",
+    "resolved_at": "2026-11-26T22:21:50.365Z",
+    "milestone": null
+  },
+  {
+    "id": 137,
+    "kind": "deviation",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts",
+    "line": null,
+    "description": "[system-git] An enable that fails after its ledger (a transaction-level throw) shows no clone note on its failed row (D-SG-22)",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-26T02:56:01.845Z",
+    "resolved_at": "2026-11-26T22:21:50.481Z",
+    "milestone": null
+  },
+  {
+    "id": 138,
+    "kind": "deviation",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts",
+    "line": null,
+    "description": "[system-git] An apply or import install whose dependency's rollback failed shows the dependency's row with no clone note (D-SG-22)",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-26T04:22:27.255Z",
+    "resolved_at": "2026-11-26T22:21:50.606Z",
+    "milestone": null
+  },
+  {
+    "id": 139,
+    "kind": "deviation",
+    "phase": "4",
+    "file": "extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.messaging.ts",
+    "line": null,
+    "description": "[system-git] An enable that re-clones a github plugin whose repository is not owner/repo shows no unsupported source: narrowEnableFailure classifies no clone failure (IN-A-01, D-SG-18)",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-26T19:09:36.657Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 140,
+    "kind": "unrun-verify",
+    "phase": "5",
+    "file": "extensions/pi-claude-marketplace/orchestrators/auth-host.ts",
+    "line": null,
+    "description": "[system-git] a real gh or Git Credential Manager credential helper answering a private GitHub clone, with no prompt and no device code, is a manual check on the pull request (05-VALIDATION manual item)",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-28T04:09:38.872Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 141,
+    "kind": "unrun-verify",
+    "phase": "6",
+    "file": "features/marketplace/failure-messages.feature",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-ERR-01 real gh or GCM helper on a GitHub HTTPS auth failure: gh auth login remedy shows, retry succeeds",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-29T02:06:23.450Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 142,
+    "kind": "unrun-verify",
+    "phase": "6",
+    "file": "features/marketplace/failure-messages.feature",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-ERR-01 real OpenSSH changed-key and unknown-key messages match the remedies",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-29T02:06:23.547Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 143,
+    "kind": "unrun-verify",
+    "phase": "6",
+    "file": "features/marketplace/failure-messages.feature",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-ERR-01 a non-GnuTLS git (macOS, Windows) on an unreachable HTTPS host fills the dropped connection error token",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-29T02:06:23.647Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 144,
+    "kind": "unrun-verify",
+    "phase": "7",
+    "file": "README.md",
+    "line": null,
+    "description": "[system-git] Verify the November 2026 git submodule advisory batch (github.blog, openwall, NVD unreachable from the sandbox) and add its fix versions to the README note",
+    "status": "waived",
+    "reason": "[system-git] Maintainer waived: the README submodule note was removed at the PR review, so there is no fix-version list to update",
+    "recorded_at": "2026-11-29T18:10:00.305Z",
+    "resolved_at": "2026-12-01T20:18:59.798Z",
+    "milestone": null
+  },
+  {
+    "id": 145,
+    "kind": "unrun-verify",
+    "phase": "7",
+    "file": ".planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-PIN-01 real github.com SHA-pinned marketplace: add, update, and apply with a changed id through GitHub's partial-clone server and lazy fetch",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-30T09:04:40.955Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 146,
+    "kind": "unrun-verify",
+    "phase": "7",
+    "file": ".planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-SUB-01 real GitHub plugin with submodules on the same and another host, over SSH and HTTPS: an auth failure names the submodule's host",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-30T09:04:41.106Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 147,
+    "kind": "unrun-verify",
+    "phase": "7",
+    "file": ".planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-SUB-01/SG-SUB-02 Windows (Git for Windows): a submodule plugin install and a submodule marketplace add",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-30T09:04:41.271Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 148,
+    "kind": "unrun-verify",
+    "phase": "7",
+    "file": ".planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-SUB-01 a non-GnuTLS or other-distribution git on the refused submodule URL cases (cells pin Ubuntu git 2.43 wording)",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-30T09:04:41.412Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 149,
+    "kind": "unrun-verify",
+    "phase": "8",
+    "file": "README.es.md",
+    "line": null,
+    "description": "[system-git] Deferred to the PR: SG-CLS-03 a human read of the Spanish README text the milestone added (git prerequisite, GitHub transport paragraph, Variables de entorno)",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-30T11:55:57.336Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 150,
+    "kind": "unrun-verify",
     "phase": "261120-i6p",
     "file": "test/bridges/hooks/dispatch-exec.test.ts",
     "line": null,
     "description": "[quick] the env -i runs of the portable dispatch case and of the integration hook and fork tests were not run: the session's permission classifier denied env -i",
     "status": "waived",
     "reason": "[quick] Maintainer waived: the classifier blocked the env -i cross-check, and the full-environment gate plus a case with an extra 20,000-character variable cover what it was meant to show",
-    "recorded_at": "2026-11-20T20:09:16.532Z",
-    "resolved_at": "2026-11-21T00:50:22.615Z",
+    "recorded_at": "2026-12-01T19:28:13.846Z",
+    "resolved_at": "2026-12-01T20:13:51.367Z",
     "milestone": null
   }
 ]

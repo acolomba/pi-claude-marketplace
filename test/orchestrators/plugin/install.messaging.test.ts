@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
   INSTALL_CONTEXT,
   classifyEntityShapeError,
@@ -10,9 +11,12 @@ import {
   formatOrchestratedCause,
   narrowNotInstallableReasons,
   PROMOTED_ROW_REASONS,
+  withCloneNote,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts";
 import {
   appendLeakToError,
+  GitCommandError,
+  GitHubTransportsFailedError,
   InstallMarketplaceAddError,
   PluginShapeError,
   StateLockHeldError,
@@ -428,12 +432,12 @@ describe("composeInstallFailureMessage", () => {
     });
   });
 
-  test("classifies an HTTP authentication challenge without exposing its cause", () => {
+  test("D-SG-31 classifies an HTTP authentication challenge and keeps its cause", () => {
     // arrange
-    const failure = Object.assign(new Error("HTTP 401 for private clone"), {
-      code: "HttpError",
-      data: { statusCode: 401 },
-    });
+    const failure = new GitCommandError(
+      { kind: "https-auth", detail: "rejected" },
+      { operation: "clone", exitCode: 128 },
+    );
 
     // act
     const message = composeInstallFailureMessage({
@@ -453,18 +457,146 @@ describe("composeInstallFailureMessage", () => {
       reasons: ["authentication required"],
       version: "1.2.3",
       scope: "user",
+      cause: failure,
       severity: "error",
       needsReload: false,
+    });
+  });
+
+  test("D-SG-18: keeps the cause of a clone that failed over both GitHub transports", () => {
+    // arrange
+    const failure = new GitHubTransportsFailedError("plugin", [
+      {
+        transport: "https",
+        url: "https://github.com/acme/ghp.git",
+        error: new GitCommandError(
+          { kind: "repository-not-found" },
+          { operation: "clone", exitCode: 128 },
+        ),
+      },
+      {
+        transport: "ssh",
+        url: "git@github.com:acme/ghp.git",
+        error: new GitCommandError(
+          { kind: "ssh-auth", detail: "publickey" },
+          { operation: "clone", exitCode: 128 },
+        ),
+      },
+    ]);
+
+    // act
+    const message = composeInstallFailureMessage({
+      err: failure,
+      plugin: "ghp",
+      scope: "project",
+      version: undefined,
+      rolledBackPartial: false,
+      rollbackPartials: [],
+      entityErrorRow: undefined,
+    });
+
+    // assert
+    assert.deepStrictEqual(message, {
+      status: "failed",
+      name: "ghp",
+      reasons: ["authentication required"],
+      scope: "project",
+      cause: failure,
+      severity: "error",
+      needsReload: false,
+    });
+  });
+
+  test("D-SG-22: names both attempts of a clone that failed over both GitHub transports under the failed row", () => {
+    // arrange
+    const failure = new GitHubTransportsFailedError("plugin", [
+      {
+        transport: "https",
+        url: "https://github.com/acme/ghp.git",
+        error: new GitCommandError(
+          { kind: "repository-not-found" },
+          { operation: "clone", exitCode: 128 },
+        ),
+      },
+      {
+        transport: "ssh",
+        url: "git@github.com:acme/ghp.git",
+        error: new GitCommandError(
+          { kind: "ssh-auth", detail: "publickey" },
+          { operation: "clone", exitCode: 128 },
+        ),
+      },
+    ]);
+    const message = composeInstallFailureMessage({
+      err: failure,
+      plugin: "ghp",
+      scope: "project",
+      version: undefined,
+      rolledBackPartial: false,
+      rollbackPartials: [],
+      entityErrorRow: undefined,
+      clone: {
+        note: "ssh-not-configured",
+        url: "https://github.com/acme/ghp.git",
+        retries: ["git@github.com:acme/ghp.git"],
+      },
+    });
+
+    // act
+    const [resolved] = resolveRows(
+      [{ name: "gits", scope: "project", plugins: [message] }],
+      runWithNothingLoaded().softDeps,
+      INSTALL_CONTEXT.rowPolicies,
+    );
+    const lines = composePluginLines(resolved!.plugins[0]!, "project").slice(0, 3);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      "  ⊘ ghp (failed) {authentication required}",
+      "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
+      "    HTTPS clone failed, retrying with SSH: git@github.com:acme/ghp.git",
+    ]);
+  });
+
+  test("D-SG-22: puts the clone note on the unavailable row of a cloned plugin", () => {
+    // arrange
+    const entityErrorRow: EntityErrorRow = {
+      kind: "entity-error",
+      name: "ghp",
+      status: "unavailable",
+      reasons: ["unsupported hooks"],
+    };
+
+    // act
+    const message = composeInstallFailureMessage({
+      err: new Error("not installable"),
+      plugin: "ghp",
+      scope: "project",
+      version: "1.0.0",
+      rolledBackPartial: false,
+      rollbackPartials: [],
+      entityErrorRow,
+      clone: { note: "via-ssh", url: "git@github.com:acme/ghp.git" },
+    });
+
+    // assert
+    assert.deepStrictEqual(message, {
+      status: "unavailable",
+      name: "ghp",
+      reasons: ["unsupported hooks"],
+      version: "1.0.0",
+      severity: "error",
+      clone: { note: "via-ssh", url: "git@github.com:acme/ghp.git" },
     });
   });
 
   test("INR-02: keeps the cause of an authentication failure whose cleanup leaked", () => {
     // arrange
     const failure = appendLeakToError(
-      Object.assign(new Error("HTTP 401 for private clone"), {
-        code: "HttpError",
-        data: { statusCode: 401 },
-      }),
+      new GitCommandError(
+        { kind: "https-auth", detail: "rejected" },
+        { operation: "clone", exitCode: 128 },
+      ),
       "plugin clone staging left behind",
     );
 
@@ -491,11 +623,13 @@ describe("composeInstallFailureMessage", () => {
     });
   });
 
-  test("classifies a cancelled authentication flow without exposing its cause", () => {
+  test("D-SG-31 classifies a cancelled credential lookup and keeps its cause", () => {
     // arrange
-    const failure = Object.assign(new Error("device flow cancelled"), {
-      name: "UserCanceledError",
-    });
+    const failure = new GitCommandError(
+      { kind: "https-auth", detail: "no-credential" },
+      { operation: "clone", exitCode: 128 },
+      { cause: new Error("credential lookup cancelled") },
+    );
 
     // act
     const message = composeInstallFailureMessage({
@@ -514,6 +648,7 @@ describe("composeInstallFailureMessage", () => {
       name: "helper",
       reasons: ["authentication required"],
       scope: "project",
+      cause: failure,
       severity: "error",
       needsReload: false,
     });
@@ -521,10 +656,10 @@ describe("composeInstallFailureMessage", () => {
 
   test("INS-06: classifies a git host 404 as source missing and keeps its cause", () => {
     // arrange
-    const failure = Object.assign(new Error("HTTP Error: 404 Not Found"), {
-      code: "HttpError",
-      data: { statusCode: 404 },
-    });
+    const failure = new GitCommandError(
+      { kind: "repository-not-found", httpStatus: 404 },
+      { operation: "clone", exitCode: 128 },
+    );
 
     // act
     const message = composeInstallFailureMessage({
@@ -551,10 +686,10 @@ describe("composeInstallFailureMessage", () => {
 
   test("INS-06: classifies a git host server error as network error and keeps its cause", () => {
     // arrange
-    const failure = Object.assign(new Error("HTTP Error: 503 Service Unavailable"), {
-      code: "HttpError",
-      data: { statusCode: 503 },
-    });
+    const failure = new GitCommandError(
+      { kind: "network", httpStatus: 503 },
+      { operation: "clone", exitCode: 128 },
+    );
 
     // act
     const message = composeInstallFailureMessage({
@@ -581,10 +716,10 @@ describe("composeInstallFailureMessage", () => {
 
   test("INS-06: leaves a ref the clone on disk lacks unclassified and keeps its cause", () => {
     // arrange
-    const failure = Object.assign(new Error("Could not find HEAD."), {
-      code: "NotFoundError",
-      name: "NotFoundError",
-    });
+    const failure = new GitCommandError(
+      { kind: "local-ref-missing" },
+      { operation: "checkout -f", exitCode: 128 },
+    );
 
     // act
     const message = composeInstallFailureMessage({
@@ -609,9 +744,12 @@ describe("composeInstallFailureMessage", () => {
     });
   });
 
-  test("INS-06: classifies a network errno failure as network unreachable and keeps its cause", () => {
+  test("INS-06: classifies a dropped connection as network unreachable and keeps its cause", () => {
     // arrange
-    const failure = Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+    const failure = new GitCommandError(
+      { kind: "network", curlCode: 56 },
+      { operation: "clone", exitCode: 128 },
+    );
 
     // act
     const message = composeInstallFailureMessage({
@@ -629,6 +767,36 @@ describe("composeInstallFailureMessage", () => {
       status: "failed",
       name: "helper",
       reasons: ["network unreachable"],
+      scope: "project",
+      cause: failure,
+      severity: "error",
+      needsReload: false,
+    });
+  });
+
+  test("SG-PRC-06: classifies a git-missing failure as git missing and keeps its cause", () => {
+    // arrange
+    const failure = new GitCommandError(
+      { kind: "git-missing", detail: "not-found" },
+      { operation: "clone" },
+    );
+
+    // act
+    const message = composeInstallFailureMessage({
+      err: failure,
+      plugin: "helper",
+      scope: "project",
+      version: undefined,
+      rolledBackPartial: false,
+      rollbackPartials: [],
+      entityErrorRow: undefined,
+    });
+
+    // assert
+    assert.deepStrictEqual(message, {
+      status: "failed",
+      name: "helper",
+      reasons: ["git missing"],
       scope: "project",
       cause: failure,
       severity: "error",
@@ -814,6 +982,72 @@ describe("composePromotedRow", () => {
       "● linter v3.0.0 (installed) {already installed, dependency promoted}",
     );
   });
+
+  test("D-SG-22: carries the note of the clone a re-materialized promotion made", () => {
+    // arrange
+    const promotion = {
+      plugin: "linter",
+      version: "3.0.0",
+      scope: "user",
+      needsReload: true,
+      clone: { note: "via-https", url: "https://github.com/acme/linter.git" },
+    } satisfies Parameters<typeof composePromotedRow>[0];
+
+    // act
+    const row = composePromotedRow(promotion);
+
+    // assert
+    assert.deepStrictEqual(row.clone, {
+      note: "via-https",
+      url: "https://github.com/acme/linter.git",
+    });
+  });
+});
+
+describe("withCloneNote", () => {
+  test("D-SG-22: gives a row the note its own subject's clone left, not another subject's", () => {
+    // arrange
+    const notes = createGitHubCloneNotes();
+    notes.record("ghd@gits", { note: "via-https", url: "https://github.com/acme/ghd.git" });
+    notes.record("ghp@gits", { note: "via-ssh", url: "git@github.com:acme/ghp.git" });
+    const row = composePromotedRow({
+      plugin: "ghp",
+      version: "1.0.0",
+      scope: "project",
+      needsReload: false,
+    });
+
+    // act
+    const noted = withCloneNote(row, notes, "ghp@gits");
+
+    // assert
+    assert.deepStrictEqual(noted, {
+      ...row,
+      clone: { note: "via-ssh", url: "git@github.com:acme/ghp.git" },
+    });
+  });
+
+  for (const [title, notes] of [
+    ["no collector", undefined],
+    ["a collector with no note for the subject", createGitHubCloneNotes()],
+  ] as const) {
+    test(`D-SG-22: leaves a row with ${title} without a clone field`, () => {
+      // arrange
+      const row = composePromotedRow({
+        plugin: "ghp",
+        version: "1.0.0",
+        scope: "project",
+        needsReload: false,
+      });
+
+      // act
+      const noted = withCloneNote(row, notes, "ghp@gits");
+
+      // assert
+      assert.strictEqual(noted, row);
+      assert.strictEqual("clone" in noted, false);
+    });
+  }
 });
 
 describe("formatOrchestratedCause", () => {

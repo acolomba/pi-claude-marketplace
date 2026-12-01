@@ -16,9 +16,11 @@ import {
   generatedSkillName,
   generatedWorkflowName,
   isReservedRecordKey,
+  marketplaceSourceRef,
   mcpServerDisplayName,
   recordedMarketplaceNameRefusal,
   reservedMarketplaceNameRefusal,
+  reservedShaRefRefusal,
   unelidedWorkflowName,
 } from "../../extensions/pi-claude-marketplace/domain/name.ts";
 import {
@@ -314,11 +316,37 @@ describe("reservedMarketplaceNameRefusal", () => {
   }
 
   for (const source of [
+    {
+      kind: "url",
+      raw: "git@github.com:anthropics/claude-plugins-official.git",
+      url: "git@github.com:anthropics/claude-plugins-official",
+    },
+    {
+      kind: "url",
+      raw: "ssh://git@github.com/Anthropics/claude-plugins-official",
+      url: "ssh://git@github.com/Anthropics/claude-plugins-official",
+    },
+  ] satisfies ParsedSource[]) {
+    test(`D-SG-23: lets the GitHub url source ${source.raw} of the anthropics organization use a reserved name`, () => {
+      // act
+      const refusal = reservedMarketplaceNameRefusal("claude-plugins-official", source);
+
+      // assert
+      assert.strictEqual(refusal, undefined);
+    });
+  }
+
+  for (const source of [
     { kind: "github", raw: "acme/tools", owner: "acme", repo: "tools" },
     {
       kind: "url",
       raw: "https://git.example.com/anthropics/tools.git",
       url: "https://git.example.com/anthropics/tools",
+    },
+    {
+      kind: "url",
+      raw: "git@github.com:acme/x.git",
+      url: "git@github.com:acme/x",
     },
   ] satisfies ParsedSource[]) {
     test(`MKT-01: refuses a reserved name from the ${source.kind} source ${source.raw} with the github sentence`, () => {
@@ -343,6 +371,114 @@ describe("reservedMarketplaceNameRefusal", () => {
     // assert
     assert.strictEqual(refusal, undefined);
   });
+});
+
+const COMMIT_ID = "0123456789abcdef0123456789abcdef01234567";
+
+function shaRefRefusal(name: string): string {
+  return `The name '${name}' is reserved for official Anthropic marketplaces, which follow a branch or tag. Remove \`ref\`, or use a branch or tag.`;
+}
+
+function anthropicsSourceAt(repo: string, ref: string): ParsedSource {
+  return { kind: "github", raw: `anthropics/${repo}#${ref}`, owner: "anthropics", repo, ref };
+}
+
+function anthropicsUrlSourceAt(repo: string, ref: string): ParsedSource {
+  const url = `https://github.com/anthropics/${repo}.git`;
+  return { kind: "url", raw: `${url}#${ref}`, url, ref };
+}
+
+describe("reservedShaRefRefusal", () => {
+  for (const { title, ref } of [
+    { title: "a lower-case SHA-1 commit id", ref: COMMIT_ID },
+    { title: "a SHA-1 commit id with capital letters", ref: COMMIT_ID.toUpperCase() },
+    { title: "a SHA-256 commit id", ref: "ab".repeat(32) },
+  ]) {
+    test(`MKT-01 / D-SG-40: refuses a reserved name at ${title}`, () => {
+      // arrange
+      const declaredName = "claude-plugins-official";
+
+      // act
+      const refusal = reservedShaRefRefusal(declaredName, ref);
+
+      // assert
+      assert.strictEqual(refusal, shaRefRefusal("claude-plugins-official"));
+    });
+  }
+
+  test("MKT-01 / D-SG-40: refuses a reserved name in another case and echoes its declared spelling", () => {
+    // arrange
+    const declaredName = "Claude-Plugins-Official";
+
+    // act
+    const refusal = reservedShaRefRefusal(declaredName, COMMIT_ID);
+
+    // assert
+    assert.strictEqual(refusal, shaRefRefusal("Claude-Plugins-Official"));
+  });
+
+  for (const { title, ref } of [
+    { title: "a branch ref", ref: "main" },
+    { title: "a commit id one digit short", ref: COMMIT_ID.slice(1) },
+    { title: "no ref", ref: undefined },
+  ]) {
+    test(`D-SG-40: leaves a reserved name with ${title}`, () => {
+      // arrange
+      const declaredName = "claude-plugins-official";
+
+      // act
+      const refusal = reservedShaRefRefusal(declaredName, ref);
+
+      // assert
+      assert.strictEqual(refusal, undefined);
+    });
+  }
+
+  test("D-SG-40: leaves a name outside the reserved set at a commit id", () => {
+    // arrange
+    const declaredName = "acme-tools";
+
+    // act
+    const refusal = reservedShaRefRefusal(declaredName, COMMIT_ID);
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+  });
+});
+
+describe("marketplaceSourceRef", () => {
+  for (const { title, source, expectedRef } of [
+    { title: "a github source", source: anthropicsSourceAt("tools", "v1"), expectedRef: "v1" },
+    { title: "a url source", source: anthropicsUrlSourceAt("tools", "v2"), expectedRef: "v2" },
+    {
+      title: "a github source with no ref",
+      source: anthropicsSource("tools"),
+      expectedRef: undefined,
+    },
+    {
+      title: "a git-subdir source, which no marketplace declares",
+      source: {
+        kind: "git-subdir",
+        raw: "https://git.example/acme/mono.git#main",
+        url: "https://git.example/acme/mono.git",
+        path: "tools",
+        ref: "main",
+      } satisfies ParsedSource,
+      expectedRef: undefined,
+    },
+    { title: "a path source", source: pathMarketplaceSource, expectedRef: undefined },
+  ]) {
+    test(`D-SG-40: reads the ref of ${title}`, () => {
+      // arrange
+      const marketplaceSource = source;
+
+      // act
+      const ref = marketplaceSourceRef(marketplaceSource);
+
+      // assert
+      assert.strictEqual(ref, expectedRef);
+    });
+  }
 });
 
 describe("addedMarketplaceNameRefusal", () => {
@@ -529,6 +665,67 @@ describe("addedMarketplaceNameRefusal", () => {
 
     // assert
     assert.strictEqual(refusal, undefined);
+  });
+
+  for (const { title, source } of [
+    {
+      title: "a github source of the anthropics organization",
+      source: anthropicsSourceAt("claude-plugins-official", COMMIT_ID),
+    },
+    {
+      title: "a url source of the anthropics organization",
+      source: anthropicsUrlSourceAt("claude-plugins-official", COMMIT_ID),
+    },
+  ]) {
+    test(`MKT-01 / D-SG-40: refuses a reserved name at a commit id from ${title}`, () => {
+      // arrange
+      const declaredName = "claude-plugins-official";
+
+      // act
+      const refusal = addedMarketplaceNameRefusal(declaredName, source, NEW_ADD);
+
+      // assert
+      assert.strictEqual(refusal, shaRefRefusal("claude-plugins-official"));
+    });
+  }
+
+  test("MKT-01 / D-SG-40: lets the anthropics organization use a reserved name at a branch ref", () => {
+    // arrange
+    const source = anthropicsSourceAt("claude-plugins-official", "main");
+
+    // act
+    const refusal = addedMarketplaceNameRefusal("claude-plugins-official", source, NEW_ADD);
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+  });
+
+  test("D-SG-40: accepts a name outside the reserved set at a commit id", () => {
+    // arrange
+    const source = anthropicsSourceAt("tools", COMMIT_ID);
+
+    // act
+    const refusal = addedMarketplaceNameRefusal("acme-tools", source, NEW_ADD);
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+  });
+
+  test("MKT-01 / D-SG-40: refuses a reserved name at a commit id from another organization with the reserved-name sentence first", () => {
+    // arrange
+    const source: ParsedSource = {
+      kind: "github",
+      raw: `acme/claude-plugins-official#${COMMIT_ID}`,
+      owner: "acme",
+      repo: "claude-plugins-official",
+      ref: COMMIT_ID,
+    };
+
+    // act
+    const refusal = addedMarketplaceNameRefusal("claude-plugins-official", source, NEW_ADD);
+
+    // assert
+    assert.strictEqual(refusal, githubRefusal("claude-plugins-official"));
   });
 
   test("D-PL5-28: refuses a look-alike from the anthropics organization", () => {

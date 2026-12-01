@@ -1,6 +1,5 @@
 import {
   causeChainTrailer,
-  CleanupLeakError,
   errorMessage,
   InstallMarketplaceAddError,
   PluginShapeError,
@@ -8,6 +7,7 @@ import {
 } from "../../shared/errors.ts";
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
 import {
+  type CloneTransportNote,
   type ContentReason,
   type PluginDisabledMessage,
   type PluginFailedMessage,
@@ -32,6 +32,7 @@ import type { PluginShapeErrorShape } from "../../shared/errors.ts";
 import type { CommandContext } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { RollbackPartial } from "../../transaction/phase-ledger.ts";
+import type { GitHubCloneNotes } from "../github-transport.ts";
 import type { InstallPluginOutcome } from "../types.ts";
 
 /**
@@ -173,23 +174,45 @@ function runtimeFailureReasons(
 }
 
 /**
- * The runtime row keeps its cause chain, except the bare auth row (amended
- * D-79-03). A cleanup leak keeps it even then, because the cause carries the
- * manual-cleanup hint (MA-9, INR-02).
+ * D-SG-22: `row` with the clone note `notes` keeps for `subject`, or `row`
+ * unchanged when its subject cloned nothing over GitHub. Every install,
+ * update, and reinstall row reads its note this way, keyed by
+ * `<plugin>@<marketplace>`, so a row never shows another plugin's clone, and
+ * it names the clone whatever its status: an up-to-date, held, or
+ * dependent-held `skipped` row, a `partially-upgradable` row, and a
+ * `manual recovery` row too.
  */
-function keepsRuntimeCause(err: unknown, gitReason: ContentReason | undefined): boolean {
-  return gitReason !== "authentication required" || err instanceof CleanupLeakError;
+export function withCloneNote<R extends { readonly clone?: CloneTransportNote }>(
+  row: R,
+  notes: GitHubCloneNotes | undefined,
+  subject: string,
+): R {
+  const clone = notes?.noteFor(subject);
+  return clone === undefined ? row : { ...row, clone };
 }
 
+/**
+ * The row of a failed install. D-SG-22: `clone` is the note of the clone the
+ * install made before it failed, so the row names each attempt beside the
+ * failure; absent when the install cloned nothing over GitHub.
+ */
 export function composeInstallFailureMessage(args: {
-  err: unknown;
-  plugin: string;
-  scope: Scope;
-  version: string | undefined;
-  rolledBackPartial: boolean;
-  rollbackPartials: readonly RollbackPartial[];
-  entityErrorRow: EntityErrorRow | undefined;
-}): InstallMsg {
+  readonly err: unknown;
+  readonly plugin: string;
+  readonly scope: Scope;
+  readonly version: string | undefined;
+  readonly rolledBackPartial: boolean;
+  readonly rollbackPartials: readonly RollbackPartial[];
+  readonly entityErrorRow: EntityErrorRow | undefined;
+  readonly clone?: CloneTransportNote | undefined;
+}): PluginFailedMessage | PluginUnavailableMessage | PluginPartiallyAvailableMessage {
+  const row = composeFailureRow(args);
+  return args.clone === undefined ? row : { ...row, clone: args.clone };
+}
+
+function composeFailureRow(
+  args: Parameters<typeof composeInstallFailureMessage>[0],
+): ReturnType<typeof composeInstallFailureMessage> {
   const { err, plugin, scope, version, rolledBackPartial, rollbackPartials, entityErrorRow } = args;
   const cause = installDisplayCause(err);
   const isPathContainment = err instanceof PathContainmentError;
@@ -256,21 +279,20 @@ export function composeInstallFailureMessage(args: {
   // Branch 4: runtime throw. A git host that refused the clone maps to the
   // reason `marketplace add` reports for the same answer (ADD-09, INS-06):
   // `source missing`, `network unreachable`, `network error`, or
-  // `authentication required`. The auth row is bare (amended D-79-03: the
-  // stored-credential cause line lives only on the update path's child row);
-  // every other row keeps its cause chain, as fetch's failed row does. A held
-  // state lock reads `lock held` and keeps its StateLockHeldError cause chain
-  // (FLR-01 / D-02). A throw the ladder leaves unclassified keeps an empty
-  // reasons array and rides the cause-chain trailer (the renderer suppresses
-  // the `{}` brace per D-15-01).
-  const gitReason = classifyGitHostFailure(err);
+  // `authentication required`. Every row keeps its cause chain, the auth row
+  // included, so a git failure shows its typed line, its remedy, and git's
+  // output whatever its reason (D-SG-31, amending D-79-03). A held state lock
+  // reads `lock held` and keeps its StateLockHeldError cause chain (FLR-01 /
+  // D-02). A throw the ladder leaves unclassified keeps an empty reasons array
+  // and rides the cause-chain trailer (the renderer suppresses the `{}` brace
+  // per D-15-01).
   const failed: PluginFailedMessage = {
     status: "failed",
     name: plugin,
-    reasons: runtimeFailureReasons(err, gitReason),
+    reasons: runtimeFailureReasons(err, classifyGitHostFailure(err)),
     ...(version !== undefined && version !== "" && { version }),
     scope,
-    ...(keepsRuntimeCause(err, gitReason) && cause !== undefined && { cause }),
+    ...(cause !== undefined && { cause }),
     // D-03/D-06: a failed install -> error, no reload (nothing landed).
     severity: "error",
     needsReload: false,
@@ -316,10 +338,13 @@ export function composePromotedRow(args: {
    * stamps `false`: nothing moved.
    */
   readonly needsReload: boolean;
+  /** D-SG-22: the note of the clone the re-materialization made, if it made one. */
+  readonly clone?: CloneTransportNote | undefined;
 }): PluginInstalledMessage {
   return {
     status: "installed",
     name: args.plugin,
+    ...(args.clone !== undefined && { clone: args.clone }),
     version: args.version,
     scope: args.scope,
     dependencies: [],

@@ -3,10 +3,15 @@ import { describe, test } from "node:test";
 
 import {
   canonicalCloneUrl,
+  gitHubRepositoriesMatch,
+  isPluginCloneKey,
+  marketplaceTagCopyKey,
   networkCloneUrl,
   originMatchesSource,
+  perCommitMirrorKey,
   pluginCloneKey,
   pluginMirrorKey,
+  pluginSubmoduleCopyKey,
 } from "../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { setGitHubBaseUrl } from "../shared/github-base-url-environment.ts";
 
@@ -80,6 +85,143 @@ describe("pluginCloneKey", () => {
     // assert
     assert.strictEqual(cloneKey, "bc3fbd4dd8db-a1b2c3d4e5f6");
   });
+});
+
+describe("pluginSubmoduleCopyKey", () => {
+  test("D-SG-36: is the per-commit key of the same URL and commit followed by -submodules", () => {
+    // arrange
+    const canonicalUrl = "https://github.com/o/r";
+    const fullSha = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+
+    // act
+    const keys = {
+      plain: pluginCloneKey(canonicalUrl, fullSha),
+      submodules: pluginSubmoduleCopyKey(canonicalUrl, fullSha),
+    };
+
+    // assert
+    assert.deepStrictEqual(keys, {
+      plain: "97393e7e6b5a-a1b2c3d4e5f6",
+      submodules: "97393e7e6b5a-a1b2c3d4e5f6-submodules",
+    });
+  });
+
+  test("D-SG-36: changes with the URL and with the commit, as the plain key does", () => {
+    // arrange
+    const fullSha = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+    const adjacentFullSha = "a1b2c3d4e5f7a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+
+    // act
+    const keys = [
+      pluginSubmoduleCopyKey("https://github.com/o/s", fullSha),
+      pluginSubmoduleCopyKey("https://github.com/o/r", adjacentFullSha),
+    ];
+
+    // assert
+    assert.deepStrictEqual(keys, [
+      "360941761bef-a1b2c3d4e5f6-submodules",
+      "97393e7e6b5a-a1b2c3d4e5f7-submodules",
+    ]);
+  });
+});
+
+describe("marketplaceTagCopyKey", () => {
+  test("D-SG-39: is the per-commit key of the same URL and commit followed by -marketplace", () => {
+    // arrange
+    const canonicalUrl = "https://github.com/o/r";
+    const fullSha = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+
+    // act
+    const keys = {
+      plain: pluginCloneKey(canonicalUrl, fullSha),
+      submodules: pluginSubmoduleCopyKey(canonicalUrl, fullSha),
+      marketplace: marketplaceTagCopyKey(canonicalUrl, fullSha),
+    };
+
+    // assert
+    assert.deepStrictEqual(keys, {
+      plain: "97393e7e6b5a-a1b2c3d4e5f6",
+      submodules: "97393e7e6b5a-a1b2c3d4e5f6-submodules",
+      marketplace: "97393e7e6b5a-a1b2c3d4e5f6-marketplace",
+    });
+  });
+});
+
+describe("isPluginCloneKey", () => {
+  for (const key of [
+    "97393e7e6b5a",
+    "97393e7e6b5a-a1b2c3d4e5f6",
+    "97393e7e6b5a-a1b2c3d4e5f6-submodules",
+    "97393e7e6b5a-a1b2c3d4e5f6-marketplace",
+  ]) {
+    test(`UF-1, D-SG-36, D-SG-39: accepts the plugin clone key ${key}`, () => {
+      // arrange
+      const cloneKey = key;
+
+      // act
+      const accepted = isPluginCloneKey(cloneKey);
+
+      // assert
+      assert.strictEqual(accepted, true);
+    });
+  }
+
+  for (const key of [
+    "",
+    "shared",
+    "97393e7e6b5",
+    "97393E7E6B5A",
+    "97393e7e6b5a-",
+    "97393e7e6b5a-a1b2c3d4e5f",
+    "97393e7e6b5a-submodules",
+    "97393e7e6b5a-a1b2c3d4e5f6-",
+    "97393e7e6b5a-a1b2c3d4e5f6-modules",
+    "97393e7e6b5a-a1b2c3d4e5f6-submodules-submodules",
+    "97393e7e6b5a-a1b2c3d4e5f6-submodules-marketplace",
+  ]) {
+    test(`UF-1: refuses ${JSON.stringify(key)} as a plugin clone key`, () => {
+      // arrange
+      const cloneKey = key;
+
+      // act
+      const accepted = isPluginCloneKey(cloneKey);
+
+      // assert
+      assert.strictEqual(accepted, false);
+    });
+  }
+});
+
+describe("perCommitMirrorKey", () => {
+  for (const key of [
+    "97393e7e6b5a-a1b2c3d4e5f6",
+    "97393e7e6b5a-a1b2c3d4e5f6-submodules",
+    "97393e7e6b5a-a1b2c3d4e5f6-marketplace",
+  ]) {
+    test(`GIT-02, D-SG-36, D-SG-39: gives the mirror key of the per-commit key ${key}`, () => {
+      // arrange
+      const cloneKey = key;
+
+      // act
+      const mirrorKey = perCommitMirrorKey(cloneKey);
+
+      // assert
+      assert.strictEqual(mirrorKey, "97393e7e6b5a");
+    });
+  }
+
+  for (const key of ["97393e7e6b5a", "shared", "97393e7e6b5a-a1b2c3d4e5f6-modules"]) {
+    test(`GIT-02: gives no mirror key for ${JSON.stringify(key)}, which is no per-commit key`, () => {
+      // arrange
+      const cloneKey = key;
+
+      // act
+      const mirrorKey = perCommitMirrorKey(cloneKey);
+
+      // assert
+      assert.strictEqual(mirrorKey, undefined);
+    });
+  }
 });
 
 describe("pluginMirrorKey", () => {
@@ -187,6 +329,22 @@ describe("canonicalCloneUrl", () => {
 
     // assert
     assert.strictEqual(cloneUrl, "https://github.com/acme/tools");
+  });
+
+  test("D-SG-23: keys a github source by its own owner and repo spelling, unfolded", () => {
+    // arrange
+    const source = {
+      kind: "github",
+      raw: "Acme/Tools",
+      owner: "Acme",
+      repo: "Tools",
+    } as const satisfies GitHubSource;
+
+    // act
+    const cloneUrl = canonicalCloneUrl(source);
+
+    // assert
+    assert.strictEqual(cloneUrl, "https://github.com/Acme/Tools");
   });
 });
 
@@ -387,6 +545,23 @@ describe("originMatchesSource", () => {
     owner: "o",
     repo: "r",
   } as const satisfies GitHubSource;
+  const GITHUB_ACME_TOOLS = {
+    kind: "github",
+    raw: "acme/tools",
+    owner: "acme",
+    repo: "tools",
+  } as const satisfies GitHubSource;
+  const UNFOLDED_GITHUB = {
+    kind: "github",
+    raw: "a_b/c",
+    owner: "a_b",
+    repo: "c",
+  } as const satisfies GitHubSource;
+  const SCP_MP = {
+    kind: "url",
+    raw: "git@gitlab.example:team/mp.git",
+    url: "git@gitlab.example:team/mp",
+  } as const satisfies UrlSource;
 
   const MATCHING_ORIGINS: ReadonlyArray<{
     readonly originUrl: string;
@@ -399,6 +574,16 @@ describe("originMatchesSource", () => {
       source: OFFICIAL,
     },
     { originUrl: "https://GitLab.Example.com/team/mp.git", source: GITLAB_MP },
+    {
+      originUrl: "https://github.com/Anthropics/claude-plugins-official.git",
+      source: OFFICIAL,
+    },
+    { originUrl: "git@github.com:anthropics/claude-plugins-official.git", source: OFFICIAL },
+    { originUrl: "git@github.com:acme/tools.git", source: GITHUB_ACME_TOOLS },
+    { originUrl: "ssh://git@github.com/Acme/Tools", source: GITHUB_ACME_TOOLS },
+    { originUrl: "https://github.com:8443/o/r", source: GITHUB_O_R },
+    { originUrl: "https://github.com/a_b/c.git", source: UNFOLDED_GITHUB },
+    { originUrl: "git@gitlab.example:team/mp.git", source: SCP_MP },
   ];
 
   for (const { originUrl, source } of MATCHING_ORIGINS) {
@@ -420,11 +605,6 @@ describe("originMatchesSource", () => {
     readonly source: GitHubSource | UrlSource;
   }> = [
     {
-      kind: "an owner that differs only by letter case",
-      originUrl: "https://github.com/Anthropics/claude-plugins-official.git",
-      source: OFFICIAL,
-    },
-    {
       kind: "another repository",
       originUrl: "https://github.com/anthropics/other-repo.git",
       source: OFFICIAL,
@@ -435,19 +615,24 @@ describe("originMatchesSource", () => {
       source: OFFICIAL,
     },
     {
-      kind: "an ssh-form remote",
-      originUrl: "git@github.com:anthropics/claude-plugins-official.git",
-      source: OFFICIAL,
+      kind: "an ssh-form remote of another repository",
+      originUrl: "git@github.com:acme/other.git",
+      source: GITHUB_ACME_TOOLS,
+    },
+    {
+      kind: "a GitHub address for a non-GitHub source",
+      originUrl: "https://github.com/team/mp.git",
+      source: GITLAB_MP,
+    },
+    {
+      kind: "the https form of an scp non-GitHub source",
+      originUrl: "https://gitlab.example/team/mp.git",
+      source: SCP_MP,
     },
     { kind: "a string that is not a url", originUrl: "not a url", source: OFFICIAL },
     { kind: "the empty string", originUrl: "", source: OFFICIAL },
     { kind: "a local path", originUrl: "/srv/git/claude-plugins-official", source: OFFICIAL },
     { kind: "a url that does not parse", originUrl: "https://exa mple/team/mp", source: GITLAB_MP },
-    {
-      kind: "an explicit non-default port",
-      originUrl: "https://github.com:8443/o/r",
-      source: GITHUB_O_R,
-    },
   ];
 
   test("GHB-02 / D-01: recognizes the github.com origin with the override set", (t) => {
@@ -474,6 +659,65 @@ describe("originMatchesSource", () => {
 
       // act
       const matches = originMatchesSource(originUrl, source);
+
+      // assert
+      assert.strictEqual(matches, expectedMatch);
+    });
+  }
+});
+
+describe("gitHubRepositoriesMatch", () => {
+  for (const spelling of [
+    "https://github.com/acme/tools.git",
+    "https://www.github.com/Acme/Tools/",
+    "http://github.com/acme/tools",
+    "git+https://github.com/acme/tools",
+    "git://github.com/acme/tools",
+    "ssh://git@github.com/acme/tools.git",
+    "git+ssh://git@ssh.github.com:443/acme/tools",
+    "git@github.com:Acme/Tools.git",
+    "org-1@github.com:acme/tools.git",
+    "git@ssh.github.com:/acme/tools.GIT",
+  ]) {
+    test(`D-SG-23: folds ${spelling} to the github source acme/tools`, () => {
+      // act
+      const matches = gitHubRepositoriesMatch(spelling, "https://github.com/acme/tools");
+
+      // assert
+      assert.strictEqual(matches, true);
+    });
+  }
+
+  for (const { identity, other, expectedMatch } of [
+    {
+      identity: "https://github.com/acme/tools",
+      other: "git@github.com:Acme/Tools.git",
+      expectedMatch: true,
+    },
+    {
+      identity: "https://github.com/acme/tools",
+      other: "https://github.com/acme/other",
+      expectedMatch: false,
+    },
+    {
+      identity: "https://github.com/acme/tools",
+      other: "https://gitlab.example/acme/tools",
+      expectedMatch: false,
+    },
+    {
+      identity: "https://gitlab.example/acme/tools",
+      other: "git@github.com:acme/tools.git",
+      expectedMatch: false,
+    },
+    {
+      identity: "https://gitlab.example/acme/tools",
+      other: "https://gitlab.example/acme/tools",
+      expectedMatch: undefined,
+    },
+  ] as const) {
+    test(`D-SG-23: compares ${identity} with ${other} as ${String(expectedMatch)}`, () => {
+      // act
+      const matches = gitHubRepositoriesMatch(identity, other);
 
       // assert
       assert.strictEqual(matches, expectedMatch);

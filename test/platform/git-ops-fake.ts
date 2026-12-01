@@ -1,10 +1,17 @@
 import { cp, mkdir } from "node:fs/promises";
 
+import { GitCommandError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
+
 import type {
   GitAuthBundle,
   GitOps,
 } from "../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
-import type { ListRemotesResult } from "../../extensions/pi-claude-marketplace/platform/git.ts";
+import type {
+  CommitPinClone,
+  IndexEntry,
+  ListRemotesResult,
+  PinnedCommitCheckout,
+} from "../../extensions/pi-claude-marketplace/platform/git.ts";
 
 export interface GitOpsFakeOptions {
   readonly boundary: "memory";
@@ -20,10 +27,38 @@ export interface GitOpsFakeOptions {
     readonly sourceDir: string;
   };
   readonly cloneError?: Error;
-  readonly fetchError?: Error;
   readonly checkoutError?: Error;
   readonly resolveRemoteRefError?: Error;
   readonly listRemotesResult?: ListRemotesResult;
+  /**
+   * Commit ids the fake's clones do not hold. A checkout of one fails as
+   * `commit-missing`; a checkout of any other 40-hex SHA succeeds.
+   */
+  readonly absentCommits?: readonly string[];
+  /**
+   * D-SG-40: the answer of every `checkoutPinnedCommit`, given as is with no
+   * change to the fake's state, so a case can drive `head-refused`.
+   */
+  readonly pinnedCheckoutAnswer?: PinnedCommitCheckout;
+  /** D-SG-36: the index entries `listIndexEntries` answers for each directory; none elsewhere. */
+  readonly indexEntries?: Readonly<Record<string, readonly IndexEntry[]>>;
+  /**
+   * D-SG-36: for each directory, the commit `readGitlinkCommit` answers for
+   * each path; undefined for any other path.
+   */
+  readonly gitlinkCommits?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** D-SG-39: the paths `readSubmodulePaths` answers for each directory; `[]` elsewhere. */
+  readonly submodulePaths?: Readonly<Record<string, readonly string[]>>;
+  /** D-SG-39: the answer of `grepCached` for each directory; `false` elsewhere. */
+  readonly grepAnswer?: Readonly<Record<string, boolean | undefined>>;
+  /**
+   * D-SG-36: the error `updateSubmodules` throws on each lane, so a case can
+   * drive the local `protocol-refused` failure and the network fallback. A
+   * lane with no error resolves.
+   */
+  readonly updateSubmodulesErrors?: Partial<
+    Readonly<Record<Parameters<GitOps["updateSubmodules"]>[0]["lane"], Error>>
+  >;
 }
 
 export interface GitOpsFakeCalls {
@@ -32,23 +67,40 @@ export interface GitOpsFakeCalls {
     readonly url: string;
     readonly ref?: string;
     readonly singleBranch?: boolean;
+    readonly noCheckout?: boolean;
+    readonly recurseSubmodules?: true;
+    readonly commitPin?: CommitPinClone;
     readonly auth?: GitAuthBundle;
   }>;
-  readonly fetch: Array<{
+  readonly fetchCommit: Array<{
     readonly dir: string;
-    readonly remote?: string;
+    readonly sha: string;
     readonly ref?: string;
-    readonly tags?: boolean;
+    readonly unshallow?: boolean;
     readonly auth?: GitAuthBundle;
   }>;
-  readonly forceUpdateRef: Array<{
+  readonly checkout: Array<{
     readonly dir: string;
     readonly ref: string;
-    readonly value: string;
+    readonly fromCopiedGitDir?: boolean;
+    readonly lazyFetch?: true;
+    readonly auth?: GitAuthBundle;
   }>;
-  readonly checkout: Array<{ readonly dir: string; readonly ref: string }>;
+  readonly checkoutPinnedCommit: Array<{
+    readonly dir: string;
+    readonly sha: string;
+    readonly auth?: GitAuthBundle;
+  }>;
+  readonly updateSubmodules: Array<Parameters<GitOps["updateSubmodules"]>[0]>;
+  readonly listIndexEntries: Array<{ readonly dir: string }>;
+  readonly readGitlinkCommit: Array<{ readonly dir: string; readonly path: string }>;
+  readonly readSubmodulePaths: Array<{ readonly dir: string }>;
+  readonly grepCached: Array<{
+    readonly dir: string;
+    readonly patterns: readonly string[];
+    readonly files: readonly string[];
+  }>;
   readonly resolveRef: Array<{ readonly dir: string; readonly ref: string }>;
-  readonly currentBranch: Array<{ readonly dir: string }>;
   readonly resolveRemoteRef: Array<{
     readonly url: string;
     readonly ref?: string;
@@ -70,10 +122,32 @@ export interface GitOpsFake {
   readFile(dir: string, filepath: string): Promise<string | null>;
 }
 
-function notFound(ref: string): Error & { code: string } {
-  const error = new Error(`Could not find ${ref}.`);
-  error.name = "NotFoundError";
-  return Object.assign(error, { code: "NotFoundError" });
+const FULL_SHA = /^[a-f0-9]{40}$/i;
+
+/**
+ * The rejection of a system-git checkout that cannot check `ref` out: a 40-hex
+ * SHA the clone does not hold is `commit-missing`, and any other name it does
+ * not hold is `local-ref-missing` (SG-PRC-05). git prints `fatal: reference is
+ * not a tree:` for the first and `fatal: invalid reference:` for the second.
+ */
+export function checkoutFailure(ref: string): GitCommandError {
+  return new GitCommandError(
+    { kind: FULL_SHA.test(ref) ? "commit-missing" : "local-ref-missing" },
+    { operation: "checkout -f", exitCode: 128 },
+  );
+}
+
+/**
+ * SG-TRN-01: the members of `calls` with at least one recorded call, each
+ * with its own record. A case compares this with the members its command
+ * uses, so it names no member the command never calls, and an extra call of
+ * any member still fails the comparison.
+ */
+export function recordedCalls(calls: GitOpsFakeCalls): Partial<GitOpsFakeCalls> {
+  const members = Object.keys(calls) as Array<keyof GitOpsFakeCalls>;
+  return Object.fromEntries(
+    members.filter((member) => calls[member].length > 0).map((member) => [member, calls[member]]),
+  );
 }
 
 function snapshotCloneCall(
@@ -84,9 +158,37 @@ function snapshotCloneCall(
   return auth === undefined ? snapshot : { ...snapshot, auth };
 }
 
-function snapshotFetchCall(
-  options: Parameters<GitOps["fetch"]>[0],
-): GitOpsFakeCalls["fetch"][number] {
+function snapshotFetchCommitCall(
+  options: Parameters<GitOps["fetchCommit"]>[0],
+): GitOpsFakeCalls["fetchCommit"][number] {
+  const { auth, ...dataOptions } = options;
+  const snapshot = structuredClone(dataOptions);
+  return auth === undefined ? snapshot : { ...snapshot, auth };
+}
+
+function snapshotCheckoutCall(
+  options: Parameters<GitOps["checkout"]>[0],
+): GitOpsFakeCalls["checkout"][number] {
+  const { auth, ...dataOptions } = options;
+  const snapshot = structuredClone(dataOptions);
+  return auth === undefined ? snapshot : { ...snapshot, auth };
+}
+
+function snapshotPinnedCheckoutCall(
+  options: Parameters<GitOps["checkoutPinnedCommit"]>[0],
+): GitOpsFakeCalls["checkoutPinnedCommit"][number] {
+  const { auth, ...dataOptions } = options;
+  const snapshot = structuredClone(dataOptions);
+  return auth === undefined ? snapshot : { ...snapshot, auth };
+}
+
+function snapshotUpdateSubmodulesCall(
+  options: Parameters<GitOps["updateSubmodules"]>[0],
+): GitOpsFakeCalls["updateSubmodules"][number] {
+  if (options.lane === "local") {
+    return structuredClone(options);
+  }
+
   const { auth, ...dataOptions } = options;
   const snapshot = structuredClone(dataOptions);
   return auth === undefined ? snapshot : { ...snapshot, auth };
@@ -118,11 +220,15 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
   files.set(`${worktreeDir}/README.md`, "# local\n");
   const calls: GitOpsFakeCalls = {
     clone: [],
-    fetch: [],
-    forceUpdateRef: [],
+    fetchCommit: [],
     checkout: [],
+    checkoutPinnedCommit: [],
+    updateSubmodules: [],
+    listIndexEntries: [],
+    readGitlinkCommit: [],
+    readSubmodulePaths: [],
+    grepCached: [],
     resolveRef: [],
-    currentBranch: [],
     resolveRemoteRef: [],
   };
   const state: GitOpsFakeState = {
@@ -147,8 +253,22 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
     }
   }
 
+  const absentCommits = new Set(options.absentCommits ?? []);
+  // SG-TRN-02: a `noCheckout` clone writes no work tree, and neither does a
+  // D-SG-40 commit-pin clone; its fixture files arrive with the first checkout
+  // of that directory.
+  const unchecked = new Map<string, string>();
+
   function updateWorktree(dir: string, oid: string): void {
     files.set(`${dir}/README.md`, oid === updatedOid ? "# updated\n" : "# local\n");
+  }
+
+  async function drainUnchecked(dir: string): Promise<void> {
+    const fixture = unchecked.get(dir);
+    if (fixture !== undefined) {
+      unchecked.delete(dir);
+      await cp(fixture, dir, { recursive: true });
+    }
   }
 
   const gitOps: GitOps = {
@@ -159,34 +279,40 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
         throw options.cloneError;
       }
 
+      const writesTree = cloneOptions.noCheckout !== true && cloneOptions.commitPin === undefined;
       if (options.cloneFixture !== undefined) {
         await mkdir(cloneOptions.dir, { recursive: true });
-        await cp(options.cloneFixture.sourceDir, cloneOptions.dir, { recursive: true });
+        if (writesTree) {
+          await cp(options.cloneFixture.sourceDir, cloneOptions.dir, { recursive: true });
+        } else {
+          unchecked.set(cloneOptions.dir, options.cloneFixture.sourceDir);
+        }
       }
 
       state.localRefs["refs/heads/main"] = remoteHead;
       state.head = remoteHead;
       state.branch = "main";
-      updateWorktree(cloneOptions.dir, remoteHead);
+      if (writesTree) {
+        updateWorktree(cloneOptions.dir, remoteHead);
+      }
     },
-    async fetch(fetchOptions) {
-      calls.fetch.push(snapshotFetchCall(fetchOptions));
-      if (options.fetchError !== undefined) {
-        throw options.fetchError;
+    // SG-TRN-02: a commit the fake remote holds becomes a local ref of the
+    // clone; any other commit fails the fetch as `commit-missing`.
+    async fetchCommit(fetchOptions) {
+      calls.fetchCommit.push(snapshotFetchCommitCall(fetchOptions));
+      await Promise.resolve();
+      const remoteCommits = new Set([remoteHead, ...Object.values(state.remoteRefs)]);
+      if (!remoteCommits.has(fetchOptions.sha)) {
+        throw new GitCommandError(
+          { kind: "commit-missing" },
+          { operation: "fetch --depth", exitCode: 128 },
+        );
       }
 
-      await Promise.resolve();
-      const remote = fetchOptions.remote ?? "origin";
-      const ref = fetchOptions.ref ?? "main";
-      state.localRefs[`refs/remotes/${remote}/${ref}`] = state.remoteRefs[ref] ?? remoteHead;
-    },
-    async forceUpdateRef(updateOptions) {
-      calls.forceUpdateRef.push(structuredClone(updateOptions));
-      await Promise.resolve();
-      state.localRefs[updateOptions.ref] = updateOptions.value;
+      state.localRefs[fetchOptions.sha] = fetchOptions.sha;
     },
     async checkout(checkoutOptions) {
-      calls.checkout.push(structuredClone(checkoutOptions));
+      calls.checkout.push(snapshotCheckoutCall(checkoutOptions));
       if (options.checkoutError !== undefined) {
         throw options.checkoutError;
       }
@@ -197,15 +323,68 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
         state.localRefs[`refs/heads/${checkoutOptions.ref}`];
       const oid =
         branchOid ??
-        (/^[a-f0-9]{40}$/i.test(checkoutOptions.ref) ? checkoutOptions.ref : undefined);
+        (FULL_SHA.test(checkoutOptions.ref) && !absentCommits.has(checkoutOptions.ref)
+          ? checkoutOptions.ref
+          : undefined);
       if (oid === undefined) {
-        throw notFound(checkoutOptions.ref);
+        throw checkoutFailure(checkoutOptions.ref);
       }
 
+      await drainUnchecked(checkoutOptions.dir);
       state.head = oid;
       state.branch =
         branchOid === undefined ? undefined : checkoutOptions.ref.replace("refs/heads/", "");
       updateWorktree(checkoutOptions.dir, oid);
+    },
+    // D-SG-40: a commit the fake remote holds, its HEAD or a ref's value, is
+    // checked out with HEAD detached at it; any other commit is not contained.
+    async checkoutPinnedCommit(pinnedOptions) {
+      calls.checkoutPinnedCommit.push(snapshotPinnedCheckoutCall(pinnedOptions));
+      await Promise.resolve();
+      if (options.pinnedCheckoutAnswer !== undefined) {
+        return options.pinnedCheckoutAnswer;
+      }
+
+      const remoteCommits = new Set([remoteHead, ...Object.values(state.remoteRefs)]);
+      if (!remoteCommits.has(pinnedOptions.sha)) {
+        return { kind: "not-contained" };
+      }
+
+      await drainUnchecked(pinnedOptions.dir);
+      state.head = pinnedOptions.sha;
+      state.branch = undefined;
+      updateWorktree(pinnedOptions.dir, pinnedOptions.sha);
+      return { kind: "checked-out" };
+    },
+    // D-SG-36: a fill resolves unless the case gave its lane an error.
+    async updateSubmodules(updateOptions) {
+      calls.updateSubmodules.push(snapshotUpdateSubmodulesCall(updateOptions));
+      await Promise.resolve();
+      const error = options.updateSubmodulesErrors?.[updateOptions.lane];
+      if (error !== undefined) {
+        throw error;
+      }
+    },
+    async listIndexEntries(listOptions) {
+      calls.listIndexEntries.push(structuredClone(listOptions));
+      await Promise.resolve();
+      return [...(options.indexEntries?.[listOptions.dir] ?? [])];
+    },
+    async readGitlinkCommit(readOptions) {
+      calls.readGitlinkCommit.push(structuredClone(readOptions));
+      await Promise.resolve();
+      return options.gitlinkCommits?.[readOptions.dir]?.[readOptions.path];
+    },
+    async readSubmodulePaths(readOptions) {
+      calls.readSubmodulePaths.push(structuredClone(readOptions));
+      await Promise.resolve();
+      return [...(options.submodulePaths?.[readOptions.dir] ?? [])];
+    },
+    async grepCached(grepOptions) {
+      calls.grepCached.push(structuredClone(grepOptions));
+      await Promise.resolve();
+      const answers = options.grepAnswer ?? {};
+      return Object.hasOwn(answers, grepOptions.dir) ? answers[grepOptions.dir] : false;
     },
     async resolveRef(resolveOptions) {
       calls.resolveRef.push(structuredClone(resolveOptions));
@@ -214,17 +393,7 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
         return state.head;
       }
 
-      const oid = state.localRefs[resolveOptions.ref];
-      if (oid === undefined) {
-        throw notFound(resolveOptions.ref);
-      }
-
-      return oid;
-    },
-    async currentBranch(branchOptions) {
-      calls.currentBranch.push(structuredClone(branchOptions));
-      await Promise.resolve();
-      return state.branch;
+      return state.localRefs[resolveOptions.ref];
     },
     async resolveRemoteRef(resolveOptions) {
       calls.resolveRemoteRef.push(snapshotRemoteRefCall(resolveOptions));
@@ -234,16 +403,7 @@ export function createGitOpsFake(options: GitOpsFakeOptions): GitOpsFake {
       }
 
       await Promise.resolve();
-      if (resolveOptions.ref === undefined) {
-        return remoteHead;
-      }
-
-      const oid = state.remoteRefs[resolveOptions.ref];
-      if (oid === undefined) {
-        throw new Error(`remote ${resolveOptions.url} has no ref "${resolveOptions.ref}"`);
-      }
-
-      return oid;
+      return resolveOptions.ref === undefined ? remoteHead : state.remoteRefs[resolveOptions.ref];
     },
     // D-3-03: no call ledger. `git-ops-fake.test.ts` deep-equals the whole
     // `state.calls` object, and the guard calls this member at most once per

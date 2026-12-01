@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import test from "node:test";
 
+import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
   composeUpdateCascade,
   type UpdateCascadeOutcome,
@@ -133,6 +134,46 @@ test("keeps an unchanged targeted result exact without a tally or reload hint", 
   assert.deepStrictEqual(boundary.notifications, [
     { message: "● mp [project]\n  ⊘ hello (skipped) {up-to-date}" },
   ]);
+  boundary.verifyBoundary();
+});
+
+test("D-SG-22: a targeted up-to-date row names the clone its update ran", () => {
+  // arrange
+  const boundary = createNotificationBoundary(1);
+  const plugins = createGitHubCloneNotes();
+  plugins.record("hello@mp", {
+    note: "ssh-not-configured",
+    url: "https://github.com/acme/hello.git",
+  });
+  const outcomes: readonly UpdateCascadeOutcome[] = [
+    {
+      target: { marketplace: "mp", scope: "project" },
+      outcome: {
+        partition: "unchanged",
+        name: "hello",
+        fromVersion: "1.0.0",
+        toVersion: "1.0.0",
+        declaresAgents: false,
+        declaresMcp: false,
+        constraint: undefined,
+        declaresWorkflows: false,
+      },
+    },
+  ];
+  const expectedMessage = [
+    "● mp [project]",
+    "  ⊘ hello (skipped) {up-to-date}",
+    "    SSH not configured, cloning via HTTPS: https://github.com/acme/hello.git",
+  ].join("\n");
+
+  // act
+  composeUpdateCascade(boundary.ctx, runWithNothingLoaded(), outcomes, "single", undefined, {
+    plugins,
+    marketplace: () => undefined,
+  });
+
+  // assert
+  assert.deepStrictEqual(boundary.notifications, [{ message: expectedMessage }]);
   boundary.verifyBoundary();
 });
 
@@ -515,7 +556,10 @@ test("suppresses an unchanged cascade after a separately reported failure", () =
   ];
 
   // act
-  composeUpdateCascade(boundary.ctx, runWithNothingLoaded(), outcomes, "plural", true);
+  composeUpdateCascade(boundary.ctx, runWithNothingLoaded(), outcomes, "plural", {
+    marketplace: "mp",
+    scope: "project",
+  });
 
   // assert
   assert.deepStrictEqual(boundary.notifications, []);
@@ -815,6 +859,318 @@ test("SC3: an unconstrained plugin renders the same manual cascade rows as befor
   // assert: the gate ran, found no holder, the preflight projected no
   // disclosure, and the rendered row is byte-identical to the
   // pre-constraint-gate rendering (NREG-01).
+  assert.deepStrictEqual(boundary.notifications, [{ message: expectedMessage }]);
+  boundary.verifyBoundary();
+});
+
+test("D-SG-22: each row names its own subject's clone, a dependency row its key's, and the block its sync's", () => {
+  // arrange
+  const boundary = createNotificationBoundary(1);
+  const plugins = createGitHubCloneNotes();
+  plugins.record("hello@mp", { note: "via-ssh", url: "git@github.com:acme/hello.git" });
+  plugins.record("dep@mp", {
+    note: "ssh-not-configured",
+    url: "https://github.com/acme/dep.git",
+    retries: ["git@github.com:acme/dep.git"],
+  });
+  plugins.record("quiet@mp", { note: "via-https", url: "https://github.com/acme/quiet.git" });
+  const root = updated("mp", "project", "hello");
+  const outcomes: readonly UpdateCascadeOutcome[] = [
+    {
+      ...root,
+      outcome: {
+        ...root.outcome,
+        dependencyRows: [
+          {
+            status: "updated",
+            name: "dep@mp",
+            from: "1.0.0",
+            to: "2.0.0",
+            dependencies: [],
+            severity: "info",
+            needsReload: true,
+          },
+        ],
+      },
+    },
+    heldOutcome("mp", "project", "quiet"),
+    updated("other", "user", "world"),
+  ];
+  const expectedMessage = [
+    "A plugin operation needs attention.",
+    "",
+    "● mp [project]",
+    "  Cloning via HTTPS: https://github.com/acme/mp.git",
+    "  ● hello v1.0.0 → v1.1.0 (updated)",
+    "    Cloning via SSH: git@github.com:acme/hello.git",
+    "  ● dep@mp v1.0.0 → v2.0.0 (updated)",
+    "    SSH not configured, cloning via HTTPS: https://github.com/acme/dep.git",
+    "    HTTPS clone failed, retrying with SSH: git@github.com:acme/dep.git",
+    "  ⊘ quiet v1.0.0 (skipped) {dependents constrain}",
+    "    Cloning via HTTPS: https://github.com/acme/quiet.git",
+    '    cause: the declared ranges admit no version in common -- required by "alpha@mp"',
+    "",
+    "● other [user]",
+    "  ● world v1.0.0 → v1.1.0 (updated)",
+    "",
+    "Plugin update: 1 warning, 2 updated",
+    "",
+    "/reload to pick up changes",
+  ].join("\n");
+
+  // act
+  composeUpdateCascade(boundary.ctx, runWithNothingLoaded(), outcomes, "plural", undefined, {
+    plugins,
+    marketplace: (scope, name) =>
+      scope === "project" && name === "mp"
+        ? { note: "via-https", url: "https://github.com/acme/mp.git" }
+        : undefined,
+  });
+
+  // assert
+  assert.deepStrictEqual(boundary.notifications, [
+    { message: expectedMessage, severity: "warning" },
+  ]);
+  boundary.verifyBoundary();
+});
+
+test("D-SG-22: a target that carries its own notes reads them in place of the command's", () => {
+  // arrange
+  const boundary = createNotificationBoundary(1);
+  const command = createGitHubCloneNotes();
+  command.record("hello@mp", { note: "via-https", url: "https://github.com/acme/hello.git" });
+  const projectNotes = createGitHubCloneNotes();
+  projectNotes.record("hello@mp", { note: "via-ssh", url: "git@github.com:acme/hello.git" });
+  const outcomes: readonly UpdateCascadeOutcome[] = [
+    { ...updated("mp", "project", "hello"), notes: projectNotes },
+    { ...updated("mp", "user", "hello"), notes: createGitHubCloneNotes() },
+  ];
+  const expectedMessage = [
+    "● mp [project]",
+    "  ● hello v1.0.0 → v1.1.0 (updated)",
+    "    Cloning via SSH: git@github.com:acme/hello.git",
+    "",
+    "● mp [user]",
+    "  ● hello v1.0.0 → v1.1.0 (updated)",
+    "",
+    "Plugin update: 2 updated",
+    "",
+    "/reload to pick up changes",
+  ].join("\n");
+
+  // act
+  composeUpdateCascade(boundary.ctx, runWithNothingLoaded(), outcomes, "plural", undefined, {
+    plugins: command,
+    marketplace: () => undefined,
+  });
+
+  // assert
+  assert.deepStrictEqual(boundary.notifications, [{ message: expectedMessage }]);
+  boundary.verifyBoundary();
+});
+
+/** An `unchanged` outcome of `name` in `mp` of the project scope. */
+function unchanged(name: string): UpdateCascadeOutcome {
+  return {
+    target: { marketplace: "mp", scope: "project" },
+    outcome: {
+      partition: "unchanged",
+      name,
+      fromVersion: "1.0.0",
+      toVersion: "1.0.0",
+      declaresAgents: false,
+      declaresMcp: false,
+      constraint: undefined,
+      declaresWorkflows: false,
+    },
+  };
+}
+
+test("D-SG-22: a bulk update that changed nothing keeps the block of the sync that re-cloned its marketplace", () => {
+  // arrange
+  const boundary = createNotificationBoundary(1);
+  const expectedMessage = [
+    "● mp [project]",
+    "  Cloning via SSH: git@github.com:acme/mp.git",
+    "",
+    "Plugin update: nothing to update",
+  ].join("\n");
+
+  // act
+  composeUpdateCascade(
+    boundary.ctx,
+    runWithNothingLoaded(),
+    [unchanged("hello")],
+    "plural",
+    undefined,
+    {
+      plugins: createGitHubCloneNotes(),
+      marketplace: (scope, name) =>
+        scope === "project" && name === "mp"
+          ? { note: "via-ssh", url: "git@github.com:acme/mp.git" }
+          : undefined,
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(boundary.notifications, [{ message: expectedMessage }]);
+  boundary.verifyBoundary();
+});
+
+test("D-SG-22: an aborted bulk update sends no block that only repeats the failed target's sync note", () => {
+  // arrange
+  const boundary = createNotificationBoundary(0);
+
+  // act
+  composeUpdateCascade(
+    boundary.ctx,
+    runWithNothingLoaded(),
+    [unchanged("hello")],
+    "plural",
+    { marketplace: "mp", scope: "project" },
+    {
+      plugins: createGitHubCloneNotes(),
+      marketplace: () => ({ note: "via-ssh", url: "git@github.com:acme/mp.git" }),
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(boundary.notifications, []);
+  boundary.verifyBoundary();
+});
+
+test("D-SG-22: an aborted bulk update keeps the block of another marketplace's sync re-clone", () => {
+  // arrange
+  const boundary = createNotificationBoundary(1);
+  const outcomes: readonly UpdateCascadeOutcome[] = [
+    { ...unchanged("hello"), target: { marketplace: "other", scope: "project" } },
+  ];
+  const expectedMessage = [
+    "● other [project]",
+    "  Cloning via SSH: git@github.com:acme/other.git",
+  ].join("\n");
+
+  // act
+  composeUpdateCascade(
+    boundary.ctx,
+    runWithNothingLoaded(),
+    outcomes,
+    "plural",
+    { marketplace: "mp", scope: "project" },
+    {
+      plugins: createGitHubCloneNotes(),
+      marketplace: (scope, name) =>
+        scope === "project" && name === "other"
+          ? { note: "via-ssh", url: "git@github.com:acme/other.git" }
+          : undefined,
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(boundary.notifications, [{ message: expectedMessage }]);
+  boundary.verifyBoundary();
+});
+
+test("D-SG-22: an aborted bulk update keeps the sync re-clone block of the failed target's marketplace in the other scope", () => {
+  // arrange
+  const boundary = createNotificationBoundary(1);
+  const expectedMessage = ["● mp [project]", "  Cloning via SSH: git@github.com:acme/mp.git"].join(
+    "\n",
+  );
+
+  // act
+  composeUpdateCascade(
+    boundary.ctx,
+    runWithNothingLoaded(),
+    [unchanged("hello")],
+    "plural",
+    { marketplace: "mp", scope: "user" },
+    {
+      plugins: createGitHubCloneNotes(),
+      marketplace: () => ({ note: "via-ssh", url: "git@github.com:acme/mp.git" }),
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(boundary.notifications, [{ message: expectedMessage }]);
+  boundary.verifyBoundary();
+});
+
+test("D-SG-22: a bulk update keeps the up-to-date row of a plugin its update cloned and drops the others", () => {
+  // arrange
+  const boundary = createNotificationBoundary(1);
+  const plugins = createGitHubCloneNotes();
+  plugins.record("hello@mp", {
+    note: "ssh-not-configured",
+    url: "https://github.com/acme/hello.git",
+  });
+  const expectedMessage = [
+    "● mp [project]",
+    "  ⊘ hello (skipped) {up-to-date}",
+    "    SSH not configured, cloning via HTTPS: https://github.com/acme/hello.git",
+    "",
+    "Plugin update: nothing to update",
+  ].join("\n");
+
+  // act
+  composeUpdateCascade(
+    boundary.ctx,
+    runWithNothingLoaded(),
+    [unchanged("hello"), unchanged("quiet")],
+    "plural",
+    undefined,
+    { plugins, marketplace: () => undefined },
+  );
+
+  // assert
+  assert.deepStrictEqual(boundary.notifications, [{ message: expectedMessage }]);
+  boundary.verifyBoundary();
+});
+
+test("D-SG-22, OQ-3: a bulk update that cloned nothing renders only the no-op headline", () => {
+  // arrange
+  const boundary = createNotificationBoundary(1);
+
+  // act
+  composeUpdateCascade(
+    boundary.ctx,
+    runWithNothingLoaded(),
+    [unchanged("hello"), unchanged("quiet")],
+    "plural",
+    undefined,
+    { plugins: createGitHubCloneNotes(), marketplace: () => undefined },
+  );
+
+  // assert
+  assert.deepStrictEqual(boundary.notifications, [{ message: "Plugin update: nothing to update" }]);
+  boundary.verifyBoundary();
+});
+
+test("D-SG-22: after a separately reported failure, a bulk update still names an up-to-date plugin's clone", () => {
+  // arrange
+  const boundary = createNotificationBoundary(1);
+  const plugins = createGitHubCloneNotes();
+  plugins.record("hello@mp", { note: "via-https", url: "https://github.com/acme/hello.git" });
+  const expectedMessage = [
+    "● mp [project]",
+    "  ⊘ hello (skipped) {up-to-date}",
+    "    Cloning via HTTPS: https://github.com/acme/hello.git",
+  ].join("\n");
+
+  // act
+  composeUpdateCascade(
+    boundary.ctx,
+    runWithNothingLoaded(),
+    [unchanged("hello")],
+    "plural",
+    { marketplace: "mp", scope: "project" },
+    {
+      plugins,
+      marketplace: () => undefined,
+    },
+  );
+
+  // assert
   assert.deepStrictEqual(boundary.notifications, [{ message: expectedMessage }]);
   boundary.verifyBoundary();
 });

@@ -1,11 +1,35 @@
 import {
   CAUSE_CHAIN_MAX_DEPTH,
+  GitCommandError,
+  gitFailureDetails,
+  hasGitFailure,
   hasOnwardCause,
   linkMessage,
   ManualRecoveryError,
 } from "./errors.ts";
+import { redactCredentials, redactUrlSpellings } from "./redact-credentials.ts";
 
 const REDACTED_PATH = "[redacted path]";
+
+/**
+ * D-SG-35: the one redaction pass for a text that git or another child
+ * printed, in Claude Code's `rRe` order: each credential-bearing spelling of
+ * `urls` becomes its safe form, then `redactCredentials`, then
+ * `redactAbsolutePaths`. Once `redactCredentials` has run, a raw spelling no
+ * longer matches, which is why the spellings go first.
+ *
+ * The pass runs on each line alone and joins the lines with `\n` again.
+ * `redactAbsolutePaths` cuts the whole rest of a text after a quoted absolute
+ * path when a later line holds a slash, so git's `Cloning into '<path>'...`
+ * line would otherwise erase the `fatal:` line that says why the clone
+ * failed.
+ */
+export function redactShownText(text: string, urls: readonly string[] = []): string {
+  return text
+    .split("\n")
+    .map((line) => redactAbsolutePaths(redactCredentials(redactUrlSpellings(line, urls))))
+    .join("\n");
+}
 
 /**
  * Collapses absolute paths in diagnostic text to their basenames.
@@ -21,26 +45,32 @@ const REDACTED_PATH = "[redacted path]";
  * anchor means a path embedded in a `file://` URL is left alone; nothing in
  * this extension composes one, and a mangled URL is worse for diagnosis than
  * an unredacted one.
+ *
+ * The four rules that name a path between a fixed prefix and a fixed end read
+ * at most 4096 characters of path, the POSIX `PATH_MAX`. An unbounded lazy
+ * path made each rule quadratic in the text's length when the end never
+ * came, and every debug line runs this pass (D-SG-35). A longer path is left
+ * to the general rule at the end.
  */
 export function redactAbsolutePaths(text: string): string {
   const stateLock = text
     .replace(
-      /(Another pi-claude-marketplace operation is in progress for (?:user|project) scope \()((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).*?[\\/]\.state-lock)(\)\. Retry after it completes\.)/gs,
+      /(Another pi-claude-marketplace operation is in progress for (?:user|project) scope \()((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).{0,4096}?[\\/]\.state-lock)(\)\. Retry after it completes\.)/gs,
       (_match: string, prefix: string, lockPath: string, suffix: string) =>
         prefix + pathBasename(lockPath) + suffix,
     )
     .replace(
-      /(The (?:user|project) scope state lock \()((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).*?[\\/]\.state-lock)(\) was lost before the operation finished\. Run the command again\.)/gs,
+      /(The (?:user|project) scope state lock \()((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).{0,4096}?[\\/]\.state-lock)(\) was lost before the operation finished\. Run the command again\.)/gs,
       (_match: string, prefix: string, lockPath: string, suffix: string) =>
         prefix + pathBasename(lockPath) + suffix,
     );
   const unquoted = stateLock
     .replace(
-      /(\bstate\.json at )((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).*?[\\/]state\.json)(?= (?:is not valid JSON|has an unsupported schema version|failed schema validation))/gs,
+      /(\bstate\.json at )((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).{0,4096}?[\\/]state\.json)(?= (?:is not valid JSON|has an unsupported schema version|failed schema validation))/gs,
       (_match: string, prefix: string, filePath: string) => prefix + pathBasename(filePath),
     )
     .replace(
-      /(\bFailed to (?:read|write) )((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).*?)(?=: )/gs,
+      /(\bFailed to (?:read|write) )((?:[A-Za-z]:[\\/]|\\\\(?:\?\\)?|\/).{0,4096}?)(?=: )/gs,
       (_match: string, prefix: string, filePath: string) => prefix + pathBasename(filePath),
     );
   // Node errno messages end with one quoted path or two separated by "' -> '".
@@ -154,7 +184,11 @@ function* causeChainLinks(error: unknown): Generator {
  * Rebuilds an `Error.cause` chain as plain `Error`s whose messages are
  * `redactAbsolutePaths`-redacted. A `ManualRecoveryError` link stays one, with
  * each leaked path redacted the same way, so a redacted row still names what
- * the user must clean up (AS-7, D-PL6-20). The walk goes exactly as deep as
+ * the user must clean up (AS-7, D-PL6-20). A `GitCommandError` link stays one
+ * too, with its failure, operation, exit code, and remote, and its stderr run
+ * through `redactShownText` again, so the cause serializer can still expand a
+ * git link of an apply, import, update, fetch, or cascade row (D-SG-31). The
+ * walk goes exactly as deep as
  * `causeChainTrailer` (`shared/errors.ts`) does. The two bounds are the same
  * constant on purpose: when the source chain continues past it, the last
  * rebuilt link keeps a real onward cause that the trailer never renders, so a
@@ -188,17 +222,86 @@ export function redactCauseChain(error: unknown): Error | undefined {
   for (const link of links) {
     const message = redactAbsolutePaths(linkMessage(link));
     const options = chain === undefined ? undefined : { cause: chain };
-    chain =
-      link instanceof ManualRecoveryError
-        ? new ManualRecoveryError(
-            message,
-            link.leaks.map((leak) => redactedLeak(leak)),
-            options,
-          )
-        : new Error(message, options);
+    chain = rebuiltLink(link, message, options);
   }
 
   return chain;
+}
+
+/**
+ * D-SG-31 / T-55-02-02: the cause a cascade row shows for a git failure:
+ * `redactCauseChain(error)` when a link of `error`'s chain is a
+ * `GitCommandError` (`hasGitFailure`), and `undefined` otherwise. Every
+ * absolute path is cut, and every git link keeps its class, so the row shows
+ * the remedy and git's output that the direct command shows.
+ */
+export function redactedGitFailure(error: unknown): Error | undefined {
+  return hasGitFailure(error) ? redactCauseChain(error) : undefined;
+}
+
+/**
+ * D-SG-31 / RESV-06: the chain a row shows below `error`'s own message, for a
+ * row whose head is a wrapper that carries that message. The wrapper is a
+ * plain `Error` or a `DependencyCascadeError`, which the cause serializer
+ * renders as one entry, so a `GitCommandError` there would lose its remedy and
+ * git's output. For a `GitCommandError` the chain is one plain `Error` link per
+ * `gitFailureDetails(error)` entry, in order, then `redactCauseChain` of its
+ * cause. For any other error it is `redactCauseChain` of its cause. So the
+ * wrapper and this chain render as `error`'s own expanded chain does, with
+ * every absolute path cut to its last segment (T-03-48): the details are read
+ * from the git link with its stderr redacted line by line.
+ *
+ * Returns `undefined` when nothing follows `error`'s own message.
+ */
+export function redactOnwardChain(error: Error): Error | undefined {
+  const onward = redactCauseChain(error.cause);
+  if (!(error instanceof GitCommandError)) {
+    return onward;
+  }
+
+  return gitFailureDetails(shownGitLink(error)).reduceRight<Error | undefined>(
+    (chain, entry) => new Error(entry, chain === undefined ? undefined : { cause: chain }),
+    onward,
+  );
+}
+
+/**
+ * One link of `redactCauseChain`'s rebuilt chain: a `GitCommandError` or a
+ * `ManualRecoveryError` keeps its class, and any other link becomes a plain
+ * `Error` with the redacted `message`.
+ */
+function rebuiltLink(link: unknown, message: string, options: ErrorOptions | undefined): Error {
+  if (link instanceof GitCommandError) {
+    return shownGitLink(link, options);
+  }
+
+  if (link instanceof ManualRecoveryError) {
+    return new ManualRecoveryError(
+      message,
+      link.leaks.map((leak) => redactedLeak(leak)),
+      options,
+    );
+  }
+
+  return new Error(message, options);
+}
+
+/**
+ * `link` with its failure, operation, exit code, and remote, and its stderr run
+ * through `redactShownText` again, line by line, so its details name no
+ * absolute path (D-SG-35).
+ */
+function shownGitLink(link: GitCommandError, options?: ErrorOptions): GitCommandError {
+  return new GitCommandError(
+    link.failure,
+    {
+      operation: link.operation,
+      ...(link.exitCode !== null && { exitCode: link.exitCode }),
+      stderr: redactShownText(link.stderr),
+      ...(link.remote !== undefined && { remote: link.remote }),
+    },
+    options,
+  );
 }
 
 /**
