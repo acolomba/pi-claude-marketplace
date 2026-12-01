@@ -2,40 +2,38 @@
 gsd_state_version: "1.0"
 milestone: system-git
 milestone_name: System Git
-current_phase: 8
-status: completed
+status: Awaiting next milestone
 stopped_at: Phase 8 complete — all phases complete
-last_updated: "2026-11-30T11:55:59.496Z"
-last_activity: 2026-11-30
-last_activity_desc: Phase 8 complete
-state_head: 4bfb864bd38b68ccfbfcea8a00115fa0d2eb1385
+last_updated: "2026-12-01T14:07:40.096Z"
+last_activity: 2026-12-01
+last_activity_desc: Milestone system-git completed and archived
+state_head: ddb4edcad8956236908845d7e08c81794a192dcc
 progress:
   total_phases: 8
   completed_phases: 8
   total_plans: 104
   completed_plans: 104
   percent: 100
+current_phase: 8
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-11-24 after system-git Phase 1 and the merge of the integration-rescope milestone from main)
+See: `.planning/PROJECT.md` (updated 2026-12-01 after the system-git milestone completed)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 6 — Failure-Message Parity
+**Current focus:** Planning the next milestone (`/gsd-new-milestone`); the system-git branch awaits its pull request
 
 ## Current Position
 
-Phase: 8
-Plan: 6 of 6
-Status: All phases complete — milestone audit next
-Last activity: 2026-11-30 — Phase 8 complete
-
-Progress: [██████████] 100%
+Phase: Milestone system-git complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-01 — Milestone system-git completed and archived
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -637,8 +635,8 @@ archived milestone artifacts.
 
 ## Operator Next Steps
 
-- Offer the version bump, then open the PR for `features/gaps`; its CI `behavioral` job on Node 24 closes Phase 5 A9
-- system-git: discuss Phase 1 with `/gsd-discuss-phase 1`, then plan it with `/gsd-plan-phase 1`
+
+- Start the next milestone with /gsd-new-milestone
 
 
 ## Performance Metrics
