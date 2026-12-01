@@ -3,7 +3,7 @@ gsd_state_version: "1.0"
 milestone: system-git
 milestone_name: System Git
 status: Awaiting next milestone
-stopped_at: Phase 8 complete — all phases complete
+stopped_at: Milestone system-git complete; PR #342 open
 last_updated: "2026-12-01T14:07:40.096Z"
 last_activity: 2026-12-01
 last_activity_desc: Milestone system-git completed and archived

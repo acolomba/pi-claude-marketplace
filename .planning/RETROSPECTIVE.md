@@ -4,7 +4,7 @@
 
 ## Milestone: system-git -- System Git
 
-**Completed:** 2026-12-01 on `features/system-git` (pushed, no PR or npm release yet; version stays 0.23.0, bump declined for now)
+**Completed:** 2026-12-01 on `features/system-git` (PR #342 open, no npm release yet; version stays 0.23.0, bump declined for now)
 **Phases:** 8 | **Plans:** 104 | **Tasks:** 274 | **Requirements:** 35/35 | **Audit:** `tech_debt`, no blockers (integration 8/8, flows 7/7); real-host, Windows, macOS, and other-git-build checks carried to the PR as `[system-git]` windows
 
 ### What Was Built

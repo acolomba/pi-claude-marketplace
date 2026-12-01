@@ -21,7 +21,7 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
-## Previous Milestone: system-git -- System Git (branch: features/system-git, started 2026-11-22, completed 2026-12-01, pushed, no PR or npm release yet)
+## Previous Milestone: system-git -- System Git (branch: features/system-git, started 2026-11-22, completed 2026-12-01, PR #342 open, no npm release yet)
 
 **Goal:** Clone and fetch marketplaces and git-source plugins with the
 system `git` binary, as Claude Code does, instead of `isomorphic-git`, so

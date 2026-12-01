@@ -2,6 +2,8 @@
 
 ## system-git System Git (Shipped: 2026-12-01)
 
+**Branch:** `features/system-git` (PR #342 open; no npm release yet; version stays 0.23.0).
+
 **Phases completed:** 8 phases, 104 plans, 274 tasks
 
 **Key accomplishments:**
