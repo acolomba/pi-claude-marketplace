@@ -66,12 +66,12 @@ const NETWORK_TEXT = new RegExp(
     "SSL certificate problem",
     String.raw`The requested URL returned error: 5\d\d`,
   ]
-    .map((text) => String.raw`^(?:fatal|error): .*${text}`)
+    .map((text) => `^(?:fatal|error): .*${text}`)
     .concat([
       "^ssh: Could not resolve hostname",
       "^ssh: connect to host",
       "^fatal: unable to connect to ",
-      String.raw`^error: RPC failed;`,
+      "^error: RPC failed;",
     ])
     .join("|"),
   "m",

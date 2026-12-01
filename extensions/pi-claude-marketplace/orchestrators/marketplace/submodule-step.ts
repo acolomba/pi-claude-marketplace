@@ -239,7 +239,7 @@ async function underRealFolders(dir: string, links: readonly string[]): Promise<
       ),
     ),
   );
-  return real.every((isFolder) => isFolder);
+  return real.every(Boolean);
 }
 
 /** The POSIX paths of the folders above `link`, outermost first. */

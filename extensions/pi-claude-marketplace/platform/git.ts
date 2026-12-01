@@ -525,8 +525,8 @@ async function runWithAuthBundle(
 ): Promise<GitResult> {
   try {
     return await gitProcess.run(request);
-  } catch (thrown: unknown) {
-    const error = fetchesSubmodules ? submoduleFailure(thrown, wireUrl) : thrown;
+  } catch (error_: unknown) {
+    const error = fetchesSubmodules ? submoduleFailure(error_, wireUrl) : error_;
     if (auth !== undefined && isRefusedByHost(error, wireUrl, auth.host)) {
       throw new StoredCredentialRejectedError(auth.host, error);
     }

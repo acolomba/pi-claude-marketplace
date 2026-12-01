@@ -138,8 +138,8 @@ const LAST_PRINTABLE_ASCII = 0x7e;
  * GitHub address never needs one, so the fold refuses them anywhere.
  */
 function hasMisleadingCharacter(address: string): boolean {
-  for (let index = 0; index < address.length; index++) {
-    const code = address.charCodeAt(index);
+  for (const character of address) {
+    const code = Number(character.codePointAt(0));
     if (code < FIRST_PRINTABLE_ASCII || code > LAST_PRINTABLE_ASCII) {
       return true;
     }

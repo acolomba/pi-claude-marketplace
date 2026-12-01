@@ -87,7 +87,7 @@ const SCP_WITH_SCHEME =
 
 /** Whether `character` is a C0 control character or DEL. */
 function isControlCharacter(character: string): boolean {
-  const code = character.charCodeAt(0);
+  const code = Number(character.codePointAt(0));
   return code < 0x20 || code === DELETE_CODE;
 }
 
@@ -95,7 +95,7 @@ function isControlCharacter(character: string): boolean {
 function shown(address: string): string {
   return Array.from(redactCredentials(address), (character) =>
     isControlCharacter(character)
-      ? `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`
+      ? String.raw`\u${Number(character.codePointAt(0)).toString(16).padStart(4, "0")}`
       : character,
   ).join("");
 }
