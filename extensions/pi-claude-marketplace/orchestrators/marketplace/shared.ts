@@ -137,8 +137,9 @@ export class WorkflowsUnstageFailureError extends Error {
  * `platform/git.ts`: the host whose stored credential a request uses. git
  * asks the user's own credential helpers for it, and the bundle decides only
  * what a refused credential leads to (GAUTH-04); when it is undefined, every
- * call site behaves identically to the public-only path. The marketplace and plugin orchestrators import it from
- * here, beside the git surface that takes it.
+ * call site behaves identically to the public-only path. The marketplace and
+ * plugin orchestrators import it from here, beside the git surface that takes
+ * it.
  */
 export type { GitAuthBundle };
 
