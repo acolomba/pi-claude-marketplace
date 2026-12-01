@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- The extension now clones with your system `git`, as Claude Code does, and no longer bundles `isomorphic-git`. Git sources need git on your `PATH`. Thanks to @rakesh-vs, who asked for a private GitHub install without the sign-in in #325. (#342)
+- The extension now clones with your system `git`, as Claude Code does, and no longer bundles `isomorphic-git`. Git sources need git on your `PATH`. Thanks to @rakesh-vs, who asked for this in #325 and proposed #326 and #327. (#342)
 
   - A command that needs git and cannot find it now fails as `{git missing}`.
   - Marketplaces and plugins can now come from an SSH address such as `git@github.com:owner/repo.git`, and git uses your ssh key.
