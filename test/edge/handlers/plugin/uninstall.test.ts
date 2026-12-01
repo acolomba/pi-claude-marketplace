@@ -35,8 +35,7 @@
 // git runs as a child process that `platform/git-process.ts` starts (D-SG-01),
 // which the trap does not see. This repo's only `globalThis.fetch` caller is
 // the hosted catalog download in `platform/hosted-manifest-fetch.ts`, which no
-// uninstall enters. Unlike the
-// sibling verbs that carry a cold git source in their fixture, NOTHING in the
+// uninstall enters. Unlike the sibling verbs that carry a cold git source in their fixture, NOTHING in the
 // uninstall path can reach a transport at all -- the git operations are in the
 // graph only because `orchestrators/marketplace/shared.ts`, which supplies the
 // unstage cascade, also re-exports them. So the zero has no positive

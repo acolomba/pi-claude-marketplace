@@ -18,8 +18,7 @@
 // the fixture could need git (`remote-mp` declares a git source with no
 // clone) but no parameter either tool exposes turns materialization on, so no
 // positive control exists. See `trapGitProcess`. The Pi boundary states no
-// `ctx.ui` expectation,
-// which is what proves the tools never notify. Each tool's non-empty path
+// `ctx.ui` expectation, which is what proves the tools never notify. Each tool's non-empty path
 // promises exactly one soft-dependency probe -- the snapshot of its
 // notification run (LLMT-01) -- and every other path promises none.
 

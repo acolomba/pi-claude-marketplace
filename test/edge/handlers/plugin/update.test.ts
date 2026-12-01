@@ -78,12 +78,11 @@
 // production caller elsewhere. git runs as a child process that
 // `platform/git-process.ts` starts (D-SG-01), which the trap does not see. The
 // door is replaced by a counting fail-fast throw and read back at zero in every
-// case. That zero is a HERMETICITY AND NFR-5
-// REGRESSION GUARD, not a discriminated measurement -- this handler's
+// case. That zero is a HERMETICITY AND NFR-5 REGRESSION GUARD, not a discriminated measurement -- this handler's
 // orchestrator is the one documented git-operations exemption, so the git
 // operations are genuinely in its import graph, but no input in this handler's
-// reachable space reaches them: the marketplace sync no-ops for every non-github source kind and
-// every fixture here is a path source. Read it as a guard.
+// reachable space reaches them: the marketplace sync no-ops for every
+// non-github source kind and every fixture here is a path source. Read it as a guard.
 //
 // Both scope roots are values this file chose: `<cwd>/.pi` for the project
 // scope and `<HOME>/.pi/agent` for the user scope, with the agent-directory

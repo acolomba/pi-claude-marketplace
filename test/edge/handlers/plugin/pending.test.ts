@@ -61,10 +61,10 @@
 // which no pending invocation enters. One fixture declares a COLD git source as
 // a planned install, which is the input this verb resolves through the
 // no-network resolver, so the zero is asserted over an input that would need
-// the network to resolve any further. This verb has no flag that turns materialization on, so
-// no positive control is available: the zero is a regression guard on NFR-5, and
-// the offline `(will install)` row beside it is what says the workflow answered
-// from disk.
+// the network to resolve any further. This verb has no flag that turns
+// materialization on, so no positive control is available: the zero is a
+// regression guard on NFR-5, and the offline `(will install)` row beside it is
+// what says the workflow answered from disk.
 //
 // D-08-A03: this pair reads COMPLETE. `noUncheckedIndexedAccess`
 // (tsconfig.json:12) types a dense index read as possibly undefined, and
