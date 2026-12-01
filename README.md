@@ -95,7 +95,15 @@ Git releases before these versions have known security flaws when they clone a r
 - CVE-2024-32002: 2.39.4, 2.40.2, 2.41.1, 2.42.2, 2.43.4, 2.44.1, and 2.45.1.
 - CVE-2025-48384: 2.43.7, 2.44.4, 2.45.4, 2.46.4, 2.47.3, 2.48.2, 2.49.1, and 2.50.1.
 
-Linux distributions often add these fixes to an older git version and keep its version number. To find out if your git has the fixes, read the changelog of your git package, not the output of `git --version`.
+Linux distributions often add these fixes to an older git version and keep its version number. For example, Debian 12 ships git 2.39.5 with the CVE-2025-48384 fix. So the output of `git --version` does not tell you if your git has a fix. To find out, read the changelog of your git package or the security notices of your system.
+
+Your system's own updates are what keep git safe. Install them regularly:
+
+- On Debian and Ubuntu, `apt` updates the `git` package.
+- On macOS, Software Update installs new Command Line Tools, which contain `/usr/bin/git`.
+- On Windows, `git update-git-for-windows` updates Git for Windows.
+
+If you installed git in another way, such as with Homebrew, update it in that way.
 
 Git refuses a submodule whose URL is a local path or a `file://` URL. The extension turns off submodule URLs that run an `ext::` command. A plugin or a marketplace with such a submodule fails as `{unsupported source}`. `GIT_ALLOW_PROTOCOL` is a git environment variable that lists the protocols git can use. If you set it, the extension blocks each of `https`, `http`, `ssh`, and `file` that your list leaves out.
 

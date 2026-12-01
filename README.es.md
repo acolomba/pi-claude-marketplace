@@ -95,7 +95,15 @@ Las versiones de git anteriores a estas tienen fallos de seguridad conocidos cua
 - CVE-2024-32002: 2.39.4, 2.40.2, 2.41.1, 2.42.2, 2.43.4, 2.44.1 y 2.45.1.
 - CVE-2025-48384: 2.43.7, 2.44.4, 2.45.4, 2.46.4, 2.47.3, 2.48.2, 2.49.1 y 2.50.1.
 
-Las distribuciones de Linux a menudo añaden estas correcciones a una versión anterior de git y mantienen su número de versión. Para saber si tu git tiene las correcciones, lee el registro de cambios de tu paquete de git, no la salida de `git --version`.
+Las distribuciones de Linux a menudo añaden estas correcciones a una versión anterior de git y mantienen su número de versión. Por ejemplo, Debian 12 incluye git 2.39.5 con la corrección de CVE-2025-48384. Por eso, la salida de `git --version` no te dice si tu git tiene una corrección. Para saberlo, lee el registro de cambios de tu paquete de git o los avisos de seguridad de tu sistema.
+
+Las actualizaciones de tu propio sistema son las que mantienen git seguro. Instálalas con regularidad:
+
+- En Debian y Ubuntu, `apt` actualiza el paquete `git`.
+- En macOS, Actualización de Software instala nuevas Command Line Tools, que contienen `/usr/bin/git`.
+- En Windows, `git update-git-for-windows` actualiza Git for Windows.
+
+Si instalaste git de otra forma, por ejemplo con Homebrew, actualízalo de esa forma.
 
 Git rechaza un submódulo cuya URL es una ruta local o una URL `file://`. La extensión desactiva las URL de submódulo que ejecutan un comando `ext::`. Un complemento o un mercado con un submódulo así falla como `{unsupported source}`. `GIT_ALLOW_PROTOCOL` es una variable de entorno de git que lista los protocolos que git puede usar. Si la defines, la extensión bloquea cada uno de `https`, `http`, `ssh` y `file` que tu lista omite.
 
