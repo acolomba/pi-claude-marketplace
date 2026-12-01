@@ -161,6 +161,12 @@ const CORPUS: readonly CorpusRow[] = [
     failure: { kind: "commit-missing" },
   },
   {
+    label: "a checkout of an unknown commit on git 2.56 and later",
+    exitCode: 128,
+    stderr: `fatal: unable to read tree (${SHA})\n`,
+    failure: { kind: "commit-missing" },
+  },
+  {
     label: "a protocol v0 refusal of an unadvertised commit",
     exitCode: 1,
     stderr: `error: Server does not allow request for unadvertised object ${SHA}\n`,

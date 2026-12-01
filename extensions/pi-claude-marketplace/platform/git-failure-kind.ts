@@ -114,6 +114,9 @@ const ROWS: ReadonlyArray<readonly [Trigger, Outcome]> = [
     { kind: "remote-ref-missing" },
   ],
   [/^fatal: .*not our ref |^fatal: reference is not a tree: /m, { kind: "commit-missing" }],
+  // INR-03: git 2.56 and later report a checkout of a commit the clone lacks
+  // as an unreadable tree, where git 2.43 said "reference is not a tree".
+  [/^fatal: unable to read tree \([0-9a-f]{40,64}\)/m, { kind: "commit-missing" }],
   // SG-TRN-02: a protocol v0 server refuses a SHA it did not advertise.
   [/^error: Server does not allow request for unadvertised object /m, { kind: "commit-missing" }],
   [/^error: pathspec '.*' did not match any file/m, { kind: "local-ref-missing" }],
