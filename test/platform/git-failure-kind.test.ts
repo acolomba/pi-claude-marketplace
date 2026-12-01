@@ -64,6 +64,13 @@ const CORPUS: readonly CorpusRow[] = [
     failure: { kind: "https-auth", detail: "no-credential" },
   },
   {
+    label:
+      "a credential that credential.interactive=false keeps git 2.46 and later from asking for",
+    exitCode: 128,
+    stderr: "fatal: unable to get password from user\n",
+    failure: { kind: "https-auth", detail: "no-credential" },
+  },
+  {
     label: "a refused credential after a disabled prompt",
     exitCode: 128,
     stderr:

@@ -92,8 +92,11 @@ const ROWS: ReadonlyArray<readonly [Trigger, Outcome]> = [
   // git sent. git prints the bare 401 or 403 status line whether or not a
   // helper gave a credential, so that line reads as no credential sent.
   [/^fatal: Authentication failed for '/m, { kind: "https-auth", detail: "rejected" }],
+  // git 2.46 and later honor `credential.interactive=false`, which Pi sets
+  // (D-SG-05): with no credential they print "unable to get password from user"
+  // instead of the "terminal prompts disabled" line of git 2.43.
   [
-    /^fatal: could not read (?:Username|Password) for '|^fatal: .*terminal prompts disabled|^(?:fatal|error): .*The requested URL returned error: 40[13]\b/m,
+    /^fatal: could not read (?:Username|Password) for '|^fatal: .*terminal prompts disabled|^fatal: unable to get password from user|^(?:fatal|error): .*The requested URL returned error: 40[13]\b/m,
     { kind: "https-auth", detail: "no-credential" },
   ],
   // git prints this line for an HTTP 404, without the status.

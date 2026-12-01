@@ -3692,13 +3692,26 @@ async function taggedRepository(t: TestContext): Promise<{
   readonly dir: string;
   readonly initialOid: string;
   readonly secondOid: string;
+  /** Whether this git's `%(*objecttype)` stops at the inner tag of `tot`. */
+  readonly peelsTagOfTagOnce: boolean;
 }> {
   const { repository, secondOid } = await taggedHistory(t);
   const tree = await repository.run("rev-parse", `${secondOid}^{tree}`);
   await repository.run("tag", "tree-light", tree);
   await repository.run("tag", "-a", "-m", "tree", "tree-annotated", tree);
   await repository.run("update-ref", "refs/tags/blob-light", await repository.hashObject("blob"));
-  return { dir: repository.dir, initialOid: repository.initialOid, secondOid };
+  // git 2.43 peels a tag of a tag one level; git 2.56 peels it to the commit.
+  const peeledType = await repository.run(
+    "for-each-ref",
+    "--format=%(*objecttype)",
+    "refs/tags/tot",
+  );
+  return {
+    dir: repository.dir,
+    initialOid: repository.initialOid,
+    secondOid,
+    peelsTagOfTagOnce: peeledType.trim() === "tag",
+  };
 }
 
 describe("listLocalTags", () => {
@@ -3730,7 +3743,7 @@ describe("listLocalTags", () => {
     assert.deepStrictEqual(tags, []);
   });
 
-  test("D-SG-09, D-SG-13: lists with one local for-each-ref and peels only a tag of a tag again", async (t) => {
+  test("D-SG-09, D-SG-13: lists with one local for-each-ref and peels again only a tag of a tag that git left at its inner tag", async (t) => {
     // arrange
     setGitTimeoutVariable(t, "4321");
     const repository = await taggedRepository(t);
@@ -3760,14 +3773,18 @@ describe("listLocalTags", () => {
           operands: ["refs/tags"],
           timeoutMs: 4321,
         },
-        {
-          subcommand: "rev-parse",
-          lane: "local",
-          cwd: repository.dir,
-          options: ["--verify", "--quiet"],
-          operands: ["refs/tags/tot^{commit}"],
-          timeoutMs: 4321,
-        },
+        ...(repository.peelsTagOfTagOnce
+          ? [
+              {
+                subcommand: "rev-parse",
+                lane: "local",
+                cwd: repository.dir,
+                options: ["--verify", "--quiet"],
+                operands: ["refs/tags/tot^{commit}"],
+                timeoutMs: 4321,
+              },
+            ]
+          : []),
       ],
     );
   });
