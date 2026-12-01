@@ -64,7 +64,7 @@ Feature: Marketplace failed add
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
       | marketplace name                  | marketplace scope | marketplace status | id                                | name                              | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                                                                                                            | cause truncated |
-      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | source missing | project |       |                  | git clone --depth failed: repository-not-found, exit code 128, git printed: Cloning into '{uuid}'...; fatal: repository 'https://{git host}/acme/tools.git/' not found | false           |
+      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | source missing | project |       |                  | git clone --depth failed: repository-not-found, exit code 128, git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                              | status |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 404    |
@@ -83,7 +83,7 @@ Feature: Marketplace failed add
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
       | marketplace name                  | marketplace scope | marketplace status | id                                | name                              | status | reasons             | scope   | leaks | rollback partial | cause chain                                                                                                                                                                       | cause truncated |
-      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | network unreachable | project |       |                  | git clone --depth failed: network, exit code 128, git printed: Cloning into '{uuid}'...; fatal: unable to access 'https://{git host}/acme/tools.git/': {dropped connection error} | false           |
+      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | network unreachable | project |       |                  | git clone --depth failed: network, exit code 128, git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                              | status  |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | dropped |
@@ -154,7 +154,7 @@ Feature: Marketplace failed add
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
       | marketplace name                  | marketplace scope | marketplace status | id                                | name                              | status | reasons             | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                    | cause truncated |
-      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | network unreachable | project |       |                  | git clone --depth timed out after 1000 ms, This extension stopped git after 1 second, the time limit for one git command. A large repository can need more time. To raise the limit, start Pi with CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS set to a number of milliseconds, for example 300000 for 5 minutes., git printed: Cloning into '{uuid}'... | false           |
+      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | network unreachable | project |       |                  | git clone --depth timed out after 1000 ms, This extension stopped git after 1 second, the time limit for one git command. A large repository can need more time. To raise the limit, start Pi with CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS set to a number of milliseconds, for example 300000 for 5 minutes., git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                              | status  |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | dropped |

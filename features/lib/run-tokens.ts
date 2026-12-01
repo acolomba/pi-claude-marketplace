@@ -34,9 +34,12 @@
  * message with any number on the quoted temporary file, because
  * write-file-atomic numbers that file differently on every run. A message can
  * hold a sandbox path, so a result is projected through the error tokens
- * before any other. `{cut git output}` stands for the head of a cause chain
- * entry's git output that the extension's 500-character cut left, so a pin of
- * that output keeps its last three parts, wherever the cut fell (D-SG-32).
+ * before any other. `{git output}` stands for the whole of git's own output in
+ * a cause chain entry, `git printed: {git output}`, because git words its
+ * messages differently from release to release, so a scenario states that
+ * the extension showed git's output, not what git said (D-SG-31). An output
+ * that still holds an absolute path stays as written, so a missed redaction
+ * fails the pin (D-SG-35).
  */
 
 import path from "node:path";
@@ -78,13 +81,11 @@ const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 const CLONE_KEY_TOKEN = "{clone key}";
 // The staging folder of a plugin mirror, `mirror-<12 hex of the clone URL's hash>`.
 const MIRROR_FOLDER_PATTERN = /\bmirror-[0-9a-f]{12}\b/gu;
-const CUT_GIT_OUTPUT_TOKEN = "{cut git output}";
+const GIT_OUTPUT_TOKEN = "{git output}";
 const GIT_PRINTED_PREFIX = "git printed: ";
-// D-SG-32: the extension keeps the last 500 characters of git's output.
-const GIT_OUTPUT_LIMIT = 500;
-// The extension joins git's lines with `; `. A cut output keeps this many parts,
-// counted from the end.
-const KEPT_GIT_OUTPUT_PARTS = 3;
+// An absolute path that starts a word or a quoted string, as an unredacted
+// path in git's output would (D-SG-35).
+const ABSOLUTE_PATH_PATTERN = /(?:^|[\s'"(=])\/[\w.-]/u;
 
 /**
  * The error token of a skill file that a read-only skill directory keeps from
@@ -187,31 +188,41 @@ export function expandTokens(text: string, tokens: RunTokens): string {
 }
 
 /**
- * Returns the cause chain entry `entry` with the head of a cut git output read
- * as `{cut git output}`. The extension cuts git's output to its last 500
- * characters (D-SG-32), so the cut point moves with the length of each line,
- * such as a git host address whose port has fewer digits, or a git release
- * that words a line differently. An entry whose output is exactly that long
- * keeps only its last three `; `-separated parts. Any other entry stays as it
- * is.
+ * Returns the cause chain entry `entry` with git's own output read as
+ * `{git output}` (D-SG-31). An output that holds an absolute path stays as it
+ * is, so the scenario shows the path that the extension failed to redact
+ * (D-SG-35). Any other entry stays as it is.
  */
-function cutGitOutputHead(entry: string): string {
+function gitOutputToken(entry: string): string {
   if (!entry.startsWith(GIT_PRINTED_PREFIX)) {
     return entry;
   }
 
-  const parts = entry.slice(GIT_PRINTED_PREFIX.length).split("; ");
-  const cut = entry.length - GIT_PRINTED_PREFIX.length === GIT_OUTPUT_LIMIT;
-  return cut && parts.length > KEPT_GIT_OUTPUT_PARTS
-    ? `${GIT_PRINTED_PREFIX}${[CUT_GIT_OUTPUT_TOKEN, ...parts.slice(-KEPT_GIT_OUTPUT_PARTS)].join("; ")}`
-    : entry;
+  const output = entry.slice(GIT_PRINTED_PREFIX.length);
+  return ABSOLUTE_PATH_PATTERN.test(output) ? entry : `${GIT_PRINTED_PREFIX}${GIT_OUTPUT_TOKEN}`;
+}
+
+/**
+ * Returns `text` with git's output at the end of each line read as
+ * `{git output}`, for a notice that shows a cause chain on one line,
+ * `... -> git printed: <output>` (D-SG-31). A line whose output holds an
+ * absolute path stays as it is (D-SG-35).
+ */
+export function projectGitOutputLines(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const at = line.indexOf(GIT_PRINTED_PREFIX);
+      return at === -1 ? line : `${line.slice(0, at)}${gitOutputToken(line.slice(at))}`;
+    })
+    .join("\n");
 }
 
 /**
  * Projects the result value `value` of the field `key` back to tokens. A
  * `lastUpdatedAt` inside the scenario's window becomes `{scenario time}`.
- * Otherwise a `causeChain` entry of a cut git output first reads its head as
- * `{cut git output}`. Then every occurrence of a recorded error message, then
+ * Otherwise a `causeChain` entry of git's output first reads that output as
+ * `{git output}`. Then every occurrence of a recorded error message, then
  * of that message with its quoted paths cut, becomes its error token. For
  * `{read-only skill directory removal error}` alone, the cut paths can also
  * stand at any path that ends in the same segment (D-PL6-16), and for
@@ -231,7 +242,7 @@ export function projectTokens(key: string, value: string, tokens: RunTokens): st
     return SCENARIO_TIME_TOKEN;
   }
 
-  let projected = key === "causeChain" ? cutGitOutputHead(value) : value;
+  let projected = key === "causeChain" ? gitOutputToken(value) : value;
   for (const [token, standsFor] of tokens.errors) {
     projected = projected
       .replaceAll(standsFor, token)

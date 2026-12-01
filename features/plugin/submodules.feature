@@ -360,7 +360,7 @@ Feature: Plugin submodules
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id        | name | status | reasons            | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                          | cause truncated |
-      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {cut git output}; fatal: transport 'file' not allowed; fatal: clone of 'file:///home/author/toolkit.git' into submodule path 'skills' failed; Failed to clone 'skills' a second time, aborting | false           |
+      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                             | status |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
@@ -390,7 +390,7 @@ Feature: Plugin submodules
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id        | name | status | reasons            | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                       | cause truncated |
-      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {cut git output}; fatal: transport 'file' not allowed; fatal: clone of '[redacted path]; Failed to clone 'vendored' a second time, aborting | false           |
+      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                             | status |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
@@ -421,7 +421,7 @@ Feature: Plugin submodules
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id        | name | status | reasons            | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                       | cause truncated |
-      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {cut git output}; fatal: transport 'file' not allowed; fatal: clone of '[redacted path]; Failed to clone 'vendored' a second time, aborting | false           |
+      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                             | status |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
@@ -448,7 +448,7 @@ Feature: Plugin submodules
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id        | name | status | reasons            | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                   | cause truncated |
-      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {cut git output}; fatal: transport 'ext' not allowed; fatal: clone of 'ext::sh -c touch% ~/submodule-command-ran' into submodule path 'skills' failed; Failed to clone 'skills' a second time, aborting | false           |
+      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                             | status |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
@@ -477,7 +477,7 @@ Feature: Plugin submodules
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id        | name | status | reasons            | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                   | cause truncated |
-      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {cut git output}; fatal: transport 'ext' not allowed; fatal: clone of 'ext::sh -c touch% ~/submodule-command-ran' into submodule path 'skills' failed; Failed to clone 'skills' a second time, aborting | false           |
+      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                             | status |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
@@ -508,7 +508,7 @@ Feature: Plugin submodules
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id        | name | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                           | cause truncated |
-      | gits             | project           | urlp@gits | urlp | failed | source missing | project |       |                  | git clone --depth failed: commit-missing, exit code 128, git printed: Cloning into 'mirror-{clone key}'...; Submodule 'skills' (https://{git host}/acme/toolkit.git) registered for path 'skills'; Cloning into 'skills'...; fatal: remote error: upload-pack: not our ref {urlp commit 1}; fatal: Fetched in submodule path 'skills', but it did not contain {urlp commit 1}. Direct fetching of that commit failed. | false           |
+      | gits             | project           | urlp@gits | urlp | failed | source missing | project |       |                  | git clone --depth failed: commit-missing, exit code 128, git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                                | status |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack    | 200    |
@@ -544,7 +544,7 @@ Feature: Plugin submodules
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id        | name | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                 | cause truncated |
-      | gits             | project           | urlp@gits | urlp | failed | source missing | project |       |                  | git clone --depth failed: repository-not-found, exit code 1, git printed: {cut git output}; fatal: repository 'https://{git host}/acme/missing.git/' not found; fatal: clone of 'https://{git host}/acme/missing.git' into submodule path 'skills' failed; Failed to clone 'skills' a second time, aborting | false           |
+      | gits             | project           | urlp@gits | urlp | failed | source missing | project |       |                  | git clone --depth failed: repository-not-found, exit code 1, git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                                | status |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack    | 200    |
@@ -573,7 +573,7 @@ Feature: Plugin submodules
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id        | name | status | reasons        | scope   | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | cause truncated | leaks | rollback partial |
-      | gits             | project           | urlp@gits | urlp | failed | source missing | project | git clone --depth failed: repository-not-found, exit code 1, git printed: {cut git output}; fatal: repository 'https://{git host}/acme/missing.git/' not found; fatal: clone of 'https://{git host}/acme/missing.git' into submodule path 'skills' failed; Failed to clone 'skills' a second time, aborting | false           |       |                  |
+      | gits             | project           | urlp@gits | urlp | failed | source missing | project | git clone --depth failed: repository-not-found, exit code 1, git printed: {git output} | false           |       |                  |
     Then the git host receives these requests:
       | method | path                                                | status |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack    | 200    |
@@ -605,7 +605,7 @@ Feature: Plugin submodules
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id        | name | status | reasons            | scope   | version | leaks | rollback partial | cause chain                                                                                                                                                                                                       | cause truncated |
-      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project | 1.0.0   |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {cut git output}; fatal: transport 'file' not allowed; fatal: clone of '[redacted path]; Failed to clone 'vendored' a second time, aborting | false           |
+      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project | 1.0.0   |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                             | status |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |
@@ -642,7 +642,7 @@ Feature: Plugin submodules
       | tally warnings | 0                              |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id        | name | status | reasons            | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                       | cause truncated |
-      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {cut git output}; fatal: transport 'file' not allowed; fatal: clone of '[redacted path]; Failed to clone 'vendored' a second time, aborting | false           |
+      | gits             | project           | urlp@gits | urlp | failed | unsupported source | project |       |                  | git clone --depth failed: protocol-refused, exit code 1, git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                             | status |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack | 200    |

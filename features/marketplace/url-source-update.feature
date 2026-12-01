@@ -17,7 +17,7 @@ Feature: Marketplace url source update
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | marketplace status | id    | name  | status | reasons       | scope   | leaks | rollback partial | cause chain                                                                                                           | cause truncated |
-      | tools            | project           | failed             | tools | tools | failed | network error | project |       |                  | <status> on https://{git host}/acme/tools.git, git ls-remote failed: <kind>, exit code 128, git printed: <git output> | false           |
+      | tools            | project           | failed             | tools | tools | failed | network error | project |       |                  | <status> on https://{git host}/acme/tools.git, git ls-remote failed: <kind>, exit code 128, git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                              | status   |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | <status> |
@@ -43,7 +43,7 @@ Feature: Marketplace url source update
       | cascade | info     | false        |                              | Marketplace update | 0              | 0              | 1                   |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | marketplace status | marketplace reasons | id    | name  | status | reasons             | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                | cause truncated |
-      | tools            | project           | failed             |                     | tools | tools | failed | network unreachable | project |       |                  | Failed to update marketplace "tools"., git ls-remote failed: network, exit code 128, git printed: fatal: unable to access 'https://{git host}/acme/tools.git/': {dropped connection error} | false           |
+      | tools            | project           | failed             |                     | tools | tools | failed | network unreachable | project |       |                  | Failed to update marketplace "tools"., git ls-remote failed: network, exit code 128, git printed: {git output} | false           |
       | extras           | project           | skipped            | up-to-date          |       |       |        |                     |         |       |                  |                                                                                                                                                                                            |                 |
 
   Scenario: Updating a url marketplace an earlier version recorded with a clone url ending in .json still fetches from its git host
@@ -79,7 +79,7 @@ Feature: Marketplace url source update
       | summary      | Some operations need attention. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | marketplace status | id    | name  | status  | reasons             | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                  | cause truncated | marketplace reasons |
-      | tools            | project           | skipped            | tools | tools | skipped | network unreachable | project |       |                  | Marketplace remote unreachable, keeping existing clone (CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE), git ls-remote failed: network, exit code 128, git printed: fatal: unable to access 'https://{git host}/acme/tools.git/': {dropped connection error} | false           | network unreachable |
+      | tools            | project           | skipped            | tools | tools | skipped | network unreachable | project |       |                  | Marketplace remote unreachable, keeping existing clone (CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE), git ls-remote failed: network, exit code 128, git printed: {git output} | false           | network unreachable |
     Then the git host receives these requests:
       | method | path                                              | status  |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | dropped |
@@ -142,7 +142,7 @@ Feature: Marketplace url source update
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | marketplace status | id    | name  | status | reasons             | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                | cause truncated |
-      | tools            | project           | failed             | tools | tools | failed | network unreachable | project |       |                  | Failed to update marketplace "tools"., git ls-remote failed: network, exit code 128, git printed: fatal: unable to access 'https://{git host}/acme/tools.git/': {dropped connection error} | false           |
+      | tools            | project           | failed             | tools | tools | failed | network unreachable | project |       |                  | Failed to update marketplace "tools"., git ls-remote failed: network, exit code 128, git printed: {git output} | false           |
     Then the git host receives these requests:
       | method | path                                              | status  |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | dropped |

@@ -294,7 +294,7 @@ Feature: Plugin autoapply
       | reconcile-applied-cascade | error    | false        | A plugin operation has failed. | Reconcile   | 1              | 0              |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id       | name | status | reasons        | scope   | leaks | rollback partial | clone note | clone url                       | cause chain                                                                                                                                                                                                               | cause truncated |
-      | gits             | project           | ghp@gits | ghp  | failed | source missing | project |       |                  | via-https  | https://github.com/acme/ghp.git | git clone --depth failed: repository-not-found, exit code 128, git printed: Cloning into 'mirror-{clone key}'...; fatal: repository 'https://{git host}/acme/ghp.git/' not found, fetched https://{git host}/acme/ghp.git | false           |
+      | gits             | project           | ghp@gits | ghp  | failed | source missing | project |       |                  | via-https  | https://github.com/acme/ghp.git | git clone --depth failed: repository-not-found, exit code 128, git printed: {git output}, fetched https://{git host}/acme/ghp.git | false           |
     Then the project scope has no installed plugins
     When the user runs "/claude:plugin pending --scope project"
     Then the result has these fields:

@@ -135,7 +135,7 @@ Feature: Marketplace url source
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
       | marketplace name                  | marketplace scope | marketplace status | id                                | name                              | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                                                                                                            | cause truncated |
-      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | source missing | project |       |                  | git clone --depth failed: repository-not-found, exit code 128, git printed: Cloning into '{uuid}'...; fatal: repository 'https://{git host}/acme/tools.git/' not found | false           |
+      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | source missing | project |       |                  | git clone --depth failed: repository-not-found, exit code 128, git printed: {git output} | false           |
     Then the "claude-plugins.json" file of the project scope does not exist
     Then the git host receives these requests:
       | method | path                                              | status |
@@ -151,7 +151,7 @@ Feature: Marketplace url source
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
       | marketplace name                          | marketplace scope | marketplace status | id                                        | name                                      | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                            | cause truncated |
-      | https://{git host}/acme/tools.git#missing | project           | failed             | https://{git host}/acme/tools.git#missing | https://{git host}/acme/tools.git#missing | failed | source missing | project |       |                  | git clone --depth failed: remote-ref-missing, exit code 128, git printed: Cloning into '{uuid}'...; warning: Could not find remote branch missing to clone.; fatal: Remote branch missing not found in upstream origin | false           |
+      | https://{git host}/acme/tools.git#missing | project           | failed             | https://{git host}/acme/tools.git#missing | https://{git host}/acme/tools.git#missing | failed | source missing | project |       |                  | git clone --depth failed: remote-ref-missing, exit code 128, git printed: {git output} | false           |
     Then the "claude-plugins.json" file of the project scope does not exist
     Then the git host receives these requests:
       | method | path                                              | status |
@@ -199,7 +199,7 @@ Feature: Marketplace url source
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
       | marketplace name                  | marketplace scope | marketplace status | id                                | name                              | status | reasons             | scope   | leaks | rollback partial | cause chain                                                                                                                                                                       | cause truncated |
-      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | network unreachable | project |       |                  | git clone --depth failed: network, exit code 128, git printed: Cloning into '{uuid}'...; fatal: unable to access 'https://{git host}/acme/tools.git/': {dropped connection error} | false           |
+      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | network unreachable | project |       |                  | git clone --depth failed: network, exit code 128, git printed: {git output} | false           |
     Then the "claude-plugins.json" file of the project scope does not exist
     Then the git host receives these requests:
       | method | path                                              | status  |
@@ -215,7 +215,7 @@ Feature: Marketplace url source
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
       | marketplace name                 | marketplace scope | marketplace status | id                               | name                             | status | reasons             | scope   | leaks | rollback partial | cause chain                                                                                                                                                                   | cause truncated |
-      | http://{git host}/acme/tools.git | project           | failed             | http://{git host}/acme/tools.git | http://{git host}/acme/tools.git | failed | network unreachable | project |       |                  | git clone --depth failed: network, exit code 128, git printed: Cloning into '{uuid}'...; fatal: unable to access 'http://{git host}/acme/tools.git/': Empty reply from server | false           |
+      | http://{git host}/acme/tools.git | project           | failed             | http://{git host}/acme/tools.git | http://{git host}/acme/tools.git | failed | network unreachable | project |       |                  | git clone --depth failed: network, exit code 128, git printed: {git output} | false           |
     Then the "claude-plugins.json" file of the project scope does not exist
     Then the git host accepts 1 connection and receives no request
 
@@ -230,7 +230,7 @@ Feature: Marketplace url source
       | summary      | Some operations have failed. |
     Then the result lists these plugins:
       | marketplace name                  | marketplace scope | marketplace status | id                                | name                              | status | reasons       | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                                                                      | cause truncated |
-      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | network error | project |       |                  | <status> on https://{git host}/acme/tools.git, git clone --depth failed: network, exit code 128, git printed: Cloning into '{uuid}'...; fatal: unable to access 'https://{git host}/acme/tools.git/': The requested URL returned error: <status> | false           |
+      | https://{git host}/acme/tools.git | project           | failed             | https://{git host}/acme/tools.git | https://{git host}/acme/tools.git | failed | network error | project |       |                  | <status> on https://{git host}/acme/tools.git, git clone --depth failed: network, exit code 128, git printed: {git output} | false           |
     Then the "claude-plugins.json" file of the project scope does not exist
     Then the git host receives these requests:
       | method | path                                              | status   |

@@ -279,6 +279,6 @@ Feature: Marketplace background update
 
       ⊘ tools [project] (failed)
         ⊘ tools (failed) {authentication required}
-          cause: Failed to update marketplace "tools". -> git ls-remote failed: https-auth, exit code 128 -> HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds. -> git printed: fatal: could not read Username for 'https://{git host}': terminal prompts disabled
+          cause: Failed to update marketplace "tools". -> git ls-remote failed: https-auth, exit code 128 -> HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds. -> git printed: {git output}
       """
     Then the tui session reports no notice

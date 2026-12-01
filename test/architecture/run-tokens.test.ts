@@ -2,14 +2,13 @@
  * @fileoverview Pins the run-token projections of a cause chain entry: the
  * `{uuid}` and `{clone key}` tokens that stand for a clone's random staging
  * folder and a plugin mirror's key, the recorded error token of a dropped
- * connection, and the `{cut git output}` token that stands for the head of a
- * git output the extension cut.
+ * connection, and the `{git output}` token that stands for git's own output.
  */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { projectTokens } from "../../features/lib/run-tokens.ts";
+import { projectGitOutputLines, projectTokens } from "../../features/lib/run-tokens.ts";
 
 import type { RunTokens } from "../../features/lib/run-tokens.ts";
 
@@ -29,13 +28,13 @@ function runTokens(overrides: Partial<RunTokens> = {}): RunTokens {
 
 test("projects a lowercase UUID in a cause chain entry, one that starts with a digit included", () => {
   // arrange
-  const entry = "git printed: Cloning into '0b5a2f4c-9d3e-4a1b-8c7d-6e5f4a3b2c1d'...; fatal: no";
+  const entry = "staging folder '0b5a2f4c-9d3e-4a1b-8c7d-6e5f4a3b2c1d' kept";
 
   // act
   const projected = projectTokens("causeChain", entry, runTokens());
 
   // assert
-  assert.strictEqual(projected, "git printed: Cloning into '{uuid}'...; fatal: no");
+  assert.strictEqual(projected, "staging folder '{uuid}' kept");
 });
 
 test("keeps a UUID under a key other than the cause chain", () => {
@@ -104,56 +103,46 @@ test("projects the recorded words of a dropped connection in any key", () => {
   );
 });
 
-// The lines of a submodule clone that git refused, joined as a cause chain
-// entry joins them, with the git host at `host`.
-function refusedCloneLines(host: string): string {
-  return [
-    "Submodule 'a' registered",
-    "Cloning into 'a'...",
-    "fatal: transport 'file' not allowed",
-    `fatal: clone of 'https://${host}/acme/a.git' failed`,
-    "Failed to clone 'a', aborting",
-  ].join("; ");
-}
-
-// Filler that makes the refused clone lines `length` characters long.
-function fillerTo(length: number): string {
-  return "x".repeat(length - refusedCloneLines("127.0.0.1:4443").length);
-}
-
-test("reads the head of a git output cut to 500 characters as the cut and keeps its last three parts", () => {
+test("reads git's output in a cause chain entry as the git output token", () => {
   // arrange
-  const entry = `git printed: ${fillerTo(500)}${refusedCloneLines("127.0.0.1:4443")}`;
+  const entry = "git printed: Cloning into 'x'...; fatal: unable to get password from user";
 
   // act
   const projected = projectTokens("causeChain", entry, runTokens());
 
   // assert
-  assert.strictEqual(
-    projected,
-    "git printed: {cut git output}; fatal: transport 'file' not allowed; " +
-      "fatal: clone of 'https://{git host}/acme/a.git' failed; Failed to clone 'a', aborting",
-  );
+  assert.strictEqual(projected, "git printed: {git output}");
 });
 
-test("keeps a git output shorter than the cut as it is", () => {
+test("keeps git's output that still holds an absolute path, so a missed redaction shows", () => {
   // arrange
-  const entry = `git printed: ${fillerTo(499)}${refusedCloneLines("127.0.0.1:4443")}`;
+  const entry = "git printed: fatal: could not create work tree dir '/home/u/x': Permission denied";
 
   // act
   const projected = projectTokens("causeChain", entry, runTokens());
 
   // assert
-  assert.strictEqual(projected, `git printed: ${fillerTo(499)}${refusedCloneLines("{git host}")}`);
+  assert.strictEqual(projected, entry);
 });
 
-test("keeps a cut git output under a key other than the cause chain", () => {
+test("keeps git's output under a key other than the cause chain", () => {
   // arrange
-  const value = `git printed: ${fillerTo(500)}${refusedCloneLines("127.0.0.1:4443")}`;
+  const value = "git printed: fatal: unable to get password from user";
 
   // act
   const projected = projectTokens("text", value, runTokens());
 
   // assert
-  assert.strictEqual(projected, `git printed: ${fillerTo(500)}${refusedCloneLines("{git host}")}`);
+  assert.strictEqual(projected, value);
+});
+
+test("reads git's output at the end of a notice line as the git output token", () => {
+  // arrange
+  const text = "  cause: Failed. -> git printed: fatal: terminal prompts disabled\nnext line";
+
+  // act
+  const projected = projectGitOutputLines(text);
+
+  // assert
+  assert.strictEqual(projected, "  cause: Failed. -> git printed: {git output}\nnext line");
 });

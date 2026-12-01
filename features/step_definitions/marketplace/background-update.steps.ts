@@ -9,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Given, Then, When } from "@cucumber/cucumber";
 
 import { backgroundUpdateNoticeTexts, tuiNoticeTexts } from "../../lib/pi-tui.ts";
-import { projectTokens } from "../../lib/run-tokens.ts";
+import { projectGitOutputLines, projectTokens } from "../../lib/run-tokens.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -154,7 +154,7 @@ Then(
     assert.match(first, /^\[[\w-]+\] [^{]*$/u, "the notice starts with its tag and no run token");
     await tui.waitForTextAfter(first, mark, DEBUG_OUTPUT_MS);
     await tui.waitForQuiet(DEBUG_OUTPUT_QUIET_MS, DEBUG_OUTPUT_MS);
-    const lines = projectTokens("", tui.textAfter(mark), this.tokens)
+    const lines = projectGitOutputLines(projectTokens("", tui.textAfter(mark), this.tokens))
       .split(/\r?\n/u)
       .map((line) => line.trimEnd());
     const start = lines.indexOf(first);
