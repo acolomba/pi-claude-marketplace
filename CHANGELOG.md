@@ -30,6 +30,7 @@
   - A marketplace `ref` can now be the full commit id of a commit that a branch or tag holds.
   - A submodule URL that is a local path, a `file://` URL, or an `ext::` command now fails as `{unsupported source}`.
   - `GIT_ALLOW_PROTOCOL` now limits the protocols that git uses, as in Claude Code.
+  - A plugin pinned to a commit that its repository lacks still fails as `{source missing}`, and the message now shows git's own checkout error, as in Claude Code.
 
 - A plugin with no component that Pi supports, such as an LSP-only plugin, is now `unavailable`, and `--partial` cannot install it. (#339)
 

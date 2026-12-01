@@ -513,7 +513,7 @@ Feature: Plugin git source
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id       | name | status | reasons        | scope   | leaks | rollback partial | cause chain                                                                                       | cause truncated | clone note | clone url                       |
-      | gits             | project           | ghp@gits | ghp  | failed | source missing | project |       |                  | A fresh clone from the git host does not hold the commit 0123456789abcdef0123456789abcdef01234567 | false           | via-https  | https://github.com/acme/ghp.git |
+      | gits             | project           | ghp@gits | ghp  | failed | source missing | project |       |                  | git checkout -f failed: commit-missing, exit code 128, git printed: {git output}                  | false           | via-https  | https://github.com/acme/ghp.git |
     Then the git host receives these requests:
       | method | path                                            | status |
       | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |

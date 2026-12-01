@@ -8,7 +8,6 @@ import {
   HostedManifestHttpError,
   InvalidGitHubRepositoryError,
   MarketplaceCommitRefusedError,
-  PinnedCommitMissingError,
   StoredCredentialRejectedError,
   SubmoduleCheckError,
   SubmoduleCommitMismatchError,
@@ -142,13 +141,6 @@ describe("classifyGitFailure", () => {
       remoteUrl: REMOTE_URL,
       expected: { reason: "authentication required" },
     },
-    {
-      title: "INR-03: classifies a pin the fresh clone does not hold as source missing",
-      createFailure: () => new PinnedCommitMissingError("0123abc"),
-      rule: MARKETPLACE_REFRESH_RULE,
-      remoteUrl: REMOTE_URL,
-      expected: { reason: "source missing" },
-    },
     ...[
       { label: "the plugin-clone rule", rule: PLUGIN_CLONE_RULE },
       { label: "the fetch rule", rule: UNKNOWN_RULE },
@@ -276,9 +268,9 @@ describe("classifyGitFailure", () => {
       expected: { reason: "source missing" },
     },
     {
-      title: "INR-02: classifies a missing pin behind a cleanup leak",
+      title: "D-SG-41, INR-02: classifies a checkout of a missing pin behind a cleanup leak",
       createFailure: () =>
-        appendLeakToError(new PinnedCommitMissingError("0123abc"), "staging leaked"),
+        appendLeakToError(gitCommandFailure({ kind: "commit-missing" }), "staging leaked"),
       rule: PLUGIN_CLONE_RULE,
       remoteUrl: undefined,
       expected: { reason: "source missing" },
@@ -516,7 +508,7 @@ describe("classifyGitFailure", () => {
       expected: { reason: "network error" },
     },
     ...(["commit-missing", "pin-mismatch"] as const).map((kind) => ({
-      title: `INR-03: classifies a ${kind} failure as source missing`,
+      title: `D-SG-41: classifies a ${kind} failure as source missing`,
       createFailure: () => gitCommandFailure({ kind }),
       rule: MARKETPLACE_REFRESH_RULE,
       remoteUrl: REMOTE_URL,

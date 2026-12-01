@@ -43,7 +43,6 @@ import {
   MarketplaceNotFoundError,
   MarketplaceSourceUndeclarableError,
   MarketplaceUpdateError,
-  PinnedCommitMissingError,
   PluginInBaseLayerOnlyError,
   PluginInLocalLayerOnlyError,
   PluginMirrorInUseError,
@@ -941,27 +940,6 @@ describe("InvalidGitHubRepositoryError", () => {
         name: "InvalidGitHubRepositoryError",
         message: "Invalid GitHub repository format: evil:x/ghp. Expected format: owner/repo",
         repository: "evil:x/ghp",
-      },
-    );
-  });
-});
-
-describe("PinnedCommitMissingError", () => {
-  test("names the commit a fresh clone does not hold, with no chained cause", () => {
-    // arrange
-    const sha = "0123abc";
-
-    // act
-    const error = new PinnedCommitMissingError(sha);
-
-    // assert
-    assert.deepStrictEqual(
-      { name: error.name, message: error.message, sha: error.sha, cause: error.cause },
-      {
-        name: "PinnedCommitMissingError",
-        message: "A fresh clone from the git host does not hold the commit 0123abc",
-        sha: "0123abc",
-        cause: undefined,
       },
     );
   });

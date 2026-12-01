@@ -49,7 +49,6 @@ import { saveState } from "../../../extensions/pi-claude-marketplace/persistence
 import {
   GitCommandError,
   GitHubTransportsFailedError,
-  PinnedCommitMissingError,
   PluginMirrorInUseError,
   SubmoduleCheckError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -454,9 +453,14 @@ void test("C5: sha wins over ref -- the clone names no branch, the commit fetch 
   );
 });
 
-/** INR-03 / INR-06: the typed missing-pin error, with no library advice chained under it. */
-function isPinnedCommitMissing(err: unknown, pin: string): boolean {
-  return err instanceof PinnedCommitMissingError && err.sha === pin && err.cause === undefined;
+/** D-SG-41: a checkout of a commit the host lacks fails as git's own checkout failure. */
+function isMissingPinCheckout(err: unknown): boolean {
+  assert.ok(err instanceof GitCommandError);
+  assert.deepStrictEqual(
+    { kind: err.kind, operation: err.operation },
+    { kind: "commit-missing", operation: "checkout -f" },
+  );
+  return true;
 }
 
 /** The ladder's git calls of one pinned clone, in the order they ran. */
@@ -600,7 +604,7 @@ void test("SG-TRN-02: a HEAD other than the pin fails as pin-mismatch and leaves
   );
 });
 
-void test("INR-03: a checkout that finds no commit after the ladder is a commit the host lacks", async (t) => {
+void test("D-SG-41: a checkout that finds no commit after the ladder fails as git's checkout failure", async (t) => {
   // arrange
   const locations = await freshLocations(t);
   const base = createGitOps();
@@ -616,7 +620,7 @@ void test("INR-03: a checkout that finds no commit after the ladder is a commit 
   const materializing = materializeExamplePin(locations, gitOps, PIN_40, "v1.5.5");
 
   // assert
-  await assert.rejects(materializing, (err: unknown) => isPinnedCommitMissing(err, PIN_40));
+  await assert.rejects(materializing, isMissingPinCheckout);
   await assertStagingRemoved(base.state);
 });
 
@@ -785,15 +789,13 @@ void test("SG-TRN-02: real git reaches a pin only on the source's ref after the 
   );
 });
 
-void test("INR-03: real git ends an unknown pin in a commit the host lacks after the rungs", async (t) => {
+void test("D-SG-41: real git ends an unknown pin in its checkout failure after the rungs", async (t) => {
   // arrange
   const remote = await ladderRemote(t);
   const run = await materializeOnSystemGit(t, { url: remote.url, pin: MISSING_OID });
 
   // act & assert
-  await assert.rejects(run.materializing, (err: unknown) =>
-    isPinnedCommitMissing(err, MISSING_OID),
-  );
+  await assert.rejects(run.materializing, isMissingPinCheckout);
   assert.deepStrictEqual(run.operations(), [
     ...LADDER_START,
     "rev-parse --is-shallow-repository",
@@ -806,7 +808,7 @@ void test("INR-03: real git ends an unknown pin in a commit the host lacks after
 // writes `.git/shallow`, so the ladder runs the unshallow rung, which succeeds,
 // and only then reads the missing commit. A complete clone, which skips the
 // rung, comes only from a clone without `--depth`.
-void test("INR-03: a depth-1 clone of a one-commit repository is shallow, so real git runs the unshallow rung and ends the same way", async (t) => {
+void test("D-SG-41: a depth-1 clone of a one-commit repository is shallow, so real git runs the unshallow rung and ends the same way", async (t) => {
   // arrange
   const repository = await createGitTestRepository(t, { boundary: "local" });
   const run = await materializeOnSystemGit(t, {
@@ -815,9 +817,7 @@ void test("INR-03: a depth-1 clone of a one-commit repository is shallow, so rea
   });
 
   // act & assert
-  await assert.rejects(run.materializing, (err: unknown) =>
-    isPinnedCommitMissing(err, MISSING_OID),
-  );
+  await assert.rejects(run.materializing, isMissingPinCheckout);
   assert.deepStrictEqual(run.operations(), [
     ...LADDER_START,
     "rev-parse --is-shallow-repository",

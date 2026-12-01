@@ -12,9 +12,8 @@
 //
 // Every rung narrows a project error by `instanceof`, one rung per producer
 // that can still reach the ladder: a `GitCommandError` from the system git
-// process by its closed `kind` (SG-PRC-05, D-SG-01), `PinnedCommitMissingError`
-// from the pinned fetch, and `HostedManifestHttpError` from the hosted catalog
-// download (D-PL5-07). The GAUTH-04 refusal in `platform/git.ts`,
+// process by its closed `kind` (SG-PRC-05, D-SG-01), and
+// `HostedManifestHttpError` from the hosted catalog download (D-PL5-07). The GAUTH-04 refusal in `platform/git.ts`,
 // `StoredCredentialRejectedError`, is a `GitCommandError` and takes that rung.
 // A `GitHubTransportsFailedError` from a GitHub clone that failed over both
 // transports takes its last attempt's rung (OQ-8), and an
@@ -31,7 +30,6 @@ import {
   HostedManifestHttpError,
   InvalidGitHubRepositoryError,
   MarketplaceCommitRefusedError,
-  PinnedCommitMissingError,
   SubmoduleCheckError,
   SubmoduleCommitMismatchError,
   withoutCleanupLeaks,
@@ -81,8 +79,6 @@ const SOURCE_MISSING_HTTP_STATUSES = new Set([404, 410]);
  *   - a `GitCommandError` from the system git process -> the reason of its
  *     kind (`classifyGitCommandFailure`, SG-PRC-05), a refused stored
  *     credential (GAUTH-04) included, which reads `authentication required`;
- *   - a `PinnedCommitMissingError`, a pin that the fresh clone does not hold
- *     -> `source missing` (INR-03);
  *   - a `HostedManifestHttpError`, the hosted catalog download's non-2xx
  *     answer -> `classifyHostedStatus` (D-PL5-10);
  *   - any other error without an errno code -> `network error` when
@@ -145,10 +141,6 @@ export function classifyGitFailure(
     return classifyGitCommandFailure(error.failure, rule, framedUrl(error, remoteUrl));
   }
 
-  if (error instanceof PinnedCommitMissingError) {
-    return { reason: "source missing" };
-  }
-
   if (error instanceof HostedManifestHttpError) {
     return classifyHostedStatus(error.data.statusCode, rule, remoteUrl);
   }
@@ -209,7 +201,7 @@ type GitFailureClassification = ReturnType<typeof classifyGitFailure>;
  *     give the same reason;
  *   - `timeout` -> `network unreachable`;
  *   - `remote-error` -> `network error`: the host answered and refused;
- *   - `commit-missing` and `pin-mismatch` -> `source missing` (INR-03);
+ *   - `commit-missing` and `pin-mismatch` -> `source missing`;
  *   - `protocol-refused` -> `unsupported source`: the source, or a submodule
  *     URL inside it, names a transport git refuses, such as `file://`, a
  *     local path, or `ext::` (D-SG-38);

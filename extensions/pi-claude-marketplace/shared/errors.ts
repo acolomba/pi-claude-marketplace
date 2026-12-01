@@ -1236,19 +1236,6 @@ export class DependencyCascadeError extends Error {
 }
 
 /**
- * INR-03: a fresh clone of a git plugin source does not hold the commit the
- * marketplace pins. The message is the whole cause (INR-06).
- */
-export class PinnedCommitMissingError extends Error {
-  readonly sha: string;
-  constructor(sha: string) {
-    super(`A fresh clone from the git host does not hold the commit ${sha}`);
-    this.name = "PinnedCommitMissingError";
-    this.sha = sha;
-  }
-}
-
-/**
  * D-SG-40, D-SG-36: a clone git made that this extension refuses to use. Only
  * its subclasses are built, one per refusal, and each message is the whole
  * cause. When git or the filesystem refused a step, its error is the cause.

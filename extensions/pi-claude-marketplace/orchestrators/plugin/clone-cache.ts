@@ -40,7 +40,6 @@ import {
   appendLeakToError,
   errorMessage,
   GitCommandError,
-  PinnedCommitMissingError,
   PluginMirrorInUseError,
   type GitFailure,
 } from "../../shared/errors.ts";
@@ -188,7 +187,7 @@ function mirrorCheck(submodules: boolean): CloneSwapArgs["checkStaging"] {
 }
 
 /**
- * SG-TRN-02, C5, INR-03: Claude Code's pin ladder. A depth-1 clone with no
+ * SG-TRN-02, C5, D-SG-41: Claude Code's pin ladder. A depth-1 clone with no
  * checkout and no `--branch`, then `fetchCommit` (`fetch --depth 1 origin
  * <pin>`, and `fetch --unshallow origin [<ref>]` when the clone is shallow),
  * then a checkout of the pin, then a check that `HEAD` is the pin.
@@ -197,8 +196,9 @@ function mirrorCheck(submodules: boolean): CloneSwapArgs["checkStaging"] {
  * checked out, and compared as git prints it. A fetch that brings no such
  * commit (`commit-missing`, which a complete clone throws because it skips
  * the unshallow rung) leaves the answer to the checkout; any other fetch
- * failure propagates. A checkout that finds no commit is
- * `PinnedCommitMissingError(pin)`. A `HEAD` other than the pin is a
+ * failure propagates. A checkout that fails, a commit the host lacks
+ * included, propagates as git's own failure, as Claude Code's does (D-SG-41).
+ * A `HEAD` other than the pin is a
  * `pin-mismatch` GitCommandError (`source missing`), and the caller removes
  * the staging tree before anything is promoted.
  */
@@ -230,26 +230,12 @@ async function cloneAtPin(
     }
   }
 
-  try {
-    await gitOps.checkout({ dir: stagingDir, ref: pin });
-  } catch (checkoutErr) {
-    throw asPinnedCommitMissing(checkoutErr, args.pin);
-  }
+  await gitOps.checkout({ dir: stagingDir, ref: pin });
 
   const head = await gitOps.resolveRef({ dir: stagingDir, ref: "HEAD" });
   if (head !== pin) {
     throw new GitCommandError({ kind: "pin-mismatch" }, { operation: "rev-parse --verify" });
   }
-}
-
-/**
- * INR-03: a fresh clone that still lacks the pin after the ladder's fetch
- * means the git host does not have it. Any other checkout throw passes
- * through unchanged. INR-06: git's error is not chained, because its stderr
- * names nothing a Pi user can act on.
- */
-function asPinnedCommitMissing(err: unknown, pin: string): unknown {
-  return isGitFailureOf(err, ["commit-missing"]) ? new PinnedCommitMissingError(pin) : err;
 }
 
 /**
@@ -294,9 +280,9 @@ async function cloneCommitIntoStaging(
  *   3. Reach the exact `pin` (sha over ref) in a staging dir by the
  *      `cloneAtPin` ladder: a depth-1 no-checkout clone, a fetch of the pin
  *      (unshallowing the ref, or the default branch, when the shallow fetch
- *      fails), a checkout, and a `HEAD` check. A genuinely unreachable pin
- *      throws `PinnedCommitMissingError` (INR-03) and a `HEAD` other than the
- *      pin `pin-mismatch`; both fold into the fail-clean path. Any throw
+ *      fails), a checkout, and a `HEAD` check. A checkout that fails throws
+ *      git's own failure (D-SG-41) and a `HEAD` other than the pin
+ *      `pin-mismatch`; both fold into the fail-clean path. Any throw
  *      cleans staging and append-leak-rethrows (MA-9).
  *   4. Atomic same-FS rename staging -> cloneRoot. An EEXIST/ENOTEMPTY rename
  *      means a concurrent install of the same url+sha already won the race;
