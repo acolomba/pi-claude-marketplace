@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 38
-waived_count: 54
+open_count: 37
+waived_count: 55
 fixed_count: 58
 total_count: 150
-last_updated: 2026-12-01T20:13:51.367Z
+last_updated: 2026-12-01T20:18:59.798Z
 ---
 
 # Broken Windows Ledger
@@ -158,7 +158,7 @@ last_updated: 2026-12-01T20:13:51.367Z
 | 141 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 real gh or GCM helper on a GitHub HTTPS auth failure: gh auth login remedy shows, retry succeeds | open |  | 2026-11-29T02:06:23.450Z |  |
 | 142 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 real OpenSSH changed-key and unknown-key messages match the remedies | open |  | 2026-11-29T02:06:23.547Z |  |
 | 143 | 6 | unrun-verify | features/marketplace/failure-messages.feature |  | [system-git] Deferred to the PR: SG-ERR-01 a non-GnuTLS git (macOS, Windows) on an unreachable HTTPS host fills the dropped connection error token | open |  | 2026-11-29T02:06:23.647Z |  |
-| 144 | 7 | unrun-verify | README.md |  | [system-git] Verify the November 2026 git submodule advisory batch (github.blog, openwall, NVD unreachable from the sandbox) and add its fix versions to the README note | open |  | 2026-11-29T18:10:00.305Z |  |
+| 144 | 7 | unrun-verify | README.md |  | [system-git] Verify the November 2026 git submodule advisory batch (github.blog, openwall, NVD unreachable from the sandbox) and add its fix versions to the README note | waived | [system-git] Maintainer waived: the README submodule note was removed at the PR review, so there is no fix-version list to update | 2026-11-29T18:10:00.305Z | 2026-12-01T20:18:59.798Z |
 | 145 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-PIN-01 real github.com SHA-pinned marketplace: add, update, and apply with a changed id through GitHub's partial-clone server and lazy fetch | open |  | 2026-11-30T09:04:40.955Z |  |
 | 146 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01 real GitHub plugin with submodules on the same and another host, over SSH and HTTPS: an auth failure names the submodule's host | open |  | 2026-11-30T09:04:41.106Z |  |
 | 147 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01/SG-SUB-02 Windows (Git for Windows): a submodule plugin install and a submodule marketplace add | open |  | 2026-11-30T09:04:41.271Z |  |
@@ -1978,10 +1978,10 @@ last_updated: 2026-12-01T20:13:51.367Z
     "file": "README.md",
     "line": null,
     "description": "[system-git] Verify the November 2026 git submodule advisory batch (github.blog, openwall, NVD unreachable from the sandbox) and add its fix versions to the README note",
-    "status": "open",
-    "reason": "",
+    "status": "waived",
+    "reason": "[system-git] Maintainer waived: the README submodule note was removed at the PR review, so there is no fix-version list to update",
     "recorded_at": "2026-11-29T18:10:00.305Z",
-    "resolved_at": null,
+    "resolved_at": "2026-12-01T20:18:59.798Z",
     "milestone": null
   },
   {
