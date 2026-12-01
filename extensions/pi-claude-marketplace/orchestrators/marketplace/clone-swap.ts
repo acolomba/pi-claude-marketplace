@@ -4,9 +4,9 @@
 // compares the checkout's `HEAD` with what the remote advertises; a stale
 // checkout is cloned again into a staging directory of fixed name under
 // `sources-staging/` and swapped in through a backup directory, so the live
-// checkout is never half updated (NFR-1). A
-// moved default branch or a moved tag is followed because the clone reads the
-// remote again, and nothing here reads `refs/remotes/origin/HEAD`.
+// checkout is never half updated (NFR-1). A moved default branch or a moved
+// tag is followed because the clone reads the remote again, and nothing here
+// reads `refs/remotes/origin/HEAD`.
 //
 // D-SG-15: with `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE` true, a
 // checkout whose remote cannot be reached is kept as it is.
@@ -22,10 +22,12 @@
 // marketplace swap writes the MA-12 ownership marker into staging; a mirror
 // swap writes none and never keeps a checkout on failure.
 //
-// This module is not a ledger: `update.ts`, `add.ts`, `plugin/clone-cache.ts`,
-// and `plugin/update-flow.ts` import it, and it imports no ledger. Every directory it renames or removes comes from a
-// `ScopedLocations` getter (NFR-10), and both renames stay under the extension
-// root, on one filesystem.
+// This module is not a ledger: `update.ts`, `add.ts`, `shared.ts`,
+// `submodule-step.ts`, `plugin/clone-cache.ts`, `plugin/update-flow.ts`, and
+// `plugin/update-preflight.ts` import it, and it imports no ledger. Every
+// directory it renames or removes comes from a `ScopedLocations` getter
+// (NFR-10), and both renames stay under the extension root, on one
+// filesystem.
 
 import { mkdir, rename } from "node:fs/promises";
 import path from "node:path";

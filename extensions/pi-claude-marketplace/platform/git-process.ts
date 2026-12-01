@@ -71,8 +71,9 @@
 // stay whatever the list says, and a remote helper is left to git's `user`
 // policy, as upstream leaves it. D-SG-40: git fetches
 // missing objects from a partial clone's remote only for a network-lane
-// read-tree or checkout that asks for it; every other command runs with
-// GIT_NO_LAZY_FETCH=1 unless the user set a value of their own.
+// read-tree or checkout that asks for it. The local lane always sets
+// GIT_NO_LAZY_FETCH=1; every other network-lane command gets it unless the
+// user set a value of their own.
 //
 // D-SG-05, SG-PRC-02, Q14 `nn`: a network-lane clone, fetch, or ls-remote,
 // and a read-tree or checkout that may fetch missing objects, runs the user's

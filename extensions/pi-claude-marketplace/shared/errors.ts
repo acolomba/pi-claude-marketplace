@@ -1604,8 +1604,9 @@ export function hasGitFailure(error: unknown): boolean {
 /**
  * GAUTH-04, as amended by the one-message HTTPS auth decision of D-SG-31: the
  * host refused the credential one of the user's credential helpers gave, so
- * the credential was found and sent, and the host refused it. The keychain
- * keeps it, because nothing can mint a replacement (D-1-01).
+ * the credential was found and sent, and the host refused it. The extension
+ * never evicts it: it stores no credential, so the user's own helper owns it
+ * (D-SG-27, D-SG-28).
  *
  * It is the refused `GitCommandError` itself, with the same failure,
  * operation, exit code, stderr, and remote and no cause link, so its message

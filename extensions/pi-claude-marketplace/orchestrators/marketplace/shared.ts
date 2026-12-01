@@ -131,8 +131,10 @@ export class WorkflowsUnstageFailureError extends Error {
 }
 
 /**
- * The optional auth bundle of GitOps.clone, GitOps.fetchCommit, and
- * GitOps.resolveRemoteRef, declared in `platform/git.ts`: the host whose
+ * The optional auth bundle of the network-lane GitOps verbs (`clone`,
+ * `fetchCommit`, `checkout` with `lazyFetch`, `checkoutPinnedCommit`,
+ * `updateSubmodules` on the network lane, and `resolveRemoteRef`), declared in
+ * `platform/git.ts`: the host whose
  * stored credential a request uses. git asks the user's own credential helpers
  * for it, and the bundle decides only what a refused credential leads to
  * (GAUTH-04); when it is undefined, every call site behaves identically to the
@@ -162,8 +164,9 @@ export type { GitAuthBundle };
  * leftover-clone guard tell its own leftover clone apart from a foreign or
  * unreadable tree.
  *
- * `clone`, `fetchCommit`, and `resolveRemoteRef` each accept an optional
- * `auth` bundle. When provided, `DEFAULT_GIT_OPS` forwards it to
+ * `clone`, `fetchCommit`, `checkout` (with `lazyFetch`), `checkoutPinnedCommit`,
+ * `updateSubmodules` (on the network lane), and `resolveRemoteRef` each accept
+ * an optional `auth` bundle. When provided, `DEFAULT_GIT_OPS` forwards it to
  * `platform/git.ts`, which maps an auth failure of the git run by it (D-1-02,
  * GAUTH-04). When omitted, each behaves identically to the public-only path
  * (NFR-5 surfaces untouched).
@@ -296,8 +299,8 @@ export interface GitOps {
    * D-3-03 / MA-12 / MA-13: report whether `dir` is a readable git clone and,
    * if so, what its `origin` remote names. Used by the `marketplace add`
    * leftover-clone guard to recognize its own leftover clone before removing
-   * it. This is the only member of this interface that does not throw on
-   * failure: the caller must tell a foreign tree apart from a directory it
+   * it. With `grepCached`, it is one of the two members of this interface that
+   * answer instead of throwing on a git failure: the caller must tell a foreign tree apart from a directory it
    * could not read, and a throw-and-catch shape would collapse both into one
    * outcome.
    */

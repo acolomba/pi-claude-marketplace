@@ -30,13 +30,14 @@ import type { GitProcess, GitRequest, GitResult, SshRun, SystemGitProcess } from
  * SG-TRN-01, D-SG-01 (reverses D-21): every operation runs system git
  * through `platform/git-process.ts`, the one git transport. The network
  * verbs `clone`, `fetchCommit`, `resolveRemoteRef`, and `listRemoteTags`,
- * and the fetch and the tree write of `checkoutPinnedCommit` (D-SG-40),
- * send their requests through `runRemote`, the one network request path of
+ * the fetch and the tree write of `checkoutPinnedCommit` (D-SG-40),
+ * `checkout` with `lazyFetch` (D-SG-40), and `updateSubmodules` on the network
+ * lane (D-SG-36, D-SG-39), send their requests through `runRemote`, the one network request path of
  * this module: the network lane, the D-SG-13 limit, the D-PL8-24 abort
  * signal, the D-SG-16 `insteadOf` pair, and the GAUTH-04 failure mapping. A
  * request runs once (D-SG-27). With no usable git on PATH they reject with
  * the git process module's `git-missing` GitCommandError before a request
- * goes out (SG-PRC-06). `checkout`,
+ * goes out (SG-PRC-06). `checkout` without `lazyFetch`,
  * `resolveRef`, `listLocalTags`, and `listRemotes` run on the local lane,
  * which reaches no transport. `resolveRef` answers undefined for a ref that
  * names no commit, and `resolveRemoteRef` for a ref the remote does not

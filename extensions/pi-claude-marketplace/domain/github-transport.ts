@@ -51,7 +51,8 @@ export type TransportForce = "prefer-https" | "base-override";
 /**
  * A clone's plan: the first attempt, the D-SG-22 note that names how it chose
  * that transport, and the attempt to run after one fails. A clone that made
- * no choice has no note.
+ * no choice has no note. A plan may keep state between attempts (the Windows
+ * plan does), so it serves one clone only; do not reuse it.
  */
 export interface TransportPlan {
   readonly first: TransportAttempt;
