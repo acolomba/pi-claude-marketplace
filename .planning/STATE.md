@@ -1,20 +1,20 @@
 ---
 gsd_state_version: "1.0"
 milestone: system-git
-milestone_name: System Git
 status: Awaiting next milestone
 stopped_at: Milestone system-git complete; PR #342 open
-last_updated: "2026-12-01T14:07:40.096Z"
+last_updated: "2026-12-02T17:07:34.738Z"
 last_activity: 2026-12-01
 last_activity_desc: Milestone system-git completed and archived
-state_head: ddb4edcad8956236908845d7e08c81794a192dcc
+state_head: e82d39e9705d5aa1a0fb667ae8341bc3772e0452
+milestone_name: System Git
+current_phase: 8
 progress:
   total_phases: 8
   completed_phases: 8
   total_plans: 104
   completed_plans: 104
   percent: 100
-current_phase: 8
 ---
 
 # Project State
@@ -33,7 +33,7 @@ component as a working Pi artifact.
 Phase: Milestone system-git complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-12-01 — Milestone system-git completed and archived
+Last activity: 2026-12-02 - Completed quick task 261202-egk: Make npm run check pass on macOS
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -556,6 +556,7 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261123-qru | Add /claude:plugin reload and word reload hints for the host that shows them | 2026-11-23 | 5ec2fdf | passed | .planning/quick/261123-qru-add-claude-plugin-reload-and-the-sessionful-predicate-planni |
 | 261123-qrv | Reload pi over RPC with /claude:plugin reload instead of starting a new session | 2026-11-23 | 6e06697 | passed | .planning/quick/261123-qrv-rpc-tests-reload-instead-of-starting-a-new-session-planning |
 | 261125-i5j | Resolve plugins with no supported component as unavailable (D-NSC-01) | 2026-11-25 | 33d6318 | complete | [261125-i5j-resolve-plugins-with-no-supported-compon](./quick/261125-i5j-resolve-plugins-with-no-supported-compon/) |
+| 261202-egk | Make npm run check pass on macOS | 2026-12-02 | e82d39e97 | complete | [261202-egk-make-npm-run-check-pass-on-macos](./quick/261202-egk-make-npm-run-check-pass-on-macos/) |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 
