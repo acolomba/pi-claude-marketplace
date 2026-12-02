@@ -172,7 +172,13 @@ async function observeUntil(
 
 test(
   "a main load stops the waiting hook of a child whose Pi died and keeps a live sibling's",
-  { timeout: CASE_TIMEOUT_MS },
+  {
+    timeout: CASE_TIMEOUT_MS,
+    // D-62-05: the load knows a dead child's hook by the marker in the
+    // process's environment, which only Linux names, and it leaves every
+    // live process alone elsewhere.
+    skip: process.platform === "linux" ? false : "orphan ownership markers use Linux /proc",
+  },
   async (t) => {
     // arrange
     const session = await installedSession(t, [...SIBLING_TURN, ...CHILD_TURN]);

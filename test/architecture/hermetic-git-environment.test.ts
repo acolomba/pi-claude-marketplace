@@ -27,8 +27,9 @@
  * (SG-AUTH-01), and the user's git transport list `GIT_ALLOW_PROTOCOL`
  * (D-SG-38). A profile Pi gets
  * the run's `TMPDIR`, inside the sandbox home, never the shell's (HAR-05),
- * and pi-subagents' background-child marker (D-BG-10) and its hook gate
- * (D-BG-12) only from its profile. Pi gets system git's CA file and its
+ * and pi-subagents' background-child marker (D-BG-10), its hook gate
+ * (D-BG-12), and pi-mcp-adapter's credential store only from its profile. Pi
+ * gets system git's CA file and its
  * `PATH` only from the run, never the shell's `GIT_SSL_CAINFO` (SG-HRN-02).
  *
  * It also runs real system-git fixtures and clones while the runner's own
@@ -122,6 +123,7 @@ const SHELL_ONLY_VARIABLES = {
   TMPDIR: "/shell/tmp",
   PI_SUBAGENT_CHILD: "1",
   PI_CM_HOOK_GATE: "shell-gate",
+  PI_MCP_ADAPTER_TEST_AUTH_STORE: "unavailable",
 } as const;
 
 // The one variable of the shell that a suite child is meant to inherit.
@@ -653,6 +655,41 @@ describe("rpcChildEnvironment", () => {
       PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL: "https://127.0.0.1:8443",
       TMPDIR: "/sandbox/home/tmp",
       PI_CM_HOOK_GATE: "profile-gate",
+    });
+  });
+
+  test("adds the profile's adapter credential store, not the shell's", (t) => {
+    // arrange
+    setShellVariables(t);
+    const git = {
+      NODE_EXTRA_CA_CERTS: "/run/cert.pem",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/sandbox/home/.gitconfig",
+      GIT_SSL_CAINFO: "/run/cert.pem",
+      PATH: "/run/ssh-host/bin:/usr/bin",
+      PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL: "https://127.0.0.1:8443",
+    } satisfies RpcGitEnvironment;
+    const profile = {
+      TMPDIR: "/sandbox/home/tmp",
+      PI_MCP_ADAPTER_TEST_AUTH_STORE: "memory",
+    } satisfies RpcProfileEnvironment;
+
+    // act
+    const environment = rpcChildEnvironment(sandbox, git, profile);
+
+    // assert
+    assert.deepStrictEqual(environment, {
+      HOME: "/sandbox/home",
+      PI_CODING_AGENT_DIR: "/sandbox/agent",
+      PI_OFFLINE: "1",
+      PATH: "/run/ssh-host/bin:/usr/bin",
+      NODE_EXTRA_CA_CERTS: "/run/cert.pem",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/sandbox/home/.gitconfig",
+      GIT_SSL_CAINFO: "/run/cert.pem",
+      PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL: "https://127.0.0.1:8443",
+      TMPDIR: "/sandbox/home/tmp",
+      PI_MCP_ADAPTER_TEST_AUTH_STORE: "memory",
     });
   });
 

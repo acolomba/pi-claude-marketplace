@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Internal: `npm run check` now passes on macOS.
+
 - The extension now clones with your system `git`, as Claude Code does, and no longer bundles `isomorphic-git`. Git sources need git on your `PATH`. Thanks to @rakesh-vs, who asked for this in #325 and proposed #326 and #327. (#342)
 
   - A command that needs git and cannot find it now fails as `{git missing}`.

@@ -3,8 +3,10 @@ Feature: Hook async
   A plugin's async and async rewake hooks run in the background and never hold
   up their event. An async rewake hook that exits 2 wakes the model and shows
   the user its summary, and hook processes stop when Pi reloads or starts again
-  after a crash. Waiting scripts stand in for slow hooks, the scripted model for
-  a real one, and a local marketplace for a published one.
+  after a crash. Pi stops the hook processes of an earlier load only on Linux,
+  so the scenarios that state such a stop run only there. Waiting scripts stand
+  in for slow hooks, the scripted model for a real one, and a local marketplace
+  for a published one.
 
   Scenario: Background edit hooks receive every translated pair
     Given pi runs with the scripted model
@@ -398,6 +400,7 @@ Feature: Hook async
       | slow | end   | 0         |
 
   Scenario: A hook process that a dead Pi left stops when Pi starts again
+    Given pi runs on linux, where a load stops the hook processes of an earlier load
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -420,6 +423,7 @@ Feature: Hook async
     Then the session reports no results
 
   Scenario: A hook process that its command's shell started and a dead Pi left stops when Pi starts again
+    Given pi runs on linux, where a load stops the hook processes of an earlier load
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -442,6 +446,7 @@ Feature: Hook async
     Then the session reports no results
 
   Scenario: Reloading Pi stops its waiting hook processes
+    Given pi runs on linux, where a load stops the hook processes of an earlier load
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -461,6 +466,7 @@ Feature: Hook async
     Then no hook process is running
 
   Scenario: Reloading Pi stops a plain async hook that is running
+    Given pi runs on linux, where a load stops the hook processes of an earlier load
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -480,6 +486,7 @@ Feature: Hook async
     Then no hook process is running
 
   Scenario: Reloading Pi stops a waiting hook process that its command's shell started
+    Given pi runs on linux, where a load stops the hook processes of an earlier load
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -526,6 +533,7 @@ Feature: Hook async
     Then no hook process is running
 
   Scenario: A project hook process that a dead Pi left stops when Pi starts again
+    Given pi runs on linux, where a load stops the hook processes of an earlier load
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -548,6 +556,7 @@ Feature: Hook async
     Then the session reports no results
 
   Scenario: Reloading Pi stops the waiting hook processes of a project plugin
+    Given pi runs on linux, where a load stops the hook processes of an earlier load
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

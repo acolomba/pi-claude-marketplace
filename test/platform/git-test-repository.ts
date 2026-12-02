@@ -217,7 +217,10 @@ export async function initGitTestCheckout(
   options: { readonly origin?: string } = {},
 ): Promise<GitTestCheckout> {
   const checkout = gitTestCheckout(dir);
-  await checkout.run("init", "-q");
+  // On macOS git records `core.precomposeunicode` in a new repository unless
+  // the setting is given, so a test repository's config holds the same keys
+  // on every system.
+  await checkout.run("-c", "core.precomposeunicode=true", "init", "-q");
   if (options.origin !== undefined) {
     await checkout.run("remote", "add", "origin", options.origin);
   }

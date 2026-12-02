@@ -40,6 +40,7 @@ Feature: Orders checkout
 - Use `Given`, `When`, and `Then` only. Never `And` or `But`; repeat the keyword, so every step states its own role and moving a line never changes what it means.
 - Order: every `Given` comes before the first `When`. After that, `When` and `Then` may alternate, and no `Given` follows a `When`: setup after an action belongs to a second behavior and a second scenario.
 - `Given` states a precondition as a fact.
+- A scenario whose behavior only one operating system has starts with a `Given` that names that system and the behavior, such as `pi runs on linux, where a load stops the hook processes of an earlier load`. Its step returns `"skipped"` on every other system, before anything starts, so the suite passes there and the scenario still runs on its own system. No tag marks such a scenario.
 - `When` states one action by a named actor in the present tense.
 - `Then` states an observable outcome in the present tense. Never `should`.
 - Use the definite article for a specific thing and `these` to introduce a data table (`these <things>:`), so the step reads as continuing into the table below it.

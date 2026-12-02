@@ -6,6 +6,7 @@ import {
   readFile,
   readdir,
   readlink,
+  realpath,
   rm,
   stat,
   symlink,
@@ -7838,7 +7839,11 @@ test("PRUNECFG-01: a layer write that fails fails the uninstall unsaved and keep
   }
 
   await withHermeticHome(async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-prune-config-write-failed-"));
+    // The failed write names the real path of its file, and the macOS
+    // temporary folder is a symlink.
+    const cwd = await realpath(
+      await mkdtemp(path.join(tmpdir(), "uninstall-prune-config-write-failed-")),
+    );
     try {
       // arrange
       const locations = locationsFor("project", cwd);

@@ -4243,7 +4243,16 @@ async function seedSymlinkMirror(
   await fs.promises.symlink("README.md", path.join(source, "link"));
   const sha = await (await initGitTestCheckout(source)).commitPaths("link", ["README.md", "link"]);
   const mirrorRoot = await locations.pluginCloneDir(pluginMirrorKey(cloneUrl));
-  await gitTestCheckout(source).run("clone", "-q", source, mirrorRoot);
+  // On macOS a clone records `core.precomposeunicode` unless the setting is
+  // given, so the mirror's config holds the same keys on every system.
+  await gitTestCheckout(source).run(
+    "-c",
+    "core.precomposeunicode=true",
+    "clone",
+    "-q",
+    source,
+    mirrorRoot,
+  );
   return { mirrorRoot, sha };
 }
 

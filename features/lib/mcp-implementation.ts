@@ -230,6 +230,22 @@ function adapterOnboardingSeedText(version: string): string {
   });
 }
 
+/**
+ * Returns the variables that let pi-mcp-adapter read OAuth credentials in a
+ * Pi whose home is a sandbox. Before it connects to a remote server with no
+ * `Authorization` header, the adapter reads the server's credentials from the
+ * system's credential store. On macOS that store is the user's keychain,
+ * which the system finds under the home folder, so the read fails under a
+ * sandbox home and the server never connects. There the adapter gets its
+ * in-memory store, which holds no credential, as a keychain with no entry for
+ * the server does. Every other system reads its own store.
+ */
+export function adapterCredentialStoreEnvironment(): {
+  readonly PI_MCP_ADAPTER_TEST_AUTH_STORE?: "memory";
+} {
+  return process.platform === "darwin" ? { PI_MCP_ADAPTER_TEST_AUTH_STORE: "memory" } : {};
+}
+
 /** Writes the onboarding seed of pi-mcp-adapter `version` to a new `<agentDir>/mcp-onboarding.json`. */
 export async function writeAdapterOnboardingSeed(agentDir: string, version: string): Promise<void> {
   const file = await runFile(agentDir, ONBOARDING_FILE);

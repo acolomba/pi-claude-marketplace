@@ -1861,11 +1861,13 @@ for (const scenario of [
     name: "dead owner with matched hook marker",
     ownerSignal: "ESRCH",
     marker: "matching",
-    reaped: process.platform === "linux",
+    reaped: true,
   },
 ] as const) {
   test(`recovers child journal only for ${scenario.name}`, { concurrency: false }, async (t) => {
     // arrange
+    // Only Linux names a process's marker, and the probes stand in for it.
+    setCasePlatform(t, "linux");
     const root = await mkdtemp(path.join(tmpdir(), "async-child-recovery-"));
     const loc = locationsFor("project", root);
     const runtime = createHooksRuntime();
@@ -2465,6 +2467,8 @@ for (const scenario of [
     { concurrency: false },
     async (t) => {
       // arrange
+      // Only Linux names a process's marker, and the probes stand in for it.
+      setCasePlatform(t, "linux");
       const root = await mkdtemp(path.join(tmpdir(), "async-child-foreign-row-"));
       const loc = locationsFor("project", root);
       const journalPath = await foreignJournal(loc, [foreignRow()]);
@@ -2512,10 +2516,7 @@ for (const scenario of [
         assert.deepStrictEqual(await readFile(journalPath), original);
       }
 
-      assert.strictEqual(
-        signals.includes("SIGKILL"),
-        scenario.hookSignal === "failed-kill" && process.platform === "linux",
-      );
+      assert.strictEqual(signals.includes("SIGKILL"), scenario.hookSignal === "failed-kill");
     },
   );
 }
@@ -2525,6 +2526,8 @@ test(
   { concurrency: false },
   async (t) => {
     // arrange
+    // Only Linux names a process's marker, and the probes stand in for it.
+    setCasePlatform(t, "linux");
     const root = await mkdtemp(path.join(tmpdir(), "async-child-owner-reuse-"));
     const loc = locationsFor("project", root);
     const journalPath = await foreignJournal(loc, [foreignRow()]);

@@ -55,8 +55,10 @@ test("executes a blocking hook through the portable process boundary", async (t)
   // The case names every variable the hook child gets, so the shell that runs
   // the suite cannot change what the case compares. HOME and
   // PI_CODING_AGENT_DIR are the case's hermetic pair; the hook runs
-  // process.execPath, so it needs no PATH.
-  useAllowlistedProcessEnvironment(t, ["HOME", "PI_CODING_AGENT_DIR"], {
+  // process.execPath, so it needs no PATH. macOS gives a process
+  // __CF_USER_TEXT_ENCODING when its environment has none, so the case keeps
+  // the runner's own, and the child adds no variable the bridge did not pass.
+  useAllowlistedProcessEnvironment(t, ["HOME", "PI_CODING_AGENT_DIR", "__CF_USER_TEXT_ENCODING"], {
     PI_CLAUDE_MARKETPLACE_DEBUG: "1",
     PORTABLE_HOOK_PROBE: "case-owned",
     PI_SUBAGENT_CHILD: "1",

@@ -34,6 +34,11 @@
  * restart step starts the same launch again and keeps the new session's
  * results and what the start added as the last turn.
  *
+ * A load or a reload stops a live hook process of an earlier load only on
+ * Linux, where Pi reads the process's environment to know it as its hook
+ * (D-62-05, D-BG-207). A scenario that states such a stop starts with the
+ * Linux `Given`, which skips the scenario on any other system.
+ *
  * A profile Pi that saves its session keeps it in the sandbox's sessions
  * folder, and its release removes that folder (D-PG6-16). The new-session
  * restart stops that Pi and starts it again in a new saved session; the
@@ -382,6 +387,15 @@ Given(
     await waitForStartupRun(harness, lengths);
   },
 );
+
+// D-62-05 / D-BG-207: off Linux the extension cannot read a process's
+// environment, so it leaves every live process of an earlier load alone. The
+// scenario cannot hold there, and the step skips it before anything starts.
+Given(
+  "pi runs on linux, where a load stops the hook processes of an earlier load",
+  (): "skipped" | undefined => (process.platform === "linux" ? undefined : "skipped"),
+);
+
 // A waiting hook that the terminal Pi's start ran logs its start right after
 // its run, so the step waits for a start line that the log gained after the
 // terminal Pi started and checks that the process of that line runs.

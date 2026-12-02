@@ -4,6 +4,11 @@
  *
  * The steps read the picker from the terminal's current screen, so a row the
  * picker redrew reads as its last value.
+ *
+ * The picker cuts a row at the terminal's right edge. A row that names a path
+ * of the sandbox is as long as the system's temporary folder makes it, which
+ * is long on macOS, so a scenario with such a row opens the picker in a
+ * terminal of a width it states, wide enough to show the row whole.
  */
 
 import assert from "node:assert/strict";
@@ -24,6 +29,14 @@ When(
   "the user opens the plugin picker with {string} in pi's terminal",
   async function (this: ScenarioWorld, command: string): Promise<void> {
     const tui = await this.startTuiSession();
+    await openPicker(tui, expandTokens(command, this.tokens));
+  },
+);
+
+When(
+  "the user opens the plugin picker with {string} in pi's terminal, {int} columns wide",
+  async function (this: ScenarioWorld, command: string, columns: number): Promise<void> {
+    const tui = await this.startTuiSession("none", columns);
     await openPicker(tui, expandTokens(command, this.tokens));
   },
 );

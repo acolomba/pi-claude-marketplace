@@ -19,6 +19,12 @@
  * journal again: the journal is kept while its bytes are those that the
  * capture read.
  *
+ * A system without `/proc`, such as macOS, does not show a script's
+ * environment (`features/lib/process-table.ts`). There the capture takes the
+ * dispatch from the journal row that holds the script's process group, because
+ * Pi starts each hook as the leader of a group of its own and records the
+ * leader's pid, and `close()` knows a hook script by its command line.
+ *
  * A stand-in child gets the agent pi-subagents launches it as in the
  * structured section of its system prompt that pi-subagents tags (E1, E3):
  * the tag `<active_agent name="..."/>` with the name XML-escaped as
@@ -45,6 +51,7 @@ import { HOOK_LIFECYCLE_LOG, waitForHookLifecycle } from "./hook-recorder.ts";
 import { startSession } from "./pi-commands.ts";
 import { DIALOG_METHODS, PiProcess } from "./pi-process.ts";
 import { promptDisposition } from "./pi-rpc.ts";
+import { commandLineOf, processGroupOf } from "./process-table.ts";
 import { harnessDirectory, isRunning, readLogLengths, readLogLinesSince } from "./turn-records.ts";
 
 import type { HookGate } from "./hook-files.ts";
@@ -68,6 +75,10 @@ const DISPATCH_MARKER = "PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH";
 // under `<data root>/_shared`.
 const PID_TABLE = "async-rewake-pids.json";
 const CHILD_JOURNALS = "async-rewake-children";
+
+// The command line of a hook script: `hooks/<name>.sh` of a plugin
+// (`features/lib/hook-files.ts`).
+const HOOK_SCRIPT_COMMAND = /\/hooks\/[a-z0-9-]+\.sh(?:\s|$)/u;
 
 /** Whether a Pi runs as a main session or as a pi-subagents background child. */
 export type SessionRole = "main" | "child";
@@ -314,8 +325,8 @@ function absentWhenExited(error: unknown): undefined {
 }
 
 // The dispatch marker in the environment of process `pid`, if it carries one.
+// Only Linux names that environment.
 async function dispatchMarkerOf(pid: number): Promise<string | undefined> {
-  assert.strictEqual(process.platform, "linux", "a hook's dispatch marker is read from /proc");
   const prefix = `${DISPATCH_MARKER}=`;
   const line = (await processEnvironment(pid)).find((entry) => entry.startsWith(prefix));
   return line?.slice(prefix.length);
@@ -336,20 +347,78 @@ async function journalFiles(dataRoot: string): Promise<readonly string[]> {
   ];
 }
 
-function holdsDispatch(text: string, dispatchId: string): boolean {
+// The rows of the journal whose text is `text`.
+function journalRows(text: string): readonly unknown[] {
   const journal: unknown = JSON.parse(text);
-  const entries =
+  const entries: unknown =
     typeof journal === "object" && journal !== null && "entries" in journal
       ? journal.entries
       : undefined;
   assert.ok(Array.isArray(entries), `a hook journal holds no entries: ${text}`);
-  return entries.some(
+  return entries as readonly unknown[];
+}
+
+function holdsDispatch(text: string, dispatchId: string): boolean {
+  return journalRows(text).some(
     (entry: unknown) =>
       typeof entry === "object" &&
       entry !== null &&
       "dispatchId" in entry &&
       entry.dispatchId === dispatchId,
   );
+}
+
+// The dispatch of the journal row in `text` whose pid is `pid`, if a row holds it.
+function dispatchOfPid(text: string, pid: number): string | undefined {
+  for (const entry of journalRows(text)) {
+    if (
+      typeof entry === "object" &&
+      entry !== null &&
+      "pid" in entry &&
+      entry.pid === pid &&
+      "dispatchId" in entry &&
+      typeof entry.dispatchId === "string"
+    ) {
+      return entry.dispatchId;
+    }
+  }
+
+  return undefined;
+}
+
+// The dispatch that a journal under `dataRoot` records for the process group
+// of `pid`, if one does yet.
+async function recordedDispatchOf(dataRoot: string, pid: number): Promise<string | undefined> {
+  const group = await processGroupOf(pid);
+  if (group === undefined) {
+    return undefined;
+  }
+
+  for (const journal of await journalFiles(dataRoot)) {
+    const text = await readOptional(journal);
+    const dispatchId = text === undefined ? undefined : dispatchOfPid(text, group);
+    if (dispatchId !== undefined) {
+      return dispatchId;
+    }
+  }
+
+  return undefined;
+}
+
+// The dispatch of the hook `hook` whose script runs as `pid`: on Linux the
+// marker in the script's environment, elsewhere the one a journal records for
+// the script's process group, once the bridge wrote that journal.
+async function dispatchOf(dataRoot: string, hook: string, pid: number): Promise<string> {
+  if (process.platform !== "linux") {
+    return poll(
+      () => recordedDispatchOf(dataRoot, pid),
+      `no hook journal recorded the process group of the hook ${hook}`,
+    );
+  }
+
+  const dispatchId = await dispatchMarkerOf(pid);
+  assert.ok(dispatchId !== undefined, `the hook ${hook} (pid ${pid}) carries no dispatch marker`);
+  return dispatchId;
 }
 
 // The journal whose rows hold `dispatchId`, with its text, if one does yet.
@@ -367,12 +436,11 @@ async function journalHolding(
   return undefined;
 }
 
-// Captures the hook `hook` whose script runs as `pid`: its dispatch marker and
-// the journal that records it, once the bridge wrote that journal.
+// Captures the hook `hook` whose script runs as `pid`: its dispatch and the
+// journal that records it, once the bridge wrote that journal.
 async function captureHook(dataRoot: string, hook: string, pid: number): Promise<WaitingHook> {
   assert.ok(isRunning(pid), `the hook ${hook} (pid ${pid}) no longer runs, and it logged no end`);
-  const dispatchId = await dispatchMarkerOf(pid);
-  assert.ok(dispatchId !== undefined, `the hook ${hook} (pid ${pid}) carries no dispatch marker`);
+  const dispatchId = await dispatchOf(dataRoot, hook, pid);
   const record = await poll(
     () => journalHolding(dataRoot, dispatchId),
     `no hook journal recorded the hook ${hook}`,
@@ -414,7 +482,13 @@ async function observeHook(hook: WaitingHook): Promise<WaitingHookObservation> {
 
 // Whether `pid` is a hook script of the sandbox whose HOME is `home`: it
 // carries a dispatch marker and that HOME, so a recycled pid is never killed.
+// A system that does not show a script's environment gives its command line,
+// which names a hook script.
 async function isSandboxHook(pid: number, home: string): Promise<boolean> {
+  if (process.platform !== "linux") {
+    return HOOK_SCRIPT_COMMAND.test((await commandLineOf(pid)) ?? "");
+  }
+
   const environment = await processEnvironment(pid);
   return (
     environment.includes(`HOME=${home}`) &&
