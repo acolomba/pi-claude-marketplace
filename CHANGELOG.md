@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- The version ranges of the companion extensions changed.
+
+  - Agents now need pi-subagents 0.88.1 or later, the version that the tests run. Update pi-subagents if yours is older.
+  - The pi-mcp-adapter and pi-dynamic-workflows ranges no longer have an upper limit: 7.0.1 or later, and 3.15.0 or later.
+
 - Internal: `npm run check` now passes on macOS.
 
 - The extension now clones with your system `git`, as Claude Code does, and no longer bundles `isomorphic-git`. Git sources need git on your `PATH`. Thanks to @rakesh-vs, who asked for this in #325 and proposed #326 and #327. (#342)

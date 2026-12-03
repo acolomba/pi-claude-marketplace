@@ -20,11 +20,11 @@ Access Claude plugin marketplaces from [Pi Coding Agent](https://pi.dev). Suppor
 
 ## Features
 
-This extension installs plugins from Claude plugin marketplaces that contain these components:
+This Pi extension installs plugins from Claude plugin marketplaces that contain these components:
 
 - Commands.
 - Skills.
-- Agents. Requires [pi-subagents](https://pi.dev/packages/pi-subagents). An agent's MCP grants follow the MCP implementation in use. An agent's `Workflow` grant is dropped, because Claude Code gives the Workflow tool to no subagent. Agents in subfolders get their folder names, as in Claude Code, for example `demo:review:security`.
+- Agents. Requires [pi-subagents](https://pi.dev/packages/pi-subagents).
 - Hooks. Partial support. For more information, see [Hook compatibility](docs/hooks-compatibility.md).
 - MCP servers. Uses Pi's built-in MCP or, for more MCP features, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). For more information, see [MCP compatibility](docs/mcp-compatibility.md).
 - Workflows. Requires [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows). For more information, see [Workflow compatibility](docs/workflows-compatibility.md).
@@ -35,16 +35,13 @@ The `/claude:plugin` command manages Claude marketplaces and plugins, like Claud
 
 ## Prerequisites
 
-- [Pi Coding Agent](https://pi.dev) 1.5.1 or newer
+- [Pi Coding Agent](https://pi.dev) 1.5.1 or newer.
 - [Git](https://git-scm.com) 2.25 or newer.
-- [pi-subagents](https://pi.dev/packages/pi-subagents) 0.87.0 or newer (optional but recommended, `pi install npm:pi-subagents`)
-  - Ambient direct MCP tools in unrestricted and exclusion-only background agents require pi-subagents 0.88.1 or newer.
-- [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) 7.0.1 or a later 7.x release (optional, `pi install npm:pi-mcp-adapter`). It supports more MCP features than Pi's built-in MCP.
-- [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows) 3.15.0 or newer (optional but recommended, `pi install npm:@quintinshaw/pi-dynamic-workflows`)
+- [pi-subagents](https://pi.dev/packages/pi-subagents) 0.88.1 or newer (optional but recommended; install with `pi install npm:pi-subagents`)
+- [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) 7.0.1 or newer (optional; install with `pi install npm:pi-mcp-adapter`). It supports more MCP features than Pi's built-in MCP.
+- [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows) 3.15.0 or newer (optional but recommended; install with `pi install npm:@quintinshaw/pi-dynamic-workflows`)
 
 ## Usage
-
-For scripts, see [JSON output](docs/json-output.md).
 
 Install the Pi extension:
 
@@ -82,13 +79,13 @@ List its plugins:
 /claude:plugin list context7-marketplace --available
 ```
 
-Add another plugin:
+Install another plugin:
 
 ```text
 /claude:plugin install context7-plugin@context7-marketplace
 ```
 
-Then reload:
+Reload so that Pi picks up the new plugins:
 
 ```text
 /reload
@@ -104,7 +101,7 @@ Run a plugin:
 
 This extension prefixes command and skill names with the plugin name. If the name already starts with the plugin name and `-`, this extension removes that common part.
 
-Commands use a colon (`:`) on POSIX and a dot (`.`) on Windows:
+Commands use a colon (`:`) on POSIX systems (Linux, macOS) and a dot (`.`) on Windows:
 
 | Plugin name | Command name | Pi name (POSIX) | Pi name (Windows) |
 | ----------- | ------------ | --------------- | ----------------- |
@@ -112,9 +109,9 @@ Commands use a colon (`:`) on POSIX and a dot (`.`) on Windows:
 | `foo`       | `foo-bar`    | `/foo:bar`      | `/foo.bar`        |
 | `foo`       | `foo`        | `/foo:foo`      | `/foo.foo`        |
 
-A command also has aliases in interactive sessions and over RPC. Claude Code names a command with the plugin name, a colon, and the path of the command file in `commands/` without `.md`, with each `/` changed to a colon. When that name is different from the Pi name and the command's frontmatter does not set `name`, the command also answers to it. For example, `foo-bar` in plugin `foo` is listed as `/foo:bar` and also answers to `/foo:foo-bar`. If the command's frontmatter sets `name`, the command also answers to `/<plugin>:<name>`, and to `/<name>` when the name has no colon. For example, `bar` with frontmatter `name: baz` in plugin `foo` also answers to `/foo:baz` and `/baz`, as Claude Code names it `/foo:baz`. If two commands set the same `name`, the first command gets the alias. An alias that is the Pi name of another command is not added. A skill keeps an alias that it already has. Command aliases use a colon on every platform.
+A command also has aliases. Claude Code names a command with the plugin name, a colon, and the path of the command file in `commands/` without `.md`, with each `/` changed to a colon. When that name is different from the Pi name and the command's frontmatter does not set `name`, the command also answers to it. For example, `foo-bar` in plugin `foo` is listed as `/foo:bar` and also answers to `/foo:foo-bar`. If the command's frontmatter sets `name`, the command also answers to `/<plugin>:<name>`, and to `/<name>` when the name has no colon. For example, `bar` with frontmatter `name: baz` in plugin `foo` also answers to `/foo:baz` and `/baz`, as Claude Code names it `/foo:baz`. If two commands set the same `name`, the first command gets the alias. An alias that is the Pi name of another command is not added. A skill keeps an alias that it already has. Command aliases use a colon on every platform.
 
-Skills use Pi's `/skill:` form and also have aliases in interactive sessions and over RPC:
+Skills use Pi's `/skill:` form and also have aliases:
 
 | Plugin name | Skill name                          | Pi skill form    | Aliases                        |
 | ----------- | ----------------------------------- | ---------------- | ------------------------------ |
@@ -138,15 +135,15 @@ Plugin MCP servers get the names that Claude Code gives them. The model sees eac
 
 You can install marketplaces and plugins in the user scope or the project scope. The default is user scope.
 
-The project scope inherits the user scope. So you can install a plugin from a user-scope marketplace into the project scope.
+The project scope inherits from the user scope. So you can install a plugin from a user-scope marketplace into the project scope.
 
-You can also install the same plugin in both the user and project scopes. Then the user-scope plugin takes precedence.
+You can also install the same plugin in both the user and project scopes. The user-scope plugin takes precedence.
 
 ### Partially available plugins
 
-Some plugins contain unsupported components: an unmappable hook, an LSP server, a theme, an MCP server that the MCP implementation Pi runs cannot run (pi-mcp-adapter or Pi's built-in MCP), or an MCP bundle. To install or update these plugins partially, pass the `--partial` option. This extension installs the supported components and ignores the unsupported ones.
+Plugins may contain unsupported components: an unmappable hook, an LSP server, a theme, an MCP server that the MCP implementation Pi runs cannot run (pi-mcp-adapter or Pi's built-in MCP), or an MCP bundle. To partially install or update these plugins, pass the `--partial` option. This extension installs the supported components and ignores the unsupported ones.
 
-A plugin with no supported component is unavailable. The `--partial` option cannot install it.
+A plugin with no supported component is unavailable.
 
 List partially available plugins.
 

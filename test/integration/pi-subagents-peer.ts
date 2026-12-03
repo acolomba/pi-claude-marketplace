@@ -8,8 +8,8 @@
 //
 // pi-subagents is an optional peer. The tests prove the version the suites run,
 // named by test/integration/optional-peer-suite-versions.json and installed by
-// scripts/install-test-peers.mjs. It is above the declared floor, so no suite
-// proves the floor itself (D-PG1-02, which amends PIFL-02 for pi-subagents).
+// scripts/install-test-peers.mjs. It is the declared floor, so the suites
+// prove the floor itself (D-CPR-01, which amends D-PG1-01 and D-PG1-02).
 //
 // The package's `exports` map does not expose `src/agents/frontmatter` or
 // `src/agents/skills`, so the loader imports the compiled

@@ -20,11 +20,11 @@ Accede a los mercados de complementos de Claude desde [Pi Coding Agent](https://
 
 ## Características
 
-Esta extensión instala complementos desde los mercados de complementos de Claude que contienen los siguientes componentes:
+Esta extensión de Pi instala complementos desde los mercados de complementos de Claude que contienen los siguientes componentes:
 
 - Comandos.
 - Habilidades.
-- Agentes. Requiere [pi-subagents](https://pi.dev/packages/pi-subagents). Los permisos MCP de un agente siguen la implementación MCP en uso. El permiso `Workflow` de un agente se descarta, porque Claude Code no da la herramienta Workflow a ningún subagente. Los agentes en subcarpetas reciben los nombres de sus carpetas, como en Claude Code, por ejemplo `demo:review:security`.
+- Agentes. Requiere [pi-subagents](https://pi.dev/packages/pi-subagents).
 - Hooks (ganchos). Soporte parcial. Para más información, consulta [Compatibilidad de hooks](docs/hooks-compatibility.md).
 - Servidores MCP. Usa el MCP integrado de Pi o, para más funciones de MCP, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). Para más información, consulta [Compatibilidad de MCP](docs/mcp-compatibility.md).
 - Workflows (flujos de trabajo). Requiere [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows). Para más información, consulta [Compatibilidad de workflows](docs/workflows-compatibility.md).
@@ -35,16 +35,13 @@ El comando `/claude:plugin` gestiona los mercados y complementos de Claude, como
 
 ## Requisitos previos
 
-- [Pi Coding Agent](https://pi.dev) 1.5.1 o posterior
+- [Pi Coding Agent](https://pi.dev) 1.5.1 o posterior.
 - [Git](https://git-scm.com) 2.25 o posterior.
-- [pi-subagents](https://pi.dev/packages/pi-subagents) 0.87.0 o posterior (opcional pero recomendado, `pi install npm:pi-subagents`)
-  - Las herramientas MCP directas del entorno en agentes en segundo plano sin restricciones o solo con exclusiones requieren pi-subagents 0.88.1 o posterior.
-- [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) 7.0.1 o una versión 7.x posterior (opcional, `pi install npm:pi-mcp-adapter`). Admite más funciones de MCP que el MCP integrado de Pi.
-- [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows) 3.15.0 o posterior (opcional pero recomendado, `pi install npm:@quintinshaw/pi-dynamic-workflows`)
+- [pi-subagents](https://pi.dev/packages/pi-subagents) 0.88.1 o posterior (opcional pero recomendado; instálalo con `pi install npm:pi-subagents`)
+- [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) 7.0.1 o posterior (opcional; instálalo con `pi install npm:pi-mcp-adapter`). Admite más funciones de MCP que el MCP integrado de Pi.
+- [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows) 3.15.0 o posterior (opcional pero recomendado; instálalo con `pi install npm:@quintinshaw/pi-dynamic-workflows`)
 
 ## Uso
-
-Para scripts, consulta [Salida JSON](docs/json-output.md).
 
 Instala la extensión de Pi:
 
@@ -82,13 +79,13 @@ Lista sus complementos:
 /claude:plugin list context7-marketplace --available
 ```
 
-Agrega otro complemento:
+Instala otro complemento:
 
 ```text
 /claude:plugin install context7-plugin@context7-marketplace
 ```
 
-Luego recarga:
+Recarga para que Pi cargue los complementos nuevos:
 
 ```text
 /reload
@@ -104,7 +101,7 @@ Ejecuta un complemento:
 
 Esta extensión prefija los nombres de comandos y habilidades con el nombre del complemento. Si el nombre ya empieza con el nombre del complemento y `-`, esta extensión elimina esa parte común.
 
-Los comandos usan dos puntos (`:`) en POSIX y un punto (`.`) en Windows:
+Los comandos usan dos puntos (`:`) en sistemas POSIX (Linux, macOS) y un punto (`.`) en Windows:
 
 | Nombre del complemento | Nombre del comando | Nombre en Pi (POSIX) | Nombre en Pi (Windows) |
 | ---------------------- | ------------------ | -------------------- | ---------------------- |
@@ -112,9 +109,9 @@ Los comandos usan dos puntos (`:`) en POSIX y un punto (`.`) en Windows:
 | `foo`                  | `foo-bar`          | `/foo:bar`           | `/foo.bar`             |
 | `foo`                  | `foo`              | `/foo:foo`           | `/foo.foo`             |
 
-Un comando también tiene alias en las sesiones interactivas y por RPC. Claude Code nombra un comando con el nombre del complemento, dos puntos y la ruta del archivo del comando en `commands/` sin `.md`, con cada `/` cambiada por dos puntos. Cuando ese nombre es distinto del nombre en Pi y el frontmatter del comando no define `name`, el comando también responde a él. Por ejemplo, `foo-bar` en el complemento `foo` aparece como `/foo:bar` y también responde a `/foo:foo-bar`. Si el frontmatter del comando define `name`, el comando también responde a `/<plugin>:<name>`, y a `/<name>` cuando el nombre no tiene dos puntos. Por ejemplo, `bar` con el frontmatter `name: baz` en el complemento `foo` también responde a `/foo:baz` y a `/baz`, porque Claude Code lo nombra `/foo:baz`. Si dos comandos definen el mismo `name`, el primer comando recibe el alias. No se añade un alias que es el nombre en Pi de otro comando. Una habilidad conserva un alias que ya tiene. Los alias de comandos usan dos puntos en todas las plataformas.
+Un comando también tiene alias. Claude Code nombra un comando con el nombre del complemento, dos puntos y la ruta del archivo del comando en `commands/` sin `.md`, con cada `/` cambiada por dos puntos. Cuando ese nombre es distinto del nombre en Pi y el frontmatter del comando no define `name`, el comando también responde a él. Por ejemplo, `foo-bar` en el complemento `foo` aparece como `/foo:bar` y también responde a `/foo:foo-bar`. Si el frontmatter del comando define `name`, el comando también responde a `/<plugin>:<name>`, y a `/<name>` cuando el nombre no tiene dos puntos. Por ejemplo, `bar` con el frontmatter `name: baz` en el complemento `foo` también responde a `/foo:baz` y a `/baz`, porque Claude Code lo nombra `/foo:baz`. Si dos comandos definen el mismo `name`, el primer comando recibe el alias. No se añade un alias que es el nombre en Pi de otro comando. Una habilidad conserva un alias que ya tiene. Los alias de comandos usan dos puntos en todas las plataformas.
 
-Las habilidades usan la forma `/skill:` de Pi y también tienen alias en las sesiones interactivas y por RPC:
+Las habilidades usan la forma `/skill:` de Pi y también tienen alias:
 
 | Nombre del complemento | Nombre de la habilidad                   | Forma de Pi      | Alias                          |
 | ---------------------- | ---------------------------------------- | ---------------- | ------------------------------ |
@@ -138,15 +135,15 @@ Los servidores MCP de los complementos reciben los nombres que les da Claude Cod
 
 Puedes instalar mercados y complementos en el ámbito de usuario o en el ámbito del proyecto. El valor predeterminado es el ámbito de usuario.
 
-El ámbito del proyecto hereda el ámbito de usuario. Así, puedes instalar un complemento desde un mercado de ámbito de usuario en el ámbito del proyecto.
+El ámbito del proyecto hereda del ámbito de usuario. Así, puedes instalar un complemento desde un mercado de ámbito de usuario en el ámbito del proyecto.
 
-También puedes instalar el mismo complemento en ambos ámbitos, el de usuario y el de proyecto. En ese caso, el complemento del ámbito de usuario tiene prioridad.
+También puedes instalar el mismo complemento en ambos ámbitos, el de usuario y el de proyecto. El complemento del ámbito de usuario tiene prioridad.
 
 ### Complementos parcialmente disponibles
 
-Algunos complementos contienen componentes no compatibles: un hook que no se puede mapear, un servidor LSP, un tema, un servidor MCP que la implementación de MCP que ejecuta Pi no puede ejecutar (pi-mcp-adapter o el MCP integrado de Pi) o un paquete MCP. Para instalar o actualizar estos complementos parcialmente, pasa la opción `--partial`. Esta extensión instala los componentes compatibles e ignora los incompatibles.
+Los complementos pueden contener componentes no compatibles: un hook que no se puede mapear, un servidor LSP, un tema, un servidor MCP que la implementación de MCP que ejecuta Pi no puede ejecutar (pi-mcp-adapter o el MCP integrado de Pi) o un paquete MCP. Para instalar o actualizar parcialmente estos complementos, pasa la opción `--partial`. Esta extensión instala los componentes compatibles e ignora los incompatibles.
 
-Un complemento sin ningún componente compatible no está disponible. La opción `--partial` no puede instalarlo.
+Un complemento sin ningún componente compatible no está disponible.
 
 Lista los complementos parcialmente disponibles.
 
