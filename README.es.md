@@ -157,18 +157,41 @@ Instala un complemento parcialmente disponible. Coloca `--partial` primero para 
 /claude:plugin install --partial hookify@claude-plugins-official
 ```
 
-## Archivos de configuración
+## Archivos de configuración de complementos
 
-Cada ámbito declara sus mercados y complementos en dos capas: la capa base y la capa local. El archivo de una capa es su configuración. La configuración base, `claude-plugins.json`, está bajo la raíz del ámbito.
+Esta extensión registra los mercados y complementos en archivos de configuración de estado deseado. Un archivo de configuración lista los mercados y complementos que quieres tener instalados. Comandos como `marketplace add` e `install` actualizan la configuración, y también puedes editarla a mano. Cada ámbito, de usuario y de proyecto, tiene su propia configuración:
 
 | Ámbito    | Ruta del archivo                  |
 | --------- | --------------------------------- |
 | `user`    | `~/.pi/agent/claude-plugins.json` |
 | `project` | `<cwd>/.pi/claude-plugins.json`   |
 
-Las configuraciones de un ámbito son el estado deseado de sus mercados y complementos. El catálogo de un mercado es la lista de complementos y versiones que ofrece. Una sesión nueva o `/reload` no cambia tus complementos instalados, salvo que actives la [aplicación automática](#aplicaci%C3%B3n-autom%C3%A1tica). Solo lista los cambios que necesitan tus configuraciones y los catálogos de los mercados.
+Por ejemplo:
 
-Para ver esos cambios, ejecuta `/claude:plugin pending`. Para hacerlos, ejecuta `/claude:plugin apply`. Después ejecuta `/reload` para que Pi cargue el resultado.
+```json
+{
+  "schemaVersion": 1,
+  "marketplaces": {
+    "claude-plugins-official": {
+      "source": "anthropics/claude-plugins-official",
+      "autoupdate": true
+    },
+    "context7-marketplace": {
+      "source": "upstash/context7"
+    }
+  },
+  "plugins": {
+    "pr-review-toolkit@claude-plugins-official": {},
+    "context7-plugin@context7-marketplace": {}
+  }
+}
+```
+
+Puedes confirmar (`commit`) la configuración del proyecto en el control de versiones. Así, puedes instalar un conjunto estándar de complementos en una copia de trabajo nueva del proyecto.
+
+Una carga es el inicio de una sesión o un `/reload`. De forma predeterminada, una carga no instala ni elimina nada.
+
+Para ver los cambios que necesitan tus configuraciones, ejecuta `/claude:plugin pending`. Para aplicarlos, ejecuta `/claude:plugin apply`. Después ejecuta `/reload` para que Pi cargue el resultado.
 
 ```text
 /claude:plugin pending
@@ -176,57 +199,82 @@ Para ver esos cambios, ejecuta `/claude:plugin pending`. Para hacerlos, ejecuta 
 /reload
 ```
 
-Que Pi aplique los componentes de un complemento declarado depende de la clave opcional `enabled` de la entrada y del valor predeterminado de instalación que declara el autor del complemento. Para más información, consulta [Activación de complementos](docs/plugin-enablement.md).
-
 ### Aplicación automática
 
-Para que cada sesión nueva y cada `/reload` apliquen tus configuraciones, activa `autoapply`:
+Para aplicar las configuraciones en cada carga, activa `autoapply`:
 
 ```text
 /claude:plugin autoapply on
 ```
 
-Esto pone la clave de primer nivel `autoapply` de una configuración en `true`. Como `enable`, escribe la configuración base del usuario salvo que añadas `--scope project` o `--local`. `/claude:plugin autoapply off` pone la clave en `false`. Ejecuta `/claude:plugin autoapply` sin valor para ver el valor en vigor, la configuración que lo fija y el valor propio de cada configuración. Con `--scope` o `--local`, solo lista esas configuraciones. Fijar el valor no ejecuta `apply`: la carga siguiente lee el valor nuevo. También puedes editar la clave a mano:
+Para activarla solo en un proyecto, agrega `--scope project`:
+
+```text
+/claude:plugin autoapply on --scope project
+```
+
+El comando fija esta clave en la configuración:
 
 ```json
 {
   "autoapply": true,
-  "plugins": { "context7-plugin@context7-marketplace": {} }
+  ...
 }
 ```
 
-El valor predeterminado es `false`. Cuando `autoapply` está activada, la carga ejecuta `/claude:plugin apply` en los dos ámbitos antes de que Pi busque habilidades y prompts. Así, los complementos que instala están listos en la misma sesión. La carga puede clonar repositorios desde la red, como hace `apply`. Un cambio que falla aparece como una fila fallida y sigue en `pending`. La carga siguiente lo intenta otra vez.
+Para ver el valor en vigor, ejecuta `/claude:plugin autoapply` sin valor. Un valor nuevo entra en vigor en la carga siguiente.
 
-Cualquier configuración puede fijar `autoapply`. Gana la configuración más específica que la fija, en este orden: la configuración local del proyecto, la configuración base del proyecto, la configuración local del usuario y la configuración base del usuario. Si una configuración no es válida, por ejemplo porque `autoapply` no es `true` ni `false`, la carga no aplica nada e informa de esa configuración.
+### Ámbitos y capas
 
-> [!WARNING]
-> La configuración base de un proyecto suele estar en el control de versiones. Si fija `autoapply` en `true`, iniciar `pi` en ese proyecto instala sus complementos, incluidos sus hooks y servidores MCP, sin preguntar. Lee `.pi/claude-plugins.json` antes de iniciar `pi` en un proyecto que clonaste. Claude Code no tiene este ajuste: no instala un complemento que solo activa la configuración de un proyecto, y tú lo instalas con un comando.
-
-### La configuración local
-
-La configuración local, `claude-plugins.local.json`, está junto a la configuración base.
+Cada ámbito tiene dos capas. La capa base es `claude-plugins.json`. La capa local es `claude-plugins.local.json`, en el mismo directorio:
 
 | Ámbito    | Ruta del archivo                        |
 | --------- | --------------------------------------- |
 | `user`    | `~/.pi/agent/claude-plugins.local.json` |
 | `project` | `<cwd>/.pi/claude-plugins.local.json`   |
 
-La configuración local anula entradas de la configuración base. Para escribir en la configuración local, agrega `--local`:
+El estado deseado de un ámbito es la combinación de sus dos configuraciones. Un valor de la configuración local anula el mismo valor de la configuración base.
+
+De forma predeterminada, los comandos escriben la configuración base del ámbito de usuario. Para escribir en el ámbito del proyecto, agrega `--scope project`. Para escribir en la configuración local, agrega `--local`:
 
 ```text
 /claude:plugin marketplace add upstash/context7 --local
 /claude:plugin install context7-plugin@context7-marketplace --local
 ```
 
-### Convención de Gitignore
+Los comandos `pending` y `apply` actúan sobre los dos ámbitos. Para limitarlos a un ámbito, agrega `--scope user` o `--scope project`.
 
-En el ámbito del proyecto, confirma (`commit`) la configuración base, `claude-plugins.json`. Así, tus colaboradores instalan los mismos mercados y complementos. Mantén la configuración local, `claude-plugins.local.json`, fuera del control de versiones. Agrega esta línea al `.gitignore` de tu proyecto:
+Cualquiera de las cuatro configuraciones puede fijar `autoapply`. Gana la configuración más específica que la fija. El orden es: local del proyecto, base del proyecto, local del usuario, base del usuario. Para fijar la clave en una configuración local, agrega `--local` al comando `autoapply`. Si una configuración no es válida, la carga no aplica nada e informa de esa configuración.
+
+### Control de versiones
+
+En un proyecto, confirma (`commit`) la configuración base, `.pi/claude-plugins.json`. Así, cada colaborador recibe los mismos cambios pendientes e instala los mismos mercados y complementos con `/claude:plugin apply`. Pon tus propios cambios en la configuración local y mantenla fuera del control de versiones. Agrega esta línea al `.gitignore` del proyecto:
 
 ```text
 .pi/claude-plugins.local.json
 ```
 
-Las configuraciones de ámbito de usuario se encuentran en tu directorio de inicio. Son personales y nunca se comparten.
+### Activación de complementos
+
+La entrada de un complemento puede desactivarlo. El complemento sigue instalado, pero sus componentes no están disponibles en Pi:
+
+```json
+{
+  ...
+  "plugins": {
+    "context7-plugin@context7-marketplace": { "enabled": false }
+  }
+}
+```
+
+Los comandos `disable` y `enable` cambian un complemento y escriben su clave `enabled` en la configuración.
+
+```text
+/claude:plugin disable context7-plugin@context7-marketplace
+/claude:plugin enable context7-plugin@context7-marketplace
+```
+
+Para más información, consulta [Activación de complementos](docs/plugin-enablement.md).
 
 ## Referencia de comandos
 

@@ -157,18 +157,41 @@ Install a partially available plugin. Put `--partial` first to enable argument c
 /claude:plugin install --partial hookify@claude-plugins-official
 ```
 
-## Configuration files
+## Plugin configuration files
 
-Each scope declares its marketplaces and plugins in two layers: the base layer and the local layer. The file of a layer is its config. The base config, `claude-plugins.json`, is under the scope root.
+This extension tracks marketplaces and plugins in desired-state configuration files. A configuration file lists the marketplaces and plugins that you want installed. Commands such as `marketplace add` and `install` update the config, and you can also edit it by hand. Each scope, user and project, has its own config:
 
 | Scope     | File path                         |
 | --------- | --------------------------------- |
 | `user`    | `~/.pi/agent/claude-plugins.json` |
 | `project` | `<cwd>/.pi/claude-plugins.json`   |
 
-The configs of a scope are the desired state of its marketplaces and plugins. The catalog of a marketplace is the list of plugins and versions that it offers. A new session or `/reload` does not change your installed plugins, unless you turn on [autoapply](#autoapply). It only lists the changes that your configs and the marketplace catalogs need.
+For example:
 
-To see those changes, run `/claude:plugin pending`. To make them, run `/claude:plugin apply`. Then run `/reload` so that Pi loads the result.
+```json
+{
+  "schemaVersion": 1,
+  "marketplaces": {
+    "claude-plugins-official": {
+      "source": "anthropics/claude-plugins-official",
+      "autoupdate": true
+    },
+    "context7-marketplace": {
+      "source": "upstash/context7"
+    }
+  },
+  "plugins": {
+    "pr-review-toolkit@claude-plugins-official": {},
+    "context7-plugin@context7-marketplace": {}
+  }
+}
+```
+
+You can commit the project config to version control. Then you can install a standard set of plugins in a fresh checkout of the project.
+
+A load is the start of a session or a `/reload`. By default, a load does not install or remove anything.
+
+To see the changes that your configs need, run `/claude:plugin pending`. To apply them, run `/claude:plugin apply`. Then run `/reload` so that Pi loads the result.
 
 ```text
 /claude:plugin pending
@@ -176,57 +199,82 @@ To see those changes, run `/claude:plugin pending`. To make them, run `/claude:p
 /reload
 ```
 
-Whether Pi applies a declared plugin's components depends on the entry's optional `enabled` key and on the install-time default the plugin author declares. For more information, see [Plugin enablement](docs/plugin-enablement.md).
-
 ### Autoapply
 
-To make each new session and `/reload` apply your configs, turn on `autoapply`:
+To apply the configs at each load, turn on `autoapply`:
 
 ```text
 /claude:plugin autoapply on
 ```
 
-This sets the top-level `autoapply` key of a config to `true`. Like `enable`, it writes the user base config unless you add `--scope project` or `--local`. `/claude:plugin autoapply off` sets the key to `false`. Run `/claude:plugin autoapply` with no value to see the value in effect, the config that sets it, and each config's own value. With `--scope` or `--local`, it lists only those configs. A set does not run `apply`: the next load reads the new value. You can also edit the key by hand:
+To turn it on for one project only, add `--scope project`:
+
+```text
+/claude:plugin autoapply on --scope project
+```
+
+The command sets this key in the config:
 
 ```json
 {
   "autoapply": true,
-  "plugins": { "context7-plugin@context7-marketplace": {} }
+  ...
 }
 ```
 
-The default is `false`. When `autoapply` is on, the load runs `/claude:plugin apply` for both scopes before Pi looks for skills and prompts. So the plugins that it installs are ready in the same session. The load can clone repositories from the network, as `apply` does. A failed change shows as a failed row and stays in `pending`. The next load tries it again.
+To see the value in effect, run `/claude:plugin autoapply` with no value. A new value takes effect at the next load.
 
-Any config can set `autoapply`. The most specific config that sets it wins, in this order: the project local config, the project base config, the user local config, and the user base config. If a config is not valid, for example because `autoapply` is not `true` or `false`, the load does not apply anything and reports the config.
+### Scopes and layers
 
-> [!WARNING]
-> A project's base config is usually in version control. If it sets `autoapply` to `true`, starting `pi` in that project installs its plugins, hooks and MCP servers included, with no prompt. Read `.pi/claude-plugins.json` before you start `pi` in a project that you cloned. Claude Code has no such setting: it does not install a plugin that only a project's settings enable, and you install it with a command.
-
-### The local config
-
-The local config, `claude-plugins.local.json`, is next to the base config.
+Each scope has two layers. The base layer is `claude-plugins.json`. The local layer is `claude-plugins.local.json` in the same directory:
 
 | Scope     | File path                               |
 | --------- | --------------------------------------- |
 | `user`    | `~/.pi/agent/claude-plugins.local.json` |
 | `project` | `<cwd>/.pi/claude-plugins.local.json`   |
 
-The local config overrides entries from the base config. To write to the local config, add `--local`:
+The desired state of a scope is its two configs merged. A value in the local config overrides the same value in the base config.
+
+Commands write the base config of the user scope by default. To write the project scope, add `--scope project`. To write the local config, add `--local`:
 
 ```text
 /claude:plugin marketplace add upstash/context7 --local
 /claude:plugin install context7-plugin@context7-marketplace --local
 ```
 
-### Gitignore convention
+The `pending` and `apply` commands work on both scopes. To limit them to one scope, add `--scope user` or `--scope project`.
 
-In the project scope, commit the base config, `claude-plugins.json`. Then your collaborators install the same marketplaces and plugins. Keep the local config, `claude-plugins.local.json`, out of version control. Add this line to your project's `.gitignore`:
+Any of the four configs can set `autoapply`. The most specific config that sets it wins. The order is: project local, project base, user local, user base. To set the key in a local config, add `--local` to the `autoapply` command. If a config is not valid, the load applies nothing and reports the config.
+
+### Version control
+
+In a project, commit the base config, `.pi/claude-plugins.json`. Then each collaborator gets the same pending changes and installs the same marketplaces and plugins with `/claude:plugin apply`. Put your own changes in the local config, and keep it out of version control. Add this line to the `.gitignore` of the project:
 
 ```text
 .pi/claude-plugins.local.json
 ```
 
-User-scope configs live in your home directory. They are personal and never shared.
+### Plugin enablement
+
+A plugin entry can disable its plugin. The plugin stays installed, but its components are not available in Pi:
+
+```json
+{
+  ...
+  "plugins": {
+    "context7-plugin@context7-marketplace": { "enabled": false }
+  }
+}
+```
+
+The `disable` and `enable` commands change a plugin and write its `enabled` key to the config.
+
+```text
+/claude:plugin disable context7-plugin@context7-marketplace
+/claude:plugin enable context7-plugin@context7-marketplace
+```
+
+For more information, see [Plugin enablement](docs/plugin-enablement.md).
 
 ## Command reference
 
