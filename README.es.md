@@ -99,37 +99,86 @@ Ejecuta un complemento:
 
 ### Mapeo de nombres
 
-Esta extensión prefija los nombres de comandos y habilidades con el nombre del complemento. Si el nombre ya empieza con el nombre del complemento y `-`, esta extensión elimina esa parte común.
+Esta extensión da a cada comando, habilidad y servidor MCP de un complemento un nombre en Pi. Un comando o una habilidad también responde a los nombres que le da Claude Code. Esos nombres son sus alias.
 
-Los comandos usan dos puntos (`:`) en sistemas POSIX (Linux, macOS) y un punto (`.`) en Windows:
+#### Comandos
 
-| Nombre del complemento | Nombre del comando | Nombre en Pi (POSIX) | Nombre en Pi (Windows) |
-| ---------------------- | ------------------ | -------------------- | ---------------------- |
-| `foo`                  | `bar`              | `/foo:bar`           | `/foo.bar`             |
-| `foo`                  | `foo-bar`          | `/foo:bar`           | `/foo.bar`             |
-| `foo`                  | `foo`              | `/foo:foo`           | `/foo.foo`             |
+Un comando se convierte en el comando de Pi `/<plugin>:<path>` en Linux o macOS, y `/<plugin>.<path>` en Windows. La ruta es la ruta del archivo del comando en `commands/`, sin `.md`. Se aplican estas reglas:
 
-Un comando también tiene alias. Claude Code nombra un comando con el nombre del complemento, dos puntos y la ruta del archivo del comando en `commands/` sin `.md`, con cada `/` cambiada por dos puntos. Cuando ese nombre es distinto del nombre en Pi y el frontmatter del comando no define `name`, el comando también responde a él. Por ejemplo, `foo-bar` en el complemento `foo` aparece como `/foo:bar` y también responde a `/foo:foo-bar`. Si el frontmatter del comando define `name`, el comando también responde a `/<plugin>:<name>`, y a `/<name>` cuando el nombre no tiene dos puntos. Por ejemplo, `bar` con el frontmatter `name: baz` en el complemento `foo` también responde a `/foo:baz` y a `/baz`, porque Claude Code lo nombra `/foo:baz`. Si dos comandos definen el mismo `name`, el primer comando recibe el alias. No se añade un alias que es el nombre en Pi de otro comando. Una habilidad conserva un alias que ya tiene. Los alias de comandos usan dos puntos en todas las plataformas.
+- Cada `/` de la ruta se convierte en el mismo separador: dos puntos (`:`) en Linux o macOS, y un punto (`.`) en Windows.
+- Si la ruta empieza con `<plugin>-`, esta extensión elimina esa parte.
 
-Las habilidades usan la forma `/skill:` de Pi y también tienen alias:
+Claude Code nombra el mismo comando `/<plugin>:<path>` sin eliminar nada, y con dos puntos en todas las plataformas. Un comando también responde a estos alias:
 
-| Nombre del complemento | Nombre de la habilidad                   | Forma de Pi      | Alias                          |
-| ---------------------- | ---------------------------------------- | ---------------- | ------------------------------ |
-| `foo`                  | `bar`                                    | `/skill:foo-bar` | `/foo:bar`                     |
-| `foo`                  | `foo-bar`                                | `/skill:foo-bar` | `/foo:foo-bar`                 |
-| `foo`                  | `foo`                                    | `/skill:foo`     | `/foo:foo`                     |
-| `foo`                  | `bar`, con `name: baz` en el frontmatter | `/skill:foo-bar` | `/foo:bar`, `/foo:baz`, `/baz` |
+| Alias                    | Condición                                                       |
+| ------------------------ | --------------------------------------------------------------- |
+| El nombre de Claude Code | Es distinto del nombre en Pi, y el frontmatter no define `name` |
+| `/<plugin>:<name>`       | El frontmatter define `name`                                    |
+| `/<name>`                | El frontmatter define `name`, y ese nombre no tiene dos puntos  |
 
-Los alias son los nombres que Claude Code da a una habilidad. El nombre de la habilidad es el nombre de su carpeta. Si el frontmatter de la habilidad define `name`, la habilidad también responde a `/<plugin>:<name>`, y a `/<name>` cuando el nombre no tiene dos puntos. Para más información, consulta [Compatibilidad de habilidades y comandos](docs/skills-commands-compatibility.md).
+Estos ejemplos son para un complemento llamado `foo`, en Linux o macOS:
 
-Los servidores MCP de los complementos reciben los nombres que les da Claude Code. El modelo ve cada herramienta como `mcp__plugin_<plugin>_<server>__<tool>`. pi-mcp-adapter guarda cada servidor bajo una clave que termina en `_`. El MCP integrado de Pi registra cada servidor como `plugin_<plugin>_<server>`, sin `_` al final. Con el MCP integrado de Pi, el modelo ve cada `-` del nombre de una herramienta como `_`, y Pi recorta el nombre de una herramienta que tiene más de 64 caracteres. Para más información, consulta [Longitud de los nombres](docs/mcp-compatibility.md#name-length). `/claude:plugin info` muestra cada servidor como `plugin:<plugin>:<server>`. Los hooks de los complementos ven la parte del servidor en el nombre de una herramienta tal como la escribe Claude Code. Para más información, consulta [Mapeo de nombres de herramientas](docs/hooks-compatibility.md#tool-name-mapping).
+| Archivo del comando                         | Nombre en Pi     | Alias              |
+| ------------------------------------------- | ---------------- | ------------------ |
+| `bar.md`                                    | `/foo:bar`       | Ninguno            |
+| `foo-bar.md`                                | `/foo:bar`       | `/foo:foo-bar`     |
+| `foo.md`                                    | `/foo:foo`       | Ninguno            |
+| `build/web.md`                              | `/foo:build:web` | Ninguno            |
+| `bar.md`, con `name: baz` en el frontmatter | `/foo:bar`       | `/foo:baz`, `/baz` |
 
-| Nombre del complemento | Clave de `mcpServers` | Clave del servidor en el adaptador | Nombre del servidor integrado | Nombres de las herramientas                                                              | Nombre que muestra `info` |
-| ---------------------- | --------------------- | ---------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------- | ------------------------- |
-| `foo`                  | `api`                 | `plugin_foo_api_`                  | `plugin_foo_api`              | `mcp__plugin_foo_api__<tool>`                                                            | `plugin:foo:api`          |
-| `foo`                  | `my.db`               | `plugin_foo_my_db_`                | `plugin_foo_my_db`            | `mcp__plugin_foo_my_db__<tool>`                                                          | `plugin:foo:my.db`        |
-| `foo`                  | `my-db`               | `plugin_foo_my-db_`                | `plugin_foo_my-db`            | `mcp__plugin_foo_my-db__<tool>` (adaptador), `mcp__plugin_foo_my_db__<tool>` (integrado) | `plugin:foo:my-db`        |
-| `bar`                  | `api`                 | `plugin_bar_api_`                  | `plugin_bar_api`              | `mcp__plugin_bar_api__<tool>`                                                            | `plugin:bar:api`          |
+En Windows, el nombre en Pi de `bar.md` es `/foo.bar`, y `/foo:bar` es su alias.
+
+#### Habilidades
+
+Una habilidad se convierte en la habilidad de Pi `/skill:<plugin>-<name>`. El nombre es el `name` del frontmatter de la habilidad. Si el frontmatter no define `name`, el nombre es el nombre de la carpeta de la habilidad. Se aplican estas reglas:
+
+- Si el nombre empieza con `<plugin>-`, esta extensión elimina esa parte.
+- Si el nombre es el nombre del complemento, el nombre en Pi es `/skill:<plugin>`.
+- Si el nombre en Pi está ocupado, la habilidad recibe el nombre en Pi de su carpeta. Un nombre en Pi está ocupado cuando lo tiene una habilidad anterior del complemento, o cuando lo da la carpeta de otra habilidad.
+
+Una habilidad responde a los nombres que le da Claude Code:
+
+| Alias                | Condición                                                      |
+| -------------------- | -------------------------------------------------------------- |
+| `/<plugin>:<folder>` | Siempre                                                        |
+| `/<plugin>:<name>`   | El frontmatter define `name`                                   |
+| `/<name>`            | El frontmatter define `name`, y ese nombre no tiene dos puntos |
+
+Estos ejemplos son para un complemento llamado `foo`:
+
+| Carpeta de la habilidad                  | Nombre en Pi     | Alias                          |
+| ---------------------------------------- | ---------------- | ------------------------------ |
+| `bar`                                    | `/skill:foo-bar` | `/foo:bar`                     |
+| `foo-bar`                                | `/skill:foo-bar` | `/foo:foo-bar`                 |
+| `foo`                                    | `/skill:foo`     | `/foo:foo`                     |
+| `bar`, con `name: baz` en el frontmatter | `/skill:foo-baz` | `/foo:bar`, `/foo:baz`, `/baz` |
+
+Esta extensión no añade un alias que es el nombre de otro comando de Pi. Si dos habilidades o comandos reclaman el mismo alias, lo recibe el primero. Las habilidades reclaman sus alias antes que los comandos. Para más información, consulta [Compatibilidad de habilidades y comandos](docs/skills-commands-compatibility.md).
+
+#### Servidores MCP
+
+El modelo ve cada herramienta de un servidor MCP de un complemento como `mcp__plugin_<plugin>_<server>__<tool>`. Ese es el nombre que Claude Code da a la herramienta. El nombre del servidor depende de la implementación de MCP que ejecuta Pi:
+
+| Implementación de MCP  | Nombre del servidor         |
+| ---------------------- | --------------------------- |
+| El MCP integrado de Pi | `plugin_<plugin>_<server>`  |
+| pi-mcp-adapter         | `plugin_<plugin>_<server>_` |
+
+Se aplican estas reglas:
+
+- Cada carácter del nombre del servidor que no es una letra, un dígito, `_` o `-` se convierte en `_`.
+- Con el MCP integrado de Pi, cada `-` del nombre de una herramienta también se convierte en `_`.
+- El nombre de una herramienta con más de 64 caracteres conserva sus primeros 55 caracteres, y luego recibe `_` y un hash de 8 caracteres.
+
+Estos ejemplos son para un complemento llamado `foo`:
+
+| Clave de `mcpServers` | Nombre integrado   | Nombre en pi-mcp-adapter | Nombres de las herramientas                                                                   |
+| --------------------- | ------------------ | ------------------------ | --------------------------------------------------------------------------------------------- |
+| `api`                 | `plugin_foo_api`   | `plugin_foo_api_`        | `mcp__plugin_foo_api__<tool>`                                                                 |
+| `my.db`               | `plugin_foo_my_db` | `plugin_foo_my_db_`      | `mcp__plugin_foo_my_db__<tool>`                                                               |
+| `my-db`               | `plugin_foo_my-db` | `plugin_foo_my-db_`      | `mcp__plugin_foo_my_db__<tool>` (integrado), `mcp__plugin_foo_my-db__<tool>` (pi-mcp-adapter) |
+
+Los hooks de los complementos ven la parte del servidor en el nombre de una herramienta tal como la escribe Claude Code. Para más información, consulta [Nombres de servidores y herramientas](docs/mcp-compatibility.md#server-and-tool-names), [Longitud de los nombres](docs/mcp-compatibility.md#name-length) y [Mapeo de nombres de herramientas](docs/hooks-compatibility.md#tool-name-mapping).
 
 ### Ámbito (Scoping)
 

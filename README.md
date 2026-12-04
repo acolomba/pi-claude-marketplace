@@ -99,37 +99,86 @@ Run a plugin:
 
 ### Name mapping
 
-This extension prefixes command and skill names with the plugin name. If the name already starts with the plugin name and `-`, this extension removes that common part.
+This extension gives each plugin command, skill, and MCP server a name in Pi. A command or skill also answers to the names that Claude Code gives it. These names are its aliases.
 
-Commands use a colon (`:`) on POSIX systems (Linux, macOS) and a dot (`.`) on Windows:
+#### Commands
 
-| Plugin name | Command name | Pi name (POSIX) | Pi name (Windows) |
-| ----------- | ------------ | --------------- | ----------------- |
-| `foo`       | `bar`        | `/foo:bar`      | `/foo.bar`        |
-| `foo`       | `foo-bar`    | `/foo:bar`      | `/foo.bar`        |
-| `foo`       | `foo`        | `/foo:foo`      | `/foo.foo`        |
+A command becomes the Pi command `/<plugin>:<path>` on Linux or macOS, and `/<plugin>.<path>` on Windows. The path is the path of the command file in `commands/`, without `.md`. These rules apply:
 
-A command also has aliases. Claude Code names a command with the plugin name, a colon, and the path of the command file in `commands/` without `.md`, with each `/` changed to a colon. When that name is different from the Pi name and the command's frontmatter does not set `name`, the command also answers to it. For example, `foo-bar` in plugin `foo` is listed as `/foo:bar` and also answers to `/foo:foo-bar`. If the command's frontmatter sets `name`, the command also answers to `/<plugin>:<name>`, and to `/<name>` when the name has no colon. For example, `bar` with frontmatter `name: baz` in plugin `foo` also answers to `/foo:baz` and `/baz`, as Claude Code names it `/foo:baz`. If two commands set the same `name`, the first command gets the alias. An alias that is the Pi name of another command is not added. A skill keeps an alias that it already has. Command aliases use a colon on every platform.
+- Each `/` in the path becomes the same separator: a colon (`:`) on Linux or macOS, and a dot (`.`) on Windows.
+- If the path starts with `<plugin>-`, this extension removes that part.
 
-Skills use Pi's `/skill:` form and also have aliases:
+Claude Code names the same command `/<plugin>:<path>` with nothing removed, and with colons on every platform. A command also answers to these aliases:
 
-| Plugin name | Skill name                          | Pi skill form    | Aliases                        |
-| ----------- | ----------------------------------- | ---------------- | ------------------------------ |
-| `foo`       | `bar`                               | `/skill:foo-bar` | `/foo:bar`                     |
-| `foo`       | `foo-bar`                           | `/skill:foo-bar` | `/foo:foo-bar`                 |
-| `foo`       | `foo`                               | `/skill:foo`     | `/foo:foo`                     |
-| `foo`       | `bar`, with frontmatter `name: baz` | `/skill:foo-bar` | `/foo:bar`, `/foo:baz`, `/baz` |
+| Alias                | Condition                                                       |
+| -------------------- | --------------------------------------------------------------- |
+| The Claude Code name | It differs from the Pi name, and the frontmatter sets no `name` |
+| `/<plugin>:<name>`   | The frontmatter sets `name`                                     |
+| `/<name>`            | The frontmatter sets `name`, and that name has no colon         |
 
-The aliases are the names that Claude Code gives a skill. The skill name is the name of the skill's folder. If the skill's frontmatter sets `name`, the skill also answers to `/<plugin>:<name>`, and to `/<name>` when the name has no colon. For more information, see [Skill and command compatibility](docs/skills-commands-compatibility.md).
+These examples are for a plugin named `foo`, on Linux or macOS:
 
-Plugin MCP servers get the names that Claude Code gives them. The model sees each tool as `mcp__plugin_<plugin>_<server>__<tool>`. pi-mcp-adapter stores each server under a key that ends with `_`. Pi's built-in MCP registers each server as `plugin_<plugin>_<server>`, with no `_` at the end. Under Pi's built-in MCP, the model sees each `-` of a tool name as `_`, and Pi cuts a tool name that is longer than 64 characters. For more information, see [Name length](docs/mcp-compatibility.md#name-length). `/claude:plugin info` shows each server as `plugin:<plugin>:<server>`. Plugin hooks see the server part of a tool name as Claude Code writes it. For more information, see [Tool name mapping](docs/hooks-compatibility.md#tool-name-mapping).
+| Command file                           | Pi name          | Aliases            |
+| -------------------------------------- | ---------------- | ------------------ |
+| `bar.md`                               | `/foo:bar`       | None               |
+| `foo-bar.md`                           | `/foo:bar`       | `/foo:foo-bar`     |
+| `foo.md`                               | `/foo:foo`       | None               |
+| `build/web.md`                         | `/foo:build:web` | None               |
+| `bar.md`, with frontmatter `name: baz` | `/foo:bar`       | `/foo:baz`, `/baz` |
 
-| Plugin name | `mcpServers` key | Adapter server key  | Built-in server name | Tool names                                                                            | Name shown by `info` |
-| ----------- | ---------------- | ------------------- | -------------------- | ------------------------------------------------------------------------------------- | -------------------- |
-| `foo`       | `api`            | `plugin_foo_api_`   | `plugin_foo_api`     | `mcp__plugin_foo_api__<tool>`                                                         | `plugin:foo:api`     |
-| `foo`       | `my.db`          | `plugin_foo_my_db_` | `plugin_foo_my_db`   | `mcp__plugin_foo_my_db__<tool>`                                                       | `plugin:foo:my.db`   |
-| `foo`       | `my-db`          | `plugin_foo_my-db_` | `plugin_foo_my-db`   | `mcp__plugin_foo_my-db__<tool>` (adapter), `mcp__plugin_foo_my_db__<tool>` (built-in) | `plugin:foo:my-db`   |
-| `bar`       | `api`            | `plugin_bar_api_`   | `plugin_bar_api`     | `mcp__plugin_bar_api__<tool>`                                                         | `plugin:bar:api`     |
+On Windows, the Pi name of `bar.md` is `/foo.bar`, and `/foo:bar` is its alias.
+
+#### Skills
+
+A skill becomes the Pi skill `/skill:<plugin>-<name>`. The name is the `name` in the skill's frontmatter. If the frontmatter sets no `name`, the name is the name of the skill's folder. These rules apply:
+
+- If the name starts with `<plugin>-`, this extension removes that part.
+- If the name is the plugin name, the Pi name is `/skill:<plugin>`.
+- If the Pi name is taken, the skill gets the Pi name of its folder. A Pi name is taken when an earlier skill of the plugin has it, or when the folder of another skill gives it.
+
+A skill answers to the names that Claude Code gives it:
+
+| Alias                | Condition                                               |
+| -------------------- | ------------------------------------------------------- |
+| `/<plugin>:<folder>` | Always                                                  |
+| `/<plugin>:<name>`   | The frontmatter sets `name`                             |
+| `/<name>`            | The frontmatter sets `name`, and that name has no colon |
+
+These examples are for a plugin named `foo`:
+
+| Skill folder                        | Pi name          | Aliases                        |
+| ----------------------------------- | ---------------- | ------------------------------ |
+| `bar`                               | `/skill:foo-bar` | `/foo:bar`                     |
+| `foo-bar`                           | `/skill:foo-bar` | `/foo:foo-bar`                 |
+| `foo`                               | `/skill:foo`     | `/foo:foo`                     |
+| `bar`, with frontmatter `name: baz` | `/skill:foo-baz` | `/foo:bar`, `/foo:baz`, `/baz` |
+
+This extension does not add an alias that is the name of another Pi command. If two skills or commands claim the same alias, the first one gets it. Skills claim their aliases before commands. For more information, see [Skill and command compatibility](docs/skills-commands-compatibility.md).
+
+#### MCP servers
+
+The model sees each tool of a plugin MCP server as `mcp__plugin_<plugin>_<server>__<tool>`. This is the name that Claude Code gives the tool. The name of the server depends on the MCP implementation that Pi runs:
+
+| MCP implementation | Server name                 |
+| ------------------ | --------------------------- |
+| Pi's built-in MCP  | `plugin_<plugin>_<server>`  |
+| pi-mcp-adapter     | `plugin_<plugin>_<server>_` |
+
+These rules apply:
+
+- Each character of the server name that is not a letter, a digit, `_`, or `-` becomes `_`.
+- Under Pi's built-in MCP, each `-` of a tool name also becomes `_`.
+- A tool name longer than 64 characters keeps its first 55 characters, then gets `_` and an 8-character hash.
+
+These examples are for a plugin named `foo`:
+
+| `mcpServers` key | Built-in name      | pi-mcp-adapter name | Tool names                                                                                   |
+| ---------------- | ------------------ | ------------------- | -------------------------------------------------------------------------------------------- |
+| `api`            | `plugin_foo_api`   | `plugin_foo_api_`   | `mcp__plugin_foo_api__<tool>`                                                                |
+| `my.db`          | `plugin_foo_my_db` | `plugin_foo_my_db_` | `mcp__plugin_foo_my_db__<tool>`                                                              |
+| `my-db`          | `plugin_foo_my-db` | `plugin_foo_my-db_` | `mcp__plugin_foo_my_db__<tool>` (built-in), `mcp__plugin_foo_my-db__<tool>` (pi-mcp-adapter) |
+
+Plugin hooks see the server part of a tool name as Claude Code writes it. For more information, see [Server and tool names](docs/mcp-compatibility.md#server-and-tool-names), [Name length](docs/mcp-compatibility.md#name-length), and [Tool name mapping](docs/hooks-compatibility.md#tool-name-mapping).
 
 ### Scoping
 
