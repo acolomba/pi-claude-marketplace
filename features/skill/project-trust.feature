@@ -66,9 +66,9 @@ Feature: Skill project trust
     Given the user has run "/claude:plugin install personal@mine --scope user"
     When the user starts a new pi session
     Then the session offers these skills:
-      | command                | description                |
-      | /skill:personal-skill  | A skill of personal 1.0.0. |
-      | /skill:personal-status | Reports my status.         |
+      | command               | description                |
+      | /skill:personal-mine  | Reports my status.         |
+      | /skill:personal-skill | A skill of personal 1.0.0. |
 
   Scenario: A user-scope skill runs its context command in an untrusted project
     Given the marketplace "mine" is published as a dir source
@@ -90,7 +90,7 @@ Feature: Skill project trust
     Given the scripted model plays these steps:
       | reply  |
       | Noted. |
-    When the user prompts "/skill:personal-status"
+    When the user prompts "/skill:personal-mine"
     Then the model receives these calls:
-      | call | role | text                                                                                                                                                                                                                                           |
-      | 1    | user | <skill name="personal-status" location="{agent dir}/pi-claude-marketplace/resources/skills/personal-status/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/personal-status.\n\nStatus: ran\n</skill> |
+      | call | role | text                                                                                                                                                                                                                                     |
+      | 1    | user | <skill name="personal-mine" location="{agent dir}/pi-claude-marketplace/resources/skills/personal-mine/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/personal-mine.\n\nStatus: ran\n</skill> |

@@ -15,6 +15,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -30,6 +31,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -46,6 +48,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -61,6 +64,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -76,6 +80,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -91,6 +96,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -106,6 +112,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -121,6 +128,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -137,6 +145,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -155,6 +164,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -170,6 +180,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -185,6 +196,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -200,6 +212,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "Ac.Me", {
       skills: ["ac-me-foo"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -215,6 +228,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-review-changes"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -230,6 +244,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-review"],
+      skillsByFolderName: new Map(),
       commands: ["acme:review", "acme:build:web"],
       workflows: [],
     });
@@ -249,6 +264,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-review"],
+      skillsByFolderName: new Map(),
       commands: ["acme.build.web", "acme.review"],
       workflows: [],
     });
@@ -260,7 +276,12 @@ describe("rewriteMarkdownReferences", () => {
   test("is stable when applied to already converted references", () => {
     // arrange
     const content = "Use /skill:acme-review and /acme:build:web.\n";
-    const names = { skills: ["acme-review"], commands: ["acme:build:web"], workflows: [] };
+    const names = {
+      skills: ["acme-review"],
+      skillsByFolderName: new Map(),
+      commands: ["acme:build:web"],
+      workflows: [],
+    };
 
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", names);
@@ -276,6 +297,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: [],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: ["acme:audit"],
     });
@@ -291,6 +313,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: [],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: ["acme:acme-audit", "acme:audit"],
     });
@@ -306,6 +329,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: [],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: ["acme:audit"],
     });
@@ -321,6 +345,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: [],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: ["acme:audit"],
     });
@@ -339,6 +364,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: [],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: ["acme:audit"],
     });
@@ -354,6 +380,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: [],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: ["acme:audit"],
     });
@@ -370,6 +397,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: [],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: ["acme:audit"],
     });
@@ -385,6 +413,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: ["acme-audit"],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: ["acme:audit"],
     });
@@ -400,6 +429,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: [],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: ["acme:review"],
     });
@@ -415,6 +445,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: [],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     });
@@ -430,6 +461,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: [],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: ["acme:audit"],
     });
@@ -446,6 +478,7 @@ describe("rewriteMarkdownReferences", () => {
     // act
     const rewritten = rewriteMarkdownReferences(content, "acme", {
       skills: [],
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: ["acme:audit"],
     });
@@ -453,16 +486,60 @@ describe("rewriteMarkdownReferences", () => {
     // assert
     assert.strictEqual(rewritten, content);
   });
+
+  for (const { reference, content } of [
+    { reference: "a qualified folder reference", content: "Use acme:bar when linting.\n" },
+    { reference: "a bare skill: folder reference", content: "Use skill:bar when linting.\n" },
+  ]) {
+    test(`D-SKN-01 retargets ${reference} onto the skill its frontmatter names`, () => {
+      // act
+      const rewritten = rewriteMarkdownReferences(content, "acme", {
+        skills: ["acme-baz"],
+        skillsByFolderName: new Map([["acme-bar", "acme-baz"]]),
+        commands: [],
+        workflows: [],
+      });
+
+      // assert
+      assert.strictEqual(rewritten, "Use /skill:acme-baz when linting.\n");
+    });
+  }
 });
 
 describe("resolveSkillReference", () => {
+  for (const reference of ["bar", "acme:bar", "baz", "acme:baz"]) {
+    test(`D-SKN-01 maps ${JSON.stringify(reference)} to the skill that folder bar holds and its frontmatter names baz`, () => {
+      // arrange
+      const known = new Set(["acme-baz"]);
+      const skillsByFolderName = new Map([["acme-bar", "acme-baz"]]);
+
+      // act
+      const resolution = resolveSkillReference("acme", reference, known, skillsByFolderName);
+
+      // assert
+      assert.deepStrictEqual(resolution, { kind: "known", generatedName: "acme-baz" });
+    });
+  }
+
+  test("D-SKN-01 classifies a folder reference as unknown when its skill is not installed", () => {
+    // arrange
+    const known = new Set(["acme-foo"]);
+    const skillsByFolderName = new Map([["acme-bar", "acme-baz"]]);
+
+    // act
+    const resolution = resolveSkillReference("acme", "bar", known, skillsByFolderName);
+
+    // assert
+    assert.deepStrictEqual(resolution, { kind: "unknown" });
+  });
+
   for (const reference of ["foo", "acme:foo", "acme: foo", "acme :foo", "acme-foo"]) {
     test(`maps ${JSON.stringify(reference)} through the installed skill name`, () => {
       // arrange
       const known = new Set(["acme-foo"]);
 
       // act
-      const resolution = resolveSkillReference("acme", reference, known);
+      const resolution = resolveSkillReference("acme", reference, known, new Map());
 
       // assert
       assert.deepStrictEqual(resolution, { kind: "known", generatedName: "acme-foo" });
@@ -482,7 +559,7 @@ describe("resolveSkillReference", () => {
       const known = new Set(["acme-foo"]);
 
       // act
-      const resolution = resolveSkillReference("acme", reference, known);
+      const resolution = resolveSkillReference("acme", reference, known, new Map());
 
       // assert
       assert.deepStrictEqual(resolution, expected);

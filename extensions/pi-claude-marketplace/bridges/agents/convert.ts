@@ -728,10 +728,11 @@ export function preloadedSkillNames(
   rawSkills: string | undefined,
   pluginName: string,
   knownSkills: readonly string[],
+  skillsByFolderName: ReadonlyMap<string, string>,
 ): readonly string[] {
   const known = new Set(knownSkills);
   const names = splitToolList(rawSkills).flatMap((token) => {
-    const resolution = resolveSkillReference(pluginName, token, known);
+    const resolution = resolveSkillReference(pluginName, token, known, skillsByFolderName);
     return resolution.kind === "known" ? [resolution.generatedName] : [];
   });
   return dedupePreservingOrder(names);
@@ -756,13 +757,14 @@ function mapSkills(
   rawSkills: string | undefined,
   pluginName: string,
   knownSkills: readonly string[],
+  skillsByFolderName: ReadonlyMap<string, string>,
   preloads: ReadonlyMap<string, SkillPreload>,
 ): SkillsMapping {
   const known = new Set(knownSkills);
   const seen = new Set<string>();
   const mapping: SkillsMapping = { emit: [], inline: [], warnings: [] };
   for (const token of splitToolList(rawSkills)) {
-    const resolution = resolveSkillReference(pluginName, token, known);
+    const resolution = resolveSkillReference(pluginName, token, known, skillsByFolderName);
     if (resolution.kind !== "known") {
       mapping.warnings.push(unresolvedSkillWarning(token, resolution));
     } else if (!seen.has(resolution.generatedName)) {
@@ -1030,11 +1032,20 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     warnings.push(thinkingResult.warning);
   }
 
+  // The names that this install stages, for the `skills:` value and the body.
+  const installedNames: InstalledReferenceNames = referenceNames ?? {
+    skills: knownSkills,
+    skillsByFolderName: new Map<string, string>(),
+    commands: [],
+    workflows: [],
+  };
+
   // 5. Skills mapping (D-CF4-04: preloaded skills are inlined or skipped)
   const skillsResult = mapSkills(
     raw.skills,
     pluginName,
     knownSkills,
+    installedNames.skillsByFolderName,
     input.skillPreloads ?? new Map(),
   );
   warnings.push(...skillsResult.warnings);
@@ -1067,12 +1078,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     options,
   );
 
-  // Resolve references against the names that this install stages.
-  const convertedBody = rewriteMarkdownReferences(
-    substitutedBody,
-    pluginName,
-    referenceNames ?? { skills: knownSkills, commands: [], workflows: [] },
-  );
+  const convertedBody = rewriteMarkdownReferences(substitutedBody, pluginName, installedNames);
 
   // 8. Hand off to the frontmatter emitter for final assembly. From here on,
   //    parser-safety (YAML quote-flipping, newline normalization, field

@@ -36,6 +36,12 @@ import type { WorkflowVerdict } from "../../domain/workflow-script.ts";
 
 export interface DiscoveredGeneratedNames {
   readonly skills: readonly string[];
+  /**
+   * D-SKN-01: the installed name of each skill that its frontmatter `name`
+   * names, keyed by the name its folder generates. Read by the bridges that
+   * resolve a same-plugin skill reference.
+   */
+  readonly skillsByFolderName: ReadonlyMap<string, string>;
   readonly commands: readonly string[];
   readonly agents: readonly string[];
   readonly agentsDirs: readonly string[];
@@ -335,6 +341,7 @@ export async function discoverGeneratedNames(
 
   return {
     skills: skillsDiscovery.discovered.map((s) => s.generatedName),
+    skillsByFolderName: skillsDiscovery.skillsByFolderName,
     commands: commandsDiscovery.discovered.map((c) => c.generatedName),
     agents: agentsDiscovery.discovered.map((a) => a.generatedName),
     agentsDirs,

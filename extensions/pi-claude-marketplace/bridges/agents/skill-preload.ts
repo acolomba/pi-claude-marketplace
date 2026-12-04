@@ -55,7 +55,12 @@ export async function readSkillPreloads(
 ): Promise<ReadonlyMap<string, SkillPreload>> {
   const named = new Set(
     input.discovered.flatMap((agent) =>
-      preloadedSkillNames(agent.raw.skills, input.pluginName, input.knownSkills),
+      preloadedSkillNames(
+        agent.raw.skills,
+        input.pluginName,
+        input.knownSkills,
+        input.referenceNames.skillsByFolderName,
+      ),
     ),
   );
   const rows = (input.skillSources ?? []).filter((row) => named.has(row.generatedName));

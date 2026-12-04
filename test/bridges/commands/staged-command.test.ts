@@ -19,7 +19,7 @@ const context = {
   pluginRoot: "/plugins/acme",
   pluginDataDir: "/data/acme",
   projectDir: undefined,
-  referenceNames: { skills: [], commands: [], workflows: [] },
+  referenceNames: { skills: [], skillsByFolderName: new Map(), commands: [], workflows: [] },
   options: undefined,
 } satisfies StagedCommandContext;
 
@@ -258,7 +258,12 @@ test("substitutes the plugin variables and rewrites references before the rebuil
   const staged = await buildStagedCommand(command, {
     ...context,
     projectDir: "/work/project",
-    referenceNames: { skills: ["acme-helper"], commands: [], workflows: [] },
+    referenceNames: {
+      skills: ["acme-helper"],
+      skillsByFolderName: new Map(),
+      commands: [],
+      workflows: [],
+    },
   });
 
   // assert
@@ -329,7 +334,12 @@ test("T-03-02 adds the record after the substitution and the reference rewrite",
     ...context,
     pluginRoot: "/plugins/${CLAUDE_PLUGIN_DATA}",
     pluginDataDir: "/data/x acme:other",
-    referenceNames: { skills: [], commands: ["acme:other"], workflows: [] },
+    referenceNames: {
+      skills: [],
+      skillsByFolderName: new Map(),
+      commands: ["acme:other"],
+      workflows: [],
+    },
   });
 
   // assert
