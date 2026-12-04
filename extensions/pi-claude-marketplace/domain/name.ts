@@ -659,8 +659,9 @@ export function declaredAgentName(
  * ANAME-01: the name Claude Code registers a plugin MCP server under,
  * `plugin:<plugin>:<server>`. The declared server name is kept verbatim;
  * `generatedMcpServerKey` normalizes this same string, so this name and the
- * key install writes cannot drift apart. `info` shows this name only with no
- * active MCP implementation (D-MSN-01).
+ * key install writes cannot drift apart. The `info` text row shows this name
+ * only with no active MCP implementation; JSON and RPC output always carry it
+ * as `name` (D-MSN-01).
  */
 export function mcpServerDisplayName(plugin: string, server: string): string {
   return `plugin:${plugin}:${server}`;
