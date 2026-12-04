@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- `/claude:plugin info` now shows each MCP server under the name that your MCP implementation uses.
+
+  - Under pi-mcp-adapter, the name is the key `plugin_<plugin>_<server>_`. Under Pi's built-in MCP, it is `plugin_<plugin>_<server>`.
+  - With no MCP implementation, the line still shows `plugin:<plugin>:<server>`.
+  - In JSON and RPC output, `name` keeps `plugin:<plugin>:<server>`, and the new field `registeredName` holds the other name.
+
 - The version ranges of the companion extensions changed.
 
   - Agents now need pi-subagents 0.88.1 or later, the version that the tests run. Update pi-subagents if yours is older.

@@ -3199,6 +3199,8 @@ Severity routing: every success state (installed / available / unavailable / ins
 
 Companion line (ADET-01, closed-catalog amendment): a resolved row whose components need a companion shows a `requires: <list>` line at 4-space indent. Agents need `pi-subagents`, MCP servers need the implementation that runs every server (`mcp` for either, `pi-mcp-adapter`, or `builtin mcp`), and workflows need `pi-dynamic-workflows`. These names are the same names that the `{requires <name>}` markers on `install` and `list` use. The line sits after the per-kind component lines and before the `dependencies:` line, so `dependencies:` stays the last data line and every `note:` line still follows it. The companions are sorted by name (so `builtin mcp` and `mcp` come before the `pi-` names), and each one shows at most once. A companion that the soft-dependency probe does not find loaded carries a `(missing)` tag after its name. The MCP entry carries the tag exactly when the row's D-MB-07 marker would show. A plugin whose every server both implementations block gets no MCP entry. The line does not show when no component needs a companion, and it never shows on a `components: not resolved` row. It still shows on a `(disabled)` row, because a disabled record keeps its component inventory (ENBL-18): the line states what the plugin needs, and not whether its runtime is running. The plugin row carries no `{requires ...}` brace, and the `(missing)` tag does not change the severity of any state. The info command takes the probe and stamps the entries on the row; the renderer only formats them.
 
+MCP server name (ANAME-01, D-MSN-01, closed-catalog amendment): the `mcp:` line shows each server under the name that the active MCP implementation registers it under. Under pi-mcp-adapter, that name is the server's key in `mcp-adapter.json`, `plugin_<plugin>_<server>_`. Under Pi's built-in MCP, it is the registered name, `plugin_<plugin>_<server>`, with no `_` at the end. In both names, each character of the plugin name and of the server name that is not a letter, a digit, `_`, or `-` becomes `_`. With no MCP implementation active, the line shows the name Claude Code gives the server, `plugin:<plugin>:<server>`. Every server on the line uses the same form: a written server, a server that a partial install leaves out, and a server of a plugin that is not installed. The servers stay in the order of their Claude Code names under every implementation. In the JSON output, `name` always holds the Claude Code name, and `registeredName` holds the implementation's name (`docs/json-output.md`).
+
 MCP server status (ASTAT-01, ASTAT-02, closed-catalog amendment): on an `(installed)` or `(partially-installed)` row, each MCP server that the installation record lists as written shows the state that the active MCP implementation reports for it. The state is the first item inside the server's parentheses. The `unset` and `withheld` lists follow it after a semicolon (D-06-03). With no MCP implementation active, every such server shows `status unknown`. Under pi-mcp-adapter, info reads the last snapshot that pi-mcp-adapter published on its `pi-mcp-adapter/status/v1` event channel. It never imports the adapter, never asks it for a snapshot and never connects a server. The state uses Claude Code's words (D-06-01):
 
 | pi-mcp-adapter status                                       | Shown text                      |
@@ -3229,7 +3231,7 @@ Under Pi's built-in MCP, info reads the state from the servers and tools that Pi
 | a registered server with no tool yet                                                             | `not connected`               |
 | a server that Pi does not list as registered                                                     | `not loaded`                  |
 
-`project not trusted` shows because this extension registers no project server while Pi does not trust the project (D-MB-09). The `mcp.json` files are the user's file and, while Pi trusts the project, the project's `.pi/mcp.json`. Pi runs the `mcp.json` server in place of the plugin server. `disabled` means that the user turned the server off for this session in Pi's `/mcp` manager. `not connected` covers a server that is still connecting, failed, waits for a sign-in, or offers no tool, because Pi does not tell these apart. `status unknown` shows when Pi's MCP registry or tool list cannot be read when info runs, for example because a tool that another extension registered cannot be read. Info still shows the plugin, and the reason goes to the debug log (BLT-05). `not loaded` shows when Pi refused the registration, when the plugin was installed, enabled, or updated after the session started (a `/reload` loads it), or when another installation record of this extension holds the same registered name. It also shows when this extension does not register the server because a variable in its `command` or `args` resolves to a value that starts with `~` (BLT-02). No example block below shows a built-in state, because the render is the same and only the shown text differs.
+`project not trusted` shows because this extension registers no project server while Pi does not trust the project (D-MB-09). The `mcp.json` files are the user's file and, while Pi trusts the project, the project's `.pi/mcp.json`. Pi runs the `mcp.json` server in place of the plugin server. `disabled` means that the user turned the server off for this session in Pi's `/mcp` manager. `not connected` covers a server that is still connecting, failed, waits for a sign-in, or offers no tool, because Pi does not tell these apart. `status unknown` shows when Pi's MCP registry or tool list cannot be read when info runs, for example because a tool that another extension registered cannot be read. Info still shows the plugin, and the reason goes to the debug log (BLT-05). `not loaded` shows when Pi refused the registration, when the plugin was installed, enabled, or updated after the session started (a `/reload` loads it), or when another installation record of this extension holds the same registered name. It also shows when this extension does not register the server because a variable in its `command` or `args` resolves to a value that starts with `~` (BLT-02). No example block below shows a built-in state, because the render is the same: only the state text differs, and the server's name, which has no `_` at the end (D-MSN-01).
 
 ### Success -- installed single scope
 
@@ -3348,7 +3350,7 @@ Same as above, but each dependency carries the constraint its manifest declared,
 
 ### Success -- a companion the plugin needs is missing (ADET-01)
 
-The plugin has agents and MCP servers, so it needs two companions: pi-subagents runs its agents, and either MCP implementation runs its stdio `github` server, so the line names `mcp`. The `requires:` line names both, sorted by name. The probe finds pi-subagents loaded and finds no MCP implementation: pi-mcp-adapter is absent, and the user's Pi settings turn off Pi's built-in MCP. So only `mcp` carries the `(missing)` tag. The tag does not change the severity. With no MCP implementation, the `github` server's state is `status unknown`. Severity `info`; no reload-hint (read-only surface).
+The plugin has agents and MCP servers, so it needs two companions: pi-subagents runs its agents, and either MCP implementation runs its stdio `github` server, so the line names `mcp`. The `requires:` line names both, sorted by name. The probe finds pi-subagents loaded and finds no MCP implementation: pi-mcp-adapter is absent, and the user's Pi settings turn off Pi's built-in MCP. So only `mcp` carries the `(missing)` tag. The tag does not change the severity. With no MCP implementation, the line shows the `github` server by its Claude Code name (D-MSN-01), and the server's state is `status unknown`. Severity `info`; no reload-hint (read-only surface).
 
 <!-- catalog-state: installed-with-missing-companion -->
 
@@ -3363,7 +3365,7 @@ The plugin has agents and MCP servers, so it needs two companions: pi-subagents 
 
 ### Success -- every companion, one of them missing (ADET-01)
 
-The plugin has agents, MCP servers and workflow scripts, so it needs all three companions. Either MCP implementation runs its stdio `github` server, so the line names `mcp`. The `requires:` line lists them in name order: mcp, pi-dynamic-workflows, pi-subagents. The probe finds pi-subagents and an MCP implementation, pi-mcp-adapter, loaded but does not find the host workflow engine, so only pi-dynamic-workflows carries the `(missing)` tag. The adapter's last snapshot lists the `github` server as connected. Severity `info`; no reload-hint (read-only surface).
+The plugin has agents, MCP servers and workflow scripts, so it needs all three companions. Either MCP implementation runs its stdio `github` server, so the line names `mcp`. The `requires:` line lists them in name order: mcp, pi-dynamic-workflows, pi-subagents. The probe finds pi-subagents and an MCP implementation, pi-mcp-adapter, loaded but does not find the host workflow engine, so only pi-dynamic-workflows carries the `(missing)` tag. The `mcp:` line shows the `github` server by its key in `mcp-adapter.json`, `plugin_commit-commands_github_` (D-MSN-01). The adapter's last snapshot lists the server as connected. Severity `info`; no reload-hint (read-only surface).
 
 <!-- catalog-state: installed-with-every-companion -->
 
@@ -3372,14 +3374,14 @@ The plugin has agents, MCP servers and workflow scripts, so it needs all three c
   ● commit-commands v1.2.0 (installed)
     Helpful git commit commands for everyday use.
     agents: review-bot
-    mcp: plugin:commit-commands:github (connected)
+    mcp: plugin_commit-commands_github_ (connected)
     workflows: commit-commands:changelog
     requires: mcp, pi-dynamic-workflows (missing), pi-subagents
 ```
 
 ### Success -- installed from the installation record (INFO-09)
 
-The marketplace manifest loads correctly, but it does not declare the plugin. An enabled installation record for the plugin exists, so the row shows the plugin as installed and states the absence as a reason. The version comes from the installation record, because there is no manifest entry to supply one. No description line and no dependencies line show: the manifest is the only source of both, and this state does not reconstruct them. The component names are the Pi-generated INSTALLED names -- `<plugin>-<skill>` for skills, `<plugin>:<command>` for commands, and `pi-claude-marketplace-<plugin>-<agent>` for agents. These names are different from the source names that the manifest-backed states above show (D-96-01). MCP servers are the one exception: the installation record keeps each server's declared name. From that name, `info` shows every plugin MCP server as `plugin:<plugin>:<server>`, the name Claude Code gives it. It does this on the manifest-backed states and on the installation-record states alike (ANAME-01). This state replaces the `error`-severity `missing-plugin-not-in-manifest` outcome for this input, so the severity for an installed record changes from `error` to `info`. Severity `info`; no reload-hint (read-only surface).
+The marketplace manifest loads correctly, but it does not declare the plugin. An enabled installation record for the plugin exists, so the row shows the plugin as installed and states the absence as a reason. The version comes from the installation record, because there is no manifest entry to supply one. No description line and no dependencies line show: the manifest is the only source of both, and this state does not reconstruct them. The component names are the Pi-generated INSTALLED names -- `<plugin>-<skill>` for skills, `<plugin>:<command>` for commands, and `pi-claude-marketplace-<plugin>-<agent>` for agents. These names are different from the source names that the manifest-backed states above show (D-96-01). MCP servers are the one exception: the installation record keeps each server's declared name. From that name, `info` shows every plugin MCP server under the name the active MCP implementation registers it under, or as `plugin:<plugin>:<server>`, the name Claude Code gives it, when no implementation is active. It does this on the manifest-backed states and on the installation-record states alike (ANAME-01, D-MSN-01). This state replaces the `error`-severity `missing-plugin-not-in-manifest` outcome for this input, so the severity for an installed record changes from `error` to `info`. Severity `info`; no reload-hint (read-only surface).
 
 <!-- catalog-state: state-only-installed-single-scope -->
 
@@ -3605,7 +3607,7 @@ Severity is `info` on this surface. Neither resolver state is a failed command. 
 
 ### Not installed -- an MCP server is left out (ANAME-07)
 
-The plugin declares two MCP servers. The `live` server uses the `ws` transport, a Claude Code MCP feature that neither pi-mcp-adapter nor Pi's built-in MCP can run, so the plugin is `(partially-available)` with the `{unsupported mcp}` reason. The `mcp:` line shows every server by the name Claude Code gives it, `plugin:<plugin>:<server>`, sorted by name. A left-out server also names the feature that blocks it, as `(unsupported <feature>)`. An install with `--partial` installs the plugin without that server. Severity `info`; no reload-hint (read-only surface).
+The plugin declares two MCP servers. The `live` server uses the `ws` transport, a Claude Code MCP feature that neither pi-mcp-adapter nor Pi's built-in MCP can run, so the plugin is `(partially-available)` with the `{unsupported mcp}` reason. The `mcp:` line shows every server by its key under pi-mcp-adapter, `plugin_<plugin>_<server>_` (D-MSN-01), in the order of the servers' Claude Code names. A left-out server also names the feature that blocks it, as `(unsupported <feature>)`. An install with `--partial` installs the plugin without that server. Severity `info`; no reload-hint (read-only surface).
 
 <!-- catalog-state: partially-available-with-unsupported-mcp -->
 
@@ -3613,7 +3615,7 @@ The plugin declares two MCP servers. The `live` server uses the `ws` transport, 
 ● community-mp [user] <no autoupdate>
   ⊖ db-tools v1.0.0 (partially-available) {unsupported mcp}
     Database tools for everyday queries.
-    mcp: plugin:db-tools:db, plugin:db-tools:live (unsupported ws)
+    mcp: plugin_db-tools_db_, plugin_db-tools_live_ (unsupported ws)
     requires: mcp
 ```
 
@@ -3641,7 +3643,7 @@ The plugin's `api` server reads variables in its `url` and `headers`. Info compu
 ● community-mp [user] <no autoupdate>
   ● analytics v1.0.0 (installed)
     Product analytics tools.
-    mcp: plugin:analytics:api (needs authentication; unset ANALYTICS_TOKEN; withheld ANTHROPIC_API_KEY)
+    mcp: plugin_analytics_api_ (needs authentication; unset ANALYTICS_TOKEN; withheld ANTHROPIC_API_KEY)
     requires: mcp
 ```
 
@@ -3655,7 +3657,7 @@ The plugin was installed with `--partial`, so its `live` server, which uses the 
 ● community-mp [user] <no autoupdate>
   ◉ ops-tools v1.0.0 (partially-installed) {unsupported mcp}
     Operations tools for everyday use.
-    mcp: plugin:ops-tools:alerts (cached, connects on first use), plugin:ops-tools:builds (failed), plugin:ops-tools:live (unsupported ws), plugin:ops-tools:logs (not connected), plugin:ops-tools:metrics (disabled)
+    mcp: plugin_ops-tools_alerts_ (cached, connects on first use), plugin_ops-tools_builds_ (failed), plugin_ops-tools_live_ (unsupported ws), plugin_ops-tools_logs_ (not connected), plugin_ops-tools_metrics_ (disabled)
     requires: mcp
 ```
 
@@ -3669,7 +3671,7 @@ The plugin is installed in the project scope. pi-mcp-adapter blocks a project se
 ● community-mp [project] <no autoupdate>
   ● deploy-tools v1.0.0 (installed)
     Deployment tools for this project.
-    mcp: plugin:deploy-tools:deploys (pending approval)
+    mcp: plugin_deploy-tools_deploys_ (pending approval)
     requires: mcp
 ```
 
@@ -3683,7 +3685,7 @@ The plugin was installed in this session. The adapter's last snapshot is usable,
 ● community-mp [user] <no autoupdate>
   ● ticket-tools v1.0.0 (installed)
     Ticket tools for everyday use.
-    mcp: plugin:ticket-tools:tickets (not loaded)
+    mcp: plugin_ticket-tools_tickets_ (not loaded)
     requires: mcp
 ```
 
@@ -3713,12 +3715,12 @@ The same `plugin@marketplace` is installed in both scopes. Both `mcp-adapter.jso
 ```text
 ● mp [project] <no autoupdate>
   ● ops-tools v1.0.0 (installed)
-    mcp: plugin:ops-tools:alerts (connected)
+    mcp: plugin_ops-tools_alerts_ (connected)
     requires: mcp
 
 ● mp [user] <no autoupdate>
   ● ops-tools v1.0.0 (installed)
-    mcp: plugin:ops-tools:alerts (overridden by project scope)
+    mcp: plugin_ops-tools_alerts_ (overridden by project scope)
     requires: mcp
 ```
 

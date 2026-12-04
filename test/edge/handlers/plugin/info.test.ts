@@ -287,7 +287,7 @@ test("hands the status stamp the project's untrusted answer, so a project server
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "● mp [project] <no autoupdate>\n  ● alpha v1.0.0 (installed)\n    mcp: plugin:alpha:api (project not trusted)\n    requires: mcp",
+        "● mp [project] <no autoupdate>\n  ● alpha v1.0.0 (installed)\n    mcp: plugin_alpha_api (project not trusted)\n    requires: mcp",
     },
   ]);
   verifyBoundary();

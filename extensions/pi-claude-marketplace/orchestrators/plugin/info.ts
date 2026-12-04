@@ -60,6 +60,7 @@ import {
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
 import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/manifest.ts";
+import { profileFor } from "../../domain/mcp-implementation.ts";
 import { type DroppedMcpServer } from "../../domain/mcp-server-features.ts";
 import { assertRecordedMarketplaceName, mcpServerDisplayName } from "../../domain/name.ts";
 import { resolutionFor, resolveStrict } from "../../domain/plugin-resolver.ts";
@@ -1107,6 +1108,7 @@ async function composeResolvedComponents(
     readonly declaredUserConfig?: UserConfigSchema;
   },
   pluginName: string,
+  mcpImplementation: ActiveMcpImplementation,
 ): Promise<{
   readonly components: {
     readonly agents?: readonly string[];
@@ -1144,6 +1146,7 @@ async function composeResolvedComponents(
   );
   const mcp = composeMcpEntries(
     pluginName,
+    mcpImplementation,
     written.map(([server]) => server),
     resolved.droppedMcpServers,
     scans,
@@ -1647,6 +1650,8 @@ async function buildBlock(args: {
 interface InstalledRecordView {
   readonly record: PluginInstallRecord;
   readonly verdict: Awaited<ReturnType<typeof readRecordMcpVerdict>>;
+  /** The run's MCP implementation, whose view `verdict` is. */
+  readonly mcpImplementation: ActiveMcpImplementation;
 }
 
 /**
@@ -1671,6 +1676,7 @@ async function readInstalledRecord(
       legacyServersSourceFor(locations, mpRecord, pluginName),
       active,
     ),
+    mcpImplementation: active,
   };
 }
 
@@ -2114,14 +2120,15 @@ function stateOnlyMcpEntries(
   pluginName: string,
   installed: InstalledRecordView,
 ): readonly McpServerSummaryEntry[] {
+  const { mcpImplementation } = installed;
   const { recorded, effective } = installed.verdict;
   if (recorded.kind === "unreadable") {
-    return composeMcpEntries(pluginName, installed.record.resources.mcpServers);
+    return composeMcpEntries(pluginName, mcpImplementation, installed.record.resources.mcpServers);
   }
 
   const leftOut = new Set(effective.blocked.map(({ server }) => server));
   const written = recorded.servers.map(({ name }) => name).filter((name) => !leftOut.has(name));
-  return composeMcpEntries(pluginName, written, effective.blocked);
+  return composeMcpEntries(pluginName, mcpImplementation, written, effective.blocked);
 }
 
 /** The `discoverComponentNames` ordering, applied to a persisted name list. */
@@ -2134,11 +2141,18 @@ function compareComponentNames(a: string, b: string): number {
 }
 
 /**
- * ANAME-01 / ANAME-07: the `mcp:` entries for both info arms. Every server is
- * shown by the name Claude Code gives it, and a server a partial install
+ * ANAME-01 / ANAME-07: the `mcp:` entries for both info arms. Every server
+ * carries the name Claude Code gives it, and a server a partial install
  * leaves out also carries the feature that blocks it, under the run's MCP
  * implementation (MREC-04). The record arm passes no dropped servers only
  * when the recorded servers cannot be read.
+ *
+ * D-MSN-01: under an active MCP implementation, every server also carries
+ * the name that implementation registers it under, which the row shows in
+ * place of Claude Code's. A left-out server carries the name the
+ * implementation would use. With no active implementation the entry has only
+ * Claude Code's name. The entries stay sorted by Claude Code's name, so the
+ * order is the same under every implementation.
  *
  * AVAR-04 / AVAR-05: `scans` holds each written server's unset and withheld
  * variable names, which the entry carries only when non-empty. The record arm
@@ -2146,19 +2160,34 @@ function compareComponentNames(a: string, b: string): number {
  */
 function composeMcpEntries(
   pluginName: string,
+  mcpImplementation: ActiveMcpImplementation,
   servers: readonly string[],
   dropped: readonly DroppedMcpServer[] = [],
   scans?: ReadonlyMap<string, ServerVariableScan>,
 ): readonly McpServerSummaryEntry[] {
   const written: readonly McpServerSummaryEntry[] = servers.map((server) => ({
-    name: mcpServerDisplayName(pluginName, server),
+    ...mcpServerNames(pluginName, server, mcpImplementation),
     ...variableFields(scans?.get(server)),
   }));
   const leftOut: readonly McpServerSummaryEntry[] = dropped.map(({ server, feature }) => ({
-    name: mcpServerDisplayName(pluginName, server),
+    ...mcpServerNames(pluginName, server, mcpImplementation),
     unsupportedFeature: feature,
   }));
   return [...written, ...leftOut].sort((a, b) => compareComponentNames(a.name, b.name));
+}
+
+/** D-MSN-01: one server's Claude Code name, and its registered name under an active implementation. */
+function mcpServerNames(
+  pluginName: string,
+  server: string,
+  mcpImplementation: ActiveMcpImplementation,
+): Pick<McpServerSummaryEntry, "name" | "registeredName"> {
+  const name = mcpServerDisplayName(pluginName, server);
+  if (mcpImplementation === "none") {
+    return { name };
+  }
+
+  return { name, registeredName: profileFor(mcpImplementation).serverName(pluginName, server) };
 }
 
 function variableFields(
@@ -2172,6 +2201,12 @@ function variableFields(
     ...(scan.unset.length > 0 && { unsetVariables: scan.unset }),
     ...(scan.withheld.length > 0 && { withheldVariables: scan.withheld }),
   };
+}
+
+/** A path source and the root of the marketplace that holds it. */
+interface PathSourceInMarketplace {
+  readonly marketplaceRoot: string;
+  readonly parsedSource: PathSource;
 }
 
 /** The status-free row fields of a not-installable path-source row. */
@@ -2214,13 +2249,13 @@ async function buildNotInstallablePathRowFields(
     pluginRoot: string,
   ) => Promise<Parameters<typeof composeResolvedComponents>[3]>,
   resolverReasons: readonly ContentReason[],
-  marketplaceRoot: string,
-  parsedSource: PathSource,
+  source: PathSourceInMarketplace,
+  mcpImplementation: ActiveMcpImplementation,
 ): Promise<{
   readonly fields: NotInstallableRowFields;
   readonly mcpDependency: McpDependency | false;
 }> {
-  const pluginRoot = await derivePluginRootForInfo(marketplaceRoot, parsedSource);
+  const pluginRoot = await derivePluginRootForInfo(source.marketplaceRoot, source.parsedSource);
   // NFR-7 / INFO-05: only `resolveComponents` and `composeResolvedComponents`
   // failures (component-dir EACCES, hooks-file EACCES/EIO, malformed JSON the
   // lenient reader propagates) fall into the `narrowProbeError(err)`
@@ -2235,6 +2270,7 @@ async function buildNotInstallablePathRowFields(
       pluginRoot,
       await resolveComponents(pluginRoot),
       pluginName,
+      mcpImplementation,
     );
     return {
       fields: {
@@ -2402,8 +2438,8 @@ function buildNonInstallableRowFields(
   pluginName: string,
   resolved: ResolvedPluginPartiallyAvailable | ResolvedPluginUnavailable,
   entry: MarketplaceManifest["plugins"][number],
-  marketplaceRoot: string,
-  parsedSource: PathSource,
+  source: PathSourceInMarketplace,
+  mcpImplementation: ActiveMcpImplementation,
 ): ReturnType<typeof buildNotInstallablePathRowFields> {
   // WR-03: discriminate the union with an exhaustive `switch (resolved.state)`;
   // the return type makes a future variant a compile-time failure.
@@ -2415,8 +2451,8 @@ function buildNonInstallableRowFields(
         pluginName,
         () => Promise.resolve(resolved),
         narrowUnsupportedKinds(resolved.unsupported),
-        marketplaceRoot,
-        parsedSource,
+        source,
+        mcpImplementation,
       );
     case "unavailable":
       return buildNotInstallablePathRowFields(
@@ -2431,8 +2467,8 @@ function buildNonInstallableRowFields(
           declaredMcpServers: {},
         }),
         narrowResolverNotes(resolved.notes),
-        marketplaceRoot,
-        parsedSource,
+        source,
+        mcpImplementation,
       );
   }
 }
@@ -2681,6 +2717,7 @@ async function buildInstalledGitRow(opts: {
             version,
             description,
             dependencies,
+            mcpImplementation,
           });
         }
       }
@@ -2735,10 +2772,18 @@ async function buildResolvedInstalledRow(
     readonly version: string | undefined;
     readonly description: string | undefined;
     readonly dependencies: readonly string[] | undefined;
+    readonly mcpImplementation: ActiveMcpImplementation;
   },
 ): Promise<ComposedRow> {
-  const { pluginName, version, description, dependencies } = row;
-  const composed = await composeResolvedComponents(reader, env, pluginRoot, resolved, pluginName);
+  const { pluginName, version, description, dependencies, mcpImplementation } = row;
+  const composed = await composeResolvedComponents(
+    reader,
+    env,
+    pluginRoot,
+    resolved,
+    pluginName,
+    mcpImplementation,
+  );
   return {
     row: {
       status: "installed",
@@ -2842,6 +2887,7 @@ async function buildInstalledRow(opts: {
         version,
         description,
         dependencies,
+        mcpImplementation,
       });
     }
 
@@ -2863,8 +2909,8 @@ async function buildInstalledRow(opts: {
       pluginName,
       resolved,
       entry,
-      mpRecord.marketplaceRoot,
-      parsedSource,
+      { marketplaceRoot: mpRecord.marketplaceRoot, parsedSource },
+      mcpImplementation,
     );
     return {
       row: {
@@ -2923,9 +2969,11 @@ async function buildNotInstalledPathRow(
     entry: MarketplaceManifest["plugins"][number];
     mpRecord: MarketplaceRecord;
     parsedSource: PathSource;
+    readonly mcpImplementation: ActiveMcpImplementation;
   },
 ): Promise<ComposedRow> {
   const { env, pluginName, version, description, entry, mpRecord, parsedSource } = opts;
+  const { mcpImplementation } = opts;
   try {
     const { fields, mcpDependency } = await buildNonInstallableRowFields(
       reader,
@@ -2933,8 +2981,8 @@ async function buildNotInstalledPathRow(
       pluginName,
       resolved,
       entry,
-      mpRecord.marketplaceRoot,
-      parsedSource,
+      { marketplaceRoot: mpRecord.marketplaceRoot, parsedSource },
+      mcpImplementation,
     );
     return {
       row: {
@@ -3071,6 +3119,7 @@ async function buildGitNotInstalledRow(opts: {
             version: warmVersion,
             description,
             pluginRoot,
+            mcpImplementation,
           });
         }
 
@@ -3083,6 +3132,7 @@ async function buildGitNotInstalledRow(opts: {
           dependencies,
           pluginRoot,
           resolvedForComponents: resolved,
+          mcpImplementation,
         });
       } catch (err) {
         // Warm-tree disk error -> fold to `componentsResolved: false` on the
@@ -3136,9 +3186,10 @@ async function buildWarmGitNonInstallableRow(
     version: string | undefined;
     description: string | undefined;
     pluginRoot: string;
+    readonly mcpImplementation: ActiveMcpImplementation;
   },
 ): Promise<ComposedRow> {
-  const { reader, env, pluginName, version, description, pluginRoot } = opts;
+  const { reader, env, pluginName, version, description, pluginRoot, mcpImplementation } = opts;
   const status = resolved.state === "partially-available" ? "partially-available" : "unavailable";
   const resolverReasons =
     resolved.state === "partially-available"
@@ -3167,6 +3218,7 @@ async function buildWarmGitNonInstallableRow(
       pluginRoot,
       forComponents,
       pluginName,
+      mcpImplementation,
     );
     return {
       row: {
@@ -3304,6 +3356,7 @@ async function buildNotInstalledRow(opts: {
       entry,
       mpRecord,
       parsedSource,
+      mcpImplementation,
     });
   }
 
@@ -3321,6 +3374,7 @@ async function buildNotInstalledRow(opts: {
     dependencies,
     pluginRoot: resolved.pluginRoot,
     resolvedForComponents: resolved,
+    mcpImplementation,
   });
 }
 
@@ -3342,6 +3396,7 @@ function buildNotInstalledNonInstallableRow(
     entry: MarketplaceManifest["plugins"][number];
     mpRecord: MarketplaceRecord;
     parsedSource: ParsedSource;
+    readonly mcpImplementation: ActiveMcpImplementation;
   },
 ): Promise<ComposedRow> | ComposedRow {
   const { reader, env, pluginName, version, description, entry, mpRecord, parsedSource } = opts;
@@ -3372,6 +3427,7 @@ function buildNotInstalledNonInstallableRow(
     entry,
     mpRecord,
     parsedSource,
+    mcpImplementation: opts.mcpImplementation,
   });
 }
 
@@ -3392,6 +3448,7 @@ async function buildAvailableRow(opts: {
   readonly dependencies: readonly string[] | undefined;
   readonly pluginRoot: string;
   readonly resolvedForComponents: Parameters<typeof composeResolvedComponents>[3];
+  readonly mcpImplementation: ActiveMcpImplementation;
 }): Promise<ComposedRow> {
   const { reader, env, pluginName, version, description, dependencies } = opts;
 
@@ -3402,6 +3459,7 @@ async function buildAvailableRow(opts: {
       opts.pluginRoot,
       opts.resolvedForComponents,
       pluginName,
+      opts.mcpImplementation,
     );
     return {
       row: {

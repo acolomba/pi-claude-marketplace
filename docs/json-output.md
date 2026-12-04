@@ -732,14 +732,14 @@ Component names are sorted alphabetically. A missing component field means that 
 
 <!-- fields: components -->
 
-| Field path  | Type                        | Presence | Meaning                                                          |
-| ----------- | --------------------------- | -------- | ---------------------------------------------------------------- |
-| `agents`    | string[]                    | optional | Agent names.                                                     |
-| `commands`  | string[]                    | optional | Command names.                                                   |
-| `hooks`     | [Hook entry](#hook-entry)[] | optional | Hook events and matchers.                                        |
-| `mcp`       | [MCP server](#mcp-server)[] | optional | MCP servers, in Claude Code's `plugin:<plugin>:<server>` naming. |
-| `skills`    | string[]                    | optional | Skill names.                                                     |
-| `workflows` | string[]                    | optional | Admitted workflow names in `<plugin>:<name>` form.               |
+| Field path  | Type                        | Presence | Meaning                                            |
+| ----------- | --------------------------- | -------- | -------------------------------------------------- |
+| `agents`    | string[]                    | optional | Agent names.                                       |
+| `commands`  | string[]                    | optional | Command names.                                     |
+| `hooks`     | [Hook entry](#hook-entry)[] | optional | Hook events and matchers.                          |
+| `mcp`       | [MCP server](#mcp-server)[] | optional | MCP servers, sorted by their Claude Code name.     |
+| `skills`    | string[]                    | optional | Skill names.                                       |
+| `workflows` | string[]                    | optional | Admitted workflow names in `<plugin>:<name>` form. |
 
 <!-- /fields -->
 
@@ -749,13 +749,14 @@ A server that a partial install leaves out has `unsupportedFeature` and no state
 
 <!-- fields: mcp-server -->
 
-| Field path           | Type            | Presence | Meaning                                                                                    |
-| -------------------- | --------------- | -------- | ------------------------------------------------------------------------------------------ |
-| `name`               | string          | required | Server name, `plugin:<plugin>:<server>`.                                                   |
-| `unsupportedFeature` | string          | optional | Claude Code MCP feature that the active MCP implementation cannot run.                     |
-| `unsetVariables`     | string[]        | optional | Referenced environment variables that are not set. Names only.                             |
-| `withheldVariables`  | string[]        | optional | Credential variables written as empty values. Names only.                                  |
-| `status`             | McpServerStatus | optional | The active MCP implementation's last known state of a server that an install record lists. |
+| Field path           | Type            | Presence | Meaning                                                                                                                                                                                                    |
+| -------------------- | --------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`               | string          | required | Claude Code's name for the server, `plugin:<plugin>:<server>`, under every MCP implementation.                                                                                                             |
+| `registeredName`     | string          | optional | Name the active MCP implementation registers the server under: `plugin_<plugin>_<server>_` under pi-mcp-adapter, `plugin_<plugin>_<server>` under Pi's built-in MCP. Absent with no active implementation. |
+| `unsupportedFeature` | string          | optional | Claude Code MCP feature that the active MCP implementation cannot run.                                                                                                                                     |
+| `unsetVariables`     | string[]        | optional | Referenced environment variables that are not set. Names only.                                                                                                                                             |
+| `withheldVariables`  | string[]        | optional | Credential variables written as empty values. Names only.                                                                                                                                                  |
+| `status`             | McpServerStatus | optional | The active MCP implementation's last known state of a server that an install record lists.                                                                                                                 |
 
 <!-- /fields -->
 

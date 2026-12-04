@@ -1256,6 +1256,11 @@ export type McpServerStatus =
  * `plugin:<plugin>:<server>`. `unsupportedFeature` is present only on a server
  * a partial install leaves out, and names the Claude feature that blocks it.
  *
+ * D-MSN-01: `registeredName` is the name the run's active MCP implementation
+ * registers the server under, and the name the text row shows. It is the name
+ * the implementation would use for a server that is left out or not
+ * installed, and it is absent with no active implementation.
+ *
  * AVAR-04 / AVAR-05: `unsetVariables` and `withheldVariables` are present only
  * on a server the plugin writes, and only when non-empty. The info command
  * computes them from the current environment. They hold variable names, never
@@ -1267,6 +1272,7 @@ export type McpServerStatus =
  */
 export interface McpServerSummaryEntry {
   readonly name: string;
+  readonly registeredName?: string;
   readonly unsupportedFeature?: string;
   readonly unsetVariables?: readonly string[];
   readonly withheldVariables?: readonly string[];

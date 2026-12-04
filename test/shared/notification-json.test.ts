@@ -2445,6 +2445,7 @@ test("converts a resolved installed plugin-info row with every component and opt
           mcp: [
             {
               name: "plugin:alpha:full",
+              registeredName: "plugin_alpha_full_",
               unsupportedFeature: "ws",
               unsetVariables: ["A"],
               withheldVariables: ["B"],
@@ -2504,6 +2505,7 @@ test("converts a resolved installed plugin-info row with every component and opt
         mcp: [
           {
             name: "plugin:alpha:full",
+            registeredName: "plugin_alpha_full_",
             unsupportedFeature: "ws",
             unsetVariables: ["A"],
             withheldVariables: ["B"],
