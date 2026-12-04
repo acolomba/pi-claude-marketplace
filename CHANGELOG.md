@@ -2,23 +2,16 @@
 
 ## [Unreleased]
 
-- `/claude:plugin info` now shows each MCP server under the name that your MCP implementation uses.
-
-  - Under pi-mcp-adapter, the name is the key `plugin_<plugin>_<server>_`. Under Pi's built-in MCP, it is `plugin_<plugin>_<server>`.
-  - With no MCP implementation, the line still shows `plugin:<plugin>:<server>`.
-  - In JSON and RPC output, `name` keeps `plugin:<plugin>:<server>`, and the new field `registeredName` holds the other name.
-
-- A plugin skill now takes its Pi name from its frontmatter `name`, as Pi names a skill: `/skill:<plugin>-<name>`. An installed plugin gets the new names at its next update, or when you reinstall it.
+- A plugin skill now takes its Pi name from its frontmatter `name`, as Pi names a skill: `/skill:<plugin>-<name>`. An installed plugin gets the new names at its next update, or when you reinstall it. (#343)
 
   - A skill with no `name` keeps the name of its folder. So does a skill whose `name` another skill of the plugin already has.
   - The names that Claude Code gives a skill, such as `/<plugin>:<folder>`, still work.
-
-- The version ranges of the companion extensions changed.
-
+  - `/claude:plugin info` now shows each MCP server under the name that your MCP implementation uses: `plugin_<plugin>_<server>_` under pi-mcp-adapter, and `plugin_<plugin>_<server>` under Pi's built-in MCP.
+  - With no MCP implementation, `info` still shows `plugin:<plugin>:<server>`.
+  - In the JSON and RPC output of `info`, `name` keeps `plugin:<plugin>:<server>`, and the new field `registeredName` holds the other name.
   - Agents now need pi-subagents 0.88.1 or later, the version that the tests run. Update pi-subagents if yours is older.
   - The pi-mcp-adapter and pi-dynamic-workflows ranges no longer have an upper limit: 7.0.1 or later, and 3.15.0 or later.
-
-- Internal: `npm run check` now passes on macOS.
+  - Internal: `npm run check` now passes on macOS.
 
 - The extension now clones with your system `git`, as Claude Code does, and no longer bundles `isomorphic-git`. Git sources need git on your `PATH`. Thanks to @rakesh-vs, who asked for this in #325 and proposed #326 and #327. (#342)
 
