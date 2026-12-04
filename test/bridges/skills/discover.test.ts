@@ -839,7 +839,7 @@ test("D-SKN-01: reads the frontmatter name behind a byte order mark", async (t) 
   // arrange
   const pluginRoot = await createPluginRoot(t, "skill-discover-bom-");
   const barDirectory = path.join(pluginRoot, "skills", "bar");
-  await writeSkillSource(barDirectory, "﻿---\nname: baz\ndescription: d\n---\n\nBody.\n");
+  await writeSkillSource(barDirectory, "\uFEFF---\nname: baz\ndescription: d\n---\n\nBody.\n");
   const resolved = resolvedPlugin(pluginRoot, ["skills"]);
 
   // act

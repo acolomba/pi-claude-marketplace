@@ -514,9 +514,9 @@ const PLUGIN_INFO_ROW_FIELDS = {
  * ANAME-01 / ANAME-07 / AVAR-04 / ASTAT-01: one plugin MCP server. `name` is
  * the name Claude Code gives it, `plugin:<plugin>:<server>`. D-MSN-01:
  * `registeredName` is the name the active MCP implementation registers it
- * under, absent with no active implementation. A server a
- * partial install leaves out carries `unsupportedFeature`; a written server
- * may carry its unset and withheld variable names and its status.
+ * under, absent with no active implementation. A server a partial install
+ * leaves out carries `unsupportedFeature`; a written server may carry its
+ * unset and withheld variable names and its status.
  */
 const MCP_SERVER = Type.Object(
   {

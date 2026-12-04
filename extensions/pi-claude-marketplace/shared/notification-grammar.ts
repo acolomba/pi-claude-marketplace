@@ -809,9 +809,9 @@ function appendResolvedComponentLines(
  * ANAME-07 / AVAR-04 / AVAR-05 / ASTAT-01: appends the optional
  * `    mcp: <list>` line. D-MSN-01: each entry is the name the active MCP
  * implementation registers the server under, or the server's Claude name when
- * the entry has no registered name. A left-out
- * server adds ` (unsupported <feature>)` and never a state. A written server
- * adds its state first, then its unset and withheld variable names, as
+ * the entry has no registered name. A left-out server adds
+ * ` (unsupported <feature>)` and never a state. A written server adds its
+ * state first, then its unset and withheld variable names, as
  * ` (state; unset A, B; withheld C)`, each part only when present or
  * non-empty. The entries arrive stamped and sorted.
  */

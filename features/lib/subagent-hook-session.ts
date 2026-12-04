@@ -350,12 +350,12 @@ async function journalFiles(dataRoot: string): Promise<readonly string[]> {
 // The rows of the journal whose text is `text`.
 function journalRows(text: string): readonly unknown[] {
   const journal: unknown = JSON.parse(text);
-  const entries: unknown =
+  const entries =
     typeof journal === "object" && journal !== null && "entries" in journal
       ? journal.entries
       : undefined;
   assert.ok(Array.isArray(entries), `a hook journal holds no entries: ${text}`);
-  return entries as readonly unknown[];
+  return entries;
 }
 
 function holdsDispatch(text: string, dispatchId: string): boolean {

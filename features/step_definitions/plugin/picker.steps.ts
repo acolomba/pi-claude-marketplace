@@ -25,19 +25,26 @@ import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
+async function openPickerInTerminal(
+  world: ScenarioWorld,
+  command: string,
+  columns?: number,
+): Promise<void> {
+  const tui = await world.startTuiSession("none", columns);
+  await openPicker(tui, expandTokens(command, world.tokens));
+}
+
 When(
   "the user opens the plugin picker with {string} in pi's terminal",
   async function (this: ScenarioWorld, command: string): Promise<void> {
-    const tui = await this.startTuiSession();
-    await openPicker(tui, expandTokens(command, this.tokens));
+    await openPickerInTerminal(this, command);
   },
 );
 
 When(
   "the user opens the plugin picker with {string} in pi's terminal, {int} columns wide",
   async function (this: ScenarioWorld, command: string, columns: number): Promise<void> {
-    const tui = await this.startTuiSession("none", columns);
-    await openPicker(tui, expandTokens(command, this.tokens));
+    await openPickerInTerminal(this, command, columns);
   },
 );
 

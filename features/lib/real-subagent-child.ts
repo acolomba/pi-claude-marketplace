@@ -784,7 +784,7 @@ async function promptMain(run: MainRun, prompt: string, timeoutMs: number): Prom
   return from;
 }
 
-async function settleMainPi(run: MainRun, quietMs: number = QUIET_MS): Promise<void> {
+async function settleMainPi(run: MainRun, quietMs = QUIET_MS): Promise<void> {
   let seen = run.provider.requests.length;
   let quietSince = Date.now();
   await poll(
