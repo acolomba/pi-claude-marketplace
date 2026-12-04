@@ -29,8 +29,8 @@ Feature: Skill aliases
       | Noted. |
     When the user prompts "<typed name> Ada"
     Then the model receives these calls:
-      | call | role | text                                                                                                                                                                                                                                                                  |
-      | 1    | user | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nReview the change.\n\nARGUMENTS: Ada\n</skill> |
+      | call | role | text                                                                                                                                                                                                                                                                 |
+      | 1    | user | <skill name="demo-fancy" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fancy/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fancy.\n\nReview the change.\n\nARGUMENTS: Ada\n</skill> |
 
     Examples:
       | typed name   |
@@ -65,8 +65,8 @@ Feature: Skill aliases
       | Noted. |
     When the user prompts "/same Ada"
     Then the model receives these calls:
-      | call | role | text                                                                                                                                                                                                                                                                 |
-      | 1    | user | <skill name="demo-dupe-a" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-dupe-a/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-dupe-a.\n\nFirst skill body.\n\nARGUMENTS: Ada\n</skill> |
+      | call | role | text                                                                                                                                                                                                                                                             |
+      | 1    | user | <skill name="demo-same" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-same/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-same.\n\nFirst skill body.\n\nARGUMENTS: Ada\n</skill> |
 
   Scenario: A plugin-qualified frontmatter name two skills share goes to the first skill
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "dupe-a" with this skill file:
@@ -95,8 +95,8 @@ Feature: Skill aliases
       | Noted. |
     When the user prompts "/demo:same Ada"
     Then the model receives these calls:
-      | call | role | text                                                                                                                                                                                                                                                                 |
-      | 1    | user | <skill name="demo-dupe-a" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-dupe-a/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-dupe-a.\n\nFirst skill body.\n\nARGUMENTS: Ada\n</skill> |
+      | call | role | text                                                                                                                                                                                                                                                             |
+      | 1    | user | <skill name="demo-same" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-same/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-same.\n\nFirst skill body.\n\nARGUMENTS: Ada\n</skill> |
 
   Scenario: A skill no longer answers to the name its plugin prefix was cut from
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "demo-tool" described as "Runs the tool." with this body:
@@ -232,8 +232,8 @@ Feature: Skill aliases
       | Noted. |
     When the user completes the skill alias "/demo:fa" in the terminal and sends it with "Ada"
     Then the model receives these calls:
-      | call | role | text                                                                                                                                                                                                                                                                  |
-      | 1    | user | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nReview the change.\n\nARGUMENTS: Ada\n</skill> |
+      | call | role | text                                                                                                                                                                                                                                                                 |
+      | 1    | user | <skill name="demo-fancy" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fancy/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fancy.\n\nReview the change.\n\nARGUMENTS: Ada\n</skill> |
 
   Scenario: Pi's terminal menu shows a skill alias with its argument hint and its description (PG-SKILL-11)
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:

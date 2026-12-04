@@ -20,7 +20,12 @@ import type { ClaudeContentOptions } from "../../shared/vars.ts";
 export interface DiscoveredSkill {
   /** Directory name in the source plugin (e.g. `acme-knowledge`, `helper`). */
   readonly sourceName: string;
-  /** `<plugin>-<skill>` with SK-2 elision applied (e.g. `acme-knowledge`, `acme-helper`). */
+  /**
+   * D-SKN-01: the name of the skill in Pi, with SK-2 elision applied. It is
+   * `<plugin>-<name>` from the frontmatter `name` when that name is usable
+   * and no other skill of the plugin has it, and `<plugin>-<folder>`
+   * otherwise (e.g. `acme-knowledge`, `acme-helper`).
+   */
   readonly generatedName: string;
   /** Absolute path to the source skill directory. */
   readonly skillDir: string;

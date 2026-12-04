@@ -124,8 +124,8 @@ Feature: Slash command aliases
       | Noted. |
     When the user prompts "/fancy Ada"
     Then the model receives these calls:
-      | call | role | text                                                                                                                                                                                                                                                                  |
-      | 1    | user | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nReview the change.\n\nARGUMENTS: Ada\n</skill> |
+      | call | role | text                                                                                                                                                                                                                                                                 |
+      | 1    | user | <skill name="demo-fancy" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fancy/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fancy.\n\nReview the change.\n\nARGUMENTS: Ada\n</skill> |
 
   Scenario: Pi's terminal menu offers a command's plugin-qualified alias with its description
     Given the published plugin "demo" of the marketplace "fixtures" has the slash command "ship" with this command file:

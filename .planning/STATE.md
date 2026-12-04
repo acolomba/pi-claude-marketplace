@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: system-git
 status: Awaiting next milestone
 stopped_at: Milestone system-git complete; PR #342 open
-last_updated: "2026-12-02T17:07:34.738Z"
-last_activity: 2026-12-01
+last_updated: "2026-12-04T14:45:08.006Z"
+last_activity: 2026-12-04
 last_activity_desc: Milestone system-git completed and archived
-state_head: e82d39e9705d5aa1a0fb667ae8341bc3772e0452
+state_head: dc13c204cb2c47aeb274457d233e08050fe571f2
 milestone_name: System Git
 current_phase: 8
 progress:
@@ -33,7 +33,7 @@ component as a working Pi artifact.
 Phase: Milestone system-git complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-12-02 - Completed quick task 261202-egk: Make npm run check pass on macOS
+Last activity: 2026-12-04 - Completed quick task 261204-bt6: Name a plugin skill in Pi from its frontmatter name
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -557,6 +557,7 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261123-qrv | Reload pi over RPC with /claude:plugin reload instead of starting a new session | 2026-11-23 | 6e06697 | passed | .planning/quick/261123-qrv-rpc-tests-reload-instead-of-starting-a-new-session-planning |
 | 261125-i5j | Resolve plugins with no supported component as unavailable (D-NSC-01) | 2026-11-25 | 33d6318 | complete | [261125-i5j-resolve-plugins-with-no-supported-compon](./quick/261125-i5j-resolve-plugins-with-no-supported-compon/) |
 | 261202-egk | Make npm run check pass on macOS | 2026-12-02 | e82d39e97 | complete | [261202-egk-make-npm-run-check-pass-on-macos](./quick/261202-egk-make-npm-run-check-pass-on-macos/) |
+| 261204-bt6 | D-SKN-01: name a plugin skill in Pi from its frontmatter name | 2026-12-04 | dc13c204c | complete | [261204-bt6-name-a-plugin-skill-in-pi-from-its-front](./quick/261204-bt6-name-a-plugin-skill-in-pi-from-its-front/) |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 

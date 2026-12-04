@@ -222,7 +222,12 @@ test("rewrites skill and command references in staged command Markdown", async (
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data"),
     resolved: resolvedFor(pluginRoot),
-    referenceNames: { skills: ["acme-helper"], commands: ["acme:review"], workflows: [] },
+    referenceNames: {
+      skills: ["acme-helper"],
+      skillsByFolderName: new Map(),
+      commands: ["acme:review"],
+      workflows: [],
+    },
   });
   assert.strictEqual(prepared.kind, "staged");
   const content = await readFile(path.join(prepared.stagingRoot, "acme:review.md"), "utf8");

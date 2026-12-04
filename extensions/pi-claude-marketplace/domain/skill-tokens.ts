@@ -30,15 +30,27 @@ export type SkillReferenceResolution =
  */
 export interface InstalledReferenceNames {
   readonly skills: readonly string[];
+  /**
+   * D-SKN-01: the installed name of each skill that its frontmatter `name`
+   * names, keyed by the name its folder alone would generate. A reference
+   * spells the folder, so it reaches such a skill through this map.
+   */
+  readonly skillsByFolderName: ReadonlyMap<string, string>;
   readonly commands: readonly string[];
   readonly workflows: readonly string[];
 }
 
-/** Resolves bare and qualified source references to installed Pi skill names. */
+/**
+ * Resolves bare and qualified source references to installed Pi skill names.
+ * D-SKN-01: a reference spells a skill's folder or its frontmatter `name`.
+ * `skillsByFolderName` gives the installed name of a skill that its `name`
+ * names, for the name its folder generates.
+ */
 export function resolveSkillReference(
   pluginName: string,
   reference: string,
   knownGeneratedNames: ReadonlySet<string>,
+  skillsByFolderName: ReadonlyMap<string, string>,
 ): SkillReferenceResolution {
   const colon = reference.indexOf(":");
   let sourceName = reference;
@@ -50,13 +62,14 @@ export function resolveSkillReference(
     sourceName = reference.slice(colon + 1).trim();
   }
 
-  let generatedName: string;
+  let referenceName: string;
   try {
-    generatedName = generatedSkillName(pluginName, sourceName);
+    referenceName = generatedSkillName(pluginName, sourceName);
   } catch (error) {
     return { kind: "malformed", reason: errorMessage(error) };
   }
 
+  const generatedName = skillsByFolderName.get(referenceName) ?? referenceName;
   return knownGeneratedNames.has(generatedName)
     ? { kind: "known", generatedName }
     : { kind: "unknown" };
@@ -107,7 +120,7 @@ export function rewriteMarkdownReferences(
   const rewriteLine = (line: string): string =>
     line.replaceAll(tokenRe, (token, qualifiedPlugin: string | undefined, source: string) => {
       if (qualifiedPlugin === undefined) {
-        const skill = resolveSkillReference(pluginName, source, skills);
+        const skill = resolveSkillReference(pluginName, source, skills, names.skillsByFolderName);
         return skill.kind === "known" ? `/skill:${skill.generatedName}` : token;
       }
 
@@ -117,7 +130,12 @@ export function rewriteMarkdownReferences(
         return `/${commandName}`;
       }
 
-      const skill = resolveSkillReference(pluginName, `${pluginName}:${source}`, skills);
+      const skill = resolveSkillReference(
+        pluginName,
+        `${pluginName}:${source}`,
+        skills,
+        names.skillsByFolderName,
+      );
 
       if (skill.kind === "known") {
         return `/skill:${skill.generatedName}`;

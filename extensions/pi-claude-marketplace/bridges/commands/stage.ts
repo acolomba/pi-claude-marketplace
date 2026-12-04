@@ -146,7 +146,6 @@ export async function prepareStageCommands(
   // D-07: discover returns { discovered, warnings }. warnings carry
   // duplicate-generated-name first-wins skips across multiple
   // componentPaths.commands entries.
-  // fallow-ignore-next-line code-duplication -- reviewed: the commands and skills bridges keep the same shape on purpose, and the fallow boundary zones forbid one bridge from importing the other
   const discovery = await discoverPluginCommands({ pluginName, resolved });
   const { kept: discovered, warnings: workflowWarnings } = dropWorkflowNamedCommands(
     discovery.discovered,
@@ -174,6 +173,7 @@ export async function prepareStageCommands(
 
   const referenceNames = input.referenceNames ?? {
     skills: [],
+    skillsByFolderName: new Map<string, string>(),
     commands: discovered.map((command) => command.generatedName),
     workflows: [],
   };

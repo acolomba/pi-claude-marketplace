@@ -28,11 +28,7 @@ import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
 import { SkillFrontmatterNodeError } from "../../shared/errors-bridges.ts";
 import { appendLeakToError, errorMessage } from "../../shared/errors.ts";
-import {
-  colonRepairTrigger,
-  extractBodyAfterFrontmatter,
-  repairSingleLineScalars,
-} from "../../shared/frontmatter-repair.ts";
+import { extractBodyAfterFrontmatter } from "../../shared/frontmatter-repair.ts";
 import { cleanupStaging } from "../../shared/fs-utils.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { discoveryWarning } from "../../shared/staging-warnings.ts";
@@ -53,11 +49,14 @@ import {
   skillIdentityName,
   writeSkillRecord,
 } from "./skill-names.ts";
+import { parseSkillSourceFrontmatter } from "./source-frontmatter.ts";
 
 import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
 import type { RemovalOps } from "../../shared/fs-utils.ts";
 import type { ClaudeContentOptions, ClaudePluginVars } from "../../shared/vars.ts";
+import type { DiscoverPluginSkillsResult } from "./discover.ts";
 import type { SkillNameClaims } from "./skill-names.ts";
+import type { ParsedSkillFrontmatter } from "./source-frontmatter.ts";
 import type {
   DiscoveredSkill,
   PreparedSkillsStaging,
@@ -65,32 +64,6 @@ import type {
   StagedSkillRecord,
   StageSkillsInput,
 } from "./types.ts";
-
-/** The frontmatter and body Pi's own `parseFrontmatter` yields for a skill source. */
-type ParsedSkillFrontmatter = ReturnType<typeof parseFrontmatter>;
-
-/**
- * SKFM-01: attempt the single-line colon repair on a source whose frontmatter
- * failed the PARSE-01 parse, returning the repaired bytes alongside their parsed
- * values. Returns `undefined` when the repair changed nothing (no eligible line)
- * or when the repaired bytes still fail to parse, which routes the caller to the
- * SKILL-01 / D-86-02 degrade carrying the ORIGINAL source error.
- */
-function repairUnparseableFrontmatter(
-  content: string,
-): { repaired: string; parsed: ParsedSkillFrontmatter } | undefined {
-  const repaired = repairSingleLineScalars(content, colonRepairTrigger);
-  if (repaired === content) {
-    return undefined;
-  }
-
-  try {
-    return { repaired, parsed: parseFrontmatter(repaired) };
-  } catch {
-    // The colon was not the only defect; the caller degrades on the source error.
-    return undefined;
-  }
-}
 
 /**
  * SKILL-02 / WTU-01 / WTU-02: augment the `description` on the well-formed
@@ -191,11 +164,12 @@ async function rewriteSupportingMarkdown(
  */
 function skillReferenceNames(
   supplied: InstalledReferenceNames | undefined,
-  generatedSkills: readonly string[],
+  discovery: DiscoverPluginSkillsResult,
   workflows: readonly string[],
 ): InstalledReferenceNames {
   return {
-    skills: supplied?.skills ?? generatedSkills,
+    skills: supplied?.skills ?? discovery.discovered.map((skill) => skill.generatedName),
+    skillsByFolderName: supplied?.skillsByFolderName ?? discovery.skillsByFolderName,
     commands: supplied?.commands ?? [],
     workflows,
   };
@@ -212,22 +186,16 @@ interface ParsedSkillSource {
 /**
  * PARSE-01: parse the SOURCE frontmatter BEFORE any rewrite/substitution to
  * establish attribution ground truth and the degrade trigger. A THROW means a
- * closed `---` block whose inner YAML is malformed (an author defect); a
- * RETURN (including absent/empty frontmatter) is the happy arm. The parse is
- * READ-ONLY -- validate, never eval (preserves T-03-17).
+ * closed `---` block whose inner YAML is malformed (an author defect) and that
+ * the SKFM-01 repair cannot mend; a RETURN (including absent/empty
+ * frontmatter, and a repaired source) is the happy arm, where `parsed` is
+ * DEFINED and nothing is degraded. The parse is READ-ONLY -- validate, never
+ * eval (preserves T-03-17).
  */
 function parseSkillSource(content: string, generatedName: string): ParsedSkillSource {
   try {
-    return { content, parsed: parseFrontmatter(content), degraded: undefined };
+    return { ...parseSkillSourceFrontmatter(content), degraded: undefined };
   } catch (parseErr) {
-    // SKFM-01: an unquoted colon in a single-line scalar is the one defect
-    // class safe to rewrite. A successful repair leaves `parsed` DEFINED, so
-    // the happy arm runs and nothing is degraded.
-    const repair = repairUnparseableFrontmatter(content);
-    if (repair !== undefined) {
-      return { content: repair.repaired, parsed: repair.parsed, degraded: undefined };
-    }
-
     // SKILL-01 / D-86-02: unparseable source -> synthesize a known-good
     // `disable-model-invocation` block (body preserved verbatim) so the skill
     // still installs (no hard-fail), stays invocable by `/name`, and is never
@@ -454,11 +422,8 @@ export async function prepareStageSkills(
   // generated-name collision is that same skip whether the two sources sit
   // in one declared componentPaths.skills entry or in two, so `discovered`
   // is collision-free here by construction.
-  // fallow-ignore-next-line code-duplication -- reviewed: the commands and skills bridges keep the same shape on purpose, and the fallow boundary zones forbid one bridge from importing the other
-  const { discovered, warnings: discoverWarnings } = await discoverPluginSkills({
-    pluginName,
-    resolved,
-  });
+  const discovery = await discoverPluginSkills({ pluginName, resolved });
+  const { discovered, warnings: discoverWarnings } = discovery;
 
   // AS-8-style materialization gate: nothing to stage AND nothing to clean
   // up -> noop. Mirrors mcp/agents bridge symmetry; no per-SK requirement.
@@ -502,11 +467,7 @@ export async function prepareStageSkills(
     locations,
     stagingRoot,
     // SKTK-01: the same-plugin reference targets this install materializes.
-    referenceNames: skillReferenceNames(
-      input.referenceNames,
-      discovered.map((skill) => skill.generatedName),
-      input.knownWorkflowNames,
-    ),
+    referenceNames: skillReferenceNames(input.referenceNames, discovery, input.knownWorkflowNames),
     siblingSkills: new Map(
       discovered.map((skill) => [path.resolve(skill.skillDir), skill.generatedName]),
     ),

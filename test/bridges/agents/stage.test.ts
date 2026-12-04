@@ -689,7 +689,12 @@ Read \${CLAUDE_PROJECT_DIR} and ${pluginRoot}.
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
       knownSkills: ["acme-rules"],
-      referenceNames: { skills: ["acme-rules"], commands: [], workflows: [] },
+      referenceNames: {
+        skills: ["acme-rules"],
+        skillsByFolderName: new Map(),
+        commands: [],
+        workflows: [],
+      },
       skillSources: [
         { generatedName: "acme-rules", sourcePath: skillSource, targetPath: skillTarget },
       ],

@@ -8,6 +8,11 @@
   - With no MCP implementation, the line still shows `plugin:<plugin>:<server>`.
   - In JSON and RPC output, `name` keeps `plugin:<plugin>:<server>`, and the new field `registeredName` holds the other name.
 
+- A plugin skill now takes its Pi name from its frontmatter `name`, as Pi names a skill: `/skill:<plugin>-<name>`. An installed plugin gets the new names at its next update, or when you reinstall it.
+
+  - A skill with no `name` keeps the name of its folder. So does a skill whose `name` another skill of the plugin already has.
+  - The names that Claude Code gives a skill, such as `/<plugin>:<folder>`, still work.
+
 - The version ranges of the companion extensions changed.
 
   - Agents now need pi-subagents 0.88.1 or later, the version that the tests run. Update pi-subagents if yours is older.

@@ -304,7 +304,7 @@ Feature: Skill frontmatter
       | call | role | text                                                                                                                                                                                                                                               |
       | 1    | user | <skill name="demo-quiet" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet.\n\nDo the quiet work.\n</skill> |
 
-  Scenario: A skill is listed under its directory name when its frontmatter names it otherwise
+  Scenario: A skill is listed under the name of its frontmatter, not under the name of its folder
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
       """
       ---
@@ -318,6 +318,83 @@ Feature: Skill frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     When the user reloads pi
     Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-fancy | Reviews a change.      |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
+
+  Scenario: The first of two skills that share a frontmatter name takes it, and the second keeps the name of its folder
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "dupe-a" with this skill file:
+      """
+      ---
+      name: same
+      description: The first skill named same.
+      ---
+
+      First skill body.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "dupe-b" with this skill file:
+      """
+      ---
+      name: same
+      description: The second skill named same.
+      ---
+
+      Second skill body.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user reloads pi
+    Then the session offers these skills:
+      | command            | description                  |
+      | /skill:demo-dupe-b | The second skill named same. |
+      | /skill:demo-same   | The first skill named same.  |
+      | /skill:demo-skill  | A skill of demo 1.0.0.       |
+
+  Scenario: A skill keeps the name of its folder when its frontmatter name is the folder of another skill
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "draft" with this skill file:
+      """
+      ---
+      name: review
+      description: Drafts a review.
+      ---
+
+      Draft the review.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" described as "Reviews a change." with this body:
+      """
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user reloads pi
+    Then the session offers these skills:
       | command            | description            |
+      | /skill:demo-draft  | Drafts a review.       |
       | /skill:demo-review | Reviews a change.      |
       | /skill:demo-skill  | A skill of demo 1.0.0. |
+
+  Scenario: A skill that names a sibling skill by its folder sends the model the name of the sibling's frontmatter
+    Given pi runs with the scripted model
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: fancy
+      description: Reviews a change.
+      ---
+
+      Review the change.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "ship" described as "Ships a change." with this body:
+      """
+      Run demo:review, then ship the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply             |
+      | The work is done. |
+    When the user prompts "/skill:demo-ship"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                                      |
+      | 1    | user | <skill name="demo-ship" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-ship/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-ship.\n\nRun /skill:demo-fancy, then ship the change.\n</skill> |

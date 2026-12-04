@@ -7,7 +7,7 @@
 //   - Refuse symlinked entries inside the skills dir -- `lstat` each direct
 //     child and skip symbolic links instead of following them.
 //   - D-07 (COMP-01): iterate over `componentPaths.skills: readonly string[]`
-//     (array shape). First-wins dedup by generated name; the second
+//     (array shape). First-wins dedup by the name the folder generates; the second
 //     occurrence of a collision surfaces via `warnings[]` rather than
 //     throwing. RN-6 / D-141-04: that holds in both directions -- two skill
 //     dirs under ONE declared entry that elide to the same generated name
@@ -33,16 +33,29 @@
 //     generated name. The command names come from this bridge's own name
 //     helpers, never from the commands bridge (fallow boundary zones).
 //
+//   - D-SKN-01: a skill is named in Pi as Pi names a skill, from the `name`
+//     of its frontmatter, and from its folder when it has no usable `name`.
+//     The plugin prefix and the SK-2 elision apply to both. The dedup above
+//     runs on the folder names first, so no skill is dropped for its `name`.
+//     Then each skill, in discovery order, takes the name its `name` gives
+//     it, unless that is the folder name of a skill or a name an earlier
+//     skill took; such a skill keeps its folder name, without a warning. The
+//     folder names are all different, so every skill has its own Pi name.
+//     Claude Code 2.1.316 loads two skills that share a `name` (`Qqn`), and
+//     so does this bridge.
+//
 // SK-2 elision is delegated to `domain/name.ts::generatedSkillName`; this
 // module is purely the discovery/filter step.
 
-import { lstat } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { assertSafeName, generatedSkillName } from "../../domain/name.ts";
+import { stripBom } from "../../shared/bom.ts";
 import { readDirEntriesTolerant } from "../../shared/fs-utils.ts";
 
 import { commandUpstreamNames, skillIdentityName } from "./skill-names.ts";
+import { parseSkillSourceFrontmatter } from "./source-frontmatter.ts";
 
 import type { MaterializablePlugin } from "../../domain/resolver-types.ts";
 import type { DiscoveredSkill } from "./types.ts";
@@ -56,18 +69,32 @@ import type { Dirent } from "node:fs";
  */
 export interface DiscoverPluginSkillsResult {
   readonly discovered: readonly DiscoveredSkill[];
+  /**
+   * D-SKN-01: the Pi name of each skill that its frontmatter `name` names,
+   * keyed by the name its folder generates. A same-plugin reference spells
+   * the folder, and this map leads it to the installed name.
+   */
+  readonly skillsByFolderName: ReadonlyMap<string, string>;
   readonly warnings: readonly string[];
+}
+
+/** A skill directory that passed the D-07 dedup, before D-SKN-01 names it. */
+interface AdmittedSkill {
+  readonly sourceName: string;
+  /** `<plugin>-<folder>` with SK-2 elision applied. */
+  readonly folderGeneratedName: string;
+  readonly skillDir: string;
 }
 
 /**
  * The state one discovery threads through every skills entry: the plugin's
  * command names (D-CF2-03), the directories already reached (MANF-03), the
- * winner of each generated name (D-07), and the warnings.
+ * winner of each folder name (D-07), and the warnings.
  */
 interface SkillDiscovery {
   readonly pluginName: string;
   readonly commandNames: ReadonlySet<string>;
-  readonly seenByGenerated: Map<string, DiscoveredSkill>;
+  readonly seenByGenerated: Map<string, AdmittedSkill>;
   readonly seenByDir: Set<string>;
   readonly warnings: string[];
 }
@@ -157,20 +184,86 @@ function admitSkill(
     return;
   }
 
-  // D-07: first-wins dedup by GENERATED name. The second occurrence is a
-  // soft-fail with a descriptive warning. RN-6 / D-141-04: the loser may sit
-  // in the winner's own parent -- `acme-foo/` and `foo/` in plugin `acme`
-  // both generate `acme-foo` -- and it takes the same skip.
-  const generatedName = generatedSkillName(discovery.pluginName, sourceName);
-  const winner = discovery.seenByGenerated.get(generatedName);
+  // D-07: first-wins dedup by the name the FOLDER generates. The second
+  // occurrence is a soft-fail with a descriptive warning. RN-6 / D-141-04:
+  // the loser may sit in the winner's own parent -- `acme-foo/` and `foo/` in
+  // plugin `acme` both generate `acme-foo` -- and it takes the same skip.
+  const folderGeneratedName = generatedSkillName(discovery.pluginName, sourceName);
+  const winner = discovery.seenByGenerated.get(folderGeneratedName);
   if (winner !== undefined) {
     discovery.warnings.push(
-      duplicateWarning(sourceName, warnDir, generatedName, winner.sourceName),
+      duplicateWarning(sourceName, warnDir, folderGeneratedName, winner.sourceName),
     );
     return;
   }
 
-  discovery.seenByGenerated.set(generatedName, { sourceName, generatedName, skillDir });
+  discovery.seenByGenerated.set(folderGeneratedName, { sourceName, folderGeneratedName, skillDir });
+}
+
+/**
+ * D-SKN-01: the `name` of the frontmatter of the skill in `skillDir`, read as
+ * staging reads it. `undefined` when the frontmatter holds no `name` that is
+ * a string, which is when Pi itself names a skill after its folder.
+ */
+async function readFrontmatterName(skillDir: string): Promise<string | undefined> {
+  try {
+    const content = stripBom(await readFile(path.join(skillDir, "SKILL.md"), "utf8"));
+    const { name } = parseSkillSourceFrontmatter(content).parsed.frontmatter;
+    return typeof name === "string" ? name : undefined;
+  } catch {
+    // A file that cannot be read, or a frontmatter that does not parse, has
+    // no `name` to give. The folder names the skill, and staging reports the
+    // failed read or degrades the skill (SKILL-01).
+    return undefined;
+  }
+}
+
+/**
+ * D-SKN-01: the Pi name that the frontmatter `name` gives a skill, or
+ * `undefined` for a name that cannot name one: a name with no letter or
+ * digit, which would become a hash, and a name `generatedSkillName` refuses,
+ * such as one with a path separator.
+ */
+function nameGeneratedName(pluginName: string, name: string | undefined): string | undefined {
+  if (name === undefined || !/[A-Za-z0-9]/.test(name)) {
+    return undefined;
+  }
+
+  try {
+    return generatedSkillName(pluginName, name);
+  } catch {
+    // The folder names the skill.
+    return undefined;
+  }
+}
+
+/**
+ * D-SKN-01: names each admitted skill, in discovery order. Every folder name
+ * is taken before any `name` is read, so a skill never takes the folder name
+ * of another skill, and a `name` goes to the first skill that has it.
+ */
+async function nameSkills(
+  pluginName: string,
+  admitted: readonly AdmittedSkill[],
+): Promise<Pick<DiscoverPluginSkillsResult, "discovered" | "skillsByFolderName">> {
+  const frontmatterNames = await Promise.all(
+    admitted.map((skill) => readFrontmatterName(skill.skillDir)),
+  );
+  const taken = new Set(admitted.map((skill) => skill.folderGeneratedName));
+  const skillsByFolderName = new Map<string, string>();
+
+  const discovered = admitted.map(({ sourceName, folderGeneratedName, skillDir }, index) => {
+    const named = nameGeneratedName(pluginName, frontmatterNames[index]);
+    if (named === undefined || taken.has(named)) {
+      return { sourceName, generatedName: folderGeneratedName, skillDir };
+    }
+
+    taken.add(named);
+    skillsByFolderName.set(folderGeneratedName, named);
+    return { sourceName, generatedName: named, skillDir };
+  });
+
+  return { discovered: Object.freeze(discovered), skillsByFolderName };
 }
 
 /**
@@ -236,8 +329,8 @@ export async function discoverPluginSkills(input: {
   // comparable: a declared entry may carry a trailing separator that the
   // entry-level `path.join` never produces.
   //
-  // `seenByGenerated` is the first-wins dedup by generated name across ALL
-  // declared skills dirs, and within each one (D-141-04).
+  // `seenByGenerated` is the first-wins dedup by the name each folder
+  // generates, across ALL declared skills dirs and within each one (D-141-04).
   const discovery: SkillDiscovery = {
     pluginName,
     commandNames: await commandUpstreamNames(
@@ -246,7 +339,7 @@ export async function discoverPluginSkills(input: {
       resolved.componentPaths.commands,
       resolved.componentPaths.commandMap,
     ),
-    seenByGenerated: new Map<string, DiscoveredSkill>(),
+    seenByGenerated: new Map<string, AdmittedSkill>(),
     seenByDir: new Set<string>(),
     warnings: [],
   };
@@ -268,7 +361,7 @@ export async function discoverPluginSkills(input: {
   }
 
   return {
-    discovered: Object.freeze([...discovery.seenByGenerated.values()]),
+    ...(await nameSkills(pluginName, [...discovery.seenByGenerated.values()])),
     warnings: Object.freeze(discovery.warnings),
   };
 }
