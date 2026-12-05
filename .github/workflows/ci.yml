@@ -129,10 +129,8 @@ jobs:
   # which runs far fewer scenarios, as one shard of every feature file.
   # fail-fast is off, so one job's failure does not hide another's result.
   # Each timeout is at least 1.5 times the job's run on a hosted runner and
-  # never below 15 minutes (D-CF1-16). The legs share one value, and the
-  # slowest leg sets it: adapter components ran for 757 seconds at most, and
-  # 1.5 times 757 seconds is 19 minutes. 20 minutes covers a run of 800
-  # seconds.
+  # never below 15 minutes (D-CF1-16). The three legs share one value, which
+  # the slowest leg sets.
   # test/architecture/behavioral-shard-coverage.test.ts fails when a profile
   # has no shard, or when a feature file is in no shard of a profile or in
   # two, so a new directory cannot drop out of CI.
