@@ -1,0 +1,5 @@
+[
+  {
+    "reply": "There is no pull request to review here: this folder is not a git repository. Run /pr-review-toolkit:review-pr from a branch that has changes."
+  }
+]

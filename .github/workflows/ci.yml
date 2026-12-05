@@ -18,7 +18,6 @@ on:
       - "cucumber.json"
       - "rule-packs/**"
       - "scripts/**/*.mjs"
-      - "demos/**/*.ts"
       - "docs/output-catalog.md"
       - "docs/json-output.md"
       - ".github/workflows/**"

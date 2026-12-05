@@ -9,7 +9,7 @@ last_mapped_at: 2026-10-05
 ## Tech Debt
 
 **`.planning/` markdown has no automated formatting or lint gate:**
-- Issue: `.pre-commit-config.yaml` excludes `.planning/` from `mdformat` and `markdownlint-cli2` (`exclude: ^(test/fixtures/|test/bridges/_fixtures/|\.planning/)`), and also from the smartquote/dash/ligature fixers. `npm run format:check` globs only `{extensions,features,rule-packs,test}/**/*.{js,json,ts}`, `scripts/**/*.mjs`, `demos/**/*.ts`, and a few root files, so Prettier never touches `.planning/`.
+- Issue: `.pre-commit-config.yaml` excludes `.planning/` from `mdformat` and `markdownlint-cli2` (`exclude: ^(test/fixtures/|test/bridges/_fixtures/|\.planning/)`), and also from the smartquote/dash/ligature fixers. `npm run format:check` globs only `{extensions,features,rule-packs,test}/**/*.{js,json,ts}`, `scripts/**/*.mjs`, and a few root files, so Prettier never touches `.planning/`.
 - Files: `.pre-commit-config.yaml`, `.planning/codebase/*.md`, `.planning/BACKLOG.md`, all phase/plan artifacts under `.planning/`
 - Impact: generated docs are point-in-time snapshots with no verification loop. They drift silently as code lands.
 - Fix approach: none proposed; a periodic `/gsd-map-codebase` re-run is the only refresh.
