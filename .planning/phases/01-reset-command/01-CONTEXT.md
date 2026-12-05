@@ -37,6 +37,15 @@ Requirements: RST-01, RST-02, RST-03, RST-04, RST-07, RST-08.
 - Order: with no `--scope`, project scope first, then user scope, as `apply`. A failure in the project scope does not stop the user scope; each scope's rows carry their own outcome (same policy as apply's per-scope handling).
 - Trust: the project scope follows exactly what the `apply` command does in an untrusted project; `reset` adds no trust rule of its own.
 
+### Resolved after research (2026-12-05, autonomous)
+- A bare config entry (`{}`) for a plugin whose manifest says `defaultEnabled: false`: reset installs it enabled and writes no config, because apply's plan reads a bare entry as enabled, so a later `pending` shows nothing to change. Reset passes no `applyDefaultEnabled` stamp to the install, so `writeOrchestratedDeclarations` never rewrites the config (RST-07). — **Reversibility:** costly — user-visible enabled state.
+- A plugin declared `enabled: false` with no record is installed disabled through a new install option (research names it `honorDeclaredDisabled` on the DFEN-04 path in `install-flow-ledger.ts`), without any config stamp.
+- `<extensionRoot>/data/_shared/` (live session hook env files, saved hook output, orphan pid table) is always kept, with or without `--keep-data`; `--keep-data` keeps the rest of `data/`. Record this in the RST-04 decision row.
+- A scope whose `state.json` holds records but whose base config is absent: Phase 1 refuses that scope and removes nothing; Phase 2 replaces the refusal with the RST-06 config write.
+- `Reset: nothing to change.` prints only when the whole run has no rows (as apply does), not once per empty scope.
+- `--keep-data` gets a reset-specific flag-catalog entry and help text (the shared one talks about one plugin's data).
+- An `mcp-adapter.json` that does not parse: reset refuses that scope before removing anything (fail closed, same as an unreadable `state.json`). The whole validation (lock, state read with `persistMigration: false`, merged config validated without `readPassForScope`, adapter doc parse) runs before the first deletion; `state.json` is removed last so an interrupted reset completes on the next run.
+
 ### Decided autonomously
 - [Module layout] Q: "Where does the reset module live?" → Selected: "A new directory `extensions/pi-claude-marketplace/orchestrators/reset/` (orchestrator, removal sweep, messaging), with the edge handler at `edge/handlers/plugin/reset.ts`; Phase 2 adds legacy knowledge under `orchestrators/reset/` so RMV-07 can fence one directory" — moving files within `orchestrators/` is a local rename.
 - [Module layout] Q: "Does the reset module join NETWORK_SEAMS / BLOCK C ledger lists?" → Selected: "Only if a file in it must name the git surface itself; prefer receiving apply's injected deps so it stays outside NETWORK_SEAMS; the planner checks BLOCK C ledger rules against the imports it needs" — lint-list membership is a one-line change.
