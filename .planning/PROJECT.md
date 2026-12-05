@@ -21,6 +21,44 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
+## Current Milestone: new-backwards-compatibility -- New Backwards Compatibility
+
+**Goal:** Make `claude-plugins.json` the only source of truth, so that the
+code reads only current formats, and a new `/claude:plugin reset` rebuilds
+every derived file after an upgrade.
+
+**Target features:**
+
+- `/claude:plugin reset`: deletes every artifact the extension created, then
+  adds every declared marketplace and installs every declared plugin at its
+  latest version unless the declaration pins it. It deletes plugin data by
+  default, and `--keep-data` keeps it, as for `uninstall`. It is the only
+  code that knows legacy directories, markers, and formats.
+- A generation stamp: `schemaVersion` in `state.json` covers every derived
+  format, not only the schema of `state.json`. A load that finds another
+  generation warns once, names `reset`, and changes nothing, with or without
+  `autoapply`.
+- Scopes with no config: when a scope has old state and no
+  `claude-plugins.json`, `reset` reads the names, the source text, and the
+  disabled flag with a small tolerant reader, writes the config, and then
+  rebuilds.
+- Removal of the migration code: the legacy state fills, the first-run config
+  migration, the load-time `mcp.json` move, the legacy MCP readers, the legacy
+  agent grant translation and marker, and the fallbacks for a record that
+  predates a field, with their tests and feature files.
+- Documentation: the README upgrade note (run `reset` in the first session
+  after an upgrade), the CHANGELOG, and the amended NFR-2 and NFR-10 wording.
+
+**Key context:**
+
+- The config keeps compatibility across versions, because users write it and
+  commit it. Derived files do not: `reset` rebuilds them.
+- Claude Code's `/plugin` has no `reset`, so the command needs a recorded
+  decision.
+- Out of scope: the notes-substring fallbacks in the update and reinstall
+  messaging, and the flat marketplace shape that `import` reads. Neither is an
+  on-disk format of this extension.
+
 ## Previous Milestone: system-git -- System Git (branch: features/system-git, started 2026-11-22, completed 2026-12-01, PR #342 open, no npm release yet)
 
 **Goal:** Clone and fetch marketplaces and git-source plugins with the
@@ -1275,7 +1313,8 @@ operator decision. Workstream `milestone` (force-install closeout) remains open.
 
 ### Active
 
-No milestone is active; the next one starts with `/gsd-new-milestone`. The 35
+The new-backwards-compatibility milestone is active; its requirements are in
+[REQUIREMENTS.md](REQUIREMENTS.md). The 35
 system-git requirements are validated and archived in
 [milestones/system-git-REQUIREMENTS.md](milestones/system-git-REQUIREMENTS.md).
 The 22 integration-rescope requirements are validated and archived in
@@ -3014,3 +3053,5 @@ _Last updated: 2026-12-02 after D-CPR-01 raised the pi-subagents floor to 0.88.1
 _Last updated: 2026-12-04 after D-SKN-01 named a bridged skill in Pi from its frontmatter `name`; it amends D-CF2-01._
 
 _Last updated: 2026-12-04 after quick task 261204-d4s: D-MSN-01 makes `info` show each MCP server under the name of the active MCP implementation, which amends ANAME-01._
+
+_Last updated: 2026-12-05 after the new-backwards-compatibility milestone started._

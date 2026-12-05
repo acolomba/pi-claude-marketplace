@@ -1,20 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: system-git
-status: Awaiting next milestone
-stopped_at: Milestone system-git complete; PR #342 open
-last_updated: "2026-12-05T14:57:45.000Z"
-last_activity: 2026-12-04
-last_activity_desc: Milestone system-git completed and archived
-state_head: b363062f75be5367815457c080549ded39fd8eb8
-milestone_name: System Git
-current_phase: 8
+milestone: new-backwards-compatibility
+milestone_name: New Backwards Compatibility
+status: planning
+last_updated: "2026-12-05T19:46:26.888Z"
+last_activity: 2026-12-05
 progress:
-  total_phases: 8
-  completed_phases: 8
-  total_plans: 104
-  completed_plans: 104
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -30,10 +26,10 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: Milestone system-git complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-05 - Completed quick task 261205-c3g: Keep docs and comments about the present
+Status: Defining requirements
+Last activity: 2026-12-05 — Milestone new-backwards-compatibility started
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
