@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Internal: comments and reference pages now describe the current code, and they no longer hold dates, measurements, or copied counts. (#345)
+
 - A plugin skill now takes its Pi name from its frontmatter `name`, as Pi names a skill: `/skill:<plugin>-<name>`. An installed plugin gets the new names at its next update, or when you reinstall it. (#343)
 
   - A skill with no `name` keeps the name of its folder. So does a skill whose `name` another skill of the plugin already has.
