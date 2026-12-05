@@ -10,6 +10,11 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
 
+import {
+  findLayerMarketplaceGaps,
+  hasInvalidConfigLayer,
+  loadMergedScopeConfig,
+} from "../../persistence/config-merge.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
@@ -17,16 +22,26 @@ import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 import { classifyReadPassThrow } from "../reconcile/apply-outcomes.ts";
 
-import { clearExtensionRoot } from "./sweep-removals.ts";
+import {
+  clearExtensionRoot,
+  removeOwnedAgents,
+  removeRecordedWorkflows,
+} from "./sweep-removals.ts";
 
+import type { ConfigLoadResult, ScopeConfig } from "../../persistence/config-io.ts";
+import type { ScopeLoadOutcome } from "../../persistence/config-merge.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
-import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { ContentReason, McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { PerEntryOutcome } from "../reconcile/apply-outcomes.ts";
 import type { RemovalFailure } from "./sweep-removals.ts";
 
 type SweepOptions = Parameters<typeof sweepScope>[1];
+
+// D-NBC-05: the remedy of a scope whose records have no config to rebuild from.
+const MISSING_CONFIG_REMEDY =
+  "claude-plugins.json is missing while state.json holds records; run /claude:plugin apply, which writes it from the records, then run /claude:plugin reset again";
 
 /** One removal of the sweep, in the order D-NBC-05 fixes. */
 type SweepStep = () => Promise<RemovalFailure | undefined>;
@@ -68,7 +83,30 @@ async function sweepLocked(
   assertLockHeld: () => void,
 ): Promise<ExtensionState | undefined> {
   const state = await loadState(locations.extensionRoot, { persistMigration: false });
+  // RST-07: the config is read only through the merged loader. The read pass
+  // would run the MIG-01 first-run write, and the sweep writes no config.
+  const config = await loadMergedScopeConfig(locations);
+  if (config.base.status === "absent" && Object.keys(state.marketplaces).length > 0) {
+    options.outcomes.push(
+      failureRow(
+        locations.scope,
+        path.basename(locations.baseConfigJsonPath),
+        new Error(MISSING_CONFIG_REMEDY),
+        "not found",
+      ),
+    );
+    return undefined;
+  }
+
+  // An invalid layer or a layer gap stops the rebuild's read pass, which
+  // reports the config as `apply` does, so the sweep removes nothing.
+  if (configStopsReadPass(config)) {
+    return emptyState();
+  }
+
   const steps: readonly SweepStep[] = [
+    () => removeRecordedWorkflows(locations, state),
+    () => removeOwnedAgents(locations.agentsDir),
     () => clearExtensionRoot(locations, options.keepData),
     async () => {
       assertLockHeld();
@@ -88,13 +126,29 @@ async function sweepLocked(
   return state;
 }
 
+function configStopsReadPass(config: ScopeLoadOutcome): boolean {
+  return (
+    hasInvalidConfigLayer(config) ||
+    findLayerMarketplaceGaps(validConfigOf(config.base), validConfigOf(config.local)).length > 0
+  );
+}
+
+function validConfigOf(result: ConfigLoadResult): ScopeConfig {
+  return result.status === "valid" ? result.config : {};
+}
+
 /** The row a refused or stopped scope gets; its cause names no absolute path. */
-function failureRow(scope: Scope, basename: string, error: unknown): PerEntryOutcome {
+function failureRow(
+  scope: Scope,
+  basename: string,
+  error: unknown,
+  reason: ContentReason = classifyReadPassThrow(error),
+): PerEntryOutcome {
   return {
     kind: "invalid-block",
     scope,
     basename,
-    reason: classifyReadPassThrow(error),
+    reason,
     cause: new Error(redactAbsolutePaths(errorMessage(error))),
   };
 }

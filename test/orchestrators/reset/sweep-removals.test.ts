@@ -4,18 +4,56 @@
 // Pi home and runs one removal against the real filesystem.
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
-import { clearExtensionRoot } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep-removals.ts";
+import {
+  clearExtensionRoot,
+  removeOwnedAgents,
+  removeRecordedWorkflows,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep-removals.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { WorkflowsUnstageRefusedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { marketplaceRecord, pluginRecord } from "../scope-state-seeds.ts";
 
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+
+/** One marketplace per entry, each plugin recording the given workflow names. */
+function stateRecording(
+  workflowsByMarketplace: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>,
+): ExtensionState {
+  const marketplaces = Object.fromEntries(
+    Object.entries(workflowsByMarketplace).map(([marketplace, workflowsByPlugin]) => {
+      const plugins = Object.fromEntries(
+        Object.entries(workflowsByPlugin).map(([plugin, workflows]) => {
+          const record = pluginRecord(`/mp-src/${plugin}`, true);
+          return [
+            plugin,
+            { ...record, resources: { ...record.resources, workflows: [...workflows] } },
+          ];
+        }),
+      );
+      return [marketplace, marketplaceRecord(marketplace, "project", "/mp-src", plugins)];
+    }),
+  );
+  return { schemaVersion: 3, marketplaces };
+}
 
 async function createScope(t: TestContext, label: string): Promise<ScopedLocations> {
   const { cwd } = await createHermeticEnvironment(t, `reset-removals-${label}-`);
@@ -38,6 +76,21 @@ async function writeUnder(root: string, files: Readonly<Record<string, string>>)
     await mkdir(path.dirname(target), { recursive: true });
     await writeFile(target, text, "utf8");
   }
+}
+
+/**
+ * The message this runtime gives the EACCES of unlinking `target`, whose
+ * wording differs across Node majors.
+ */
+async function unlinkDenial(target: string): Promise<string> {
+  try {
+    await unlink(target);
+  } catch (error: unknown) {
+    assert.strictEqual((error as NodeJS.ErrnoException).code, "EACCES");
+    return (error as Error).message;
+  }
+
+  throw new Error(`unlinking ${target} was not denied`);
 }
 
 /** Every file under `root`, relative to it, with its text, in name order. */
@@ -169,5 +222,148 @@ describe("clearExtensionRoot", () => {
       "plugin-clones/k/plugin.txt": "clone",
       "sources/mp/marketplace.txt": "clone",
     });
+  });
+});
+
+describe("removeRecordedWorkflows", () => {
+  test("WLIF-01: removes each name the records hold, across marketplaces, and keeps a workflow no record names", async (t) => {
+    // arrange
+    const locations = await createScope(t, "workflows");
+    await writeUnder(locations.workflowsSavedDir, {
+      "acme:deploy.json": '{"name":"acme:deploy"}\n',
+      "beta:status.json": '{"name":"beta:status"}\n',
+      "other:keep.json": '{"name":"other:keep"}\n',
+    });
+    const state = stateRecording({
+      mp: { p: ["acme:deploy"], q: ["acme:deploy"] },
+      other: { r: ["beta:status"] },
+    });
+
+    // act
+    const failure = await removeRecordedWorkflows(locations, state);
+
+    // assert
+    assert.strictEqual(failure, undefined);
+    assert.deepStrictEqual(await filesUnder(locations.workflowsSavedDir), {
+      "other:keep.json": '{"name":"other:keep"}\n',
+    });
+  });
+
+  test("returns nothing and touches no file when no record names a workflow", async (t) => {
+    // arrange
+    const locations = await createScope(t, "no-workflows");
+    await writeUnder(locations.workflowsSavedDir, { "other:keep.json": "{}" });
+
+    // act
+    const failure = await removeRecordedWorkflows(locations, stateRecording({ mp: { p: [] } }));
+
+    // assert
+    assert.strictEqual(failure, undefined);
+    assert.deepStrictEqual(await filesUnder(locations.workflowsSavedDir), {
+      "other:keep.json": "{}",
+    });
+  });
+
+  test("names the first workflow it could not remove, with the text marketplace remove reports", async (t) => {
+    // arrange
+    assert.ok(await chmodDeniesThisProcess(), CHMOD_DENIAL_HINT);
+    const locations = await createScope(t, "workflow-stuck");
+    await writeUnder(locations.workflowsSavedDir, { "acme:a.json": "{}", "acme:b.json": "{}" });
+    await chmod(locations.workflowsSavedDir, 0o555);
+    t.after(() => chmod(locations.workflowsSavedDir, 0o755).catch(() => undefined));
+    const denialA = await unlinkDenial(path.join(locations.workflowsSavedDir, "acme:a.json"));
+    const denialB = await unlinkDenial(path.join(locations.workflowsSavedDir, "acme:b.json"));
+
+    // act
+    const failure = await removeRecordedWorkflows(
+      locations,
+      stateRecording({ mp: { p: ["acme:a", "acme:b"] } }),
+    );
+    await chmod(locations.workflowsSavedDir, 0o755);
+
+    // assert
+    assert.deepStrictEqual(failure, {
+      basename: "acme:a",
+      error: new Error(`Failed to remove 2 workflow(s): acme:a: ${denialA}; acme:b: ${denialB}`),
+    });
+    assert.deepStrictEqual(await filesUnder(locations.workflowsSavedDir), {
+      "acme:a.json": "{}",
+      "acme:b.json": "{}",
+    });
+  });
+
+  test("NFR-10: a containment refusal is named by the first recorded workflow", async (t) => {
+    // arrange
+    const locations = await createScope(t, "workflow-link");
+    const outside = await createOutsideDirectory(t);
+    await writeUnder(locations.workflowsSavedDir, { "acme:a.json": "{}" });
+    await symlink(
+      path.join(outside, "kept.txt"),
+      path.join(locations.workflowsSavedDir, "acme:b.json"),
+    );
+
+    // act
+    const failure = await removeRecordedWorkflows(
+      locations,
+      stateRecording({ mp: { p: ["acme:a", "acme:b"] } }),
+    );
+
+    // assert
+    assert.strictEqual(failure?.basename, "acme:a");
+    assert.ok(failure.error instanceof WorkflowsUnstageRefusedError);
+    assert.deepStrictEqual(failure.error.removedNames, ["acme:a"]);
+    assert.deepStrictEqual(await filesUnder(outside), { "kept.txt": "outside" });
+  });
+});
+
+describe("removeOwnedAgents", () => {
+  test("AG-5: removes the regular files with the generated prefix and a marker, and keeps every other entry", async (t) => {
+    // arrange
+    const locations = await createScope(t, "agents");
+    const outside = await createOutsideDirectory(t);
+    await writeUnder(locations.agentsDir, {
+      "pi-claude-marketplace-current.md": "generatedBy: pi-claude-marketplace\n",
+      "pi-claude-marketplace-legacy.md": "<!-- generated by pi-claude-marketplace -->\n",
+      "pi-claude-marketplace-mine.md": "mine\n",
+      "mine.md": "generatedBy: pi-claude-marketplace\n",
+      "pi-claude-marketplace-dir.md/inner.md": "generatedBy: pi-claude-marketplace\n",
+    });
+    await writeFile(path.join(outside, "marked.md"), "generatedBy: pi-claude-marketplace\n");
+    await symlink(
+      path.join(outside, "marked.md"),
+      path.join(locations.agentsDir, "pi-claude-marketplace-link.md"),
+    );
+
+    // act
+    const failure = await removeOwnedAgents(locations.agentsDir);
+
+    // assert
+    assert.strictEqual(failure, undefined);
+    assert.deepStrictEqual((await readdir(locations.agentsDir)).sort(), [
+      "mine.md",
+      "pi-claude-marketplace-dir.md",
+      "pi-claude-marketplace-link.md",
+      "pi-claude-marketplace-mine.md",
+    ]);
+    assert.deepStrictEqual(await filesUnder(locations.agentsDir), {
+      "mine.md": "generatedBy: pi-claude-marketplace\n",
+      "pi-claude-marketplace-dir.md/inner.md": "generatedBy: pi-claude-marketplace\n",
+      "pi-claude-marketplace-mine.md": "mine\n",
+    });
+    assert.deepStrictEqual(await filesUnder(outside), {
+      "kept.txt": "outside",
+      "marked.md": "generatedBy: pi-claude-marketplace\n",
+    });
+  });
+
+  test("returns nothing when the agents directory does not exist", async (t) => {
+    // arrange
+    const locations = await createScope(t, "no-agents");
+
+    // act
+    const failure = await removeOwnedAgents(locations.agentsDir);
+
+    // assert
+    assert.strictEqual(failure, undefined);
   });
 });
