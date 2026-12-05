@@ -11822,13 +11822,14 @@ interface DeclaredScope {
 
 /**
  * A project scope whose base config declares the path marketplace `mp` and
- * `declared`, and whose state records `mp` with no plugin.
+ * `declared`, and whose state records `mp` with the `recorded` plugins.
  */
 async function seedDeclaredScope(
   t: TestContext,
   label: string,
   trees: Readonly<Record<string, PluginTree>>,
   declared: Readonly<Record<string, { readonly enabled?: boolean }>>,
+  recorded: Readonly<Record<string, Omit<RecordSeed, "pluginRoot">>> = {},
 ): Promise<DeclaredScope> {
   const { cwd, project } = await createHermeticScopes(t, label);
   const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(
@@ -11852,6 +11853,12 @@ async function seedDeclaredScope(
         rawSource: marketplaceRoot,
         manifestPath,
         marketplaceRoot,
+        plugins: Object.fromEntries(
+          Object.entries(recorded).map(([plugin, record]) => [
+            plugin,
+            pluginRecord({ ...record, pluginRoot: path.join(marketplaceRoot, "plugins", plugin) }),
+          ]),
+        ),
       }),
     },
   });
@@ -11927,6 +11934,152 @@ describe("createRebuildScopePass", () => {
     assert.equal((await recordFor(project, "mp", "quiet"))?.enabled, true);
     assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), baseBytes);
     assert.equal(await pathExists(project.localConfigJsonPath), false);
+  });
+  test("RST-03: an unrecorded plugin declared disabled comes back disabled with one plain disabled row", async (t) => {
+    // arrange
+    const { cwd, project, baseBytes } = await seedDeclaredScope(
+      t,
+      "rebuild-declared-disabled",
+      { quiet: { skill: "clean" } },
+      { "quiet@mp": { enabled: false } },
+    );
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators.outcomes, [
+      {
+        kind: "plugin-disabled",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "quiet",
+        version: "1.0.0",
+      },
+    ]);
+    assert.equal((await recordFor(project, "mp", "quiet"))?.enabled, false);
+    assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), baseBytes);
+    assert.equal(await pathExists(project.localConfigJsonPath), false);
+  });
+
+  test("RST-03: a recorded plugin declared disabled is left to the toggle step", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "rebuild-declared-disabled-recorded",
+      { quiet: { skill: "clean" } },
+      { "quiet@mp": { enabled: false } },
+      { quiet: { enabled: false } },
+    );
+    const recordBefore = await recordFor(project, "mp", "quiet");
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators.outcomes, []);
+    assert.deepStrictEqual(await recordFor(project, "mp", "quiet"), recordBefore);
+  });
+
+  test("RST-03: a declared disabled plugin the catalog does not offer reports apply's install failure", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "rebuild-declared-disabled-missing",
+      { quiet: { skill: "clean" } },
+      { "ghost@mp": { enabled: false } },
+    );
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators.outcomes, [
+      {
+        kind: "plugin-install-failed",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "ghost",
+        reason: "not in manifest",
+      },
+    ]);
+    assert.equal(await recordFor(project, "mp", "ghost"), undefined);
+  });
+
+  test("RST-03 / D-09-07: a declared disabled dependency the cascade installs ends disabled, holding its dependent down", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "rebuild-declared-disabled-dependency",
+      {
+        "deploy-kit": { dependencies: ["secrets-vault"], skill: "clean" },
+        "secrets-vault": { skill: "clean" },
+      },
+      { "deploy-kit@mp": {}, "secrets-vault@mp": { enabled: false } },
+    );
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators.outcomes, [
+      {
+        kind: "plugin-installed",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "deploy-kit",
+        version: "1.0.0",
+        dependencies: [],
+      },
+      {
+        kind: "plugin-disabled",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "secrets-vault",
+        version: "1.0.0",
+      },
+      {
+        kind: "plugin-dependency-disabled",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "deploy-kit",
+        version: "1.0.0",
+        reasons: ["dependency unsatisfied"],
+        cause: new Error('Enable "secrets-vault@mp" or uninstall "deploy-kit@mp"'),
+      },
+    ]);
+    assert.deepStrictEqual(
+      {
+        deployKit: (await recordFor(project, "mp", "deploy-kit"))?.enabled,
+        secretsVault: (await recordFor(project, "mp", "secrets-vault"))?.enabled,
+      },
+      { deployKit: false, secretsVault: false },
+    );
+  });
+
+  test("RST-03: the apply command leaves an unrecorded plugin declared disabled uninstalled", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "apply-declared-disabled",
+      { quiet: { skill: "clean" } },
+      { "quiet@mp": { enabled: false } },
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcile({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      gitOps: createOfflineGitOps().gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [APPLY_EMPTY_NOTICE]);
+    assert.equal(await recordFor(project, "mp", "quiet"), undefined);
+    verifyBoundary();
   });
 });
 
