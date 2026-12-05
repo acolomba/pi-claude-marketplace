@@ -549,7 +549,7 @@ interface PasswordRemote extends HttpsFixture {
   readonly listing: GitRequest;
 }
 
-// E10, SG-PRC-03: the https stand-in with `acme/tools` armed to ask for a
+// SG-PRC-03: the https stand-in with `acme/tools` armed to ask for a
 // password, so listing it makes git look for a credential.
 async function passwordRemote(t: TestContext): Promise<PasswordRemote> {
   const fixture = await httpsFixture(t);
@@ -607,7 +607,7 @@ function rejectsWithTimeout(timeoutMs: number): (error: unknown) => boolean {
   };
 }
 
-// Q14 `nn`: the read of the user's ssh settings, on the local lane.
+// `nn`: the read of the user's ssh settings, on the local lane.
 const SSH_READ = [
   ...hardening("/dev/null"),
   ...LOCAL_LANE,
@@ -1735,7 +1735,7 @@ describe("createGitProcess", () => {
     );
   });
 
-  test("WR-03, E11: rejects as failed with the filesystem error of a working directory that does not exist", async () => {
+  test("WR-03: rejects as failed with the filesystem error of a working directory that does not exist", async () => {
     // arrange
     const missing = Object.assign(new Error("ENOENT: no such file or directory"), {
       code: "ENOENT",
@@ -1844,7 +1844,7 @@ describe("createGitProcess", () => {
       configure: (script: string) => ({ config: "", variables: { SSH_ASKPASS: script } }),
     },
   ]) {
-    test(`E10: never runs the user's ${label} program during a credential lookup`, async (t) => {
+    test(`never runs the user's ${label} program during a credential lookup`, async (t) => {
       // arrange
       const remote = await passwordRemote(t);
       const askpass = await recordingScript(remote.root, "askpass", "echo fromaskpass");
@@ -2127,7 +2127,7 @@ describe("createGitProcess operands and lanes", () => {
     request: Pick<GitRequest, "subcommand" | "options" | "operands" | "patterns">;
     words: readonly string[];
   }>) {
-    test(`SG-PRC-01, E7: places the operands of ${label} after Pi's options`, async () => {
+    test(`SG-PRC-01: places the operands of ${label} after Pi's options`, async () => {
       // arrange
       const { git, control, started } = createFakeGit();
 
@@ -2458,7 +2458,7 @@ describe("createGitProcess operands and lanes", () => {
     label: string;
     request: Pick<GitRequest, "subcommand" | "operands">;
   }>) {
-    test(`SG-PRC-01, E7: refuses ${label} before any lookup or spawn`, async () => {
+    test(`SG-PRC-01: refuses ${label} before any lookup or spawn`, async () => {
       // arrange
       const { git, control, host } = createFakeGit();
 
@@ -2657,7 +2657,7 @@ describe("createGitProcess operands and lanes", () => {
     { label: "an scp-form ssh URL", operand: () => "git@stand-in.test:acme/tools.git" },
     { label: "a remote-helper URL", operand: () => "foo::bar" },
   ]) {
-    test(`SG-PRC-04, E3: refuses a local-lane fetch from ${label} under the user's always config`, async (t) => {
+    test(`SG-PRC-04: refuses a local-lane fetch from ${label} under the user's always config`, async (t) => {
       // arrange
       const fixture = await laneFixture(t);
 
@@ -2796,7 +2796,7 @@ describe("createGitProcess operands and lanes", () => {
     observe: readonly string[];
     expected: (fixture: LaneFixture) => readonly [string, string];
   }>) {
-    test(`SG-PRC-04, E3: runs a local-lane ${label} under the user's always config`, async (t) => {
+    test(`SG-PRC-04: runs a local-lane ${label} under the user's always config`, async (t) => {
       // arrange
       const fixture = await laneFixture(t);
 
@@ -3148,7 +3148,7 @@ describe("createGitProcess operands and lanes", () => {
     });
   });
 
-  test("SG-PRC-03, E5: runs neither a repository hook nor an fsmonitor program during a checkout", async (t) => {
+  test("SG-PRC-03: runs neither a repository hook nor an fsmonitor program during a checkout", async (t) => {
     // arrange
     const fixture = await laneFixture(t);
     const call = { cwd: fixture.repository.dir, home: fixture.root };
@@ -3181,7 +3181,7 @@ describe("createGitProcess operands and lanes", () => {
     await assert.rejects(access(monitor.record), { code: "ENOENT" });
   });
 
-  test("SG-PRC-03, E5, E6: copies and runs no template hook during a clone", async (t) => {
+  test("SG-PRC-03: copies and runs no template hook during a clone", async (t) => {
     // arrange
     const fixture = await laneFixture(t);
     const call = { cwd: fixture.root, home: fixture.root };
@@ -3231,7 +3231,7 @@ describe("createGitProcess operands and lanes", () => {
   });
 });
 
-// SG-PRC-03, E1, E2, E2b: git acts only on the repository a request names.
+// SG-PRC-03: git acts only on the repository a request names.
 describe("createGitProcess discovery", () => {
   test("SG-PRC-03: answers the requested repository while GIT_DIR and GIT_WORK_TREE name another", async (t) => {
     // arrange
@@ -3272,7 +3272,7 @@ describe("createGitProcess discovery", () => {
       workingDirectory: (fixture: ProjectFixture) => fixture.link,
     },
   ]) {
-    test(`SG-PRC-03, E1, E2: finds no repository from ${label}`, async (t) => {
+    test(`SG-PRC-03: finds no repository from ${label}`, async (t) => {
       // arrange
       const fixture = await projectFixture(t);
       const cwd = workingDirectory(fixture);
@@ -3287,7 +3287,7 @@ describe("createGitProcess discovery", () => {
     });
   }
 
-  test("SG-PRC-03, E2b: ignores the project's url.insteadOf rewrite from a clone directory inside it", async (t) => {
+  test("SG-PRC-03: ignores the project's url.insteadOf rewrite from a clone directory inside it", async (t) => {
     // arrange
     const fixture = await projectFixture(t);
     const missing = `file://${path.join(fixture.outside, "missing")}`;
@@ -3314,7 +3314,7 @@ describe("createGitProcess discovery", () => {
   });
 });
 
-// D-SG-05, Q14 `nn`: a network command that can use ssh runs the user's own
+// D-SG-05, `nn`: a network command that can use ssh runs the user's own
 // ssh with the batch options, from the neutral directory.
 describe("createGitProcess ssh", () => {
   test("D-SG-05: reads the user's ssh settings on the local lane in the neutral directory first", async () => {
@@ -4124,7 +4124,7 @@ describe("createGitProcess ssh", () => {
   });
 });
 
-// D-SG-05, CONTEXT [Hardening]: real git runs the user's ssh, never a
+// D-SG-05: real git runs the user's ssh, never a
 // repository's, and never in the repository.
 describe("createGitProcess ssh with real git", () => {
   test("D-SG-05: lists an ssh remote through the stub ssh with the batch options", async (t) => {
@@ -4223,7 +4223,7 @@ exec '${stub}' "$@"
     });
   }
 
-  test("CONTEXT [Hardening]: never runs the core.sshCommand of the repository it fetches in", async (t) => {
+  test("never runs the core.sshCommand of the repository it fetches in", async (t) => {
     // arrange
     const fixture = await sshFixture(t);
     const repository = await createGitTestRepository(t, { boundary: "local" });
@@ -4293,7 +4293,7 @@ const PROCESS_GROUPS = {
 // SG-PRC-02: a remote that asks for a password, a passphrase, or a host-key
 // answer fails without a prompt, and a timeout leaves no process behind.
 describe("createGitProcess without prompts or leftovers", () => {
-  test("SG-PRC-02, E10: rejects an https remote that asks for a password as https-auth no-credential without askpass", async (t) => {
+  test("SG-PRC-02: rejects an https remote that asks for a password as https-auth no-credential without askpass", async (t) => {
     // arrange
     const fixture = await httpsFixture(t);
     await fixture.host.arm("tools", { kind: "credential", user: "acme", password: "secret" });
@@ -4355,7 +4355,7 @@ describe("createGitProcess without prompts or leftovers", () => {
     );
   });
 
-  test("SG-PRC-02, E16: runs the user's ssh without a terminal and with the batch options", async (t) => {
+  test("SG-PRC-02: runs the user's ssh without a terminal and with the batch options", async (t) => {
     // arrange
     const fixture = await laneFixture(t);
     const record = path.join(fixture.root, "ssh-launches");
@@ -4395,7 +4395,7 @@ exit 255
     ]);
   });
 
-  test("SG-PRC-02, E16: rejects an ssh remote whose host key is unknown as ssh-host-key-unknown", async (t) => {
+  test("SG-PRC-02: rejects an ssh remote whose host key is unknown as ssh-host-key-unknown", async (t) => {
     // arrange
     const fixture = await laneFixture(t);
     const program = await recordingScript(
@@ -4448,7 +4448,7 @@ exit 255
   });
 
   test(
-    "SG-PRC-02, E8: leaves no process of a timed-out ssh command whose ssh never answers",
+    "SG-PRC-02: leaves no process of a timed-out ssh command whose ssh never answers",
     PROCESS_GROUPS,
     async (t) => {
       // arrange

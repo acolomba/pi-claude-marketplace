@@ -27,7 +27,7 @@
 // It is not in `NETWORK_SEAMS`, so BLOCK F in `eslint.config.js` rejects any
 // forbidden surface here, and adding one fails `npm run lint`.
 //
-// A6: `loadConfig(targetConfigPath)` runs INSIDE the locked transaction so
+// `loadConfig(targetConfigPath)` runs INSIDE the locked transaction so
 // a concurrent flip from another process either fails fast at lock
 // acquisition or retries against the fresh post-flip state.
 //

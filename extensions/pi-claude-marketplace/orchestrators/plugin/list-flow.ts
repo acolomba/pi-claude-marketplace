@@ -128,7 +128,7 @@ type PluginRenderStatus =
   | "unavailable"
   | "disabled"
   // FSTAT-02 / FSTAT-04 / D-66-01 / D-66-02: the derived partial-state inventory
-  // rows. LIST-01 / D-67-01 / A1: the `--installed` filter now spans them --
+  // rows. LIST-01 / D-67-01: the `--installed` filter now spans them --
   // both are installed-inventory rows, so `shouldShow` admits them under an
   // active `--installed` filter (precedent: the fold-carryover filter below).
   | "partially-installed"
@@ -142,7 +142,7 @@ type PluginRenderStatus =
  * resolution renders `(unavailable)` / `⊘`): the filter keys on this pre-collapse bucket so
  * `--partial` (not-installed plugins resolving `partially-available` -- the
  * partially-available candidates) partitions cleanly from `--unavailable`
- * (the `unavailable` bucket only, A2: a structural defect, or no supported
+ * (the `unavailable` bucket only: a structural defect, or no supported
  * component, D-NSC-01) regardless of the render token.
  * Installed-inventory rows
  * (installed / upgradable / disabled / partially-installed / partially-upgradable) are
@@ -167,8 +167,8 @@ export interface PluginListPayloadOptions {
   readonly installed?: boolean;
   /** PL-1 union filter: include available (not-yet-installed installable) plugins. */
   readonly available?: boolean;
-  /** PL-1 union filter: include STRUCTURALLY-uninstallable (⊘) plugins. A2:
-   *  the resolver `unavailable` bucket only -- it excludes the not-installed
+  /** PL-1 union filter: include STRUCTURALLY-uninstallable (⊘) plugins.
+   *  The resolver `unavailable` bucket only -- it excludes the not-installed
    *  `partially-available` rows (those are reached by `partially-available`). */
   readonly unavailable?: boolean;
   /** LIST-01 / D-67-01 union filter: include NOT-installed plugins that resolve
@@ -227,7 +227,7 @@ function shouldShow(
     return true;
   }
 
-  // A1: `--installed` spans the full installed inventory -- the steady-state
+  // `--installed` spans the full installed inventory -- the steady-state
   // `installed`/`upgradable`/`disabled` rows PLUS the derived partial states
   // (partially-installed reached here, NOT via `--partial`, per D-67-01). This
   // mirrors the fold-carryover filter's installed-inventory set.
@@ -261,7 +261,7 @@ function shouldShow(
     return true;
   }
 
-  // A2: `--unavailable` narrows to the `unavailable` bucket only, for either
+  // `--unavailable` narrows to the `unavailable` bucket only, for either
   // cause (D-NSC-01) --
   // the not-installed `partially-available` rows (now a distinct `(partially-available)` token)
   // are excluded.

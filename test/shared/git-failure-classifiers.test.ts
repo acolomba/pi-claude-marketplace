@@ -590,31 +590,31 @@ describe("classifyGitFailure", () => {
   for (const { title, last, expected } of [
     {
       title:
-        "OQ-8: classifies a both-failed GitHub clone whose SSH retry was refused as authentication required",
+        "classifies a both-failed GitHub clone whose SSH retry was refused as authentication required",
       last: gitCommandFailure({ kind: "ssh-auth", detail: "publickey" }),
       expected: { reason: "authentication required" },
     },
     {
       title:
-        "OQ-8: classifies a both-failed GitHub clone whose last attempt was unreachable as network unreachable",
+        "classifies a both-failed GitHub clone whose last attempt was unreachable as network unreachable",
       last: gitCommandFailure({ kind: "network" }),
       expected: { reason: "network unreachable" },
     },
     {
       title:
-        "OQ-8, D-SG-38: classifies a both-failed GitHub clone whose last attempt used a refused transport as unsupported source",
+        "D-SG-38: classifies a both-failed GitHub clone whose last attempt used a refused transport as unsupported source",
       last: refusedTransport(),
       expected: { reason: "unsupported source" },
     },
     {
       title:
-        "OQ-8, D-SG-36: classifies a both-failed GitHub clone whose last attempt found a submodule off its commit as source missing",
+        "D-SG-36: classifies a both-failed GitHub clone whose last attempt found a submodule off its commit as source missing",
       last: offCommitSubmodule(),
       expected: { reason: "source missing" },
     },
     {
       title:
-        "OQ-8, D-SG-36: classifies a both-failed GitHub clone whose last attempt could not confirm its submodules as unreadable",
+        "D-SG-36: classifies a both-failed GitHub clone whose last attempt could not confirm its submodules as unreadable",
       last: uncheckedSubmodules(),
       expected: { reason: "unreadable" },
     },
@@ -638,7 +638,7 @@ describe("classifyGitFailure", () => {
     });
   }
 
-  test("OQ-8: frames a both-failed GitHub clone's HTTP status with the URL its last attempt sent", () => {
+  test("frames a both-failed GitHub clone's HTTP status with the URL its last attempt sent", () => {
     // arrange
     const failure = new GitHubTransportsFailedError("marketplace", [
       {
@@ -663,7 +663,7 @@ describe("classifyGitFailure", () => {
     });
   });
 
-  test("OQ-8: gives a both-failed GitHub clone no frame when the caller names no remote URL", () => {
+  test("gives a both-failed GitHub clone no frame when the caller names no remote URL", () => {
     // arrange
     const failure = new GitHubTransportsFailedError("marketplace", [
       {

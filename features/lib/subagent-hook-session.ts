@@ -26,7 +26,7 @@
  * leader's pid, and `close()` knows a hook script by its command line.
  *
  * A stand-in child gets the agent pi-subagents launches it as in the
- * structured section of its system prompt that pi-subagents tags (E1, E3):
+ * structured section of its system prompt that pi-subagents tags:
  * the tag `<active_agent name="..."/>` with the name XML-escaped as
  * pi-subagents escapes it, a blank line, and the agent's body. Pi reads
  * `<agent dir>/SYSTEM.md` as that section in replace mode and
@@ -86,7 +86,7 @@ export type SessionRole = "main" | "child";
 /**
  * The section of a child's system prompt that pi-subagents tags: Pi's custom
  * prompt when the agent replaces the system prompt, its appended prompt
- * otherwise (E1).
+ * otherwise.
  */
 export type ChildPromptMode = "append" | "replace";
 

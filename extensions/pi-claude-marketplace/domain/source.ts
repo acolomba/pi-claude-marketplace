@@ -761,7 +761,7 @@ function parseUrlSource(raw: string): UrlSource | UnknownSource {
  * validator accepts its wire form, the text git receives once the `#<ref>`
  * and trailing slashes are off, and is unknown with the validator's message
  * otherwise. The `#<ref>` splits off first, so a ref never meets the
- * validator's ban on `#` in an ssh URL (OQ-6).
+ * validator's ban on `#` in an ssh URL.
  */
 function gatedGitUrlSource(raw: string): UrlSource | UnknownSource {
   const refusal = gitUrlRefusal(stripSlashAndFragment(raw).base);

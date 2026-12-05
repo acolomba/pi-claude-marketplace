@@ -223,7 +223,7 @@ export interface BucketOutcome {
   readonly result: HookExecResult;
 }
 
-// D-CF5-10 / E10: the key Claude Code dedupes hooks by (its root, type,
+// D-CF5-10: the key Claude Code dedupes hooks by (its root, type,
 // shell, command, arguments, and `if`), rooted at the plugin root, so the
 // same hook in two plugins stays two hooks. A command hook always has a
 // command, so an absent one needs no default of its own.

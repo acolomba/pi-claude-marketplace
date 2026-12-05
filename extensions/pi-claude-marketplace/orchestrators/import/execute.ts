@@ -2549,7 +2549,7 @@ export async function importClaudeSettings(
 
   // D-SG-18 / D-SG-19: one transport context for the run, so its installs and
   // enables probe the user's ssh once. Its marketplace adds keep the
-  // marketplace path's rule and probe on every GitHub clone (CONTEXT [Probe]).
+  // marketplace path's rule and probe on every GitHub clone.
   const runOpts: ImportRunOptions = { ...opts, transportContext: defaultPluginTransportContext() };
   for (const scopePlan of plan.scopes) {
     // eslint-disable-next-line no-await-in-loop -- each scope plan appends to the shared result arrays

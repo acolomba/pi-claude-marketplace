@@ -4,7 +4,7 @@
 
 ## Overview
 
-This document is a written measurement (per D-02), not an architecture test. No notification-purity gate enforces the target, so this proof is the standing record of the target, and the automated gate is `npm run check` (GATE-03). The current ownership graph is exact: closed tuples and unions in `shared/notification-types.ts`; icons, rows, and info rendering in `shared/notification-grammar.ts`; severity, tally, reload, and cascade folding in `shared/notification-summary.ts`; the sole direct Pi output boundary in `shared/notification-dispatch.ts`; redaction in `shared/redact-absolute-paths.ts`; and stable name/scope ordering in `shared/compare-name-scope.ts`. The `test/edge/notification-boundary.ts` gate mirrors the dispatch boundary. This proof enumerates exactly which central files a new command touches.
+This document is a written measurement (per D-02), not an architecture test. No notification-purity gate enforces the target, so this proof is the standing record of the target, and the automated gate is `npm run check` (GATE-03). The current ownership graph is exact: closed unions in `shared/notification-types.ts`; icons, rows, and info rendering in `shared/notification-grammar.ts`; severity, tally, reload, and cascade folding in `shared/notification-summary.ts`; the sole direct Pi output boundary in `shared/notification-dispatch.ts`; redaction in `shared/redact-absolute-paths.ts`; and stable name/scope ordering in `shared/compare-name-scope.ts`. The `test/edge/notification-boundary.ts` gate mirrors the dispatch boundary. This proof enumerates exactly which central files a new command touches.
 
 Read the source, not a re-paste: the binding artifacts are `extensions/pi-claude-marketplace/edge/router.ts`, `extensions/pi-claude-marketplace/edge/register.ts`, and `docs/output-catalog.md`.
 
@@ -16,10 +16,10 @@ Adding a new subcommand that reuses the existing grammar (existing status tokens
 
    - one `SubcommandHandlers` interface field,
    - one `*_SUBCOMMANDS` tuple token plus any aliases (`TOP_LEVEL_SUBCOMMANDS`, `MARKETPLACE_SUBCOMMANDS`),
-   - one switch `case` (in the top-level switch or the marketplace switch),
-   - one usage entry: a new top-level verb adds one `TOP_LEVEL_USAGE` line and its spelling in the hand-written `TOP_LEVEL_USAGE` header. A new marketplace verb adds one `MARKETPLACE_VERB_SIGNATURES` row. That row adds the verb to the `MarketplaceVerb` type, builds its line in the marketplace help and its own usage line, and adds the verb and its alias to the spelling lists in the marketplace help header and in `TOP_LEVEL_USAGE`. The marketplace verb still needs the three edits above: the `SubcommandHandlers` field, its `MARKETPLACE_SUBCOMMANDS` tokens (verb and alias), and its switch `case`.
+   - one route: a `TOP_LEVEL_VERB_ROUTES` entry for each spelling of a top-level verb, or one `case` in the marketplace switch,
+   - one usage entry: a new top-level verb adds one line to `USAGE_LINES_BEFORE_RELOAD` and its spelling to the hand-written `SPELLINGS_BEFORE_RELOAD` list, and `topLevelUsage` reads both. A new marketplace verb adds one `MARKETPLACE_VERB_SIGNATURES` row. That row adds the verb to the `MarketplaceVerb` type, builds its line in the marketplace help and its own usage line, and adds the verb and its alias to the spelling lists in the marketplace help header and in the top-level usage. The marketplace verb still needs the three edits above: the `SubcommandHandlers` field, its `MARKETPLACE_SUBCOMMANDS` tokens (verb and alias), and its switch `case`.
 
-2. **`edge/register.ts`** -- one wiring line in the `handlers` object, the `make*Handler(pi[, deps])` entry that binds the verb to its handler.
+2. **`edge/register.ts`** -- one wiring line in the `handlers` object, the `make*Handler(...)` entry that binds the verb to its handler.
 
 3. **`docs/output-catalog.md`** -- one hand-authored H2 section with a `<!-- catalog-state: STATE -->` fenced block per new rendered state, consumed by `test/architecture/catalog-uat/catalog-contract.test.ts`. This central section is the accepted floor documented below (MOD-06 / D-03).
 

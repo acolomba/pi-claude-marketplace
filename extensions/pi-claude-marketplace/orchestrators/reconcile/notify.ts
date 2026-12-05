@@ -1692,7 +1692,7 @@ function reasonAsContent(reason: Reason): readonly ContentReason[] {
  * within a block preserve insertion order from the apply loop. Empty-and-
  * clean inputs return a message whose `marketplaces` array is empty -- the
  * caller (apply.ts) MUST short-circuit and skip the notify() call on that
- * shape per the load-time silence contract (NFR-2 / A4).
+ * shape per the load-time silence contract (NFR-2).
  */
 export function buildReconcileAppliedCascade(
   outcomes: readonly PerEntryOutcome[],

@@ -172,7 +172,7 @@ Errors that wrap an underlying cause pass `{ cause }` through the `Error` constr
 
 **Directory layers** under `extensions/pi-claude-marketplace/`: `domain/`, `orchestrators/`, `bridges/`, `edge/`, `platform/`, `persistence/`, `transaction/`, `shared/` (see ARCHITECTURE.md/STRUCTURE.md for layering rules).
 
-**Exports:** Named exports only observed — no default exports in sampled files.
+**Exports:** Named exports. A default export exists only where a loader reads it by name, such as the extension entry point `extensions/pi-claude-marketplace/index.ts`, the harness Pi extensions under `features/lib/`, and the test reporter `scripts/test-reporter.mjs`.
 
 **Barrel Files:** Barrels exist per bridge kind (`bridges/<kind>/index.ts`) and at `orchestrators/import/index.ts`. A barrel that the extension entry point does not reach is dead code, so there is no aggregate `bridges/index.ts`, no `orchestrators/{marketplace,plugin}/` barrel, and no layer-level barrel (`domain/`, `edge/`, `orchestrators/`, `persistence/`, `transaction/`). Barrels are not universally used across every directory (check per-directory before assuming one exists).
 

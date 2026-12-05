@@ -8,8 +8,9 @@
 // included; an unset one takes its `:-` default, else keeps its literal
 // `${NAME}` text (AVAR-02).
 //
-// Pi `dist/core/resolve-config-value.js` resolves only `env` and
-// `headers` values, the `secret` fields: there `$NAME` and `${NAME}` expand,
+// Of the fields this extension writes, Pi's
+// `dist/core/resolve-config-value.js` resolves only the `env` and `headers`
+// values, the `secret` fields: there `$NAME` and `${NAME}` expand,
 // `$$` reads as `$`, `$!` reads as `!`, and a leading `!` runs a command. So
 // in a secret field every `$` is doubled and a leading `!` gains a `$`, and
 // the server receives the resolved value byte for byte. `command`, `args`,

@@ -425,7 +425,7 @@ interface RefreshRunArgs extends RefreshOneArgs {
 /**
  * D-SG-22: the `clone` field of the refresh's marketplace block: the note of
  * the re-clone it ran, with its retries, or none when it cloned nothing, as a
- * current, kept-unreachable, path, or hosted refresh does (OQ-3).
+ * current, kept-unreachable, path, or hosted refresh does.
  */
 function cloneField(args: RefreshRunArgs): { readonly clone?: CloneTransportNote } {
   const clone = args.cloneNotes.noteFor(args.name);
@@ -493,9 +493,9 @@ function refreshAuthFor(source: GitHubSource | UrlSource): GitAuthBundle {
 
 /**
  * D-SG-10: refresh a github or url checkout by `ls-remote`, re-clone, and swap,
- * inside the caller's state lock (Q13). SG-SSH-02: the check and the re-clone
+ * inside the caller's state lock. SG-SSH-02: the check and the re-clone
  * each plan their transports from the declared source, not from the
- * checkout's recorded origin (CONTEXT [Identity], OQ-5). D-SG-15: a valid
+ * checkout's recorded origin. D-SG-15: a valid
  * checkout whose remote cannot be reached is kept when the keep variable is
  * true. D-SG-22: a re-clone records its note under the marketplace's name, so
  * its block can name the transport; the freshness check records none.
@@ -796,8 +796,8 @@ const NO_AUTOUPDATE_CASCADE: AutoupdateCascade = { outcomes: [], installs: NO_DE
 
 /**
  * The autoupdate cascade: each installed plugin's update, then (D-PL2-10) the
- * missing-dependency step, so the step sees the versions the updates landed
- * (E4 order). `report` gets the cascade before a throw out of the step leaves
+ * missing-dependency step, so the step sees the versions the updates landed.
+ * `report` gets the cascade before a throw out of the step leaves
  * it, so the updates that committed are reported first (D-PL2-21). A throw
  * out of a plugin update leaves without a report.
  */
@@ -866,7 +866,7 @@ async function cascadeAutoupdates(
  * D-PL2-10: the missing-dependency step after an autoupdate, in the
  * marketplace's scope, for missing dependencies that a plugin of this
  * marketplace declares, as Claude Code limits it to declarers whose
- * marketplace has autoupdate on (E1). A dependency this command already
+ * marketplace has autoupdate on. A dependency this command already
  * reported a row for, in an update of any cascade or in an earlier step, is
  * not tried again, so one command reports one row per dependency (D-PL2-01,
  * D-PL2-19, WR-04).

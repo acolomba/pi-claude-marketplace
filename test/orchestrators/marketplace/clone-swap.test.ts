@@ -142,7 +142,7 @@ const plainCloneShape: CloneSwapArgs["cloneShape"] = ({ gitOps, dir, url, ref, a
   });
 
 /**
- * OQ-4: the plans of a refresh that lists and clones `url` once, with no
+ * The plans of a refresh that lists and clones `url` once, with no
  * note, over the transport git uses for it.
  */
 function oneAttemptPlans(url: string): RefreshPlans {
@@ -1404,7 +1404,7 @@ test("SG-SSH-02: a freshness check over ssh that answers asks nothing over https
   assert.strictEqual(made(), 1);
 });
 
-test("SG-SSH-02, OQ-4: a freshness check whose ssh attempt fails asks again over https with the auth bundle", async (t) => {
+test("SG-SSH-02: a freshness check whose ssh attempt fails asks again over https with the auth bundle", async (t) => {
   // arrange
   const swap = await swapRoot(t);
   await writeCheckout(swap.liveDir, MANIFEST_A);
@@ -1525,7 +1525,7 @@ async function unreachableOverBoth(t: TestContext) {
   return { swap, git };
 }
 
-test("D-SG-15, OQ-4: a freshness check that no attempt answers keeps a valid checkout under the keep variable", async (t) => {
+test("D-SG-15: a freshness check that no attempt answers keeps a valid checkout under the keep variable", async (t) => {
   // arrange
   const { swap, git } = await unreachableOverBoth(t);
 
@@ -1543,7 +1543,7 @@ test("D-SG-15, OQ-4: a freshness check that no attempt answers keeps a valid che
   assert.strictEqual(await manifestOf(swap.liveDir), MANIFEST_A);
 });
 
-test("D-SG-15, OQ-4: without the keep variable an unanswered freshness check re-clones over the plan and throws the check's failure", async (t) => {
+test("D-SG-15: without the keep variable an unanswered freshness check re-clones over the plan and throws the check's failure", async (t) => {
   // arrange
   const { swap, git } = await unreachableOverBoth(t);
 
@@ -1583,7 +1583,7 @@ async function failingOverBoth(
   return { swap, gitOps };
 }
 
-test("D-SG-22, OQ-8: a refresh whose check and re-clone fail over both transports throws the re-clone's error that names both", async (t) => {
+test("D-SG-22: a refresh whose check and re-clone fail over both transports throws the re-clone's error that names both", async (t) => {
   // arrange
   const httpsClone = new GitCommandError(
     { kind: "network" },
@@ -1677,7 +1677,7 @@ for (const { label, subject, shown } of [
   });
 }
 
-test("D-SG-15, OQ-4: one freshness attempt that answers stale keeps nothing under the keep variable", async (t) => {
+test("D-SG-15: one freshness attempt that answers stale keeps nothing under the keep variable", async (t) => {
   // arrange
   const swap = await swapRoot(t);
   await writeCheckout(swap.liveDir, MANIFEST_A);
@@ -1727,7 +1727,7 @@ test("D-SG-15: a freshness failure that says nothing about the remote is thrown 
   assert.strictEqual(lsRemotes, 1);
 });
 
-test("OQ-4: a full-SHA ref makes no freshness plan, so nothing is probed", async (t) => {
+test("a full-SHA ref makes no freshness plan, so nothing is probed", async (t) => {
   // arrange
   const swap = await swapRoot(t);
   await writeCheckout(swap.liveDir, MANIFEST_A);
@@ -1747,7 +1747,7 @@ test("OQ-4: a full-SHA ref makes no freshness plan, so nothing is probed", async
   assert.deepStrictEqual(git.log, []);
 });
 
-test("OQ-4: one attempt over an scp address carries no auth bundle", async (t) => {
+test("one attempt over an scp address carries no auth bundle", async (t) => {
   // arrange
   const swap = await swapRoot(t);
   await writeCheckout(swap.liveDir, MANIFEST_A);
@@ -1768,7 +1768,7 @@ test("OQ-4: one attempt over an scp address carries no auth bundle", async (t) =
   ]);
 });
 
-/** CONTEXT [Identity]: an origin a checkout recorded under a URL its source no longer declares. */
+/** An origin a checkout recorded under a URL its source no longer declares. */
 const EARLIER_ORIGIN = "https://git.example/acme/earlier-name.git";
 
 /** A live checkout whose `origin` is `origin`, or that records none when it is undefined. */
@@ -1791,7 +1791,7 @@ const LEGACY_JSON_SOURCE: UrlSource = {
   url: "https://git.example/acme/tools.json",
 };
 
-test("OQ-5, D-PL5-04: a url record whose URL now reads as a hosted catalog refreshes once from its checkout's origin", async () => {
+test("D-PL5-04: a url record whose URL now reads as a hosted catalog refreshes once from its checkout's origin", async () => {
   // arrange
   const plans = marketplaceRefreshPlans(
     LEGACY_JSON_SOURCE,
@@ -1808,7 +1808,7 @@ test("OQ-5, D-PL5-04: a url record whose URL now reads as a hosted catalog refre
   assert.strictEqual(await plan.after(sshFailure("ls-remote"), plan.first), undefined);
 });
 
-test("OQ-5, D-PL5-04: a legacy url record whose checkout records no origin refreshes from what it declares", async () => {
+test("D-PL5-04: a legacy url record whose checkout records no origin refreshes from what it declares", async () => {
   // arrange
   const plans = marketplaceRefreshPlans(
     LEGACY_JSON_SOURCE,
@@ -1826,7 +1826,7 @@ test("OQ-5, D-PL5-04: a legacy url record whose checkout records no origin refre
   });
 });
 
-test("CONTEXT [Identity], CONTEXT [Probe]: each plan of an owner/repo marketplace refresh asks the probe once", async () => {
+test("each plan of an owner/repo marketplace refresh asks the probe once", async () => {
   // arrange
   let probes = 0;
   const plans = marketplaceRefreshPlans(
@@ -1859,7 +1859,7 @@ test("CONTEXT [Identity], CONTEXT [Probe]: each plan of an owner/repo marketplac
   assert.strictEqual(probes, 2);
 });
 
-test("OQ-5: a url marketplace refresh lists and clones its clone URL alone and asks no probe", async () => {
+test("a url marketplace refresh lists and clones its clone URL alone and asks no probe", async () => {
   // arrange
   const source = parsePluginSource(REMOTE_URL) as UrlSource;
   let probes = 0;

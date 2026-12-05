@@ -221,7 +221,7 @@ export interface GetPluginInfoOptions {
    */
   readonly cloneCacheSeam?: InfoCloneCacheSeam;
   /**
-   * OQ-7, D-SG-19: the command's GitHub transport context for `--fetch`.
+   * D-SG-19: the command's GitHub transport context for `--fetch`.
    * Omitted, `info --fetch` makes one for the command.
    */
   readonly transportContext?: PluginTransportContext;
@@ -260,7 +260,7 @@ export interface InfoCloneCacheSeam {
  * imports; tests inject mock-backed seams. Every clone binds the bundle of
  * its address (`authBundleFor`, FTCH-06), and the command's one transport
  * context, the caller's or one `newTransportContext` makes, gives every clone
- * of both scopes one probe (OQ-7, D-SG-19).
+ * of both scopes one probe (D-SG-19).
  */
 function buildInfoFetchContext(
   opts: GetPluginInfoOptions,
@@ -770,7 +770,7 @@ function projectDroppedHookEntries(dropped: readonly DroppedHook[]): readonly Ho
 }
 
 /**
- * MATCH-03 / A1 projectRoot fallback: the single `parseHooksConfig` invocation
+ * MATCH-03 projectRoot fallback: the single `parseHooksConfig` invocation
  * both info-surface hook readers share, mirroring the resolver's
  * `readStandaloneHooks` call site.
  *
@@ -2513,7 +2513,7 @@ function buildNonPathInstalledRow(
  */
 interface InfoFetchContext {
   readonly seam: InfoCloneCacheSeam;
-  /** OQ-7: the command's transport context, shared by both scopes' clones. */
+  /** The command's transport context, shared by both scopes' clones. */
   readonly transportContext: PluginTransportContext;
   /** D-SG-22: the subject the clones note under, `<plugin>@<marketplace>`. */
   readonly subject: string;
@@ -2539,7 +2539,7 @@ type GitProbe = (source: GitBackedSource) => Promise<GitPluginRootResult>;
  * `install-clone-probe.ts::probeInstallClone`; the pinned/unpinned fork lives inside the
  * callback so info still names no git surface (it reaches the seam only by name).
  * The probe takes no lock itself: the row builders run it and the row read in
- * one locked body (`runFetchLocked`, GLK-05). OQ-7: the clone and the mirror
+ * one locked body (`runFetchLocked`, GLK-05). The clone and the mirror
  * refresh get a transport over the command's context; a pinned source's pin is
  * its sha and sends nothing.
  *
@@ -3896,7 +3896,7 @@ async function getPluginInfoWithReader(
  * capability. `env` is the environment the MCP server variable lists are
  * computed from (AVAR-04, AVAR-05); production passes Pi's process
  * environment. `newTransportContext` makes the one transport context of an
- * `info --fetch` command whose caller gives none (OQ-7, D-SG-19).
+ * `info --fetch` command whose caller gives none (D-SG-19).
  */
 export function createGetPluginInfo(
   reader: PluginInfoReader,

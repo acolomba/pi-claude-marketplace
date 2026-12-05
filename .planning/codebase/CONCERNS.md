@@ -69,7 +69,7 @@ last_mapped_at: 2026-10-05
 **Staged deletions of build inputs do not trigger the commit hook (accepted):**
 - Issue: the `npm-check` hook in `.pre-commit-config.yaml` runs only when a staged file matches its `files:` pattern; a pure deletion of a build input (for example a file under `extensions/` or `rule-packs/`) does not run `npm run check:commit`.
 - Impact: a deletion that breaks an import or a pair is caught only by PR CI. Accepted by the operator.
-- Note: `docs/output-catalog.md` is listed in both the CI `paths` build inputs (`.github/workflows/ci.yml`) and the hook pattern, so a catalog-only edit runs `test/architecture/catalog-uat/` checks. Other `docs/**` files remain outside the build inputs.
+- Note: `docs/output-catalog.md` and `docs/json-output.md` are listed in both the CI `paths` build inputs (`.github/workflows/ci.yml`) and the hook pattern, because tests under `test/architecture/` read them. An edit to either one runs the checks. Other `docs/**` files remain outside the build inputs.
 
 ## Open Backlog Items (from `.planning/BACKLOG.md`)
 

@@ -75,7 +75,7 @@
 // GIT_NO_LAZY_FETCH=1; every other network-lane command gets it unless the
 // user set a value of their own.
 //
-// D-SG-05, SG-PRC-02, Q14 `nn`: a network-lane clone, fetch, or ls-remote,
+// D-SG-05, SG-PRC-02, `nn`: a network-lane clone, fetch, or ls-remote,
 // and a read-tree or checkout that may fetch missing objects, runs the user's
 // own ssh in batch mode. The module first reads
 // `core.sshCommand` and `ssh.variant` with one local-lane `git config` in the
@@ -580,7 +580,7 @@ const LANES: Readonly<Record<GitLane, LaneRules>> = {
   },
 };
 
-// D-SG-05, Q14 `nn`: the one read of the user's ssh choice. It runs on the
+// D-SG-05, `nn`: the one read of the user's ssh choice. It runs on the
 // local lane without a working directory, so it runs in the neutral
 // directory, and a repository's own config never answers it. Exit 1 means
 // that neither key is set. IN-02: `--null` ends each record with NUL, so a
@@ -594,7 +594,7 @@ export const SSH_CONFIG_READ = {
   allowExit: [1],
 } as const satisfies Omit<GitRequest, "timeoutMs">;
 
-// Q14 `nn`: the options after the user's ssh command, by variant. git adds
+// `nn`: the options after the user's ssh command, by variant. git adds
 // `-batch` to a tortoiseplink command itself. Any other variant runs as
 // OpenSSH. D-SG-03: no option controls host-key updates, so ssh's own
 // default applies.
@@ -725,7 +725,7 @@ function acceptsPatterns(request: GitRequest): boolean {
   return request.patterns === undefined || request.subcommand === "grep";
 }
 
-// D-SG-05, Q14 `nn`: the user's ssh command with the variant's options, run
+// D-SG-05, `nn`: the user's ssh command with the variant's options, run
 // from the neutral directory. GIT_SSH_COMMAND outranks every config scope,
 // so a repository's own `core.sshCommand` never runs, and GIT_SSH goes.
 // SG-SSH-05: `tail` follows the whole command.

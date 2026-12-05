@@ -1326,7 +1326,7 @@ describe("GitCommandError", () => {
 });
 
 describe("GitHubTransportsFailedError", () => {
-  test("OQ-8: composes the marketplace message from both attempts and keeps the last error as its cause", () => {
+  test("composes the marketplace message from both attempts and keeps the last error as its cause", () => {
     // arrange
     const sshError = new Error("ssh refused");
     const httpsError = new Error("https refused");
@@ -1351,7 +1351,7 @@ describe("GitHubTransportsFailedError", () => {
     assert.strictEqual(error.cause, httpsError);
   });
 
-  test("OQ-8: composes the plugin message with the SSH retry and a remedy that names no verb", () => {
+  test("composes the plugin message with the SSH retry and a remedy that names no verb", () => {
     // arrange
     const httpsError = new Error("https refused");
     const sshError = new Error("ssh refused");
@@ -1392,7 +1392,7 @@ describe("GitHubTransportsFailedError", () => {
     );
   });
 
-  test("OQ-8: keeps both attempts in order in a frozen list", () => {
+  test("keeps both attempts in order in a frozen list", () => {
     // arrange
     const sshError = new Error("ssh refused");
     const httpsError = new Error("https refused");

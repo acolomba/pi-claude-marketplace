@@ -654,7 +654,7 @@ const SCP_PARSE_CASES: readonly ParseCase[] = [
     },
   },
   {
-    name: "OQ-6: splits the # reference of an ssh URL before the validator reads it",
+    name: "splits the # reference of an ssh URL before the validator reads it",
     raw: "ssh://git@host.example/o/r.git#dev",
     source: {
       kind: "url",

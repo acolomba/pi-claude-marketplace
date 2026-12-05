@@ -370,7 +370,7 @@ export async function readRecordDeclarations(
 
 /**
  * D-PL2-06: what one record declares, read from the copy it installed, as
- * Claude Code reads an installed plugin's own `plugin.json` (E2). Only the
+ * Claude Code reads an installed plugin's own `plugin.json`. Only the
  * enable closure and the update preflight's holder walk read this way; every
  * other caller keeps `readRecordDeclarations`.
  *
@@ -383,7 +383,7 @@ export async function readRecordDeclarations(
  *
  * D-PL2-22: a copy that holds no manifest answers its marketplace entry's
  * `dependencies` alone. Claude Code makes the entry the whole manifest of a
- * copy with no `plugin.json` (E2), so the catalog copy's own manifest is never
+ * copy with no `plugin.json`, so the catalog copy's own manifest is never
  * read. A copy that is gone takes the same answer, because this read cannot
  * download it again (NFR-5). A delisted record has no entry, so it fails as
  * `not in manifest` (D-05-07).
@@ -477,7 +477,7 @@ export async function buildScopeDeclarationIndex(
       // eslint-disable-next-line no-await-in-loop -- the first unreadable record stops the index
       const read = await readRecordDeclarations(options, marketplace, name);
       // D-PL2-05: the whole scope fails closed on the first unreadable record
-      // (D-05-07), as Claude Code aborts prune and the orphan scan (E6).
+      // (D-05-07), as Claude Code aborts prune and the orphan scan.
       if (!read.ok) {
         return read;
       }

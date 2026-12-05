@@ -10100,7 +10100,7 @@ test("D-SG-22: an enable whose root and a re-enabled member re-clone names each 
   });
 });
 
-test("D-SG-22, OQ-3: an enable over kept clones names no clone", async () => {
+test("D-SG-22: an enable over kept clones names no clone", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
     await seedEdepGraph(home, [

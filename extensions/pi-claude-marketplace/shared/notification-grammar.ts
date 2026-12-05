@@ -1044,7 +1044,7 @@ function composeMarketplaceBlock(mp: ResolvedMarketplace): string {
  * tokens (`added` / `installed` / `uninstalled` / `disabled` / `failed`)
  * render byte-identical to their standalone-command counterparts. The empty-
  * marketplaces case is unreachable (callers MUST short-circuit BEFORE
- * invoking notify() per NFR-2 / A4); we defensively fall back to the
+ * invoking notify() per NFR-2); we defensively fall back to the
  * `(no marketplaces)` sentinel for parity with the cascade arm.
  */
 export function composeReconcileAppliedBody(marketplaces: readonly ResolvedMarketplace[]): string {

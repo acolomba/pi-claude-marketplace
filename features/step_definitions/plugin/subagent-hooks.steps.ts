@@ -344,7 +344,7 @@ Given(
   },
 );
 
-// A stand-in for pi-subagents' launch metadata (E1): the section that its
+// A stand-in for pi-subagents' launch metadata: the section that its
 // launch tags, read by every Pi that starts later in the sandbox. The step
 // says which mode and which tag a real launch would write, and the release
 // removes both sections.

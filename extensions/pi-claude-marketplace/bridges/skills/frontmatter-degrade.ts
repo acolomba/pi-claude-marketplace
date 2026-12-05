@@ -63,7 +63,7 @@ export function synthesizeUnparseableSkill(body: string, generatedName: string):
 }
 
 /**
- * WTU-01 / A1: fold `when_to_use` into the Pi `description`. An empty or absent
+ * WTU-01: fold `when_to_use` into the Pi `description`. An empty or absent
  * `whenToUse` returns `description` unchanged (no trailing separator); a
  * non-empty one appends it after a single `\n` separator. Operates on JS string
  * values (UTF-16 code units) with no byte/codepoint reinterpretation.
@@ -77,7 +77,7 @@ export function foldWhenToUse(description: string, whenToUse: string | undefined
 }
 
 /**
- * WTU-02 / A2: hard-cut `text` at the 1,536 UTF-16-code-unit listing cap. Text
+ * WTU-02: hard-cut `text` at the 1,536 UTF-16-code-unit listing cap. Text
  * at or below the cap is returned unchanged; longer text is cut to exactly the
  * first 1,536 code units with no ellipsis. Empty input returns empty.
  */

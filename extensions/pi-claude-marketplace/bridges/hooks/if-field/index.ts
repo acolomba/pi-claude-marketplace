@@ -444,7 +444,7 @@ function commandArmFires(arm: CommandArm, event: unknown): boolean {
 /**
  * D-61-03 substitute-cwd helper: if the runtime path is relative, resolve
  * it against `ctx.cwd`. Absolute paths are normalized in place. No
- * `fs.realpath` -- pure string comparison only (RESEARCH T-61-05 note:
+ * `fs.realpath` -- pure string comparison only (T-61-05:
  * symlink resolution at dispatch time would add I/O cost and surface
  * race conditions).
  */

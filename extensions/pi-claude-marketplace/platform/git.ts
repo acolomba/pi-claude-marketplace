@@ -183,7 +183,7 @@ export interface CheckoutOptions {
    */
   fromCopiedGitDir?: boolean;
   /**
-   * D-SG-40, CONTEXT follow-up: set for the checkout of a clone made with a
+   * D-SG-40: set for the checkout of a clone made with a
    * blob filter, which lacks the files of every commit it has not checked
    * out. The checkout then runs on the network lane with lazy fetch allowed,
    * so git downloads those files from the clone's recorded origin. Every

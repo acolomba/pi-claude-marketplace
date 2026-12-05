@@ -249,7 +249,7 @@ export interface PreparePluginUpdateOptions {
    */
   readonly pathPinProbe?: typeof materializeMarketplaceTagClone;
   /**
-   * D-SG-19, OQ-4: the command's GitHub transport context, whose plan the
+   * D-SG-19: the command's GitHub transport context, whose plan the
    * candidate's clones run over. Every command root passes one; a direct
    * caller that passes none gets a new context made for this preflight
    * (`updateCloneTransport`), with the full skip checks and probe.
@@ -352,7 +352,7 @@ interface UpdateCloneProbe {
  * `refreshSource` is the policy knob the unpinned arm passes to the mirror
  * (D-18-04). The pinned arm never fetches a present clone, so it ignores it.
  *
- * D-SG-19, OQ-4: `transportFor` gives both arms the source's clone transport,
+ * D-SG-19: `transportFor` gives both arms the source's clone transport,
  * so a mirror's clone and freshness check and a copy's clone all walk one
  * plan. A pinned source's pin is its sha, so its pin sends nothing.
  */

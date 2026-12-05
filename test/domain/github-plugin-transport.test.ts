@@ -261,7 +261,7 @@ for (const force of ["prefer-https", "base-override"] as const) {
   });
 }
 
-test("OQ-1: clones an https-spelled github source once as written and runs no check", async () => {
+test("clones an https-spelled github source once as written and runs no check", async () => {
   // arrange
   const { checks, calls } = checksAnswering({});
   const source: GitHubSource = { ...OWNER_REPO, raw: "https://github.com/acme/ghp" };
@@ -297,7 +297,7 @@ for (const { url, first, note } of [
     note: "via-http",
   },
 ] satisfies ReadonlyArray<{ url: string; first: TransportAttempt; note: string }>) {
-  test(`OQ-1: clones the GitHub url source ${url} once as written, noted by its scheme`, async () => {
+  test(`clones the GitHub url source ${url} once as written, noted by its scheme`, async () => {
     // arrange
     const { checks, calls } = checksAnswering({});
     const source: GitBackedSource = { kind: "url", raw: url, url: url.replace(/\.git$/, "") };
@@ -327,7 +327,7 @@ for (const { url, first } of [
     first: { transport: "https", url: "git://github.com/acme/ghp.git" },
   },
 ] satisfies ReadonlyArray<{ url: string; first: TransportAttempt }>) {
-  test(`OQ-1, IN-A-02: clones the url source ${url} once as written with no note`, async () => {
+  test(`IN-A-02: clones the url source ${url} once as written with no note`, async () => {
     // arrange
     const { checks, calls } = checksAnswering({});
     const source: GitBackedSource = { kind: "url", raw: url, url: url.replace(/\.git$/, "") };
@@ -593,7 +593,7 @@ test("SG-SSH-05, D-SG-24: on Windows clones once over https and runs no check wh
   assert.deepStrictEqual(calls, []);
 });
 
-test("SG-SSH-05, OQ-1: on Windows clones an ssh url source once as written and runs no check", async () => {
+test("SG-SSH-05: on Windows clones an ssh url source once as written and runs no check", async () => {
   // arrange
   const { checks, calls } = checksAnswering({});
   const source: GitBackedSource = {

@@ -2,9 +2,9 @@
 //
 // D-SG-13, SG-TRN-05: the time limit of one git command. Claude Code reads
 // CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS as a number above 0, caps it at
-// 2147483647, and otherwise uses 120000 ms (03-EVIDENCE Q15). Node runs a
-// timer longer than 2147483647 ms at once, so the cap keeps a large value
-// from stopping git as soon as it starts.
+// 2147483647, and otherwise uses 120000 ms. Node runs a timer longer than
+// 2147483647 ms at once, so the cap keeps a large value from stopping git as
+// soon as it starts.
 //
 // Only trimmed decimal digits count, so a fractional, signed, or exponent
 // value, or one with a unit, gives the default. The variable is read on every

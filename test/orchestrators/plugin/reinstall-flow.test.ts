@@ -10719,7 +10719,7 @@ test("D-SG-22: a reinstall whose github.com clone fails names the clone it tried
   });
 });
 
-test("D-SG-22, OQ-3: a reinstall that reuses a warm clone names no clone", async () => {
+test("D-SG-22: a reinstall that reuses a warm clone names no clone", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-warm-clone-note-"));
     try {

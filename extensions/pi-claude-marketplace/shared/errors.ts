@@ -698,7 +698,7 @@ export class InvalidGitHubBaseUrlError extends Error {
  * `Error.cause` so the depth-5 `causeChainTrailer` walker still surfaces the
  * root parse error. The manifest negative-cache (`domain/manifest-cache.ts`)
  * re-throws the SAME instance until the file's (mtimeMs, size) changes -- a
- * typed instance survives that re-throw unchanged (D-48-B A1).
+ * typed instance survives that re-throw unchanged (D-48-B).
  */
 export class InvalidMarketplaceManifestError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -764,7 +764,7 @@ export class DependencyDeclarationsUnreadableError extends Error {
 }
 
 /**
- * ATTR-07 (D-48-C A3): typed unsupported-source refusal for `marketplace add`.
+ * ATTR-07 (D-48-C): typed unsupported-source refusal for `marketplace add`.
  *
  * Thrown by `orchestrators/marketplace/add.ts` when the parsed source kind is
  * `"unknown"` or a valid-but-unimplemented kind (`url` / `git-subdir` / `npm`).
@@ -1629,7 +1629,7 @@ export class StoredCredentialRejectedError extends GitCommandError {
   }
 }
 
-/** D-SG-22 / OQ-8: one failed attempt to clone a GitHub source over one transport. */
+/** D-SG-22: one failed attempt to clone a GitHub source over one transport. */
 export interface GitHubTransportAttemptFailure {
   readonly transport: "ssh" | "https";
   readonly url: string;
@@ -1637,7 +1637,7 @@ export interface GitHubTransportAttemptFailure {
 }
 
 /**
- * D-SG-22 / OQ-8: a GitHub clone failed over both transports. `attempts`
+ * D-SG-22: a GitHub clone failed over both transports. `attempts`
  * holds the two failures in the order they ran, frozen. `cause` is the last
  * attempt's error, so the failure classifies by that attempt until SG-ERR-01
  * gives the case a reason of its own.

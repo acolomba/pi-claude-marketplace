@@ -184,7 +184,7 @@ export function gitHubRepositoriesMatch(identity: string, other: string): boolea
 }
 
 /**
- * Q-03 / MA-12 / D-SG-23: whether a leftover clone's recorded `origin` url
+ * MA-12 / D-SG-23: whether a leftover clone's recorded `origin` url
  * names the same repository as `source`. Every GitHub spelling folds first
  * (`gitHubRepositoriesMatch`), so `git@github.com:Acme/Tools.git`,
  * `ssh://git@github.com/acme/tools`, and the github source `acme/tools` are

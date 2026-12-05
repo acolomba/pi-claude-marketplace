@@ -784,7 +784,7 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
     // EDEP-03: `linter` was already installed but its record was DISABLED.
     // Instead of leaving it exactly as it was, this command re-materializes it
     // through that record -- the config file gains no key for it (D-04-02),
-    // and its `provenance` stays `"dependency"` (A2). The row is `installed`,
+    // and its `provenance` stays `"dependency"`. The row is `installed`,
     // not `skipped`, and carries both facts this command is responsible for.
     "install-cascade-dependency-enabled": {
       pi: piWithBothLoaded(),

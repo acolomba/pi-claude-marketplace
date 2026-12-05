@@ -5674,8 +5674,8 @@ test("INFO-05: lenient reader lists `Notification (unsupported)` on a path-resol
     });
 
     // A single top-level `Notification` event, which is not in
-    // BUCKET_A_EVENTS. The partition filters it to the EMPTY subset
-    // (Q2), so the plugin resolves `partially-available` WITHOUT recording
+    // BUCKET_A_EVENTS. The partition filters it to the EMPTY subset,
+    // so the plugin resolves `partially-available` WITHOUT recording
     // `hooksConfigPath` -- info therefore routes to the lenient reader, which
     // still enumerates `Notification (unsupported)` from the source file.
     const pluginDir = path.join(mpRoot, "ralph");
@@ -12288,10 +12288,10 @@ test("D-P3-08: a record-only row whose recorded servers are stdio names mcp miss
   });
 });
 
-// ─── OQ-7, D-SG-19: one GitHub transport context per info --fetch ───────────
+// ─── D-SG-19: one GitHub transport context per info --fetch ─────────────────
 
 /**
- * OQ-7: a transport context whose user has no ssh setting and whose probe
+ * A transport context whose user has no ssh setting and whose probe
  * finds no configured ssh, so an `owner/repo` plan clones over HTTPS first.
  * `probes` counts the probes.
  */
@@ -12335,7 +12335,7 @@ function reachesCommandNotes(
 }
 
 /**
- * OQ-7: a seam that clones nothing. Each call records the transport it got
+ * A seam that clones nothing. Each call records the transport it got
  * and makes its plan, as a clone step would, so the context's checks run.
  */
 function transportRecordingSeam(
@@ -12367,7 +12367,10 @@ function transportRecordingSeam(
   };
 }
 
-/** OQ-7: `alpha@mp` from github `acme/alpha`, pinned in the user scope and unpinned in the project scope. */
+/**
+ * `alpha@mp` from github `acme/alpha`, pinned in the user scope and unpinned in the project
+ * scope.
+ */
 async function seedGitHubAlphaInBothScopes(home: string, cwd: string): Promise<void> {
   await seedPathMarketplace({
     scope: "project",
@@ -12393,7 +12396,7 @@ async function seedGitHubAlphaInBothScopes(home: string, cwd: string): Promise<v
   });
 }
 
-test("OQ-7, D-SG-19: info --fetch makes one transport context, and every clone-cache call of both scopes plans over it", async () => {
+test("D-SG-19: info --fetch makes one transport context, and every clone-cache call of both scopes plans over it", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedGitHubAlphaInBothScopes(home, cwd);
@@ -12459,7 +12462,7 @@ test("OQ-7, D-SG-19: info --fetch makes one transport context, and every clone-c
   });
 });
 
-test("OQ-7: info --fetch given a transport context plans over it and makes none", async () => {
+test("info --fetch given a transport context plans over it and makes none", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedGitHubAlphaInBothScopes(home, cwd);
@@ -12679,7 +12682,7 @@ test("D-SG-22: info --fetch over both scopes names each clone under its own scop
   });
 });
 
-test("D-SG-22, OQ-3: info --fetch of a github plugin whose pinned clone is warm names no clone", async () => {
+test("D-SG-22: info --fetch of a github plugin whose pinned clone is warm names no clone", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const pin = "6".repeat(40);

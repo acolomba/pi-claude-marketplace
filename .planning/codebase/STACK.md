@@ -92,7 +92,7 @@ last_mapped_at: 2026-10-05
 ## Platform Requirements
 
 **Development:**
-- Node `^22.22.2 || ^24.15.0 || >=26.0.0` (engines range); CI and local `.pre-commit-config.yaml` Node setup both use Node 24
+- Node `^22.22.2 || ^24.15.0 || >=26.0.0` (engines range); CI runs on Node 24, and the local hooks of `.pre-commit-config.yaml` run on the Node on your `PATH`
 - npm for dependency install
 - `pre-commit` (Python-based framework) for the git hook pipeline
 

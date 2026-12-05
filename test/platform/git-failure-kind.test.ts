@@ -32,7 +32,7 @@ const HOST_KEY_BANNER = `@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
 // The line git prints when a server closes the connection with no reason.
 const HUNG_UP = "fatal: the remote end hung up unexpectedly\n";
 
-// SG-PRC-05: the E15 (git) and E16 (OpenSSH through git) corpus lines.
+// SG-PRC-05: the corpus lines of git and of OpenSSH through git.
 // WR-01: the rows whose stderr opens with a `remote:` line show that a
 // server's lines pick no kind.
 const CORPUS: readonly CorpusRow[] = [

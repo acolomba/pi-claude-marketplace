@@ -473,7 +473,7 @@ describe("cloneOverGitHubTransports", () => {
     });
   });
 
-  test("D-SG-22, OQ-8: throws one error that names both attempts when both fail with different messages", async (t) => {
+  test("D-SG-22: throws one error that names both attempts when both fail with different messages", async (t) => {
     // arrange
     const logged = captureDebugLog(t);
     const httpsFailure = new Error("authentication required");

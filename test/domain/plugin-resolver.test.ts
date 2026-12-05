@@ -920,11 +920,11 @@ describe("resolveStrict", () => {
     }
   });
 
-  // D-71-03 / Q2: a Notification-only config filters to the EMPTY subset. It
+  // D-71-03: a Notification-only config filters to the EMPTY subset. It
   // still resolves `partially-available` (droppedHooks recorded) but stages
   // nothing: no hooksConfigPath and `"hooks"` is absent from supported (mirrors
   // the LSP-only precedent where a partial install stages nothing).
-  test("D-71-03 / Q2: Notification-only config (empty subset) -> unsupported, no hooksConfigPath, hooks absent from supported", async () => {
+  test("D-71-03: Notification-only config (empty subset) -> unsupported, no hooksConfigPath, hooks absent from supported", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
@@ -2393,10 +2393,9 @@ describe("resolveStrict", () => {
   // array of path strings, describing both arms as "Path to a workflows
   // directory or .js file, relative to the plugin root", in a body written
   // identically to the `themes` and `outputStyles` definitions; the published
-  // plugins reference at code.claude.com/docs/en/plugins-reference agrees. So
-  // the harsher verdict this case pins rests on a confirmed premise rather than
-  // an open one. `docs/workflows-compatibility.md` carries the same citation
-  // and the two upstream divergences it exposes.
+  // plugins reference at code.claude.com/docs/en/plugins-reference agrees.
+  // `docs/workflows-compatibility.md` carries the same citation and the two
+  // upstream divergences it exposes.
   test("WINV-01 strict: a non-string workflows declaration resolves unavailable", async () => {
     // arrange
     const context = resolveContext(marketplaceRoot, {

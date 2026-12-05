@@ -1268,9 +1268,9 @@ test("T-80-08 / D-78-04: an INSTALLED git plugin with a missing clone stays `(in
 //                     internal resolver bucket, which is independent of the
 //                     render token.
 //   --installed    -> installed + partially-installed + partially-upgradable
-//                     (all installed-inventory render statuses) (A1).
+//                     (all installed-inventory render statuses).
 //   --unavailable  -> structural-unavailable ONLY; excludes the not-installed
-//                     `partially-available` rows (A2 partition).
+//                     `partially-available` rows.
 // USTAT-01 / D-64-01: a not-installed partially-available plugin renders the
 // distinct `(partially-available)` / `⊖` token; the filter buckets are
 // unchanged.
@@ -1440,7 +1440,7 @@ test("LIST-01 / D-67-01: a structurally-unavailable plugin shows under --unavail
   });
 });
 
-test("LIST-01 / D-67-01: a partially-installed plugin shows under --installed (A1) and is ABSENT under --partial", async () => {
+test("LIST-01 / D-67-01: a partially-installed plugin shows under --installed and is ABSENT under --partial", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -1521,7 +1521,7 @@ test("PHOOK-05 / D-71-04: a partially-installed partial-hook plugin renders the 
   });
 });
 
-test("LIST-01 / D-67-01 (A1): a partially-upgradable plugin shows under --installed", async () => {
+test("LIST-01 / D-67-01: a partially-upgradable plugin shows under --installed", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -2670,7 +2670,7 @@ test("PL-5: hash-* versions string-compare (any difference -> upgradable; NOT se
 });
 
 // FSTAT-01 / FSTAT-03 / FSTAT-04 / FSTAT-05 / D-66-01 / D-66-02 partial-state
-// deriver matrix: purity (no state write), A4 ordering (partially-installed
+// deriver matrix: purity (no state write), ordering (partially-installed
 // wins), no-network candidate split, and auto-return-to-installed.
 
 test("FSTAT-01 / D-66-01: recorded-installed with compatibility.unsupported derives `(partially-installed)` without mutating the workspace", async () => {
@@ -2758,7 +2758,7 @@ test("WR-02 / D-66-01: non-path (npm) recorded-installed plugin with persisted u
   });
 });
 
-test("FSTAT-04 / D-66-02 (A4): a degraded record with a newer candidate derives `(partially-installed)`, NEVER `(partially-upgradable)`", async () => {
+test("FSTAT-04 / D-66-02: a degraded record with a newer candidate derives `(partially-installed)`, NEVER `(partially-upgradable)`", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -2769,7 +2769,7 @@ test("FSTAT-04 / D-66-02 (A4): a degraded record with a newer candidate derives 
       mpName: "mp1",
       manifest: {
         // Newer candidate that ALSO resolves unsupported (declares lspServers).
-        // A4 ordering: partially-installed is checked first, so the candidate
+        // Ordering: partially-installed is checked first, so the candidate
         // resolve never runs / never wins.
         name: "mp1",
         plugins: [{ name: "plug", source: "./plug", version: "2.0.0", lspServers: { ls: {} } }],

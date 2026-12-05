@@ -271,7 +271,7 @@ function syncAuthFor(source: GitHubSource | UrlSource): GitAuthBundle {
 /**
  * PUP-2 / D-SG-10 / D-SG-15: refresh one github or url marketplace checkout by
  * re-clone and swap, as `marketplace update` does, with the same plans from
- * the declared source (SG-SSH-02, CONTEXT [Identity]). It runs under the
+ * the declared source (SG-SSH-02). It runs under the
  * scope lock, and it reads the plugins whose packages the swap carries from
  * the state inside that lock (D-PL9-10). A failure propagates unchanged, so
  * an HTTPS auth failure shows the same typed line as in `marketplace update`.
@@ -935,7 +935,7 @@ function abortUpdateBatch(
  * note of its own key, as the direct update's cascade names them. The
  * autoupdate cascade's rows read the outcome, so `orchestrators/marketplace/`
  * reads no plugin collector. A subject that cloned nothing over GitHub gets
- * no member (NREG-01, OQ-3).
+ * no member (NREG-01).
  */
 function withTargetCloneNotes(
   outcome: PluginUpdateOutcome,

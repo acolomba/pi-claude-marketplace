@@ -134,7 +134,7 @@ export function computeSeverity(message: NotificationMessage): "warning" | "erro
   // SEV-02: the cascade severity is the MAX over the rows' caller-stamped
   // `severity` (see `cascadeSeverity`), NOT content inference.
   //
-  // The standalone info-kind switch below STAYS (Q1 LOCKED): these kinds carry
+  // The standalone info-kind switch below STAYS: these kinds carry
   // no per-row `severity` array to reduce, so they keep a tiny kind->severity
   // map (a kind lookup, NOT reason inference, so SEV-02 holds).
   // INFO-04 / SC#2 / INFO-03 / INFO-02: info-surface kinds take precedence

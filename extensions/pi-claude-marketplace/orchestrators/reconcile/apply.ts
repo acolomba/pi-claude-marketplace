@@ -89,8 +89,8 @@
 // over it, so the run probes the user's ssh once. Each call clones over its
 // own `withOwnCloneNotes` view, so its row reads the note of its own clone
 // only, also when one plugin runs in both scopes (D-SG-22). The marketplace
-// adds keep the marketplace path's rule and probe on every GitHub clone
-// (CONTEXT [Probe]); each add's note rides its outcome.
+// adds keep the marketplace path's rule and probe on every GitHub clone; each
+// add's note rides its outcome.
 
 import { locationsFor } from "../../persistence/locations.ts";
 import { declaredDependencies } from "../../shared/concerns/soft-dep.ts";

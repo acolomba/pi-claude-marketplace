@@ -349,7 +349,7 @@ export interface PluginUpdateBase {
    * the autoupdate cascade's row shows under it. Only the autoupdate seam
    * (`PluginUpdateFn`) sets it, from the target's own view of the run's
    * notes; the direct update reads its own notes and leaves it unset. Absent
-   * when the update cloned nothing over GitHub (NREG-01, OQ-3).
+   * when the update cloned nothing over GitHub (NREG-01).
    */
   readonly clone?: CloneTransportNote;
 }

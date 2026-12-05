@@ -982,7 +982,7 @@ for (const { kind, seed } of [
 /** SG-SSH-02: a probe that finds the user's ssh authenticated to GitHub. */
 const SSH_CONFIGURED: GitHubSshOps = { probe: () => Promise.resolve("configured") };
 
-test("D-SG-15, OQ-4: an owner/repo marketplace keeps its checkout only once neither transport's freshness check answers", async () => {
+test("D-SG-15: an owner/repo marketplace keeps its checkout only once neither transport's freshness check answers", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedGithubMarketplace({
@@ -1021,7 +1021,7 @@ test("D-SG-15, OQ-4: an owner/repo marketplace keeps its checkout only once neit
   });
 });
 
-test("D-SG-15, OQ-4: an owner/repo marketplace whose https freshness check answers after ssh failed is refreshed, not kept", async () => {
+test("D-SG-15: an owner/repo marketplace whose https freshness check answers after ssh failed is refreshed, not kept", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedGithubMarketplace({
@@ -1184,7 +1184,7 @@ test("D-SG-10 / NFR-3: an update interrupted after the move-aside is restored be
   });
 });
 
-test("Q13: the state lock stays fresh while a clone runs past one lock update interval", async () => {
+test("the state lock stays fresh while a clone runs past one lock update interval", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedGithubMarketplace({ cwd, name: "tools", ref: "main" });
@@ -1220,7 +1220,7 @@ test("Q13: the state lock stays fresh while a clone runs past one lock update in
   });
 });
 
-test("Q13: a second update of the same scope during the swap gets the held state lock", async () => {
+test("a second update of the same scope during the swap gets the held state lock", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedGithubMarketplace({ cwd, name: "tools", ref: "main" });
@@ -1324,7 +1324,7 @@ for (const { kind, name, seed, origin, declared, cloneLines } of [
     cloneLines: "",
   },
 ] as const) {
-  test(`CONTEXT [Identity], OQ-5: a ${kind} refresh asks and clones the declared source's URL, not the origin its checkout records`, async () => {
+  test(`a ${kind} refresh asks and clones the declared source's URL, not the origin its checkout records`, async () => {
     await withHermeticHome(async ({ cwd }) => {
       // arrange
       await seed(cwd);
@@ -1530,7 +1530,7 @@ test("D-SG-22: an owner/repo marketplace refresh that re-clones over ssh puts th
   });
 });
 
-test("D-SG-22, OQ-3: a current owner/repo marketplace refresh clones nothing and its block has no clone note", async () => {
+test("D-SG-22: a current owner/repo marketplace refresh clones nothing and its block has no clone note", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     await seedGithubMarketplace({

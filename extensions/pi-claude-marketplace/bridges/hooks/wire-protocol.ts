@@ -164,7 +164,7 @@ function exitTwoResult(stdout: string, stderr: string, claudeEvent: BucketAEvent
 }
 
 /**
- * D-CF5-11 / E15: on an exit other than 0 and 2, Claude Code ignores the exit
+ * D-CF5-11: on an exit other than 0 and 2, Claude Code ignores the exit
  * code when stdout is a JSON object, and its fields alone decide. A signal
  * kill, and plain or broken stdout, are a non-blocking error: a noop that
  * carries the stderr as written, for the failure notice (D-PG5-10).

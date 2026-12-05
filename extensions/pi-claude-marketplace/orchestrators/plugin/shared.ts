@@ -251,7 +251,7 @@ export interface ResolvedScopedPluginTarget {
  *     (the plugin row may or may not be present -- the caller's
  *     downstream `installed === undefined` branch handles the
  *     plugin-row-absent silent converge, distinct from container
- *     absence per RESEARCH M13).
+ *     absence).
  *   - `other-scope`: the requested explicit scope misses, but the SAME
  *     plugin record exists in the OTHER scope. The caller surfaces this
  *     as a `marketplace-not-added` carrying the REQUESTED scope (the
@@ -1128,7 +1128,7 @@ export async function resolveInstalledPluginTarget(opts: {
  *     CONTAINER exists in the OTHER scope. The caller surfaces this as a
  *     `marketplace-not-added` carrying the REQUESTED scope (the `[scope]`
  *     bracket communicates "not added in the scope you asked for"; the
- *     operator infers the other scope -- resolved Open Question #1).
+ *     operator infers the other scope).
  *   - `marketplace-absent`: the container is absent in the requested scope AND
  *     the other scope, OR (for the unqualified `@mp` form) in BOTH scopes.
  *     `requestedScope` is set for the explicit-scope path and OMITTED for the
