@@ -2,7 +2,7 @@
 //
 // D-CF2-06: what the model receives when the user types a bridged skill. The
 // skill is the `SKILL.md` this extension staged and Pi loaded; its body is
-// filled with the typed arguments as Claude Code 2.1.316's `T2e` fills it
+// filled with the typed arguments as Claude Code's `T2e` fills it
 // (D-CF1-01) and framed in Pi's own `<skill>` block, so Pi's native
 // expansion, which appends the raw arguments after the block, never runs.
 //
@@ -13,7 +13,7 @@
 // missing Bash aborts the invocation with Claude Code's message, and nothing
 // reaches the model.
 //
-// D-CF1-03 (amended 2026-11-02): a skill the user types gets the whole invocation. When the model
+// D-CF1-03: a skill the user types gets the whole invocation. When the model
 // reads a staged `SKILL.md` on its own with Pi's read tool, `fillSkillRead` fills the same
 // `${CLAUDE_*}` values and empties the arguments as for an invocation with none, but runs no `!`
 // command: the model's read is not an invocation, and Claude Code's Skill tool path has no Pi
@@ -378,7 +378,7 @@ function readStartLine(offset: number | undefined): number {
  * read tool is run again on the staged file's current text with the call's
  * offset and limit, and the fill runs only when that returns exactly `text`,
  * continuation notice included. A text that a PostToolUse hook replaced
- * reaches the model as the hook wrote it, as Claude Code 2.1.316 sends a
+ * reaches the model as the hook wrote it, as Claude Code sends a
  * hook-replaced Read and never fills text a hook wrote.
  *
  * Returns `undefined`, and the model keeps the text it read, for any other

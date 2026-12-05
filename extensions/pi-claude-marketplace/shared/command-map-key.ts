@@ -5,7 +5,7 @@
 // the key and the skills bridge hides a skill behind it (D-CF2-03), so both
 // read one copy of the rules.
 
-// Claude Code 2.1.316 refuses a command name that ends in `:` or holds `<`,
+// Claude Code refuses a command name that ends in `:` or holds `<`,
 // `>`, a blank, or a hidden or direction-changing character. `\p{Cf}` is the
 // Unicode class of those format characters.
 const MAP_KEY_RULES: readonly { readonly pattern: RegExp; readonly reason: string }[] = [

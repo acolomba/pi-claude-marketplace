@@ -6,8 +6,8 @@
 // sizes the shared boundary: the three rejection sentences reach
 // `notifyUsageError`, so those cases state one emission; the delegating and
 // failure cases reach `notify()`, and D-05 renders every one of those emissions
-// from the run the handler receives. Every count here was measured against the
-// real module through a counting context before a line was written: the workflow
+// from the run the handler receives. Every count here comes from a counting
+// context over the real module: the workflow
 // emits once (the add) and the failure conversion emits once, and
 // the handler reads `ctx.cwd` exactly once on the path that reaches the workflow
 // and never on a rejection path.
@@ -39,8 +39,8 @@
 // NFR-5 / SG-TRN-01: every case but the dependency-step one also asserts that
 // the door every git process of the default port starts through --
 // `NODE_GIT_PROCESS.run`, replaced by a counting fail-fast throw -- counted
-// ZERO runs. On the three cases that reach the clone that zero can rise and
-// was measured doing so; on the rejecting cases it is a regression guard. See
+// ZERO runs. On the three cases that reach the clone that zero can rise; on the
+// rejecting cases it is a regression guard. See
 // `trapGitProcess` for both halves and for why `globalThis.fetch` is not the
 // door watched even though this handler's source is a github one.
 //
@@ -187,7 +187,7 @@ function createBootstrapDeps(
  *
  * On the cases that reach the clone the zero asserted against this counter
  * CAN rise, which is what makes it a measurement rather than a regression
- * guard. Measured: with the `gitOps` forward deleted so the bootstrap source
+ * guard. With the `gitOps` forward deleted so the bootstrap source
  * falls back to `DEFAULT_GIT_OPS`, the hard-coded github source's clone
  * reaches the trap, which counts one run, alongside an empty clone recorder.
  * What the zero states is therefore that the clone was carried out by the

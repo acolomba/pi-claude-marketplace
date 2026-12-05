@@ -1,7 +1,7 @@
 // bridges/hooks/late-session-start.ts
 //
 // The SessionStart that Claude Code runs for a plugin that loads after the
-// session started (HOOKLATESS-D1). Claude Code 2.1.330 runs it in its
+// session started (HOOKLATESS-D1). Claude Code runs it in its
 // headless runner once, at its first command, for each plugin with a
 // SessionStart hook that no earlier SessionStart of the session matched, with
 // the session's start source.

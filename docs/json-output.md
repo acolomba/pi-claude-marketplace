@@ -68,7 +68,7 @@ Pi wraps each notification in an `entry_appended` event. Its `entry` has `type: 
 
 The payload's `origin.kind` identifies `command`, `load`, or `hook` output. For a command, `origin.commandId` names the operation, such as `plugin list`. `origin.invocationId` identifies one run. Two runs of `plugin list` have the same command ID and different invocation IDs. For a file with several runs, set `invocation_id` to the run you need instead of using the single-run selector. The examples exclude load and hook entries.
 
-Real CLI tests passed on Pi 1.0.0, both the installed runtime and the exact-floor fixture, with stdin closed. Both runs emitted a command-origin `cascade` with `marketplaces: []` for an empty installation. The tests load the production extension in temporary directories without operator credentials. See [the runtime tests](../test/e2e/pi-json-output.test.ts).
+Real CLI tests run on the installed Pi runtime and on the exact-floor fixture, with stdin closed. Both runs emit a command-origin `cascade` with `marketplaces: []` for an empty installation. The tests load the production extension in temporary directories without operator credentials. See [the runtime tests](../test/e2e/pi-json-output.test.ts).
 
 ## Prepare one command for the examples
 
@@ -995,7 +995,7 @@ RPC front-ends receive custom `claude-plugin` entries through the JSON strategy.
 
 A slash-command-only run does not create its initial session file until an assistant message exists. This applies even when persistence is enabled. The independent `--no-session` flag disables persistence altogether. An entry in session memory or the event stream therefore does not prove that Pi wrote a session file.
 
-The [real-runtime tests](../test/e2e/pi-json-output.test.ts) passed on installed Pi 1.0.0 and on the separate exact-floor fixture, also Pi 1.0.0. Both runs verified schema-valid command output, startup memory without streaming, RPC retrieval, and slash-only persistence timing. An earlier [execution record](../.planning/milestones/json-output-phases/07-mode-refusals-real-pi-verification-and-docs/07-03-SUMMARY.md#verification-evidence) records the same checks on Pi 0.87.1 and the earlier 0.86.1 floor. These tests use fresh directories and no operator credentials.
+The [real-runtime tests](../test/e2e/pi-json-output.test.ts) run on the installed Pi and on the separate exact-floor fixture. Both runs check schema-valid command output, startup memory without streaming, RPC retrieval, and slash-only persistence timing. These tests use fresh directories and no operator credentials.
 
 Output delivery has four accepted limits:
 
@@ -1004,4 +1004,4 @@ Output delivery has four accepted limits:
 - Failed output does not undo completed changes or promise rollback. Earlier results and `needsReload` remain relevant.
 - If the sink also rejects recovery, delivery closes. Sustained sink failure can leave no command outcome, even after work completed.
 
-The [command-run evidence](../.planning/milestones/json-output-phases/06-command-run-contract/06-03-SUMMARY.md#fault-path-evidence) covers recovery, retained changes, and separate overlapping invocations. Invocation IDs correlate output for one command, including its nested work. They are not persistent user identifiers or cross-session tracking, and the extension sends no telemetry. If no known outcome arrives, the examples fail with `No command outcome received`. Prompts, diagnostics, silence, and a zero Pi exit status cannot establish success. Keep earlier payloads when a later failure arrives.
+Invocation IDs correlate output for one command, including its nested work. They are not persistent user identifiers or cross-session tracking, and the extension sends no telemetry. If no known outcome arrives, the examples fail with `No command outcome received`. Prompts, diagnostics, silence, and a zero Pi exit status cannot establish success. Keep earlier payloads when a later failure arrives.

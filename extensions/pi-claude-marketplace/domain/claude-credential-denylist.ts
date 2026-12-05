@@ -1,10 +1,10 @@
 // domain/claude-credential-denylist.ts
 //
-// Claude Code 2.1.291's credential deny-list for plugin MCP variables
+// Claude Code's credential deny-list for plugin MCP variables
 // (AVAR-05). This module is a domain-tier static snapshot: pure data and name
-// predicates, no I/O and no imports. Each list is copied verbatim from the
-// 2.1.291 binary, in Claude's order, and each exported set is built the way
-// Claude builds it, so the lists can be compared with the binary's text. The
+// predicates, no I/O and no imports. Each list is copied verbatim from
+// Claude Code, in Claude's order, and each exported set is built the way
+// Claude builds it, so the lists can be compared with Claude's. The
 // comment above each list names Claude's minified identifier.
 //
 // Claude also blanks names from sets that depend on how Claude itself runs: a

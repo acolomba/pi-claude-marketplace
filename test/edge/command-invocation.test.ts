@@ -305,7 +305,7 @@ test("D-CF3-06: keeps the images of the typed prompt in the transformed input", 
   verify(invoke);
 });
 
-test("E8: prefixes a sent body that starts with another command with a zero-width space, so pi does not expand it again", async () => {
+test("prefixes a sent body that starts with another command with a zero-width space, so pi does not expand it again", async () => {
   // arrange
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
   when(() => invoke(greetRequest("Ada")))

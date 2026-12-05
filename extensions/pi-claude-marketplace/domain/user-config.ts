@@ -4,13 +4,13 @@
 // manifest schema keeps that field `Type.Unknown()`, so any shape can arrive
 // and the parser accepts `unknown` at its boundary.
 //
-// D-PG10-05: the field is parsed against Claude Code 2.1.323's own schema,
+// D-PG10-05: the field is parsed against Claude Code's own schema,
 // strict and whole. A value that does not parse is malformed, and the detail
 // names the first bad key or field. A `default` of any of the four upstream
 // value types is accepted whatever the option's `type` says (D-PG10-20).
 //
 // D-PG10-19: the resolver keeps the values that hooks and content read apart
-// from the values that MCP fields read, because Claude Code 2.1.323 applies a
+// from the values that MCP fields read, because Claude Code applies a
 // default to MCP config only.
 //
 // The module is in `domain/` because it is pure: no I/O, no clock, and no
@@ -54,7 +54,7 @@ const KNOWN_FIELDS: ReadonlySet<string> = new Set(Object.keys(OPTION_SCHEMA.prop
 
 const REQUIRED_FIELDS = ["type", "title", "description"] as const;
 
-/** One declared option, as Claude Code 2.1.323's schema admits it. */
+/** One declared option, as Claude Code's schema admits it. */
 export type UserConfigOption = Type.Static<typeof OPTION_SCHEMA>;
 
 /** A parsed `userConfig`: plain JSON data, safe to store on a record. */
@@ -70,12 +70,12 @@ export interface ResolvedOptions {
   readonly declared: boolean;
   /**
    * What hooks and content read: each declared default, as text. Claude Code
-   * 2.1.323 gives hooks and content saved values only. Treating a declared
+   * gives hooks and content saved values only. Treating a declared
    * default as a saved value here is this project's rule under D-PG10-19.
    */
   readonly values: ReadonlyMap<string, string>;
   /**
-   * What MCP fields read, as Claude Code 2.1.323 builds it: each declared
+   * What MCP fields read, as Claude Code builds it: each declared
    * default, and the empty string for an option that is not required and has
    * no default (D-PG10-21).
    */
@@ -99,20 +99,19 @@ export interface OwnedOptionAddress {
   readonly key: string;
 }
 
-/** The option key pattern, verbatim from the Claude Code 2.1.323 binary. */
+/** The option key pattern, verbatim from Claude Code. */
 const OPTION_KEY = /^[A-Za-z_]\w*$/;
 
-/** The reference pattern, verbatim from the Claude Code 2.1.323 binary. */
+/** The reference pattern, verbatim from Claude Code. */
 const USER_CONFIG_REFERENCE = /\$\{user_config\.([^}]+)\}/g;
 
-// The hook variable's unsafe characters, verbatim from the Claude Code 2.1.323
-// binary.
+// The hook variable's unsafe characters, verbatim from Claude Code.
 // eslint-disable-next-line sonarjs/concise-regex -- kept verbatim from Claude Code
 const HOOK_NAME_UNSAFE = /[^A-Za-z0-9_]/g;
 
 /**
- * The characters an `options` value may not hold, verbatim from the Claude
- * Code 2.1.323 binary. Upstream also drops a lone surrogate before it compares.
+ * The characters an `options` value may not hold, verbatim from Claude
+ * Code. Upstream also drops a lone surrogate before it compares.
  */
 const HIDDEN_CHARACTER =
   /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]|(?!\u0020)\p{Zs}/u;
@@ -133,7 +132,7 @@ interface ValueRule {
   readonly message: string;
 }
 
-// Claude Code 2.1.323's rules for one `options` value, in its order.
+// Claude Code's rules for one `options` value, in its order.
 const OPTION_VALUE_RULES: readonly ValueRule[] = [
   { fails: (value) => value.length === 0, message: "An option cannot be empty" },
   {
@@ -310,7 +309,7 @@ export function replaceUserConfigReferences(
   return text.replaceAll(USER_CONFIG_REFERENCE, (matched, key: string) => replace(key, matched));
 }
 
-/** The hook variable of an option key, as Claude Code 2.1.323 names it. */
+/** The hook variable of an option key, as Claude Code names it. */
 export function hookOptionVariableName(key: string): string {
   return `${HOOK_VARIABLE_PREFIX}${key.replaceAll(HOOK_NAME_UNSAFE, "_").toUpperCase()}`;
 }

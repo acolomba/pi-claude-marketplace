@@ -664,11 +664,10 @@ export default tseslint.config(
   },
   {
     // Sonar way, enforced locally. `sonarjs.configs.recommended` is the
-    // plugin's port of the Sonar way profile: 217 rules at "error" and the
-    // other 62 off. 200 of those 217 are active in the TypeScript Sonar way
-    // profile SonarCloud runs against this project, so a violation caught
-    // here is one the pull-request gate would have reported -- found before
-    // the push rather than after it.
+    // plugin's port of the Sonar way profile. Most of the rules it turns on
+    // are active in the TypeScript Sonar way profile SonarCloud runs against
+    // this project, so a violation caught here is one the pull-request gate
+    // would have reported -- found before the push rather than after it.
     //
     // Scoped to mirror `sonar.sources` in sonar-project.properties.
     // `sonar.test.exclusions` drops test/**, so SonarCloud never reads the
@@ -755,7 +754,7 @@ export default tseslint.config(
     },
   },
   {
-    // These ten owners prove erased types with satisfies and @ts-expect-error.
+    // These owners prove erased types with satisfies and @ts-expect-error.
     // Runtime assertions would not test their contract; neighboring runtime owners
     // retain no-empty-test-file. Keep this list exact rather than exempting types.*.
     // `exec-result.test.ts` qualifies on the same ground as the rest: its whole

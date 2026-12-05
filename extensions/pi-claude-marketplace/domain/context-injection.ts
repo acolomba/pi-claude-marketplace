@@ -15,7 +15,7 @@
 // commands never run.
 //
 // The parser, the order, the replacement, and the texts follow Claude Code
-// 2.1.316 (`FUr`, `TGe`, `d$o`, `qTn`, `MRr`). Residual differences recorded
+// (`FUr`, `TGe`, `d$o`, `qTn`, `MRr`). Residual differences recorded
 // under D-CF1-02: Claude Code's Bash tool merges stderr into stdout and may
 // add an exit-code note to the failure text, and it caps a long output; here
 // the runner keeps the two streams apart and nothing is truncated.

@@ -1047,7 +1047,7 @@ async function readPruneLayers(
 /**
  * PRUNECFG-01 / D-BG-1310: delete the `enabled: false` declaration of each
  * member the sweep removed from both config files of the scope, with one write
- * per file. Claude Code 2.1.319 deletes a pruned plugin's `enabledPlugins`
+ * per file. Claude Code deletes a pruned plugin's `enabledPlugins`
  * entry from the settings of the prune scope, and here a scope keeps its
  * declarations in two layer files (SC-1).
  *

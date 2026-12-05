@@ -51,7 +51,7 @@ export interface SpawnPlan {
  * value is never rescanned for path variables.
  *
  * D-PG10-10 / D-PG10-21: then each `${user_config.KEY}` of those same fields
- * gets the option's value from `entry.options`, as Claude Code 2.1.323 does
+ * gets the option's value from `entry.options`, as Claude Code does
  * for every plugin hook, also one whose plugin declares no `userConfig`. This
  * second pass reads the first pass's output, so an option reference that a
  * path value holds is filled too, as upstream runs its option pass after the
@@ -64,7 +64,7 @@ export interface SpawnPlan {
  * The shell-form command is never rewritten: the shell expands the variables
  * from the environment, and its quoting decides where. A shell-form command
  * that names any `${user_config.KEY}`, set or not, throws
- * `ShellFormOptionReferenceError` instead, as Claude Code 2.1.323 refuses it
+ * `ShellFormOptionReferenceError` instead, as Claude Code refuses it
  * (D-PG10-10).
  */
 export function planSpawn(entry: RoutingEntry, vars: ClaudePluginVars): SpawnPlan {

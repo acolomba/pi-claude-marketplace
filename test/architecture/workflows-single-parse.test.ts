@@ -81,7 +81,7 @@ const BARE_PARSE_CALL = /(?<![\w.$])parse\s*\(/g;
 /**
  * The gate reader's declaration, line-initial and closed on the RIGHT by `\b`.
  *
- * The trailing boundary is load-bearing and was measured: a plain
+ * The trailing boundary is load-bearing: a plain
  * `indexOf("function readEngineGate")` also matches `readEngineGateRenamed`,
  * because the sought text is a PREFIX of the renamed one -- so the slice would
  * land on the renamed function's body and the case would stay green over a

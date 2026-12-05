@@ -2,7 +2,7 @@
  * Pi inventory seeds shared by the soft-dependency probe tests. Each seed
  * returns a fresh value on every call.
  *
- * PIFL-04: Pi 1.0 requires `exposure` on every `ToolInfo`, so the seed sets it
+ * PIFL-04: Pi requires `exposure` on every `ToolInfo`, so the seed sets it
  * once here for every planted tool.
  */
 import { Type } from "typebox";
@@ -72,7 +72,7 @@ export function forkAdapterCommand(): SlashCommandInfo {
   return adapterCommand("mcp-adapter", "git:github.com/example/mcp-fork");
 }
 
-// ADET-01: Pi's built-in MCP client, as a sandboxed Pi 1.0.0 RPC run lists it
+// ADET-01: Pi's built-in MCP client, as a sandboxed Pi RPC run lists it
 // with one stub stdio server `stub` exposing one tool `echo`.
 // `test/e2e/adapter-detection-rpc.test.ts` captures that inventory on every
 // run and checks it against these two seeds. The live namespace carries only

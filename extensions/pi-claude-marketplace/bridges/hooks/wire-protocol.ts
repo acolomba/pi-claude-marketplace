@@ -10,7 +10,7 @@
 // signal-kill exit codes all map to a `noop` so the dispatch fold cannot
 // crash on bad child output.
 //
-// Wire-protocol branching (D-CF5-11, as Claude Code 2.1.316 reads a hook):
+// Wire-protocol branching (D-CF5-11, as Claude Code reads a hook):
 //   - exit 2          -> block; the reason is the stdout JSON's block or
 //                        deny reason when it prints one, else the trimmed
 //                        stderr, marked `fromStderr`. On Stop and
@@ -54,7 +54,7 @@ const PLAIN_CONTEXT_EVENTS: ReadonlySet<BucketAEvent> = new Set([
   "UserPromptExpansion",
 ]);
 
-// D-PG5-08: Claude Code 2.1.323 reads an exit 2 of a hook on these events as
+// D-PG5-08: Claude Code reads an exit 2 of a hook on these events as
 // a missing script, not a block, when stdout is blank and stderr matches
 // `MISSING_SCRIPT_STDERR`, the interpreter's report of a file it cannot open.
 const MISSING_SCRIPT_EVENTS: ReadonlySet<BucketAEvent> = new Set(["Stop", "UserPromptSubmit"]);
@@ -164,7 +164,7 @@ function exitTwoResult(stdout: string, stderr: string, claudeEvent: BucketAEvent
 }
 
 /**
- * D-CF5-11 / E15: on an exit other than 0 and 2, Claude Code ignores the exit
+ * D-CF5-11: on an exit other than 0 and 2, Claude Code ignores the exit
  * code when stdout is a JSON object, and its fields alone decide. A signal
  * kill, and plain or broken stdout, are a non-blocking error: a noop that
  * carries the stderr as written, for the failure notice (D-PG5-10).
@@ -198,7 +198,7 @@ function normalizeClaudeStdout(parsed: object, claudeEvent: BucketAEvent): HookE
     : { ...decided, ...hookOutputs(parsed) };
 }
 
-// D-PG6-20: Claude Code 2.1.323 leaves the original prompt out of a JSON
+// D-PG6-20: Claude Code leaves the original prompt out of a JSON
 // block's notice when `hookSpecificOutput.suppressOriginalPrompt` is true and
 // its `hookEventName` names the event the hook ran for, one of the two prompt
 // events that read the field. An exit 2 reads no such field from stdout.

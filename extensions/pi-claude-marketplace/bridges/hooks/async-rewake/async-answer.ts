@@ -1,6 +1,6 @@
 // bridges/hooks/async-rewake/async-answer.ts
 //
-// The answer of a plain `async: true` hook, read as Claude Code 2.1.319 reads
+// The answer of a plain `async: true` hook, read as Claude Code reads
 // it when the background process ends: one JSON object from stdout, whose
 // `systemMessage` and `hookSpecificOutput.additionalContext` reach the model
 // on its next call (D-BG-205). Plain text is never an answer, and the exit

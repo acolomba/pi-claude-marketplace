@@ -25,7 +25,7 @@ function createWriter(filePath: string): {
   };
 }
 
-// The wrapper Claude Code 2.1.323 sends in place of a saved string.
+// The wrapper Claude Code sends in place of a saved string.
 function wrapper(size: string, filePath: string, preview: string): string {
   return (
     "<persisted-output>\n" +

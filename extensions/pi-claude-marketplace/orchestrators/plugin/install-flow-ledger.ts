@@ -1163,10 +1163,9 @@ async function installPluginWithTransaction(
   // orchestrated gate at the catch above).
   //
   // install always carries a resolved `scope` (the edge defaults it), so the
-  // not-added row always renders the `[scope]` bracket (SCOPE-01 resolved
-  // Open Question #1). DO NOT route through `resolveInstallMarketplaceSource`
-  // -- the CMP-3 project->user fallback already ran inside the guard; only a
-  // double-miss reaches here.
+  // not-added row always renders the `[scope]` bracket (SCOPE-01). DO NOT
+  // route through `resolveInstallMarketplaceSource` -- the CMP-3 project->user
+  // fallback already ran inside the guard; only a double-miss reaches here.
   //
   // WB-01 / CFG-03 / T-56-03-04: invalid-config abort. The basename-only
   // message prevents an absolute-path information leak. No state mutation,

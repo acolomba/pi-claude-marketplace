@@ -10,7 +10,7 @@ import type { GitHubCloneNotes } from "../github-transport.ts";
  * info.messaging.ts -- the command-local notification vocabulary for
  * `/claude:plugin info` (MOD-01).
  *
- * Surface boundary (research Open Question 3): info has TWO rendering surfaces.
+ * Surface boundary: info has TWO rendering surfaces.
  *
  *  1. The STANDALONE `plugin-info` / `plugin-info-cascade` envelopes
  *     (`PluginInfoMessage`, carrying a `PluginInfoRow`) are a SIBLING concept to

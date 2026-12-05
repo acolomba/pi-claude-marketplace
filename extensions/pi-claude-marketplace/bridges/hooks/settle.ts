@@ -16,7 +16,7 @@
 // at most once. `pending`, `aborted`, `toolUse` and `deferred` dispatch
 // nothing.
 //
-// As Claude Code 2.1.316 does, a Stop continuation sends every blocking
+// As Claude Code does, a Stop continuation sends every blocking
 // reason and every `additionalContext` back in one message, one
 // `Stop hook feedback:\n<text>` part per value in routing order (D-CF5-11 /
 // D-CF5-13 / D-CF5-25), and each Stop `systemMessage` is shown to the user as
@@ -443,7 +443,7 @@ function showStopNotices(
 
 // D-PG5-13: keeps the `stopReason` of the first stopping Stop hook for
 // `agent_settled`, which shows it to the user and never to the model. Claude
-// Code 2.1.323 shows no line for a missing or empty reason.
+// Code shows no line for a missing or empty reason.
 function holdStopReason(runtime: HooksRuntime, stopReason: string | undefined): void {
   const reason = nonEmpty(stopReason);
   if (reason !== undefined) {

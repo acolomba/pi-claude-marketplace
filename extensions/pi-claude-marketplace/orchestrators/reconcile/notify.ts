@@ -15,13 +15,12 @@
 // Token mapping (pending-tense set):
 //
 //   marketplacesToAdd     -> block.status = "will add"; any child installs
-//                            join the same block via pluginsToInstall (D-20,
-//                            superseding WILL-01 / D-65.1-02: `apply` makes
-//                            the add, so pending previews it).
+//                            join the same block via pluginsToInstall (D-20:
+//                            `apply` makes the add, so pending previews it).
 //   marketplacesToRemove  -> block.status = "will remove", with one
 //                            { status: "will uninstall" } child row per
 //                            recorded plugin; the header shows even with no
-//                            plugin (D-20, superseding WILL-03 / D-65.1-03).
+//                            plugin (D-20).
 //   sourceMismatches      -> block.status = "failed", reasons:
 //                            ["dangling reference"] for the dangling-reference
 //                            cause (PURL-06) or ["source mismatch"] otherwise
@@ -36,8 +35,7 @@
 //                            the pluginsToDisable loop (LOAD-01). The planner's
 //                            claimedPluginKeys keeps the two buckets from
 //                            naming one plugin twice. `pending` passes the
-//                            satisfaction verdict, so the bucket fills (D-21,
-//                            superseding PENDING-VERDICT-01 / D-06-25).
+//                            satisfaction verdict, so the bucket fills (D-21).
 //   pluginsToDependencyInstall
 //                         -> child row { status: "will install" }, folded into
 //                            the pluginsToInstall loop (MISS-01, D-09-12). It
@@ -121,8 +119,7 @@ import type { PlannedPluginInstall, ReconcilePlan } from "./types.ts";
 /**
  * S8 (PR #51): `status` is narrowed to the closed set the pending /
  * applied-cascade projections actually assign. The pending list assigns the
- * pending-tense `"will add"` / `"will remove"` headers (D-20, superseding
- * WILL-01 / WILL-03 / D-65.1-02 / D-65.1-03), and the apply cascade assigns
+ * pending-tense `"will add"` / `"will remove"` headers (D-20), and the apply cascade assigns
  * the transition tokens `"added"` / `"removed"` / `"failed"`. The
  * `"updated"` / `"autoupdate enabled"` / `"autoupdate disabled"` / `"skipped"`
  * members of `MarketplaceStatus` belong to other surfaces (autoupdate flip,
@@ -275,7 +272,7 @@ function applySourceMismatch(
 }
 
 /**
- * D-20 (superseding WILL-03 / D-65.1-03): fold one removed marketplace into a
+ * D-20: fold one removed marketplace into a
  * `will remove` block, because `apply` makes the remove. Synthesize one
  * `will uninstall` child row per recorded plugin. The names come from the plan
  * DTO's `plugins` field -- NOT `plan.pluginsToUninstall`, which the planner
@@ -760,11 +757,9 @@ function pendingSourceMismatches(plan: ReconcilePlan): ReconcilePlan["sourceMism
  *                              planner's claimedPluginKeys keeps the two
  *                              buckets from naming one plugin twice. `pending`
  *                              passes the satisfaction verdict, so the bucket
- *                              fills (D-21, superseding PENDING-VERDICT-01 /
- *                              D-06-25).
+ *                              fills (D-21).
  *   - `convergence`         -> child row { status: "will update" } per catalog
- *                              move (D-14, superseding D-66-05's "no update
- *                              bucket"), after the plan buckets, then one
+ *                              move (D-14), after the plan buckets, then one
  *                              `skipped` row per range hold and one
  *                              `partially-upgradable` row per consent decline
  *                              (D-12), after the dependency installs.
@@ -819,7 +814,7 @@ export function buildReconcilePendingNotification(
       // candidate resolved `partially-available` (no-network resolveStrict, computed
       // ahead of time by resolvePendingForceInstalls). The modifier renders
       // `(will partially install)` in place of `(will install)`. A catalog move
-      // is a `will update` row from `moves` instead (D-14 supersedes D-66-05).
+      // is a `will update` row from `moves` instead (D-14).
       const force = forceInstallKeys.has(forceInstallKey(o.scope, o.marketplace, o.plugin));
       block.plugins.push({
         status: "will install",
@@ -901,7 +896,7 @@ export function buildReconcilePendingNotification(
  * advisory body line BEFORE invoking the projection (which would otherwise emit
  * the `(no marketplaces)` sentinel).
  *
- * D-20 (superseding WILL-01 / D-65.1-02 / D-65.1-03): `apply` makes every
+ * D-20: `apply` makes every
  * marketplace add and remove, so each `marketplacesToAdd` and
  * `marketplacesToRemove` entry counts, a remove with no recorded plugin
  * included. The plugin-level buckets always map to a pending row.
@@ -1697,7 +1692,7 @@ function reasonAsContent(reason: Reason): readonly ContentReason[] {
  * within a block preserve insertion order from the apply loop. Empty-and-
  * clean inputs return a message whose `marketplaces` array is empty -- the
  * caller (apply.ts) MUST short-circuit and skip the notify() call on that
- * shape per the load-time silence contract (NFR-2 / A4).
+ * shape per the load-time silence contract (NFR-2).
  */
 export function buildReconcileAppliedCascade(
   outcomes: readonly PerEntryOutcome[],

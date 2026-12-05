@@ -22,7 +22,7 @@
 //     While pi-mcp-adapter is the active implementation, a result it marks
 //     with its MCP call failure codes counts as failed too (D-BG-404).
 //
-// Running a bucket, as Claude Code 2.1.316 runs an event's hooks:
+// Running a bucket, as Claude Code runs an event's hooks:
 //   - filter: the per-event matcher, then the entry's `if` (MATCH-03).
 //   - dedupe (D-CF5-10): one hook per upstream key, rooted at the plugin's
 //     `resolvedSource`; a copy keeps the first copy's position and takes the
@@ -223,7 +223,7 @@ export interface BucketOutcome {
   readonly result: HookExecResult;
 }
 
-// D-CF5-10 / E10: the key Claude Code dedupes hooks by (its root, type,
+// D-CF5-10: the key Claude Code dedupes hooks by (its root, type,
 // shell, command, arguments, and `if`), rooted at the plugin root, so the
 // same hook in two plugins stays two hooks. A command hook always has a
 // command, so an absent one needs no default of its own.
@@ -707,7 +707,7 @@ function showsFailures(claudeEvent: FailureNoticeEvent): boolean {
 }
 
 // D-PG5-12: the key of a start failure's once-only notice, as Claude Code
-// 2.1.323 keys it: the event, a colon, and the declared command with the
+// keys it: the event, a colon, and the declared command with the
 // plugin root filled in.
 function startFailureKey(claudeEvent: FailureNoticeEvent, entry: RoutingEntry): string {
   const command = (entry.handlerDecl.command ?? "").replaceAll(
@@ -1541,7 +1541,7 @@ export type CompositeReturnFor<E extends BucketAEvent> = E extends "PreToolUse"
  * it (D-P5-03), and the Claude compaction `trigger` the translators also send
  * (D-CF5-04). UserPromptSubmit has none, because the parser rejects a
  * non-empty matcher on it. UserPromptExpansion has none: its matcher selects
- * on the command name (`matcherFiresOnCommandName`), and Claude Code 2.1.323
+ * on the command name (`matcherFiresOnCommandName`), and Claude Code
  * names its hooks by the event alone.
  */
 function matchValue(claudeEvent: CompositeDispatchEvent, event: unknown): string | undefined {

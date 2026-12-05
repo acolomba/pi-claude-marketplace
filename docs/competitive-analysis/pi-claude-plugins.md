@@ -255,7 +255,7 @@ The whole product is 221 lines of straightforward TypeScript with no runtime dep
 
 ### Nothing to recover
 
-They have no transactions, because they have no writes. There is no partial install, no orphaned artifact, no lock contention, and no rollback that can itself fail. Our seven-phase ledger, state lock, and reconcile pass exist to solve problems they do not have.
+They have no transactions, because they have no writes. There is no partial install, no orphaned artifact, no lock contention, and no rollback that can itself fail. Our phase ledger, state lock, and reconcile pass exist to solve problems they do not have.
 
 ## What we have that they do not
 

@@ -14,8 +14,7 @@
 //   - auth: `auth-host.ts`'s `authBundleFor` of the clone address, at install
 //     parity (FTCH-06, D-81-05).
 //   - transport: one GitHub transport context per fetch command, so every
-//     clone of the sweep plans over it and the command probes once (OQ-7,
-//     D-SG-19).
+//     clone of the sweep plans over it and the command probes once (D-SG-19).
 //   - classification: the fs-only presence probe (`makePresenceProbe`) for the
 //     no-op gate, and `list`'s own rule (`resolveListCandidate`) for every row
 //     that shows a status or a version, so a fetch row reads as the `list` row
@@ -134,7 +133,7 @@ export interface FetchPluginsOptions {
   /** Test-only clone-cache seam override; production uses the real imports. */
   readonly cloneCacheSeam?: FetchCloneCacheSeam;
   /**
-   * OQ-7, D-SG-19: the command's GitHub transport context. Omitted, the fetch
+   * D-SG-19: the command's GitHub transport context. Omitted, the fetch
    * makes one for the command.
    */
   readonly transportContext?: PluginTransportContext;
@@ -147,7 +146,7 @@ export interface FetchPluginsOptions {
  * path + pinned-warm sources), derives the fresh post-fetch status row, and
  * renders one cascade block per (scope, marketplace). A per-plugin failure is
  * captured as a `(failed)` row, and a manifest-load failure as a
- * per-marketplace `(failed)` block -- neither aborts the sweep. OQ-7, D-SG-19:
+ * per-marketplace `(failed)` block -- neither aborts the sweep. D-SG-19:
  * the sweep also shares one transport context, the caller's or one
  * `newTransportContext` makes, so every clone of the command plans over the
  * same checks and the command probes once.
@@ -426,7 +425,7 @@ async function fetchOne(target: FetchTargetEntry, deps: FetchOneDeps): Promise<F
  * resolve their pin then clone into the per-sha immutable cache; unpinned
  * sources refresh the single mutable URL-keyed mirror in place. Both arms thread
  * the host-keyed auth bundle. Mirrors install's `makeInstallCloneProbe`
- * structure; fetch reaches the git surface only through the seam. OQ-7: the
+ * structure; fetch reaches the git surface only through the seam. The
  * clone and a mirror refresh get `transport`, so they walk one plan; a pinned
  * source's pin is its sha and sends nothing.
  *

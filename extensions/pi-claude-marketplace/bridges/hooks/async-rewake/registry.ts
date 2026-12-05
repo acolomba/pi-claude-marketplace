@@ -5,7 +5,7 @@
 // (`detached` off Windows, ../process-group.ts), holds them in an in-memory
 // Map keyed by a UUID dispatchId, and watches each child. A plain async child gives its JSON
 // answer to the model on its next call; an asyncRewake child that exits 2
-// wakes the model with Claude Code 2.1.319's rewake text through pi.sendMessage with
+// wakes the model with Claude Code's rewake text through pi.sendMessage with
 // `display: false` matching Claude Code's <system-reminder> semantic: an idle
 // Pi starts a turn with it, and a running turn reads it at its next turn
 // boundary (D-BG-201, D-BG-202). An asyncRewake child is stopped at its
@@ -715,7 +715,7 @@ async function removeCapturedChildRow(
  * and the answer is dropped; the generation check after the save covers a
  * runtime that is registered twice. A file the save wrote stays until the
  * 30-day sweep. A SessionStart answer whose every text the conversation
- * already holds is not sent and saves no file, as Claude Code 2.1.295 decides
+ * already holds is not sent and saves no file, as Claude Code decides
  * it, and each message of a SessionStart answer keeps the hook and every
  * uncapped text in its details (HOOKASYNCRESUME-01). Never rejects.
  */

@@ -93,7 +93,7 @@ import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 /**
- * OQ-4: a clone transport of one attempt of `url` as written, over the
+ * A clone transport of one attempt of `url` as written, over the
  * transport git uses for it, with no retry.
  */
 function oneAttempt(url: string): CloneTransport {
@@ -108,7 +108,7 @@ function oneAttempt(url: string): CloneTransport {
   };
 }
 
-/** OQ-4: the one-attempt transport of `source`'s wire url, as written. */
+/** The one-attempt transport of `source`'s wire url, as written. */
 function asWritten(source: GitBackedSource): CloneTransport {
   return oneAttempt(networkCloneUrl(source));
 }
@@ -805,7 +805,7 @@ void test("D-SG-41: real git ends an unknown pin in its checkout failure after t
   ]);
 });
 
-// Measured on git 2.43.0: a depth-1 clone of a one-commit repository still
+// With real git, a depth-1 clone of a one-commit repository still
 // writes `.git/shallow`, so the ladder runs the unshallow rung, which succeeds,
 // and only then reads the missing commit. A complete clone, which skips the
 // rung, comes only from a clone without `--depth`.
@@ -1588,7 +1588,7 @@ void test("D-SG-10: a warm mirror whose remote moved is cloned into staging and 
   );
 });
 
-void test("OQ-4: a warm mirror refresh with a plugin transport lists and re-clones over its plan and notes the re-clone", async (t) => {
+void test("a warm mirror refresh with a plugin transport lists and re-clones over its plan and notes the re-clone", async (t) => {
   // arrange
   const mirror = await warmMirror(t, { remoteHead: MIRROR_COMMIT_B });
   const { transport, notes } = cloneTransport(GITHUB_SSH);
@@ -1618,7 +1618,7 @@ void test("OQ-4: a warm mirror refresh with a plugin transport lists and re-clon
   );
 });
 
-void test("OQ-4: a warm mirror refresh with no transport lists and re-clones its network url once", async (t) => {
+void test("a warm mirror refresh with no transport lists and re-clones its network url once", async (t) => {
   // arrange
   const mirror = await warmMirror(t, { remoteHead: MIRROR_COMMIT_B });
 
@@ -1643,7 +1643,7 @@ void test("OQ-4: a warm mirror refresh with no transport lists and re-clones its
   );
 });
 
-void test("OQ-4, D-SG-10: a warm mirror whose only planned freshness attempt fails re-clones once and throws that failure", async (t) => {
+void test("D-SG-10: a warm mirror whose only planned freshness attempt fails re-clones once and throws that failure", async (t) => {
   // arrange
   const lsRemoteError = new GitCommandError(
     { kind: "network" },
@@ -3330,7 +3330,7 @@ void test("materializeMarketplaceTagClone: no directory at the path source's rel
   assert.doesNotMatch(tagClone.detail, /git-subdir/u);
 });
 
-void test("materializeMarketplaceTagClone: a marketplace checkout with no discoverable origin remote still derives a key (RESEARCH A2)", async (t) => {
+void test("materializeMarketplaceTagClone: a marketplace checkout with no discoverable origin remote still derives a key", async (t) => {
   // arrange: no `originUrl`, so `deriveMarketplaceUrl` finds no origin remote.
   const locations = await freshLocations(t);
   const marketplaceRoot = await buildMarketplaceCheckout(t, { plugins: [] });

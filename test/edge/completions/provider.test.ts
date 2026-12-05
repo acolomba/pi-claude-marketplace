@@ -132,7 +132,7 @@ function manifestFor(scope: Scope, marketplace: string): readonly PluginIndexRow
  * holds no HTTP client of any kind, so a zero asserted here could not rise
  * whatever these modules did. What the replacement buys is that a dial-out this
  * surface acquires LATER fails the case where it happens instead of passing
- * silently -- measured on the sibling pair, where a live `https.request` call
+ * silently -- on the sibling pair, a live `https.request` call
  * planted in `getMarketplaceNamesAcrossScopes` left the whole suite green while
  * the watched door was `globalThis.fetch` and turned five cases red once the
  * door was this one.

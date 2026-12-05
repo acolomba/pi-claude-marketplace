@@ -1127,7 +1127,7 @@ test("D-SG-22: a bulk update keeps the up-to-date row of a plugin its update clo
   boundary.verifyBoundary();
 });
 
-test("D-SG-22, OQ-3: a bulk update that cloned nothing renders only the no-op headline", () => {
+test("D-SG-22: a bulk update that cloned nothing renders only the no-op headline", () => {
   // arrange
   const boundary = createNotificationBoundary(1);
 

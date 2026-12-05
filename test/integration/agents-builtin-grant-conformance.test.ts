@@ -7,7 +7,7 @@
 // `mcp-adapter` command, pi-subagents resolves each selector against the
 // host's tools: a whole-server selector takes every tool in the server's
 // namespace, a per-tool selector takes the tool Pi names. So the test lists
-// each granted tool under the name and namespace Pi 1.5.0 gives it, computed
+// each granted tool under the name and namespace Pi gives it, computed
 // here from Pi's rule, and asserts that every built-in selector resolves and
 // that every adapter selector of the same agent stays unresolved. The
 // scenarios stage these grants (`features/mcp-server/agent-grants.feature`)
@@ -54,7 +54,7 @@ interface McpDirectToolAllowlistModule {
 const LONG_TOOL = "list_every_table_in_the_warehouse_with_row_counts";
 
 /**
- * Pi 1.5.0 `createMcpToolName` for a server with no name clash: every
+ * Pi's `createMcpToolName` for a server with no name clash: every
  * character outside `[A-Za-z0-9_]` in `mcp__<server>__<tool>` becomes `_`,
  * and a name over 64 characters keeps 55, then `_` and 8 hex of a hash.
  */

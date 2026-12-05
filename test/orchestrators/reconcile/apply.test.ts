@@ -12,7 +12,7 @@
 // promises the exact number of emissions it expects, so a second
 // `ctx.ui.notify` call throws where it is made instead of being counted
 // afterwards. A reconcile that accumulates no outcome promises zero, which is
-// how the NFR-2 / A4 load-time silence contract is proved.
+// how the NFR-2 load-time silence contract is proved.
 //
 // Every expected cascade body is an authored literal built from the row grammar
 // in docs/messaging-style-guide.md and the `reconcile-applied-cascade` fixtures

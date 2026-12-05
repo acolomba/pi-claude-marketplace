@@ -1553,7 +1553,7 @@ test("PUP-2 / AUTH-02: the github marketplace sync check carries the github.com 
   });
 });
 
-test("SG-SSH-02, CONTEXT [Identity]: the sync of an owner/repo marketplace whose probe finds ssh authenticated checks it over ssh with no auth bundle", async () => {
+test("SG-SSH-02: the sync of an owner/repo marketplace whose probe finds ssh authenticated checks it over ssh with no auth bundle", async () => {
   await withHermeticHome(async () => {
     const cwd = await createCaseDir("update-sync-ssh-");
     try {
@@ -1600,7 +1600,7 @@ test("SG-SSH-02, CONTEXT [Identity]: the sync of an owner/repo marketplace whose
   });
 });
 
-test("CONTEXT [Identity]: the sync of a github marketplace checks the declared source's URL, not the origin its checkout records", async () => {
+test("the sync of a github marketplace checks the declared source's URL, not the origin its checkout records", async () => {
   await withHermeticHome(async () => {
     const cwd = await createCaseDir("update-sync-origin-");
     try {
@@ -8535,8 +8535,9 @@ test("D-PG10-15: an update gives the plugin's routing entries the options of the
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// LIFE-01: 5th cascade slot in update.ts -- Phase 3a commit loop writes /
-// removes <hooksDir>/<plugin>/hooks.json between agents and mcp commits.
+// LIFE-01: an update writes or removes <hooksDir>/<plugin>/hooks.json. The
+// hooks commit runs in Phase 3a of update-swap.ts, between the agents and
+// mcp commits.
 // ─────────────────────────────────────────────────────────────────────────────
 
 test("LIFE-01 (update): version A->B (both ship hooks) overwrites <hooksDir>/<plugin>/hooks.json atomically with version B's content", async () => {
@@ -15950,7 +15951,7 @@ test("D-SG-22: a bare update of a plugin in both scopes names each scope's clone
   });
 });
 
-test("D-SG-22, OQ-3: a PUP-2 sync that finds its github marketplace current names no clone", async () => {
+test("D-SG-22: a PUP-2 sync that finds its github marketplace current names no clone", async () => {
   await withHermeticHome(async () => {
     const cwd = await createCaseDir("update-sync-current-note-");
     try {
@@ -16131,7 +16132,7 @@ test("D-SG-22, D-SG-19: an autoupdate run returns each github target's own clone
   });
 });
 
-test("D-SG-22, OQ-3: an autoupdate target whose mirror is warm names no clone, after the other scope's target cloned", async (t) => {
+test("D-SG-22: an autoupdate target whose mirror is warm names no clone, after the other scope's target cloned", async (t) => {
   await withHermeticHome(async () => {
     // arrange
     setGitHubBaseUrl(t, UNANSWERED_GITHUB_BASE);

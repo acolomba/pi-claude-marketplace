@@ -16,7 +16,7 @@
 // `HostedManifestHttpError` from the hosted catalog download (D-PL5-07). The GAUTH-04 refusal in `platform/git.ts`,
 // `StoredCredentialRejectedError`, is a `GitCommandError` and takes that rung.
 // A `GitHubTransportsFailedError` from a GitHub clone that failed over both
-// transports takes its last attempt's rung (OQ-8), and an
+// transports takes its last attempt's rung, and an
 // `InvalidGitHubRepositoryError` from a plugin clone plan that refused a
 // `github` repository is `unsupported source` (IN-A-01). A
 // `MarketplaceCommitRefusedError` from the commit-pinned marketplace clone
@@ -64,7 +64,7 @@ const SOURCE_MISSING_HTTP_STATUSES = new Set([404, 410]);
  *     the reason of a source address Claude Code refuses (IN-A-01, D-SG-17);
  *   - a `GitHubTransportsFailedError`, a GitHub clone that failed over both
  *     transports -> the classification of its last attempt, with that
- *     attempt's URL as `remoteUrl` when the caller passes one (OQ-8);
+ *     attempt's URL as `remoteUrl` when the caller passes one;
  *   - a `MarketplaceCommitRefusedError`, a commit-pinned marketplace clone
  *     that refused the commit its ref names -> `source missing` when no
  *     branch or tag holds the commit, as a pin the fresh clone does not hold
@@ -127,7 +127,7 @@ export function classifyGitFailure(
   }
 
   if (error instanceof GitHubTransportsFailedError) {
-    // OQ-8: the last attempt decides, and a frame names the URL it sent.
+    // The last attempt decides, and a frame names the URL it sent.
     const [, last] = error.attempts;
     return classifyGitFailure(last.error, rule, remoteUrl === undefined ? undefined : last.url);
   }

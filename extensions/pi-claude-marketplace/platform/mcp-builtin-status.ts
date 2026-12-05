@@ -11,7 +11,7 @@
 // the parameter names: the registered servers and the tool list. Pi registers
 // every tool of a server in `getAllTools()` as soon as the server connects,
 // deferred ones included, under the namespace `mcp__<server>` with `-` folded
-// to `_` (Pi 1.5.0 `mcpNamespace`), and its `/mcp` manager re-registers every
+// to `_` (Pi's `mcpNamespace`), and its `/mcp` manager re-registers every
 // tool of a server it disables for the session with the exposure `hidden`.
 // So a registered server answers:
 //
@@ -23,7 +23,7 @@
 //
 // Pi also hides every tool of a server that an extension registers again
 // with a changed config: it drops the old connection and starts a new one
-// (Pi 1.5.0 `mcp_servers_change` handler). Until the new connection lists its
+// (Pi's `mcp_servers_change` handler). Until the new connection lists its
 // tools, and for the session when it fails, nothing in the registry or the
 // tool list tells that apart from a `/mcp` disable. So the registration sync
 // notes each name whose registration replaced another config, and such a
@@ -59,7 +59,7 @@ import type { Scope } from "../shared/types.ts";
 import type { McpStatusReader } from "./mcp-status.ts";
 import type { PiInventory, PiMcpRegistry, ToolInventoryItem } from "./pi-api.ts";
 
-// Pi 1.5.0 `core/mcp-servers.js` `mcpNamespace`.
+// Pi's `core/mcp-servers.js` `mcpNamespace`.
 function namespaceOf(serverName: string): string {
   return `mcp__${serverName.replaceAll("-", "_")}`;
 }

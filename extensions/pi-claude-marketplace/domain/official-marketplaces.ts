@@ -1,6 +1,6 @@
 /**
- * The official marketplace names of Claude Code 2.1.310, copied from the
- * binary. Upstream lowercases a marketplace name before it checks this set.
+ * The official marketplace names of Claude Code. Upstream lowercases a
+ * marketplace name before it checks this set.
  */
 export const OFFICIAL_MARKETPLACE_NAMES: ReadonlySet<string> = new Set([
   "claude-code-marketplace",
@@ -19,7 +19,7 @@ export const OFFICIAL_MARKETPLACE_NAMES: ReadonlySet<string> = new Set([
   "claude-tag-plugins",
 ]);
 
-/** The official names whose autoupdate Claude Code 2.1.310 leaves off by default. */
+/** The official names whose autoupdate Claude Code leaves off by default. */
 const DEFAULT_OFF_OFFICIAL_NAMES: ReadonlySet<string> = new Set([
   "knowledge-work-plugins",
   "first-party-plugins",

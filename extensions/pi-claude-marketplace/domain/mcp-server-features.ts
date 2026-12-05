@@ -1,6 +1,6 @@
 // domain/mcp-server-features.ts
 //
-// The closed Claude Code 2.1.291 MCP server table that the plugin resolver and
+// The closed Claude Code MCP server table that the plugin resolver and
 // the MCP bridge share. `translateMcpServer` maps the fields Claude reads to
 // their pi-mcp-adapter `ServerEntry` equivalents. A field the table does not
 // name never reaches `mcp-adapter.json`, so a plugin cannot set an adapter-only
@@ -90,7 +90,7 @@ const ADAPTER_ENTRY_DEFAULTS = Object.freeze({
 });
 
 /**
- * D-PG1-11: Claude Code 2.1.322 stops a call that sends no response and no
+ * D-PG1-11: Claude Code stops a call that sends no response and no
  * progress for 30 minutes on a stdio server and 5 minutes on a remote server.
  * Pi and pi-mcp-adapter restart their timeouts on progress, so these values
  * stand in for that idle window.
@@ -106,11 +106,11 @@ export function defaultRequestTimeoutMs(
  * The defaults of a pi-mcp-adapter entry, in the order the entry writes them:
  * the idle window as `requestTimeoutMs` (D-PG1-11); for a stdio server,
  * `lifecycle: "lazy-keep-alive"`, because Claude Code connects a stdio plugin
- * server at session start and keeps it, and pi-mcp-adapter 7.0.1 keeps a
+ * server at session start and keeps it, and pi-mcp-adapter keeps a
  * started `lazy-keep-alive` server for the session (D-PG9-01); a remote server
  * keeps the adapter's `lazy` (D-PG9-02). Any other type gets none. No
- * `openUi: false` is written, although Claude Code 2.1.323 declares no MCP Apps
- * UI extension in a CLI session (D-PG9-07): pi-mcp-adapter 7.0.1 hashes
+ * `openUi: false` is written, although Claude Code declares no MCP Apps
+ * UI extension in a CLI session (D-PG9-07): pi-mcp-adapter hashes
  * `openUi: false` into its tool cache key, and pi-subagents 0.88.1's copy of
  * that hash does not, so such an entry leaves every agent granted one of the
  * server's tools unable to launch (D-CF6-10).
@@ -284,7 +284,7 @@ export function translateMcpServer(
   };
 }
 
-// Claude Code 2.1.291's per-transport server schemas, chosen by `type` in
+// Claude Code's per-transport server schemas, chosen by `type` in
 // `checkClaudeShape`. Unknown keys stay allowed, as Claude's strip-mode
 // objects allow them. `role` and `request_timeout_ms` are never invalid, so
 // they are absent, and `oauth.xaa` accepts any value.
@@ -505,7 +505,7 @@ function wsShape(server: unknown): McpServerShape {
 
 /**
  * The Claude-shape check every MCP implementation shares (MSEL-01), by Claude
- * Code 2.1.291's server schemas (ANAME-07). A non-object, an unknown `type`,
+ * Code's server schemas (ANAME-07). A non-object, an unknown `type`,
  * or a config its transport's schema rejects is `malformed`, with the first
  * error as `detail`. A host-only type (`sse-ide`, `ws-ide`, `sdk`,
  * `claudeai-proxy`) is reported without validation, since Claude does not run

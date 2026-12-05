@@ -6,8 +6,8 @@
 // reads the FIRST positional's SHAPE and picks one of two sentences from it, so
 // the discriminating proof is a pair of cases that differ only in that shape.
 //
-// Which parser a module calls decides its arity and flag answers, so all of the
-// following were measured against the real module before a case was written:
+// Which parser a module calls decides its arity and flag answers, so the
+// following hold for the real module:
 //   * ZERO positionals is the accepted arity, and ONE is rejected. There is no
 //     arity one BELOW zero, so only the surplus half of the arity obligation has
 //     a target here;
@@ -34,8 +34,7 @@
 // `cwd`, so a workflow that did run reads an unstated boundary member and dies
 // where it happens.
 //
-// Measured boundary counts, taken through a counting context before a case was
-// written, because the two paths disagree:
+// Boundary counts, taken through a counting context, because the two paths disagree:
 //   * a rejection reads `ctx.ui` once and `ctx.cwd` never -- `notifyUsageError`
 //     writes straight to the channel;
 //   * a delegating command reads `ctx.ui` once and `ctx.cwd` once, on every

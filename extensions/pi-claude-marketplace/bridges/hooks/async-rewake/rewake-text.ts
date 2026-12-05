@@ -1,6 +1,6 @@
 // bridges/hooks/async-rewake/rewake-text.ts
 //
-// The texts Claude Code 2.1.319 puts on an asyncRewake hook's exit 2: the
+// The texts Claude Code puts on an asyncRewake hook's exit 2: the
 // label it names the hook by, the message the model wakes with, and the
 // summary the user sees (D-BG-202, D-BG-204). A pure leaf, so the registry can
 // read it without importing `dispatch.ts`, which would close an import cycle.
@@ -14,8 +14,7 @@ const DEFAULT_SUMMARY = "Stop hook feedback";
 
 // The stdin field each event's matcher selects on, as Claude Code names the
 // hook `<Event>:<value>` by it (D-CF5-14). An event with none is named alone,
-// as is UserPromptExpansion, whose runner passes no match query (Claude Code
-// 2.1.323).
+// as is UserPromptExpansion, whose runner passes no match query (Claude Code).
 const MATCH_FIELDS: Record<DispatchableEvent, string | undefined> = {
   SessionStart: "source",
   UserPromptSubmit: undefined,
@@ -45,7 +44,7 @@ export function rewakeLabel(event: DispatchableEvent, payload: unknown): string 
 }
 
 /**
- * D-BG-202: the message the model wakes with, as Claude Code 2.1.319 builds
+ * D-BG-202: the message the model wakes with, as Claude Code builds
  * it: the declared `rewakeMessage`, else `Stop hook blocking error from
  * command "<label>":`, then one space, then the whole stderr when it is not
  * empty, else the whole stdout. An empty output keeps the prefix and space.

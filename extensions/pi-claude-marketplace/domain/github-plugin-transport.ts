@@ -7,7 +7,7 @@
 // over SSH once. A forced transport clones once over HTTPS and runs no check
 // (D-SG-24, D-SG-21). A git-subdir `owner/repo` shorthand clones once over
 // SSH, or over HTTPS when forced, with no check and no retry (D-SG-20,
-// upstream `KHi`). Every other source clones once, as written (OQ-1).
+// upstream `KHi`). Every other source clones once, as written.
 //
 // SG-SSH-05: on Windows an `owner/repo` source clones over SSH first and runs
 // no probe, as upstream's Windows pass of `Qmt` does. Only an SSH failure that
@@ -222,7 +222,7 @@ async function ownerRepoPlan(
 }
 
 /**
- * D-SG-18, D-SG-20, OQ-1: the plan of a plugin clone of `source`.
+ * D-SG-18, D-SG-20: the plan of a plugin clone of `source`.
  *
  * - A url source gives one attempt as written. When the address folds to
  *   GitHub, its note names its scheme: `via-ssh` over ssh, `via-https` for

@@ -3489,7 +3489,7 @@ test("EDEP-03 a re-enabled dependency keeps its provenance at dependency", async
     knownMarketplaces: new Set([MARKETPLACE]),
   });
 
-  // assert: D-04-02 / A2 -- only a by-name install promotes; this is not one.
+  // assert: D-04-02 -- only a by-name install promotes; this is not one.
   assert.strictEqual(state.marketplaces[MARKETPLACE]?.plugins.bar?.provenance, "dependency");
 });
 

@@ -49,6 +49,51 @@ becomes
 // so the truthful member is `"source mismatch"`.
 ```
 
+## Details that the code or its history already holds
+
+A comment stays true for as long as the behavior it describes stays the same. Before you write a detail, ask whether a refactor, a new release of a dependency, or a later measurement makes it wrong while the behavior stays the same. If it does, leave the detail out. The code, the configuration, the decision record, or git history already holds it.
+
+Leave out of comments and test titles:
+
+- The date of a decision, an amendment, a verification, or a measurement: `amended 2026-11-02`, `verified 2026-07-11`.
+- A measurement and its arithmetic: a run time, a count of tests or scenarios, a CI run id, a commit id. State the rule that the value follows.
+- How a fact was learned: `probed`, `static read`, `read from the 2.1.316 binary`, `measured by spike S5`.
+- The version of a tool or of Claude Code, when it only records what you checked against. Write `Claude Code treats ...`, not `Claude Code 2.1.323 treats ...`.
+- A position or an inventory: a line number, a line count, the number of call sites, rules, or files, or a list of the files that use or test something. Name the one symbol or file that the reader must open. A search finds the others.
+- A copy of a value that lives in configuration or in another file, such as a timeout, a limit, or a dependency version. Name the place that holds it.
+
+Keep:
+
+- The decision or requirement ID. It leads to the record that holds the date, the evidence, and the measurement.
+- A version that is the rule: a floor or a range that the code enforces, or a difference between versions that the code handles.
+- A number that is part of the contract the code implements, such as a cap that the code enforces.
+
+Put the evidence in the decision record (`.planning/PROJECT.md`), the commit message, or the pull request description.
+
+Forbidden -> Allowed:
+
+```text
+// Each timeout is at least 1.5 times the job's run (D-CF1-16): the slowest
+// job ran for 757 seconds at most, and 1.5 times 757 seconds is 19 minutes.
+```
+
+becomes
+
+```text
+// Each timeout is at least 1.5 times the job's run (D-CF1-16).
+```
+
+```text
+// Claude Code 2.1.316 (probed; static read 2026-11-02) treats four outcomes
+// of a hook as failures.
+```
+
+becomes
+
+```text
+// Claude Code treats four outcomes of a hook as failures.
+```
+
 ## Prose
 
 Use the domain word the code uses. Define a term at first use only when a reader of this file could not infer it.

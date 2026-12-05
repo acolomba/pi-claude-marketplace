@@ -9,7 +9,7 @@
 // P2-DC-26: the read is synchronous; it is the only `readFileSync` in the
 // extension.
 //
-// P2-DC-15: the checks follow Pi 1.5.0's `readConfigFile`
+// P2-DC-15: the checks follow Pi's `readConfigFile`
 // (`dist/extensions/mcp/config.js`): a leading BOM is stripped, the text is
 // parsed as plain JSON, and a file whose top level is not an object, or whose
 // `mcpServers` is present and not an object, configures nothing. Pi then
@@ -17,9 +17,8 @@
 // string `command` or `url`, which approximates Pi's validated set. A project
 // entry with neither only overrides a global server of the same name, which
 // already holds the namespace. Any read or parse error reads as no server, so
-// the read never throws inside info (T-02-18). The path is the one of Pi 1.5.0.
-// Since Pi 1.5.1 the config validation is in `@earendil-works/pi-mcp`
-// (`dist/config.js`).
+// the read never throws inside info (T-02-18). The config validation is in
+// `@earendil-works/pi-mcp` (`dist/config.js`).
 //
 // BLT-04 / T-02-18: a missing file configures nothing and leaves no trace, as
 // Pi skips a missing `mcp.json`. Any other read error, or text that does not

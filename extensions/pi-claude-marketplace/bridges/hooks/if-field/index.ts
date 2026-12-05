@@ -36,13 +36,13 @@
 // unchanged; the `if` field is documented as best-effort and never
 // blocks installation.
 //
-// CompileIfPredicateContext (D-61-03 substitute-cwd rule + A1
-// projectRoot fallback): an alias of `ResolveHookIfContext`, the single
+// CompileIfPredicateContext (D-61-03 substitute-cwd rule + projectRoot
+// fallback): an alias of `ResolveHookIfContext`, the single
 // declaration of the anchor triple, republished here under the bridge's
 // own name (D-v1.0-01-11 puts that declaration in domain/). The path-glob
 // compiler consumes a homedir + cwd + projectRoot triple to anchor
 // `~`-prefixed patterns, bare relative globs (`src/**`), and absolute
-// project-root patterns (`/docs/**`). Pi's `ExtensionContext` v0.73.x
+// project-root patterns (`/docs/**`). Pi's `ExtensionContext`
 // exposes only `cwd` today; callers pass `ctx.cwd` as the `projectRoot`
 // fallback so a future Pi version exposing a separate `projectRoot`
 // field can wire it without renaming the type. Upstream Claude's permission engine
@@ -175,7 +175,7 @@ const TOOL_LESS_EVENT_IF: IfPredicate = { kind: "tool-less-event" };
  * predicate still matches the implicit cwd-rooted scope upstream
  * documents.
  *
- * A1 projectRoot fallback: Pi's `ExtensionContext` v0.73.x has no
+ * projectRoot fallback: Pi's `ExtensionContext` has no
  * `projectRoot` field; production call sites pass `ctx.cwd` for both
  * `cwd` and `projectRoot` until a richer Pi surface exists.
  */
@@ -444,7 +444,7 @@ function commandArmFires(arm: CommandArm, event: unknown): boolean {
 /**
  * D-61-03 substitute-cwd helper: if the runtime path is relative, resolve
  * it against `ctx.cwd`. Absolute paths are normalized in place. No
- * `fs.realpath` -- pure string comparison only (RESEARCH T-61-05 note:
+ * `fs.realpath` -- pure string comparison only (T-61-05:
  * symlink resolution at dispatch time would add I/O cost and surface
  * race conditions).
  */

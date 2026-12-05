@@ -104,8 +104,8 @@ const TEST_ONLY_MEMBER = new RegExp(
  * living in a gate of their own: they are the same class reached by a different
  * door, and a returning `_setCloneCacheForTest` or `__test_` re-export should
  * fail the file that already owns this obligation instead of failing nothing.
- * Every current occurrence of either token is a comment recording that the
- * pattern was removed, and the scan strips comments before matching.
+ * The scan strips comments before matching, so a comment that names either
+ * token does not trip it.
  */
 const FORBIDDEN_PATTERNS: ReadonlyArray<{ name: string; pattern: RegExp }> = [
   { name: "`__`-prefixed member declaration", pattern: TEST_ONLY_MEMBER },

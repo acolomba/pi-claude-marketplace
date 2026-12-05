@@ -2,9 +2,8 @@
 //
 // D-CF3-06: what the model receives when the user types a bridged slash
 // command. The command is the prompt template this extension staged and Pi
-// loaded. Its body is filled with the typed arguments as Claude Code
-// 2.1.316's `T2e` fills it (D-CF1-01), so Pi's own 1-based expansion never
-// runs on it.
+// loaded. Its body is filled with the typed arguments as Claude Code's
+// `T2e` fills it (D-CF1-01), so Pi's own 1-based expansion never runs on it.
 //
 // D-CF1-02 / T-01-22: the `!` commands run after the substitution, once, in
 // the session's working directory, so a typed argument cannot form a command
@@ -333,8 +332,8 @@ export async function invokeStagedCommand(
  * staged command. The body is filled with the arguments and variables as a
  * typed invocation fills it, but its `!` commands do not run; each stays
  * literal. The same refusals as a typed invocation apply, and a command whose
- * frontmatter sets `disable-model-invocation: true` refuses with Claude Code
- * 2.1.316's Skill tool message, named for `toolName`.
+ * frontmatter sets `disable-model-invocation: true` refuses with Claude Code's
+ * Skill tool message, named for `toolName`.
  */
 export async function expandStagedCommand(
   request: CommandInvocationRequest,
@@ -389,9 +388,9 @@ function textValue(value: unknown): string | undefined {
 }
 
 /**
- * Claude Code 2.1.316's listing rule (D-CF3-01): a command is
- * listed when its source set a `description` or a `when_to_use`, and not when
- * it sets `disable-model-invocation: true`. Install wrote Claude Code's
+ * Claude Code's listing rule (D-CF3-01): a command is listed when its source
+ * set a `description` or a `when_to_use`, and not when it sets
+ * `disable-model-invocation: true`. Install wrote Claude Code's
  * fallback into a staged file whose source set no description (D-CF3-08), so
  * a staged description equal to that fallback counts as unset. The text is
  * the description, then ` - ` and `when_to_use` when set, cut at the skills'

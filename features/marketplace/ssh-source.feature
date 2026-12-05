@@ -2,7 +2,7 @@ Feature: Marketplace ssh source
 
   A marketplace whose git address is an ssh address clones over the user's ssh (D-SG-17).
   An ssh stand-in first on Pi's path serves the git host's repositories, and records every launch.
-  A github.com ssh address reaches the git host through the GitHub base override's rewrite (D-SG-21), and its result names the ssh transport it was written for (D-SG-22, OQ-3).
+  A github.com ssh address reaches the git host through the GitHub base override's rewrite (D-SG-21), and its result names the ssh transport it was written for (D-SG-22).
 
   Scenario: Adding a marketplace from a git@host:path address clones it over ssh
     Given the marketplace "tools" is published as a url source

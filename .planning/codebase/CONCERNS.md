@@ -32,11 +32,11 @@ last_mapped_at: 2026-10-05
 - Impact: if a fallow upgrade rewords the warning, the check passes vacuously and a dead rule goes unnoticed.
 - Fix approach: after every fallow upgrade, re-prove the check against a deliberately empty glob (do not commit the control); see the fallow upgrade checklist.
 
-**`write-file-atomic` has two excluded direct callers:**
+**`write-file-atomic` has excluded direct callers:**
 - Issue: `write-file-atomic-chokepoint` excludes `shared/atomic-json.ts` (the chokepoint) plus `bridges/mcp/stage.ts` and `orchestrators/plugin/prune-rollback.ts`, which restore saved bytes on rollback and import `write-file-atomic` directly.
 - Files: `extensions/pi-claude-marketplace/bridges/mcp/stage.ts`, `extensions/pi-claude-marketplace/orchestrators/plugin/prune-rollback.ts`
-- Impact: NFR-1 atomicity is enforced by convention in these two; any new exclusion widens the hole silently.
-- Fix approach: keep the list at two; route new writes through `atomicWriteJson` or `atomicWriteText`.
+- Impact: NFR-1 atomicity is enforced by convention in these files; any new exclusion widens the hole silently.
+- Fix approach: add no caller to the list. Route new writes through `atomicWriteJson` or `atomicWriteText`.
 
 **D-v1.0-01-11 ledger path lists in `eslint.config.js` are literal and fail open on rename:**
 - Issue: `PLUGIN_LEDGERS` and `MARKETPLACE_LEDGERS` (`eslint.config.js`, BLOCK C) are hand-written file paths feeding `import-x/no-restricted-paths` zones. Renaming or splitting a ledger leaves a stale entry and the zone stops covering it, with no error.
@@ -53,7 +53,7 @@ last_mapped_at: 2026-10-05
 - Workaround: `hookDebugLog` output is the only trace. This is the largest silent-failure surface in the codebase.
 
 **Orchestrated-mode install failures lose rollback detail across the outcome boundary:**
-- Symptoms: `classifyInstallFailure` (`extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts:745`, called from `orchestrators/plugin/install-flow-results.ts:657`) collapses every failure to `{ status: "failed", error, cause }`. Per-phase `RollbackPartial[]` children (from `transaction/phase-ledger.ts`) attached to `PluginFailedMessage` in the standalone path are dropped.
+- Symptoms: `classifyInstallFailure` (`extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts`, called from `orchestrators/plugin/install-flow-results.ts`) collapses every failure to `{ status: "failed", error, cause }`. Per-phase `RollbackPartial[]` children (from `transaction/phase-ledger.ts`) attached to `PluginFailedMessage` in the standalone path are dropped.
 - Trigger: any install driven through a cascade (reconcile install/update, bulk `import`) that fails mid-ledger
 - Impact: reconcile- or import-driven failures render a bare `(failed)` row where `/claude:plugin install` shows rollback detail.
 
@@ -69,7 +69,7 @@ last_mapped_at: 2026-10-05
 **Staged deletions of build inputs do not trigger the commit hook (accepted):**
 - Issue: the `npm-check` hook in `.pre-commit-config.yaml` runs only when a staged file matches its `files:` pattern; a pure deletion of a build input (for example a file under `extensions/` or `rule-packs/`) does not run `npm run check:commit`.
 - Impact: a deletion that breaks an import or a pair is caught only by PR CI. Accepted by the operator.
-- Note: `docs/output-catalog.md` is now listed in both the CI `paths` build inputs (`.github/workflows/ci.yml`) and the hook pattern, so a catalog-only edit runs `test/architecture/catalog-uat/` checks. Other `docs/**` files remain outside the build inputs.
+- Note: `docs/output-catalog.md` and `docs/json-output.md` are listed in both the CI `paths` build inputs (`.github/workflows/ci.yml`) and the hook pattern, because tests under `test/architecture/` read them. An edit to either one runs the checks. Other `docs/**` files remain outside the build inputs.
 
 ## Open Backlog Items (from `.planning/BACKLOG.md`)
 

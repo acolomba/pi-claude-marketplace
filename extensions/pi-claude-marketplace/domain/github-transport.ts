@@ -3,10 +3,10 @@
 // SG-SSH-02, SG-SSH-03: the transport plan of a marketplace clone, as Claude
 // Code orders it. Only a GitHub source spelled `owner/repo` asks the ssh
 // probe, and only a probe that found the user's ssh authenticated puts SSH
-// first; any other answer clones over HTTPS first (OQ-1). A forced transport
+// first; any other answer clones over HTTPS first. A forced transport
 // clones once over HTTPS and asks nothing (D-SG-24, D-SG-21). Every other
 // source clones once, as written. A url source whose address names a GitHub
-// repository notes the transport of its scheme (D-SG-22, OQ-3): `via-ssh`
+// repository notes the transport of its scheme (D-SG-22): `via-ssh`
 // over ssh, `via-https` for `https:`, and `via-http` for `http:` (IN-A-02).
 // Claude Code notes no url clone, so this is the recorded decision that every
 // GitHub clone names its transport.
@@ -44,7 +44,7 @@ export interface TransportAttempt {
 /**
  * What makes every GitHub clone use HTTPS with no probe:
  * `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` (D-SG-24), or the GitHub base override
- * (D-SG-21, OQ-2).
+ * (D-SG-21).
  */
 export type TransportForce = "prefer-https" | "base-override";
 
@@ -87,7 +87,7 @@ const HTTPS_URL = /^https:/i;
 const HTTP_URL = /^http:/i;
 
 /**
- * OQ-1: whether a GitHub source was written as `owner/repo` (with a ref or
+ * Whether a GitHub source was written as `owner/repo` (with a ref or
  * not), the one spelling Claude Code probes for. A GitHub URL clones as
  * written. The marketplace and plugin plans share it, so they cannot
  * disagree on which spelling probes.
@@ -153,7 +153,7 @@ export function addressTransport(url: string): GitHubTransport {
 }
 
 /**
- * D-SG-22, OQ-3: the note of a clone of `url`, an address cloned as written,
+ * D-SG-22: the note of a clone of `url`, an address cloned as written,
  * over `transport`. An address that folds to a GitHub repository
  * (`gitHubAddressOf`) is noted by its scheme: `via-ssh` for an scp address or
  * an ssh scheme, `via-https` for `https:`, and `via-http` for `http:`

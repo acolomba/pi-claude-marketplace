@@ -1464,7 +1464,7 @@ async function runInstallLedgerBody(
         path.join(installCtx.resolved.pluginRoot, installCtx.resolved.hooksConfigPath),
         "utf8",
       );
-      // MATCH-03 / A1 projectRoot fallback: cwd doubles as projectRoot.
+      // MATCH-03 projectRoot fallback: cwd doubles as projectRoot.
       const ifCtx = { homedir: homedir(), cwd: installCtx.cwd, projectRoot: installCtx.cwd };
       const parsed = parseHooksConfig(raw, ifCtx, compileIfPredicate);
       if (!parsed.ok) {

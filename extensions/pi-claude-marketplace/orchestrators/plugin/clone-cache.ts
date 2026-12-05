@@ -783,7 +783,7 @@ export async function materializeUnpinnedSource(
  * DEFAULT_GIT_OPS) stays confined to this file, never surfaced to
  * install/list/info.
  *
- * D-2-03, D-SG-18, OQ-4: a cold clone runs over the attempts of
+ * D-2-03, D-SG-18: a cold clone runs over the attempts of
  * `transport`'s plan (`runCloneStep`), and so do a warm refresh's freshness
  * check and re-clone (`mirrorRefreshPlans`); each sends its attempt's wire
  * URL, never the canonical `cloneUrl` the key hashes.
@@ -916,7 +916,7 @@ async function installedRootsInMirror(
 }
 
 /**
- * OQ-4: the plans of a mirror refresh. The freshness check and the re-clone
+ * The plans of a mirror refresh. The freshness check and the re-clone
  * both run over the caller's `transport`'s plan, and the re-clone records its
  * note under the transport's subject. D-SG-10: each re-clone attempt makes
  * the mirror's depth-1 clone of its ref, or of the default branch, and
@@ -944,7 +944,7 @@ function mirrorRefreshPlans(
 
 /**
  * D-SG-10 / SG-TRN-03: refresh the present mirror at `mirrorRoot` by re-clone
- * and swap, over the plans `mirrorRefreshPlans` gives (OQ-4). The keep
+ * and swap, over the plans `mirrorRefreshPlans` gives. The keep
  * variable of D-SG-15 is for marketplaces only, so an unreachable remote is
  * cloned again, and a mirror that cannot be moved aside fails as
  * `PluginMirrorInUseError`.
@@ -1119,7 +1119,7 @@ function gitMarketplaceSource(storedSource: unknown): GitHubSource | UrlSource |
  * the checkout asks for lazy fetch with the host's bundle. Any other git
  * marketplace first fetches the one commit, then checks it out locally.
  *
- * D-SG-39, CONTEXT follow-up: the checkout of a git marketplace's tag copy is
+ * D-SG-39: the checkout of a git marketplace's tag copy is
  * a marketplace checkout, so the marketplace submodule step then runs on the
  * copy with the host's bundle, as after the marketplace's own clone: it
  * fetches the submodules that hold the tag's plugin files and checks their
@@ -1429,9 +1429,8 @@ export async function resolveGitPluginRootWithSubdir(
  * commit, nor with a copy made before the step ran. `clone-gc.ts` accepts
  * both key shapes through `perCommitMirrorKey`. `marketplaceUrl` is derived through
  * the EXISTING `deriveMarketplaceUrl` (reused, not reinvented); a marketplace
- * checkout with no discoverable origin remote (RESEARCH assumption A2) still
- * needs a derivable key, so the URL half falls back to the marketplace's own
- * recorded name.
+ * checkout with no discoverable origin remote still needs a derivable key, so
+ * the URL half falls back to the marketplace's own recorded name.
  *
  * Unlike `seedSameRepoPluginMirrors`' best-effort sweep, a materialization
  * failure here PROPAGATES to the install -- there is no "install the current

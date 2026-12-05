@@ -314,9 +314,10 @@ test("D-PG10-12: a command that options resolve to a leading ~/ gives no config,
   assert.strictEqual(config, undefined);
 });
 
-// BLT-02: Pi resolves only `env` and `headers` values when it connects, so
-// every other field must hold Claude Code's value as written. The Pi
-// conformance test runs the `env` and `headers` rows through Pi's resolver.
+// BLT-02: of the fields this extension writes, Pi resolves only `env` and
+// `headers` values when it connects, so every other field must hold Claude
+// Code's value as written. The Pi conformance test runs the `env` and
+// `headers` rows through Pi's resolver.
 type WrittenAsIsField = Exclude<ExpansionField, "env" | "env-builtin" | "headers">;
 
 /** How one field sits in a Claude server object, and how to read it back from the config. */

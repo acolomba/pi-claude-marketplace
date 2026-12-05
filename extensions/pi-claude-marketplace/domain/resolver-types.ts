@@ -153,7 +153,7 @@ interface MaterializableFields {
     >
   >;
   // D-PG4-01: the listed skills paths of a root-source entry that do not load,
-  // each with the cause Claude Code 2.1.323 reports. A traversal is kept as
+  // each with the cause Claude Code reports. A traversal is kept as
   // written; a missing or file path is relative to the plugin root.
   refusedListedSkillPaths: Type.TOptional<
     Type.TArray<

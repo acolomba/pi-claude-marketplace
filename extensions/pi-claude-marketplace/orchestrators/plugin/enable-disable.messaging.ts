@@ -236,7 +236,7 @@ export function staleGateDropped(cause: Error): readonly ContentReason[] | undef
  * through the same plugin-clone classifier (D-PL7-01, D-PL7-11, D-SG-31), so
  * the direct row and `apply`'s row agree with install: `source missing` for a
  * 404, `authentication required` for a refused or missing credential, and the
- * last attempt's reason for a clone that failed over both transports (OQ-8).
+ * last attempt's reason for a clone that failed over both transports.
  * That rung runs first, because a `git-missing` failure keeps git's spawn
  * error, an ENOENT, as its cause, and the nested-ENOENT rung below would read
  * it as `source missing` where install reads `git missing` (D-SG-07).

@@ -168,9 +168,8 @@ interface SeededClones {
  * port would start before it starts, and no request leaves the machine.
  *
  * On the refreshing rows the zero asserted against this counter is a
- * measurement, not only a regression guard, and that was measured rather than
- * assumed: every seeded marketplace is a url source the workflow really
- * refreshes, and with both `gitOps: deps.gitOps` forwards deleted the trap
+ * measurement, not only a regression guard: every seeded marketplace is a url source the
+ * workflow really refreshes, and with both `gitOps: deps.gitOps` forwards deleted the trap
  * counts two runs per refreshed checkout, six on the all-marketplaces row,
  * and the seven refreshing rows go red. The freshness RECORDER beside the
  * zero carries the delegation claim.

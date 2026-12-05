@@ -28,7 +28,7 @@ function isPiServerConfig(entry: object): entry is McpServerConfig {
   );
 }
 
-// Pi 1.5.0 `createDefaultTransport` expands `~`, `~/...`, and on Windows
+// Pi `createDefaultTransport` expands `~`, `~/...`, and on Windows
 // `~\...` in `command` and in each `args` element to the home directory when
 // it starts a stdio server. Claude Code passes them as written.
 function piExpandsHome(value: string): boolean {

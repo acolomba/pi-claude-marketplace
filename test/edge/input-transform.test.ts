@@ -30,7 +30,7 @@ for (const { title, text, event, expected } of [
     expected: { action: "transform", text: "Deploy.", images: [IMAGE] },
   },
 ] satisfies { title: string; text: string; event: InputEvent; expected: InputEventResult }[]) {
-  test(`E8: ${title}`, () => {
+  test(title, () => {
     // act
     const transform = finishedTransform(text, event);
 

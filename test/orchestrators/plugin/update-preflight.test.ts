@@ -3052,7 +3052,7 @@ async function plannedTransport(transport: CloneTransport | undefined): Promise<
   return { first: plan.first, note: plan.note, notes: transport.notes, subject: transport.subject };
 }
 
-test("D-SG-19, OQ-4: an unpinned github update source refreshes its mirror and copies its commit over the plan of the command's context", async (t) => {
+test("D-SG-19: an unpinned github update source refreshes its mirror and copies its commit over the plan of the command's context", async (t) => {
   // arrange
   setGitHubBaseUrl(t, undefined);
   const sha = "5555555555555555555555555555555555555555";

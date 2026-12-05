@@ -1,6 +1,6 @@
 // bridges/hooks/hook-labels.ts
 //
-// The labels and error texts Claude Code 2.1.316 puts on a hook's outcome
+// The labels and error texts Claude Code puts on a hook's outcome
 // (D-CF5-11). A hook outcome is named by its event, and a tool event adds the
 // Claude tool name: `PreToolUse:Bash`. A denied tool call reaches the model as
 // `PreToolUse:Bash hook error: <reason>`; an exit-2 block as
@@ -12,7 +12,7 @@
 // `SessionStart:startup`. After `/compact`, each PostCompact hook shows as
 // `PostCompact [<command>] completed successfully` or `... failed` (D-BG-501).
 // A synchronous hook that fails without blocking shows the user one line, as
-// Claude Code 2.1.323 words it (D-PG5-11): `<label> hook error: Failed with
+// Claude Code words it (D-PG5-11): `<label> hook error: Failed with
 // non-blocking status code: <stderr>` for a failed exit, with `Error occurred
 // while executing hook command: <error>` after the prefix for a command that
 // cannot be spawned, and `<label> hook error: Failed to run: <error>` for an
@@ -35,20 +35,20 @@ import type { HookFailure } from "./exec-result.ts";
 const NO_STDERR_REASON = "No stderr output";
 const NO_DECISION_REASON = "Blocked by hook";
 
-// D-PG5-11: Claude Code 2.1.323's head of a non-blocking failure, and the
+// D-PG5-11: Claude Code's head of a non-blocking failure, and the
 // length at which its renderer cuts the line it shows.
 const NON_BLOCKING_PREFIX = "Failed with non-blocking status code: ";
 const FAILURE_LINE_LIMIT = 200;
 
-// D-PG5-13: Claude Code 2.1.323's reason in the stop notice of a hook whose
+// D-PG5-13: Claude Code's reason in the stop notice of a hook whose
 // `continue: false` gives none.
 const NO_STOP_REASON = "Execution stopped by hook";
 
-// D-PG5-13: Claude Code 2.1.323's notice of a prompt that a hook's
+// D-PG5-13: Claude Code's notice of a prompt that a hook's
 // `continue: false` stopped.
 const PROMPT_STOPPED = "Operation stopped by hook";
 
-// D-PG5-11: the em dash of Claude Code 2.1.323's missing-script notice. It
+// D-PG5-11: the em dash of Claude Code's missing-script notice. It
 // stays escaped because the fix-unicode-dashes hook rewrites a literal one.
 const MISSING_SCRIPT_DASH = "\u2014";
 
@@ -67,7 +67,7 @@ export function hookEventLabel(claudeEvent: string, piToolName?: string): string
  * D-CF5-14: the label Claude Code gives a hook of an event whose matcher
  * selects on a closed set, `<Event>:<value>`, `matchValue` being the value the
  * matcher compares: the SessionStart source, the SessionEnd reason, or the
- * compaction trigger. Claude Code 2.1.316 names a startup hook
+ * compaction trigger. Claude Code names a startup hook
  * `SessionStart:startup`.
  */
 export function hookMatchLabel(claudeEvent: string, matchValue: string): string {
@@ -108,7 +108,7 @@ export interface HookBlock {
 }
 
 /**
- * The notice a PreCompact block shows the user, as Claude Code 2.1.316
+ * The notice a PreCompact block shows the user, as Claude Code
  * reports a blocked compaction: `Compaction blocked by PreCompact hook:
  * <messages>`, one message per blocking hook in routing order, each as
  * `hookErrorText` writes it, joined by line breaks.
@@ -132,7 +132,7 @@ export function hookSaysText(label: string, text: string): string {
  * D-CF5-11 / D-CF5-24 / D-PG6-20: the notice a blocked prompt or expansion
  * shows the user, `<event> operation blocked by hook:\n<message>`, the
  * message as `hookErrorText` writes it. With `originalPrompt`, a blank line
- * and `Original prompt: <originalPrompt>` follow, as Claude Code 2.1.323 ends
+ * and `Original prompt: <originalPrompt>` follow, as Claude Code ends
  * the notice on both events.
  */
 export function promptBlockedText(
@@ -148,7 +148,7 @@ export function promptBlockedText(
 
 /**
  * D-BG-501: one line of the notice that lists how each PostCompact hook ended
- * after `/compact`, as Claude Code 2.1.319 words it: `PostCompact [<command>]
+ * after `/compact`, as Claude Code words it: `PostCompact [<command>]
  * completed successfully` or `PostCompact [<command>] failed`, then `: ` and
  * the trimmed output when there is any.
  */
@@ -172,7 +172,7 @@ export function hookErrorText(
   return `${label} hook error: ${blockMessage(reason, command, fromStderr)}`;
 }
 
-// D-PG5-11: the line Claude Code 2.1.323 shows for a failure text: its first
+// D-PG5-11: the line Claude Code shows for a failure text: its first
 // line that is not blank, trimmed, and cut to 200 string units and then `…`.
 // The text is trimmed first, so its first line is that line.
 function failureLine(text: string): string {
@@ -182,7 +182,7 @@ function failureLine(text: string): string {
   return line.length > FAILURE_LINE_LIMIT ? `${line.slice(0, FAILURE_LINE_LIMIT)}…` : line;
 }
 
-// D-PG5-11: the whole failure text before the cut, as Claude Code 2.1.323
+// D-PG5-11: the whole failure text before the cut, as Claude Code
 // builds it for each kind of failure that is cut.
 function failureMessage(failure: Exclude<HookFailure, { kind: "missing-script" }>): string {
   switch (failure.kind) {
@@ -206,7 +206,7 @@ export interface FailedHook {
   readonly scope: Scope;
 }
 
-// D-PG5-08 / D-PG5-11: Claude Code 2.1.323's text for the exit 2 of a missing
+// D-PG5-08 / D-PG5-11: Claude Code's text for the exit 2 of a missing
 // script, with this extension's reinstall command for the hook's own plugin
 // and scope in place of upstream's `/plugin` sentence.
 function missingScriptMessage(stderr: string, hook: FailedHook): string {
@@ -219,7 +219,7 @@ function missingScriptMessage(stderr: string, hook: FailedHook): string {
 
 /**
  * D-PG5-11: the notice of a synchronous hook that failed without blocking, as
- * Claude Code 2.1.323 shows it, on one line: `<label> hook error: ` and the
+ * Claude Code shows it, on one line: `<label> hook error: ` and the
  * first line of the failure text that is not blank, cut to 200 characters,
  * prefix included. A failed exit reads `Failed with non-blocking status code:
  * <stderr>`, or `No stderr output`; a command that cannot be spawned adds
@@ -236,7 +236,7 @@ export function hookFailureText(label: string, failure: HookFailure, hook: Faile
 }
 
 /**
- * D-PG5-13: the notice of a hook's `continue: false`, as Claude Code 2.1.323
+ * D-PG5-13: the notice of a hook's `continue: false`, as Claude Code
  * shows it: `<label> hook stopped continuation: <reason>`, with `Execution
  * stopped by hook` for an undefined or empty reason.
  */
@@ -246,7 +246,7 @@ export function hookStoppedText(label: string, reason: string | undefined): stri
 
 /**
  * D-PG5-13: the notice of a prompt that a UserPromptSubmit hook's `continue:
- * false` stopped, as Claude Code 2.1.323 shows it: `Operation stopped by hook:
+ * false` stopped, as Claude Code shows it: `Operation stopped by hook:
  * <stopReason>`, or `Operation stopped by hook` for an undefined or empty
  * reason.
  */

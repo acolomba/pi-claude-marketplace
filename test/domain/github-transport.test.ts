@@ -101,7 +101,7 @@ for (const { raw, repo, url } of [
   { raw: "acme/tools#main", repo: "tools", url: "git@github.com:acme/tools.git" },
   { raw: "acme/tools.git", repo: "tools.git", url: "git@github.com:acme/tools.git" },
 ]) {
-  test(`OQ-1: probes for the owner/repo spelling ${raw} and clones ${url} over ssh`, async () => {
+  test(`probes for the owner/repo spelling ${raw} and clones ${url} over ssh`, async () => {
     // arrange
     const source = { ...OWNER_REPO, raw, repo } satisfies GitHubSource;
     const { probe, calls } = probeAnswering("configured");
@@ -150,7 +150,7 @@ for (const force of ["prefer-https", "base-override"] as const) {
 }
 
 for (const raw of ["https://github.com/acme/tools", "http://github.com/acme/tools.git"]) {
-  test(`OQ-1: clones the github URL source ${raw} over https with the via-https note and runs no probe`, async () => {
+  test(`clones the github URL source ${raw} over https with the via-https note and runs no probe`, async () => {
     // arrange
     const source = { ...OWNER_REPO, raw } satisfies GitHubSource;
     const { probe, calls } = probeAnswering("configured");
@@ -225,7 +225,7 @@ for (const { raw, transport, note } of [
   { raw: "http://github.com/acme/tools", transport: "https", note: "via-http" },
   { raw: "http://github.com/acme/tools.git", transport: "https", note: "via-http" },
 ] as const) {
-  test(`D-SG-22, OQ-3: clones the GitHub url source ${raw} once as written with the ${note} note and no probe`, async () => {
+  test(`D-SG-22: clones the GitHub url source ${raw} once as written with the ${note} note and no probe`, async () => {
     // arrange
     const source = { kind: "url", raw, url: raw } satisfies UrlSource;
     const { probe, calls } = probeAnswering("configured");
@@ -242,7 +242,7 @@ for (const { raw, transport, note } of [
   });
 }
 
-test("D-SG-21, OQ-3: keeps the ssh note of an scp GitHub url source while the base override forces GitHub clones", async () => {
+test("D-SG-21: keeps the ssh note of an scp GitHub url source while the base override forces GitHub clones", async () => {
   // arrange
   const raw = "git@github.com:acme/tools.git";
   const source = { kind: "url", raw, url: raw } satisfies UrlSource;

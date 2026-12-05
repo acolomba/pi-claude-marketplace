@@ -3,8 +3,8 @@
 // SG-PRC-05: reads the kind of a failed git command from its exit code and its
 // stderr. platform/git-process.ts sets `LC_MESSAGES=C` on every command, so
 // git prints its messages in English in every locale. Each row of the table
-// below comes from git's own text (the E15 corpus, git 2.43) or from the
-// OpenSSH text that git passes through (the E16 corpus). The first row that
+// below comes from git's own text or from the
+// OpenSSH text that git passes through. The first row that
 // matches wins, so the order is part of the contract:
 //
 // - A changed host key also prints `Host key verification failed`, so its

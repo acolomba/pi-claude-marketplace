@@ -11,12 +11,12 @@
 // D-SG-15: with `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE` true, a
 // checkout whose remote cannot be reached is kept as it is.
 //
-// SG-SSH-02, OQ-4: the freshness check and the re-clone each run over a
+// SG-SSH-02: the freshness check and the re-clone each run over a
 // transport plan, as Claude Code's refresh lists and clones a source's URLs in
 // order. A marketplace refresh plans from the declared source with the
-// marketplace probe rule; the checkout's recorded `origin` picks no URL
-// (CONTEXT [Identity], OQ-5), except for a url record an earlier version wrote
-// under a URL that names no git repository (D-PL5-04).
+// marketplace probe rule; the checkout's recorded `origin` picks no URL,
+// except for a url record an earlier version wrote under a URL that names no
+// git repository (D-PL5-04).
 //
 // The same swap refreshes a marketplace checkout and a plugin mirror. A
 // marketplace swap writes the MA-12 ownership marker into staging; a mirror
@@ -65,7 +65,7 @@ import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { GitAuthBundle, GitHubSshOps, GitOps } from "./shared.ts";
 
 /**
- * Q-01: the ownership marker `marketplace add` and a refresh write into `.git/`
+ * The ownership marker `marketplace add` and a refresh write into `.git/`
  * of every clone they create, before the rename into `sources/<name>`. The
  * name and the `.git/` location are a user contract: renaming either orphans
  * every leftover created before the rename, which then refuses as
@@ -79,7 +79,7 @@ export function ownershipMarkerPath(cloneDir: string): string {
 }
 
 /**
- * Q-01 / NFR-1 / NFR-10: write the ownership marker into the staging clone.
+ * NFR-1 / NFR-10: write the ownership marker into the staging clone.
  * `assertPathInside` refuses a `.git` that is a symlink, so the write stays
  * inside `stagingDir`.
  */
@@ -105,7 +105,7 @@ export interface RefreshCheckout {
 }
 
 /**
- * OQ-5, D-PL5-04: the URL the checkout of a url record that names no git URL
+ * D-PL5-04: the URL the checkout of a url record that names no git URL
  * was cloned from. An earlier version recorded a url marketplace under an
  * https URL ending in `.json`, which now reads as a hosted catalog, so only
  * the checkout's recorded `origin` says where its repository lives. Any other
@@ -128,12 +128,12 @@ async function legacyCloneUrl(
 }
 
 /**
- * SG-SSH-02, CONTEXT [Identity], OQ-5: the plans of a marketplace refresh of
+ * SG-SSH-02: the plans of a marketplace refresh of
  * `source`, which `marketplace update`, the autoupdate pass, and `plugin
  * update`'s marketplace sync (PUP-2) share. Each plan is the declared source's
  * (`planMarketplaceClone`), so an `owner/repo` source probes once for the
- * freshness list and once more for a re-clone, as Claude Code's refresh does
- * (CONTEXT [Probe]), and a url source lists and clones its clone URL alone;
+ * freshness list and once more for a re-clone, as Claude Code's refresh does,
+ * and a url source lists and clones its clone URL alone;
  * the checkout's recorded origin picks no URL, except for the legacy url
  * record `legacyCloneUrl` names. Only a github source reads what forces HTTPS,
  * so a url refresh never reads the GitHub base (GHB-02). D-SG-40: the re-clone
@@ -216,7 +216,7 @@ export interface CloneSwapArgs {
    */
   readonly stagingDir: string;
   /**
-   * SG-SSH-02, OQ-4: the plan the freshness `ls-remote` runs over, made only
+   * SG-SSH-02: the plan the freshness `ls-remote` runs over, made only
    * when the check asks the remote, so a full-SHA ref or an unreadable `HEAD`
    * probes nothing. Each attempt runs in turn until one answers.
    */
@@ -351,7 +351,7 @@ function attemptAuth(
 type RemoteAnswer = { readonly kind: "answered"; readonly oid: string | undefined } | Unreachable;
 
 /**
- * SG-SSH-02, OQ-4: `ls-remote` over `attempt`, then over each attempt the
+ * SG-SSH-02: `ls-remote` over `attempt`, then over each attempt the
  * plan gives after a failure, until one answers, as Claude Code's refresh
  * walks its URL list, with Claude Code's debug line for each fallback. A
  * failure that says nothing about the remote is thrown at once; when no
@@ -467,7 +467,7 @@ async function restoreInterruptedBackup(args: CloneSwapArgs): Promise<void> {
  * acted on it, and a stored credential the host refused in any attempt is
  * thrown first (GAUTH-04). A re-clone that failed over both transports throws
  * its own error, which names both attempts, as Claude Code's refresh does
- * (D-SG-22, OQ-8, upstream `wqo`).
+ * (D-SG-22, upstream `wqo`).
  */
 function refreshFailure(freshness: Freshness, cloneFailure: unknown): unknown {
   if (freshness.kind !== "unreachable") {
@@ -680,7 +680,7 @@ async function swapIn(args: CloneSwapArgs, stagingDir: string): Promise<CloneSwa
  * is put back first. A current checkout is left alone. A stale one is cloned
  * again into staging and swapped in; a failed clone leaves the live checkout
  * untouched, and a failed move-in puts the old checkout back. The caller holds
- * the scope's state lock around the whole refresh (Q13).
+ * the scope's state lock around the whole refresh.
  */
 export async function refreshCloneBySwap(args: CloneSwapArgs): Promise<CloneSwapResult> {
   await recoverInterruptedSwap(args);

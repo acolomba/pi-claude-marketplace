@@ -220,7 +220,7 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
     // leads its brace with the convergence marker, then carries the re-resolved
     // dropped-component kinds through the shared narrowUnsupportedKinds seam
     // (lspServers -> lsp). The marketplace was already added, so its header is
-    // bare (no status token). SEV-03 / A3: a benign promotion stays info -- no
+    // bare (no status token). SEV-03: a benign promotion stays info -- no
     // expectedSeverity.
     "backfill-partially-installed": {
       pi: piWithBothLoaded(),
@@ -281,7 +281,7 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
     // grew re-resolved clean, so the row takes the `installed` byte form a fresh
     // install renders and the convergence marker is the only thing separating
     // the two. Probe with every companion loaded, so no soft-dep marker fires
-    // and this state isolates the marker. SEV-03 / A3: a benign promotion stays
+    // and this state isolates the marker. SEV-03: a benign promotion stays
     // info -- no expectedSeverity.
     "backfill-installed": {
       pi: piWithAllLoaded(),

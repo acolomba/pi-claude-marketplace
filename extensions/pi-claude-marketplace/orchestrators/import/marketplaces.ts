@@ -75,7 +75,7 @@ function nestedMarketplaceSource(src: Record<string, unknown>): string | undefin
  * MURL-07 / D-76-13: read BOTH the flat legacy shape (`{directory}`,
  * `{github:{repo}}`) AND the upstream nested `{source:{...}}` shape. Reading
  * both is the no-regression path: the current code and its tests exercise
- * the flat shape, while the official docs (verified 2026-07-11) document only
+ * the flat shape, while the official docs document only
  * the nested shape.
  */
 function marketplaceSourceFromExtra(entry: unknown): string | undefined {

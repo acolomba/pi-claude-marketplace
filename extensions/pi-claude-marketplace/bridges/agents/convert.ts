@@ -54,7 +54,7 @@ const SUPPORTED_SOURCE_FIELDS = new Set([
 ]);
 
 /**
- * AG-7 / D-CF4-07 as amended by D-PG1-15: Claude Code 2.1.328's model aliases,
+ * AG-7 / D-CF4-07 as amended by D-PG1-15: Claude Code's model aliases,
  * keyed lower-case, mapped to the first-party models they select. `best`
  * selects opus, as upstream's `best:"opus"` does. `claude-fable-5-2` needs
  * Pi 1.5.1, the peer floor. `opusplan` runs a subagent on sonnet, because its
@@ -132,7 +132,7 @@ interface McpGrantMatch {
 /**
  * MGRT-01 / D-PG1-10: the `excludeTools` name of one per-tool MCP disallow is
  * the name under which the form's MCP implementation registers the tool.
- * pi-mcp-adapter 7.0.1 replaces each `.` with `_` and cuts names over 64
+ * pi-mcp-adapter replaces each `.` with `_` and cuts names over 64
  * characters; Pi's built-in MCP uses its own registered name.
  */
 function excludeNameFor(
@@ -200,7 +200,7 @@ interface OmittedToolMapping extends ToolMappingBase {
   /**
    * Names for `excludeTools:`: source disallowedTools via TOOL_MAP, plus each
    * per-tool MCP name of a written server as the form's implementation names
-   * the registered tool (MGRT-01, D-PG1-10). pi-mcp-adapter 7.0.1 replaces
+   * the registered tool (MGRT-01, D-PG1-10). pi-mcp-adapter replaces
    * each `.` with `_` and cuts a name over 64 characters.
    */
   readonly excludeTools: string[];
@@ -587,7 +587,7 @@ function explicitExcludeTools(kept: readonly string[], disallow: ExplicitDisallo
 /**
  * ANAME-02 / MGRT-01 / D-PG1-10: the `excludeTools` name of a per-tool MCP
  * disallow is the name its form's MCP implementation registers. pi-mcp-adapter
- * 7.0.1 replaces each `.` with `_` and cuts names over 64 characters. A
+ * replaces each `.` with `_` and cuts names over 64 characters. A
  * whole-server name has no `excludeTools` form.
  */
 function perToolMcpName(token: string, grants: readonly McpGrant[]): string | undefined {
@@ -1138,7 +1138,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
  * Claude Code forces the background for `background: true`.
  *
  * D-CF6-10 amends D-CF4-05: an agent that runs plugin MCP tools always gets
- * `async: true`, even for `background: false`. pi-subagents 0.84.0 loads no
+ * `async: true`, even for `background: false`. pi-subagents loads no
  * ambient extension, pi-mcp-adapter among them, into a foreground child
  * (its docs/agents.md), so a foreground launch could not reach the tools.
  */
@@ -1241,7 +1241,7 @@ function excludeToolsField(names: readonly string[]): {
  * derived from this table, which keeps the stage layer's generic
  * `dropped fields:` summary and these warnings in lockstep.
  *
- * D-CF4-05: Claude Code 2.1.316 also ignores `initialPrompt`, `observer`,
+ * D-CF4-05: Claude Code also ignores `initialPrompt`, `observer`,
  * `observerMessage`, and `observeSubagents` for plugin agents, with a
  * warning of its own, so each gets the same guided warning. `memory`,
  * `maxTurns`, `isolation`, `color`, `omitClaudeMd`, `autoCompactWindow`, and

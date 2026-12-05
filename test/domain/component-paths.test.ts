@@ -304,9 +304,9 @@ describe("collectStrictComponentPaths", () => {
 
   const REPLACE_KINDS = ["agents", "workflows"] as const;
 
-  // D-CF1-06: Claude Code 2.1.316 reads the conventional agents and workflows
+  // D-CF1-06: Claude Code reads the conventional agents and workflows
   // folders only when the kind's declaration is falsy, and always reads
-  // `skills/`. D-CF3-04 (E4): it reads `commands/` unless `plugin.json`
+  // `skills/`. D-CF3-04: it reads `commands/` unless `plugin.json`
   // declares `commands`, in the order folder, `plugin.json` paths, entry paths.
   const folderRuleCases: readonly FolderRuleCase[] = [
     ...REPLACE_KINDS.flatMap((kind): FolderRuleCase[] => [
@@ -477,7 +477,7 @@ describe("collectStrictComponentPaths", () => {
     readonly shadowedFolders: readonly string[] | undefined;
   }
 
-  // D-CF1-06: Claude Code 2.1.316 names a conventional folder that a declaration
+  // D-CF1-06: Claude Code names a conventional folder that a declaration
   // leaves unread, unless a declared path is that folder or lies inside it.
   const shadowedFolderCases: readonly ShadowedFolderCase[] = [
     {
@@ -718,7 +718,7 @@ describe("collectStrictComponentPaths", () => {
     );
   });
 
-  // D-CF3-03: Claude Code 2.1.316 refuses the manifest for each of these
+  // D-CF3-03: Claude Code refuses the manifest for each of these
   // entries, so the plugin is unavailable. The valid `alpha` entry stays.
   for (const { title, beta, note } of [
     {

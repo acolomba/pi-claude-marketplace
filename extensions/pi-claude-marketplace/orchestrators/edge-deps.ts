@@ -68,10 +68,8 @@ import type { InstalledRecordView } from "./plugin/list-installed-row.ts";
 // test alike -- names these declarations. Neither shape can drift, because
 // there is no second declaration of either to drift from.
 //
-// Do not reintroduce an edge-side mirror of either one. The old mirror
-// carried a claim that a rename would be caught by the edge-side compile,
-// and that claim was measured false: the mirrors were compared
-// structurally, so a single-field rename on one side still compiled (the
+// Do not add an edge-side mirror of either one. A mirror is compared
+// structurally, so a single-field rename on one side still compiles (the
 // same optional-field silent-omission class this repo has hit before).
 // ---------------------------------------------------------------------------
 

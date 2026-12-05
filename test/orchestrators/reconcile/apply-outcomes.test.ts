@@ -1532,7 +1532,7 @@ describe("installFailedOutcomes", () => {
     assert.equal(String(dependency.cause.cause).includes(SECRET), false);
   });
 
-  test("D-SG-22, OQ-3: an install call that cloned nothing gives neither row a clone", () => {
+  test("D-SG-22: an install call that cloned nothing gives neither row a clone", () => {
     // arrange
     const failedInstall = {
       error: cascadeError("lib@mp"),
@@ -1919,7 +1919,7 @@ describe("withMoveClone", () => {
     assert.deepStrictEqual(moved, outcomes);
   });
 
-  test("D-SG-22, OQ-3: a move that cloned nothing leaves every row as it is", () => {
+  test("D-SG-22: a move that cloned nothing leaves every row as it is", () => {
     // arrange
     const outcomes: PerEntryOutcome[] = [
       converged({ ...base, status: "updated", from: "1.0.0", to: "2.0.0", dependencies: [] }),

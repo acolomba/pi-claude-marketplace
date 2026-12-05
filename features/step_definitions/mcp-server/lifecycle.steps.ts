@@ -72,7 +72,7 @@ Given(
   },
 );
 
-// pi-mcp-adapter 7.0.1's `/mcp-adapter enable <key>` removes `disabled` from
+// pi-mcp-adapter's `/mcp-adapter enable <key>` removes `disabled` from
 // the entry under the key and keeps every other member, the marker included.
 Given(
   "the user has enabled the mcp server {string} in the mcp-adapter.json file of the {word} scope",

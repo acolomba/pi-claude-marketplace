@@ -18,7 +18,7 @@
 // the supportability gate lives in TOOL-02(c) (a sibling concern). The
 // schema's only structural gates are JSON shape (object with array values)
 // and -- conditionally -- the REQUIRED `command` field on a `type: "command"`
-// handler entry (Claude's Discretion locked in 57-CONTEXT.md).
+// handler entry.
 //
 // D-57-04: structural parse failures (invalid JSON, structural shape mismatch,
 // missing REQUIRED `command` on a `type: "command"` handler) surface through
@@ -260,7 +260,7 @@ export type HookConfigParseResult<P> =
  *
  * `ctx` is the `ResolveHookIfContext` consumed by the path-glob
  * compiler; production call sites construct it from the in-scope
- * `ExtensionContext.cwd` per the A1 projectRoot fallback.
+ * `ExtensionContext.cwd` per the projectRoot fallback.
  *
  * `options.skipIfMap` short-circuits the `if`-predicate side-Map walk for
  * callers that only need the installable verdict (resolver `list`/`info`

@@ -28,7 +28,7 @@
 // clone-carrying rows that zero CAN rise, which is what separates it from a
 // regression guard: deleting the handler's single `gitOps: deps.gitOps`
 // forward drops the add workflow onto `DEFAULT_GIT_OPS`, whose clone starts
-// system git -- measured, the trap counts one run on each of the seven
+// system git -- the trap counts one run on each of the seven
 // clone-carrying rows, before any git process starts, and exactly those rows
 // go red. What the zero states there, beside the clone recorder, is that the
 // clone was carried out by the injected port and never by system git. On the
@@ -185,11 +185,11 @@ interface HermeticScope {
  *
  * Unlike the read-only siblings in this tier, the zero asserted against this
  * counter CAN rise, and that is what makes it a measurement rather than a
- * regression guard: every delegating case drives a URL source the workflow
- * MUST clone, so the git work really happens -- what the zero says is that it
- * was carried out by the INJECTED port and never by system git. Measured:
- * with the handler's single `gitOps: deps.gitOps` forward deleted, the add
- * workflow falls back to `DEFAULT_GIT_OPS` and this counter reads 1.
+ * regression guard: every delegating case drives a URL source the workflow MUST
+ * clone, so the git work really happens -- what the zero says is that it was
+ * carried out by the INJECTED port and never by system git. With the handler's
+ * single `gitOps: deps.gitOps` forward deleted, the add workflow falls back to
+ * `DEFAULT_GIT_OPS` and this counter reads 1.
  *
  * The door is not `https.request`: system git is a child process that opens
  * its own connections, so a spy on Node's HTTP client records zero whatever

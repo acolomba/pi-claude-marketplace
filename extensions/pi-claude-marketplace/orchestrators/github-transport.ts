@@ -83,7 +83,7 @@ export function cloneNoteOf(notes: GitHubCloneNotes, subject: string): CloneNote
 }
 
 /**
- * D-SG-24, D-SG-21, OQ-2: what forces every GitHub clone of this command onto
+ * D-SG-24, D-SG-21: what forces every GitHub clone of this command onto
  * one HTTPS attempt, or undefined when nothing does. Claude Code's
  * `PREFER_HTTPS_VARIABLE` in `env` forces it first. The GitHub base override
  * forces it next, because every GitHub address reaches the base anyway and the
@@ -153,7 +153,7 @@ function asError(error: unknown): Error {
 }
 
 /**
- * D-SG-22 / OQ-8, upstream `wqo`: the error of a clone whose two attempts
+ * D-SG-22, upstream `wqo`: the error of a clone whose two attempts
  * both failed. On the marketplace surface, two failures with the same
  * message give the second error unchanged; any other pair gives one error
  * that names both attempts.

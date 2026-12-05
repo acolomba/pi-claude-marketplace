@@ -587,7 +587,7 @@ describe("originMatchesSource", () => {
   ];
 
   for (const { originUrl, source } of MATCHING_ORIGINS) {
-    test(`Q-03: recognizes origin ${originUrl} as the ${source.raw} source`, () => {
+    test(`recognizes origin ${originUrl} as the ${source.raw} source`, () => {
       // arrange
       const expectedMatch = true;
 
@@ -653,7 +653,7 @@ describe("originMatchesSource", () => {
   });
 
   for (const { kind, originUrl, source } of FOREIGN_ORIGINS) {
-    test(`Q-03: refuses an origin that is ${kind}`, () => {
+    test(`refuses an origin that is ${kind}`, () => {
       // arrange
       const expectedMatch = false;
 

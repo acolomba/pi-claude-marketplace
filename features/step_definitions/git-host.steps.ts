@@ -206,7 +206,7 @@ Given(
   },
 );
 
-// SG-TRN-02, E3-PIN: the repository serves protocol v0 with no SHA wants, so a
+// SG-TRN-02: the repository serves protocol v0 with no SHA wants, so a
 // fetch of a commit by its SHA is refused while a clone and a fetch of a ref
 // still serve.
 Given(

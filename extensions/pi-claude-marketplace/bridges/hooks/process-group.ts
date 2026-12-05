@@ -4,7 +4,7 @@
 //
 // Both lanes spawn a hook with `detached` on every platform but Windows, so
 // the hook leads a process group of its own, and they send every signal to
-// that group. Claude Code 2.1.319 spawns and signals its command hooks the
+// that group. Claude Code spawns and signals its command hooks the
 // same way. A shell-form hook runs as `/bin/sh -c '<command>'`, and the shell
 // can run the command as a child instead of in its own place: dash does so
 // for a lone command on Ubuntu, and every shell does so for `a || b`, `a; b`,

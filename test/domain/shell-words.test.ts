@@ -15,7 +15,7 @@ interface ResidualRow extends TokenRow {
   readonly upstream: readonly string[];
 }
 
-// The golden vectors: Claude Code 2.1.316's `c$o` over tree-sitter-bash 0.25.1,
+// The golden vectors: Claude Code's `c$o` over tree-sitter-bash,
 // one row per input of the research table (D-CF1-01).
 const GOLDEN_ROWS: readonly TokenRow[] = [
   { text: "Ada Lovelace", tokens: ["Ada", "Lovelace"] },

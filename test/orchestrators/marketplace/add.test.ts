@@ -450,7 +450,7 @@ async function withTmpScope<T>(
   }
 }
 
-/** The ownership marker `marketplace add` writes into every clone it creates (Q-01). */
+/** The ownership marker `marketplace add` writes into every clone it creates. */
 const OWNERSHIP_MARKER = path.join(".git", "pi-claude-marketplace.json");
 
 const OWNERSHIP_MARKER_BYTES = '{\n  "generatedBy": "pi-claude-marketplace"\n}\n';
@@ -809,7 +809,7 @@ test("D-SG-22: notifyAddFailure names the clone a caught add ran, as the add's o
   });
 });
 
-test("D-SG-22, OQ-3: notifyAddFailure names no clone when its collector holds none", () => {
+test("D-SG-22: notifyAddFailure names no clone when its collector holds none", () => {
   // arrange
   const { ctx, run, notifications } = makeCtx();
 
@@ -959,7 +959,7 @@ const SSH_PUBLICKEY_FAILURE = new GitCommandError(
   { operation: "clone --depth", exitCode: 128 },
 );
 
-test("D-SG-22, OQ-8: fails as the last attempt's reason, with both attempts in the error, when both transports fail", async () => {
+test("D-SG-22: fails as the last attempt's reason, with both attempts in the error, when both transports fail", async () => {
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
     const { ctx, run } = makeCtx();
@@ -995,7 +995,7 @@ test("D-SG-22, OQ-8: fails as the last attempt's reason, with both attempts in t
   });
 });
 
-test("D-SG-22, OQ-8: shows both attempts in the cause of the failed row when both transports fail", async () => {
+test("D-SG-22: shows both attempts in the cause of the failed row when both transports fail", async () => {
   await withTmpScope(async ({ cwd }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
@@ -1147,7 +1147,7 @@ test("MA-6 / ATTR-07: pre-existing non-empty sources/<name>/ renders (failed) {s
     const note = notifications[0];
     // assert
     assert.ok(note);
-    // Post-manifest failure: subject is the derived marketplace name (A2).
+    // Post-manifest failure: subject is the derived marketplace name.
     // notify() prepends the UXG-07 summary line for error severity.
     assert.equal(
       note.message,
@@ -1164,7 +1164,7 @@ interface Ma12RecognizedOrigin {
   readonly note: string;
 }
 
-// MA-12 / Q-03 / D-SG-23: an owned leftover is recognized when its origin
+// MA-12 / D-SG-23: an owned leftover is recognized when its origin
 // names the source, with the host compared case-insensitively and every
 // GitHub spelling folded to one owner/repo, ssh forms and letter case
 // included.
@@ -1202,7 +1202,7 @@ const MA12_RECOGNIZED_ORIGINS: readonly Ma12RecognizedOrigin[] = [
 ];
 
 for (const { rawSource, origin, note } of MA12_RECOGNIZED_ORIGINS) {
-  test(`MA-12 / Q-03: an owned leftover whose origin is ${origin} recovers for ${rawSource}`, async () => {
+  test(`MA-12: an owned leftover whose origin is ${origin} recovers for ${rawSource}`, async () => {
     await withTmpScope(async ({ cwd, locations }) => {
       // arrange
       const { ctx, run, notifications } = makeCtx();
@@ -1303,7 +1303,7 @@ test("MA-13 / WR-03: a leftover without the ownership marker refuses as stale cl
   });
 });
 
-test("Q-01: a successful add leaves the ownership marker in the clone", async () => {
+test("a successful add leaves the ownership marker in the clone", async () => {
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
     const { ctx, run } = makeCtx();
@@ -1330,7 +1330,7 @@ test("Q-01: a successful add leaves the ownership marker in the clone", async ()
   });
 });
 
-test("Q-01 / NFR-10: a staging clone whose .git is a symlink refuses the marker write", async () => {
+test("NFR-10: a staging clone whose .git is a symlink refuses the marker write", async () => {
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
     const { ctx, run } = makeCtx(0);
@@ -2344,7 +2344,7 @@ test("MA-9 / MPA-02: a malformed manifest after clone renders (failed) {unparsea
 
     // (1) Routed through notify as a structured (failed) {unparseable} row.
     //     Pre-name failure (manifest unreadable, so no derived name) -> subject
-    //     is the raw source string (A2).
+    //     is the raw source string.
     const note = notifications[0];
     // assert
     assert.ok(note, "addMarketplace should notify on invalid manifest");
@@ -2477,7 +2477,7 @@ test("MA-10 / ATTR-07: unknown source kind renders (failed) {unsupported source}
     const { gitOps, state } = createGitOps();
 
     // ATTR-07: no raw throw -- the unsupported-source precondition routes
-    // through notify on the raw source subject (pre-clone, pre-name -> A2).
+    // through notify on the raw source subject (pre-clone, pre-name).
     // act
     await addMarketplace({
       ctx,

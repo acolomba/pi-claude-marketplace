@@ -77,7 +77,7 @@ export function isReservedRecordKey(name: string): boolean {
 }
 
 /**
- * MKT-01: the marketplace names Claude Code 2.1.310 reserves for the
+ * MKT-01: the marketplace names Claude Code reserves for the
  * anthropics GitHub organization, the official names plus the community and
  * plugin-directory names.
  */
@@ -148,7 +148,7 @@ export function marketplaceSourceRef(source: ParsedSource): string | undefined {
 
 /**
  * MKT-01 / D-PL5-28: Claude Code's refusal of the marketplace `name` a
- * manifest declares to `marketplace add`, or undefined when Claude Code 2.1.310
+ * manifest declares to `marketplace add`, or undefined when Claude Code
  * accepts it. The rules run in Claude Code's add order: a look-alike or one of
  * Claude Code's own names, the reserved set (D-PL5-01), a reserved name pinned
  * to a commit (D-SG-40), the `claudeai-` prefix, another spelling of a
@@ -221,7 +221,7 @@ const JOINED_LOOKALIKE = new RegExp(
 const JOINED_PREFIX_LIMIT = "anthropic".length + "directories".length + 1;
 
 /**
- * MKT-01 / D-PL5-28: Claude Code's strong look-alike test (2.1.282+), a name
+ * MKT-01 / D-PL5-28: Claude Code's strong look-alike test, a name
  * outside printable ASCII or one that matches the official pattern. An exact
  * reserved name, in any case, is never a look-alike: the reserved set owns it.
  */
@@ -282,7 +282,7 @@ function isRefusedLookalike(declaredName: string, registeredName: string | undef
     : isLookalike(declaredName);
 }
 
-/** MKT-01 / D-PL5-28: the names Claude Code 2.1.310 uses itself, by what each holds. */
+/** MKT-01 / D-PL5-28: the names Claude Code uses itself, by what each holds. */
 const CLAUDE_CODE_OWN_NAMES: ReadonlyMap<string, string> = new Map([
   ["inline", "--plugin-dir session plugins"],
   ["builtin", "built-in plugins"],
@@ -303,7 +303,7 @@ const CLAUDE_CODE_OWN_NAMES: ReadonlyMap<string, string> = new Map([
   ["gh", "plugins installed straight from a GitHub repository (reserved; not yet available)"],
 ]);
 
-/** MKT-01 / D-PL5-28: one of Claude Code's own names, in any case (2.1.275+). */
+/** MKT-01 / D-PL5-28: one of Claude Code's own names, in any case. */
 function ownNameRefusal(name: string): string | undefined {
   const lowered = name.toLowerCase();
   const holds = CLAUDE_CODE_OWN_NAMES.get(lowered);
@@ -357,7 +357,7 @@ const DIRECTORY_NAMES: ReadonlySet<string> = new Set([
 const SPELLING_ORDER = [ANTHROPIC_PLUGIN_DIRECTORY, ...RESERVED_MARKETPLACE_NAMES];
 
 /**
- * MKT-01 / D-PL5-28: another spelling of a reserved name (2.1.280+), such as
+ * MKT-01 / D-PL5-28: another spelling of a reserved name, such as
  * `claude.code.plugins` or `healthcare.`. The exact `anthropic-plugin-directory`
  * stays open to the anthropics organization, because Pi has no built-in
  * Anthropic Directory to own the name; its other spellings are refused.
@@ -389,7 +389,7 @@ function spellsReservedName(name: string, reserved: string): boolean {
 }
 
 /**
- * MKT-01 / D-PL5-28: an `Object.prototype` member name (2.1.296+), which Claude
+ * MKT-01 / D-PL5-28: an `Object.prototype` member name, which Claude
  * Code cannot register. A name the scope already records keeps working.
  */
 function objectMemberRefusal(name: string, recorded: boolean): string | undefined {
@@ -572,7 +572,7 @@ export function generatedCommandName(plugin: string, source: string): string {
 }
 
 /**
- * D-PG11-01 / PG-CMD-09: the name Claude Code 2.1.323 gives the command
+ * D-PG11-01 / PG-CMD-09: the name Claude Code gives the command
  * `source` of `plugin`, which a bridged command also answers to as an alias.
  * The plugin name and each `/`-separated segment of `source` are joined with
  * a colon on every platform, and nothing is elided. This amends D-141-01 for

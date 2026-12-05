@@ -192,7 +192,7 @@ Given(
   },
 );
 
-// Q-01 / MA-12: plants at `sources/<name>` the checkout an interrupted add
+// MA-12: plants at `sources/<name>` the checkout an interrupted add
 // leaves: a clone of the published marketplace whose `origin` is `origin`,
 // with the ownership marker `marketplace add` writes into every clone it
 // creates, a stale file, and no record.

@@ -281,7 +281,7 @@ async function readAndCachePluginHooksWith(
     return;
   }
 
-  // MATCH-03 / A1 projectRoot fallback: cwd doubles as projectRoot;
+  // MATCH-03 projectRoot fallback: cwd doubles as projectRoot;
   // homedir from `os.homedir()` anchors `~`-prefixed path globs in
   // `if`-field rules.
   const ifCtx = { homedir: homedir(), cwd: opts.cwd, projectRoot: opts.cwd };
@@ -650,7 +650,7 @@ type RunPhase = "idle" | "turn" | "between";
 
 /**
  * HKRL-03: whether the next model call of the run reads a context steered at
- * a compaction now, moved by Pi's run events. Pi 1.5.1's `runLoop` reads its
+ * a compaction now, moved by Pi's run events. Pi's `runLoop` reads its
  * steering queue after a turn ends and, when that read finds nothing, again
  * after the preparation that compacts; the retry after an overflow reads it
  * first. So the next call reads the steer when no steer waits ahead of it and,
@@ -919,7 +919,7 @@ async function hydrateCacheFromDisk(
       state = { ...DEFAULT_STATE };
     }
 
-    // MATCH-03 / A1 projectRoot fallback: pass opts.cwd as cwd +
+    // MATCH-03 projectRoot fallback: pass opts.cwd as cwd +
     // projectRoot for project scope; user-scope hydrate paths use
     // homedir-rooted paths so opts.cwd is the right "current project"
     // anchor for path globs.
@@ -1072,7 +1072,7 @@ async function tryHydrateOnePlugin(
     return;
   }
 
-  // MATCH-03 / A1 projectRoot fallback: cwd doubles as projectRoot;
+  // MATCH-03 projectRoot fallback: cwd doubles as projectRoot;
   // homedir from `os.homedir()` anchors `~`-prefixed path globs.
   const ifCtx = { homedir: homedir(), cwd, projectRoot: cwd };
   const result = parseHooksConfig(raw, ifCtx, compileIfPredicate);

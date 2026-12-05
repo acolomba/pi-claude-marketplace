@@ -41,7 +41,7 @@ import type { GitPluginRootResult, ResolveContext } from "../../domain/resolver-
 export type ManifestEntry = MarketplaceManifest["plugins"][number];
 
 /**
- * MIRR-05 / A1: read a git mirror's checked-out HEAD sha fs-only, matching the
+ * MIRR-05: read a git mirror's checked-out HEAD sha fs-only, matching the
  * on-disk ref layout the clone seam writes. Reads `<mirrorDir>/.git/HEAD`:
  *   - A symbolic ref (`ref: refs/heads/<b>`) resolves from the loose ref file
  *     `<mirrorDir>/.git/refs/heads/<b>` when present, else from

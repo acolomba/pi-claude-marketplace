@@ -131,7 +131,7 @@ export function candidateFor(
 /**
  * Classify a persisted install record into the finer installed-inventory state.
  *
- * Precedence (A4): `partially-installed` (install-time degrade) wins over the clean
+ * Precedence: `partially-installed` (install-time degrade) wins over the clean
  * upgrade signals -- a degraded record is never mis-split into `partially-upgradable`
  * or `upgradable`. A degraded record WITH a newer, NON-unavailable candidate is
  * `partially-installed-upgradable` (WR-02): the partial update is meaningful (promote
@@ -166,7 +166,7 @@ export function classifyInstalledRecord(
     return "installed";
   }
 
-  // FSTAT-01 / D-66-01 / A4: install-time degrade wins over the clean upgrade
+  // FSTAT-01 / D-66-01: install-time degrade wins over the clean upgrade
   // split. WR-02 / FSTAT-03: a degraded record WITH a newer, NON-unavailable
   // candidate is a real `update --partial` target (promote to `installed` if the
   // candidate is supported, re-apply the partial install if still

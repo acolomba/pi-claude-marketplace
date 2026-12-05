@@ -15,13 +15,12 @@
 // discovered with sourceName "build/web" and generatedName
 // "<plugin>:build:web", one colon per path segment.
 //
-// That convention is measured, not inferred. Claude Code 2.1.228 loaded
-// with `--plugin-dir` registers `acme:build:web` for that file and
-// `acme:build:web:prod` for `commands/build/web/prod.md`, read off the
-// `slash_commands` field of the `system`/`init` message it emits under
-// `--output-format stream-json`. Its own documentation contradicts the
-// binary: it calls the plugin `commands` field flat and gives a command
-// name as "file name without extension". Do not cite the nested-skills
+// That convention follows Claude Code's behavior, not its documentation. Claude Code
+// loaded with `--plugin-dir` registers `acme:build:web` for that file and
+// `acme:build:web:prod` for `commands/build/web/prod.md`, as the `slash_commands` field
+// of the `system`/`init` message it emits under `--output-format stream-json` shows. Its
+// documentation says otherwise: it calls the plugin `commands` field flat and gives a
+// command name as "file name without extension". Do not cite the nested-skills
 // passage here either -- a nested plugin SKILL is not registered by Claude
 // Code at all, so it is the one component kind that demonstrably does not
 // work the same way. The CM-2 elision is performed by
@@ -44,7 +43,7 @@
 // `assertPathInside(pluginRoot, ...)` when populating componentPaths).
 //
 // D-CF3-05: a declared `componentPaths.commands` entry may name a file as
-// well as a directory, as Claude Code 2.1.316 loads it (E5). Each entry is
+// well as a directory, as Claude Code loads it. Each entry is
 // classified once with `lstat` before anything reads it. A regular `.md`
 // file whose name does not start with a dot is one command, named from its
 // basename without `.md` (`cmds/sub/x.md` is `<plugin>:x`). A directory is
@@ -508,7 +507,7 @@ function nameMapKey(
 /**
  * D-CF3-03: why the file a map entry's `source` names is not a command file,
  * or `undefined` when it is one. A missing file is skipped too, as Claude
- * Code 2.1.316 loads the plugin without it.
+ * Code loads the plugin without it.
  */
 function mapSourceRefusal(source: string, stats: Stats | undefined): string | undefined {
   if (stats === undefined) {
@@ -543,7 +542,7 @@ function mapEntryOverrides(mapEntry: CommandMapEntry): { readonly overrides?: Co
 /**
  * D-CF3-03: the commands a `source` entry holds. A directory is walked as a
  * declared directory, and its key and overrides are ignored, as Claude Code
- * 2.1.316 does. A command file is one command named after the key, carrying
+ * does. A command file is one command named after the key, carrying
  * the overrides. A bad key or a source that is not a command file skips the
  * entry with a warning.
  */
@@ -584,7 +583,7 @@ async function discoverMapSource(
 }
 
 /**
- * D-CF3-03: the inline command a `content` entry holds. Claude Code 2.1.316
+ * D-CF3-03: the inline command a `content` entry holds. Claude Code
  * loads `content` only from `plugin.json`; a marketplace entry's is dropped,
  * here with a warning (D-CF3-04). A bad key skips the entry with a warning.
  */

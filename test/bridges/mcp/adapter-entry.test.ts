@@ -964,7 +964,7 @@ describe("stampServers", () => {
     );
   });
 
-  // D-PG9-15: pi-mcp-adapter 7.0.1 registers each of these in place of the global idle time.
+  // D-PG9-15: pi-mcp-adapter registers each of these in place of the global idle time.
   for (const [value, idleTimeout] of [
     ["zero", 0],
     ["a negative number", -5],
@@ -1418,7 +1418,7 @@ describe("stampServers", () => {
   });
 
   // D-PG9-14: url pairs at one `URL.origin` once each url is read as
-  // pi-mcp-adapter 7.0.1 reads it, and pairs whose url text is unchanged.
+  // pi-mcp-adapter reads it, and pairs whose url text is unchanged.
   for (const [pair, previousUrl, url, env] of [
     ["an explicit default port", "https://acme.example/mcp", "https://acme.example:443/mcp", {}],
     ["userinfo", "https://acme.example/mcp", "https://user@acme.example/mcp", {}],
@@ -1486,7 +1486,7 @@ describe("stampServers", () => {
     });
   }
 
-  // D-PG9-14: url pairs pi-mcp-adapter 7.0.1 reads at two origins, or whose
+  // D-PG9-14: url pairs pi-mcp-adapter reads at two origins, or whose
   // changed url it cannot read yet.
   for (const [pair, previousUrl, url, env, reason] of [
     [

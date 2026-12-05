@@ -1,6 +1,6 @@
 // bridges/hooks/context-cap.ts
 //
-// The limit Claude Code 2.1.323 puts on each string a hook gives the model as
+// The limit Claude Code puts on each string a hook gives the model as
 // context: a string over 10,000 characters is saved whole, and the model
 // receives a `<persisted-output>` wrapper with the saved file's path and a
 // preview of its head (D-PG5-14, D-PG5-15). Length is the JavaScript string

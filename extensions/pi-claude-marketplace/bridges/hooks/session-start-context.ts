@@ -30,7 +30,7 @@ export interface SessionStartContextDetails {
 
 /**
  * HOOKASYNCRESUME-01: the hook that gave an async SessionStart answer, as
- * Claude Code 2.1.295 names it: the plugin (`<plugin>@<marketplace>`) and
+ * Claude Code names it: the plugin (`<plugin>@<marketplace>`) and
  * the command the hook declares.
  */
 export interface AsyncAnswerHook {
@@ -150,7 +150,7 @@ function sameHook(left: AsyncAnswerHook, right: AsyncAnswerHook): boolean {
 
 /**
  * HOOKASYNCRESUME-01: whether the conversation `messages` already holds every
- * text of `hook`'s async SessionStart answer, as Claude Code 2.1.295 decides
+ * text of `hook`'s async SessionStart answer, as Claude Code decides
  * it. The nearest SessionStart context with text decides alone: a synchronous
  * context or an earlier answer of the same hook. The answers of other hooks
  * are skipped. An answer with no text is never held.

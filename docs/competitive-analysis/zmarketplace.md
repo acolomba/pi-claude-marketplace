@@ -247,7 +247,7 @@ Their history is persistent, atomic, capped at 100 entries, and replayable from 
 
 We have everything below the discovery layer.
 
-We resolve a Claude plugin, read its manifest, and translate six component kinds into Pi-native artifacts. We install under a seven-phase transactional ledger with symmetric undo, so a failure in the MCP phase unwinds the skills, commands, agents, and hooks already committed. We hold a cross-process advisory lock over the `state.json` file of each scope while we do it. We support two scopes, `user` and `project`, with independent records. We contain every write inside a branded `ScopedLocations` bundle and refuse any path outside it.
+We resolve a Claude plugin, read its manifest, and translate six component kinds into Pi-native artifacts. We install under a transactional phase ledger with symmetric undo, so a failure in the MCP phase unwinds the skills, commands, agents, and hooks already committed. We hold a cross-process advisory lock over the `state.json` file of each scope while we do it. We support two scopes, `user` and `project`, with independent records. We contain every write inside a branded `ScopedLocations` bundle and refuse any path outside it.
 
 We degrade rather than refuse. An unsupported component kind marks the plugin `partially-available`, and `--partial` installs the rest. An absent companion extension degrades in presentation instead of a failure.
 

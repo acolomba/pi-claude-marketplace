@@ -1,7 +1,7 @@
 // domain/mcp-resolution.ts
 //
 // D-CF6-01: a plugin's MCP servers are the ordered union of its sources, as
-// Claude Code 2.1.316 merges them. `<pluginRoot>/.mcp.json` comes first, then
+// Claude Code merges them. `<pluginRoot>/.mcp.json` comes first, then
 // the declared `mcpServers` value: the plugin manifest's, or the marketplace
 // entry's when the plugin has no `plugin.json`. A declared value is a
 // reference string, an inline server map, or an array of both, read in
@@ -151,8 +151,8 @@ function mergeServerMap(merge: McpMerge, value: unknown): void {
 
 /**
  * Returns the message of a file-system failure, which makes a file source
- * contribute nothing (D-CF6-02), and rethrows anything else. Claude Code
- * 2.1.316's loader returns no servers for every failure of its file read,
+ * contribute nothing (D-CF6-02), and rethrows anything else. Claude Code's
+ * loader returns no servers for every failure of its file read,
  * transient ones such as `EMFILE` and `EIO` included. Node gives each such
  * failure a `code`, a POSIX name such as `ENOENT` or an `ERR_` name for a
  * path it refuses. A throw without one, such as a `TypeError` from a defect
@@ -247,8 +247,7 @@ function isLexicallyOutside(pluginRoot: string, absolutePath: string): boolean {
 /**
  * Locates a reference string inside the plugin root. A reference that
  * crosses a symbolic link is read when the link's real target lies inside
- * the plugin root, as Claude Code 2.1.316 reads it (MCPR-04, amended by the
- * user decision of 2026-11-02). A real target outside the plugin root is
+ * the plugin root, as Claude Code reads it (MCPR-04). A real target outside the plugin root is
  * refused, where Claude Code would read it.
  *
  * The link rule is the D-PL2-24 manifest locator over a boundary of the
@@ -434,7 +433,7 @@ export async function resolveStrictMcp(
   };
 
   // The root file is read through a link, wherever the link points, as
-  // Claude Code 2.1.316 reads it. Only a reference is held to containment
+  // Claude Code reads it. Only a reference is held to containment
   // (T-06-07, MCPR-04).
   await mergeServerFile(merge, path.join(merge.pluginRoot, ".mcp.json"), ".mcp.json");
   await readDeclaredMcp(

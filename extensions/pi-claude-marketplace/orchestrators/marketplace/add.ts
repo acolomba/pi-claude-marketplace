@@ -15,7 +15,7 @@
 //
 //     if (github) or (url):  // MURL-01: url mirrors the github clone path
 //       gitOps.clone(stagingDir)                            // network -- gated by NFR-5
-//       write <staging>/.git/pi-claude-marketplace.json     // Q-01 ownership marker
+//       write <staging>/.git/pi-claude-marketplace.json     // ownership marker
 //       read + MARKETPLACE_VALIDATOR.Check(<staging>/.claude-plugin/marketplace.json)
 //       MA-8  duplicate-name check on state.marketplaces[<derivedName>]
 //       MA-6/MA-12/MA-13  recognize-remove-rename on sources/<derivedName>/:
@@ -381,7 +381,7 @@ function joinLeaks(a: string | undefined, b: string | undefined): string | undef
 
 /**
  * ATTR-07: map an `addMarketplace` precondition error to its
- * closed-set `ContentReason`. Fully `instanceof`-driven (D-48-C A3) so the
+ * closed-set `ContentReason`. Fully `instanceof`-driven (D-48-C) so the
  * catch-all returns `undefined` -- a non-enumerated error (an unforeseen
  * catastrophic failure) re-throws at the entrypoint rather than being silently
  * mislabeled. No substring matching. `handleAddFailure` reports a
@@ -551,7 +551,7 @@ async function newMarketplaceName(
 }
 
 /**
- * ATTR-07 (A2): the marketplace subject name for a failed-add row.
+ * ATTR-07: the marketplace subject name for a failed-add row.
  * Post-manifest failures know the derived marketplace name
  * (`MarketplaceDuplicateNameError` carries `mpName`; `StaleSourceCloneError`
  * and `UnreadableSourceCloneError` carry the derived `mpName`), so the row
@@ -833,7 +833,7 @@ function isCommandLineRefusal(rawSource: string): boolean {
  * S5a / S5b / S5c (MA-10): parse the raw source and refuse every kind or ref
  * `marketplace add` cannot record, before any lock, disk, or git access. The
  * refusal is an `UnsupportedSourceError`, classified as `unsupported source`
- * (D-48-C A3).
+ * (D-48-C).
  *
  * D-SG-17: `form` `"command-line"` reads a source the user typed on the
  * `marketplace add` command line, which refuses the URL-scheme ssh forms with
@@ -987,7 +987,7 @@ interface StagingSteps {
 
 /**
  * The steps of a github or url add: clone into staging (NFR-5: only these
- * kinds reach `gitOps.clone`), then write the Q-01 ownership marker before
+ * kinds reach `gitOps.clone`), then write the ownership marker before
  * anything can rename the clone into place.
  *
  * D-SG-40: each transport attempt clones in the shape the source's ref asks
@@ -998,7 +998,7 @@ interface StagingSteps {
  * url derives from the source via `networkCloneUrl` (D-2-01, D-2-03), or, for
  * an `owner/repo` source whose ssh probe found the user's ssh authenticated,
  * is the SSH URL (SG-SSH-02). The probe runs on every clone, and nothing
- * keeps its answer (CONTEXT [Probe]). The plan's note goes to the steps'
+ * keeps its answer. The plan's note goes to the steps'
  * `cloneNotes` under the typed source (D-SG-22). Every host carries the
  * auth bundle of the source's address, which an HTTPS attempt passes on.
  */
@@ -1047,7 +1047,7 @@ function gitStagingSteps(
  * SG-SSH-02, NFR-1, NFR-3: removes the staging directory before a clone's
  * second transport runs, through the add's removal ops, so the retry starts
  * where the first attempt did, with no directory, and a failed add leaves
- * nothing behind. git removes what a failed clone made (03-06 A10); the
+ * nothing behind. git removes what a failed clone made; the
  * directory is removed anyway. A removal that fails throws; the clone run
  * then throws the first attempt's failure with the removal's added, and the
  * add's own cleanup runs.
@@ -1582,7 +1582,7 @@ function remoteUrlOf(source: ReturnType<typeof parseAddableSource>): string | un
  * failed child carrying `lock held` and the lock error as its cause. The add
  * takes the lock before it reads a manifest, so the row names the marketplace
  * by the typed source, as every failure before the manifest read does
- * (ATTR-07 A2). Its child names that source, not a plugin, so the child's
+ * (ATTR-07). Its child names that source, not a plugin, so the child's
  * JSON id is the source alone, as on every failed add (ADD-10). The caller
  * tests the raw error: `unwrapAddError` would read its ELOCKED cause instead.
  */
@@ -1923,7 +1923,7 @@ async function notifyAdded(
  * extension's own leftover clone of `source` and, if so, remove it so the
  * caller's atomic rename can proceed. A leftover is recognized only when it
  * carries the ownership marker and its `origin` names the source through
- * `originMatchesSource` (Q-01, Q-03). Throws `StaleSourceCloneError` for any
+ * `originMatchesSource`. Throws `StaleSourceCloneError` for any
  * other tree, and `UnreadableSourceCloneError` when the tree's `.git/config`
  * cannot be read, so the row names the read failure instead of calling the
  * tree stale. Recognition is the only authority for removal (D-3-02).
@@ -1950,7 +1950,7 @@ async function recognizeLeftover(args: {
         !(await pathExists(ownershipMarkerPath(finalDir)))
       ) {
         // Carry the derived name so the ATTR-07 entrypoint catch renders the
-        // `(failed) {stale clone}` row on the marketplace SUBJECT (A2).
+        // `(failed) {stale clone}` row on the marketplace SUBJECT.
         throw new StaleSourceCloneError(finalDir, derivedName);
       }
 
@@ -2002,7 +2002,7 @@ async function addStagedInGuard(args: {
   let finalDir: string | undefined;
   let leftoverLeak: string | undefined;
   try {
-    // 1-2. Fill staging and mark it as this extension's own (Q-01, D-PL5-06).
+    // 1-2. Fill staging and mark it as this extension's own (D-PL5-06).
     await steps.stage(stagingDir);
 
     // 3-4. Read + validate manifest; MA-8: duplicate name in this scope.
@@ -2021,7 +2021,7 @@ async function addStagedInGuard(args: {
 
     // 5. MA-6/MA-12/MA-13: recognize-remove-rename on the final destination.
     // A leftover is the extension's own when it carries the kind's ownership
-    // marker for the same source (Q-01, Q-03, D-3-01, D-PL5-06). Such a tree
+    // marker for the same source (D-3-01, D-PL5-06). Such a tree
     // is removed so a partial tree cannot leak into installed state (D-3-02);
     // every other outcome throws (MA-13). `sourceCloneDir` has already refused
     // a symlinked destination (PS-1), so recognition and removal act on one

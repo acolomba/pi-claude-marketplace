@@ -39,7 +39,7 @@ function readText(event: ToolResultEvent): string | undefined {
 }
 
 /**
- * Amends D-CF1-03 (2026-11-02): when the model's read tool returns a staged
+ * D-CF1-03: when the model's read tool returns a staged
  * plugin `SKILL.md`, the text it gets has the skill's `${CLAUDE_*}` values
  * filled and its arguments empty, as a typed invocation with no arguments
  * has them. No `!` command runs. Any other result keeps its content, and a

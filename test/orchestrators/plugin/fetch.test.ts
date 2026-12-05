@@ -2384,10 +2384,10 @@ for (const { implementation, inventory, row } of [
   });
 }
 
-// ─── OQ-7, D-SG-19: one GitHub transport context per fetch command ──────────
+// ─── D-SG-19: one GitHub transport context per fetch command ────────────────
 
 /**
- * OQ-7: a transport context whose user has no ssh setting and whose probe
+ * A transport context whose user has no ssh setting and whose probe
  * finds no configured ssh, so an `owner/repo` plan clones over HTTPS first.
  * `probes` counts the probes.
  */
@@ -2431,7 +2431,7 @@ function reachesCommandNotes(
 }
 
 /**
- * OQ-7: a seam that clones nothing. Each call records the transport it got
+ * A seam that clones nothing. Each call records the transport it got
  * and makes its plan, as a clone step would, so the context's checks run.
  */
 function transportRecordingSeam(
@@ -2463,7 +2463,7 @@ function transportRecordingSeam(
   };
 }
 
-test("OQ-7, D-SG-19: a fetch makes one transport context, and every clone-cache call of its sweep plans over it", async () => {
+test("D-SG-19: a fetch makes one transport context, and every clone-cache call of its sweep plans over it", async () => {
   await withWorkspace(async ({ cwd }) => {
     // arrange
     const marketplace = await marketplaceRecord({
@@ -2531,7 +2531,7 @@ test("OQ-7, D-SG-19: a fetch makes one transport context, and every clone-cache 
   });
 });
 
-test("OQ-7: a fetch given a transport context plans over it and makes none", async () => {
+test("a fetch given a transport context plans over it and makes none", async () => {
   await withWorkspace(async ({ cwd }) => {
     // arrange
     const marketplace = await marketplaceRecord({
@@ -2849,7 +2849,7 @@ test("D-SG-22: a sweep of one plugin in two scopes names each clone under its ow
   });
 });
 
-test("D-SG-22, OQ-3: a fetch that finds its github mirror current names no clone", async () => {
+test("D-SG-22: a fetch that finds its github mirror current names no clone", async () => {
   await withWorkspace(async ({ cwd }) => {
     // arrange
     const head = "5".repeat(40);

@@ -5658,7 +5658,7 @@ test(
 
 const BIG_TEXT = "x".repeat(12_000);
 
-// The wrapper Claude Code 2.1.323 sends for 12,000 `x` characters saved at
+// The wrapper Claude Code sends for 12,000 `x` characters saved at
 // `filePath` (D-PG5-15).
 function savedBigText(filePath: string): string {
   return (
