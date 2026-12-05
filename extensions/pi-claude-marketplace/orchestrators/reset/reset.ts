@@ -1,5 +1,8 @@
 // fallow-ignore-file unused-file -- consumed once index.ts composes the reset command (D-NBC-01)
 import { locationsFor } from "../../persistence/locations.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
+import { errorMessage } from "../../shared/errors.ts";
+import { runScopeIsolated } from "../reconcile/read-pass.ts";
 
 import { RESET_APPLIED_CONTEXT } from "./reset.messaging.ts";
 
@@ -27,13 +30,83 @@ interface ResetRun {
   readonly transportContext: PluginTransportContext;
 }
 
-/** D-MB-10: brings Pi's built-in MCP registrations in line with the records on disk. */
+/** The marketplace rows: `mp-added`, `mp-add-failed`, `mp-removed`, `mp-remove-failed`, `mp-remove-partial`. */
+type MarketplaceRow = Extract<PerEntryOutcome, { readonly kind: `mp-${string}` }>;
+
+function isMarketplaceRow(outcome: PerEntryOutcome): outcome is MarketplaceRow {
+  return outcome.kind.startsWith("mp-");
+}
+
+/**
+ * D-MB-10: brings Pi's built-in MCP registrations in line with the records on
+ * disk. NFR-2: a failure goes to the debug log and stops nothing, as on the
+ * load; the `/reload` the cascade asks for runs the resync again.
+ */
 async function resyncBuiltin(run: ResetRun): Promise<void> {
-  await run.composition.resyncBuiltin({
-    pi: run.composition.pi,
-    ctx: run.opts.ctx,
-    snapshot: run.opts.run,
-  });
+  try {
+    await run.composition.resyncBuiltin({
+      pi: run.composition.pi,
+      ctx: run.opts.ctx,
+      snapshot: run.opts.run,
+    });
+  } catch (err) {
+    hookDebugLog(`MCP built-in resync skipped: ${errorMessage(err)}`, "mcp");
+  }
+}
+
+/** The `marketplace/plugin` keys and the marketplaces that the scope's rows already name. */
+function namedByRows(
+  outcomes: readonly PerEntryOutcome[],
+  scope: Scope,
+): { readonly plugins: ReadonlySet<string>; readonly marketplaces: ReadonlySet<string> } {
+  const plugins = new Set<string>();
+  const marketplaces = new Set<string>();
+  for (const outcome of outcomes) {
+    if (outcome.scope !== scope) {
+      continue;
+    }
+
+    if ("plugin" in outcome) {
+      plugins.add(`${outcome.marketplace}/${outcome.plugin}`);
+    } else if (isMarketplaceRow(outcome)) {
+      marketplaces.add(outcome.marketplace);
+    }
+  }
+
+  return { plugins, marketplaces };
+}
+
+/**
+ * RST-07: the rows of what the reset removed for good. The rebuild reports
+ * what it brings back; a plugin or a marketplace recorded before the sweep,
+ * which the scope no longer records and which no row names, gets one
+ * `uninstalled` or `removed` row here.
+ */
+function pushRemovedRows(
+  outcomes: PerEntryOutcome[],
+  scope: Scope,
+  swept: ExtensionState,
+  rebuilt: ExtensionState,
+): void {
+  const named = namedByRows(outcomes, scope);
+  for (const [marketplace, record] of Object.entries(swept.marketplaces)) {
+    const kept = rebuilt.marketplaces[marketplace];
+    for (const [plugin, pluginRecord] of Object.entries(record.plugins)) {
+      if (kept?.plugins[plugin] === undefined && !named.plugins.has(`${marketplace}/${plugin}`)) {
+        outcomes.push({
+          kind: "plugin-uninstalled",
+          scope,
+          marketplace,
+          plugin,
+          version: pluginRecord.version,
+        });
+      }
+    }
+
+    if (kept === undefined && !named.marketplaces.has(marketplace)) {
+      outcomes.push({ kind: "mp-removed", scope, marketplace });
+    }
+  }
 }
 
 /** Drops the hooks routing of every plugin the sweep removed, as `uninstall` does. */
@@ -102,6 +175,37 @@ async function resetScope(run: ResetRun, scope: Scope): Promise<void> {
     scope,
     accumulators,
   );
+  await runScopeIsolated(scope, accumulators.outcomes, async () => {
+    const rebuilt = await composition.loadState(locations.extensionRoot, {
+      persistMigration: false,
+    });
+    pushRemovedRows(accumulators.outcomes, scope, swept, rebuilt);
+  });
+}
+
+/** Sends the run's one cascade under the `Reset` label; returns whether it was sent. */
+function reportRun(run: ResetRun): boolean {
+  return run.composition.reportPasses({ ctx: run.opts.ctx, run: run.opts.run }, run.accumulators, {
+    context: RESET_APPLIED_CONTEXT,
+    mcpConfigNotices: run.mcpConfigNotices,
+  });
+}
+
+/**
+ * Runs every scope in turn. APPLYTHROW-01: a throw ends the run after earlier
+ * steps have committed, so their rows and the `/reload` hint go out before the
+ * throw reaches the caller.
+ */
+async function resetEachScope(run: ResetRun, scopes: readonly Scope[]): Promise<void> {
+  try {
+    for (const scope of scopes) {
+      // eslint-disable-next-line no-await-in-loop -- the project scope finishes before the user scope, as apply runs them
+      await resetScope(run, scope);
+    }
+  } catch (err) {
+    reportRun(run);
+    throw err;
+  }
 }
 
 /**
@@ -159,15 +263,8 @@ export function createResetScopes(composition: {
       transportContext: composition.newTransportContext(),
     };
 
-    for (const scope of scopes) {
-      // eslint-disable-next-line no-await-in-loop -- the project scope finishes before the user scope, as apply runs them
-      await resetScope(run, scope);
-    }
-
+    await resetEachScope(run, scopes);
     await resyncBuiltin(run);
-    composition.reportPasses({ ctx: opts.ctx, run: opts.run }, run.accumulators, {
-      context: RESET_APPLIED_CONTEXT,
-      mcpConfigNotices: run.mcpConfigNotices,
-    });
+    reportRun(run);
   };
 }

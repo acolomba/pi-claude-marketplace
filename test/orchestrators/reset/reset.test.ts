@@ -6,12 +6,14 @@ import { mock } from "strong-mock";
 
 import { RESET_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.messaging.ts";
 import { createResetScopes } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.ts";
+import { StateLockHeldError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 import { marketplaceRecord, pluginRecord } from "../scope-state-seeds.ts";
 
 import type { PluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type { BuiltinRegistrationStepInput } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/builtin-registration-step.ts";
+import type { PerEntryOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
 import type { ScopePassAccumulators } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/read-pass.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type {
@@ -29,6 +31,9 @@ type ReportExtras = Parameters<ResetComposition["reportPasses"]>[2];
 
 interface ResetPorts {
   readonly sweep?: (scope: Scope) => ExtensionState | undefined;
+  readonly load?: (scope: Scope) => Promise<ExtensionState>;
+  readonly rebuild?: (scope: Scope, accumulators: ScopePassAccumulators) => Promise<void>;
+  readonly resync?: () => Promise<void>;
 }
 
 /** What the recorders saw, beside the one ordered log of every port call. */
@@ -84,12 +89,16 @@ function createResetHarness(
   const reports: ResetHarness["reports"] = [];
   const transportContexts = { count: 0 };
   const composition = {
-    loadState: () => Promise.reject(new Error("loadState is not part of this case")),
+    loadState: (extensionRoot, options) => {
+      log.push(`load ${extensionRoot} persistMigration=${options?.persistMigration}`);
+      const scope = extensionRoot.startsWith(cwd) ? "project" : "user";
+      return ports.load === undefined ? Promise.resolve(emptyState()) : ports.load(scope);
+    },
     pi,
     resyncBuiltin: (input) => {
       log.push("resync");
       resyncs.push(input);
-      return Promise.resolve();
+      return ports.resync === undefined ? Promise.resolve() : ports.resync();
     },
     sweepScope: (locations, options) => {
       log.push(`sweep ${locations.scope} ${locations.extensionRoot} keepData=${options.keepData}`);
@@ -99,7 +108,7 @@ function createResetHarness(
     rebuildScope: (opts, scope, accumulators) => {
       log.push(`rebuild ${scope}`);
       rebuilds.push({ opts, accumulators });
-      return Promise.resolve();
+      return ports.rebuild === undefined ? Promise.resolve() : ports.rebuild(scope, accumulators);
     },
     reportPasses: (opts, accumulators, extras) => {
       log.push("report");
@@ -185,6 +194,7 @@ test("one scope runs the sweep, the resync, the rebuild, a final resync, then on
     `names drop ${path.join(root, "cache", "marketplace-names.json")} project`,
     "resync",
     "rebuild project",
+    `load ${root} persistMigration=false`,
     "resync",
     "report",
   ]);
@@ -241,6 +251,7 @@ test("a swept plugin and marketplace leave the routing and completion caches bef
     `names drop ${path.join(cacheDir, "marketplace-names.json")} project`,
     "resync",
     "rebuild project",
+    `load ${projectRoot(cwd)} persistMigration=false`,
     "resync",
     "report",
   ]);
@@ -282,11 +293,13 @@ test("with no scope the project scope sweeps and rebuilds before the user scope 
     namesDrop(project, "project"),
     "resync",
     "rebuild project",
+    `load ${project} persistMigration=false`,
     `sweep user ${user} keepData=false`,
     "routes rebuild",
     namesDrop(user, "user"),
     "resync",
     "rebuild user",
+    `load ${user} persistMigration=false`,
     "resync",
     "report",
   ]);
@@ -312,6 +325,181 @@ test("a refused project sweep skips its resync and rebuild, and the user scope s
     namesDrop(user, "user"),
     "resync",
     "rebuild user",
+    `load ${user} persistMigration=false`,
+    "resync",
+    "report",
+  ]);
+});
+
+function twoMarketplaces(scope: Scope): ExtensionState {
+  return {
+    schemaVersion: 3,
+    marketplaces: {
+      a: marketplaceRecord("a", scope, "/catalog-a", { p: pluginRecord("/catalog-a/p", true) }),
+      b: marketplaceRecord("b", scope, "/catalog-b", { q: pluginRecord("/catalog-b/q", true) }),
+    },
+  };
+}
+
+function onlyMarketplaceA(scope: Scope): ExtensionState {
+  return {
+    schemaVersion: 3,
+    marketplaces: {
+      a: marketplaceRecord("a", scope, "/catalog-a", { p: pluginRecord("/catalog-a/p", true) }),
+    },
+  };
+}
+
+test("a marketplace the rebuild did not bring back gets one removed row, and a plugin a row names gets none (RST-07)", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const installFailed = {
+    kind: "plugin-install-failed",
+    scope: "project",
+    marketplace: "b",
+    plugin: "q",
+    reason: "not in manifest",
+  } as const satisfies PerEntryOutcome;
+  const harness = createResetHarness(
+    cwd,
+    {
+      sweep: twoMarketplaces,
+      rebuild: (_scope, accumulators) => {
+        accumulators.outcomes.push(installFailed);
+        return Promise.resolve();
+      },
+      load: (scope) => Promise.resolve(onlyMarketplaceA(scope)),
+    },
+    { scope: "project" },
+  );
+  const resetScopes = createResetScopes(harness.composition);
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [
+    installFailed,
+    { kind: "mp-removed", scope: "project", marketplace: "b" },
+  ]);
+});
+
+test("a plugin recorded before and missing after, which no row names, gets an uninstalled row with its version (RST-07)", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const harness = createResetHarness(
+    cwd,
+    {
+      sweep: (scope) => ({
+        schemaVersion: 3,
+        marketplaces: {
+          a: marketplaceRecord("a", scope, "/catalog-a", {
+            p: pluginRecord("/catalog-a/p", true),
+            r: { ...pluginRecord("/catalog-a/r", false), version: "2.0.0" },
+          }),
+        },
+      }),
+      load: (scope) => Promise.resolve(onlyMarketplaceA(scope)),
+    },
+    { scope: "project" },
+  );
+  const resetScopes = createResetScopes(harness.composition);
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [
+    {
+      kind: "plugin-uninstalled",
+      scope: "project",
+      marketplace: "a",
+      plugin: "r",
+      version: "2.0.0",
+    },
+  ]);
+});
+
+test("a failed read after the rebuild becomes the scope's state.json row, and the next scope still runs", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "reset-");
+  const lockHeld = new StateLockHeldError("project", "state.lock");
+  const harness = createResetHarness(environment.cwd, {
+    load: (scope) =>
+      scope === "project" ? Promise.reject(lockHeld) : Promise.resolve(emptyState()),
+  });
+  const resetScopes = createResetScopes(harness.composition);
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [
+    {
+      kind: "invalid-block",
+      scope: "project",
+      basename: "state.json",
+      reason: "lock held",
+      cause: new Error(
+        "Another pi-claude-marketplace operation is in progress for project scope (state.lock). Retry after it completes.",
+      ),
+    },
+  ]);
+  assert.deepStrictEqual(
+    harness.rebuilds.map((rebuild) => rebuild.opts.cwd),
+    [environment.cwd, environment.cwd],
+  );
+});
+
+test("a throwing rebuild reports the rows gathered so far, then rethrows the same error (APPLYTHROW-01)", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "reset-");
+  const projectRow = { kind: "mp-added", scope: "project", marketplace: "a" } as const;
+  const rebuildError = new Error("user rebuild failed");
+  const harness = createResetHarness(environment.cwd, {
+    rebuild: (scope, accumulators) => {
+      if (scope === "user") {
+        return Promise.reject(rebuildError);
+      }
+
+      accumulators.outcomes.push(projectRow);
+      return Promise.resolve();
+    },
+  });
+  const resetScopes = createResetScopes(harness.composition);
+
+  // act & assert
+  await assert.rejects(resetScopes(harness.opts), (error: unknown) => {
+    assert.strictEqual(error, rebuildError);
+    return true;
+  });
+  assert.deepStrictEqual(
+    harness.reports.map((report) => report.accumulators.outcomes),
+    [[projectRow]],
+  );
+});
+
+test("a failed built-in resync is logged and stops nothing (NFR-2)", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const harness = createResetHarness(
+    cwd,
+    { resync: () => Promise.reject(new Error("registry gone")) },
+    { scope: "project" },
+  );
+  const resetScopes = createResetScopes(harness.composition);
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.log, [
+    `sweep project ${projectRoot(cwd)} keepData=false`,
+    "routes rebuild",
+    namesDrop(projectRoot(cwd), "project"),
+    "resync",
+    "rebuild project",
+    `load ${projectRoot(cwd)} persistMigration=false`,
     "resync",
     "report",
   ]);
