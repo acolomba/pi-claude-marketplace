@@ -2575,7 +2575,7 @@ test("AFILE-06: the vendored ServerEntry keys match the pi-mcp-adapter floor", a
   // assert
   assert.strictEqual(
     packageJson.peerDependencies["pi-mcp-adapter"],
-    ">=7.0.1 <8",
+    ">=7.0.1",
     "the pi-mcp-adapter range moved: refresh SERVER_ENTRY_KEYS and OAUTH_CONFIG_KEYS from the " +
       "new floor's types.ts (ServerEntry, OAuthConfig), revisit the carried set in adapter-entry.ts, " +
       "re-prove that the adapter applies nothing under _piClaudeMarketplace (keptOverride), " +

@@ -19,22 +19,22 @@ Feature: MCP server builtin status
     Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
     When the user runs "/claude:plugin info demo@fixtures --scope user"
     Then the result has these fields:
-      | kind                           | plugin-info                                        |
-      | marketplace details autoupdate | false                                              |
-      | marketplace name               | fixtures                                           |
-      | marketplace scope              | user                                               |
-      | needs reload                   | false                                              |
-      | plugin components mcp          | [{"name":"plugin:demo:stub","status":"connected"}] |
-      | plugin components resolved     | true                                               |
-      | plugin components skills       | demo-skill                                         |
-      | plugin id                      | demo@fixtures                                      |
-      | plugin name                    | demo                                               |
-      | plugin reasons                 |                                                    |
-      | plugin requires                | [{"companion":"mcp","missing":false}]              |
-      | plugin scope                   | user                                               |
-      | plugin status                  | installed                                          |
-      | plugin version                 | 1.0.0                                              |
-      | severity                       | info                                               |
+      | kind                           | plugin-info                                                                            |
+      | marketplace details autoupdate | false                                                                                  |
+      | marketplace name               | fixtures                                                                               |
+      | marketplace scope              | user                                                                                   |
+      | needs reload                   | false                                                                                  |
+      | plugin components mcp          | [{"name":"plugin:demo:stub","registeredName":"plugin_demo_stub","status":"connected"}] |
+      | plugin components resolved     | true                                                                                   |
+      | plugin components skills       | demo-skill                                                                             |
+      | plugin id                      | demo@fixtures                                                                          |
+      | plugin name                    | demo                                                                                   |
+      | plugin reasons                 |                                                                                        |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                                                  |
+      | plugin scope                   | user                                                                                   |
+      | plugin status                  | installed                                                                              |
+      | plugin version                 | 1.0.0                                                                                  |
+      | severity                       | info                                                                                   |
 
   Scenario: Plugin info shows a registered server that has not connected as not connected (BLT-05, P2-DC-10)
     Given the marketplace "fixtures" is published as a dir source
@@ -50,22 +50,22 @@ Feature: MCP server builtin status
     Given pi runs with the scripted model
     When the user runs "/claude:plugin info demo@fixtures --scope user"
     Then the result has these fields:
-      | kind                           | plugin-info                                            |
-      | marketplace details autoupdate | false                                                  |
-      | marketplace name               | fixtures                                               |
-      | marketplace scope              | user                                                   |
-      | needs reload                   | false                                                  |
-      | plugin components mcp          | [{"name":"plugin:demo:stub","status":"not connected"}] |
-      | plugin components resolved     | true                                                   |
-      | plugin components skills       | demo-skill                                             |
-      | plugin id                      | demo@fixtures                                          |
-      | plugin name                    | demo                                                   |
-      | plugin reasons                 |                                                        |
-      | plugin requires                | [{"companion":"mcp","missing":false}]                  |
-      | plugin scope                   | user                                                   |
-      | plugin status                  | installed                                              |
-      | plugin version                 | 1.0.0                                                  |
-      | severity                       | info                                                   |
+      | kind                           | plugin-info                                                                                |
+      | marketplace details autoupdate | false                                                                                      |
+      | marketplace name               | fixtures                                                                                   |
+      | marketplace scope              | user                                                                                       |
+      | needs reload                   | false                                                                                      |
+      | plugin components mcp          | [{"name":"plugin:demo:stub","registeredName":"plugin_demo_stub","status":"not connected"}] |
+      | plugin components resolved     | true                                                                                       |
+      | plugin components skills       | demo-skill                                                                                 |
+      | plugin id                      | demo@fixtures                                                                              |
+      | plugin name                    | demo                                                                                       |
+      | plugin reasons                 |                                                                                            |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                                                      |
+      | plugin scope                   | user                                                                                       |
+      | plugin status                  | installed                                                                                  |
+      | plugin version                 | 1.0.0                                                                                      |
+      | severity                       | info                                                                                       |
 
   Scenario: Plugin info shows a server Pi refused to register as not loaded (BLT-04, P2-DC-08)
     Given the marketplace "fixtures" is published as a dir source
@@ -81,22 +81,22 @@ Feature: MCP server builtin status
     Given pi runs with the scripted model
     When the user runs "/claude:plugin info demo@fixtures --scope user"
     Then the result has these fields:
-      | kind                           | plugin-info                                                                                 |
-      | marketplace details autoupdate | false                                                                                       |
-      | marketplace name               | fixtures                                                                                    |
-      | marketplace scope              | user                                                                                        |
-      | needs reload                   | false                                                                                       |
-      | plugin components mcp          | [{"name":"plugin:demo:remote","unsetVariables":["PI_CM_UNSET_PORT"],"status":"not loaded"}] |
-      | plugin components resolved     | true                                                                                        |
-      | plugin components skills       | demo-skill                                                                                  |
-      | plugin id                      | demo@fixtures                                                                               |
-      | plugin name                    | demo                                                                                        |
-      | plugin reasons                 |                                                                                             |
-      | plugin requires                | [{"companion":"mcp","missing":false}]                                                       |
-      | plugin scope                   | user                                                                                        |
-      | plugin status                  | installed                                                                                   |
-      | plugin version                 | 1.0.0                                                                                       |
-      | severity                       | info                                                                                        |
+      | kind                           | plugin-info                                                                                                                       |
+      | marketplace details autoupdate | false                                                                                                                             |
+      | marketplace name               | fixtures                                                                                                                          |
+      | marketplace scope              | user                                                                                                                              |
+      | needs reload                   | false                                                                                                                             |
+      | plugin components mcp          | [{"name":"plugin:demo:remote","registeredName":"plugin_demo_remote","unsetVariables":["PI_CM_UNSET_PORT"],"status":"not loaded"}] |
+      | plugin components resolved     | true                                                                                                                              |
+      | plugin components skills       | demo-skill                                                                                                                        |
+      | plugin id                      | demo@fixtures                                                                                                                     |
+      | plugin name                    | demo                                                                                                                              |
+      | plugin reasons                 |                                                                                                                                   |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                                                                                             |
+      | plugin scope                   | user                                                                                                                              |
+      | plugin status                  | installed                                                                                                                         |
+      | plugin version                 | 1.0.0                                                                                                                             |
+      | severity                       | info                                                                                                                              |
 
   Scenario: Plugin info shows a server whose arg resolves to a leading ~ as not loaded (BLT-02)
     Given the marketplace "fixtures" is published as a dir source
@@ -112,22 +112,22 @@ Feature: MCP server builtin status
     Given pi runs with the scripted model
     When the user runs "/claude:plugin info demo@fixtures --scope user"
     Then the result has these fields:
-      | kind                           | plugin-info                                         |
-      | marketplace details autoupdate | false                                               |
-      | marketplace name               | fixtures                                            |
-      | marketplace scope              | user                                                |
-      | needs reload                   | false                                               |
-      | plugin components mcp          | [{"name":"plugin:demo:stub","status":"not loaded"}] |
-      | plugin components resolved     | true                                                |
-      | plugin components skills       | demo-skill                                          |
-      | plugin id                      | demo@fixtures                                       |
-      | plugin name                    | demo                                                |
-      | plugin reasons                 |                                                     |
-      | plugin requires                | [{"companion":"mcp","missing":false}]               |
-      | plugin scope                   | user                                                |
-      | plugin status                  | installed                                           |
-      | plugin version                 | 1.0.0                                               |
-      | severity                       | info                                                |
+      | kind                           | plugin-info                                                                             |
+      | marketplace details autoupdate | false                                                                                   |
+      | marketplace name               | fixtures                                                                                |
+      | marketplace scope              | user                                                                                    |
+      | needs reload                   | false                                                                                   |
+      | plugin components mcp          | [{"name":"plugin:demo:stub","registeredName":"plugin_demo_stub","status":"not loaded"}] |
+      | plugin components resolved     | true                                                                                    |
+      | plugin components skills       | demo-skill                                                                              |
+      | plugin id                      | demo@fixtures                                                                           |
+      | plugin name                    | demo                                                                                    |
+      | plugin reasons                 |                                                                                         |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                                                   |
+      | plugin scope                   | user                                                                                    |
+      | plugin status                  | installed                                                                               |
+      | plugin version                 | 1.0.0                                                                                   |
+      | severity                       | info                                                                                    |
 
   Scenario: Plugin info shows a plugin server that the user's mcp.json overrides as overridden by mcp.json (BLT-04, BLT-05)
     Given the marketplace "fixtures" is published as a dir source
@@ -142,22 +142,22 @@ Feature: MCP server builtin status
     Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
     When the user runs "/claude:plugin info demo@fixtures --scope user"
     Then the result has these fields:
-      | kind                           | plugin-info                                                     |
-      | marketplace details autoupdate | false                                                           |
-      | marketplace name               | fixtures                                                        |
-      | marketplace scope              | user                                                            |
-      | needs reload                   | false                                                           |
-      | plugin components mcp          | [{"name":"plugin:demo:stub","status":"overridden by mcp.json"}] |
-      | plugin components resolved     | true                                                            |
-      | plugin components skills       | demo-skill                                                      |
-      | plugin id                      | demo@fixtures                                                   |
-      | plugin name                    | demo                                                            |
-      | plugin reasons                 |                                                                 |
-      | plugin requires                | [{"companion":"mcp","missing":false}]                           |
-      | plugin scope                   | user                                                            |
-      | plugin status                  | installed                                                       |
-      | plugin version                 | 1.0.0                                                           |
-      | severity                       | info                                                            |
+      | kind                           | plugin-info                                                                                         |
+      | marketplace details autoupdate | false                                                                                               |
+      | marketplace name               | fixtures                                                                                            |
+      | marketplace scope              | user                                                                                                |
+      | needs reload                   | false                                                                                               |
+      | plugin components mcp          | [{"name":"plugin:demo:stub","registeredName":"plugin_demo_stub","status":"overridden by mcp.json"}] |
+      | plugin components resolved     | true                                                                                                |
+      | plugin components skills       | demo-skill                                                                                          |
+      | plugin id                      | demo@fixtures                                                                                       |
+      | plugin name                    | demo                                                                                                |
+      | plugin reasons                 |                                                                                                     |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                                                               |
+      | plugin scope                   | user                                                                                                |
+      | plugin status                  | installed                                                                                           |
+      | plugin version                 | 1.0.0                                                                                               |
+      | severity                       | info                                                                                                |
 
   Scenario: Plugin info shows a project-scope server as project not trusted while Pi does not trust the project (BLT-05, D-MB-09)
     Given the marketplace "fixtures" is published as a dir source
@@ -171,22 +171,22 @@ Feature: MCP server builtin status
     Given pi runs with the scripted model in an untrusted project
     When the user runs "/claude:plugin info demo@fixtures --scope project"
     Then the result has these fields:
-      | kind                           | plugin-info                                                  |
-      | marketplace details autoupdate | false                                                        |
-      | marketplace name               | fixtures                                                     |
-      | marketplace scope              | project                                                      |
-      | needs reload                   | false                                                        |
-      | plugin components mcp          | [{"name":"plugin:demo:stub","status":"project not trusted"}] |
-      | plugin components resolved     | true                                                         |
-      | plugin components skills       | demo-skill                                                   |
-      | plugin id                      | demo@fixtures                                                |
-      | plugin name                    | demo                                                         |
-      | plugin reasons                 |                                                              |
-      | plugin requires                | [{"companion":"mcp","missing":false}]                        |
-      | plugin scope                   | project                                                      |
-      | plugin status                  | installed                                                    |
-      | plugin version                 | 1.0.0                                                        |
-      | severity                       | info                                                         |
+      | kind                           | plugin-info                                                                                      |
+      | marketplace details autoupdate | false                                                                                            |
+      | marketplace name               | fixtures                                                                                         |
+      | marketplace scope              | project                                                                                          |
+      | needs reload                   | false                                                                                            |
+      | plugin components mcp          | [{"name":"plugin:demo:stub","registeredName":"plugin_demo_stub","status":"project not trusted"}] |
+      | plugin components resolved     | true                                                                                             |
+      | plugin components skills       | demo-skill                                                                                       |
+      | plugin id                      | demo@fixtures                                                                                    |
+      | plugin name                    | demo                                                                                             |
+      | plugin reasons                 |                                                                                                  |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                                                            |
+      | plugin scope                   | project                                                                                          |
+      | plugin status                  | installed                                                                                        |
+      | plugin version                 | 1.0.0                                                                                            |
+      | severity                       | info                                                                                             |
 
   Scenario: Plugin info shows a user-scope server that the trusted project's record replaces as overridden by project scope (BLT-05, ASTAT-01)
     Given the marketplace "fixtures" is published as a dir source
@@ -201,22 +201,22 @@ Feature: MCP server builtin status
     Given pi runs with the scripted model
     When the user runs "/claude:plugin info demo@fixtures --scope user"
     Then the result has these fields:
-      | kind                           | plugin-info                                                          |
-      | marketplace details autoupdate | false                                                                |
-      | marketplace name               | fixtures                                                             |
-      | marketplace scope              | user                                                                 |
-      | needs reload                   | false                                                                |
-      | plugin components mcp          | [{"name":"plugin:demo:stub","status":"overridden by project scope"}] |
-      | plugin components resolved     | true                                                                 |
-      | plugin components skills       | demo-skill                                                           |
-      | plugin id                      | demo@fixtures                                                        |
-      | plugin name                    | demo                                                                 |
-      | plugin reasons                 |                                                                      |
-      | plugin requires                | [{"companion":"mcp","missing":false}]                                |
-      | plugin scope                   | user                                                                 |
-      | plugin status                  | installed                                                            |
-      | plugin version                 | 1.0.0                                                                |
-      | severity                       | info                                                                 |
+      | kind                           | plugin-info                                                                                              |
+      | marketplace details autoupdate | false                                                                                                    |
+      | marketplace name               | fixtures                                                                                                 |
+      | marketplace scope              | user                                                                                                     |
+      | needs reload                   | false                                                                                                    |
+      | plugin components mcp          | [{"name":"plugin:demo:stub","registeredName":"plugin_demo_stub","status":"overridden by project scope"}] |
+      | plugin components resolved     | true                                                                                                     |
+      | plugin components skills       | demo-skill                                                                                               |
+      | plugin id                      | demo@fixtures                                                                                            |
+      | plugin name                    | demo                                                                                                     |
+      | plugin reasons                 |                                                                                                          |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                                                                    |
+      | plugin scope                   | user                                                                                                     |
+      | plugin status                  | installed                                                                                                |
+      | plugin version                 | 1.0.0                                                                                                    |
+      | severity                       | info                                                                                                     |
 
   Scenario: Plugin info shows a server the user disabled for the session in Pi's /mcp manager as disabled (BLT-05)
     Given the marketplace "fixtures" is published as a dir source
@@ -227,7 +227,7 @@ Feature: MCP server builtin status
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     When the user disables the mcp server "plugin_demo_stub" for the session in pi's terminal and runs "/claude:plugin info demo@fixtures --scope user"
-    Then pi's terminal shows the mcp server line "mcp: plugin:demo:stub (disabled)"
+    Then pi's terminal shows the mcp server line "mcp: plugin_demo_stub (disabled)"
 
   Scenario: Plugin info shows the state of a server only Pi's built-in MCP runs, for a plugin an earlier release installed (MREC-02)
     Given the marketplace "fixtures" is published as a dir source
@@ -244,22 +244,22 @@ Feature: MCP server builtin status
     Given pi runs with the scripted model
     When the user runs "/claude:plugin info demo@fixtures --scope user"
     Then the result has these fields:
-      | kind                           | plugin-info                                             |
-      | marketplace details autoupdate | false                                                   |
-      | marketplace name               | fixtures                                                |
-      | marketplace scope              | user                                                    |
-      | needs reload                   | false                                                   |
-      | plugin components mcp          | [{"name":"plugin:demo:asker","status":"not connected"}] |
-      | plugin components resolved     | true                                                    |
-      | plugin components skills       | demo-skill                                              |
-      | plugin id                      | demo@fixtures                                           |
-      | plugin name                    | demo                                                    |
-      | plugin reasons                 |                                                         |
-      | plugin requires                | [{"companion":"builtin mcp","missing":false}]           |
-      | plugin scope                   | user                                                    |
-      | plugin status                  | installed                                               |
-      | plugin version                 | 1.0.0                                                   |
-      | severity                       | info                                                    |
+      | kind                           | plugin-info                                                                                  |
+      | marketplace details autoupdate | false                                                                                        |
+      | marketplace name               | fixtures                                                                                     |
+      | marketplace scope              | user                                                                                         |
+      | needs reload                   | false                                                                                        |
+      | plugin components mcp          | [{"name":"plugin:demo:asker","registeredName":"plugin_demo_asker","status":"not connected"}] |
+      | plugin components resolved     | true                                                                                         |
+      | plugin components skills       | demo-skill                                                                                   |
+      | plugin id                      | demo@fixtures                                                                                |
+      | plugin name                    | demo                                                                                         |
+      | plugin reasons                 |                                                                                              |
+      | plugin requires                | [{"companion":"builtin mcp","missing":false}]                                                |
+      | plugin scope                   | user                                                                                         |
+      | plugin status                  | installed                                                                                    |
+      | plugin version                 | 1.0.0                                                                                        |
+      | severity                       | info                                                                                         |
 
   Scenario: Plugin info shows a server whose name another extension registered first as not loaded (D-MB-29)
     Given the marketplace "fixtures" is published as a dir source
@@ -274,22 +274,22 @@ Feature: MCP server builtin status
     Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
     When the user runs "/claude:plugin info demo@fixtures --scope user"
     Then the result has these fields:
-      | kind                           | plugin-info                                         |
-      | marketplace details autoupdate | false                                               |
-      | marketplace name               | fixtures                                            |
-      | marketplace scope              | user                                                |
-      | needs reload                   | false                                               |
-      | plugin components mcp          | [{"name":"plugin:demo:stub","status":"not loaded"}] |
-      | plugin components resolved     | true                                                |
-      | plugin components skills       | demo-skill                                          |
-      | plugin id                      | demo@fixtures                                       |
-      | plugin name                    | demo                                                |
-      | plugin reasons                 |                                                     |
-      | plugin requires                | [{"companion":"mcp","missing":false}]               |
-      | plugin scope                   | user                                                |
-      | plugin status                  | installed                                           |
-      | plugin version                 | 1.0.0                                               |
-      | severity                       | info                                                |
+      | kind                           | plugin-info                                                                             |
+      | marketplace details autoupdate | false                                                                                   |
+      | marketplace name               | fixtures                                                                                |
+      | marketplace scope              | user                                                                                    |
+      | needs reload                   | false                                                                                   |
+      | plugin components mcp          | [{"name":"plugin:demo:stub","registeredName":"plugin_demo_stub","status":"not loaded"}] |
+      | plugin components resolved     | true                                                                                    |
+      | plugin components skills       | demo-skill                                                                              |
+      | plugin id                      | demo@fixtures                                                                           |
+      | plugin name                    | demo                                                                                    |
+      | plugin reasons                 |                                                                                         |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                                                   |
+      | plugin scope                   | user                                                                                    |
+      | plugin status                  | installed                                                                               |
+      | plugin version                 | 1.0.0                                                                                   |
+      | severity                       | info                                                                                    |
 
   Scenario: Plugin info shows a server as status unknown when Pi's tool list cannot be read (BLT-05)
     Given the marketplace "fixtures" is published as a dir source
@@ -302,22 +302,22 @@ Feature: MCP server builtin status
     Given pi runs with the scripted model and another pi extension that registers a tool whose namespace cannot be read
     When the user runs "/claude:plugin info demo@fixtures --scope user"
     Then the result has these fields:
-      | kind                           | plugin-info                                             |
-      | marketplace details autoupdate | false                                                   |
-      | marketplace name               | fixtures                                                |
-      | marketplace scope              | user                                                    |
-      | needs reload                   | false                                                   |
-      | plugin components mcp          | [{"name":"plugin:demo:stub","status":"status unknown"}] |
-      | plugin components resolved     | true                                                    |
-      | plugin components skills       | demo-skill                                              |
-      | plugin id                      | demo@fixtures                                           |
-      | plugin name                    | demo                                                    |
-      | plugin reasons                 |                                                         |
-      | plugin requires                | [{"companion":"mcp","missing":false}]                   |
-      | plugin scope                   | user                                                    |
-      | plugin status                  | installed                                               |
-      | plugin version                 | 1.0.0                                                   |
-      | severity                       | info                                                    |
+      | kind                           | plugin-info                                                                                 |
+      | marketplace details autoupdate | false                                                                                       |
+      | marketplace name               | fixtures                                                                                    |
+      | marketplace scope              | user                                                                                        |
+      | needs reload                   | false                                                                                       |
+      | plugin components mcp          | [{"name":"plugin:demo:stub","registeredName":"plugin_demo_stub","status":"status unknown"}] |
+      | plugin components resolved     | true                                                                                        |
+      | plugin components skills       | demo-skill                                                                                  |
+      | plugin id                      | demo@fixtures                                                                               |
+      | plugin name                    | demo                                                                                        |
+      | plugin reasons                 |                                                                                             |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                                                       |
+      | plugin scope                   | user                                                                                        |
+      | plugin status                  | installed                                                                                   |
+      | plugin version                 | 1.0.0                                                                                       |
+      | severity                       | info                                                                                        |
 
   Scenario: Plugin info shows a server whose registered name a later server of the plugin takes as not loaded (D-MB-13)
     Given the marketplace "fixtures" is published as a dir source
@@ -333,22 +333,22 @@ Feature: MCP server builtin status
     Given pi runs with the scripted model
     When the user runs "/claude:plugin info demo@fixtures --scope user"
     Then the result has these fields:
-      | kind                           | plugin-info                                                                                                  |
-      | marketplace details autoupdate | false                                                                                                        |
-      | marketplace name               | fixtures                                                                                                     |
-      | marketplace scope              | user                                                                                                         |
-      | needs reload                   | false                                                                                                        |
-      | plugin components mcp          | [{"name":"plugin:demo:my_api","status":"not connected"},{"name":"plugin:demo:my.api","status":"not loaded"}] |
-      | plugin components resolved     | true                                                                                                         |
-      | plugin components skills       | demo-skill                                                                                                   |
-      | plugin id                      | demo@fixtures                                                                                                |
-      | plugin name                    | demo                                                                                                         |
-      | plugin reasons                 |                                                                                                              |
-      | plugin requires                | [{"companion":"builtin mcp","missing":false}]                                                                |
-      | plugin scope                   | user                                                                                                         |
-      | plugin status                  | installed                                                                                                    |
-      | plugin version                 | 1.0.0                                                                                                        |
-      | severity                       | info                                                                                                         |
+      | kind                           | plugin-info                                                                                                                                                                              |
+      | marketplace details autoupdate | false                                                                                                                                                                                    |
+      | marketplace name               | fixtures                                                                                                                                                                                 |
+      | marketplace scope              | user                                                                                                                                                                                     |
+      | needs reload                   | false                                                                                                                                                                                    |
+      | plugin components mcp          | [{"name":"plugin:demo:my_api","registeredName":"plugin_demo_my_api","status":"not connected"},{"name":"plugin:demo:my.api","registeredName":"plugin_demo_my_api","status":"not loaded"}] |
+      | plugin components resolved     | true                                                                                                                                                                                     |
+      | plugin components skills       | demo-skill                                                                                                                                                                               |
+      | plugin id                      | demo@fixtures                                                                                                                                                                            |
+      | plugin name                    | demo                                                                                                                                                                                     |
+      | plugin reasons                 |                                                                                                                                                                                          |
+      | plugin requires                | [{"companion":"builtin mcp","missing":false}]                                                                                                                                            |
+      | plugin scope                   | user                                                                                                                                                                                     |
+      | plugin status                  | installed                                                                                                                                                                                |
+      | plugin version                 | 1.0.0                                                                                                                                                                                    |
+      | severity                       | info                                                                                                                                                                                     |
 
   Scenario: Plugin info shows a server whose Pi namespace a server declared before it holds as not loaded, also when autoapply installs that server during the load (ANAME-03)
     Given the marketplace "first" is published as a dir source
@@ -381,19 +381,19 @@ Feature: MCP server builtin status
     Given pi runs with the scripted model
     When the user runs "/claude:plugin info a-b@second --scope user"
     Then the result has these fields:
-      | kind                           | plugin-info                                     |
-      | marketplace details autoupdate | false                                           |
-      | marketplace name               | second                                          |
-      | marketplace scope              | user                                            |
-      | needs reload                   | false                                           |
-      | plugin components mcp          | [{"name":"plugin:a-b:c","status":"not loaded"}] |
-      | plugin components resolved     | true                                            |
-      | plugin components skills       | a-b-skill                                       |
-      | plugin id                      | a-b@second                                      |
-      | plugin name                    | a-b                                             |
-      | plugin reasons                 |                                                 |
-      | plugin requires                | [{"companion":"builtin mcp","missing":false}]   |
-      | plugin scope                   | user                                            |
-      | plugin status                  | installed                                       |
-      | plugin version                 | 1.0.0                                           |
-      | severity                       | info                                            |
+      | kind                           | plugin-info                                                                     |
+      | marketplace details autoupdate | false                                                                           |
+      | marketplace name               | second                                                                          |
+      | marketplace scope              | user                                                                            |
+      | needs reload                   | false                                                                           |
+      | plugin components mcp          | [{"name":"plugin:a-b:c","registeredName":"plugin_a-b_c","status":"not loaded"}] |
+      | plugin components resolved     | true                                                                            |
+      | plugin components skills       | a-b-skill                                                                       |
+      | plugin id                      | a-b@second                                                                      |
+      | plugin name                    | a-b                                                                             |
+      | plugin reasons                 |                                                                                 |
+      | plugin requires                | [{"companion":"builtin mcp","missing":false}]                                   |
+      | plugin scope                   | user                                                                            |
+      | plugin status                  | installed                                                                       |
+      | plugin version                 | 1.0.0                                                                           |
+      | severity                       | info                                                                            |

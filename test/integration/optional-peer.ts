@@ -11,8 +11,8 @@
 // throws with the repair command.
 //
 // PIFL-02, D-PG1-02: package.json declares the range; the suite-version file
-// names any tested version above its floor. Each tested version must satisfy
-// its declared range.
+// names a tested version, at or above its floor. Each tested version must
+// satisfy its declared range.
 //
 // A peer's internal modules are often outside its `exports` map, so a bare
 // specifier cannot reach them. `importPeerModule` imports a file under the

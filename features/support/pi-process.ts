@@ -104,6 +104,14 @@ const DEFAULT_COMPILE_CACHE = "/tmp/jiti";
 // shutdown of the old connections causes; the margin covers a loaded CI runner.
 const STUB_EXIT_TIMEOUT_MS = 10_000;
 
+// How the reset removes a sandbox entry. A load that reads the state file of
+// an older release saves the migrated state without waiting for the save
+// (`loadState`), so a save of the last scenario can still write into a
+// directory that the reset removes. `rm` then fails with ENOTEMPTY and tries
+// again, up to 10 times, 50 ms later each time. On macOS under load the save
+// lasts long enough to meet the removal.
+const RESET_REMOVAL = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 } as const;
+
 /** Returns the run's Pi and sandbox, which `BeforeAll()` has started. */
 export function currentRun(): PiRun {
   if (piRun === undefined) {
@@ -257,7 +265,7 @@ Before(async (): Promise<void> => {
       (await readdir(location)).map((name) => path.join(location, name)),
     ),
   );
-  await Promise.all(entries.flat().map((entry) => rm(entry, { recursive: true, force: true })));
+  await Promise.all(entries.flat().map((entry) => rm(entry, RESET_REMOVAL)));
   if (run.adapterVersion !== undefined) {
     await writeAdapterOnboardingSeed(run.sandbox.agentDir, run.adapterVersion);
   }

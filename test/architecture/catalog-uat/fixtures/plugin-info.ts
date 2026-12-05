@@ -107,7 +107,13 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           componentsResolved: true,
           components: {
             agents: ["review-bot"],
-            mcp: [{ name: "plugin:commit-commands:github", status: "connected" }],
+            mcp: [
+              {
+                name: "plugin:commit-commands:github",
+                registeredName: "plugin_commit-commands_github_",
+                status: "connected",
+              },
+            ],
             workflows: ["commit-commands:changelog"],
           },
           requires: [
@@ -556,8 +562,12 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           componentsResolved: true,
           components: {
             mcp: [
-              { name: "plugin:db-tools:db" },
-              { name: "plugin:db-tools:live", unsupportedFeature: "ws" },
+              { name: "plugin:db-tools:db", registeredName: "plugin_db-tools_db_" },
+              {
+                name: "plugin:db-tools:live",
+                registeredName: "plugin_db-tools_live_",
+                unsupportedFeature: "ws",
+              },
             ],
           },
           requires: [{ companion: "mcp", missing: false }],
@@ -607,6 +617,7 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
             mcp: [
               {
                 name: "plugin:analytics:api",
+                registeredName: "plugin_analytics_api_",
                 unsetVariables: ["ANALYTICS_TOKEN"],
                 withheldVariables: ["ANTHROPIC_API_KEY"],
                 status: "needs authentication",
@@ -636,11 +647,31 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           componentsResolved: true,
           components: {
             mcp: [
-              { name: "plugin:ops-tools:alerts", status: "cached, connects on first use" },
-              { name: "plugin:ops-tools:builds", status: "failed" },
-              { name: "plugin:ops-tools:live", unsupportedFeature: "ws" },
-              { name: "plugin:ops-tools:logs", status: "not connected" },
-              { name: "plugin:ops-tools:metrics", status: "disabled" },
+              {
+                name: "plugin:ops-tools:alerts",
+                registeredName: "plugin_ops-tools_alerts_",
+                status: "cached, connects on first use",
+              },
+              {
+                name: "plugin:ops-tools:builds",
+                registeredName: "plugin_ops-tools_builds_",
+                status: "failed",
+              },
+              {
+                name: "plugin:ops-tools:live",
+                registeredName: "plugin_ops-tools_live_",
+                unsupportedFeature: "ws",
+              },
+              {
+                name: "plugin:ops-tools:logs",
+                registeredName: "plugin_ops-tools_logs_",
+                status: "not connected",
+              },
+              {
+                name: "plugin:ops-tools:metrics",
+                registeredName: "plugin_ops-tools_metrics_",
+                status: "disabled",
+              },
             ],
           },
           requires: [{ companion: "mcp", missing: false }],
@@ -663,7 +694,13 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           description: "Deployment tools for this project.",
           componentsResolved: true,
           components: {
-            mcp: [{ name: "plugin:deploy-tools:deploys", status: "pending approval" }],
+            mcp: [
+              {
+                name: "plugin:deploy-tools:deploys",
+                registeredName: "plugin_deploy-tools_deploys_",
+                status: "pending approval",
+              },
+            ],
           },
           requires: [{ companion: "mcp", missing: false }],
         },
@@ -685,7 +722,13 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           description: "Ticket tools for everyday use.",
           componentsResolved: true,
           components: {
-            mcp: [{ name: "plugin:ticket-tools:tickets", status: "not loaded" }],
+            mcp: [
+              {
+                name: "plugin:ticket-tools:tickets",
+                registeredName: "plugin_ticket-tools_tickets_",
+                status: "not loaded",
+              },
+            ],
           },
           requires: [{ companion: "mcp", missing: false }],
         },
@@ -744,7 +787,15 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
               name: "ops-tools",
               version: "1.0.0",
               componentsResolved: true,
-              components: { mcp: [{ name: "plugin:ops-tools:alerts", status: "connected" }] },
+              components: {
+                mcp: [
+                  {
+                    name: "plugin:ops-tools:alerts",
+                    registeredName: "plugin_ops-tools_alerts_",
+                    status: "connected",
+                  },
+                ],
+              },
               requires: [{ companion: "mcp", missing: false }],
             },
           },
@@ -759,7 +810,13 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
               version: "1.0.0",
               componentsResolved: true,
               components: {
-                mcp: [{ name: "plugin:ops-tools:alerts", status: "overridden by project scope" }],
+                mcp: [
+                  {
+                    name: "plugin:ops-tools:alerts",
+                    registeredName: "plugin_ops-tools_alerts_",
+                    status: "overridden by project scope",
+                  },
+                ],
               },
               requires: [{ companion: "mcp", missing: false }],
             },

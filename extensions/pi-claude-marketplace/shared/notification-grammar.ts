@@ -807,9 +807,11 @@ function appendResolvedComponentLines(
 
 /**
  * ANAME-07 / AVAR-04 / AVAR-05 / ASTAT-01: appends the optional
- * `    mcp: <list>` line. Each entry is the server's Claude name. A left-out
- * server adds ` (unsupported <feature>)` and never a state. A written server
- * adds its state first, then its unset and withheld variable names, as
+ * `    mcp: <list>` line. D-MSN-01: each entry is the name the active MCP
+ * implementation registers the server under, or the server's Claude name when
+ * the entry has no registered name. A left-out server adds
+ * ` (unsupported <feature>)` and never a state. A written server adds its
+ * state first, then its unset and withheld variable names, as
  * ` (state; unset A, B; withheld C)`, each part only when present or
  * non-empty. The entries arrive stamped and sorted.
  */
@@ -823,8 +825,9 @@ function appendMcpLine(
 }
 
 function mcpEntryText(entry: McpServerSummaryEntry): string {
+  const shown = entry.registeredName ?? entry.name;
   if (entry.unsupportedFeature !== undefined) {
-    return `${entry.name} (unsupported ${entry.unsupportedFeature})`;
+    return `${shown} (unsupported ${entry.unsupportedFeature})`;
   }
 
   const parts = [
@@ -832,7 +835,7 @@ function mcpEntryText(entry: McpServerSummaryEntry): string {
     ...variablePart("unset", entry.unsetVariables),
     ...variablePart("withheld", entry.withheldVariables),
   ];
-  return parts.length === 0 ? entry.name : `${entry.name} (${parts.join("; ")})`;
+  return parts.length === 0 ? shown : `${shown} (${parts.join("; ")})`;
 }
 
 function variablePart(label: string, names: readonly string[] | undefined): string[] {

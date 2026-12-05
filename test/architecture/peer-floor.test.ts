@@ -97,7 +97,7 @@ test("devDependencies pins pi-coding-agent and pi-tui at ^1.5.1 and pi-ai at exa
   });
 });
 
-test("package.json declares the optional pi-subagents peer at >=0.87.0 and the lock root mirrors it (PIFL-02, VER-02, D-PG1-01)", async () => {
+test("package.json declares the optional pi-subagents peer at >=0.88.1 and the lock root mirrors it (PIFL-02, VER-02, D-CPR-01)", async () => {
   // arrange
   const [pkg, lock] = await Promise.all([readPackageJson(), readPackageLock()]);
 
@@ -107,12 +107,12 @@ test("package.json declares the optional pi-subagents peer at >=0.87.0 and the l
   const meta = pkg.peerDependenciesMeta?.[SUBAGENTS_PEER];
 
   // assert
-  assert.equal(pkgRange, ">=0.87.0");
+  assert.equal(pkgRange, ">=0.88.1");
   assert.equal(lockRange, pkgRange);
   assert.deepStrictEqual(meta, { optional: true });
 });
 
-test("package.json declares pi-mcp-adapter as an optional peer at >=7.0.1 <8 (PIFL-03, VER-02)", async () => {
+test("package.json declares pi-mcp-adapter as an optional peer at >=7.0.1 with no upper bound (PIFL-03, VER-02, D-CPR-02)", async () => {
   // arrange
   const pkg = await readPackageJson();
 
@@ -121,7 +121,7 @@ test("package.json declares pi-mcp-adapter as an optional peer at >=7.0.1 <8 (PI
   const meta = pkg.peerDependenciesMeta?.[MCP_ADAPTER_PEER];
 
   // assert
-  assert.equal(range, ">=7.0.1 <8");
+  assert.equal(range, ">=7.0.1");
   assert.deepStrictEqual(meta, { optional: true });
 });
 
@@ -134,11 +134,11 @@ test("package-lock.json root peerDependencies mirrors package.json for pi-mcp-ad
   const lockRange = lock.packages?.[""]?.peerDependencies?.[MCP_ADAPTER_PEER];
 
   // assert
-  assert.equal(pkgRange, ">=7.0.1 <8");
+  assert.equal(pkgRange, ">=7.0.1");
   assert.equal(lockRange, pkgRange);
 });
 
-test("package.json declares the optional pi-dynamic-workflows peer at >=3.15.0 <4 and the lock root mirrors it (PIFL-02, VER-02)", async () => {
+test("package.json declares the optional pi-dynamic-workflows peer at >=3.15.0 with no upper bound and the lock root mirrors it (PIFL-02, VER-02, D-CPR-02)", async () => {
   // arrange
   const [pkg, lock] = await Promise.all([readPackageJson(), readPackageLock()]);
 
@@ -148,7 +148,7 @@ test("package.json declares the optional pi-dynamic-workflows peer at >=3.15.0 <
   const meta = pkg.peerDependenciesMeta?.[WORKFLOWS_PEER];
 
   // assert
-  assert.equal(pkgRange, ">=3.15.0 <4");
+  assert.equal(pkgRange, ">=3.15.0");
   assert.equal(lockRange, pkgRange);
   assert.deepStrictEqual(meta, { optional: true });
 });

@@ -795,6 +795,48 @@ for (const { title, status, expectedValid } of [
   });
 }
 
+for (const { title, registeredName, expectedValid } of [
+  {
+    title: "accepts an MCP server with its registered name",
+    registeredName: "plugin_p_s_",
+    expectedValid: true,
+  },
+  {
+    title: "rejects an MCP server whose registered name is not a string",
+    registeredName: 1,
+    expectedValid: false,
+  },
+]) {
+  test(`D-MSN-01: ${title}`, () => {
+    // arrange
+    const payload = {
+      schemaVersion: 1,
+      origin: { kind: "load" },
+      kind: "plugin-info",
+      severity: "info",
+      needsReload: false,
+      marketplaceName: "mp",
+      marketplaceScope: "user",
+      marketplaceDetails: { autoupdate: false },
+      plugin: {
+        status: "installed",
+        name: "p",
+        id: "p@mp",
+        reasons: [],
+        componentsResolved: true,
+        components: { mcp: [{ name: "plugin:p:s", registeredName }] },
+        requires: [{ companion: "pi-mcp-adapter", missing: false }],
+      },
+    };
+
+    // act
+    const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+    // assert
+    assert.strictEqual(valid, expectedValid);
+  });
+}
+
 for (const companion of ["mcp", "builtin mcp"]) {
   test(`D-MB-07: accepts the ${companion} companion on a requires entry`, () => {
     // arrange

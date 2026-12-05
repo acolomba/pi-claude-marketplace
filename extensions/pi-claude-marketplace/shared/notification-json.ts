@@ -613,10 +613,11 @@ function wireComponents(components: PluginInfoComponentsResolved["components"]) 
   };
 }
 
-/** ANAME-01 / AVAR-04 / ASTAT-01: one MCP server entry, field by field. */
+/** ANAME-01 / D-MSN-01 / AVAR-04 / ASTAT-01: one MCP server entry, field by field. */
 function wireMcpServer(entry: McpServerSummaryEntry) {
   return {
     name: entry.name,
+    ...(entry.registeredName === undefined ? {} : { registeredName: entry.registeredName }),
     ...(entry.unsupportedFeature === undefined
       ? {}
       : { unsupportedFeature: entry.unsupportedFeature }),

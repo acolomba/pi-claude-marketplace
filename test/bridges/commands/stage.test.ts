@@ -222,7 +222,12 @@ test("rewrites skill and command references in staged command Markdown", async (
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data"),
     resolved: resolvedFor(pluginRoot),
-    referenceNames: { skills: ["acme-helper"], commands: ["acme:review"], workflows: [] },
+    referenceNames: {
+      skills: ["acme-helper"],
+      skillsByFolderName: new Map(),
+      commands: ["acme:review"],
+      workflows: [],
+    },
   });
   assert.strictEqual(prepared.kind, "staged");
   const content = await readFile(path.join(prepared.stagingRoot, "acme:review.md"), "utf8");
@@ -546,18 +551,20 @@ test("neutralizes malformed frontmatter and preserves exact substituted body byt
   const locations = await createProjectLocations(t, "commands-stage-malformed-");
   const pluginRoot = await createPluginRoot(t, "commands-source-malformed-");
   const commandsRoot = path.join(pluginRoot, "commands");
+  // The fallback description is the first body line, cut at 100 characters,
+  // so that line names no path: a temporary directory can be longer.
   const malformedSource =
     "---\ntitle: Deploy: the whole thing\ndescription: never reached\n---\n\n" +
-    "Run the deployment for ${CLAUDE_PLUGIN_ROOT}.\n";
+    "Run the deployment.\n\nRoot: ${CLAUDE_PLUGIN_ROOT}\n";
   const expectedBytes =
-    `---\n"description": "Run the deployment for ${pluginRoot}."\n` +
+    '---\n"description": "Run the deployment."\n' +
     recordLine(
       pluginRoot,
       path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
       "acme:bad-command",
     ) +
     "---\n" +
-    `\nRun the deployment for ${pluginRoot}.\n`;
+    `\nRun the deployment.\n\nRoot: ${pluginRoot}\n`;
   const expectedParseError =
     "Nested mappings are not allowed in compact mappings at line 1, column 8:\n\n" +
     "title: Deploy: the whole thing\n       ^\n";

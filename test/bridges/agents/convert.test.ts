@@ -1346,6 +1346,7 @@ Review files.
       knownSkills: ["spec-tree-review-changes", "spec-tree-other"],
       referenceNames: {
         skills: ["spec-tree-review-changes", "spec-tree-other"],
+        skillsByFolderName: new Map(),
         commands: ["spec-tree:review"],
         workflows: [],
       },
@@ -3110,10 +3111,12 @@ describe("listedToolNames", () => {
 describe("preloadedSkillNames", () => {
   test("lists the known references of the plugin once each in skills order", () => {
     // act
-    const names = preloadedSkillNames("two, acme:one two other:x bad:", "acme", [
-      "acme-one",
-      "acme-two",
-    ]);
+    const names = preloadedSkillNames(
+      "two, acme:one two other:x bad:",
+      "acme",
+      ["acme-one", "acme-two"],
+      new Map(),
+    );
 
     // assert
     assert.deepStrictEqual(names, ["acme-two", "acme-one"]);
@@ -3121,10 +3124,81 @@ describe("preloadedSkillNames", () => {
 
   test("lists nothing for an agent without skills", () => {
     // act
-    const names = preloadedSkillNames(undefined, "acme", ["acme-one"]);
+    const names = preloadedSkillNames(undefined, "acme", ["acme-one"], new Map());
 
     // assert
     assert.deepStrictEqual(names, []);
+  });
+
+  test("D-SKN-01 lists the installed name of a skill that a folder reference names", () => {
+    // act
+    const names = preloadedSkillNames(
+      "bar acme:bar baz",
+      "acme",
+      ["acme-baz"],
+      new Map([["acme-bar", "acme-baz"]]),
+    );
+
+    // assert
+    assert.deepStrictEqual(names, ["acme-baz"]);
+  });
+});
+
+describe("D-SKN-01 skill references", () => {
+  test("lists and links a skill that the agent names by its folder under its installed name", () => {
+    // arrange
+    const expectedFileContent = `---
+name: acme:bot
+description: d
+aliases: pi-claude-marketplace-acme-bot
+tools: read
+skills: acme-baz
+skillPath: ../pi-claude-marketplace/resources/skills
+systemPromptMode: replace
+inheritProjectContext: true
+inheritSkills: false
+advertise: true
+provenance:
+  generatedBy: pi-claude-marketplace
+  sourcePlugin: acme
+  sourceAgent: bot
+  sourcePath: /abs/path/source.md
+  droppedFields: []
+  droppedTools: []
+  warnings: []
+---
+
+Use /skill:acme-baz first.
+`;
+
+    // act
+    const agent = convertAgent({
+      pluginName: "acme",
+      pluginRoot: "/root",
+      pluginDataDir: "/data",
+      knownSkills: ["acme-baz"],
+      referenceNames: {
+        skills: ["acme-baz"],
+        skillsByFolderName: new Map([["acme-bar", "acme-baz"]]),
+        commands: [],
+        workflows: [],
+      },
+      discovered: {
+        sourceName: "bot",
+        generatedName: "pi-claude-marketplace-acme-bot",
+        sourcePath: "/abs/path/source.md",
+        sourceHash: "abc123",
+        raw: { description: "d", tools: "Read", skills: "bar" },
+        body: "Use acme:bar first.\n",
+      },
+      sourceHash: "abc",
+      mapModel: false,
+      options: undefined,
+    });
+
+    // assert
+    assert.strictEqual(agent.fileContent, expectedFileContent);
+    assert.deepStrictEqual(agent.warnings, []);
   });
 });
 

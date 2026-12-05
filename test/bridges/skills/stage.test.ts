@@ -723,7 +723,12 @@ describe("prepareStageSkills", () => {
       pluginRoot,
       pluginDataDir,
       resolved,
-      referenceNames: { skills: ["acme-helper"], commands: ["acme:review"], workflows: [] },
+      referenceNames: {
+        skills: ["acme-helper"],
+        skillsByFolderName: new Map(),
+        commands: ["acme:review"],
+        workflows: [],
+      },
     });
     assert.strictEqual(prepared.kind, "staged");
     const skill = await readFile(
@@ -744,6 +749,113 @@ describe("prepareStageSkills", () => {
     );
     assert.strictEqual(notes, "Then use /acme:review.\n");
     assert.strictEqual(await readFile(outsideFile, "utf8"), "Run acme:review.\n");
+  });
+
+  test("D-SKN-01: stages a skill under the name of its frontmatter and keeps its Claude Code names", async (t) => {
+    // arrange
+    const { locations, pluginDataDir, pluginRoot, scopeRoot } = await allocateCasePaths(
+      t,
+      "skills-stage-frontmatter-name-",
+    );
+    const skillsDirectory = path.join(pluginRoot, "skills");
+    const barDirectory = path.join(skillsDirectory, "bar");
+    const userDirectory = path.join(skillsDirectory, "user");
+    await mkdir(barDirectory, { recursive: true });
+    await mkdir(userDirectory, { recursive: true });
+    await writeFile(
+      path.join(barDirectory, "SKILL.md"),
+      "---\nname: baz\ndescription: Bar\n---\nBar body.\n",
+    );
+    await writeFile(
+      path.join(userDirectory, "SKILL.md"),
+      "---\nname: user\ndescription: User\n---\nRun acme:bar, then skill:bar.\n",
+    );
+    const resolved = installableSkillsPlugin(pluginRoot, [skillsDirectory]);
+
+    // act
+    const prepared = await prepareStageSkills(createRemovalOps(), {
+      locations,
+      cwd: scopeRoot,
+      knownWorkflowNames: [],
+      options: undefined,
+      pluginName: "acme",
+      pluginRoot,
+      pluginDataDir,
+      resolved,
+    });
+    assert.strictEqual(prepared.kind, "staged");
+    const bar = await readFile(path.join(prepared.stagingRoot, "acme-baz", "SKILL.md"), "utf8");
+    const user = await readFile(path.join(prepared.stagingRoot, "acme-user", "SKILL.md"), "utf8");
+
+    // assert
+    assert.deepStrictEqual(prepared.result.recorded, [
+      {
+        generatedName: "acme-baz",
+        sourcePath: barDirectory,
+        targetPath: path.join(locations.skillsTargetDir, "acme-baz"),
+      },
+      {
+        generatedName: "acme-user",
+        sourcePath: userDirectory,
+        targetPath: path.join(locations.skillsTargetDir, "acme-user"),
+      },
+    ]);
+    assert.strictEqual(
+      bar,
+      "---\nname: acme-baz\ndescription: Bar\n" +
+        recordLine(["acme:bar", "acme:baz", "baz"], pluginRoot, pluginDataDir) +
+        "---\nBar body.\n",
+    );
+    assert.strictEqual(
+      user,
+      "---\nname: acme-user\ndescription: User\n" +
+        recordLine(["acme:user", "user"], pluginRoot, pluginDataDir) +
+        "---\nRun /skill:acme-baz, then /skill:acme-baz.\n",
+    );
+  });
+
+  test("D-SKN-01: resolves a folder reference through the supplied reference names", async (t) => {
+    // arrange
+    const { locations, pluginDataDir, pluginRoot, scopeRoot } = await allocateCasePaths(
+      t,
+      "skills-stage-supplied-folder-names-",
+    );
+    const skillsDirectory = path.join(pluginRoot, "skills");
+    const userDirectory = path.join(skillsDirectory, "user");
+    await mkdir(userDirectory, { recursive: true });
+    await writeFile(
+      path.join(userDirectory, "SKILL.md"),
+      "---\nname: user\ndescription: User\n---\nRun acme:ext.\n",
+    );
+    const resolved = installableSkillsPlugin(pluginRoot, [skillsDirectory]);
+
+    // act
+    const prepared = await prepareStageSkills(createRemovalOps(), {
+      locations,
+      cwd: scopeRoot,
+      knownWorkflowNames: [],
+      options: undefined,
+      pluginName: "acme",
+      pluginRoot,
+      pluginDataDir,
+      resolved,
+      referenceNames: {
+        skills: ["acme-user", "acme-other"],
+        skillsByFolderName: new Map([["acme-ext", "acme-other"]]),
+        commands: [],
+        workflows: [],
+      },
+    });
+    assert.strictEqual(prepared.kind, "staged");
+    const user = await readFile(path.join(prepared.stagingRoot, "acme-user", "SKILL.md"), "utf8");
+
+    // assert
+    assert.strictEqual(
+      user,
+      "---\nname: acme-user\ndescription: User\n" +
+        recordLine(["acme:user", "user"], pluginRoot, pluginDataDir) +
+        "---\nRun /skill:acme-other.\n",
+    );
   });
 
   test("SKTK-01: rewrites references in a degraded skill's preserved body", async (t) => {
@@ -1202,6 +1314,9 @@ describe("prepareStageSkills", () => {
 
   test("D-CF2-02: stores each skill's names, a shared alias going to the first claimant", async (t) => {
     // arrange
+    // D-SKN-01: `dupe-a` takes the Pi name of the shared `same`, `dupe-b`
+    // keeps its folder name, and so does `helper`, whose `name` is the folder
+    // name of `dupe-b`.
     const { locations, pluginDataDir, pluginRoot, scopeRoot } = await allocateCasePaths(
       t,
       "skills-stage-names-",
@@ -1220,8 +1335,8 @@ describe("prepareStageSkills", () => {
 
     const resolved = installableSkillsPlugin(pluginRoot, [skillsDirectory]);
     const expectedFiles = {
-      "acme-dupe-a":
-        "---\nname: acme-dupe-a\ndescription: First\n" +
+      "acme-same":
+        "---\nname: acme-same\ndescription: First\n" +
         recordLine(["acme:dupe-a", "acme:same", "same"], pluginRoot, pluginDataDir) +
         "---\n",
       "acme-dupe-b":
@@ -1231,9 +1346,9 @@ describe("prepareStageSkills", () => {
       "acme-helper":
         "---\nname: acme-helper\ndescription: Helper\n" +
         recordLine(["acme:helper"], pluginRoot, pluginDataDir) +
-        "---\n\nRun /skill:acme-review first.\n",
-      "acme-review":
-        "---\nname: acme-review\ndescription: Review\n" +
+        "---\n\nRun /skill:acme-fancy first.\n",
+      "acme-fancy":
+        "---\nname: acme-fancy\ndescription: Review\n" +
         recordLine(["acme:review", "acme:fancy", "fancy"], pluginRoot, pluginDataDir) +
         "---\n",
     };
@@ -1312,14 +1427,14 @@ describe("prepareStageSkills", () => {
     });
     assert.strictEqual(prepared.kind, "staged");
     const stagedBytes = await readFile(
-      path.join(prepared.stagingRoot, "acme-review", "SKILL.md"),
+      path.join(prepared.stagingRoot, "acme-clash", "SKILL.md"),
       "utf8",
     );
 
     // assert
     assert.strictEqual(
       stagedBytes,
-      "---\nname: acme-review\ndescription: Review\n" +
+      "---\nname: acme-clash\ndescription: Review\n" +
         recordLine(["acme:review", "clash"], pluginRoot, pluginDataDir) +
         "---\n",
     );
@@ -1798,9 +1913,9 @@ describe("commitPreparedSkills", () => {
       "\uFEFF---\nname: source-reviewer\ndescription: Reviews changes\n---\n\nReview carefully.\n",
     );
     const resolved = installableSkillsPlugin(pluginRoot, [skillsDirectory]);
-    const targetFile = path.join(locations.skillsTargetDir, "acme-reviewer", "SKILL.md");
+    const targetFile = path.join(locations.skillsTargetDir, "acme-source-reviewer", "SKILL.md");
     const expectedBytes = Buffer.from(
-      "---\nname: acme-reviewer\ndescription: Reviews changes\n" +
+      "---\nname: acme-source-reviewer\ndescription: Reviews changes\n" +
         recordLine(
           ["acme:reviewer", "acme:source-reviewer", "source-reviewer"],
           pluginRoot,

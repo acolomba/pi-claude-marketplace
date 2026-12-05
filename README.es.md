@@ -20,11 +20,11 @@ Accede a los mercados de complementos de Claude desde [Pi Coding Agent](https://
 
 ## Características
 
-Esta extensión instala complementos desde los mercados de complementos de Claude que contienen los siguientes componentes:
+Esta extensión de Pi instala complementos desde los mercados de complementos de Claude que contienen los siguientes componentes:
 
 - Comandos.
 - Habilidades.
-- Agentes. Requiere [pi-subagents](https://pi.dev/packages/pi-subagents). Los permisos MCP de un agente siguen la implementación MCP en uso. El permiso `Workflow` de un agente se descarta, porque Claude Code no da la herramienta Workflow a ningún subagente. Los agentes en subcarpetas reciben los nombres de sus carpetas, como en Claude Code, por ejemplo `demo:review:security`.
+- Agentes. Requiere [pi-subagents](https://pi.dev/packages/pi-subagents).
 - Hooks (ganchos). Soporte parcial. Para más información, consulta [Compatibilidad de hooks](docs/hooks-compatibility.md).
 - Servidores MCP. Usa el MCP integrado de Pi o, para más funciones de MCP, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). Para más información, consulta [Compatibilidad de MCP](docs/mcp-compatibility.md).
 - Workflows (flujos de trabajo). Requiere [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows). Para más información, consulta [Compatibilidad de workflows](docs/workflows-compatibility.md).
@@ -35,16 +35,13 @@ El comando `/claude:plugin` gestiona los mercados y complementos de Claude, como
 
 ## Requisitos previos
 
-- [Pi Coding Agent](https://pi.dev) 1.5.1 o posterior
+- [Pi Coding Agent](https://pi.dev) 1.5.1 o posterior.
 - [Git](https://git-scm.com) 2.25 o posterior.
-- [pi-subagents](https://pi.dev/packages/pi-subagents) 0.87.0 o posterior (opcional pero recomendado, `pi install npm:pi-subagents`)
-  - Las herramientas MCP directas del entorno en agentes en segundo plano sin restricciones o solo con exclusiones requieren pi-subagents 0.88.1 o posterior.
-- [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) 7.0.1 o una versión 7.x posterior (opcional, `pi install npm:pi-mcp-adapter`). Admite más funciones de MCP que el MCP integrado de Pi.
-- [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows) 3.15.0 o posterior (opcional pero recomendado, `pi install npm:@quintinshaw/pi-dynamic-workflows`)
+- [pi-subagents](https://pi.dev/packages/pi-subagents) 0.88.1 o posterior (opcional pero recomendado; instálalo con `pi install npm:pi-subagents`)
+- [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) 7.0.1 o posterior (opcional; instálalo con `pi install npm:pi-mcp-adapter`). Admite más funciones de MCP que el MCP integrado de Pi.
+- [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows) 3.15.0 o posterior (opcional pero recomendado; instálalo con `pi install npm:@quintinshaw/pi-dynamic-workflows`)
 
 ## Uso
-
-Para scripts, consulta [Salida JSON](docs/json-output.md).
 
 Instala la extensión de Pi:
 
@@ -82,13 +79,13 @@ Lista sus complementos:
 /claude:plugin list context7-marketplace --available
 ```
 
-Agrega otro complemento:
+Instala otro complemento:
 
 ```text
 /claude:plugin install context7-plugin@context7-marketplace
 ```
 
-Luego recarga:
+Recarga para que Pi cargue los complementos nuevos:
 
 ```text
 /reload
@@ -102,51 +99,100 @@ Ejecuta un complemento:
 
 ### Mapeo de nombres
 
-Esta extensión prefija los nombres de comandos y habilidades con el nombre del complemento. Si el nombre ya empieza con el nombre del complemento y `-`, esta extensión elimina esa parte común.
+Esta extensión da a cada comando, habilidad y servidor MCP de un complemento un nombre en Pi. Un comando o una habilidad también responde a los nombres que le da Claude Code. Esos nombres son sus alias.
 
-Los comandos usan dos puntos (`:`) en POSIX y un punto (`.`) en Windows:
+#### Comandos
 
-| Nombre del complemento | Nombre del comando | Nombre en Pi (POSIX) | Nombre en Pi (Windows) |
-| ---------------------- | ------------------ | -------------------- | ---------------------- |
-| `foo`                  | `bar`              | `/foo:bar`           | `/foo.bar`             |
-| `foo`                  | `foo-bar`          | `/foo:bar`           | `/foo.bar`             |
-| `foo`                  | `foo`              | `/foo:foo`           | `/foo.foo`             |
+Un comando se convierte en el comando de Pi `/<plugin>:<path>` en Linux o macOS, y `/<plugin>.<path>` en Windows. La ruta es la ruta del archivo del comando en `commands/`, sin `.md`. Se aplican estas reglas:
 
-Un comando también tiene alias en las sesiones interactivas y por RPC. Claude Code nombra un comando con el nombre del complemento, dos puntos y la ruta del archivo del comando en `commands/` sin `.md`, con cada `/` cambiada por dos puntos. Cuando ese nombre es distinto del nombre en Pi y el frontmatter del comando no define `name`, el comando también responde a él. Por ejemplo, `foo-bar` en el complemento `foo` aparece como `/foo:bar` y también responde a `/foo:foo-bar`. Si el frontmatter del comando define `name`, el comando también responde a `/<plugin>:<name>`, y a `/<name>` cuando el nombre no tiene dos puntos. Por ejemplo, `bar` con el frontmatter `name: baz` en el complemento `foo` también responde a `/foo:baz` y a `/baz`, porque Claude Code lo nombra `/foo:baz`. Si dos comandos definen el mismo `name`, el primer comando recibe el alias. No se añade un alias que es el nombre en Pi de otro comando. Una habilidad conserva un alias que ya tiene. Los alias de comandos usan dos puntos en todas las plataformas.
+- Cada `/` de la ruta se convierte en el mismo separador: dos puntos (`:`) en Linux o macOS, y un punto (`.`) en Windows.
+- Si la ruta empieza con `<plugin>-`, esta extensión elimina esa parte.
 
-Las habilidades usan la forma `/skill:` de Pi y también tienen alias en las sesiones interactivas y por RPC:
+Claude Code nombra el mismo comando `/<plugin>:<path>` sin eliminar nada, y con dos puntos en todas las plataformas. Un comando también responde a estos alias:
 
-| Nombre del complemento | Nombre de la habilidad                   | Forma de Pi      | Alias                          |
-| ---------------------- | ---------------------------------------- | ---------------- | ------------------------------ |
-| `foo`                  | `bar`                                    | `/skill:foo-bar` | `/foo:bar`                     |
-| `foo`                  | `foo-bar`                                | `/skill:foo-bar` | `/foo:foo-bar`                 |
-| `foo`                  | `foo`                                    | `/skill:foo`     | `/foo:foo`                     |
-| `foo`                  | `bar`, con `name: baz` en el frontmatter | `/skill:foo-bar` | `/foo:bar`, `/foo:baz`, `/baz` |
+| Alias                    | Condición                                                       |
+| ------------------------ | --------------------------------------------------------------- |
+| El nombre de Claude Code | Es distinto del nombre en Pi, y el frontmatter no define `name` |
+| `/<plugin>:<name>`       | El frontmatter define `name`                                    |
+| `/<name>`                | El frontmatter define `name`, y ese nombre no tiene dos puntos  |
 
-Los alias son los nombres que Claude Code da a una habilidad. El nombre de la habilidad es el nombre de su carpeta. Si el frontmatter de la habilidad define `name`, la habilidad también responde a `/<plugin>:<name>`, y a `/<name>` cuando el nombre no tiene dos puntos. Para más información, consulta [Compatibilidad de habilidades y comandos](docs/skills-commands-compatibility.md).
+Estos ejemplos son para un complemento llamado `foo`, en Linux o macOS:
 
-Los servidores MCP de los complementos reciben los nombres que les da Claude Code. El modelo ve cada herramienta como `mcp__plugin_<plugin>_<server>__<tool>`. pi-mcp-adapter guarda cada servidor bajo una clave que termina en `_`. El MCP integrado de Pi registra cada servidor como `plugin_<plugin>_<server>`, sin `_` al final. Con el MCP integrado de Pi, el modelo ve cada `-` del nombre de una herramienta como `_`, y Pi recorta el nombre de una herramienta que tiene más de 64 caracteres. Para más información, consulta [Longitud de los nombres](docs/mcp-compatibility.md#name-length). `/claude:plugin info` muestra cada servidor como `plugin:<plugin>:<server>`. Los hooks de los complementos ven la parte del servidor en el nombre de una herramienta tal como la escribe Claude Code. Para más información, consulta [Mapeo de nombres de herramientas](docs/hooks-compatibility.md#tool-name-mapping).
+| Archivo del comando                         | Nombre en Pi     | Alias              |
+| ------------------------------------------- | ---------------- | ------------------ |
+| `bar.md`                                    | `/foo:bar`       | Ninguno            |
+| `foo-bar.md`                                | `/foo:bar`       | `/foo:foo-bar`     |
+| `foo.md`                                    | `/foo:foo`       | Ninguno            |
+| `build/web.md`                              | `/foo:build:web` | Ninguno            |
+| `bar.md`, con `name: baz` en el frontmatter | `/foo:bar`       | `/foo:baz`, `/baz` |
 
-| Nombre del complemento | Clave de `mcpServers` | Clave del servidor en el adaptador | Nombre del servidor integrado | Nombres de las herramientas                                                              | Nombre que muestra `info` |
-| ---------------------- | --------------------- | ---------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------- | ------------------------- |
-| `foo`                  | `api`                 | `plugin_foo_api_`                  | `plugin_foo_api`              | `mcp__plugin_foo_api__<tool>`                                                            | `plugin:foo:api`          |
-| `foo`                  | `my.db`               | `plugin_foo_my_db_`                | `plugin_foo_my_db`            | `mcp__plugin_foo_my_db__<tool>`                                                          | `plugin:foo:my.db`        |
-| `foo`                  | `my-db`               | `plugin_foo_my-db_`                | `plugin_foo_my-db`            | `mcp__plugin_foo_my-db__<tool>` (adaptador), `mcp__plugin_foo_my_db__<tool>` (integrado) | `plugin:foo:my-db`        |
-| `bar`                  | `api`                 | `plugin_bar_api_`                  | `plugin_bar_api`              | `mcp__plugin_bar_api__<tool>`                                                            | `plugin:bar:api`          |
+En Windows, el nombre en Pi de `bar.md` es `/foo.bar`, y `/foo:bar` es su alias.
+
+#### Habilidades
+
+Una habilidad se convierte en la habilidad de Pi `/skill:<plugin>-<name>`. El nombre es el `name` del frontmatter de la habilidad. Si el frontmatter no define `name`, el nombre es el nombre de la carpeta de la habilidad. Se aplican estas reglas:
+
+- Si el nombre empieza con `<plugin>-`, esta extensión elimina esa parte.
+- Si el nombre es el nombre del complemento, el nombre en Pi es `/skill:<plugin>`.
+- Si el nombre en Pi está ocupado, la habilidad recibe el nombre en Pi de su carpeta. Un nombre en Pi está ocupado cuando lo tiene una habilidad anterior del complemento, o cuando lo da la carpeta de otra habilidad.
+
+Una habilidad responde a los nombres que le da Claude Code:
+
+| Alias                | Condición                                                      |
+| -------------------- | -------------------------------------------------------------- |
+| `/<plugin>:<folder>` | Siempre                                                        |
+| `/<plugin>:<name>`   | El frontmatter define `name`                                   |
+| `/<name>`            | El frontmatter define `name`, y ese nombre no tiene dos puntos |
+
+Estos ejemplos son para un complemento llamado `foo`:
+
+| Carpeta de la habilidad                  | Nombre en Pi     | Alias                          |
+| ---------------------------------------- | ---------------- | ------------------------------ |
+| `bar`                                    | `/skill:foo-bar` | `/foo:bar`                     |
+| `foo-bar`                                | `/skill:foo-bar` | `/foo:foo-bar`                 |
+| `foo`                                    | `/skill:foo`     | `/foo:foo`                     |
+| `bar`, con `name: baz` en el frontmatter | `/skill:foo-baz` | `/foo:bar`, `/foo:baz`, `/baz` |
+
+Esta extensión no añade un alias que es el nombre de otro comando de Pi. Si dos habilidades o comandos reclaman el mismo alias, lo recibe el primero. Las habilidades reclaman sus alias antes que los comandos. Para más información, consulta [Compatibilidad de habilidades y comandos](docs/skills-commands-compatibility.md).
+
+#### Servidores MCP
+
+El modelo ve cada herramienta de un servidor MCP de un complemento como `mcp__plugin_<plugin>_<server>__<tool>`. Ese es el nombre que Claude Code da a la herramienta. El nombre del servidor depende de la implementación de MCP que ejecuta Pi:
+
+| Implementación de MCP  | Nombre del servidor         |
+| ---------------------- | --------------------------- |
+| El MCP integrado de Pi | `plugin_<plugin>_<server>`  |
+| pi-mcp-adapter         | `plugin_<plugin>_<server>_` |
+
+Se aplican estas reglas:
+
+- Cada carácter del nombre del servidor que no es una letra, un dígito, `_` o `-` se convierte en `_`.
+- Con el MCP integrado de Pi, cada `-` del nombre de una herramienta también se convierte en `_`.
+- El nombre de una herramienta con más de 64 caracteres conserva sus primeros 55 caracteres, y luego recibe `_` y un hash de 8 caracteres.
+
+Estos ejemplos son para un complemento llamado `foo`:
+
+| Clave de `mcpServers` | Nombre integrado   | Nombre en pi-mcp-adapter | Nombres de las herramientas                                                                   |
+| --------------------- | ------------------ | ------------------------ | --------------------------------------------------------------------------------------------- |
+| `api`                 | `plugin_foo_api`   | `plugin_foo_api_`        | `mcp__plugin_foo_api__<tool>`                                                                 |
+| `my.db`               | `plugin_foo_my_db` | `plugin_foo_my_db_`      | `mcp__plugin_foo_my_db__<tool>`                                                               |
+| `my-db`               | `plugin_foo_my-db` | `plugin_foo_my-db_`      | `mcp__plugin_foo_my_db__<tool>` (integrado), `mcp__plugin_foo_my-db__<tool>` (pi-mcp-adapter) |
+
+Los hooks de los complementos ven la parte del servidor en el nombre de una herramienta tal como la escribe Claude Code. Para más información, consulta [Nombres de servidores y herramientas](docs/mcp-compatibility.md#server-and-tool-names), [Longitud de los nombres](docs/mcp-compatibility.md#name-length) y [Mapeo de nombres de herramientas](docs/hooks-compatibility.md#tool-name-mapping).
 
 ### Ámbito (Scoping)
 
 Puedes instalar mercados y complementos en el ámbito de usuario o en el ámbito del proyecto. El valor predeterminado es el ámbito de usuario.
 
-El ámbito del proyecto hereda el ámbito de usuario. Así, puedes instalar un complemento desde un mercado de ámbito de usuario en el ámbito del proyecto.
+El ámbito del proyecto hereda del ámbito de usuario. Así, puedes instalar un complemento desde un mercado de ámbito de usuario en el ámbito del proyecto.
 
-También puedes instalar el mismo complemento en ambos ámbitos, el de usuario y el de proyecto. En ese caso, el complemento del ámbito de usuario tiene prioridad.
+También puedes instalar el mismo complemento en ambos ámbitos, el de usuario y el de proyecto. El complemento del ámbito de usuario tiene prioridad.
 
 ### Complementos parcialmente disponibles
 
-Algunos complementos contienen componentes no compatibles: un hook que no se puede mapear, un servidor LSP, un tema, un servidor MCP que la implementación de MCP que ejecuta Pi no puede ejecutar (pi-mcp-adapter o el MCP integrado de Pi) o un paquete MCP. Para instalar o actualizar estos complementos parcialmente, pasa la opción `--partial`. Esta extensión instala los componentes compatibles e ignora los incompatibles.
+Los complementos pueden contener componentes no compatibles: un hook que no se puede mapear, un servidor LSP, un tema, un servidor MCP que la implementación de MCP que ejecuta Pi no puede ejecutar (pi-mcp-adapter o el MCP integrado de Pi) o un paquete MCP. Para instalar o actualizar parcialmente estos complementos, pasa la opción `--partial`. Esta extensión instala los componentes compatibles e ignora los incompatibles.
 
-Un complemento sin ningún componente compatible no está disponible. La opción `--partial` no puede instalarlo.
+Un complemento sin ningún componente compatible no está disponible.
 
 Lista los complementos parcialmente disponibles.
 
@@ -160,18 +206,41 @@ Instala un complemento parcialmente disponible. Coloca `--partial` primero para 
 /claude:plugin install --partial hookify@claude-plugins-official
 ```
 
-## Archivos de configuración
+## Archivos de configuración de complementos
 
-Cada ámbito declara sus mercados y complementos en dos capas: la capa base y la capa local. El archivo de una capa es su configuración. La configuración base, `claude-plugins.json`, está bajo la raíz del ámbito.
+Esta extensión registra los mercados y complementos en archivos de configuración de estado deseado. Un archivo de configuración lista los mercados y complementos que quieres tener instalados. Comandos como `marketplace add` e `install` actualizan la configuración, y también puedes editarla a mano. Cada ámbito, de usuario y de proyecto, tiene su propia configuración:
 
 | Ámbito    | Ruta del archivo                  |
 | --------- | --------------------------------- |
 | `user`    | `~/.pi/agent/claude-plugins.json` |
 | `project` | `<cwd>/.pi/claude-plugins.json`   |
 
-Las configuraciones de un ámbito son el estado deseado de sus mercados y complementos. El catálogo de un mercado es la lista de complementos y versiones que ofrece. Una sesión nueva o `/reload` no cambia tus complementos instalados, salvo que actives la [aplicación automática](#aplicaci%C3%B3n-autom%C3%A1tica). Solo lista los cambios que necesitan tus configuraciones y los catálogos de los mercados.
+Por ejemplo:
 
-Para ver esos cambios, ejecuta `/claude:plugin pending`. Para hacerlos, ejecuta `/claude:plugin apply`. Después ejecuta `/reload` para que Pi cargue el resultado.
+```json
+{
+  "schemaVersion": 1,
+  "marketplaces": {
+    "claude-plugins-official": {
+      "source": "anthropics/claude-plugins-official",
+      "autoupdate": true
+    },
+    "context7-marketplace": {
+      "source": "upstash/context7"
+    }
+  },
+  "plugins": {
+    "pr-review-toolkit@claude-plugins-official": {},
+    "context7-plugin@context7-marketplace": {}
+  }
+}
+```
+
+Puedes confirmar (`commit`) la configuración del proyecto en el control de versiones. Así, puedes instalar un conjunto estándar de complementos en una copia de trabajo nueva del proyecto.
+
+Una carga es el inicio de una sesión o un `/reload`. De forma predeterminada, una carga no instala ni elimina nada.
+
+Para ver los cambios que necesitan tus configuraciones, ejecuta `/claude:plugin pending`. Para aplicarlos, ejecuta `/claude:plugin apply`. Después ejecuta `/reload` para que Pi cargue el resultado.
 
 ```text
 /claude:plugin pending
@@ -179,57 +248,82 @@ Para ver esos cambios, ejecuta `/claude:plugin pending`. Para hacerlos, ejecuta 
 /reload
 ```
 
-Que Pi aplique los componentes de un complemento declarado depende de la clave opcional `enabled` de la entrada y del valor predeterminado de instalación que declara el autor del complemento. Para más información, consulta [Activación de complementos](docs/plugin-enablement.md).
-
 ### Aplicación automática
 
-Para que cada sesión nueva y cada `/reload` apliquen tus configuraciones, activa `autoapply`:
+Para aplicar las configuraciones en cada carga, activa `autoapply`:
 
 ```text
 /claude:plugin autoapply on
 ```
 
-Esto pone la clave de primer nivel `autoapply` de una configuración en `true`. Como `enable`, escribe la configuración base del usuario salvo que añadas `--scope project` o `--local`. `/claude:plugin autoapply off` pone la clave en `false`. Ejecuta `/claude:plugin autoapply` sin valor para ver el valor en vigor, la configuración que lo fija y el valor propio de cada configuración. Con `--scope` o `--local`, solo lista esas configuraciones. Fijar el valor no ejecuta `apply`: la carga siguiente lee el valor nuevo. También puedes editar la clave a mano:
+Para activarla solo en un proyecto, agrega `--scope project`:
+
+```text
+/claude:plugin autoapply on --scope project
+```
+
+El comando fija esta clave en la configuración:
 
 ```json
 {
   "autoapply": true,
-  "plugins": { "context7-plugin@context7-marketplace": {} }
+  ...
 }
 ```
 
-El valor predeterminado es `false`. Cuando `autoapply` está activada, la carga ejecuta `/claude:plugin apply` en los dos ámbitos antes de que Pi busque habilidades y prompts. Así, los complementos que instala están listos en la misma sesión. La carga puede clonar repositorios desde la red, como hace `apply`. Un cambio que falla aparece como una fila fallida y sigue en `pending`. La carga siguiente lo intenta otra vez.
+Para ver el valor en vigor, ejecuta `/claude:plugin autoapply` sin valor. Un valor nuevo entra en vigor en la carga siguiente.
 
-Cualquier configuración puede fijar `autoapply`. Gana la configuración más específica que la fija, en este orden: la configuración local del proyecto, la configuración base del proyecto, la configuración local del usuario y la configuración base del usuario. Si una configuración no es válida, por ejemplo porque `autoapply` no es `true` ni `false`, la carga no aplica nada e informa de esa configuración.
+### Ámbitos y capas
 
-> [!WARNING]
-> La configuración base de un proyecto suele estar en el control de versiones. Si fija `autoapply` en `true`, iniciar `pi` en ese proyecto instala sus complementos, incluidos sus hooks y servidores MCP, sin preguntar. Lee `.pi/claude-plugins.json` antes de iniciar `pi` en un proyecto que clonaste. Claude Code no tiene este ajuste: no instala un complemento que solo activa la configuración de un proyecto, y tú lo instalas con un comando.
-
-### La configuración local
-
-La configuración local, `claude-plugins.local.json`, está junto a la configuración base.
+Cada ámbito tiene dos capas. La capa base es `claude-plugins.json`. La capa local es `claude-plugins.local.json`, en el mismo directorio:
 
 | Ámbito    | Ruta del archivo                        |
 | --------- | --------------------------------------- |
 | `user`    | `~/.pi/agent/claude-plugins.local.json` |
 | `project` | `<cwd>/.pi/claude-plugins.local.json`   |
 
-La configuración local anula entradas de la configuración base. Para escribir en la configuración local, agrega `--local`:
+El estado deseado de un ámbito es la combinación de sus dos configuraciones. Un valor de la configuración local anula el mismo valor de la configuración base.
+
+De forma predeterminada, los comandos escriben la configuración base del ámbito de usuario. Para escribir en el ámbito del proyecto, agrega `--scope project`. Para escribir en la configuración local, agrega `--local`:
 
 ```text
 /claude:plugin marketplace add upstash/context7 --local
 /claude:plugin install context7-plugin@context7-marketplace --local
 ```
 
-### Convención de Gitignore
+Los comandos `pending` y `apply` actúan sobre los dos ámbitos. Para limitarlos a un ámbito, agrega `--scope user` o `--scope project`.
 
-En el ámbito del proyecto, confirma (`commit`) la configuración base, `claude-plugins.json`. Así, tus colaboradores instalan los mismos mercados y complementos. Mantén la configuración local, `claude-plugins.local.json`, fuera del control de versiones. Agrega esta línea al `.gitignore` de tu proyecto:
+Cualquiera de las cuatro configuraciones puede fijar `autoapply`. Gana la configuración más específica que la fija. El orden es: local del proyecto, base del proyecto, local del usuario, base del usuario. Para fijar la clave en una configuración local, agrega `--local` al comando `autoapply`. Si una configuración no es válida, la carga no aplica nada e informa de esa configuración.
+
+### Control de versiones
+
+En un proyecto, confirma (`commit`) la configuración base, `.pi/claude-plugins.json`. Así, cada colaborador recibe los mismos cambios pendientes e instala los mismos mercados y complementos con `/claude:plugin apply`. Pon tus propios cambios en la configuración local y mantenla fuera del control de versiones. Agrega esta línea al `.gitignore` del proyecto:
 
 ```text
 .pi/claude-plugins.local.json
 ```
 
-Las configuraciones de ámbito de usuario se encuentran en tu directorio de inicio. Son personales y nunca se comparten.
+### Activación de complementos
+
+La entrada de un complemento puede desactivarlo. El complemento sigue instalado, pero sus componentes no están disponibles en Pi:
+
+```json
+{
+  ...
+  "plugins": {
+    "context7-plugin@context7-marketplace": { "enabled": false }
+  }
+}
+```
+
+Los comandos `disable` y `enable` cambian un complemento y escriben su clave `enabled` en la configuración.
+
+```text
+/claude:plugin disable context7-plugin@context7-marketplace
+/claude:plugin enable context7-plugin@context7-marketplace
+```
+
+Para más información, consulta [Activación de complementos](docs/plugin-enablement.md).
 
 ## Referencia de comandos
 

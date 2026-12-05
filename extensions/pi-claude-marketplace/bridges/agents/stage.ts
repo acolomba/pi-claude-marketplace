@@ -118,6 +118,7 @@ export async function prepareStagePluginAgents(
     options,
     referenceNames: input.referenceNames ?? {
       skills: knownSkills ?? [],
+      skillsByFolderName: new Map<string, string>(),
       commands: [],
       workflows: [],
     },

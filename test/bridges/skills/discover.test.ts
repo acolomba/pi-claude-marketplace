@@ -66,7 +66,11 @@ test("returns no skills when the plugin declares no skill paths", async (t) => {
   const discovery = await discoverPluginSkills({ pluginName: "acme", resolved });
 
   // assert
-  assert.deepStrictEqual(discovery, { discovered: [], warnings: [] });
+  assert.deepStrictEqual(discovery, {
+    discovered: [],
+    skillsByFolderName: new Map(),
+    warnings: [],
+  });
 });
 
 test("returns no skills when a relative skill parent is absent", async (t) => {
@@ -78,7 +82,11 @@ test("returns no skills when a relative skill parent is absent", async (t) => {
   const discovery = await discoverPluginSkills({ pluginName: "acme", resolved });
 
   // assert
-  assert.deepStrictEqual(discovery, { discovered: [], warnings: [] });
+  assert.deepStrictEqual(discovery, {
+    discovered: [],
+    skillsByFolderName: new Map(),
+    warnings: [],
+  });
 });
 
 test("discovers a relative skill parent in stable source-name order", async (t) => {
@@ -121,6 +129,7 @@ test("discovers a relative skill parent in stable source-name order", async (t) 
         skillDir: helperDirectory,
       },
     ],
+    skillsByFolderName: new Map(),
     warnings: [],
   });
 });
@@ -160,6 +169,7 @@ test("preserves declared parent order while sorting each absolute parent", async
       { sourceName: "zeta", generatedName: "acme-zeta", skillDir: zetaDirectory },
       { sourceName: "alpha", generatedName: "acme-alpha", skillDir: alphaDirectory },
     ],
+    skillsByFolderName: new Map(),
     warnings: [],
   });
 });
@@ -196,6 +206,7 @@ test("discovers a declared relative path that is itself a skill directory", asyn
         skillDir: skillDirectory,
       },
     ],
+    skillsByFolderName: new Map(),
     warnings: [],
   });
 });
@@ -267,6 +278,7 @@ test("filters hidden, non-regular, nested-only, linked, and undeclared entries",
       { sourceName: "opaque", generatedName: "acme-opaque", skillDir: opaqueDirectory },
       { sourceName: "visible", generatedName: "acme-visible", skillDir: visibleDirectory },
     ],
+    skillsByFolderName: new Map(),
     warnings: [],
   });
 });
@@ -301,6 +313,7 @@ test("keeps the first generated name when sources collide within one parent", as
         skillDir: prefixedDirectory,
       },
     ],
+    skillsByFolderName: new Map(),
     warnings: [
       `skill source "foo" in "${skillsDirectory}" elides to generated name ` +
         `"acme-foo", already produced by skill source "acme-foo"; ignoring duplicate.`,
@@ -339,6 +352,7 @@ test("keeps the first generated name when sources collide across parents", async
         skillDir: winningDirectory,
       },
     ],
+    skillsByFolderName: new Map(),
     warnings: [
       `skill source "shared" in "${losingParent}" elides to generated name ` +
         `"acme-shared", already produced by skill source "acme-shared"; ignoring duplicate.`,
@@ -379,6 +393,7 @@ test("keeps a self skill when a later parent produces the same generated name", 
         skillDir: selfDirectory,
       },
     ],
+    skillsByFolderName: new Map(),
     warnings: [
       `skill source "implement" in "${parentDirectory}" elides to generated name ` +
         `"mattpocock-skills-implement", already produced by skill source "implement"; ` +
@@ -425,6 +440,7 @@ test("reports a self skill loss without traversing its nested directories", asyn
         skillDir: winningDirectory,
       },
     ],
+    skillsByFolderName: new Map(),
     warnings: [
       `skill source "implement" in "${selfDirectory}" elides to generated name ` +
         `"mattpocock-skills-implement", already produced by skill source ` +
@@ -455,6 +471,7 @@ test("MANF-03 a declared skill subdir and its conventional parent yield one skil
       { sourceName: "help", generatedName: "acme-help", skillDir: helpDirectory },
       { sourceName: "tokens", generatedName: "acme-tokens", skillDir: tokensDirectory },
     ],
+    skillsByFolderName: new Map(),
     warnings: [],
   });
 });
@@ -477,6 +494,7 @@ test("MANF-03 keeps an undeclared sibling skill when a subdir is also declared",
       { sourceName: "help", generatedName: "acme-help", skillDir: helpDirectory },
       { sourceName: "other", generatedName: "acme-other", skillDir: otherDirectory },
     ],
+    skillsByFolderName: new Map(),
     warnings: [],
   });
 });
@@ -494,6 +512,7 @@ test("silently skips a direct skill already discovered through its parent", asyn
   // assert
   assert.deepStrictEqual(discovery, {
     discovered: [{ sourceName: "help", generatedName: "acme-help", skillDir: helpDirectory }],
+    skillsByFolderName: new Map(),
     warnings: [],
   });
 });
@@ -511,6 +530,7 @@ test("MANF-03 a trailing separator keys the same directory as one already seen",
   // assert
   assert.deepStrictEqual(discovery, {
     discovered: [{ sourceName: "help", generatedName: "acme-help", skillDir: helpDirectory }],
+    skillsByFolderName: new Map(),
     warnings: [],
   });
 });
@@ -530,6 +550,7 @@ test("D-CF2-04: keeps the skills folder's copy over a declared path's copy", asy
   // assert
   assert.deepStrictEqual(discovery, {
     discovered: [{ sourceName: "twin", generatedName: "acme-twin", skillDir: folderTwinDirectory }],
+    skillsByFolderName: new Map(),
     warnings: [
       `skill source "twin" in "${extraDirectory}" elides to generated name ` +
         `"acme-twin", already produced by skill source "twin"; ignoring duplicate.`,
@@ -559,6 +580,7 @@ test("D-CF2-04: declared skills inside the skills folder take the folder's order
       { sourceName: "alpha", generatedName: "acme-alpha", skillDir: alphaDirectory },
       { sourceName: "bravo", generatedName: "acme-bravo", skillDir: bravoDirectory },
     ],
+    skillsByFolderName: new Map(),
     warnings: [],
   });
 });
@@ -584,6 +606,7 @@ test("D-CF2-04: entries other than the skills folder keep their declared order",
       { sourceName: "zulu-skill", generatedName: "acme-zulu-skill", skillDir: zuluDirectory },
       { sourceName: "alpha-skill", generatedName: "acme-alpha-skill", skillDir: alphaDirectory },
     ],
+    skillsByFolderName: new Map(),
     warnings: [],
   });
 });
@@ -603,6 +626,7 @@ test("D-CF2-03: skips a skill that a command of its plugin is named, with a warn
   // assert
   assert.deepStrictEqual(discovery, {
     discovered: [{ sourceName: "review", generatedName: "demo-review", skillDir: reviewDirectory }],
+    skillsByFolderName: new Map(),
     warnings: [
       'skill source "clash" has the same name "demo:clash" as a command of the plugin; ' +
         "ignoring the skill.",
@@ -625,6 +649,7 @@ test("D-CF3-05: skips a skill that a declared single command file is named", asy
   // assert
   assert.deepStrictEqual(discovery, {
     discovered: [{ sourceName: "review", generatedName: "demo-review", skillDir: reviewDirectory }],
+    skillsByFolderName: new Map(),
     warnings: [
       'skill source "clash" has the same name "demo:clash" as a command of the plugin; ' +
         "ignoring the skill.",
@@ -651,6 +676,7 @@ test("D-CF3-03: skips a skill that a command map key is named", async (t) => {
   // assert
   assert.deepStrictEqual(discovery, {
     discovered: [{ sourceName: "review", generatedName: "demo-review", skillDir: reviewDirectory }],
+    skillsByFolderName: new Map(),
     warnings: [
       'skill source "clash" has the same name "demo:clash" as a command of the plugin; ' +
         "ignoring the skill.",
@@ -676,6 +702,7 @@ test("D-CF2-03: skips a declared skill directory a command is named, once", asyn
   // assert
   assert.deepStrictEqual(discovery, {
     discovered: [],
+    skillsByFolderName: new Map(),
     warnings: [
       'skill source "clash" has the same name "demo:clash" as a command of the plugin; ' +
         "ignoring the skill.",
@@ -700,6 +727,7 @@ test("D-CF2-03: a shadowed skill leaves its generated name to the next skill", a
     discovered: [
       { sourceName: "demo-clash", generatedName: "demo-clash", skillDir: prefixedDirectory },
     ],
+    skillsByFolderName: new Map(),
     warnings: [
       'skill source "clash" has the same name "demo:clash" as a command of the plugin; ' +
         "ignoring the skill.",
@@ -729,7 +757,165 @@ for (const { commandsCase, commandFiles } of [
     // assert
     assert.deepStrictEqual(discovery, {
       discovered: [{ sourceName: "clash", generatedName: "demo-clash", skillDir: clashDirectory }],
+      skillsByFolderName: new Map(),
       warnings: [],
     });
   });
 }
+
+async function writeSkillSource(skillDirectory: string, source: string): Promise<void> {
+  await mkdir(skillDirectory, { recursive: true });
+  await writeFile(path.join(skillDirectory, "SKILL.md"), source);
+}
+
+for (const { name, generatedName } of [
+  { name: "baz", generatedName: "acme-baz" },
+  { name: "acme-baz", generatedName: "acme-baz" },
+  { name: "acme:baz", generatedName: "acme-baz" },
+  { name: "My Skill", generatedName: "acme-my-skill" },
+]) {
+  test(`D-SKN-01: names a skill ${generatedName} from the frontmatter name ${JSON.stringify(name)}`, async (t) => {
+    // arrange
+    const pluginRoot = await createPluginRoot(t, "skill-discover-named-");
+    const barDirectory = path.join(pluginRoot, "skills", "bar");
+    await writeSkill(barDirectory, name);
+    const resolved = resolvedPlugin(pluginRoot, ["skills"]);
+
+    // act
+    const discovery = await discoverPluginSkills({ pluginName: "acme", resolved });
+
+    // assert
+    assert.deepStrictEqual(discovery, {
+      discovered: [{ sourceName: "bar", generatedName, skillDir: barDirectory }],
+      skillsByFolderName: new Map([["acme-bar", generatedName]]),
+      warnings: [],
+    });
+  });
+}
+
+for (const { sourceCase, source } of [
+  {
+    sourceCase: "a name that is a number",
+    source: "---\nname: 12\ndescription: d\n---\n\nBody.\n",
+  },
+  {
+    sourceCase: "a name with no letter or digit",
+    source: '---\nname: "***"\ndescription: d\n---\n\nBody.\n',
+  },
+  {
+    sourceCase: "a name with a path separator",
+    source: "---\nname: a/b\ndescription: d\n---\n\nBody.\n",
+  },
+  {
+    sourceCase: "a name that is its folder name",
+    source: "---\nname: bar\ndescription: d\n---\n\nBody.\n",
+  },
+  {
+    sourceCase: "a frontmatter that does not parse",
+    source: "---\nname: [baz\ndescription: d\n---\n\nBody.\n",
+  },
+  { sourceCase: "no frontmatter", source: "Body.\n" },
+]) {
+  test(`D-SKN-01: names a skill with ${sourceCase} from its folder`, async (t) => {
+    // arrange
+    const pluginRoot = await createPluginRoot(t, "skill-discover-folder-named-");
+    const barDirectory = path.join(pluginRoot, "skills", "bar");
+    await writeSkillSource(barDirectory, source);
+    const resolved = resolvedPlugin(pluginRoot, ["skills"]);
+
+    // act
+    const discovery = await discoverPluginSkills({ pluginName: "acme", resolved });
+
+    // assert
+    assert.deepStrictEqual(discovery, {
+      discovered: [{ sourceName: "bar", generatedName: "acme-bar", skillDir: barDirectory }],
+      skillsByFolderName: new Map(),
+      warnings: [],
+    });
+  });
+}
+
+test("D-SKN-01: reads the frontmatter name behind a byte order mark", async (t) => {
+  // arrange
+  const pluginRoot = await createPluginRoot(t, "skill-discover-bom-");
+  const barDirectory = path.join(pluginRoot, "skills", "bar");
+  await writeSkillSource(barDirectory, "\uFEFF---\nname: baz\ndescription: d\n---\n\nBody.\n");
+  const resolved = resolvedPlugin(pluginRoot, ["skills"]);
+
+  // act
+  const discovery = await discoverPluginSkills({ pluginName: "acme", resolved });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: [{ sourceName: "bar", generatedName: "acme-baz", skillDir: barDirectory }],
+    skillsByFolderName: new Map([["acme-bar", "acme-baz"]]),
+    warnings: [],
+  });
+});
+
+test("SKFM-01: reads the frontmatter name of a source that only an unquoted colon broke", async (t) => {
+  // arrange
+  const pluginRoot = await createPluginRoot(t, "skill-discover-colon-");
+  const barDirectory = path.join(pluginRoot, "skills", "bar");
+  await writeSkillSource(
+    barDirectory,
+    "---\nname: baz\ndescription: Use when: the build fails\n---\n\nBody.\n",
+  );
+  const resolved = resolvedPlugin(pluginRoot, ["skills"]);
+
+  // act
+  const discovery = await discoverPluginSkills({ pluginName: "acme", resolved });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: [{ sourceName: "bar", generatedName: "acme-baz", skillDir: barDirectory }],
+    skillsByFolderName: new Map([["acme-bar", "acme-baz"]]),
+    warnings: [],
+  });
+});
+
+test("D-SKN-01: a skill keeps its folder name when its frontmatter name is the folder of another skill", async (t) => {
+  // arrange
+  const pluginRoot = await createPluginRoot(t, "skill-discover-folder-taken-");
+  const barDirectory = path.join(pluginRoot, "skills", "bar");
+  const bazDirectory = path.join(pluginRoot, "skills", "baz");
+  await writeSkill(barDirectory, "baz");
+  await writeSkill(bazDirectory, "baz");
+  const resolved = resolvedPlugin(pluginRoot, ["skills"]);
+
+  // act
+  const discovery = await discoverPluginSkills({ pluginName: "acme", resolved });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: [
+      { sourceName: "bar", generatedName: "acme-bar", skillDir: barDirectory },
+      { sourceName: "baz", generatedName: "acme-baz", skillDir: bazDirectory },
+    ],
+    skillsByFolderName: new Map(),
+    warnings: [],
+  });
+});
+
+test("D-SKN-01: the first skill takes a frontmatter name that two skills share", async (t) => {
+  // arrange
+  const pluginRoot = await createPluginRoot(t, "skill-discover-shared-name-");
+  const oneDirectory = path.join(pluginRoot, "skills", "one");
+  const twoDirectory = path.join(pluginRoot, "skills", "two");
+  await writeSkill(oneDirectory, "shared");
+  await writeSkill(twoDirectory, "shared");
+  const resolved = resolvedPlugin(pluginRoot, ["skills"]);
+
+  // act
+  const discovery = await discoverPluginSkills({ pluginName: "acme", resolved });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: [
+      { sourceName: "one", generatedName: "acme-shared", skillDir: oneDirectory },
+      { sourceName: "two", generatedName: "acme-two", skillDir: twoDirectory },
+    ],
+    skillsByFolderName: new Map([["acme-one", "acme-shared"]]),
+    warnings: [],
+  });
+});

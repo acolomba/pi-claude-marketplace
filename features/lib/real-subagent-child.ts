@@ -81,6 +81,7 @@ import { writeMarketplace } from "./path-marketplace.ts";
 import { runCommandPayloads, startSession } from "./pi-commands.ts";
 import { PiProcess } from "./pi-process.ts";
 import { rpcChildEnvironment } from "./pi-rpc.ts";
+import { listProcesses } from "./process-table.ts";
 import { within } from "./subagent-hook-session.ts";
 import { harnessDirectory, isRunning } from "./turn-records.ts";
 
@@ -104,6 +105,12 @@ const POLL_MS = 100;
 // How long the main Pi must run no turn, while the provider gets no request,
 // to count as settled after a child's notice.
 const QUIET_MS = 1_500;
+
+// The same, after a background child ended. On macOS pi-subagents watches no
+// file: it reads the results every 3 seconds (its `POLL_INTERVAL_MS`), so the
+// child's notice can reach the main Pi that long after the child's end.
+// Elsewhere a file watcher gives it the result at once.
+const NOTICE_QUIET_MS = process.platform === "darwin" ? 4_500 : QUIET_MS;
 
 // How long a process of the fixture may take to exit after its Pi stopped.
 const EXIT_TIMEOUT_MS = 10_000;
@@ -586,9 +593,18 @@ async function readHookRuns(harness: string): Promise<readonly HookRun[]> {
 
 // The pids of the processes that run with `home` as their HOME: the
 // fixture's runners, MCP servers, and hook scripts. Linux names a process's
-// environment in `/proc`.
+// environment in `/proc`. Another system shows that environment for some
+// programs only (`features/lib/process-table.ts`), so there a process counts
+// when its environment or its command line names `home`: the fixture's
+// marketplace, and so each hook script and MCP server, lies under it.
 async function processesWithHome(home: string): Promise<readonly number[]> {
-  assert.strictEqual(process.platform, "linux", "a fixture's processes are found through /proc");
+  if (process.platform !== "linux") {
+    const listed = await listProcesses();
+    return listed
+      .filter(({ pid, text }) => pid !== process.pid && text.includes(home))
+      .map(({ pid }) => pid);
+  }
+
   const pids = (await readdir("/proc")).filter((name) => /^\d+$/u.test(name)).map(Number);
   const owned: number[] = [];
   for (const pid of pids) {
@@ -768,7 +784,7 @@ async function promptMain(run: MainRun, prompt: string, timeoutMs: number): Prom
   return from;
 }
 
-async function settleMainPi(run: MainRun): Promise<void> {
+async function settleMainPi(run: MainRun, quietMs = QUIET_MS): Promise<void> {
   let seen = run.provider.requests.length;
   let quietSince = Date.now();
   await poll(
@@ -778,7 +794,7 @@ async function settleMainPi(run: MainRun): Promise<void> {
         quietSince = Date.now();
       }
 
-      return Promise.resolve(Date.now() - quietSince >= QUIET_MS ? true : undefined);
+      return Promise.resolve(Date.now() - quietSince >= quietMs ? true : undefined);
     },
     CHILD_TIMEOUT_MS,
     "the main Pi settled",
@@ -886,7 +902,7 @@ async function launchChild(
           pid: undefined,
           sessionId: undefined,
         };
-  await settleMainPi(run);
+  await settleMainPi(run, child.mode === "background" ? NOTICE_QUIET_MS : QUIET_MS);
   assertCallsAnswered(run, agent, calls);
   return child;
 }

@@ -137,6 +137,7 @@ test("composes generated names from every bridge in each bridge's declared order
     agentsDirs: [agentsDirectory],
     commands: ["acme:alpha", "acme:zeta"],
     skills: ["acme-alpha-guide", "acme-zeta-guide"],
+    skillsByFolderName: new Map(),
     workflows: ["acme:alpha", "acme:zeta"],
     workflowAgentNotes: [],
   });
@@ -161,6 +162,7 @@ test("returns empty names and a null source when no components are declared", as
     agentsDirs: [],
     commands: [],
     skills: [],
+    skillsByFolderName: new Map(),
     workflows: [],
     workflowAgentNotes: [],
   });
@@ -187,6 +189,7 @@ test("returns an empty agent list with the selected relative source directory", 
     agentsDirs: [agentsDirectory],
     commands: [],
     skills: [],
+    skillsByFolderName: new Map(),
     workflows: [],
     workflowAgentNotes: [],
   });
@@ -220,6 +223,39 @@ test("keeps first-wins names while deliberately dropping all bridge warnings", a
     agentsDirs: [agentsDirectory],
     commands: ["acme:run"],
     skills: ["acme-helper"],
+    skillsByFolderName: new Map(),
+    workflows: [],
+    workflowAgentNotes: [],
+  });
+});
+
+test("D-SKN-01: names a skill from its frontmatter and maps the name of its folder to it", async (t) => {
+  // arrange
+  const pluginRoot = await createPluginRoot(t, "plugin-discover-names-frontmatter-");
+  const barDirectory = path.join(pluginRoot, "skills", "bar");
+  await mkdir(barDirectory, { recursive: true });
+  await writeFile(
+    path.join(barDirectory, "SKILL.md"),
+    "---\nname: baz\ndescription: Bar\n---\n\nSkill body.\n",
+    "utf8",
+  );
+  const resolved = resolvedPlugin(pluginRoot, {
+    agents: [],
+    commands: [],
+    skills: ["skills"],
+    workflows: [],
+  });
+
+  // act
+  const discovered = await discoverGeneratedNames("acme", resolved);
+
+  // assert
+  assert.deepStrictEqual(discovered, {
+    agents: [],
+    agentsDirs: [],
+    commands: [],
+    skills: ["acme-baz"],
+    skillsByFolderName: new Map([["acme-bar", "acme-baz"]]),
     workflows: [],
     workflowAgentNotes: [],
   });
@@ -249,6 +285,7 @@ test("discovers agents from every resolved directory in resolver order", async (
     agentsDirs: [declaredDirectory, conventionalDirectory],
     commands: [],
     skills: [],
+    skillsByFolderName: new Map(),
     workflows: [],
     workflowAgentNotes: [],
   });
@@ -300,6 +337,7 @@ test("PG-SEC-01: notes a workflow script that runs a tool-restricted agent of th
     agentsDirs: [agentsDirectory],
     commands: [],
     skills: [],
+    skillsByFolderName: new Map(),
     workflows: ["acme:scan"],
     workflowAgentNotes: [
       `workflow script "scan.js" in "workflows" runs agent type "acme:reader", which restricts its tools; unless the workflow engine's providerMiddlewareExtensions setting lists builtin:codemode, the engine does not keep that restriction, so the agent may use bash, edit, and write`,
@@ -561,6 +599,7 @@ test("PG-WF-02: notes a workflow script that runs an agent type the plugin does 
     agentsDirs: [agentsDirectory],
     commands: [],
     skills: [],
+    skillsByFolderName: new Map(),
     workflows: ["acme:scan"],
     workflowAgentNotes: [
       `workflow script "scan.js" in "workflows" runs agent type "acme:ghost", which this plugin does not install; the workflow engine runs a default agent in its place, where Claude Code fails the step`,

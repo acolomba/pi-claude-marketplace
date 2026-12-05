@@ -8812,26 +8812,26 @@ test("ASTAT-02: a snapshot status holding an escape sequence reads status unknow
   });
 });
 
-for (const { implementation, inventory, readerAsked, requiresLine, status } of [
+for (const { implementation, inventory, readerAsked, requiresLine, mcpLine } of [
   {
     implementation: "adapter",
     inventory: { commands: [adapterCommand()] },
     readerAsked: "adapter",
-    status: "connected",
+    mcpLine: "    mcp: plugin_alpha_srv_ (connected)",
     requiresLine: "    requires: pi-mcp-adapter",
   },
   {
     implementation: "builtin",
     inventory: { tools: [builtinMcpTool()], commands: [builtinMcpCommand()] },
     readerAsked: "built-in",
-    status: "failed",
+    mcpLine: "    mcp: plugin_alpha_srv (failed)",
     requiresLine: "    requires: pi-mcp-adapter (missing)",
   },
   {
     implementation: "none",
     inventory: {},
     readerAsked: "adapter",
-    status: "connected",
+    mcpLine: "    mcp: plugin:alpha:srv (connected)",
     requiresLine: "    requires: pi-mcp-adapter (missing)",
   },
 ]) {
@@ -8863,7 +8863,7 @@ for (const { implementation, inventory, readerAsked, requiresLine, status } of [
           message: [
             "● mp [user] <no autoupdate>",
             "  ● alpha v1.0.0 (installed) {not in manifest}",
-            `    mcp: plugin:alpha:srv (${status})`,
+            mcpLine,
             requiresLine,
           ].join("\n"),
         },
@@ -8872,20 +8872,23 @@ for (const { implementation, inventory, readerAsked, requiresLine, status } of [
   });
 }
 
-for (const { inventory, label, requiresLine } of [
+for (const { inventory, label, mcpLine, requiresLine } of [
   {
     label: "Pi's built-in MCP alone names mcp untagged",
     inventory: { tools: [builtinMcpTool()], commands: [builtinMcpCommand()] },
+    mcpLine: "    mcp: plugin_alpha_srv",
     requiresLine: "    requires: mcp",
   },
   {
     label: "the adapter's mcp-adapter command names mcp untagged",
     inventory: { commands: [adapterCommand()] },
+    mcpLine: "    mcp: plugin_alpha_srv_",
     requiresLine: "    requires: mcp",
   },
   {
     label: "no MCP implementation names mcp missing",
     inventory: {},
+    mcpLine: "    mcp: plugin:alpha:srv",
     requiresLine: "    requires: mcp (missing)",
   },
 ]) {
@@ -8907,7 +8910,7 @@ for (const { inventory, label, requiresLine } of [
           message: [
             "● mp [user] <no autoupdate>",
             "  ○ alpha v1.0.0 (available)",
-            "    mcp: plugin:alpha:srv",
+            mcpLine,
             requiresLine,
           ].join("\n"),
         },
@@ -11843,12 +11846,12 @@ for (const { implementation, statusLine, mcpLine } of [
   {
     implementation: "builtin",
     statusLine: "  ◉ alpha v1.0.0 (partially-installed) {unsupported mcp}",
-    mcpLine: "    mcp: plugin:alpha:events (unsupported sse), plugin:alpha:stub",
+    mcpLine: "    mcp: plugin_alpha_events (unsupported sse), plugin_alpha_stub",
   },
   {
     implementation: "adapter",
     statusLine: "  ● alpha v1.0.0 (installed)",
-    mcpLine: "    mcp: plugin:alpha:events, plugin:alpha:stub",
+    mcpLine: "    mcp: plugin_alpha_events_, plugin_alpha_stub_",
   },
   {
     implementation: "none",
@@ -11888,13 +11891,13 @@ for (const { implementation, statusLine, mcpLine, requiresLine } of [
   {
     implementation: "adapter",
     statusLine: "  ⊖ alpha v1.0.0 (partially-available) {unsupported mcp}",
-    mcpLine: "    mcp: plugin:alpha:ask (unsupported bareElicitationCapability)",
+    mcpLine: "    mcp: plugin_alpha_ask_ (unsupported bareElicitationCapability)",
     requiresLine: "    requires: builtin mcp (missing)",
   },
   {
     implementation: "builtin",
     statusLine: "  ○ alpha v1.0.0 (available)",
-    mcpLine: "    mcp: plugin:alpha:ask",
+    mcpLine: "    mcp: plugin_alpha_ask",
     requiresLine: "    requires: builtin mcp",
   },
   {
@@ -11979,13 +11982,20 @@ test("MREC-02 / BLT-05: under builtin info stamps a server of an earlier record 
         message: [
           "● mp [user] <no autoupdate>",
           "  ● alpha v1.0.0 (installed)",
-          "    mcp: plugin:alpha:ask (not connected)",
+          "    mcp: plugin_alpha_ask (not connected)",
           "    requires: builtin mcp",
         ].join("\n"),
       },
     ]);
   });
 });
+
+// D-MSN-01: the name of the `live` server of `alpha` under each implementation.
+const LIVE_SERVER_NAME = {
+  adapter: "plugin_alpha_live_",
+  builtin: "plugin_alpha_live",
+  none: "plugin:alpha:live",
+} as const;
 
 for (const implementation of ["adapter", "builtin", "none"] as const) {
   test(`MREC-04: under ${implementation} a ws server reads as left out`, async () => {
@@ -12008,7 +12018,7 @@ for (const implementation of ["adapter", "builtin", "none"] as const) {
           message: [
             "● mp [user] <no autoupdate>",
             "  ⊖ alpha v1.0.0 (partially-available) {unsupported mcp}",
-            "    mcp: plugin:alpha:live (unsupported ws)",
+            `    mcp: ${LIVE_SERVER_NAME[implementation]} (unsupported ws)`,
           ].join("\n"),
         },
       ]);
@@ -12036,7 +12046,7 @@ for (const { implementation, lines } of [
     implementation: "builtin",
     lines: [
       "  ⊖ alpha v1.0.0 (partially-available) {unsupported mcp}",
-      "    mcp: plugin:alpha:events (unsupported sse)",
+      "    mcp: plugin_alpha_events (unsupported sse)",
       adapterRequiresLine("builtin"),
     ],
   },
@@ -12044,7 +12054,7 @@ for (const { implementation, lines } of [
     implementation: "adapter",
     lines: [
       "  ○ alpha v1.0.0 (available)",
-      "    mcp: plugin:alpha:events",
+      "    mcp: plugin_alpha_events_",
       adapterRequiresLine("adapter"),
     ],
   },
@@ -12065,10 +12075,22 @@ for (const { implementation, lines } of [
   });
 }
 
-for (const { implementation, requiresLine } of [
-  { implementation: "adapter", requiresLine: "    requires: mcp" },
-  { implementation: "builtin", requiresLine: "    requires: mcp" },
-  { implementation: "none", requiresLine: "    requires: mcp (missing)" },
+for (const { implementation, mcpLine, requiresLine } of [
+  {
+    implementation: "adapter",
+    mcpLine: "    mcp: plugin_alpha_stub_",
+    requiresLine: "    requires: mcp",
+  },
+  {
+    implementation: "builtin",
+    mcpLine: "    mcp: plugin_alpha_stub",
+    requiresLine: "    requires: mcp",
+  },
+  {
+    implementation: "none",
+    mcpLine: "    mcp: plugin:alpha:stub",
+    requiresLine: "    requires: mcp (missing)",
+  },
 ] as const) {
   test(`D-P3-08: under ${implementation} a stdio plugin's requires line names mcp`, async () => {
     await withHermeticHome(async ({ home, cwd }) => {
@@ -12084,7 +12106,7 @@ for (const { implementation, requiresLine } of [
           message: [
             "● mp [user] <no autoupdate>",
             "  ○ alpha v1.0.0 (available)",
-            "    mcp: plugin:alpha:stub",
+            mcpLine,
             requiresLine,
           ].join("\n"),
         },
@@ -12174,12 +12196,12 @@ for (const { implementation, statusLine, mcpLine } of [
   {
     implementation: "builtin",
     statusLine: "  ◉ alpha v1.0.0 (partially-installed) {not in manifest, unsupported mcp}",
-    mcpLine: "    mcp: plugin:alpha:events (unsupported sse), plugin:alpha:stub (status unknown)",
+    mcpLine: "    mcp: plugin_alpha_events (unsupported sse), plugin_alpha_stub (status unknown)",
   },
   {
     implementation: "adapter",
     statusLine: "  ● alpha v1.0.0 (installed) {not in manifest}",
-    mcpLine: "    mcp: plugin:alpha:events (status unknown), plugin:alpha:stub (status unknown)",
+    mcpLine: "    mcp: plugin_alpha_events_ (status unknown), plugin_alpha_stub_ (status unknown)",
   },
 ] as const) {
   test(`MREC-04 / D-P3-05: under ${implementation} a record-only row reads the neutral record's servers for that implementation`, async () => {
@@ -12235,7 +12257,7 @@ test("MREC-02 / D-P3-08: a record-only row whose servers cannot be read keeps it
         message: [
           "● mp [user] <no autoupdate>",
           "  ◉ alpha v1.0.0 (partially-installed) {not in manifest, unsupported mcp}",
-          "    mcp: plugin:alpha:srv (status unknown)",
+          "    mcp: plugin_alpha_srv (status unknown)",
           adapterRequiresLine("builtin"),
         ].join("\n"),
       },

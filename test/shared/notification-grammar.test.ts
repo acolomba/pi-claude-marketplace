@@ -1213,6 +1213,19 @@ for (const { requirement, label, mcp, mcpLines } of [
     ],
     mcpLines: ["    mcp: plugin:a:p (needs authentication; unset A; withheld C)"],
   },
+  {
+    requirement: "D-MSN-01",
+    label: "shows a server's registered name in place of its Claude Code name",
+    mcp: [
+      { name: "plugin:a:p", registeredName: "plugin_a_p_" },
+      { name: "plugin:a:q", registeredName: "plugin_a_q_", status: "connected" },
+      { name: "plugin:a:r", registeredName: "plugin_a_r_", unsupportedFeature: "ws" },
+      { name: "plugin:a:s" },
+    ] satisfies McpServerSummaryEntry[],
+    mcpLines: [
+      "    mcp: plugin_a_p_, plugin_a_q_ (connected), plugin_a_r_ (unsupported ws), plugin:a:s",
+    ],
+  },
 ]) {
   test(`${requirement}: ${label}`, () => {
     // arrange

@@ -20,11 +20,11 @@ Access Claude plugin marketplaces from [Pi Coding Agent](https://pi.dev). Suppor
 
 ## Features
 
-This extension installs plugins from Claude plugin marketplaces that contain these components:
+This Pi extension installs plugins from Claude plugin marketplaces that contain these components:
 
 - Commands.
 - Skills.
-- Agents. Requires [pi-subagents](https://pi.dev/packages/pi-subagents). An agent's MCP grants follow the MCP implementation in use. An agent's `Workflow` grant is dropped, because Claude Code gives the Workflow tool to no subagent. Agents in subfolders get their folder names, as in Claude Code, for example `demo:review:security`.
+- Agents. Requires [pi-subagents](https://pi.dev/packages/pi-subagents).
 - Hooks. Partial support. For more information, see [Hook compatibility](docs/hooks-compatibility.md).
 - MCP servers. Uses Pi's built-in MCP or, for more MCP features, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). For more information, see [MCP compatibility](docs/mcp-compatibility.md).
 - Workflows. Requires [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows). For more information, see [Workflow compatibility](docs/workflows-compatibility.md).
@@ -35,16 +35,13 @@ The `/claude:plugin` command manages Claude marketplaces and plugins, like Claud
 
 ## Prerequisites
 
-- [Pi Coding Agent](https://pi.dev) 1.5.1 or newer
+- [Pi Coding Agent](https://pi.dev) 1.5.1 or newer.
 - [Git](https://git-scm.com) 2.25 or newer.
-- [pi-subagents](https://pi.dev/packages/pi-subagents) 0.87.0 or newer (optional but recommended, `pi install npm:pi-subagents`)
-  - Ambient direct MCP tools in unrestricted and exclusion-only background agents require pi-subagents 0.88.1 or newer.
-- [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) 7.0.1 or a later 7.x release (optional, `pi install npm:pi-mcp-adapter`). It supports more MCP features than Pi's built-in MCP.
-- [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows) 3.15.0 or newer (optional but recommended, `pi install npm:@quintinshaw/pi-dynamic-workflows`)
+- [pi-subagents](https://pi.dev/packages/pi-subagents) 0.88.1 or newer (optional but recommended; install with `pi install npm:pi-subagents`)
+- [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) 7.0.1 or newer (optional; install with `pi install npm:pi-mcp-adapter`). It supports more MCP features than Pi's built-in MCP.
+- [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows) 3.15.0 or newer (optional but recommended; install with `pi install npm:@quintinshaw/pi-dynamic-workflows`)
 
 ## Usage
-
-For scripts, see [JSON output](docs/json-output.md).
 
 Install the Pi extension:
 
@@ -82,13 +79,13 @@ List its plugins:
 /claude:plugin list context7-marketplace --available
 ```
 
-Add another plugin:
+Install another plugin:
 
 ```text
 /claude:plugin install context7-plugin@context7-marketplace
 ```
 
-Then reload:
+Reload so that Pi picks up the new plugins:
 
 ```text
 /reload
@@ -102,51 +99,100 @@ Run a plugin:
 
 ### Name mapping
 
-This extension prefixes command and skill names with the plugin name. If the name already starts with the plugin name and `-`, this extension removes that common part.
+This extension gives each plugin command, skill, and MCP server a name in Pi. A command or skill also answers to the names that Claude Code gives it. These names are its aliases.
 
-Commands use a colon (`:`) on POSIX and a dot (`.`) on Windows:
+#### Commands
 
-| Plugin name | Command name | Pi name (POSIX) | Pi name (Windows) |
-| ----------- | ------------ | --------------- | ----------------- |
-| `foo`       | `bar`        | `/foo:bar`      | `/foo.bar`        |
-| `foo`       | `foo-bar`    | `/foo:bar`      | `/foo.bar`        |
-| `foo`       | `foo`        | `/foo:foo`      | `/foo.foo`        |
+A command becomes the Pi command `/<plugin>:<path>` on Linux or macOS, and `/<plugin>.<path>` on Windows. The path is the path of the command file in `commands/`, without `.md`. These rules apply:
 
-A command also has aliases in interactive sessions and over RPC. Claude Code names a command with the plugin name, a colon, and the path of the command file in `commands/` without `.md`, with each `/` changed to a colon. When that name is different from the Pi name and the command's frontmatter does not set `name`, the command also answers to it. For example, `foo-bar` in plugin `foo` is listed as `/foo:bar` and also answers to `/foo:foo-bar`. If the command's frontmatter sets `name`, the command also answers to `/<plugin>:<name>`, and to `/<name>` when the name has no colon. For example, `bar` with frontmatter `name: baz` in plugin `foo` also answers to `/foo:baz` and `/baz`, as Claude Code names it `/foo:baz`. If two commands set the same `name`, the first command gets the alias. An alias that is the Pi name of another command is not added. A skill keeps an alias that it already has. Command aliases use a colon on every platform.
+- Each `/` in the path becomes the same separator: a colon (`:`) on Linux or macOS, and a dot (`.`) on Windows.
+- If the path starts with `<plugin>-`, this extension removes that part.
 
-Skills use Pi's `/skill:` form and also have aliases in interactive sessions and over RPC:
+Claude Code names the same command `/<plugin>:<path>` with nothing removed, and with colons on every platform. A command also answers to these aliases:
 
-| Plugin name | Skill name                          | Pi skill form    | Aliases                        |
-| ----------- | ----------------------------------- | ---------------- | ------------------------------ |
-| `foo`       | `bar`                               | `/skill:foo-bar` | `/foo:bar`                     |
-| `foo`       | `foo-bar`                           | `/skill:foo-bar` | `/foo:foo-bar`                 |
-| `foo`       | `foo`                               | `/skill:foo`     | `/foo:foo`                     |
-| `foo`       | `bar`, with frontmatter `name: baz` | `/skill:foo-bar` | `/foo:bar`, `/foo:baz`, `/baz` |
+| Alias                | Condition                                                       |
+| -------------------- | --------------------------------------------------------------- |
+| The Claude Code name | It differs from the Pi name, and the frontmatter sets no `name` |
+| `/<plugin>:<name>`   | The frontmatter sets `name`                                     |
+| `/<name>`            | The frontmatter sets `name`, and that name has no colon         |
 
-The aliases are the names that Claude Code gives a skill. The skill name is the name of the skill's folder. If the skill's frontmatter sets `name`, the skill also answers to `/<plugin>:<name>`, and to `/<name>` when the name has no colon. For more information, see [Skill and command compatibility](docs/skills-commands-compatibility.md).
+These examples are for a plugin named `foo`, on Linux or macOS:
 
-Plugin MCP servers get the names that Claude Code gives them. The model sees each tool as `mcp__plugin_<plugin>_<server>__<tool>`. pi-mcp-adapter stores each server under a key that ends with `_`. Pi's built-in MCP registers each server as `plugin_<plugin>_<server>`, with no `_` at the end. Under Pi's built-in MCP, the model sees each `-` of a tool name as `_`, and Pi cuts a tool name that is longer than 64 characters. For more information, see [Name length](docs/mcp-compatibility.md#name-length). `/claude:plugin info` shows each server as `plugin:<plugin>:<server>`. Plugin hooks see the server part of a tool name as Claude Code writes it. For more information, see [Tool name mapping](docs/hooks-compatibility.md#tool-name-mapping).
+| Command file                           | Pi name          | Aliases            |
+| -------------------------------------- | ---------------- | ------------------ |
+| `bar.md`                               | `/foo:bar`       | None               |
+| `foo-bar.md`                           | `/foo:bar`       | `/foo:foo-bar`     |
+| `foo.md`                               | `/foo:foo`       | None               |
+| `build/web.md`                         | `/foo:build:web` | None               |
+| `bar.md`, with frontmatter `name: baz` | `/foo:bar`       | `/foo:baz`, `/baz` |
 
-| Plugin name | `mcpServers` key | Adapter server key  | Built-in server name | Tool names                                                                            | Name shown by `info` |
-| ----------- | ---------------- | ------------------- | -------------------- | ------------------------------------------------------------------------------------- | -------------------- |
-| `foo`       | `api`            | `plugin_foo_api_`   | `plugin_foo_api`     | `mcp__plugin_foo_api__<tool>`                                                         | `plugin:foo:api`     |
-| `foo`       | `my.db`          | `plugin_foo_my_db_` | `plugin_foo_my_db`   | `mcp__plugin_foo_my_db__<tool>`                                                       | `plugin:foo:my.db`   |
-| `foo`       | `my-db`          | `plugin_foo_my-db_` | `plugin_foo_my-db`   | `mcp__plugin_foo_my-db__<tool>` (adapter), `mcp__plugin_foo_my_db__<tool>` (built-in) | `plugin:foo:my-db`   |
-| `bar`       | `api`            | `plugin_bar_api_`   | `plugin_bar_api`     | `mcp__plugin_bar_api__<tool>`                                                         | `plugin:bar:api`     |
+On Windows, the Pi name of `bar.md` is `/foo.bar`, and `/foo:bar` is its alias.
+
+#### Skills
+
+A skill becomes the Pi skill `/skill:<plugin>-<name>`. The name is the `name` in the skill's frontmatter. If the frontmatter sets no `name`, the name is the name of the skill's folder. These rules apply:
+
+- If the name starts with `<plugin>-`, this extension removes that part.
+- If the name is the plugin name, the Pi name is `/skill:<plugin>`.
+- If the Pi name is taken, the skill gets the Pi name of its folder. A Pi name is taken when an earlier skill of the plugin has it, or when the folder of another skill gives it.
+
+A skill answers to the names that Claude Code gives it:
+
+| Alias                | Condition                                               |
+| -------------------- | ------------------------------------------------------- |
+| `/<plugin>:<folder>` | Always                                                  |
+| `/<plugin>:<name>`   | The frontmatter sets `name`                             |
+| `/<name>`            | The frontmatter sets `name`, and that name has no colon |
+
+These examples are for a plugin named `foo`:
+
+| Skill folder                        | Pi name          | Aliases                        |
+| ----------------------------------- | ---------------- | ------------------------------ |
+| `bar`                               | `/skill:foo-bar` | `/foo:bar`                     |
+| `foo-bar`                           | `/skill:foo-bar` | `/foo:foo-bar`                 |
+| `foo`                               | `/skill:foo`     | `/foo:foo`                     |
+| `bar`, with frontmatter `name: baz` | `/skill:foo-baz` | `/foo:bar`, `/foo:baz`, `/baz` |
+
+This extension does not add an alias that is the name of another Pi command. If two skills or commands claim the same alias, the first one gets it. Skills claim their aliases before commands. For more information, see [Skill and command compatibility](docs/skills-commands-compatibility.md).
+
+#### MCP servers
+
+The model sees each tool of a plugin MCP server as `mcp__plugin_<plugin>_<server>__<tool>`. This is the name that Claude Code gives the tool. The name of the server depends on the MCP implementation that Pi runs:
+
+| MCP implementation | Server name                 |
+| ------------------ | --------------------------- |
+| Pi's built-in MCP  | `plugin_<plugin>_<server>`  |
+| pi-mcp-adapter     | `plugin_<plugin>_<server>_` |
+
+These rules apply:
+
+- Each character of the server name that is not a letter, a digit, `_`, or `-` becomes `_`.
+- Under Pi's built-in MCP, each `-` of a tool name also becomes `_`.
+- A tool name longer than 64 characters keeps its first 55 characters, then gets `_` and an 8-character hash.
+
+These examples are for a plugin named `foo`:
+
+| `mcpServers` key | Built-in name      | pi-mcp-adapter name | Tool names                                                                                   |
+| ---------------- | ------------------ | ------------------- | -------------------------------------------------------------------------------------------- |
+| `api`            | `plugin_foo_api`   | `plugin_foo_api_`   | `mcp__plugin_foo_api__<tool>`                                                                |
+| `my.db`          | `plugin_foo_my_db` | `plugin_foo_my_db_` | `mcp__plugin_foo_my_db__<tool>`                                                              |
+| `my-db`          | `plugin_foo_my-db` | `plugin_foo_my-db_` | `mcp__plugin_foo_my_db__<tool>` (built-in), `mcp__plugin_foo_my-db__<tool>` (pi-mcp-adapter) |
+
+Plugin hooks see the server part of a tool name as Claude Code writes it. For more information, see [Server and tool names](docs/mcp-compatibility.md#server-and-tool-names), [Name length](docs/mcp-compatibility.md#name-length), and [Tool name mapping](docs/hooks-compatibility.md#tool-name-mapping).
 
 ### Scoping
 
 You can install marketplaces and plugins in the user scope or the project scope. The default is user scope.
 
-The project scope inherits the user scope. So you can install a plugin from a user-scope marketplace into the project scope.
+The project scope inherits from the user scope. So you can install a plugin from a user-scope marketplace into the project scope.
 
-You can also install the same plugin in both the user and project scopes. Then the user-scope plugin takes precedence.
+You can also install the same plugin in both the user and project scopes. The user-scope plugin takes precedence.
 
 ### Partially available plugins
 
-Some plugins contain unsupported components: an unmappable hook, an LSP server, a theme, an MCP server that the MCP implementation Pi runs cannot run (pi-mcp-adapter or Pi's built-in MCP), or an MCP bundle. To install or update these plugins partially, pass the `--partial` option. This extension installs the supported components and ignores the unsupported ones.
+Plugins may contain unsupported components: an unmappable hook, an LSP server, a theme, an MCP server that the MCP implementation Pi runs cannot run (pi-mcp-adapter or Pi's built-in MCP), or an MCP bundle. To partially install or update these plugins, pass the `--partial` option. This extension installs the supported components and ignores the unsupported ones.
 
-A plugin with no supported component is unavailable. The `--partial` option cannot install it.
+A plugin with no supported component is unavailable.
 
 List partially available plugins.
 
@@ -160,18 +206,41 @@ Install a partially available plugin. Put `--partial` first to enable argument c
 /claude:plugin install --partial hookify@claude-plugins-official
 ```
 
-## Configuration files
+## Plugin configuration files
 
-Each scope declares its marketplaces and plugins in two layers: the base layer and the local layer. The file of a layer is its config. The base config, `claude-plugins.json`, is under the scope root.
+This extension tracks marketplaces and plugins in desired-state configuration files. A configuration file lists the marketplaces and plugins that you want installed. Commands such as `marketplace add` and `install` update the config, and you can also edit it by hand. Each scope, user and project, has its own config:
 
 | Scope     | File path                         |
 | --------- | --------------------------------- |
 | `user`    | `~/.pi/agent/claude-plugins.json` |
 | `project` | `<cwd>/.pi/claude-plugins.json`   |
 
-The configs of a scope are the desired state of its marketplaces and plugins. The catalog of a marketplace is the list of plugins and versions that it offers. A new session or `/reload` does not change your installed plugins, unless you turn on [autoapply](#autoapply). It only lists the changes that your configs and the marketplace catalogs need.
+For example:
 
-To see those changes, run `/claude:plugin pending`. To make them, run `/claude:plugin apply`. Then run `/reload` so that Pi loads the result.
+```json
+{
+  "schemaVersion": 1,
+  "marketplaces": {
+    "claude-plugins-official": {
+      "source": "anthropics/claude-plugins-official",
+      "autoupdate": true
+    },
+    "context7-marketplace": {
+      "source": "upstash/context7"
+    }
+  },
+  "plugins": {
+    "pr-review-toolkit@claude-plugins-official": {},
+    "context7-plugin@context7-marketplace": {}
+  }
+}
+```
+
+You can commit the project config to version control. Then you can install a standard set of plugins in a fresh checkout of the project.
+
+A load is the start of a session or a `/reload`. By default, a load does not install or remove anything.
+
+To see the changes that your configs need, run `/claude:plugin pending`. To apply them, run `/claude:plugin apply`. Then run `/reload` so that Pi loads the result.
 
 ```text
 /claude:plugin pending
@@ -179,57 +248,82 @@ To see those changes, run `/claude:plugin pending`. To make them, run `/claude:p
 /reload
 ```
 
-Whether Pi applies a declared plugin's components depends on the entry's optional `enabled` key and on the install-time default the plugin author declares. For more information, see [Plugin enablement](docs/plugin-enablement.md).
-
 ### Autoapply
 
-To make each new session and `/reload` apply your configs, turn on `autoapply`:
+To apply the configs at each load, turn on `autoapply`:
 
 ```text
 /claude:plugin autoapply on
 ```
 
-This sets the top-level `autoapply` key of a config to `true`. Like `enable`, it writes the user base config unless you add `--scope project` or `--local`. `/claude:plugin autoapply off` sets the key to `false`. Run `/claude:plugin autoapply` with no value to see the value in effect, the config that sets it, and each config's own value. With `--scope` or `--local`, it lists only those configs. A set does not run `apply`: the next load reads the new value. You can also edit the key by hand:
+To turn it on for one project only, add `--scope project`:
+
+```text
+/claude:plugin autoapply on --scope project
+```
+
+The command sets this key in the config:
 
 ```json
 {
   "autoapply": true,
-  "plugins": { "context7-plugin@context7-marketplace": {} }
+  ...
 }
 ```
 
-The default is `false`. When `autoapply` is on, the load runs `/claude:plugin apply` for both scopes before Pi looks for skills and prompts. So the plugins that it installs are ready in the same session. The load can clone repositories from the network, as `apply` does. A failed change shows as a failed row and stays in `pending`. The next load tries it again.
+To see the value in effect, run `/claude:plugin autoapply` with no value. A new value takes effect at the next load.
 
-Any config can set `autoapply`. The most specific config that sets it wins, in this order: the project local config, the project base config, the user local config, and the user base config. If a config is not valid, for example because `autoapply` is not `true` or `false`, the load does not apply anything and reports the config.
+### Scopes and layers
 
-> [!WARNING]
-> A project's base config is usually in version control. If it sets `autoapply` to `true`, starting `pi` in that project installs its plugins, hooks and MCP servers included, with no prompt. Read `.pi/claude-plugins.json` before you start `pi` in a project that you cloned. Claude Code has no such setting: it does not install a plugin that only a project's settings enable, and you install it with a command.
-
-### The local config
-
-The local config, `claude-plugins.local.json`, is next to the base config.
+Each scope has two layers. The base layer is `claude-plugins.json`. The local layer is `claude-plugins.local.json` in the same directory:
 
 | Scope     | File path                               |
 | --------- | --------------------------------------- |
 | `user`    | `~/.pi/agent/claude-plugins.local.json` |
 | `project` | `<cwd>/.pi/claude-plugins.local.json`   |
 
-The local config overrides entries from the base config. To write to the local config, add `--local`:
+The desired state of a scope is its two configs merged. A value in the local config overrides the same value in the base config.
+
+Commands write the base config of the user scope by default. To write the project scope, add `--scope project`. To write the local config, add `--local`:
 
 ```text
 /claude:plugin marketplace add upstash/context7 --local
 /claude:plugin install context7-plugin@context7-marketplace --local
 ```
 
-### Gitignore convention
+The `pending` and `apply` commands work on both scopes. To limit them to one scope, add `--scope user` or `--scope project`.
 
-In the project scope, commit the base config, `claude-plugins.json`. Then your collaborators install the same marketplaces and plugins. Keep the local config, `claude-plugins.local.json`, out of version control. Add this line to your project's `.gitignore`:
+Any of the four configs can set `autoapply`. The most specific config that sets it wins. The order is: project local, project base, user local, user base. To set the key in a local config, add `--local` to the `autoapply` command. If a config is not valid, the load applies nothing and reports the config.
+
+### Version control
+
+In a project, commit the base config, `.pi/claude-plugins.json`. Then each collaborator gets the same pending changes and installs the same marketplaces and plugins with `/claude:plugin apply`. Put your own changes in the local config, and keep it out of version control. Add this line to the `.gitignore` of the project:
 
 ```text
 .pi/claude-plugins.local.json
 ```
 
-User-scope configs live in your home directory. They are personal and never shared.
+### Plugin enablement
+
+A plugin entry can disable its plugin. The plugin stays installed, but its components are not available in Pi:
+
+```json
+{
+  ...
+  "plugins": {
+    "context7-plugin@context7-marketplace": { "enabled": false }
+  }
+}
+```
+
+The `disable` and `enable` commands change a plugin and write its `enabled` key to the config.
+
+```text
+/claude:plugin disable context7-plugin@context7-marketplace
+/claude:plugin enable context7-plugin@context7-marketplace
+```
+
+For more information, see [Plugin enablement](docs/plugin-enablement.md).
 
 ## Command reference
 

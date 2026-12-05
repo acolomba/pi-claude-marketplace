@@ -157,19 +157,19 @@ Feature: MCP server companion missing
     Given pi-mcp-adapter has reported the mcp servers of the plugin "demo@fixtures" of the user scope
     When the user runs "/claude:plugin info demo@fixtures --scope user"
     Then the result has these fields:
-      | kind                           | plugin-info                                        |
-      | marketplace details autoupdate | false                                              |
-      | marketplace name               | fixtures                                           |
-      | marketplace scope              | user                                               |
-      | needs reload                   | false                                              |
-      | plugin components mcp          | [{"name":"plugin:demo:stub","status":"connected"}] |
-      | plugin components resolved     | true                                               |
-      | plugin components skills       | demo-skill                                         |
-      | plugin id                      | demo@fixtures                                      |
-      | plugin name                    | demo                                               |
-      | plugin reasons                 |                                                    |
-      | plugin requires                | [{"companion":"mcp","missing":false}]              |
-      | plugin scope                   | user                                               |
-      | plugin status                  | installed                                          |
-      | plugin version                 | 1.0.0                                              |
-      | severity                       | info                                               |
+      | kind                           | plugin-info                                                                             |
+      | marketplace details autoupdate | false                                                                                   |
+      | marketplace name               | fixtures                                                                                |
+      | marketplace scope              | user                                                                                    |
+      | needs reload                   | false                                                                                   |
+      | plugin components mcp          | [{"name":"plugin:demo:stub","registeredName":"plugin_demo_stub_","status":"connected"}] |
+      | plugin components resolved     | true                                                                                    |
+      | plugin components skills       | demo-skill                                                                              |
+      | plugin id                      | demo@fixtures                                                                           |
+      | plugin name                    | demo                                                                                    |
+      | plugin reasons                 |                                                                                         |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                                                   |
+      | plugin scope                   | user                                                                                    |
+      | plugin status                  | installed                                                                               |
+      | plugin version                 | 1.0.0                                                                                   |
+      | severity                       | info                                                                                    |

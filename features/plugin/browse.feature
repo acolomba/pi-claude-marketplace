@@ -62,7 +62,7 @@ Feature: Plugin browse
     Given the marketplace "broken" is added to the user scope
     Given the user has run "/claude:plugin install fmt@extras --scope project"
     Given the manifest of the marketplace "broken" is no longer valid json
-    When the user opens the plugin picker with "/claude:plugin" in pi's terminal
+    When the user opens the plugin picker with "/claude:plugin" in pi's terminal, 240 columns wide
     Then the plugin picker shows the screen "Browse Claude Plugin Marketplaces" with these rows:
       | label            | description                                             |
       | extras [project] | 3 available • 1 installed -- {home}/marketplaces/extras |

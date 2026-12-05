@@ -27,7 +27,8 @@ const RELOADED_TEXT = "Reloaded keybindings";
 // A reload rebuilds the extension runtime in well under this.
 const DEFAULT_RELOAD_MS = 20_000;
 
-// The pseudoterminal's size, which `pi-tui-pty.py` sets.
+// The pseudoterminal's size, which `pi-tui-pty.py` sets. A caller may ask
+// for more columns.
 const PTY_ROWS = 40;
 const PTY_COLUMNS = 120;
 
@@ -48,6 +49,8 @@ export interface PiTuiOptions {
   readonly arguments?: readonly string[];
   /** The text the first rendered screen shows; `Warning: No models available.` by default. */
   readonly readyText?: string;
+  /** The terminal's width; 120 columns by default. */
+  readonly columns?: number;
   readonly signal?: AbortSignal;
   readonly readyMs?: number;
   readonly stopMs?: number;
@@ -350,6 +353,7 @@ export class PiTuiSession {
   private readonly child: TuiChild;
   private readonly stopMs: number;
   private readonly readyText: string;
+  private readonly columns: number;
   private output = "";
   private bridgeOutput = "";
   private bridgeReady = false;
@@ -361,11 +365,13 @@ export class PiTuiSession {
     child: TuiChild,
     stopMs: number,
     readyText: string,
+    columns: number,
     signal: AbortSignal | undefined,
   ) {
     this.child = child;
     this.stopMs = stopMs;
     this.readyText = readyText;
+    this.columns = columns;
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       this.output += chunk;
@@ -408,7 +414,8 @@ export class PiTuiSession {
       ...piArguments("tui", options.extensions),
       ...(options.arguments ?? []),
     ];
-    const child = spawn("python3", [PTY_BRIDGE, "--", ...piCommand], {
+    const columns = options.columns ?? PTY_COLUMNS;
+    const child = spawn("python3", [PTY_BRIDGE, "--columns", String(columns), "--", ...piCommand], {
       cwd: sandbox.cwd,
       detached: true,
       env: { ...rpcChildEnvironment(sandbox, options.git), ...options.variables },
@@ -418,6 +425,7 @@ export class PiTuiSession {
       child,
       options.stopMs ?? DEFAULT_STOP_MS,
       options.readyText ?? READY_TEXT,
+      columns,
       options.signal,
     );
   }
@@ -443,7 +451,7 @@ export class PiTuiSession {
 
   /** The terminal's current screen, one string per row with its trailing spaces removed. */
   screenLines(): readonly string[] {
-    return terminalScreen(this.output, PTY_ROWS, PTY_COLUMNS);
+    return terminalScreen(this.output, PTY_ROWS, this.columns);
   }
 
   /** Types one line into the TUI. */

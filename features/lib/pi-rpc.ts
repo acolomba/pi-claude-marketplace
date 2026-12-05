@@ -168,7 +168,20 @@ export interface RpcProfileEnvironment {
    * cucumber harness run; every hook of the Pi inherits it (D-BG-12).
    */
   readonly PI_CM_HOOK_GATE?: string;
+  /**
+   * The store pi-mcp-adapter keeps OAuth credentials in instead of the
+   * system's credential store, for a system whose store a sandbox home
+   * cannot reach (`adapterCredentialStoreEnvironment`).
+   */
+  readonly PI_MCP_ADAPTER_TEST_AUTH_STORE?: "memory";
 }
+
+/** The members of `RpcProfileEnvironment` that a child gets only when they are set. */
+const OPTIONAL_PROFILE_VARIABLES = [
+  "PI_SUBAGENT_CHILD",
+  "PI_CM_HOOK_GATE",
+  "PI_MCP_ADAPTER_TEST_AUTH_STORE",
+] as const satisfies ReadonlyArray<keyof RpcProfileEnvironment>;
 
 /**
  * What a scenario's profile Pi adds to the run's Pi (D-CF1-15): the
@@ -292,8 +305,9 @@ const OPTIONAL_GIT_VARIABLES = [
 
 /**
  * Returns the allowlist environment of every Pi child, plus `git` and the
- * profile's `TMPDIR`, background-child marker, and hook gate when given. The
- * `PATH` of a given `git` replaces the worker's.
+ * profile's `TMPDIR`, background-child marker, hook gate, and adapter
+ * credential store when given. The `PATH` of a given `git` replaces the
+ * worker's.
  */
 export function rpcChildEnvironment(
   sandbox: RpcSandbox,
@@ -322,12 +336,11 @@ export function rpcChildEnvironment(
 
   if (profileEnvironment !== undefined) {
     environment.TMPDIR = profileEnvironment.TMPDIR;
-    if (profileEnvironment.PI_SUBAGENT_CHILD !== undefined) {
-      environment.PI_SUBAGENT_CHILD = profileEnvironment.PI_SUBAGENT_CHILD;
-    }
-
-    if (profileEnvironment.PI_CM_HOOK_GATE !== undefined) {
-      environment.PI_CM_HOOK_GATE = profileEnvironment.PI_CM_HOOK_GATE;
+    for (const name of OPTIONAL_PROFILE_VARIABLES) {
+      const value = profileEnvironment[name];
+      if (value !== undefined) {
+        environment[name] = value;
+      }
     }
   }
 

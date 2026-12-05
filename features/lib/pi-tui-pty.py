@@ -15,16 +15,27 @@ from collections.abc import Sequence
 
 
 READY_PREFIX = "PI_TUI_PTY_READY"
+ROWS = 40
+DEFAULT_COLUMNS = 120
+USAGE = "usage: pi-tui-pty.py [--columns N] -- command [argument ...]"
 
 
-def command_arguments(arguments: Sequence[str]) -> list[str]:
-    if len(arguments) < 2 or arguments[0] != "--":
-        raise ValueError("usage: pi-tui-pty.py -- command [argument ...]")
-    return list(arguments[1:])
+def parse_arguments(arguments: Sequence[str]) -> tuple[int, list[str]]:
+    """Return the terminal's columns and the command to run."""
+    columns = DEFAULT_COLUMNS
+    rest = list(arguments)
+    if len(rest) >= 2 and rest[0] == "--columns":
+        if not rest[1].isdecimal() or int(rest[1]) == 0:
+            raise ValueError(USAGE)
+        columns = int(rest[1])
+        rest = rest[2:]
+    if len(rest) < 2 or rest[0] != "--":
+        raise ValueError(USAGE)
+    return columns, rest[1:]
 
 
-def set_terminal_size(file_descriptor: int) -> None:
-    size = struct.pack("HHHH", 40, 120, 0, 0)
+def set_terminal_size(file_descriptor: int, columns: int) -> None:
+    size = struct.pack("HHHH", ROWS, columns, 0, 0)
     fcntl.ioctl(file_descriptor, termios.TIOCSWINSZ, size)
 
 
@@ -70,12 +81,12 @@ def relay(master: int, child: int) -> int:
 
 
 def main(arguments: Sequence[str]) -> int:
-    command = command_arguments(arguments)
+    columns, command = parse_arguments(arguments)
     master, slave = pty.openpty()
     try:
         if not os.isatty(slave):
             raise RuntimeError("the allocated PTY slave is not interactive")
-        set_terminal_size(slave)
+        set_terminal_size(slave, columns)
         child = os.fork()
         if child == 0:
             os.close(master)

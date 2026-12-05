@@ -1086,6 +1086,7 @@
                         "required": ["name"],
                         "properties": {
                           "name": { "type": "string" },
+                          "registeredName": { "type": "string" },
                           "unsupportedFeature": { "type": "string" },
                           "unsetVariables": { "type": "array", "items": { "type": "string" } },
                           "withheldVariables": { "type": "array", "items": { "type": "string" } },
@@ -1591,6 +1592,7 @@
                               "required": ["name"],
                               "properties": {
                                 "name": { "type": "string" },
+                                "registeredName": { "type": "string" },
                                 "unsupportedFeature": { "type": "string" },
                                 "unsetVariables": {
                                   "type": "array",

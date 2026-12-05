@@ -58,6 +58,7 @@ function preloadInput(
     pluginDataDir: "/data/acme",
     referenceNames: {
       skills: skillSources.map((row) => row.generatedName),
+      skillsByFolderName: new Map(),
       commands: [],
       workflows: [],
     },
@@ -87,6 +88,47 @@ test("inlines a described skill under its staged folder with the plugin variable
         {
           kind: "inline",
           text: `Base directory for this skill: ${TARGET_ROOT}/acme-rules\n\nRead ${TARGET_ROOT}/acme-rules/rules.md.\nRoot ${root}, data /data/acme.`,
+        },
+      ],
+    ]),
+  );
+});
+
+test("D-SKN-01 reads the preload of a skill that an agent names by its folder", async (t) => {
+  // arrange
+  const root = await createPluginTree(t);
+  const rules = await writeSkill(
+    root,
+    "rules",
+    "---\nname: guide\ndescription: The house rules.\n---\n\nFollow the rules.\n",
+  );
+  const guide: AgentSkillSource = {
+    ...rules,
+    generatedName: "acme-guide",
+    targetPath: `${TARGET_ROOT}/acme-guide`,
+  };
+
+  // act
+  const preloads = await readSkillPreloads(
+    preloadInput(root, [guide], {
+      referenceNames: {
+        skills: ["acme-guide"],
+        skillsByFolderName: new Map([["acme-rules", "acme-guide"]]),
+        commands: [],
+        workflows: [],
+      },
+    }),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    preloads,
+    new Map<string, SkillPreload>([
+      [
+        "acme-guide",
+        {
+          kind: "inline",
+          text: `Base directory for this skill: ${TARGET_ROOT}/acme-guide\n\nFollow the rules.`,
         },
       ],
     ]),

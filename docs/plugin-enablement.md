@@ -80,4 +80,4 @@ Two absences are recorded affirmatively rather than by silence:
 
 - [Claude Code plugins reference](https://code.claude.com/docs/en/plugins-reference) -- the upstream authoritative field reference for `defaultEnabled`, including the version floor below which the field is ignored and earlier hosts enable on install, and the two overrides quoted above.
 - [`docs/output-catalog.md`](output-catalog.md) -- the byte contract for every row named here, including the pre-install rows that carry `{installs disabled}` and the post-install disabled row; it is the only enforced record of the rendered forms.
-- [`README.md` -- Configuration files](../README.md#configuration-files) -- the user-facing introduction to the base config (`claude-plugins.json`) and the local config (`claude-plugins.local.json`), where the `enabled` key lives.
+- [`README.md` -- Plugin configuration files](../README.md#plugin-configuration-files) -- the user-facing introduction to the base config (`claude-plugins.json`) and the local config (`claude-plugins.local.json`), where the `enabled` key lives.

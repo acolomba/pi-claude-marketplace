@@ -48,6 +48,7 @@ import { inLoadOrder, resolveCompanion } from "../lib/companions.ts";
 import { GITHUB_REDIRECT_EXTENSION } from "../lib/github-redirect/extension.ts";
 import { openHookGate, stopHookScripts } from "../lib/hook-files.ts";
 import {
+  adapterCredentialStoreEnvironment,
   classifyMcpImplementation,
   expectedMcpImplementation,
   parseMcpProfile,
@@ -1196,8 +1197,12 @@ export class ScenarioWorld extends World {
    * started. The TUI shares the hook gate of a running profile Pi, whose
    * release runs after the TUI's and so also stops the TUI's hook scripts. A
    * TUI with no profile Pi beside it runs no lifecycle hook script (D-BG-12).
+   * With `columns`, the terminal is that wide instead of its default width.
    */
-  async startTuiSession(model: "none" | "scripted" = "none"): Promise<PiTuiSession> {
+  async startTuiSession(
+    model: "none" | "scripted" = "none",
+    columns?: number,
+  ): Promise<PiTuiSession> {
     if (this.tuiSession !== undefined) {
       throw new Error("a TUI session already started in this scenario");
     }
@@ -1213,6 +1218,7 @@ export class ScenarioWorld extends World {
         ...this.profileHookGate?.environment,
       },
       extensions: [...this.tuiExtensions, ...(scripted.extensions ?? [])],
+      ...(columns === undefined ? {} : { columns }),
     });
     this.onRelease(() => tui.stop());
     this.tuiSession = tui;
@@ -1468,6 +1474,7 @@ export class ScenarioWorld extends World {
         TMPDIR: path.join(sandbox.home, "tmp"),
         ...(launch.subagentChild === true ? { PI_SUBAGENT_CHILD: "1" } : {}),
         ...hookGate.environment,
+        ...(adapterLoaded ? adapterCredentialStoreEnvironment() : {}),
       },
       ...(launch.noMcp === true ? { noMcp: true } : {}),
       ...(launch.session === undefined ? {} : { session: launch.session }),

@@ -47,8 +47,9 @@ const ENTER = "\r";
 const UP = "\u001b[A";
 const ESCAPE = "\u001b";
 
-// The prefix and form of the line plugin info shows for each MCP server.
-const MCP_SERVER_LINE = /mcp: plugin:\S+ \([^)\n]*\)/g;
+// The prefix and form of the line plugin info shows for each MCP server
+// under Pi's built-in MCP, where it names the registered name (D-MSN-01).
+const MCP_SERVER_LINE = /mcp: plugin_\S+ \([^)\n]*\)/g;
 
 // D-MB-13: the stub logs the plugin and server it was started for, which
 // Pi's built-in MCP registers as `plugin_<plugin>_<server>`.
@@ -167,7 +168,7 @@ Then(
   "pi's terminal shows the mcp server line {string}",
   async function (this: ScenarioWorld, line: string): Promise<void> {
     const tui = this.requireTuiSession();
-    await tui.waitForText("mcp: plugin:", SCREEN_MS);
+    await tui.waitForText("mcp: plugin_", SCREEN_MS);
     await tui.waitForQuiet(QUIET_MS, SCREEN_MS);
     assert.deepStrictEqual([...new Set(tui.text.match(MCP_SERVER_LINE) ?? [])], [line]);
     this.markTuiNoticesCompared();
