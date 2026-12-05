@@ -48,7 +48,7 @@ const TOOLS_KEY = "tools: ";
 const EXCLUDE_TOOLS_KEY = "excludeTools: ";
 const LIST_ITEM = "    - ";
 const NARROW_GRANT_LEAD = " cannot narrow the whole-server grant ";
-// Pi 1.5.0 cuts a longer tool name and hashes it (D-MB-13).
+// Pi cuts a longer tool name and hashes it (D-MB-13).
 const MAX_TOOL_NAME_LENGTH = 64;
 
 /** The generated frontmatter block at the start of `text`, or undefined. */

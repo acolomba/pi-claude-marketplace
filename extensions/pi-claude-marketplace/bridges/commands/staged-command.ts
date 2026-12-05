@@ -4,7 +4,7 @@
 //
 // Pi lists a prompt template with its frontmatter `description`, and falls
 // back to the first body line cut at 60 characters when there is none. Claude
-// Code 2.1.316 falls back to `A2e` instead (D-CF1-04), so the writer puts
+// Code falls back to `A2e` instead (D-CF1-04), so the writer puts
 // `descriptionFallback(body, "Plugin command")` into the staged frontmatter
 // whenever the source has no non-empty string `description`, and Pi's own
 // rule never applies (D-CF3-08). A command whose frontmatter does not parse
@@ -178,7 +178,7 @@ async function readCommandSource(command: DiscoveredCommand): Promise<CommandSou
  *
  * D-CF3-03 and D-CF3-10: a map entry's `description` and `argumentHint` are
  * written over the frontmatter's `description` and `argument-hint`, in the
- * same places, as Claude Code 2.1.316 merges them.
+ * same places, as Claude Code merges them.
  */
 function stagedFrontmatter(
   parsed: unknown,
@@ -201,7 +201,7 @@ function stagedFrontmatter(
 
 /**
  * D-CF3-09: the frontmatter the dropped-fields line reads. A map entry's
- * `model` counts as a set `model` field, as Claude Code 2.1.316 merges it
+ * `model` counts as a set `model` field, as Claude Code merges it
  * into the command's frontmatter.
  */
 function frontmatterWithManifestModel(

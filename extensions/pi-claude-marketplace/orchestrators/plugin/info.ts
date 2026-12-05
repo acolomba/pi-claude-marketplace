@@ -707,10 +707,9 @@ function parseOwnManifest(raw: string): OwnManifestRead {
  * about a disagreement; upstream logs one, and we deliberately do not.
  *
  * The warm/cold render-symmetry exception this creates is scoped to the
- * `dependencies` field ONLY (D-01-32, which supersedes the earlier entry-only
- * rule). Do not generalize it: `defaultEnabled` and every other manifest-side
- * claim on the read surfaces stay entry-sourced, and
- * `entryDeclaresInstallDisabled`'s one-parameter containment argument in
+ * `dependencies` field ONLY (D-01-32). Do not generalize it: `defaultEnabled`
+ * and every other manifest-side claim on the read surfaces stay entry-sourced,
+ * and `entryDeclaresInstallDisabled`'s one-parameter containment argument in
  * `domain/unsupported-components.ts` is untouched.
  *
  * NFR-5: reads `<pluginRoot>/<candidate>` only, no network.
@@ -1555,7 +1554,7 @@ async function buildBlock(args: {
   // the fallback when it is not. A readable manifest is AUTHORITATIVE even
   // where it declares nothing -- an absent `dependencies` key means the plugin
   // declares no dependencies, not that the entry's list should reappear behind
-  // it. This supersedes the earlier entry-only rule for this field alone.
+  // it.
   const ownPluginRoot = await resolveInfoPluginRootFsOnly(
     mpRecord.marketplaceRoot,
     parsedSource,
@@ -2342,7 +2341,7 @@ function deriveLenientComponentPaths(
 }
 
 /**
- * D-PG4-01, as in Claude Code 2.1.323: the lenient `skills` paths of a
+ * D-PG4-01, as in Claude Code: the lenient `skills` paths of a
  * root-source entry that lists at least one string, or `undefined` when the
  * D-CF1-06 rule applies. The listed strings that are relative and stay inside
  * the plugin root replace the `skills/` folder, in listed order and once each;

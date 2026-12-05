@@ -22,8 +22,8 @@
 // sibling: the rejecting siblings do not agree on the wording, and this shim
 // uses BOTH forms, one per stage.
 //
-// Which parser a module calls decides its arity and flag answers, so all of the
-// following were measured against the real module before a case was written:
+// Which parser a module calls decides its arity and flag answers, so the
+// following hold for the real module:
 //   * ZERO and ONE positional are both accepted, and TWO is rejected with the
 //     too-many-arguments sentence. There is no arity below zero, so only the
 //     surplus half of the arity obligation has a target here;
@@ -55,8 +55,7 @@
 // recorded state as well as at the boundary. Every case calls
 // `verifyBoundary()` and none relies on the workflow dying.
 //
-// Measured boundary counts, taken through a counting context before a case was
-// written, because the two paths disagree:
+// Boundary counts, taken through a counting context, because the two paths disagree:
 //   * a rejection reads `ctx.ui` once and `ctx.cwd` never -- the usage-error
 //     channel writes straight to `ctx.ui`;
 //   * a delegating command reads `ctx.ui` once and `ctx.cwd` once, on every

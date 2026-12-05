@@ -231,7 +231,7 @@ if [[ -n "$pi_home" ]]; then
   mkdir -p "$PI_CODING_AGENT_DIR" "$PI_CODING_AGENT_SESSION_DIR"
 fi
 
-# On Pi 1.0.0, --no-extensions also drops Pi's built-in tool-search
+# --no-extensions also drops Pi's built-in tool-search
 # extension. -e builtin:tool-search keeps tool_search available for a
 # "defaultTools": ["+tool_search"] setting. Pi's builtin:mcp stays off,
 # because pi-mcp-adapter replaces it.

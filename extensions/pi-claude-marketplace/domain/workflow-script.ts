@@ -315,7 +315,7 @@ function screenedFullName(pluginName: string, metaName: string): string | undefi
 
 /**
  * D-PG8-07: when two admitted scripts of one plugin share a generated name,
- * keep the LAST one, as Claude Code 2.1.323 does. Its loader folds the
+ * keep the LAST one, as Claude Code does. Its loader folds the
  * plugin's scripts into a map by name, and a later script replaces the earlier
  * one when its whole script parses; it says nothing about the one it drops.
  *
@@ -404,8 +404,8 @@ function namedVerdict(
 export const WORKFLOW_SCRIPT_SUFFIX = ".js";
 
 /**
- * The bytes above which Claude Code skips a plugin workflow script. Read from
- * the 2.1.267 binary: its loader reads each candidate through a capped reader
+ * The bytes above which Claude Code skips a plugin workflow script. Its
+ * loader reads each candidate through a capped reader
  * and skips one that "exceeds 524288 bytes" with a warning. Replicated as a
  * skip, not because anything on the Pi side needs the bound, but because a
  * script above it is a command the plugin does not have upstream. Exported
@@ -448,8 +448,7 @@ function generateOrRefuse(
 
 /**
  * WVAL-01: byte-identical copy of the private `DETERMINISM_BLOCKLIST` in
- * `@quintinshaw/pi-dynamic-workflows` 3.10.1 (`dist/workflow.js:37`), where the
- * literal was re-verified unchanged from the version first vendored. The engine
+ * `@quintinshaw/pi-dynamic-workflows` 3.10.1 (`dist/workflow.js:37`). The engine
  * runs it as a raw-text `.test()` over the WHOLE script before acorn parses, so
  * it cannot tell a call from a mention -- which is why WVAL-03 classifies the
  * match here rather than repeating the engine's message. There is no exported
@@ -463,7 +462,7 @@ function generateOrRefuse(
  *
  * This is ONE of the two engine gates replicated; the parse is the other, and
  * `docs/workflows-compatibility.md` carries the count. `parseWorkflowScript`
- * holds further structural rules, and at 3.10.1 they are unexported internals
+ * holds further structural rules, and they are unexported internals
  * with no exported contract of any kind -- which is why this module WARNS on the
  * ones it can name (`readEngineGate`) instead of refusing on them. A spurious
  * warning is something a reader can ignore; a spurious refusal is a blocked
@@ -1013,7 +1012,7 @@ function isProperty(node: { readonly type: string }): node is Property {
 
 /**
  * The `meta` key names the engine refuses outright, read from its own
- * `evaluateLiteral` at 3.10.1. An unmeasured reserved name would cost a missing
+ * `evaluateLiteral`. An unlisted reserved name would cost a missing
  * warning, never a false one, which is the direction WGATE-03 chose -- and like
  * every other engine figure here, the set must be re-checked on an upgrade.
  */
@@ -1030,8 +1029,7 @@ const RESERVED_META_KEYS: ReadonlySet<string> = new Set(["__proto__", "construct
  *
  * No total is stated, for the reason `docs/workflows-compatibility.md` gives
  * for stating none: a count of an unexported engine internal that nothing here
- * enumerates is a number with no counting rule behind it, and a reader takes it
- * as measured.
+ * enumerates is a number with no counting rule behind it.
  */
 function isLiteralObject(elements: readonly MetaElement[], depth: number): boolean {
   return elements.every((element) => isLiteralProperty(element, depth));

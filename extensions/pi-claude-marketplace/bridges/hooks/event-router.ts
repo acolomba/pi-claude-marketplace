@@ -650,7 +650,7 @@ type RunPhase = "idle" | "turn" | "between";
 
 /**
  * HKRL-03: whether the next model call of the run reads a context steered at
- * a compaction now, moved by Pi's run events. Pi 1.5.1's `runLoop` reads its
+ * a compaction now, moved by Pi's run events. Pi's `runLoop` reads its
  * steering queue after a turn ends and, when that read finds nothing, again
  * after the preparation that compacts; the retry after an overflow reads it
  * first. So the next call reads the steer when no steer waits ahead of it and,

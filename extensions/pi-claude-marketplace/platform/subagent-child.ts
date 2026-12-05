@@ -12,7 +12,7 @@
 // (production callers pass `process.env` itself, read when the event runs).
 
 /**
- * The marker pi-subagents 0.84.0 sets to `"1"` before any child session
+ * The marker pi-subagents sets to `"1"` before any child session
  * starts: `src/runs/shared/child-runtime-config.js:6` names it
  * (`SUBAGENT_CHILD_ENV`), and `src/runs/background/subagent-runner.js:89`
  * sets it ("This process hosts child sessions").
@@ -32,7 +32,7 @@ export function isSubagentChild(env: SubagentChildEnv): boolean {
 
 /**
  * The id of the session that launched a background child, which
- * pi-subagents 0.87.0 and 0.88.1 name in
+ * pi-subagents names in
  * `src/runs/shared/child-runtime-config.js:13-14`
  * (`SUBAGENT_PARENT_SESSION_ENV`) and set in the runner's environment in
  * `src/runs/background/async-execution.js:543-555`. Its value is the

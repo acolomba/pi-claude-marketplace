@@ -1,7 +1,7 @@
 /**
  * shared/git-failure-remedy.ts -- the remedy sentence of a failed git command.
  *
- * D-SG-31, D-SG-33: upstream 2.1.332 gives a remedy for seven failure
+ * D-SG-31, D-SG-33: upstream gives a remedy for seven failure
  * classes of a marketplace clone. This module words each of them in plain
  * English, keeps upstream's commands and settings exactly, and names this
  * extension where upstream names its own product. `shared/errors.ts` maps each

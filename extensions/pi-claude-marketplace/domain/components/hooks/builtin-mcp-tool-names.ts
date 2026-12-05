@@ -2,9 +2,8 @@
 //
 // How a hook matcher or `if` field names a tool that Pi's built-in MCP serves
 // (MHK-01). Claude Code names an MCP tool `mcp__<server>__<tool>` with `-`
-// kept in both segments. Pi 1.5.0 names it with its `createMcpToolName`
-// (`dist/extensions/mcp/tools.js`; since Pi 1.5.1 it is in
-// `@earendil-works/pi-mcp`, `dist/naming.js`): every character of that text outside
+// kept in both segments. Pi names it with its `createMcpToolName`
+// (in `@earendil-works/pi-mcp`, `dist/naming.js`): every character of that text outside
 // `[A-Za-z0-9_]` becomes `_`, and a name over 64 characters, or one that
 // another tool already holds, keeps its first 55 characters, then `_` and the
 // first 8 hex of the sha256 of `<server>\0<tool>`. Pi keeps the server's
@@ -19,7 +18,7 @@ import { createHash } from "node:crypto";
 
 import { fittedAdapterToolName } from "../../mcp-implementation.ts";
 
-// Pi 1.5.0 `createMcpToolName`: the longest name, and the hex digits of the
+// Pi's `createMcpToolName`: the longest name, and the hex digits of the
 // hash a cut or taken name ends with.
 const PI_NAME_LIMIT = 64;
 const PI_NAME_HASH_DIGITS = 8;
@@ -51,7 +50,7 @@ export interface McpToolIdentity {
   readonly claudeName?: string;
 }
 
-/** D-PG1-08: the cut shape pi-mcp-adapter 7.0.1 tests in its resolver. */
+/** D-PG1-08: the cut shape pi-mcp-adapter tests in its resolver. */
 export function looksLikeCutAdapterToolName(name: string): boolean {
   return (
     name.length === PI_NAME_LIMIT &&
@@ -84,7 +83,7 @@ export function recoverAdapterToolName(
   return claudeName === undefined ? tool : { ...tool, claudeName };
 }
 
-// Every name Pi 1.5.0 can give the tool `tool` of the server `server`: the
+// Every name Pi can give the tool `tool` of the server `server`: the
 // folded name and its hashed form when the folded name fits, else only the
 // hashed form. Which one Pi chose depends on the server's other tools.
 function piToolNames(server: string, tool: string): readonly string[] {

@@ -815,8 +815,8 @@ export const meta = { name: "ship" };
     assert.deepStrictEqual(nonAdmission(verdict), expectedVerdict);
   });
 
-  // WGATE-01: one case per engine gate, per shape measured against
-  // `@quintinshaw/pi-dynamic-workflows` 3.10.1. Every row asserts the gate NAME:
+  // WGATE-01: one case per engine gate, per shape that
+  // `@quintinshaw/pi-dynamic-workflows` gates. Every row asserts the gate NAME:
   // an assertion that "some gate is present" is green for the wrong gate, and
   // the gate a reader reports is the whole content of the warning.
   for (const { shape, source, outcome, gate } of [

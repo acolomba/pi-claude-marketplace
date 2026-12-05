@@ -1,7 +1,7 @@
 // orchestrators/reconcile/delisted-plugins.ts
 //
 // REC-05 / DLS-01: the load-time warning for an installed plugin its
-// marketplace no longer lists. Claude Code 2.1.309 raises a `plugin-not-found`
+// marketplace no longer lists. Claude Code raises a `plugin-not-found`
 // load error ("Plugin "x" not found in marketplace "m"") for such a plugin on
 // every load; this row is Pi's counterpart. Pi keeps the plugin running and
 // the walk reads its declarations from its installed copy (DLS-D1), so this

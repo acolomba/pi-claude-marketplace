@@ -6,12 +6,10 @@
 // selects one plugin. The same two catalog-derived downstream booleans
 // (`--map-model`, `--partial`), the scope-target flag and the global scope flag
 // ride all three. A cross product is the shape where a row that differs only in
-// a dimension the module ignores passes whatever the module does, so every cell
-// below was measured against the real module before it was written and every
-// row has a named failure mode.
+// a dimension the module ignores passes whatever the module does, so every row
+// below has a named failure mode.
 //
-// Measured against the real module, because a sibling's answer is not this
-// module's answer:
+// For the real module, because a sibling's answer is not this module's answer:
 //   * the handler's own `nonFlagPositionals.length > 1` guard rejects TWO and
 //     THREE references. ZERO is ACCEPTED -- it IS the all form -- so nothing
 //     sits below the accepted arity and there is no rejection to prove there;
@@ -63,9 +61,8 @@
 // footprint assertion is a live gate rather than a vacuous negative: a
 // delegating run over the same fixture bumps five records.
 //
-// Measured boundary counts, taken through a counting context before a case was
-// written, because the two paths disagree and neither is a property of the
-// helper:
+// Boundary counts, taken through a counting context, because the two paths disagree and
+// neither is a property of the helper:
 //   * a rejection reads `ctx.ui` once and `ctx.cwd` never -- `notifyUsageError`
 //     writes straight to the channel;
 //   * every delegating case, whether the update succeeds, degrades or is

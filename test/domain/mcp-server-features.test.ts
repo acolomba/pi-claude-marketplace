@@ -119,8 +119,8 @@ describe("adapterEntryDefaults", () => {
     );
   });
 
-  // pi-mcp-adapter 7.0.1 hashes `openUi: false` into its tool cache key and
-  // pi-subagents 0.88.1's copy of that hash does not, so an entry holding it
+  // pi-mcp-adapter hashes `openUi: false` into its tool cache key and
+  // pi-subagents' copy of that hash does not, so an entry holding it
   // leaves an agent granted the server's tools unable to launch (D-CF6-10).
   test("D-PG9-07: no transport's defaults hold openUi", () => {
     // arrange

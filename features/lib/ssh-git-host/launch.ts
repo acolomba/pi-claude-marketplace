@@ -240,7 +240,7 @@ const HOST_KEY_ANSWER: SshProbeAnswer = {
 /**
  * Returns the answer of the arm `arm` to a probe of `destination`, or `"hold"`
  * when the stub answers nothing until its caller kills it. The strings and
- * exit codes are the ones Claude Code 2.1.330 reads: success is exit 1 with
+ * exit codes are the ones Claude Code reads: success is exit 1 with
  * `successfully authenticated`, and a not-configured answer is exit 255 with
  * `Permission denied (publickey` or `Host key verification failed`. The denied
  * line names the destination's user, `git` when it names none, and its host.
@@ -299,7 +299,7 @@ export function transportRefusal(
 /**
  * Returns the lines `ssh -G <destination>` prints: `host`, `user` (`git` when
  * the destination names none), `hostname`, and `port` (22 unless `-p` named
- * one), then the arm's proxy line when it names one. Claude Code 2.1.330 runs
+ * one), then the arm's proxy line when it names one. Claude Code runs
  * `ssh -G git@github.com` to find a `proxycommand` or `proxyjump` line.
  */
 export function configLines(

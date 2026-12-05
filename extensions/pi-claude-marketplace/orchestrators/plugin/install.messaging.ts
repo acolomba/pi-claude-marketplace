@@ -673,7 +673,7 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
  *      -- mirrors `shared/probe-classifiers.ts::narrowResolverNotes` for
  *      cross-surface parity (HOOK-03 / LIFE-01 / SURF-01)
  *   1. manifest-field carve-out (`contains lspServers`) -- HOOK-04 / D-58-02
- *      dropped the dead `contains hooks` half (hooks is supported under v1.13)
+ *      has no `contains hooks` half (hooks is supported)
  *   1b. any other `contains <kind>` note (e.g. `monitors`, `themes`) is arm-
  *      dependent: on the partially-available arm (`partialable`) it routes its
  *      bare token through the shared `narrowUnsupportedKinds` helper so the

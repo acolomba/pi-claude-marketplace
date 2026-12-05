@@ -302,7 +302,7 @@ function namesUnsetVariable(url: string, env: ClaudeEnv): boolean {
 }
 
 /**
- * D-PG9-14: the url as pi-mcp-adapter 7.0.1 reads it (`resolveServerUrl` in
+ * D-PG9-14: the url as pi-mcp-adapter reads it (`resolveServerUrl` in
  * its `utils.ts`), or none when a reference without a default names an unset
  * variable or the result is not a url. The adapter replaces the three
  * reference forms in three passes, each from the environment, a `${NAME:-x}`
@@ -349,7 +349,7 @@ function schemeOf(url: string, resolved: URL | undefined): string | undefined {
 
 /**
  * D-PG9-14: why a carried `caFile` no longer applies to the new entry, or
- * none when it still does. pi-mcp-adapter 7.0.1 refuses to connect an entry
+ * none when it still does. pi-mcp-adapter refuses to connect an entry
  * whose `caFile` sits beside `command` or `socket` or a url that is not https
  * (`validateCaFile` in its `http-ca.ts`), and it uses the bundle only for the
  * url's `URL.origin`. So the new entry must be an https server, and, when the
@@ -497,7 +497,7 @@ function keptOverrideFor(
 
 /**
  * D-PG9-15: a user `idleTimeout` is the user's choice of the server's
- * lifetime, so it also stands for `lifecycle`. pi-mcp-adapter 7.0.1 never
+ * lifetime, so it also stands for `lifecycle`. pi-mcp-adapter never
  * stops a started `lazy-keep-alive` server for idle time, whatever
  * `idleTimeout` says (`checkConnections` in its `lifecycle.ts`). It registers
  * every entry `idleTimeout` but `null` in place of the global idle time

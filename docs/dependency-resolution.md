@@ -70,7 +70,7 @@ A version constraint follows the semantic versioning range syntax. This extensio
 
 Matching follows the standard semantic versioning rules, including prerelease precedence. So `1.0.0-beta.1` comes before `1.0.0`. A range that names no prerelease does not match a prerelease version: `^1.0.0` accepts `1.4.2` and rejects `1.4.2-rc.1`.
 
-See [How a constrained dependency is resolved](#how-a-constrained-dependency-is-resolved) for what a constraint is evaluated against, which now differs by source kind.
+See [How a constrained dependency is resolved](#how-a-constrained-dependency-is-resolved) for what a constraint is evaluated against, which differs by source kind.
 
 ## How several declarations combine
 
@@ -145,7 +145,7 @@ The dependency's marketplace follows a different rule. A dependency can come fro
 
 ## Installing a dependency by name
 
-A plugin you install by name is recorded as one you asked for, even if another plugin also needs it. A later install of a plugin that needs it does not change that record. The move only goes the other way: when you install a dependency by name later, its record changes to say that you asked for it, and the row reads `{already installed, dependency promoted}`. This is a promotion. It changes nothing else about the record, and it writes the plugin's key into the target layer, as a fresh install by name does. If the dependency was disabled, the same command enables it, because a plugin you ask for by name is enabled. `reinstall` and `update` never promote: they replace files and versions and leave the record's origin as it is, and an update's version choice is now bounded by what depends on the plugin.
+A plugin you install by name is recorded as one you asked for, even if another plugin also needs it. A later install of a plugin that needs it does not change that record. The move only goes the other way: when you install a dependency by name later, its record changes to say that you asked for it, and the row reads `{already installed, dependency promoted}`. This is a promotion. It changes nothing else about the record, and it writes the plugin's key into the target layer, as a fresh install by name does. If the dependency was disabled, the same command enables it, because a plugin you ask for by name is enabled. `reinstall` and `update` never promote: they replace files and versions and leave the record's origin as it is, and an update's version choice is bounded by what depends on the plugin.
 
 `install` takes no version, so a promotion never changes the dependency's version. To move a dependency to another version, run `update` or `reinstall`, within the ranges its dependents allow.
 

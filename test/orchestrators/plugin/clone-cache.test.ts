@@ -805,7 +805,7 @@ void test("D-SG-41: real git ends an unknown pin in its checkout failure after t
   ]);
 });
 
-// Measured on git 2.43.0: a depth-1 clone of a one-commit repository still
+// With real git, a depth-1 clone of a one-commit repository still
 // writes `.git/shallow`, so the ladder runs the unshallow rung, which succeeds,
 // and only then reads the missing commit. A complete clone, which skips the
 // rung, comes only from a clone without `--depth`.

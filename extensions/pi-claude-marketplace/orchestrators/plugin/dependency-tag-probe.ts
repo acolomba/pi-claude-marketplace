@@ -25,9 +25,9 @@
 // fails the whole cascade.
 //
 // D-SG-20: a GitHub `owner/repo` source lists its tags over SSH unless HTTPS
-// is forced, as Claude Code's `zmt` does. As amended on 2026-11-25, a failed
-// SSH listing of a `github` source lists once more over HTTPS before it counts
-// as failed, a small divergence from `zmt`. The retry runs only here, inside
+// is forced, as Claude Code's `zmt` does. A failed SSH listing of a `github`
+// source lists once more over HTTPS before it counts as failed, a small
+// divergence from `zmt`. The retry runs only here, inside
 // an install or update that already lists this dependency's tags (the D-03-03
 // read above), so it adds no network use to any other command.
 //
@@ -141,7 +141,7 @@ async function listCandidateTags(request: TagListingRequest): Promise<TagListing
 }
 
 /**
- * D-SG-20 as amended on 2026-11-25: the address a `github`-source
+ * D-SG-20: the address a `github`-source
  * dependency's failed listing at `listedAt` is listed again at, or undefined
  * when the listing stops at its failure. Only an SSH listing retries, once,
  * at the HTTPS address a forced listing sends, so a user with no SSH key still

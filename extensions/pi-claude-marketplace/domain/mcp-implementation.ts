@@ -45,7 +45,7 @@ export interface McpImplementationProfile {
   readonly grantSelector: (plugin: string, server: string) => string;
 }
 
-// Pi 1.5.0 and pi-mcp-adapter 7.0.1 limit a tool name to 64 characters
+// Pi and pi-mcp-adapter limit a tool name to 64 characters
 // and keep 55 before the underscore and hash.
 const MAX_TOOL_NAME_LENGTH = 64;
 const TOOL_NAME_HASH_LENGTH = 8;
@@ -65,7 +65,7 @@ function adapterToolNamePrefix(plugin: string, server: string): string | undefin
   return prefix.length <= KEPT_TOOL_NAME_LENGTH ? prefix : undefined;
 }
 
-/** D-PG1-07: follows pi-mcp-adapter 7.0.1 `formatToolName` after its join. */
+/** D-PG1-07: follows pi-mcp-adapter's `formatToolName` after its join. */
 export function fittedAdapterToolName(name: string): string {
   if (name.length <= MAX_TOOL_NAME_LENGTH) {
     return name;
@@ -76,7 +76,7 @@ export function fittedAdapterToolName(name: string): string {
 }
 
 /**
- * pi-mcp-adapter 7.0.1 `joinToolName` with `toolPrefix: "mcp"`: it turns
+ * pi-mcp-adapter's `joinToolName` with `toolPrefix: "mcp"`: it turns
  * each `.` in the tool name into `_`, and it does not add the prefix again to
  * a tool name that already starts with it.
  */
@@ -115,7 +115,7 @@ function builtinToolNamePrefix(plugin: string, server: string): string | undefin
 }
 
 /**
- * D-MB-13: Pi 1.5.0's `createMcpToolName`. Every character outside
+ * D-MB-13: Pi's `createMcpToolName`. Every character outside
  * `[A-Za-z0-9_]` in `mcp__<server>__<tool>` becomes `_`. A name over 64
  * characters keeps its first 55, then `_` and the first 8 hex of the sha256 of
  * the registered server name (with `-` kept), NUL, and the original tool

@@ -326,8 +326,8 @@ const ABSENT_RENDER_TOKENS = [
 
 // The renamed identifiers, constants, and fields. `ICON_*` names change while
 // the glyph CHARACTERS (`◉` / `⊖`) stay; the hint-trailer const names change
-// with their `--partial` bodies; the degrade-plumbing symbols were renamed in
-// the flag wave; `forceInstalledRow` is the SOLE row composer, renamed to
+// with their `--partial` bodies; the degrade-plumbing symbols were renamed;
+// `forceInstalledRow` is the SOLE row composer, renamed to
 // `partiallyInstalledRow`.
 const ABSENT_IDENTIFIERS = [
   "ICON_FORCE_INSTALLED",

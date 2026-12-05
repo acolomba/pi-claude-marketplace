@@ -1,7 +1,7 @@
 // domain/submodule-selection.ts
 //
 // D-SG-39: which submodules of a marketplace clone hold its plugin files, as
-// Claude Code 2.1.295 and later choose them before it fetches any (upstream
+// Claude Code chooses them before it fetches any (upstream
 // `H1o`'s selection, through `xvi`). The rule reads the manifest leniently
 // (upstream `Pvi`): only an object with a `plugins` array counts, and of each
 // entry only a string `source`. A source `.` is the root plugin; a source that

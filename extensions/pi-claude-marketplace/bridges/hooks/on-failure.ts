@@ -1,16 +1,15 @@
 // bridges/hooks/on-failure.ts
 //
-// D-CF5-18 (FG-22): the `onFailure` field of a command hook. Claude Code
-// 2.1.316 (probed, E6; static read 2026-11-02) treats four outcomes of a
-// command hook as a failure: it cannot start, it exits with a code other than
-// 0 and 2, its timeout kills it, or it prints broken JSON. Claude Code 2.1.323
-// adds a fifth, the exit 2 of a missing script (D-PG5-09). The wire protocol
-// decides that one and marks it with a `missing-script` failure on its noop,
-// which this module reads, so one rule decides both. Broken JSON is
-// trimmed stdout that starts with `{`, ends with `}`, does not parse, and is
-// not JSON lines. Stdout that starts with `{` and ends with anything else is
-// plain text, which is a success. With `onFailure: "block"` a failure does
-// what exit code 2 does on the event, and the reason is
+// D-CF5-18 (FG-22): the `onFailure` field of a command hook. Claude Code treats
+// five outcomes of a command hook as a failure: it cannot start, it exits with
+// a code other than 0 and 2, its timeout kills it, it prints broken JSON, or it
+// exits 2 because its script is missing (D-PG5-09). The wire protocol decides
+// the last one and marks it with a `missing-script` failure on its noop, which
+// this module reads, so one rule decides both. Broken JSON is trimmed stdout
+// that starts with `{`, ends with `}`, does not parse, and is not JSON lines.
+// Stdout that starts with `{` and ends with anything else is plain text, which
+// is a success. With `onFailure: "block"` a failure does what exit code 2 does
+// on the event, and the reason is
 //
 //   [<command>]: failed; blocking because onFailure is "block"
 //   <stderr>

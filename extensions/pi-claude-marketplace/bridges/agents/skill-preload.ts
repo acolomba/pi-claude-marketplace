@@ -1,7 +1,7 @@
 // bridges/agents/skill-preload.ts
 //
 // D-CF4-04: the content of the plugin skills a bridged agent preloads.
-// Claude Code 2.1.316 gives a subagent each skill its `skills:` names as
+// Claude Code gives a subagent each skill its `skills:` names as
 // `Base directory for this skill: <skill dir>`, a blank line, and the
 // `SKILL.md` body without its frontmatter. It preloads only from the skills
 // the model can invoke: a skill with `disable-model-invocation: true` is

@@ -468,7 +468,7 @@ const STATE_SCHEMA = Type.Object({
   schemaVersion: Type.Union([Type.Literal(1), Type.Literal(2), Type.Literal(3)]),
   // BFILL-02 / D-68-01: the last extension version that reconciled this state.
   // OPTIONAL and additive -- NO schemaVersion bump, so an old doc without it
-  // loads unchanged. D-13: it no longer gates anything and nothing writes it;
+  // loads unchanged. D-13: nothing gates on it and nothing writes it;
   // it stays readable, with no migration, so a file that carries it loads and
   // saves byte-stable.
   lastReconciledExtensionVersion: Type.Optional(Type.String()),

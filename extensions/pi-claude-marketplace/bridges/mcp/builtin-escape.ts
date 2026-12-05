@@ -4,11 +4,11 @@
 // Pi's resolver has no `${NAME:-default}` form, fails a connection on an
 // unset variable, and runs a leading `!` as a shell command, so this encoder
 // resolves every reference itself, from the session environment it is given,
-// with Claude Code 2.1.318's rule: a set variable wins, the empty string
+// with Claude Code's rule: a set variable wins, the empty string
 // included; an unset one takes its `:-` default, else keeps its literal
 // `${NAME}` text (AVAR-02).
 //
-// Pi 1.5.0 `dist/core/resolve-config-value.js` resolves only `env` and
+// Pi `dist/core/resolve-config-value.js` resolves only `env` and
 // `headers` values, the `secret` fields: there `$NAME` and `${NAME}` expand,
 // `$$` reads as `$`, `$!` reads as `!`, and a leading `!` runs a command. So
 // in a secret field every `$` is doubled and a leading `!` gains a `$`, and

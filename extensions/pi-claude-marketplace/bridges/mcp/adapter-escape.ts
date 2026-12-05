@@ -2,7 +2,7 @@
 //
 // Writes Claude's expansion of one MCP field in pi-mcp-adapter's encoding
 // (AVAR-03). At connect time the adapter expands `${NAME}` and, since
-// pi-mcp-adapter 7.0.0, `${NAME:-default}` in its first pass, then `$env:NAME`,
+// pi-mcp-adapter, `${NAME:-default}` in its first pass, then `$env:NAME`,
 // then `{env:NAME}`, in three global passes. Each pass reads the previous
 // pass's output but never its own. The adapter also runs a leading `!` in an
 // `env` or `headers` value as a shell command. Literal text that Claude keeps,

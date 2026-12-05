@@ -126,7 +126,7 @@ export interface ScopedLocations {
    * (WPTH-01, amended by D-LOC-01):
    *   user    -> `<workflowsHomeDir>/saved/`
    *   project -> `<cwd>/.pi/workflows/saved/`
-   * The engine (pi-dynamic-workflows 3.15.0) reads both as full sources. A
+   * The engine (pi-dynamic-workflows) reads both as full sources. A
    * project install writes inside its project, so it never writes the user's
    * workflow home (D-LOC-01, which reverses WPTH-02).
    */

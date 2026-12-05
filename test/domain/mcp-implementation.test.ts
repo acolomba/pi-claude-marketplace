@@ -101,7 +101,7 @@ interface AdapterToolNameRow {
   readonly toolName: string;
 }
 
-// pi-mcp-adapter 7.0.1 `formatToolName` with `toolPrefix: "mcp"`, for server "stub" of plugin "demo".
+// pi-mcp-adapter's `formatToolName` with `toolPrefix: "mcp"`, for server "stub" of plugin "demo".
 const ADAPTER_TOOL_NAME_ROWS: readonly AdapterToolNameRow[] = [
   {
     title: "D-PG1-07: keeps an adapter tool name of exactly 64 characters whole",
@@ -144,7 +144,7 @@ interface BuiltinToolNameRow {
   readonly toolName: string;
 }
 
-// Expected names were computed once with Pi 1.5.0's `createMcpToolName`.
+// Expected names were computed once with Pi's `createMcpToolName`.
 const BUILTIN_TOOL_NAME_ROWS: readonly BuiltinToolNameRow[] = [
   {
     title: "D-MB-13: keeps a short built-in tool name whole",
@@ -201,7 +201,7 @@ interface LongNameRow {
 }
 
 // Every row names tool "search_pages" of plugin "atlassian-confluence-tools".
-// The built-in names were computed once with Pi 1.5.0's `createMcpToolName`.
+// The built-in names were computed once with Pi's `createMcpToolName`.
 const LONG_NAME_ROWS: readonly LongNameRow[] = [
   {
     title:

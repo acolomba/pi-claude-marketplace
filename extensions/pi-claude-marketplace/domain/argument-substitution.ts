@@ -1,10 +1,10 @@
 // domain/argument-substitution.ts
 //
-// Port of Claude Code 2.1.316's argument substitution `T2e` (D-CF1-01), with
+// Port of Claude Code's argument substitution `T2e` (D-CF1-01), with
 // the value and body transforms that plugin skills and commands pass to it:
 // the variable pass `FZt`, the `!` guard `xM`, and the value wrapper `m1t`.
 //
-// Scope (D-CF1-03, as amended): the extension calls this for skills and
+// Scope (D-CF1-03): the extension calls this for skills and
 // commands the user invokes, and, with no arguments, for the body lines of a
 // staged skill file that the model reads with Pi's read tool.
 //
@@ -46,11 +46,11 @@ const VARIABLE_NAMES = [
   "CLAUDE_EFFORT",
 ] as const;
 
-// The effort levels Claude Code 2.1.316 gives `${CLAUDE_EFFORT}`, each also
+// The effort levels Claude Code gives `${CLAUDE_EFFORT}`, each also
 // a Pi thinking level of the same name.
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 
-/** The effort levels Claude Code 2.1.316 gives `${CLAUDE_EFFORT}`. */
+/** The effort levels Claude Code gives `${CLAUDE_EFFORT}`. */
 export type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number];
 
 // Pi thinking levels with no Claude counterpart (`off`, `minimal`) map to the
@@ -227,8 +227,8 @@ function appendArguments(body: string, state: SubstitutionState, append: boolean
 }
 
 /**
- * Fill a skill or command body with the user's arguments, as Claude Code
- * 2.1.316's `T2e` does (D-CF1-01). With no arguments, only the variables are
+ * Fill a skill or command body with the user's arguments, as Claude Code's
+ * `T2e` does (D-CF1-01). With no arguments, only the variables are
  * filled. Otherwise, in order: `\$` before a digit, `ARGUMENTS`, or a declared
  * name becomes a literal `$`; then named `$name`, `$ARGUMENTS[N]`, `$N`
  * (0-based, from `splitArguments`), and `$ARGUMENTS` (the raw text) are
@@ -264,7 +264,7 @@ export function substituteArguments(input: ArgumentSubstitution): string {
 }
 
 /**
- * Read frontmatter `arguments` into declared names, as Claude Code 2.1.316's
+ * Read frontmatter `arguments` into declared names, as Claude Code's
  * `Rhe` does (D-CF1-01): a list keeps its string entries, a string is split on
  * whitespace, and empty or all-digit names are dropped. The declared order is
  * kept, because name `i` reads argument `i`; `substituteArguments` applies the

@@ -52,7 +52,7 @@
 // consumer.
 
 /**
- * D-BG-503: how one PostCompact hook ended, as Claude Code 2.1.319 reports it
+ * D-BG-503: how one PostCompact hook ended, as Claude Code reports it
  * after `/compact`: whether it succeeded (exit 0), and its output, untrimmed.
  * The line that shows it trims the output.
  */

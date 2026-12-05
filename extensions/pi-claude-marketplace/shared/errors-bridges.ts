@@ -319,7 +319,7 @@ export class SkillFrontmatterNodeError extends Error {
 
 /**
  * D-PG10-08: an exec-form hook names `${user_config.KEY}` for a key with no
- * value, so the run fails before the spawn. The text is Claude Code 2.1.323's,
+ * value, so the run fails before the spawn. The text is Claude Code's,
  * verbatim.
  */
 export class UnsetPluginOptionError extends Error {
@@ -357,7 +357,7 @@ export class UnreadablePluginOptionsError extends Error {
 /**
  * D-PG10-10: a shell-form hook command names `${user_config.*}`, set or not,
  * so it is not run: a spliced value would be parsed again by the shell.
- * `plugin` is `<plugin>@<marketplace>`. The text is Claude Code 2.1.323's,
+ * `plugin` is `<plugin>@<marketplace>`. The text is Claude Code's,
  * verbatim.
  */
 export class ShellFormOptionReferenceError extends Error {

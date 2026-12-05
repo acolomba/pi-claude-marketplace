@@ -97,7 +97,7 @@ for (const { importer, violations } of [
  *   - `require("child_process")`
  *   - `require("node:child_process")`
  *
- * Why this test is NOT replaceable by a fallow rule pack (measured):
+ * Why this test is NOT replaceable by a fallow rule pack:
  *   A `banned-import` rule with these two specifiers and the exempt files as
  *   `exclude` rejects the static `import` and `export ... from` forms, but it
  *   passes `await import("node:child_process")` and a `createRequire`

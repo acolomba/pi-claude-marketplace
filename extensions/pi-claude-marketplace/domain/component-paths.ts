@@ -77,7 +77,7 @@ export function shadowedFolderDiscoveryWarnings(
 }
 
 /**
- * D-PG4-01: the hint Claude Code 2.1.323 adds when a listed skills path names
+ * D-PG4-01: the hint Claude Code adds when a listed skills path names
  * a `SKILL.md` file, pointing at the folder that holds it.
  */
 function skillFileHint(listed: string): string {
@@ -91,7 +91,7 @@ function skillFileHint(listed: string): string {
     : ` \u2014 point to the parent directory '${parent}' instead`;
 }
 
-/** D-PG4-01: one refused listed path in Claude Code 2.1.323's `/plugin` errors wording. */
+/** D-PG4-01: one refused listed path in Claude Code's `/plugin` errors wording. */
 function refusedListedSkillPathMessage(refused: RefusedListedSkillPath): string {
   const listed = forMessage(refused.path);
   switch (refused.cause) {
@@ -106,7 +106,7 @@ function refusedListedSkillPathMessage(refused: RefusedListedSkillPath): string 
 
 /**
  * D-PG4-01: one message for each listed skills path of a root-source entry
- * that does not load. The plugin still installs, as in Claude Code 2.1.323,
+ * that does not load. The plugin still installs, as in Claude Code,
  * so install and update print these as warnings and `info` as notes.
  */
 export function refusedListedSkillPathMessages(
@@ -115,7 +115,7 @@ export function refusedListedSkillPathMessages(
   return (refused ?? []).map(refusedListedSkillPathMessage);
 }
 
-// An empty string declares nothing, as `null` does: Claude Code 2.1.316 loads
+// An empty string declares nothing, as `null` does: Claude Code loads
 // a declared path only when the field is truthy (D-CF1-06).
 function readPathOrArray(value: unknown): readonly unknown[] {
   if (value === undefined || value === null || value === "") {
@@ -269,8 +269,8 @@ function isPlainObject(value: unknown): value is Readonly<Record<string, unknown
 }
 
 /**
- * D-CF3-03: whether a `commands` value is an object map, by Claude Code
- * 2.1.316's `IKn` rule: an object whose FIRST value is an object holding
+ * D-CF3-03: whether a `commands` value is an object map, by Claude Code's
+ * `IKn` rule: an object whose FIRST value is an object holding
  * `source` or `content`. Any other object stays a path declaration, which
  * the path checks refuse as not a string.
  */
@@ -303,7 +303,7 @@ function nonEmptyString(value: unknown): value is string {
 
 /**
  * D-CF3-03: the manifest fields an entry writes over its command file's
- * frontmatter. An empty string overrides nothing, as Claude Code 2.1.316's
+ * frontmatter. An empty string overrides nothing, as Claude Code's
  * merge skips a falsy field.
  */
 function commandMapOverrides(
@@ -342,7 +342,7 @@ function isToolList(value: unknown): boolean {
 }
 
 /**
- * D-CF3-03: why an entry's fields do not have Claude Code 2.1.316's types,
+ * D-CF3-03: why an entry's fields do not have Claude Code's types,
  * or `undefined` when they do. `allowedTools` is checked and then ignored.
  */
 function commandMapFieldRefusal(value: Readonly<Record<string, unknown>>): string | undefined {
@@ -362,7 +362,7 @@ function commandMapFieldRefusal(value: Readonly<Record<string, unknown>>): strin
 
 /**
  * D-CF3-03: an entry sets exactly one of `source` and `content`, as Claude
- * Code 2.1.316's refine requires; an empty string sets nothing.
+ * Code's refine requires; an empty string sets nothing.
  */
 function commandMapBodyRefusal(value: Readonly<Record<string, unknown>>): string | undefined {
   const setsSource = nonEmptyString(value.source);
@@ -380,7 +380,7 @@ function commandMapBodyRefusal(value: Readonly<Record<string, unknown>>): string
 
 /**
  * D-CF3-03: one map entry as the commands bridge reads it, or the note that
- * refuses it. Claude Code 2.1.316 refuses the whole manifest for a malformed
+ * refuses it. Claude Code refuses the whole manifest for a malformed
  * entry, so every refusal makes the plugin unavailable. A `source` passes the
  * same containment check as a declared path, so an absolute path, an escape,
  * and a link are refused; its key names it in the note.
@@ -457,7 +457,7 @@ function commandMapSources(commandMap: readonly CommandMapEntry[] | undefined): 
 }
 
 /**
- * D-CF3-04 (E4): the commands kind's own collection. Claude Code 2.1.316
+ * D-CF3-04: the commands kind's own collection. Claude Code
  * reads `commands/` unless `plugin.json` declares `commands` (a truthy
  * declaration, `[]` included). A marketplace entry's `commands` adds to the
  * folder and never leaves it unread. The order is the folder, then the
@@ -521,7 +521,7 @@ async function collectStrictCommandPaths(
 
 /**
  * D-CF1-06: whether the conventional `<kind>/` folder joins the declared
- * paths. Claude Code 2.1.316 always reads `skills/`, and reads `agents/` and
+ * paths. Claude Code always reads `skills/`, and reads `agents/` and
  * `workflows/` only when the kind's declaration is falsy (absent, `null`, or
  * `""`), so a declared `[]` also leaves the folder unread. `commands/` follows
  * its own rule (D-CF3-04) in `collectStrictCommandPaths` and never reaches
@@ -538,7 +538,7 @@ function conventionalFolderApplies(
 
 /**
  * D-CF1-06: whether a collected declared path is the conventional folder or
- * lies inside it, which Claude Code 2.1.316 counts as reading the folder.
+ * lies inside it, which Claude Code counts as reading the folder.
  */
 function declaredPathReachesFolder(declared: readonly string[], kind: ComponentPathKind): boolean {
   return declared.some(
@@ -548,7 +548,7 @@ function declaredPathReachesFolder(declared: readonly string[], kind: ComponentP
 
 /**
  * D-PG4-01: whether a marketplace entry's `source` names the marketplace
- * root, as Claude Code 2.1.323 tests it: a string whose segments, split on
+ * root, as Claude Code tests it: a string whose segments, split on
  * `/` or `\`, are all empty or `.`, such as `./` or `.`. An object-form
  * source never does.
  */
@@ -590,7 +590,7 @@ async function validateComponentPaths(
 }
 
 /**
- * D-PG4-01: the listed paths that survive, as in Claude Code 2.1.323: the
+ * D-PG4-01: the listed paths that survive, as in Claude Code: the
  * path is contained and names an existing directory. Each other listed string
  * is refused with its cause: a traversal as written, and a missing or file
  * path relative to the plugin root, a form the diagnostic redaction keeps
@@ -673,7 +673,7 @@ async function addDeclaredSkillPaths(
 }
 
 /**
- * D-PG4-01, as in Claude Code 2.1.323: a root-source entry that lists skills
+ * D-PG4-01, as in Claude Code: a root-source entry that lists skills
  * gets the listed folders that survive, in place of both the `skills/` folder
  * and the `plugin.json` paths, and no folder is reported unread. When none
  * survives, a listed path refused as a traversal leaves the plugin with no
@@ -773,14 +773,14 @@ async function collectStrictComponentKind(
 
 /**
  * Collects strict entry, manifest, and conventional component paths with
- * first-wins deduplication. Per D-CF1-06, as in Claude Code 2.1.316, entry
+ * first-wins deduplication. Per D-CF1-06, as in Claude Code, entry
  * paths come first, a declared `skills` path adds to the conventional
  * `skills/` folder, and a declared `agents` or `workflows` path replaces its
  * conventional folder, which is read only for an undeclared kind. Commands
- * are one exception (D-CF3-04, E4): `commands/` comes first and is read
+ * are one exception (D-CF3-04): `commands/` comes first and is read
  * unless `plugin.json` declares `commands`, then the `plugin.json` paths,
  * then the marketplace entry's paths, which add to the folder. A root-source
- * entry that lists skills is the other (D-PG4-01, Claude Code 2.1.323): its
+ * entry that lists skills is the other (D-PG4-01, Claude Code): its
  * surviving listed folders replace `skills/` and the `plugin.json` paths.
  */
 export async function collectStrictComponentPaths(

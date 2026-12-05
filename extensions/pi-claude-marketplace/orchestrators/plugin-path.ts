@@ -67,7 +67,7 @@ function collectBinDirs(state: ExtensionState): string[] {
   return dirs;
 }
 
-// Taken verbatim from Claude Code 2.1.323 `getEnabledPluginBinPaths` (D-PG10-22).
+// Taken verbatim from Claude Code's `getEnabledPluginBinPaths` (D-PG10-22).
 const SHELL_METACHARACTERS = /[:"'$`\\\n\r]/;
 // Upstream skips the character check where the path separator is a backslash.
 const CHECKS_SHELL_METACHARACTERS = path.sep !== "\\";
@@ -76,9 +76,9 @@ const CHECKS_SHELL_METACHARACTERS = path.sep !== "\\";
  * D-PG10-03 / D-PG10-22: whether one candidate bin joins PATH. A path with a
  * shell metacharacter is dropped; otherwise `stat`, which follows a symbolic
  * link, must say it is a directory. `ENOENT` and `ENOTDIR` drop the path, and
- * any other `stat` error keeps it, as Claude Code 2.1.323 does. Upstream's 2 s
- * `stat` timeout is not copied (D-PG10-03). Each drop and each kept-despite-error
- * path is debug-logged.
+ * any other `stat` error keeps it, as Claude Code does. Upstream's 2 s `stat`
+ * timeout is not copied (D-PG10-03). Each drop and each kept-despite-error path is
+ * debug-logged.
  */
 async function keepsBinDir(dir: string): Promise<boolean> {
   if (CHECKS_SHELL_METACHARACTERS && SHELL_METACHARACTERS.test(dir)) {

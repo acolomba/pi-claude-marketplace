@@ -9,7 +9,7 @@
 //
 // D-PG11-01: the record also holds the name Claude Code gives the command
 // from its path (`claudeCommandName`), which the alias reader adds as an alias
-// unless a frontmatter `name` replaces it, as in Claude Code 2.1.323. A command
+// unless a frontmatter `name` replaces it, as in Claude Code. A command
 // staged before D-PG11-01 has a record without it, and that record still
 // reads; the command gets the alias when its plugin is staged again.
 

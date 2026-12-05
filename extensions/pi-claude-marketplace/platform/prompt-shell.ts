@@ -6,7 +6,7 @@
 // a command that exits, cannot start, or is stopped resolves with what
 // happened, in the shape of the domain's `ShellRunResult`.
 //
-// Shell selection follows Claude Code 2.1.316: `shell: powershell` runs
+// Shell selection follows Claude Code: `shell: powershell` runs
 // PowerShell only when its PowerShell tool is on, and otherwise Bash runs
 // whenever it is available. Off Windows, Bash is always available and the
 // tool is on only when CLAUDE_CODE_USE_POWERSHELL_TOOL is true, so
@@ -217,7 +217,7 @@ const BASH_MISSING: PromptShellChoice = Object.freeze({ kind: "bash-missing" });
 
 /**
  * D-CF1-02: the shell that runs a skill's or command's `!` commands, given its
- * frontmatter `shell` value, as Claude Code 2.1.316 chooses it. An explicit
+ * frontmatter `shell` value, as Claude Code chooses it. An explicit
  * `shell: bash` with no Bash (Windows without Git Bash) gives `bash-missing`:
  * Claude Code then aborts the invocation before it scans for `!` commands, so
  * even a body with none of them fails, with `bashMissingMessage`'s text.
@@ -238,7 +238,7 @@ export function selectPromptShell(
 }
 
 /**
- * D-CF1-02: Claude Code 2.1.316's text for a `bash-missing` choice, given the
+ * D-CF1-02: Claude Code's text for a `bash-missing` choice, given the
  * typed invocation (such as `/plugin:command`). Upstream says "Skill" for
  * commands too.
  */

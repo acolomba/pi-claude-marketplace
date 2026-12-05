@@ -10,13 +10,13 @@
 // selected scopes, and git port -- with no wildcard matcher, and ends in
 // `verify()`.
 //
-// The git-port forward rides in that same stated object, and what it pins was
-// measured rather than assumed: strong-mock compares the options bag
-// structurally, so a spread copy of the injected port still matches while a port
-// whose methods are substituted or wrapped does not. What the stated `gitOps`
-// member therefore proves is that every git operation the workflow performs runs
-// through the injected implementation, which is the property worth pinning; a
-// plant that wraps one method turns every delegating case red.
+// The git-port forward rides in that same stated object, and what it pins is
+// that strong-mock compares the options bag structurally, so a spread copy of
+// the injected port still matches while a port whose methods are substituted or
+// wrapped does not. What the stated `gitOps` member therefore proves is that
+// every git operation the workflow performs runs through the injected
+// implementation, which is the property worth pinning; a plant that wraps one
+// method turns every delegating case red.
 //
 // Every rejection case builds the delegate as a mock with NO stated expectation,
 // which throws on any call, so a green case is the proof that the workflow never
@@ -40,11 +40,10 @@
 // The scope-target flag is likewise not a mutually exclusive selector against
 // `--scope`: this handler never reaches `extractLocalFlag`, so `--local` is an
 // ordinary token that lands on `positional` and is rejected by the arity rule
-// before the scope value is ever consulted. The case states that measured
-// outcome rather than a rejection the module does not perform.
+// before the scope value is ever consulted. The case states that outcome
+// rather than a rejection the module does not perform.
 //
-// This pair reads COMPLETE: `branches 11/11, functions 2/2, lines 75/75`. The
-// catch calls the shared `errorMessage(err)`, so the `unknown`-narrowing arm
+// The catch calls the shared `errorMessage(err)`, so the `unknown`-narrowing arm
 // belongs to that helper's own pair and not to this one.
 //
 // No exhaustiveness claim: the module holds no switch and no closed-union

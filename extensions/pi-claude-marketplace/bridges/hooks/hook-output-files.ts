@@ -2,7 +2,7 @@
 //
 // The files of hook context strings over the model's limit (D-PG5-15). Each
 // string is saved whole as `hook-<id>-<source>.txt` in `_shared/hook-output/`
-// under the data root of the hook's plugin scope, where Claude Code 2.1.323
+// under the data root of the hook's plugin scope, where Claude Code
 // writes to its session directory; Pi's session directory lies outside the
 // paths this extension may write (NFR-10). `<id>` is a UUID the bridge draws,
 // because hooks of one event run at once, and no plugin-controlled text is

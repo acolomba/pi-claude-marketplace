@@ -16,7 +16,7 @@
 //      leaves that form out of the row. GRANTFORMGAP-01: a switch to the
 //      implementation whose form the row leaves out keeps the agent's file
 //      and row as they are. The index cannot store an empty form, because
-//      pi-subagents cannot express "no tools" (AG-11). pi-subagents 0.84.0
+//      pi-subagents cannot express "no tools" (AG-11). pi-subagents
 //      refuses to launch such an agent, with an error that names the `mcp:`
 //      selectors it cannot resolve, under both implementations. `list` and
 //      `info` mark the plugin for the server the new implementation cannot

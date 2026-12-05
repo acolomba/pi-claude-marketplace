@@ -14,10 +14,10 @@
  *      operation(s)] (failed|skipped).`
  *
  * This is the structural anti-divergence gate (GRAM-04 root cause): a FUTURE
- * standalone error/warning kind that forgets the summary -- as the v1.10
- * `marketplace-not-added` / failed `plugin-info` standalone arm did -- trips
- * here. Info-severity emissions (no 2nd `ctx.ui.notify` arg) are exempt: the
- * summary semantics ("operations have failed") do not apply to read-only results.
+ * standalone error/warning kind that forgets the summary -- such as the
+ * `marketplace-not-added` / failed `plugin-info` standalone arm -- trips here.
+ * Info-severity emissions (no 2nd `ctx.ui.notify` arg) are exempt: the summary
+ * semantics ("operations have failed") do not apply to read-only results.
  *
  * Driven over the SAME error/warning fixtures the catalog-uat forward walk
  * exercises -- standalone `marketplace-not-added`, failed `plugin-info`, and a

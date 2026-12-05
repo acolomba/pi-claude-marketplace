@@ -2,7 +2,7 @@
 //
 // D-PG10-25: holds back the pi-mcp-adapter entries of a plugin whose install
 // record's stored `userConfig` does not parse. Such a record sets no option
-// variable, and pi-mcp-adapter 7.0.1 expands an unset `${NAME}` to the empty
+// variable, and pi-mcp-adapter expands an unset `${NAME}` to the empty
 // string in a stdio server's `command`, `args`, and `env`, so the server would
 // start with blank option values. The load disables each of the plugin's
 // entries that names an option variable, with pi-mcp-adapter's own

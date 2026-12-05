@@ -73,8 +73,8 @@ import type {
  *     Claude Code's fallback for the body, labelled `Plugin skill`. The
  *     fallback is never empty, so Pi, which drops a skill whose `description`
  *     is empty, still loads the skill.
- *   - WTU-01 / A1: a non-empty `when_to_use` is folded in after a single `\n`.
- *   - WTU-02 / D-86-05 / A2: the combined text is hard-cut at 1,536 code units
+ *   - WTU-01: a non-empty `when_to_use` is folded in after a single `\n`.
+ *   - WTU-02 / D-86-05: the combined text is hard-cut at 1,536 code units
  *     (never Pi's 1,024 warning threshold).
  * The value is written back through `setDescriptionScalar` (full node-span
  * replace + safe double-quoted scalar), so a `>-`/`|` block-scalar source

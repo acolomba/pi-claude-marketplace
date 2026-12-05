@@ -6,7 +6,7 @@ const MAX_LENGTH = 100;
 const CUT_LENGTH = 97;
 
 /**
- * D-CF1-04 / E3: the description Claude Code 2.1.316 (`A2e`) gives a skill or
+ * D-CF1-04 / E3: the description Claude Code (`A2e`) gives a skill or
  * command whose frontmatter has no `description`. The bridges for skills and
  * commands call it. The text is the first non-blank line, trimmed. A Markdown
  * heading gives its text without the `#` marks. Text longer than 100

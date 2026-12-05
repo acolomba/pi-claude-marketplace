@@ -12,8 +12,8 @@ import { REPO_ROOT } from "./source-scan.ts";
  * the stronger "no telemetry DEPENDENCIES" so the future-self of the
  * codebase can't quietly slip a tracking SDK into deps and start using it.
  *
- * The forbidden list covers the major Node telemetry/analytics SDKs as of
- * 2026-05-09. If a new vendor surfaces, add their npm scope/name here.
+ * The forbidden list covers the major Node telemetry/analytics SDKs. If a
+ * new vendor surfaces, add their npm scope/name here.
  */
 const FORBIDDEN_DEP_PATTERNS: ReadonlyArray<string> = [
   "@sentry/",

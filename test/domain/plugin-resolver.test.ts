@@ -2284,7 +2284,7 @@ describe("resolveStrict", () => {
   // declared paths: the strict resolver computes the UNION of declared +
   // implicit, and first-wins dedup preserves declared-first ordering. A
   // declared `commands`, `agents`, or `workflows` path REPLACES its
-  // conventional folder instead, as Claude Code 2.1.316 does (D-CF1-06).
+  // conventional folder instead, as Claude Code does (D-CF1-06).
 
   test("PR-4 implicit-by-convention populates componentPaths.skills when neither entry nor manifest declares it", async () => {
     // arrange
@@ -2388,7 +2388,7 @@ describe("resolveStrict", () => {
   // upstream's `workflows` field is path-bearing; if that premise is ever
   // falsified this test is the first thing that has to move.
   //
-  // The premise carries an upstream citation. Claude Code 2.1.251's own plugin
+  // The premise carries an upstream citation. Claude Code's own plugin
   // manifest schema declares `workflows` as a union of a path string and an
   // array of path strings, describing both arms as "Path to a workflows
   // directory or .js file, relative to the plugin root", in a body written

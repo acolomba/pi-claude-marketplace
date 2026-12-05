@@ -1,7 +1,7 @@
 // orchestrators/marketplace/submodule-step.ts
 //
 // D-SG-39, upstream `H1o`: a marketplace clone fetches only the submodules
-// that hold its plugin files, as Claude Code 2.1.295 and later do. After the
+// that hold its plugin files, as Claude Code does. After the
 // clone, the step reads the paths that the committed `.gitmodules` records
 // and the gitlinks of the index, keeps the paths both record, and asks the
 // pure rule (`domain/submodule-selection.ts`) which of them the manifest's

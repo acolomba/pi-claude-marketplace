@@ -1,6 +1,6 @@
 // domain/claude-mcp-variables.ts
 //
-// Claude Code 2.1.291's variable rule for one plugin MCP field value
+// Claude Code's variable rule for one plugin MCP field value
 // (AVAR-01, AVAR-02, AVAR-05). Claude first replaces the builtins
 // `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PROJECT_DIR}` and `${CLAUDE_PLUGIN_DATA}`,
 // in that order, each pass reading the previous pass's output. It then expands
@@ -10,7 +10,7 @@
 // variable's name and, for `${NAME:-default}`, the plugin's default text, so no
 // environment value leaves this module. The caller supplies the environment.
 //
-// D-CF1-13: pi-mcp-adapter 7.x expands `${NAME:-default}` as Claude does for
+// D-CF1-13: pi-mcp-adapter expands `${NAME:-default}` as Claude does for
 // an unset, empty, or set variable, so a reference with a default stays a
 // reference with its default, and a variable set after install takes effect at
 // the next connect. Three cases keep the install-time decision. The adapter
@@ -88,8 +88,8 @@ export interface ExpandedValue {
   readonly withheld: readonly WithheldReference[];
 }
 
-// Claude Code 2.1.291's grammar, verbatim, so it can be compared with the
-// binary's text.
+// Claude Code's grammar, verbatim, so it can be compared with
+// Claude Code's.
 // eslint-disable-next-line sonarjs/concise-regex -- kept verbatim from Claude Code
 const CLAUDE_VARIABLE = /\$\{([A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?)\}/g;
 
@@ -232,7 +232,7 @@ function optionSegment(key: string, pass: McpOptionPass): Segment | undefined {
   return text === undefined ? undefined : { kind: "text", text };
 }
 
-// D-PG10-11: Claude Code 2.1.323 fills options after the path variables and
+// D-PG10-11: Claude Code fills options after the path variables and
 // before its environment scan, and that scan reads the filled value. Here the
 // option becomes its own segment and only the text around it is scanned: under
 // pi-mcp-adapter the value is not in the entry, so it cannot be scanned, and
@@ -438,7 +438,7 @@ export interface McpOptionBlock {
 
 /**
  * D-PG10-08 / D-PG10-21: whether a raw plugin MCP server config is left out
- * for the options its fields name, and why. Claude Code 2.1.323 fills
+ * for the options its fields name, and why. Claude Code fills
  * `${user_config.KEY}` in the five fields from its MCP value map, which holds
  * each declared default and the empty string for an option that is not
  * required, and throws for a key the map lacks: a required option with no
@@ -488,9 +488,9 @@ function unsetOptionKeys(
 
 const LEADING_OPTION_REFERENCE = /^\$\{user_config\.([^}]+)\}/;
 
-// D-PG10-11: pi-mcp-adapter 7.0.1 fills variables in `command` and in each
+// D-PG10-11: pi-mcp-adapter fills variables in `command` and in each
 // `args` element and then expands a leading `~` (`resolveConfigPath`,
-// `expandHomePath` in its `utils.ts`). Claude Code 2.1.323 passes an option's
+// `expandHomePath` in its `utils.ts`). Claude Code passes an option's
 // value as written, so an option at the start of such a field whose value the
 // adapter would expand would run a program under the user's home that the
 // plugin does not name. The value alone is read, so `~` followed by any text

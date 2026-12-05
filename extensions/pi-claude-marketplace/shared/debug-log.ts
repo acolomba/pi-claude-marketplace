@@ -1,6 +1,6 @@
 /**
  * shared/debug-log.ts -- the sole runtime debug-output seam for extension
- * debug diagnostics (OBS-01 / D-59-05; originally the hooks dispatch path).
+ * debug diagnostics (OBS-01 / D-59-05).
  *
  * `hookDebugLog(detail, tag?)` forwards `[${tag}] ${detail}` (tag defaults to
  * `hooks`), with `detail` through the one redaction pass, to `console.error`

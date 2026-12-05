@@ -43,7 +43,7 @@ function unregister(
  * running while info reads the name as not loaded. An `unregisterMcpServer`
  * throw goes to `log` only, and nothing reaches the user (RECON-05, NFR-2).
  * Pi still lists the name, so the next sync lists it and
- * tries the removal again (D-MB-12). In Pi 1.5.0 the removal throws only for
+ * tries the removal again (D-MB-12). In Pi the removal throws only for
  * a stale or failed runtime, whose registrations end with it. A name in
  * `retained` is never unregistered: the caller could not read the record
  * that owns it, so its registration stays. A log line names the server and

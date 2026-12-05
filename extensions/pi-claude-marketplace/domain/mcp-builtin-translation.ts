@@ -9,7 +9,7 @@
 // the transport fields, `oauth`, `timeout`, `exposure`, `description`.
 //
 // - `timeout` is Pi's per-request timeout in seconds, any positive number
-//   (Pi 1.5.0 `dist/core/mcp-servers.js` `validateMcpServerConfig`), so the
+//   (Pi's `validateMcpServerConfig`), so the
 //   milliseconds are divided by 1000 with no rounding (P2-DC-05). A server
 //   with no usable declared timeout gets the idle default (D-PG1-11).
 // - `oauth.redirectUri` becomes Pi's `callbackUrl` in place. `clientName` and

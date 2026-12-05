@@ -1,6 +1,6 @@
 // domain/shell-words.ts
 //
-// Port of Claude Code 2.1.316's argument tokenizer `c$o` and its shell-parser
+// Port of Claude Code's argument tokenizer `c$o` and its shell-parser
 // step `Ck` (D-CF1-01). Upstream parses the typed arguments with
 // tree-sitter-bash, takes the first command node (`Twe`), and turns its words
 // into tokens (`Vst`). This module scans the same grammar by hand.
@@ -573,7 +573,7 @@ function firstCommandWords(text: string): readonly string[] {
 
 /**
  * Split the argument text a user typed after a skill or command into the
- * words that `$0`, `$1`, and `$ARGUMENTS[N]` read, as Claude Code 2.1.316's
+ * words that `$0`, `$1`, and `$ARGUMENTS[N]` read, as Claude Code's
  * `c$o` does (D-CF1-01). Only the first simple command counts. Empty or
  * whitespace-only text gives no words. Text over 10,000 characters, or text
  * with no command word, is split on whitespace.

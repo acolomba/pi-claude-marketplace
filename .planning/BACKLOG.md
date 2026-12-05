@@ -5241,7 +5241,7 @@ Update 2026-11-15 (parity-gaps, Phase 6, D-PG6-06): execution timing is no longe
 execution. Phase 2 already translates available per-tool result fields and
 accepted replacements, including MCP modern/legacy selection and downstream
 redaction. This follow-up is limited to complete execution capture through
-wrappers or an upstream Pi seam. See the [current contract](../docs/hooks-compatibility.md#current-tool-contract-phase-2-2026-11-13)
+wrappers or an upstream Pi seam. See the [current contract](../docs/hooks-compatibility.md#current-tool-contract)
 and [Phase 2 validation](phases/02-hook-payloads-matchers-and-stop-limit/02-VALIDATION.md).
 
 Requested by the user on 2026-11-12 during parity-gaps Phase 2 discussion

@@ -1,6 +1,6 @@
 // domain/mcp-builtin-features.ts
 //
-// The Pi 1.5.0 built-in MCP verdict for one declared server (MSEL-01). It
+// The Pi built-in MCP verdict for one declared server (MSEL-01). It
 // shares the Claude-shape check and the field-feature helpers with the
 // pi-mcp-adapter verdict in `mcp-server-features.ts`, so a server is malformed
 // for both implementations or for neither. Only what is blocked differs.

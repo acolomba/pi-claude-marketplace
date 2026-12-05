@@ -49,7 +49,7 @@ const PATH_TOKEN_ALTERNATION = Object.keys(TOKEN_TO_FIELD)
 
 const CLAUDE_VAR_PATTERN = new RegExp(String.raw`\$\{(${PATH_TOKEN_ALTERNATION})\}`, "g");
 
-// The option reference `user_config\.([^}]+)` is Claude Code 2.1.323's pattern.
+// The option reference `user_config\.([^}]+)` is Claude Code's pattern.
 const CLAUDE_CONTENT_PATTERN = new RegExp(
   String.raw`\$\{(?:(${PATH_TOKEN_ALTERNATION})|user_config\.([^}]+))\}`,
   "g",
@@ -91,7 +91,7 @@ function pathValue(vars: ClaudePluginVars, name: PathToken, matched: string): st
   return vars[TOKEN_TO_FIELD[name]] ?? matched;
 }
 
-// Claude Code 2.1.323 checks the sensitive set before it looks up a value
+// Claude Code checks the sensitive set before it looks up a value
 // (D-PG10-09) and keeps a reference with no value as written (D-PG10-08).
 function optionText(options: ClaudeContentOptions, key: string, matched: string): string {
   if (options.sensitive.has(key)) {

@@ -5,7 +5,7 @@
 // the invocation orchestrator holds the reader and passes the bytes in
 // (D-PG11-08).
 //
-// The mention syntax follows Claude Code 2.1.323 (`z_s`, `R3n`, `DNt`, `sls`).
+// The mention syntax follows Claude Code (`z_s`, `R3n`, `DNt`, `sls`).
 // These rules differ from Claude Code:
 // - D-PG11-02: the caller passes the body before arguments are substituted and
 //   before `!` commands run, so a placeholder such as `$1` stays literal text
@@ -54,7 +54,7 @@ const PATH_END = /\w/;
 // Claude Code's line range, verbatim from `sls`.
 const LINE_RANGE = /^([^#]+)(?:#L(\d+)(?:-(\d+))?)?(?:#[^#]*)?$/;
 
-// D-PG11-06: Claude Code 2.1.323's `maxSizeBytes`, the largest file a mention
+// D-PG11-06: Claude Code's `maxSizeBytes`, the largest file a mention
 // attaches.
 export const MENTION_FILE_BYTE_LIMIT = 262_144;
 
@@ -166,7 +166,7 @@ function fileBlock(absolutePath: string, content: string): string {
   return `<file name="${absolutePath}">\n${content}\n</file>`;
 }
 
-// D-PG11-06: Claude Code 2.1.323's truncation note, with Pi's read tool.
+// D-PG11-06: Claude Code's truncation note, with Pi's read tool.
 function truncationNote(absolutePath: string): string {
   return (
     `Note: The file ${absolutePath} was too large and has been truncated to the first ` +

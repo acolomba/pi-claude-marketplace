@@ -46,7 +46,7 @@
 // also carries `safe.bareRepository=explicit`, so git never takes the
 // directory it runs in for a bare repository it was not pointed at.
 //
-// SG-PRC-01, E7: a request carries Pi's own flags as options and the data a
+// SG-PRC-01: a request carries Pi's own flags as options and the data a
 // marketplace controls as operands. Each subcommand's operand rule puts the
 // operands after the options, behind `--end-of-options` where git accepts
 // it, so git never reads an operand as an option. A request whose operands
@@ -160,7 +160,7 @@ import type { OutputCapture, ProcessHost, ProcessRun, ProcessSpawn } from "./pro
 export type GitLane = "local" | "network";
 
 /**
- * The git subcommands the extension runs. Each has an operand rule (E7); a
+ * The git subcommands the extension runs. Each has an operand rule; a
  * subcommand joins this set only with evidence for its own rule.
  */
 export type GitSubcommand =
@@ -388,7 +388,7 @@ const LISTED_PROTOCOLS = ["https", "http", "ssh", "file"] as const;
 // A GIT_ALLOW_PROTOCOL that names no transport, as upstream's lane writes it.
 const NO_PROTOCOL = "/";
 
-// SG-PRC-01, E7: how a subcommand takes operands, from git 2.43's answers.
+// SG-PRC-01: how a subcommand takes operands.
 // `clone`, `fetch`, `ls-remote`, `config`, `tag`, `update-ref`,
 // `for-each-ref`, and `read-tree` accept `--end-of-options` before the
 // operands; D-SG-09 reads the local tag list with `for-each-ref`, and D-SG-40
@@ -504,7 +504,7 @@ const SUBCOMMAND_RULES: Readonly<Record<GitSubcommand, SubcommandRule>> = {
 // PIN_PAIRS gives every lane, through GIT_CONFIG_PARAMETERS. Pi keeps that
 // variable for the user, so they ride `-c` here. The aliases point a remote
 // helper at `git version`; they are defense in depth only, because git runs
-// a helper it finds on disk before an alias of that name (E4).
+// a helper it finds on disk before an alias of that name.
 const LOCAL_LANE_PAIRS = [
   "alias.remote-none=version",
   "alias.remote-none.command=version",
@@ -1146,7 +1146,7 @@ async function findSsh(env: NodeJS.ProcessEnv, host: GitProcessHost): Promise<st
 }
 
 // D-SG-04: a start error whose git file is gone. The working directory exists
-// by then, because its real path resolved, so the ENOENT is the git's (E11).
+// by then, because its real path resolved, so the ENOENT is the git's.
 async function startFailedWithoutGit(
   failure: GitCommandError,
   git: string,

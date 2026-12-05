@@ -28,7 +28,7 @@ export function projectReadResult(text: string, failed: boolean): string {
   return text.replace(CONTINUATION_PATTERN, `\n\n${CONTINUATION_TOKEN}`);
 }
 
-// Pi 1.5.0 refuses arguments with the first line `Validation failed for tool
+// Pi refuses arguments with the first line `Validation failed for tool
 // "<tool>":`, one indented `- <path>: <message>` line per refused argument,
 // then a blank line and the arguments it received. Only that first line marks
 // the refusal, so a failure text this extension writes, which may quote its

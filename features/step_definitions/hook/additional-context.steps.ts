@@ -21,7 +21,7 @@ import { callMessageRows, modelCallsOf } from "../../lib/scripted-model/script.t
 import type { ScenarioWorld } from "../../support/world.ts";
 
 // The bridge's context label, then the wrapper, exactly as Claude Code
-// 2.1.323 builds it.
+// builds it.
 const SAVED_OUTPUT =
   /^(?<label>[^\n]+?): (?<wrapper><persisted-output>\nOutput too large \((?<size>[^)\n]+)\)\. Full output saved to: (?<path>[^\n]+)\n\nPreview \(first 2KB\):\n(?<preview>[\s\S]*)\n\.\.\.\n<\/persisted-output>)$/u;
 

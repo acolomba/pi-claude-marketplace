@@ -1,7 +1,7 @@
 // bridges/hooks/event-adapters.ts
 //
 // D-60-03: per-Pi-event adapters that convert a folded `HookExecResult`
-// (D-60-01) into the Pi-side handler return shape, as Claude Code 2.1.316
+// (D-60-01) into the Pi-side handler return shape, as Claude Code
 // applies a hook decision (D-CF5-11).
 //
 // Five adapters cover the Bucket-A surface:
@@ -534,7 +534,7 @@ export interface CompactionCancel {
  * D-CF5-18: convert the PreCompact hooks' results to the Pi
  * `session_before_compact` return. A block from any hook (exit 2, a
  * `decision: "block"`, or a failure under `onFailure: "block"`) cancels the
- * compaction, as Claude Code 2.1.316 skips a compaction when any PreCompact
+ * compaction, as Claude Code skips a compaction when any PreCompact
  * hook blocks, whatever the other hooks return. So neither
  * SessionStart(`compact`) nor PostCompact runs. Claude Code acts on no other
  * PreCompact outcome: a stop is debug-logged, and context is dropped (D-60-03).
@@ -559,7 +559,7 @@ export function adaptPreCompactResult(
 
 /**
  * HOOK-05 / D-PG6-20: one `<Event> hook additional context: <values>` text
- * part, the values joined by `\n` in buffer order, as Claude Code 2.1.316
+ * part, the values joined by `\n` in buffer order, as Claude Code
  * words it, labeled with the event of the hooks that gave the values. A
  * value that is empty or only whitespace adds nothing, so no value with text
  * gives no part.
@@ -800,7 +800,7 @@ export function adaptInputResult(
 // The first line of the wrapper of a context saved to a file (`context-cap.ts`).
 const PERSISTED_OUTPUT_PREFIX = "<persisted-output>";
 
-// The value a held context is compared by. Claude Code 2.1.330's `gTt`
+// The value a held context is compared by. Claude Code's `gTt`
 // replaces the path a saved context names, because a saved file's path
 // differs per run.
 function contextKey(value: string): string {
@@ -811,7 +811,7 @@ function contextKey(value: string): string {
 
 // The keys of the SessionStart values that `message` holds
 // (`sessionStartValues`). The sync check reads no async answer, as Claude
-// Code 2.1.330's resume check reads no `async_hook_response`.
+// Code's resume check reads no `async_hook_response`.
 function messageKeys(message: AgentMessage): readonly string[] {
   return sessionStartValues(message).map((value) => contextKey(value));
 }

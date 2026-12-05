@@ -31,7 +31,7 @@ export interface UserPromptExpansionStdin {
 }
 
 /**
- * The typed command as Claude Code 2.1.323 rebuilds it for the stdin's
+ * The typed command as Claude Code rebuilds it for the stdin's
  * `prompt` and for the block notice's `Original prompt:` part: `/<name>`, then
  * one space and the arguments when there are any (D-PG6-19, D-PG6-20).
  */

@@ -39,7 +39,7 @@ Every `node --test` script and each direct-coverage pair run use `scripts/test-r
 
 **Location:** separate `test/` tree, not co-located with source. Mirrors the `extensions/pi-claude-marketplace/` layer structure one-to-one.
 
-**Verified directory listing of `test/` (2026-11-30):**
+**Directory listing of `test/`:**
 
 ```
 test/
@@ -62,13 +62,7 @@ test/
 
 There is **no `test/docs` directory** — do not reference one. `test/fixtures/` and `test/live-uat/` hold zero `.test.ts` suites; `live-uat/*.mjs` are standalone command-line drivers, each invoked directly with `node test/live-uat/<file>.mjs`, never imported by any module (each carries a `fallow-ignore-file unused-file` marker for that reason).
 
-**Verified counts (2026-11-30):**
-- 514 total `.test.ts` files under `test/` (73 in `test/architecture/`)
-- 479 of those fall under the `npm test` glob (`architecture,bridges,domain,edge,orchestrators,persistence,platform,shared,transaction`, plus the separately-named `test/index.test.ts`)
-- 27 under `test/integration/`
-- 8 under `test/e2e/`
-
-479 + 27 + 8 = 514, so the three scripts partition the suite with nothing left over.
+`npm test`, `npm run test:integration`, and `npm run test:e2e` partition the `.test.ts` files under `test/` with nothing left over. `npm test` takes the directories `architecture,bridges,domain,edge,orchestrators,persistence,platform,shared,transaction` plus the separately-named `test/index.test.ts`, and the other two take `test/integration/` and `test/e2e/`.
 
 **Naming:**
 - `<subject>.test.ts`, e.g. `atomic-json.test.ts` for `shared/atomic-json.ts`, `reconcile-planner-purity.test.ts` for the architecture gate it enforces
@@ -107,7 +101,7 @@ test("happy path: write succeeds with 2-space indent + trailing newline (AS-1)",
 
 ## Mocking
 
-**Framework:** `strong-mock` (`^9.2.2`, devDependency) is the mocking library, imported as `{ mock, when, verify }` by 60 test files. It covers ad-hoc collaborator stubbing: `mock<T>({ exactParams: true, name: "..." })` builds a typed double, `when(...)` declares expectations, and `verify(...)` asserts they were met.
+**Framework:** `strong-mock` (a devDependency) is the mocking library, imported as `{ mock, when, verify }`. It covers ad-hoc collaborator stubbing: `mock<T>({ exactParams: true, name: "..." })` builds a typed double, `when(...)` declares expectations, and `verify(...)` asserts they were met.
 
 Alongside it, each side-effecting port owns a reusable `*-fake.ts` module co-located with that concern's own test directory, paired with a `*-contract.ts` case set that the real port and its fake both run. Use the fake (not `strong-mock`) when a test needs stateful behavior rather than a per-call expectation:
 
@@ -150,7 +144,7 @@ export interface GitOpsFake {
 - External subprocess and network boundaries: `git` operations (`GitOps`), the hosted catalog download (`HostedManifestFetch`), and destructive filesystem removal (`RemovalOps`, injected as a port)
 
 **What NOT to Mock:**
-- The filesystem for state/config I/O — tests use real `mkdtemp` temp directories throughout, never an in-memory fs layer. `withHermeticHome` wrappers do exist and are **not** a counter-example: they delegate to `test/platform/hermetic-environment.ts`, which `mkdtemp`s a real root and repoints `HOME` and `PI_CODING_AGENT_DIR` at real directories inside it, then restores both and removes the tree. It relocates the filesystem rather than interposing a fake one. The name is per-suite rather than shared — 12 local definitions, of which only `test/orchestrators/plugin/update-flow.test.ts` (imported by `update-swap.test.ts`) and `test/orchestrators/plugin/install-flow-fixture.ts` (imported by the four `install-flow*` suites) export one; `createHermeticEnvironment(t, prefix)` is the variant that registers cleanup via `t.after`
+- The filesystem for state/config I/O — tests use real `mkdtemp` temp directories throughout, never an in-memory fs layer. `withHermeticHome` wrappers do exist and are **not** a counter-example: they delegate to `test/platform/hermetic-environment.ts`, which `mkdtemp`s a real root and repoints `HOME` and `PI_CODING_AGENT_DIR` at real directories inside it, then restores both and removes the tree. It relocates the filesystem rather than interposing a fake one. The name is per-suite rather than shared: a suite that needs one defines its own, and only `test/orchestrators/plugin/update-flow.test.ts` (imported by `update-swap.test.ts`) and `test/orchestrators/plugin/install-flow-fixture.ts` (imported by the `install-flow*` suites) export one. `createHermeticEnvironment(t, prefix)` is the variant that registers cleanup via `t.after`
 - Production modules under test — dependency injection is used instead of module-mocking/monkey-patching; see CONVENTIONS.md's "Dependency injection over test-only seams" for the underlying principle (`bridges/hooks/routing-state.ts` is the non-test worked example of the same discipline)
 
 **Public-interface testing philosophy:** tests are written against a module's exported public interface, not against internals reached by exporting them solely "for test." When testing a unit is hard through its public surface, that difficulty is treated as signal that an inner concern wants to be extracted into its own module (with its own public interface) — not a reason to widen the original module's exports to satisfy a test. Passing a dependency (e.g. `spawn`, `gitOps`, `removalOps`) into a function as a parameter is the sanctioned way to make that dependency testable, because it becomes part of the function's real public interface rather than a back door; a module-global `_setSpawnForTest`-style seam is the anti-pattern this guards against.
@@ -189,7 +183,7 @@ npm run test:coverage
 npm run test:coverage:direct:all   # direct.lcov only, the gated report
 ```
 
-**Caveat — CRAP is switched off, and `maxCrap: 0` is what switches it off.** CRAP scoring needs Istanbul-format JSON coverage; fallow rejects `lcov` input, and Node's `c8`-style output emits `-1` columns that clamp to zero and zero out coverage for many files. So a CRAP score here would be meaningless. In fallow 3.27.0 a `maxCrap` of `0` disables the check, and **deleting the line does not remove an inert setting — it restores fallow's own default of 30**, which then scores CRAP from a `static_estimated` model and reports 950 findings (148 critical) on a clean tree, turning `npm run fallow` red inside `npm run check`. Measured both ways. Leave the line alone. `maxCyclomatic`/`maxCognitive` are the load-bearing fallow health thresholds (see CONVENTIONS.md).
+**Caveat — CRAP is switched off, and `maxCrap: 0` is what switches it off.** CRAP scoring needs Istanbul-format JSON coverage; fallow rejects `lcov` input, and Node's `c8`-style output emits `-1` columns that clamp to zero and zero out coverage for many files. So a CRAP score here would be meaningless. A `maxCrap` of `0` disables the check, and **deleting the line does not remove an inert setting: it restores fallow's own default of 30**. Fallow then scores CRAP from a `static_estimated` model and reports findings on a clean tree, which turns `npm run fallow` red inside `npm run check`. Leave the line alone. `maxCyclomatic`/`maxCognitive` are the load-bearing fallow health thresholds (see CONVENTIONS.md).
 
 ## Test Types
 
@@ -213,7 +207,7 @@ npm run test:coverage:direct:all   # direct.lcov only, the gated report
   - A case that fits none of these classes moves to the unit test of its source pair, or to `test/architecture/` when no single source pair owns it. If a scenario or a unit test already covers the case, delete it: first break the behavior on purpose, see that scenario or test fail, and undo the break.
 
 **E2E Tests:**
-- `test/e2e/` (8 files, `npm run test:e2e`) — exercise the extension against a real upstream ref, selected via `PI_CM_E2E_REF` (`pinned` or `main`); run with `--experimental-test-coverage` under `test:coverage:e2e`
+- `test/e2e/` (`npm run test:e2e`) — exercise the extension against a real upstream ref, selected via `PI_CM_E2E_REF` (`pinned` or `main`); run with `--experimental-test-coverage` under `test:coverage:e2e`
 
 **Live UAT (not a `.test.ts` category):**
 - `test/live-uat/*.mjs` — standalone, human-invoked scripted drivers (e.g. `manifest-absence-canary.mjs`, `workflow-storage-canary.mjs`) that exercise the extension against a live Pi process end-to-end; run manually via `node test/live-uat/<file>.mjs`, never picked up by any `npm test*` script or import graph

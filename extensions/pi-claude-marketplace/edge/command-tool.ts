@@ -1,6 +1,6 @@
 // edge/command-tool.ts
 //
-// Closes the D-CF3-01 gap (amended 2026-11-02): Claude Code's model runs a
+// D-CF3-01: Claude Code's model runs a
 // plugin command through its Skill tool, and Pi gives the model no way to run
 // a prompt template. This module registers `run_plugin_command`, the Pi tool
 // that stands for that path.

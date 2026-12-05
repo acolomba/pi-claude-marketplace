@@ -28,7 +28,7 @@
 //
 //     MISS-01 / D-09-06: `applyDependencyInstalls` installs a recorded
 //     plugin's missing declared dependency on every apply, because `apply` is
-//     the explicit command that changes state (D-02 supersedes D-09-13). It
+//     the explicit command that changes state (D-02). It
 //     drives the SAME cascade `installPlugin` drives, rooted at each missing
 //     dependency instead of at a user-typed plugin. D-PL2-01: it runs after
 //     the catalog moves, so a dependency a moved version needs, or one that
@@ -37,8 +37,7 @@
 //     step holds down no dependent that only waits on one, and the enables
 //     that wait on one run after it (D-PL2-16). The judgement over the
 //     final state then disables any dependent an install failed to satisfy
-//     (APPLY1-D1); it supersedes D-09-07's re-plan after a dependency
-//     install (D-PL2-04). When the install step materialized a plugin,
+//     (APPLY1-D1, D-PL2-04). When the install step materialized a plugin,
 //     D-09-07's `refreshTogglePlan` re-runs the read pass for this scope and
 //     substitutes ONLY the fresh plan's toggle buckets, its
 //     missing-dependency bucket and the enables that wait, before the toggle

@@ -18,7 +18,7 @@
 //   - D-CF2-04: the conventional `skills` entry is read before the declared
 //     entries, which keep their own order, so the `skills/` copy of a skill
 //     wins the first-wins dedup over a declared path's copy, as in Claude
-//     Code 2.1.316 (E3). The resolver's order is left as it is.
+//     Code. The resolver's order is left as it is.
 //   - A declared `componentPaths.skills` element that is ITSELF a skill dir
 //     (contains `SKILL.md` directly, rather than being a parent of skill
 //     subdirs) is discovered as a single skill, threaded through the same
@@ -26,7 +26,7 @@
 //   - D-CF2-03 (FG-08): a skill whose upstream name `<plugin>:<dir>` (D-CF2-02
 //     item 1) equals the upstream name `<plugin>:<file basename>` of a
 //     top-level command of the same plugin is not discovered. Claude Code
-//     2.1.316 lets the command keep the name and hides the skill from the
+//     lets the command keep the name and hides the skill from the
 //     user and the model; this bridge skips it with a warning, in the style of
 //     the D-07 duplicate warning, so the user learns it was dropped. The skip
 //     comes before the generated-name dedup, so a shadowed skill claims no
@@ -41,7 +41,7 @@
 //     it, unless that is the folder name of a skill or a name an earlier
 //     skill took; such a skill keeps its folder name, without a warning. The
 //     folder names are all different, so every skill has its own Pi name.
-//     Claude Code 2.1.316 loads two skills that share a `name` (`Qqn`), and
+//     Claude Code loads two skills that share a `name` (`Qqn`), and
 //     so does this bridge.
 //
 // SK-2 elision is delegated to `domain/name.ts::generatedSkillName`; this
@@ -287,9 +287,9 @@ async function collectSkillSubdirs(discovery: SkillDiscovery, skillsDir: string)
 }
 
 /**
- * D-CF2-04 / E3: the conventional `skills` entry first, then every other
+ * D-CF2-04: the conventional `skills` entry first, then every other
  * entry in its own order. The resolver appends the conventional folder after
- * the declared paths, but Claude Code 2.1.316 keeps the `skills/` copy of a
+ * the declared paths, but Claude Code keeps the `skills/` copy of a
  * skill that a declared path repeats, so discovery reads that folder first.
  */
 function skillsFolderFirst(skillsDirs: readonly string[]): readonly string[] {

@@ -156,7 +156,7 @@ export const MANIFEST_ESCAPE_NOTE = "plugin manifest resolves outside the";
 
 /**
  * D-PG10-05: the prefix of `domain/plugin-resolver.ts`'s note for a
- * `userConfig` that fails Claude Code 2.1.323's schema. The note ends with the
+ * `userConfig` that fails Claude Code's schema. The note ends with the
  * parser's detail, which names an option key the author chose.
  */
 export const USER_CONFIG_MALFORMED_NOTE = "malformed userConfig";

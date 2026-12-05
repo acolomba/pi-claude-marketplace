@@ -1,9 +1,9 @@
 // bridges/skills/skill-names.ts
 //
-// D-CF2-02 / D-CF2-03: the names Claude Code 2.1.316 gives a plugin skill, and
+// D-CF2-02 / D-CF2-03: the names Claude Code gives a plugin skill, and
 // the record that carries them into the staged `SKILL.md`.
 //
-// Upstream (`Qqn` and `SAt` in the 2.1.316 binary) names a plugin skill after
+// Upstream (`Qqn` and `SAt`) names a plugin skill after
 // its directory: `<plugin>:<dir>`, with each character outside
 // `[a-zA-Z0-9_-]` replaced by `-`. A frontmatter `name` adds a user-facing
 // alias (`<plugin>:<name>`, or the name itself when it already starts with
@@ -109,7 +109,7 @@ export function frontmatterNameAliases(
 }
 
 /**
- * D-PG11-01: whether Claude Code 2.1.323 reads `frontmatterName` as a set
+ * D-PG11-01: whether Claude Code reads `frontmatterName` as a set
  * `name`, which replaces a command's path name (`dBt`). It reads any present
  * value with `String()` and ignores an empty or over-long result, so a name
  * that adds no alias here, such as one with whitespace, still counts.

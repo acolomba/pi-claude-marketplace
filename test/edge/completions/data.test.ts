@@ -91,7 +91,7 @@ interface SeededResolver {
  * asserted here could not rise whatever this module did. What the replacement
  * does buy is that a dial-out this surface
  * acquires LATER fails the case where it happens instead of passing silently:
- * measured, a live `https.request` call planted in
+ * a live `https.request` call planted in
  * `getMarketplaceNamesAcrossScopes` leaves the whole suite green while the door
  * is `globalThis.fetch` and turns it red once the door is this one.
  *

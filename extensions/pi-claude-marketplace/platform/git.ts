@@ -596,7 +596,7 @@ function advertisedRefs(stdout: string): Map<string, string> {
  * github.com clone keeps its canonical identity under the base override and
  * needs no second config write. A clone whose own fetch fails removes the
  * directory git made, or empties one that already existed, so a clone into
- * the same target starts from an empty one (measured on git 2.43.0). A
+ * the same target starts from an empty one. A
  * recursive clone whose submodule fails also exits non-zero, but it keeps the
  * superproject it cloned, so the caller removes its staging directory.
  */
@@ -1007,8 +1007,8 @@ function unreadableSubmodulePaths(): GitCommandError {
  * with one value give that value twice, and an empty value stays. No `path`
  * record answers `[]`. A record with no value, or a HEAD that holds no
  * `.gitmodules`, fails the read, which the marketplace step reads as "every
- * submodule", as upstream reads its `unreadable`. git 2.43 exits 1 for a blob
- * it cannot resolve as well, so an exit 1 that printed to stderr fails with
+ * submodule", as upstream reads its `unreadable`. git also exits 1 for a blob
+ * it cannot resolve, so an exit 1 that printed to stderr fails with
  * what git printed.
  */
 export async function readSubmodulePaths(

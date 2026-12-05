@@ -7,7 +7,7 @@
 // `PLAIN_ASYNC_STREAM_LIMIT` with a kept tail of `PLAIN_ASYNC_STREAM_TAIL`,
 // and keeps none of its stderr.
 //
-// EXEC-02: Claude Code 2.1.316 keeps every byte a command hook prints on
+// EXEC-02: Claude Code keeps every byte a command hook prints on
 // stdout and stderr and reads all of it, so a JSON answer of any size still
 // decides. Every collector still takes a bound, because a hook that prints
 // for hours would otherwise grow one string until V8 throws in a `data`

@@ -4,7 +4,7 @@
  * repository served under the repositories root, every launch is recorded
  * whole, a host the run did not register fails as an unreachable host, and a
  * reset leaves no host and no launch (SG-HRN-03, HOST-02). It also checks
- * that a probe and `ssh -G` get the answers Claude Code 2.1.330 reads, that
+ * that a probe and `ssh -G` get the answers Claude Code reads, that
  * a held probe ends when its caller kills it or dies, that a path outside
  * the repositories root is never served, and that one repository clones the
  * same over HTTPS and over SSH.
@@ -41,7 +41,7 @@ const HOST = "stand-in.test";
 // The known_hosts file a host-key-changed host names; the stub never reads it.
 const KNOWN_HOSTS = "/home/acme/.ssh/known_hosts";
 
-// The probe argv of Claude Code 2.1.330, before its destination.
+// The probe argv of Claude Code, before its destination.
 const PROBE_OPTIONS = [
   "-T",
   "-o",
@@ -52,7 +52,7 @@ const PROBE_OPTIONS = [
   "StrictHostKeyChecking=yes",
 ];
 
-// The ssh command Claude Code 2.1.330 pins for git's transport.
+// The ssh command Claude Code pins for git's transport.
 const UPSTREAM_SSH_COMMAND = "core.sshCommand=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes";
 
 // A stub records its launch within milliseconds; the margin covers a loaded CI runner.

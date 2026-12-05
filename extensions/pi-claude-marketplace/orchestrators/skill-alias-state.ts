@@ -1,21 +1,21 @@
 // orchestrators/skill-alias-state.ts
 //
 // D-CF2-02: the slash names a user can type for a bridged skill besides
-// `/skill:<generated name>`. They are exactly Claude Code 2.1.316's names for
-// the skill, which install stored in the record line of each staged
-// `SKILL.md` (`readSkillRecord`); this module reads them back at session time
-// and never reads the plugin source.
+// `/skill:<generated name>`. They are exactly Claude Code's names for the
+// skill, which install stored in the record line of each staged `SKILL.md`
+// (`readSkillRecord`); this module reads them back at session time and never
+// reads the plugin source.
 //
 // D-CF2-02, extended to commands: a bridged command with a frontmatter `name`
 // also answers to `<plugin>:<name>` and, for a name with no `:`, the bare
-// `<name>`, as Claude Code 2.1.316 names it.
+// `<name>`, as Claude Code names it.
 // The staged command keeps its source frontmatter, so its names are read from
 // the staged file at session time with the skills' own rule
 // (`frontmatterNameAliases`).
 //
-// D-PG11-01: a bridged command also answers to the name Claude Code 2.1.323
-// gives it, `<plugin>:<path>:<file>` with nothing elided, which install stored
-// in the command's record (`readCommandRecord`). The Pi name keeps the
+// D-PG11-01: a bridged command also answers to the name Claude Code gives
+// it, `<plugin>:<path>:<file>` with nothing elided, which install stored in the
+// command's record (`readCommandRecord`). The Pi name keeps the
 // D-141-01 elision, so `demo/commands/demo-lint.md` is `/demo:lint` and also
 // answers to `/demo:demo-lint`. When the stored name is the Pi name, the
 // reserved names below drop it. A frontmatter `name` replaces the path name in
@@ -183,7 +183,7 @@ const SKILL_KIND: AliasKind = {
  * `pluginName`, in the form install writes: under the plugin's own prefix and
  * with no whitespace. A record that stores another name was not written by
  * install for this plugin, so the name is dropped. A frontmatter `name`
- * replaces the path name in Claude Code 2.1.323, so it is dropped then too.
+ * replaces the path name in Claude Code, so it is dropped then too.
  */
 function storedClaudeName(
   pluginName: string,
@@ -215,7 +215,7 @@ interface EntryClaim {
   readonly menu: AliasMenuText;
 }
 
-/** A frontmatter value as menu text: a string with text, as pi-tui 1.5.0 shows one. */
+/** A frontmatter value as menu text: a string with text, as pi-tui shows one. */
 function menuString(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
@@ -226,7 +226,7 @@ function isScalar(value: unknown): value is string | number | boolean {
 }
 
 /**
- * D-PG11-09: a staged `argument-hint` as menu text. Claude Code 2.1.323 reads
+ * D-PG11-09: a staged `argument-hint` as menu text. Claude Code reads
  * the field with `String()`, so a number, a boolean, or a list of scalars
  * shows as its text, and `[change]` shows `change`. A mapping, or a list that
  * holds one or another list, gives no hint here, where Claude Code would show

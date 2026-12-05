@@ -444,9 +444,9 @@ export interface CloneTransportNote {
   /**
    * The `<plugin>@<marketplace>` whose clone the note reports, when the row
    * reports another plugin: a failed enable's row names the clone of the
-   * cascade member whose phase failed (WINDOWS #136, maintainer decision
-   * 2026-11-26). The enable failure keeps its shape, and only this labelled
-   * line is new. The text strategy starts each of the note's lines with it.
+   * cascade member whose phase failed (WINDOWS #136). The enable failure keeps
+   * its shape, and only this labelled line names another plugin. The text
+   * strategy starts each of the note's lines with it.
    */
   readonly plugin?: string;
 }

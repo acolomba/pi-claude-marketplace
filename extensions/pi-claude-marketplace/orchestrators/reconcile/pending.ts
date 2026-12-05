@@ -38,7 +38,7 @@
 // and `notifyPendingReport` sends it, for `pending` and the load alike, so the
 // two cannot drift.
 //
-// D-21 (superseding PENDING-VERDICT-01 / D-06-25): `apply` makes the LOAD-01
+// D-21: `apply` makes the LOAD-01
 // dependency disable and the MISS-01 missing-dependency install, so `pending`
 // computes the same satisfaction verdict `apply`'s read pass computes, offline
 // and without the lock, and hands it to the planner. A walk the verdict cannot

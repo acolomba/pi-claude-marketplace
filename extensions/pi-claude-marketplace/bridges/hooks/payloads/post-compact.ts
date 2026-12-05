@@ -9,7 +9,7 @@
 // compaction triggers. `compact_summary` is the summary Pi wrote into the
 // compaction entry, as upstream gives it (D-CF5-04).
 //
-// It also works out how a PostCompact hook ended, as Claude Code 2.1.319
+// It also works out how a PostCompact hook ended, as Claude Code
 // reads a command hook, for the notice that lists every hook's end after
 // `/compact` (D-BG-501, D-BG-503).
 
@@ -69,7 +69,7 @@ function plainRun(facts: HookExitFacts, answer: HookExecResult): PostCompactRun 
  * D-BG-501 / D-BG-503: how a PostCompact hook ended, from the facts of its
  * process and what the wire protocol read from it. `blockedOnFailure` says
  * that the hook failed under `onFailure: "block"`: then, as Claude Code
- * 2.1.319 rewrites such a run, it failed with `failed; blocking because
+ * rewrites such a run, it failed with `failed; blocking because
  * onFailure is "block"` (`timed out; ...` after a timeout), followed by its
  * own trimmed output on the next line unless it timed out.
  */

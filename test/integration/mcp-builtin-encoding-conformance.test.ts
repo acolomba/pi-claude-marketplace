@@ -2,7 +2,7 @@
 //
 // Peer conformance (ITSCOPE-01) against Pi's own resolver and validator.
 // BLT-02: every `env` and `headers` value the built-in path writes for a
-// plugin MCP server comes out of Pi 1.5.0's `resolveConfigValueOrThrow` as
+// plugin MCP server comes out of Pi's `resolveConfigValueOrThrow` as
 // Claude Code's value. Each `env` and `headers` row of the shared expansion
 // table runs through `builtinServerConfig`, with the session environment as
 // `runtimeEnv` and the session's working directory as `projectDir` for both

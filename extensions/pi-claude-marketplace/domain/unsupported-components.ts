@@ -13,8 +13,7 @@ import type { StatKindReader } from "./resolver-types.ts";
  *
  * SECURITY (T-02-25): The list is closed. A new kind upstream that is in
  * neither closed set would be silently ignored. Re-audit when Claude Code adds
- * component kinds. The last audit read the Claude Code 2.1.323
- * binary and https://code.claude.com/docs/en/plugins/mods/reference.
+ * component kinds. The reference is https://code.claude.com/docs/en/plugins/mods/reference.
  *
  * `mod` is a hooks module. A hooks file declares one with a
  * non-empty top-level `modules` array. Hooks resolution checks

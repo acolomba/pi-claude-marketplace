@@ -94,7 +94,7 @@ function commandSourcePath(command: DiscoveredCommand, pluginRoot: string): stri
 
 /**
  * Splits off the commands whose generated name a workflow of the plugin also
- * takes, with one warning for each. Claude Code 2.1.316 lists a plugin's
+ * takes, with one warning for each. Claude Code lists a plugin's
  * workflows before its commands and runs the first command whose name matches
  * what the user typed, so the workflow keeps the name. In Pi the workflow
  * engine's command also wins over a prompt template of the same name, so a

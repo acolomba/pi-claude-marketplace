@@ -25,7 +25,7 @@ import {
 import { topLevelNodeIndex } from "./frontmatter-scan.ts";
 
 /**
- * SKILL-01 / D-86-02 / A4: the fixed placeholder description synthesized onto an
+ * SKILL-01 / D-86-02: the fixed placeholder description synthesized onto an
  * unparseable skill. A short YAML-safe constant -- NOT interpolated with plugin
  * or source names. The skill carries `disable-model-invocation: true`, so this
  * string is excluded from the model listing and costs zero context; it exists
@@ -35,7 +35,7 @@ import { topLevelNodeIndex } from "./frontmatter-scan.ts";
 const UNPARSEABLE_SKILL_DESCRIPTION = "Source frontmatter could not be parsed.";
 
 /**
- * WTU-02 / D-86-05 / A2: the combined `description` + `when_to_use` listing cap,
+ * WTU-02 / D-86-05: the combined `description` + `when_to_use` listing cap,
  * in JS `.length` UTF-16 code units, matching Claude Code's 1,536-char skill
  * listing budget. Kept at 1,536 even though Pi's loader emits a non-fatal
  * warning above 1,024 -- truncating to 1,024 would silently drop trigger

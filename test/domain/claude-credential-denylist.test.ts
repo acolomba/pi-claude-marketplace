@@ -12,15 +12,14 @@ import {
 } from "../../extensions/pi-claude-marketplace/domain/claude-credential-denylist.ts";
 
 // The SHA-256 of each set's names, sorted and joined with "\n", computed from
-// the Claude Code 2.1.291 binary. A mismatch means the snapshot differs from
-// that binary's lists.
+// Claude Code's lists. A mismatch means the snapshot differs from those lists.
 function digestOf(names: ReadonlySet<string>): string {
   return createHash("sha256")
     .update([...names].sort().join("\n"))
     .digest("hex");
 }
 
-// Names Claude Code 2.1.291 expands toward every sink.
+// Names Claude Code expands toward every sink.
 const EXPANDED_NAMES = [
   "GITHUB_TOKEN",
   "GH_TOKEN",

@@ -214,7 +214,7 @@ export const NON_TOOL_EVENT_FIELDS = {
  * so classifier output and matcher vocabulary cannot drift apart without a
  * compile error.
  *
- * These are Claude Code 2.1.319's 13 error types (its payload schema and its
+ * These are Claude Code's error types (its payload schema and its
  * matcher list), with the newer types at the end (D-BG-301). Pi's error text
  * never names `oauth_org_not_allowed` or the last three types, so
  * `classifyStopFailure` never returns them and a hook that names only them

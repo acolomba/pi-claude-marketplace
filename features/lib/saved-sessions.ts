@@ -7,7 +7,7 @@
  * `<agent dir>/sessions/--<cwd>--/`, where `<cwd>` is the directory without
  * its leading slash and with each `/`, `\`, and `:` replaced by `-`. It names
  * a session file `<header timestamp>_<session id>.jsonl`, with each `:` and
- * `.` of the timestamp replaced by `-`. Pi 1.5.0 and 1.5.2 both do so.
+ * `.` of the timestamp replaced by `-`.
  * Pi writes the file once the session holds a prompt and a reply, and
  * `--continue` opens the file of that folder with the newest modification
  * time, whatever its name says. Each line of the file is one session entry,

@@ -176,13 +176,13 @@ interface ExpectedMarketplaceBlock {
  * versus non-0 pair to assert, and this zero is not presented as a
  * discriminated proof.
  *
- * The door is not `https.request`: system git is a child process that opens
- * its own connections, so a spy on Node's HTTP client records zero whatever
- * the tools do, as a global-fetch spy would. The instrument itself is known
- * to fire: a default-port `ls-remote` planted in `loadToolPluginPayload`
- * turns 34 of this suite's 49 cases red -- the cases that route through the
- * plugin-list tool body -- so the absence of a positive control is a fact
- * about the tool's parameter space, not about the detector.
+ * The door is not `https.request`: system git is a child process that opens its
+ * own connections, so a spy on Node's HTTP client records zero whatever the
+ * tools do, as a global-fetch spy would. The instrument itself is known to
+ * fire: a default-port `ls-remote` planted in `loadToolPluginPayload` turns red
+ * the cases that route through the plugin-list tool body, so the absence of a
+ * positive control is a fact about the tool's parameter space, not about the
+ * detector.
  */
 function trapGitProcess(t: TestContext): () => number {
   const runSpy = t.mock.method(NODE_GIT_PROCESS, "run", (): Promise<never> =>

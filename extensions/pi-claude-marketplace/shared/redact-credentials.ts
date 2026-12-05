@@ -9,7 +9,7 @@ const SCHEME_TOKEN = /[a-z][a-z0-9+.-]{0,31}:\/\/[^\s'"`<>]+/gi;
 const URL_PAIR = /([?&#][^=?&#]*=)[^?&#]+/g;
 
 /**
- * D-SG-35: the fixed-prefix provider rules of Claude Code 2.1.332's secret
+ * D-SG-35: the fixed-prefix provider rules of Claude Code's secret
  * table, each replaced whole by `***`. HashiCorp Terraform tokens have no
  * fixed prefix and stay out; the GitHub rows are the `githubToken` rule.
  * Upstream ends some rules with a consumed boundary character; here that
