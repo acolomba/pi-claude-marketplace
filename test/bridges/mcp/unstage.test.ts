@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test, type TestContext } from "node:test";
+import { describe, test, type TestContext } from "node:test";
 
-import { unstageMcpServers } from "../../../extensions/pi-claude-marketplace/bridges/mcp/unstage.ts";
+import {
+  unstageAllOwnedMcpServers,
+  unstageMcpServers,
+} from "../../../extensions/pi-claude-marketplace/bridges/mcp/unstage.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   McpConfigFileError,
@@ -1324,4 +1327,164 @@ test("rethrows a failed adapter write unchanged when no file was rewritten", asy
     { partial: failure instanceof McpUnstagePartialError, ...errnoFields(failure) },
     { partial: false, code: "EACCES", syscall: "open" },
   );
+});
+
+describe("unstageAllOwnedMcpServers", () => {
+  const acme = '{"plugin":"acme","marketplace":"official"}';
+  const beta = '{"plugin":"beta","marketplace":"community"}';
+
+  test("RST-02: removes every owner's marked entries and keeps the user's entries, members, and server choices", async (t) => {
+    // arrange
+    const { locations } = await createScope(t, "mcp-unstage-all-owners-");
+    await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+    await writeFile(
+      locations.mcpAdapterJsonPath,
+      `{"mcpServers":{"a1":{"command":"a1","_piClaudeMarketplace":${acme}},"mine":{"command":"mine"},"b1":{"command":"b1","_piClaudeMarketplace":${beta}},"a2":{"command":"a2","disabled":true,"_piClaudeMarketplace":{"plugin":"acme","marketplace":"official","keptOverride":{"disabled":true}}}},"foreignTopLevel":{"keep":true},"_piClaudeMarketplace":{"serverChoices":{"old":{"plugin":"gamma","marketplace":"official","fields":{"timeout":5}}}}}\n`,
+      "utf8",
+    );
+
+    // act
+    const unstage = await unstageAllOwnedMcpServers(locations);
+    const adapterDoc: unknown = JSON.parse(await readFile(locations.mcpAdapterJsonPath, "utf8"));
+
+    // assert
+    assert.deepStrictEqual(unstage, {
+      removedNames: ["a1", "a2", "b1"],
+      notices: [
+        { kind: "override-restored", scope: "project", file: "mcp-adapter.json", server: "a2" },
+      ],
+    });
+    assert.deepStrictEqual(adapterDoc, {
+      mcpServers: { mine: { command: "mine" }, a2: { disabled: true } },
+      foreignTopLevel: { keep: true },
+      _piClaudeMarketplace: {
+        serverChoices: {
+          old: { plugin: "gamma", marketplace: "official", fields: { timeout: 5 } },
+        },
+      },
+    });
+  });
+
+  test("AFILE-04: reports dropped comments once for a commented file of two owners", async (t) => {
+    // arrange
+    const { locations } = await createScope(t, "mcp-unstage-all-comments-");
+    await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+    await writeFile(
+      locations.mcpAdapterJsonPath,
+      `{\n  // user note\n  "mcpServers": {"a1":{"command":"a1","_piClaudeMarketplace":${acme}},"b1":{"command":"b1","_piClaudeMarketplace":${beta}}}\n}\n`,
+      "utf8",
+    );
+
+    // act
+    const unstage = await unstageAllOwnedMcpServers(locations);
+
+    // assert
+    assert.deepStrictEqual(unstage, {
+      removedNames: ["a1", "b1"],
+      notices: [{ kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" }],
+    });
+    assert.strictEqual(
+      await readFile(locations.mcpAdapterJsonPath, "utf8"),
+      '{\n  "mcpServers": {}\n}\n',
+    );
+  });
+
+  for (const { description, storedBytes } of [
+    { description: "no marked entry", storedBytes: '{"mcpServers":{"mine":{"command":"mine"}}}\n' },
+    { description: "an array top level", storedBytes: '[{"foreign":true}]\n' },
+  ]) {
+    test(`leaves a file with ${description} unwritten`, async (t) => {
+      // arrange
+      const { locations } = await createScope(t, "mcp-unstage-all-unwritten-");
+      await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+      await writeFile(locations.mcpAdapterJsonPath, storedBytes, "utf8");
+      const storedMetadata = await stat(locations.mcpAdapterJsonPath, { bigint: true });
+
+      // act
+      const unstage = await unstageAllOwnedMcpServers(locations);
+      const retainedMetadata = await stat(locations.mcpAdapterJsonPath, { bigint: true });
+
+      // assert
+      assert.deepStrictEqual(unstage, { removedNames: [], notices: [] });
+      assert.strictEqual(await readFile(locations.mcpAdapterJsonPath, "utf8"), storedBytes);
+      assert.deepStrictEqual(
+        { ino: retainedMetadata.ino, mtimeNs: retainedMetadata.mtimeNs },
+        { ino: storedMetadata.ino, mtimeNs: storedMetadata.mtimeNs },
+      );
+    });
+  }
+
+  test("creates no mcp-adapter.json when none exists", async (t) => {
+    // arrange
+    const { locations } = await createScope(t, "mcp-unstage-all-absent-");
+
+    // act
+    const unstage = await unstageAllOwnedMcpServers(locations);
+    const adapterMetadata = await stat(locations.mcpAdapterJsonPath).catch(
+      (error: unknown) => error,
+    );
+
+    // assert
+    assert.deepStrictEqual(unstage, { removedNames: [], notices: [] });
+    assert.strictEqual((adapterMetadata as NodeJS.ErrnoException).code, "ENOENT");
+  });
+
+  test("AFILE-02: refuses invalid JSONC and keeps the file's bytes", async (t) => {
+    // arrange
+    const { locations } = await createScope(t, "mcp-unstage-all-invalid-");
+    const storedBytes = `{"mcpServers":{"a1":{"command":"a1","_piClaudeMarketplace":${acme}}`;
+    await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+    await writeFile(locations.mcpAdapterJsonPath, storedBytes, "utf8");
+
+    // act & assert
+    await assert.rejects(
+      () => unstageAllOwnedMcpServers(locations),
+      (error: unknown) => {
+        assert.ok(error instanceof McpConfigFileError);
+        assert.deepStrictEqual(
+          { filePath: error.filePath, defect: error.defect },
+          { filePath: locations.mcpAdapterJsonPath, defect: "invalid-jsonc" },
+        );
+        return true;
+      },
+    );
+    assert.strictEqual(await readFile(locations.mcpAdapterJsonPath, "utf8"), storedBytes);
+  });
+
+  test("AFILE-02: a malformed marker of the second owner refuses the file before the first owner's write", async (t) => {
+    // arrange
+    const { locations } = await createScope(t, "mcp-unstage-all-malformed-");
+    const storedBytes = `{"mcpServers":{"a1":{"command":"a1","_piClaudeMarketplace":${acme}},"b1":{"command":"b1","_piClaudeMarketplace":{"plugin":"beta","marketplace":"community","keptOverride":"stub"}}}}\n`;
+    await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+    await writeFile(locations.mcpAdapterJsonPath, storedBytes, "utf8");
+
+    // act & assert
+    await assert.rejects(
+      () => unstageAllOwnedMcpServers(locations),
+      (error: unknown) => {
+        assert.ok(error instanceof McpConfigFileError);
+        assert.deepStrictEqual(
+          { defect: error.defect, marker: error.marker },
+          { defect: "marker-not-valid", marker: { server: "b1", member: "keptOverride" } },
+        );
+        return true;
+      },
+    );
+    assert.strictEqual(await readFile(locations.mcpAdapterJsonPath, "utf8"), storedBytes);
+  });
+
+  test("keeps the marked entries of the legacy mcp.json, which earlier releases wrote", async (t) => {
+    // arrange
+    const { locations } = await createScope(t, "mcp-unstage-all-legacy-");
+    const legacyBytes = `{"mcpServers":{"srv":{"command":"old","_piClaudeMarketplace":${acme}}}}\n`;
+    await mkdir(path.dirname(locations.mcpJsonPath), { recursive: true });
+    await writeFile(locations.mcpJsonPath, legacyBytes, "utf8");
+
+    // act
+    const unstage = await unstageAllOwnedMcpServers(locations);
+
+    // assert
+    assert.deepStrictEqual(unstage, { removedNames: [], notices: [] });
+    assert.strictEqual(await readFile(locations.mcpJsonPath, "utf8"), legacyBytes);
+  });
 });

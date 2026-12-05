@@ -1,0 +1,487 @@
+// Owner suite for orchestrators/reset/sweep.ts.
+//
+// RST-02 / RST-04 / RST-08 / D-NBC-05: each case seeds a project scope under
+// a hermetic Pi home and sweeps it. The refusal cases compare every byte of
+// the scope root before and after the sweep.
+
+import assert from "node:assert/strict";
+import { chmod, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
+
+import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { sweepScope } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep.ts";
+import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
+import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { pluginRecord } from "../scope-state-seeds.ts";
+import { whileStateLockHeld } from "../state-lock.ts";
+
+import type { PerEntryOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
+import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import type { McpConfigNotice } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+
+type Tree = Readonly<Record<string, Buffer | "directory">>;
+
+const DECLARING_CONFIG = '{"marketplaces":{"mp":{"source":"./mp-src"}},"plugins":{"p@mp":{}}}\n';
+
+async function createScope(t: TestContext, label: string): Promise<ScopedLocations> {
+  const { cwd } = await createHermeticEnvironment(t, `reset-sweep-${label}-`);
+  return locationsFor("project", cwd);
+}
+
+/** One marketplace `mp` whose plugins record the given workflow names. */
+function recordedState(
+  cwd: string,
+  workflowsByPlugin: Readonly<Record<string, readonly string[]>> = { p: [] },
+): ExtensionState {
+  const plugins = Object.fromEntries(
+    Object.entries(workflowsByPlugin).map(([plugin, workflows]) => {
+      const record = pluginRecord(path.join(cwd, "mp-src", plugin), true);
+      return [plugin, { ...record, resources: { ...record.resources, workflows: [...workflows] } }];
+    }),
+  );
+  return {
+    schemaVersion: 3,
+    marketplaces: {
+      mp: {
+        name: "mp",
+        scope: "project",
+        source: pathSource("./mp-src"),
+        addedFromCwd: cwd,
+        manifestPath: path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
+        marketplaceRoot: path.join(cwd, "mp-src"),
+        plugins,
+      },
+    },
+  };
+}
+
+async function writeUnder(root: string, files: Readonly<Record<string, string>>): Promise<void> {
+  for (const [relative, text] of Object.entries(files)) {
+    const target = path.join(root, relative);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, text, "utf8");
+  }
+}
+
+/** A recorded scope with one file in each child the sweep removes or keeps. */
+async function seedPopulatedScope(
+  locations: ScopedLocations,
+  state = recordedState(path.dirname(locations.scopeRoot)),
+): Promise<ExtensionState> {
+  await writeUnder(locations.extensionRoot, {
+    "state.json": JSON.stringify(state),
+    "sources/mp/marketplace.txt": "clone",
+    "plugin-clones/k/plugin.txt": "clone",
+    "resources/skills/s/SKILL.md": "skill",
+    "cache/plugins/mp.json": "{}",
+    "agents-index.json": "{}",
+    "data/mp/p/f": "plugin data",
+    "data/_shared/claude-env-x.env": "X=1",
+  });
+  await mkdir(path.join(locations.extensionRoot, "git-neutral"));
+  await writeFile(locations.baseConfigJsonPath, DECLARING_CONFIG, "utf8");
+  return state;
+}
+
+/** Every entry under `root`, with each file's bytes. */
+async function treeOf(root: string): Promise<Tree> {
+  const tree: Record<string, Buffer | "directory"> = {};
+  const visit = async (directory: string): Promise<void> => {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const absolute = path.join(directory, entry.name);
+      const relative = path.relative(root, absolute);
+      if (entry.isDirectory()) {
+        tree[relative] = "directory";
+        await visit(absolute);
+      } else {
+        tree[relative] = await readFile(absolute);
+      }
+    }
+  };
+
+  await visit(root);
+  return tree;
+}
+
+function sweepOptions(keepData = false): {
+  readonly keepData: boolean;
+  readonly outcomes: PerEntryOutcome[];
+  readonly mcpConfigNotices: McpConfigNotice[];
+} {
+  return { keepData, outcomes: [], mcpConfigNotices: [] };
+}
+
+/** A row without its cause, whose text quotes a runtime message. */
+function rowsWithoutCause(outcomes: readonly PerEntryOutcome[]): readonly object[] {
+  return outcomes.map((outcome) => {
+    const { cause: _cause, ...row } = outcome as PerEntryOutcome & { readonly cause?: Error };
+    return row;
+  });
+}
+
+test("RST-02: clears the extension root, keeps the neutral directory and the shared data, and returns the swept state", async (t) => {
+  // arrange
+  const locations = await createScope(t, "populated");
+  const expectedState = await seedPopulatedScope(locations);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, expectedState);
+  assert.deepStrictEqual(await treeOf(locations.extensionRoot), {
+    data: "directory",
+    "data/_shared": "directory",
+    "data/_shared/claude-env-x.env": Buffer.from("X=1"),
+    "git-neutral": "directory",
+  });
+  assert.deepStrictEqual(options.outcomes, []);
+  assert.strictEqual(await readFile(locations.baseConfigJsonPath, "utf8"), DECLARING_CONFIG);
+  assert.strictEqual(await pathExists(locations.localConfigJsonPath), false);
+});
+
+test("RST-04: keepData keeps every byte of the data tree, the data of a plugin no record names included", async (t) => {
+  // arrange
+  const locations = await createScope(t, "keep-data");
+  const expectedState = await seedPopulatedScope(locations);
+  await writeUnder(locations.dataRoot, { "orphan/q/g": "orphan data" });
+  const expectedData = await treeOf(locations.dataRoot);
+  const options = sweepOptions(true);
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, expectedState);
+  assert.deepStrictEqual(await treeOf(locations.dataRoot), expectedData);
+  assert.deepStrictEqual((await readdir(locations.extensionRoot)).sort(), ["data", "git-neutral"]);
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
+test("RST-08: a held lock refuses the scope with one lock-held row and changes no byte", async (t) => {
+  // arrange
+  const locations = await createScope(t, "lock-held");
+  await seedPopulatedScope(locations);
+  const options = sweepOptions();
+
+  // act
+  const { before, sweptState, after } = await whileStateLockHeld(locations, async () => ({
+    before: await treeOf(locations.scopeRoot),
+    sweptState: await sweepScope(locations, options),
+    after: await treeOf(locations.scopeRoot),
+  }));
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(after, before);
+  assert.deepStrictEqual(options.outcomes, [
+    {
+      kind: "invalid-block",
+      scope: "project",
+      basename: "state.json",
+      reason: "lock held",
+      cause: new Error(
+        "Another pi-claude-marketplace operation is in progress for project scope (.state-lock). Retry after it completes.",
+      ),
+    },
+  ]);
+});
+
+test("D-NBC-05: an unparseable state.json refuses the scope with one row and changes no byte", async (t) => {
+  // arrange
+  const locations = await createScope(t, "unparseable");
+  await seedPopulatedScope(locations);
+  await writeFile(locations.stateJsonPath, "{not json", "utf8");
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "state.json", reason: "unparseable" },
+  ]);
+});
+
+test("a scope with no extension root returns an empty state and creates no root", async (t) => {
+  // arrange
+  const locations = await createScope(t, "empty");
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { schemaVersion: 3, marketplaces: {} });
+  assert.strictEqual(await pathExists(locations.extensionRoot), false);
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
+test("D-NBC-05: a failed removal stops the sweep with one row and keeps state.json, and the next sweep completes", async (t) => {
+  // arrange
+  assert.ok(await chmodDeniesThisProcess(), CHMOD_DENIAL_HINT);
+  const locations = await createScope(t, "partial");
+  const expectedState = await seedPopulatedScope(locations);
+  const stateBytes = await readFile(locations.stateJsonPath);
+  const sourcesDir = path.join(locations.extensionRoot, "sources");
+  await chmod(sourcesDir, 0o555);
+  t.after(() => chmod(sourcesDir, 0o755).catch(() => undefined));
+  const firstOptions = sweepOptions();
+
+  // act
+  const stoppedState = await sweepScope(locations, firstOptions);
+  const stateBytesAfterStop = await readFile(locations.stateJsonPath);
+  await chmod(sourcesDir, 0o755);
+  const secondOptions = sweepOptions();
+  const sweptState = await sweepScope(locations, secondOptions);
+
+  // assert
+  assert.strictEqual(stoppedState, undefined);
+  assert.deepStrictEqual(rowsWithoutCause(firstOptions.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "sources", reason: "permission denied" },
+  ]);
+  assert.deepStrictEqual(stateBytesAfterStop, stateBytes);
+  assert.deepStrictEqual(sweptState, expectedState);
+  assert.deepStrictEqual(secondOptions.outcomes, []);
+  assert.deepStrictEqual((await readdir(locations.extensionRoot)).sort(), ["data", "git-neutral"]);
+});
+
+test("D-NBC-05: records with no claude-plugins.json refuse the scope, name apply, and create no config", async (t) => {
+  // arrange
+  const locations = await createScope(t, "missing-config");
+  await seedPopulatedScope(locations);
+  await rm(locations.baseConfigJsonPath);
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+  assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
+  assert.strictEqual(await pathExists(locations.localConfigJsonPath), false);
+  assert.deepStrictEqual(options.outcomes, [
+    {
+      kind: "invalid-block",
+      scope: "project",
+      basename: "claude-plugins.json",
+      reason: "not found",
+      cause: new Error(
+        "claude-plugins.json is missing while state.json holds records; run /claude:plugin apply, which writes it from the records, then run /claude:plugin reset again",
+      ),
+    },
+  ]);
+});
+
+for (const { label, files } of [
+  { label: "an unparseable claude-plugins.json", files: { "claude-plugins.json": "{not json" } },
+  {
+    label: "a local layer that declares a plugin of a marketplace only the base layer declares",
+    files: { "claude-plugins.local.json": '{"plugins":{"p@mp":{}}}\n' },
+  },
+]) {
+  test(`${label} removes nothing and leaves the config to the rebuild's read pass`, async (t) => {
+    // arrange
+    const locations = await createScope(t, "config-stops");
+    await seedPopulatedScope(locations);
+    await writeUnder(locations.scopeRoot, files);
+    const before = await treeOf(locations.scopeRoot);
+    const options = sweepOptions();
+
+    // act
+    const sweptState = await sweepScope(locations, options);
+
+    // assert
+    assert.deepStrictEqual(sweptState, { schemaVersion: 3, marketplaces: {} });
+    assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+    assert.deepStrictEqual(options.outcomes, []);
+  });
+}
+
+test("a scope that records nothing sweeps with no claude-plugins.json", async (t) => {
+  // arrange
+  const locations = await createScope(t, "nothing-recorded");
+  const expectedState: ExtensionState = { schemaVersion: 3, marketplaces: {} };
+  await writeUnder(locations.extensionRoot, {
+    "state.json": JSON.stringify(expectedState),
+    "cache/plugins/mp.json": "{}",
+  });
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, expectedState);
+  assert.deepStrictEqual(await readdir(locations.extensionRoot), []);
+  assert.deepStrictEqual(options.outcomes, []);
+  assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
+});
+
+test("WLIF-01: removes each recorded workflow once and keeps a workflow no record names", async (t) => {
+  // arrange
+  const locations = await createScope(t, "workflows");
+  const state = recordedState(path.dirname(locations.scopeRoot), {
+    p: ["acme:deploy", "acme:status"],
+    q: ["acme:deploy"],
+  });
+  await seedPopulatedScope(locations, state);
+  await writeUnder(locations.workflowsSavedDir, {
+    "acme:deploy.json": '{"name":"acme:deploy"}\n',
+    "acme:status.json": '{"name":"acme:status"}\n',
+    "other:keep.json": '{"name":"other:keep"}\n',
+  });
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, state);
+  assert.deepStrictEqual(await treeOf(locations.workflowsSavedDir), {
+    "other:keep.json": Buffer.from('{"name":"other:keep"}\n'),
+  });
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
+test("WLIF-01: a recorded workflow that cannot be removed stops the sweep with one row and keeps state.json", async (t) => {
+  // arrange
+  assert.ok(await chmodDeniesThisProcess(), CHMOD_DENIAL_HINT);
+  const locations = await createScope(t, "workflow-stuck");
+  await seedPopulatedScope(
+    locations,
+    recordedState(path.dirname(locations.scopeRoot), { p: ["acme:deploy"] }),
+  );
+  await writeUnder(locations.workflowsSavedDir, { "acme:deploy.json": "{}" });
+  const before = await treeOf(locations.extensionRoot);
+  await chmod(locations.workflowsSavedDir, 0o555);
+  t.after(() => chmod(locations.workflowsSavedDir, 0o755).catch(() => undefined));
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+  await chmod(locations.workflowsSavedDir, 0o755);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "acme:deploy", reason: "unreadable" },
+  ]);
+  assert.deepStrictEqual(await treeOf(locations.extensionRoot), before);
+});
+
+test("AG-5: removes only the generated agent files that carry the marker", async (t) => {
+  // arrange
+  const locations = await createScope(t, "agents");
+  await seedPopulatedScope(locations);
+  await writeUnder(locations.agentsDir, {
+    "pi-claude-marketplace-a.md": "---\nprovenance:\n  generatedBy: pi-claude-marketplace\n---\n",
+    "pi-claude-marketplace-mine.md": "---\nname: mine\n---\n",
+    "mine.md": "---\nname: mine\n---\n",
+    "pi-claude-marketplace-dir.md/inner.md": "generatedBy: pi-claude-marketplace\n",
+  });
+  const options = sweepOptions();
+
+  // act
+  await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(await treeOf(locations.agentsDir), {
+    "mine.md": Buffer.from("---\nname: mine\n---\n"),
+    "pi-claude-marketplace-dir.md": "directory",
+    "pi-claude-marketplace-dir.md/inner.md": Buffer.from("generatedBy: pi-claude-marketplace\n"),
+    "pi-claude-marketplace-mine.md": Buffer.from("---\nname: mine\n---\n"),
+  });
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
+test("D-NBC-05: an agents directory that cannot be listed stops the sweep before any root child goes", async (t) => {
+  // arrange
+  assert.ok(await chmodDeniesThisProcess(), CHMOD_DENIAL_HINT);
+  const locations = await createScope(t, "agents-unlistable");
+  await seedPopulatedScope(locations);
+  await mkdir(locations.agentsDir);
+  const before = await treeOf(locations.extensionRoot);
+  await chmod(locations.agentsDir, 0o000);
+  t.after(() => chmod(locations.agentsDir, 0o755).catch(() => undefined));
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+  await chmod(locations.agentsDir, 0o755);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "agents", reason: "permission denied" },
+  ]);
+  assert.deepStrictEqual(await treeOf(locations.extensionRoot), before);
+});
+
+test("AFILE-02: an unreadable mcp-adapter.json refuses the scope before any other file changes", async (t) => {
+  // arrange
+  const locations = await createScope(t, "adapter-unreadable");
+  await seedPopulatedScope(
+    locations,
+    recordedState(path.dirname(locations.scopeRoot), { p: ["acme:deploy"] }),
+  );
+  await writeUnder(locations.workflowsSavedDir, { "acme:deploy.json": "{}" });
+  await writeUnder(locations.agentsDir, {
+    "pi-claude-marketplace-a.md": "generatedBy: pi-claude-marketplace\n",
+  });
+  await writeFile(locations.mcpAdapterJsonPath, '{"mcpServers":', "utf8");
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+  assert.deepStrictEqual(options.outcomes, [
+    {
+      kind: "invalid-block",
+      scope: "project",
+      basename: "mcp-adapter.json",
+      reason: "unreadable",
+      cause: new Error("MCP config mcp-adapter.json is not valid JSONC; it was left unchanged."),
+    },
+  ]);
+});
+
+test("AFILE-04: a sweep that rewrites mcp-adapter.json reports its notices and keeps the user's entry", async (t) => {
+  // arrange
+  const locations = await createScope(t, "adapter-notices");
+  const expectedState = await seedPopulatedScope(locations);
+  await writeFile(
+    locations.mcpAdapterJsonPath,
+    '{\n  // user note\n  "mcpServers": {"srv":{"command":"srv","_piClaudeMarketplace":{"plugin":"p","marketplace":"mp"}},"mine":{"command":"mine"}}\n}\n',
+    "utf8",
+  );
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, expectedState);
+  assert.deepStrictEqual(options.mcpConfigNotices, [
+    { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
+  ]);
+  assert.strictEqual(
+    await readFile(locations.mcpAdapterJsonPath, "utf8"),
+    '{\n  "mcpServers": {\n    "mine": {\n      "command": "mine"\n    }\n  }\n}\n',
+  );
+  assert.deepStrictEqual(options.outcomes, []);
+});
