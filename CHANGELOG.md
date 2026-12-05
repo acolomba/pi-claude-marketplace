@@ -13,6 +13,8 @@
   - The pi-mcp-adapter and pi-dynamic-workflows ranges no longer have an upper limit: 7.0.1 or later, and 3.15.0 or later.
   - Internal: `npm run check` now passes on macOS.
 
+- Internal: the behavioral test jobs in CI now have a 20-minute timeout. (#344)
+
 - The extension now clones with your system `git`, as Claude Code does, and no longer bundles `isomorphic-git`. Git sources need git on your `PATH`. Thanks to @rakesh-vs, who asked for this in #325 and proposed #326 and #327. (#342)
 
   - A command that needs git and cannot find it now fails as `{git missing}`.
