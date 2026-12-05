@@ -1456,6 +1456,7 @@ for (const { message, reason, expected } of [
 for (const { command, expected } of [
   { command: "pending", expected: "Pending: /claude:plugin apply has nothing to change." },
   { command: "apply", expected: "Apply: nothing to change." },
+  { command: "reset", expected: "Reset: nothing to change." },
 ] as const) {
   test(`D-08 / D-14: renders the reconcile-pending-empty body line for ${command}`, () => {
     // arrange

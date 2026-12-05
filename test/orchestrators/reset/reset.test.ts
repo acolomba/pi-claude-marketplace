@@ -7,6 +7,7 @@ import { mock } from "strong-mock";
 import { RESET_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.messaging.ts";
 import { createResetScopes } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.ts";
 import { StateLockHeldError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 import { marketplaceRecord, pluginRecord } from "../scope-state-seeds.ts";
@@ -34,6 +35,8 @@ interface ResetPorts {
   readonly load?: (scope: Scope) => Promise<ExtensionState>;
   readonly rebuild?: (scope: Scope, accumulators: ScopePassAccumulators) => Promise<void>;
   readonly resync?: () => Promise<void>;
+  /** Whether `reportPasses` sent a cascade; true when absent. */
+  readonly sent?: boolean;
 }
 
 /** What the recorders saw, beside the one ordered log of every port call. */
@@ -75,7 +78,11 @@ function stateWithPlugin(scope: Scope, marketplace: string, plugin: string): Ext
 function createResetHarness(
   cwd: string,
   ports: ResetPorts,
-  overrides: { readonly scope?: Scope; readonly keepData?: boolean } = {},
+  overrides: {
+    readonly scope?: Scope;
+    readonly keepData?: boolean;
+    readonly ctx?: ExtensionContext;
+  } = {},
 ): ResetHarness {
   const log: string[] = [];
   const pi = mock<PiMcpRegistry>({ exactParams: true, name: "pi" });
@@ -113,7 +120,7 @@ function createResetHarness(
     reportPasses: (opts, accumulators, extras) => {
       log.push("report");
       reports.push({ opts, accumulators, extras });
-      return true;
+      return ports.sent ?? true;
     },
     newTransportContext: () => {
       transportContexts.count += 1;
@@ -503,4 +510,56 @@ test("a failed built-in resync is logged and stops nothing (NFR-2)", async (t) =
     "resync",
     "report",
   ]);
+});
+
+test("a run with no row sends Reset: nothing to change. once, never per scope (D-NBC-05)", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const boundary = createNotificationBoundary(1);
+  const harness = createResetHarness(cwd, { sent: false }, { ctx: boundary.ctx });
+  const resetScopes = createResetScopes(harness.composition);
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(boundary.notifications, [{ message: "Reset: nothing to change." }]);
+  boundary.verifyBoundary();
+});
+
+test("a run whose report sent a cascade sends nothing more", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const boundary = createNotificationBoundary(0);
+  const harness = createResetHarness(cwd, { sent: true }, { ctx: boundary.ctx });
+  const resetScopes = createResetScopes(harness.composition);
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(boundary.notifications, []);
+  assert.strictEqual(harness.reports.length, 1);
+  boundary.verifyBoundary();
+});
+
+test("a run that throws sends no empty-run advisory", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const boundary = createNotificationBoundary(0);
+  const rebuildError = new Error("rebuild failed");
+  const harness = createResetHarness(
+    cwd,
+    { sent: false, rebuild: () => Promise.reject(rebuildError) },
+    { scope: "project", ctx: boundary.ctx },
+  );
+  const resetScopes = createResetScopes(harness.composition);
+
+  // act & assert
+  await assert.rejects(resetScopes(harness.opts), (error: unknown) => {
+    assert.strictEqual(error, rebuildError);
+    return true;
+  });
+  assert.deepStrictEqual(boundary.notifications, []);
+  boundary.verifyBoundary();
 });

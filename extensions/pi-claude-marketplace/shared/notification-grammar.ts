@@ -917,6 +917,8 @@ export function renderReconcilePendingEmpty(
       return "Pending: /claude:plugin apply has nothing to change.";
     case "apply":
       return "Apply: nothing to change.";
+    case "reset":
+      return "Reset: nothing to change.";
   }
 }
 

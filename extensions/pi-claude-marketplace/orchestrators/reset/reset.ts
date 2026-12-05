@@ -2,6 +2,7 @@
 import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
+import { notify } from "../../shared/notification-dispatch.ts";
 import { runScopeIsolated } from "../reconcile/read-pass.ts";
 
 import { RESET_APPLIED_CONTEXT } from "./reset.messaging.ts";
@@ -265,6 +266,10 @@ export function createResetScopes(composition: {
 
     await resetEachScope(run, scopes);
     await resyncBuiltin(run);
-    reportRun(run);
+    // D-NBC-05: a run with no row at all says so once, as apply does. Reset
+    // is never a load, so no load-origin check applies.
+    if (!reportRun(run)) {
+      notify(opts.ctx, opts.run, { kind: "reconcile-pending-empty", command: "reset" });
+    }
   };
 }
