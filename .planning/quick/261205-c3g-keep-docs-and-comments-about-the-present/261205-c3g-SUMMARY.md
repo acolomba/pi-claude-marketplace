@@ -26,6 +26,10 @@ key-files:
     - docs/*.md
     - docs/research/claude-hook-config-syntax.md
     - docs/research/parity-gaps/hooks.md
+    - docs/research/parity-gaps/workflows.md
+    - docs/prd/*.md
+    - docs/competitive-analysis/*.md
+    - features/marketplace/ssh-source.feature
     - test/live-uat/README.md
     - eslint.config.js
     - scripts/pi.sh
@@ -36,10 +40,10 @@ decisions: []
 metrics:
   completed: 2026-12-05
 actuals:
-  tasks: 2
-  commits: 2
+  tasks: 3
+  commits: 3
 plan_head_before: ba42ec462
-plan_head_after: 71c835e89
+plan_head_after: b363062f7
 ---
 
 # Quick Task 261205-c3g: Keep docs and comments about the present Summary
@@ -53,6 +57,7 @@ The user decided these points on 2026-12-05.
 1. A comment is not a historical record. It states the rule and its decision ID.
 2. All four groups from the survey get cleaned: the codebase maps, the reference pages under `docs/`, the records that only grow, and the source comments.
 3. The TypeScript comment rule and the README skill each say so.
+4. The stale facts that the cleanup found are corrected on the same branch.
 
 ## What changed
 
@@ -64,33 +69,42 @@ The user decided these points on 2026-12-05.
 
 All of these are in commit `71c835e89`.
 
+## Stale facts corrected
+
+These statements were wrong, not only old. Commit `b363062f7` corrects them.
+
+- `docs/messaging-style-guide.md`, `docs/output-catalog.md`, and `docs/open-closed-proof.md`. Severity is the highest stamp that the producers put on their rows. The closed sets are type unions. The `notify()` signatures, the reload trailer rule, and the summary line wording match the code. The catalog has no account of the v1 and v2 grammars, and its severity table lists the usual stamp of each kind of row.
+- `docs/mcp-compatibility.md`. The page cites Pi 1.5.1, and its citations name the files of `@earendil-works/pi-mcp` that hold the code.
+- `docs/workflows-compatibility.md`. The page cites the engine by file and symbol at the declared floor. `docs/research/parity-gaps/workflows.md` and `docs/prd/parity-gaps-prd.md` name its sections in place of line numbers.
+- `.planning/codebase/`. The maps state the documentation build inputs, the Node that the local hooks run on, and where default exports exist.
+- `docs/competitive-analysis/`. The pages name the phase ledger without a count.
+- Comments and test titles. The labels of research lists and phase documents are removed, because they resolve only under `.planning/milestones/`.
+
 ## Verification
 
 - Each changed source file compares equal to its old version once its comments are removed. The comparison uses the TypeScript printer.
-- `npm run check` exits 0 on the tree of `71c835e89`, measured on macOS.
+- `npm run check` exits 0 on the tree of `71c835e89` and on the tree of `b363062f7`, measured on macOS.
+- In `b363062f7`, the test files differ from their old versions only in title strings, and each change removes text.
 - No tool directive line changed.
 - No link points at a removed or renamed heading, outside `.planning/milestones/`.
 
 ## Deviations
 
+- Test titles changed in `b363062f7`. The plan first kept titles out of scope, and the labels in them had no other fix.
 - The plan was written inline, with no planner or executor subagent. Subagents did the edits by file group, and the lead reviewed each diff.
 - The D-CF1-16 row is not in this change. The branch that raises the timeout trims it.
 - `CHANGELOG.md` has no entry. No pull request exists for this branch yet, and an entry needs its number.
 - The table format of `.planning/PROJECT.md` is unchanged. Its size comes from table padding, and a new format is a separate decision.
 
-## Left for a later task
+## Left unverified
 
-These are facts that look stale. They are not history, so this task did not change them.
+These statements were not checked against the code or a run, so they are unchanged.
 
-- `.planning/codebase/CONCERNS.md`: the list of documentation build inputs.
-- `.planning/codebase/STACK.md`: the statement about the Node setup of `.pre-commit-config.yaml`.
-- `.planning/codebase/CONVENTIONS.md`: "no default exports".
-- `docs/messaging-style-guide.md`: "Guide version: 2.0", and references to section numbers that the guide does not have.
-- `docs/workflows-compatibility.md`: passages about engines below the declared floor, and one version pin for source line citations.
-- `docs/mcp-compatibility.md`: the versions line names two Pi versions.
-- `docs/research/parity-gaps/workflows.md` and `docs/prd/parity-gaps-prd.md` cite the workflows page by line number.
-- `docs/competitive-analysis/` says that the install ledger has seven phases.
-- About 60 probe and assumption labels of the form `A<n>` or `E<n>` remain in source comments.
+- `docs/workflows-compatibility.md`: the table rows that say "runtime-measured against an earlier release", and the citations that name a file with no symbol.
+- `docs/mcp-compatibility.md`: the statements that the page marks as resting on an older release.
+- `docs/research/parity-gaps/workflows.md` and `docs/prd/parity-gaps-prd.md`: a few rows cite a claim that the workflows page no longer holds.
+- `test/live-uat/README.md` and the canaries under `test/live-uat/`: the engine versions that the canaries name.
+- `test/fixtures/hooks-notification-only.json`: a research label inside a JSON string, which is test data.
 
 ## Threat Flags
 
