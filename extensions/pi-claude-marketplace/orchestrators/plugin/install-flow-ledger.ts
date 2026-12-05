@@ -227,6 +227,13 @@ export interface InstallPluginOptions {
    */
   readonly applyDefaultEnabled?: boolean;
   /**
+   * D-NBC-04 / RST-07: when true, a root whose config entry declares
+   * `enabled: false` lands disabled through the same disable cascade DFEN-04
+   * uses, and no config is written, because the declaration already says so.
+   * Only the reset rebuild sets it; absent or false keeps today's behavior.
+   */
+  readonly honorDeclaredDisabled?: boolean;
+  /**
    * Test-only clone-cache seam override (see InstallLedgerOptions.cloneCacheSeam).
    * Production callers leave this undefined.
    */
@@ -589,6 +596,25 @@ function installRun(afterPlan: InstallAfterPlan | undefined): {
 }
 
 /**
+ * DFEN-04 / D-NBC-04: how the root lands. `stampDisabled` is DFEN-04's verdict:
+ * the caller asked for the default-enabled stamp, neither config layer states
+ * an opinion, and the plugin declares `defaultEnabled: false`; it alone writes
+ * `enabled: false` into the config. `landedDisabled` adds a root the caller
+ * installs as declared whose entry already says `enabled: false`; it drives the
+ * disable cascade and the row, and writes nothing (RST-07).
+ */
+function landingVerdict(
+  opts: Pick<InstallPluginOptions, "applyDefaultEnabled" | "honorDeclaredDisabled">,
+  declaredEnabled: boolean | undefined,
+  defaultEnabled: boolean,
+): { readonly stampDisabled: boolean; readonly landedDisabled: boolean } {
+  const stampDisabled =
+    opts.applyDefaultEnabled === true && declaredEnabled === undefined && !defaultEnabled;
+  const declaredDisabled = opts.honorDeclaredDisabled === true && declaredEnabled === false;
+  return { stampDisabled, landedDisabled: stampDisabled || declaredDisabled };
+}
+
+/**
  * PI-1..15 entrypoint. The function never re-throws -- failures surface
  * via a single `notify()` call carrying a `PluginFailedMessage`
  * (Pattern S-1 single chokepoint, IL-2 lint gate). Standalone-mode emits
@@ -898,8 +924,8 @@ async function installPluginWithTransaction(
         // Success: the install context this closure just produced.
         const installCtx = installed.root;
 
-        // DFEN-04 / DFEN-05: the install lands disabled only when all three hold
-        // -- the caller opted in, the user has stated NO opinion in EITHER of the
+        // DFEN-04 / DFEN-05: the install stamps itself disabled only when all
+        // three hold -- the caller opted in, the user has stated NO opinion in EITHER of the
         // scope's two physical config files (an explicit `enabled` wins in either
         // direction and is never overwritten; `isDeclaredEnabled` answers "is it
         // enabled", which is a different question), and the plugin's resolved
@@ -908,17 +934,20 @@ async function installPluginWithTransaction(
         // here. LAYER-09: the read spans both files because the merged view
         // reads `enabled` field by field, local first, whatever the write target
         // is; `current` stays the TARGET file and steers the write arms below and
-        // nothing else.
+        // nothing else. D-NBC-04: a caller that installs as declared also lands
+        // a root whose entry already says `enabled: false` disabled, with no
+        // stamp (`landingVerdict`).
         const declaredEnabled = resolveInstallDeclaredEnabled({
           current,
           other,
           targetIsLocal,
           key: rootKey,
         });
-        const landedDisabled =
-          opts.applyDefaultEnabled === true &&
-          declaredEnabled === undefined &&
-          !installed.root.resolved.defaultEnabled;
+        const { stampDisabled, landedDisabled } = landingVerdict(
+          opts,
+          declaredEnabled,
+          installed.root.resolved.defaultEnabled,
+        );
 
         // D-102-02: the disable cascade's cause, when it failed. Decided inside
         // the lock and reported to the post-guard path as its own outcome arm.
@@ -1007,13 +1036,13 @@ async function installPluginWithTransaction(
             plugin,
             locations,
             targetIsLocal,
-            // DFEN-04: the plugin key alone unless the install actually landed
+            // DFEN-04: the plugin key alone unless the install stamped itself
             // disabled, in which case the declaration carries it through.
             // D-04-02: no dependency plugin gets a key -- the config names only
             // the plugins the user asked for by name, and each dependency's
             // record carries `provenance: "dependency"`, which D-04-05's
             // reconcile exemption reads on the next reload.
-            pluginPatch: { ...(landedDisabled && { enabled: false }) },
+            pluginPatch: { ...(stampDisabled && { enabled: false }) },
             // LAYER-07 / D-MF-04: the config does declare every marketplace the
             // install added to the scope, a dependency's included, so the
             // desired state names what the scope now owns.
@@ -1029,7 +1058,7 @@ async function installPluginWithTransaction(
             scopeRoot: locations.scopeRoot,
             plugin,
             marketplace,
-            landedDisabled,
+            landedDisabled: stampDisabled,
           });
         }
 
