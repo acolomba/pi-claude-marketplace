@@ -58,16 +58,16 @@ Without `--home` or `PI_CODING_AGENT_DIR`, the Pi home is `<prefix>/home`, insid
 ## Checks
 
 ```bash
-npm run check          # full local gate: static checks, unit tests, direct coverage for every pair, integration and behavioral tests
+npm run check          # the full local gate
 npm run test:cucumber  # behavioral tests under features/
-npm run check:static   # typecheck, lint, fallow, format check, and gate scripts, in parallel
+npm run check:static   # static checks only, such as typecheck, lint, and format
 npm run lint:fix       # ESLint with autofixes
 npm run format         # Prettier autoformat
 SKIP=npm-check${SKIP:+,$SKIP} pre-commit run --all-files
 ```
 
-When a commit stages a file that the build or CI reads, the pre-commit hook runs `npm run check:commit`. It runs the static checks, the unit tests that have no source pair, and direct coverage for the staged source-test pairs only, so it is not a full check. Run `npm run check` before you open a pull request and after a merge, because a merge does not run the hook.
+When a commit stages a file that the build or CI reads, the pre-commit hook runs `npm run check:commit`, a faster check that covers less than the full gate. Run `npm run check` before you open a pull request and after a merge, because a merge does not run the hook.
 
-`npm run test:integration`, and so `npm run check`, first runs `node scripts/install-test-peers.mjs`. The script installs pi-mcp-adapter, pi-subagents, and pi-dynamic-workflows at the versions the suites run: the lowest version of each declared range. For pi-subagents, `test/integration/optional-peer-suite-versions.json` also names that version, 0.88.1 (D-PG1-02, D-CPR-01). It puts them in `node_modules/.cache/optional-peers`, never in `package.json` or `package-lock.json`. The first run after `npm ci` needs the npm registry. Later runs make no network request. npm runs with `--ignore-scripts` and takes only dependency versions published no later than the newest pinned peer, so every machine and CI install the same versions. A missing or different peer fails the integration tests, and the failure names the script. To force a fresh install, delete `node_modules/.cache/optional-peers`.
+The integration and behavioral tests need the optional companion extensions. `npm run check` installs them into a cache under `node_modules`, never into `package.json` or `package-lock.json`, so its first run needs the npm registry. If a test reports a missing or different companion, run `node scripts/install-test-peers.mjs`. The comment at the top of that script says which versions it installs.
 
-Every check fails on a warning, so a passing check prints little. `npm run check:static` prints one line for each step. `npm run check` adds one `Merged LCOV` line that names the merged coverage report. The other commands print nothing when they pass. A failing step prints its full output. In CI, where GitHub Actions sets the `CI` variable, every check prints its full output, including each passing test.
+Every check fails on a warning. A passing check prints little, and a failing step prints its full output. With the `CI` variable set, as in GitHub Actions, every check prints its full output.
