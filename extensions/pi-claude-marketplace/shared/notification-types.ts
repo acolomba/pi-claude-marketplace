@@ -1338,9 +1338,10 @@ export interface ReconcilePendingEmptyMessage {
   /**
    * D-08 / D-14: the command that found nothing to change. The text strategy
    * reads it to pick the wording; the JSON payload does not carry it, because
-   * `origin.commandId` already names the command.
+   * `origin.commandId` already names the command. `reset` uses the same
+   * advisory when a whole run changes nothing (D-NBC-05).
    */
-  readonly command: "pending" | "apply";
+  readonly command: "pending" | "apply" | "reset";
   /**
    * WR-06: the same free-text advisory body lines the cascade arm declares, on
    * the same terms -- caller-ordered, rendered verbatim, no token, no row. The

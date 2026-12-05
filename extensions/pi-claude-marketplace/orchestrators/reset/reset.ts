@@ -1,0 +1,275 @@
+// fallow-ignore-file unused-file -- consumed once index.ts composes the reset command (D-NBC-01)
+import { locationsFor } from "../../persistence/locations.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
+import { errorMessage } from "../../shared/errors.ts";
+import { notify } from "../../shared/notification-dispatch.ts";
+import { runScopeIsolated } from "../reconcile/read-pass.ts";
+
+import { RESET_APPLIED_CONTEXT } from "./reset.messaging.ts";
+
+import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { ExtensionState, loadState } from "../../persistence/state-io.ts";
+import type { ExtensionContext } from "../../platform/pi-api.ts";
+import type { NotificationRun } from "../../shared/notification-run.ts";
+import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { Scope } from "../../shared/types.ts";
+import type { PluginTransportContext } from "../github-transport.ts";
+import type { BuiltinRegistrationStepInput } from "../mcp/builtin-registration-step.ts";
+import type { PerEntryOutcome } from "../reconcile/apply-outcomes.ts";
+import type { ScopePassAccumulators } from "../reconcile/read-pass.ts";
+import type { ApplyReconcileOptions } from "../reconcile/types.ts";
+
+type ResetComposition = Parameters<typeof createResetScopes>[0];
+type ResetRunOptions = Parameters<ReturnType<typeof createResetScopes>>[0];
+
+/** What every scope of one reset run shares. */
+interface ResetRun {
+  readonly composition: ResetComposition;
+  readonly opts: ResetRunOptions;
+  readonly accumulators: ScopePassAccumulators;
+  readonly mcpConfigNotices: McpConfigNotice[];
+  readonly transportContext: PluginTransportContext;
+}
+
+/** The marketplace rows: `mp-added`, `mp-add-failed`, `mp-removed`, `mp-remove-failed`, `mp-remove-partial`. */
+type MarketplaceRow = Extract<PerEntryOutcome, { readonly kind: `mp-${string}` }>;
+
+function isMarketplaceRow(outcome: PerEntryOutcome): outcome is MarketplaceRow {
+  return outcome.kind.startsWith("mp-");
+}
+
+/**
+ * D-MB-10: brings Pi's built-in MCP registrations in line with the records on
+ * disk. NFR-2: a failure goes to the debug log and stops nothing, as on the
+ * load; the `/reload` the cascade asks for runs the resync again.
+ */
+async function resyncBuiltin(run: ResetRun): Promise<void> {
+  try {
+    await run.composition.resyncBuiltin({
+      pi: run.composition.pi,
+      ctx: run.opts.ctx,
+      snapshot: run.opts.run,
+    });
+  } catch (err) {
+    hookDebugLog(`MCP built-in resync skipped: ${errorMessage(err)}`, "mcp");
+  }
+}
+
+/** The `marketplace/plugin` keys and the marketplaces that the scope's rows already name. */
+function namedByRows(
+  outcomes: readonly PerEntryOutcome[],
+  scope: Scope,
+): { readonly plugins: ReadonlySet<string>; readonly marketplaces: ReadonlySet<string> } {
+  const plugins = new Set<string>();
+  const marketplaces = new Set<string>();
+  for (const outcome of outcomes) {
+    if (outcome.scope !== scope) {
+      continue;
+    }
+
+    if ("plugin" in outcome) {
+      plugins.add(`${outcome.marketplace}/${outcome.plugin}`);
+    } else if (isMarketplaceRow(outcome)) {
+      marketplaces.add(outcome.marketplace);
+    }
+  }
+
+  return { plugins, marketplaces };
+}
+
+/**
+ * RST-07: the rows of what the reset removed for good. The rebuild reports
+ * what it brings back; a plugin or a marketplace recorded before the sweep,
+ * which the scope no longer records and which no row names, gets one
+ * `uninstalled` or `removed` row here.
+ */
+function pushRemovedRows(
+  outcomes: PerEntryOutcome[],
+  scope: Scope,
+  swept: ExtensionState,
+  rebuilt: ExtensionState,
+): void {
+  const named = namedByRows(outcomes, scope);
+  for (const [marketplace, record] of Object.entries(swept.marketplaces)) {
+    const kept = rebuilt.marketplaces[marketplace];
+    for (const [plugin, pluginRecord] of Object.entries(record.plugins)) {
+      if (kept?.plugins[plugin] === undefined && !named.plugins.has(`${marketplace}/${plugin}`)) {
+        outcomes.push({
+          kind: "plugin-uninstalled",
+          scope,
+          marketplace,
+          plugin,
+          version: pluginRecord.version,
+        });
+      }
+    }
+
+    if (kept === undefined && !named.marketplaces.has(marketplace)) {
+      outcomes.push({ kind: "mp-removed", scope, marketplace });
+    }
+  }
+}
+
+/** Drops the hooks routing of every plugin the sweep removed, as `uninstall` does. */
+function dropRoutes(
+  hooksRouting: ResetRunOptions["hooksRouting"],
+  scope: Scope,
+  swept: ExtensionState,
+): void {
+  for (const [marketplace, record] of Object.entries(swept.marketplaces)) {
+    for (const plugin of Object.keys(record.plugins)) {
+      hooksRouting.removePluginConfigFromCache(scope, marketplace, plugin);
+    }
+  }
+
+  hooksRouting.rebuildRoutingTables();
+}
+
+/** Drops the completion caches of every marketplace the sweep removed, as `marketplace remove` does. */
+async function dropCompletionCaches(
+  completionCache: ResetRunOptions["completionCache"],
+  locations: ScopedLocations,
+  scope: Scope,
+  swept: ExtensionState,
+): Promise<void> {
+  for (const marketplace of Object.keys(swept.marketplaces)) {
+    // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
+    const pluginCachePath = await locations.pluginCacheFile(marketplace);
+    // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
+    await completionCache.dropMarketplaceCache(pluginCachePath, scope, marketplace);
+  }
+
+  await completionCache.invalidateMarketplaceNames(locations.marketplaceNamesCacheFile, scope);
+}
+
+/**
+ * D-NBC-01: one scope of a reset run. The sweep removes the scope's records and
+ * files; a sweep that refuses has already pushed its row, so the scope stops
+ * there and the next scope still runs (D-NBC-05, RST-08). Otherwise the session
+ * caches drop what the sweep removed, the built-in MCP resync unregisters its
+ * servers, and the rebuild runs apply's step code for the scope (D-NBC-03).
+ */
+async function resetScope(run: ResetRun, scope: Scope): Promise<void> {
+  const { composition, opts, accumulators } = run;
+  const locations = locationsFor(scope, opts.cwd);
+  const swept = await composition.sweepScope(locations, {
+    keepData: opts.keepData,
+    outcomes: accumulators.outcomes,
+    mcpConfigNotices: run.mcpConfigNotices,
+  });
+  if (swept === undefined) {
+    return;
+  }
+
+  dropRoutes(opts.hooksRouting, scope, swept);
+  await dropCompletionCaches(opts.completionCache, locations, scope, swept);
+  await resyncBuiltin(run);
+  await composition.rebuildScope(
+    {
+      ctx: opts.ctx,
+      run: opts.run,
+      cwd: opts.cwd,
+      hooksRouting: opts.hooksRouting,
+      completionCache: opts.completionCache,
+      transportContext: run.transportContext,
+    },
+    scope,
+    accumulators,
+  );
+  await runScopeIsolated(scope, accumulators.outcomes, async () => {
+    const rebuilt = await composition.loadState(locations.extensionRoot, {
+      persistMigration: false,
+    });
+    pushRemovedRows(accumulators.outcomes, scope, swept, rebuilt);
+  });
+}
+
+/** Sends the run's one cascade under the `Reset` label; returns whether it was sent. */
+function reportRun(run: ResetRun): boolean {
+  return run.composition.reportPasses({ ctx: run.opts.ctx, run: run.opts.run }, run.accumulators, {
+    context: RESET_APPLIED_CONTEXT,
+    mcpConfigNotices: run.mcpConfigNotices,
+  });
+}
+
+/**
+ * Runs every scope in turn. APPLYTHROW-01: a throw ends the run after earlier
+ * steps have committed, so their rows and the `/reload` hint go out before the
+ * throw reaches the caller.
+ */
+async function resetEachScope(run: ResetRun, scopes: readonly Scope[]): Promise<void> {
+  try {
+    for (const scope of scopes) {
+      // eslint-disable-next-line no-await-in-loop -- the project scope finishes before the user scope, as apply runs them
+      await resetScope(run, scope);
+    }
+  } catch (err) {
+    reportRun(run);
+    throw err;
+  }
+}
+
+/**
+ * D-NBC-01 / RST-01: creates the reset operation. It runs the project scope,
+ * then the user scope, or only the scope it is given. Each scope is swept, then
+ * rebuilt through apply's step code; after the last scope a second built-in
+ * MCP resync registers the rebuilt servers. The run reports one cascade
+ * labelled `Reset`. The module writes no config file and names no git
+ * surface: the rebuild port is its only path to the network (RST-07,
+ * D-NBC-03).
+ */
+export function createResetScopes(composition: {
+  readonly loadState: typeof loadState;
+  readonly pi: BuiltinRegistrationStepInput["pi"];
+  readonly resyncBuiltin: (input: BuiltinRegistrationStepInput) => Promise<void>;
+  readonly sweepScope: (
+    locations: ScopedLocations,
+    options: {
+      readonly keepData: boolean;
+      readonly outcomes: PerEntryOutcome[];
+      readonly mcpConfigNotices: McpConfigNotice[];
+    },
+  ) => Promise<ExtensionState | undefined>;
+  readonly rebuildScope: (
+    opts: ApplyReconcileOptions & { readonly transportContext: PluginTransportContext },
+    scope: Scope,
+    accumulators: ScopePassAccumulators,
+  ) => Promise<void>;
+  readonly reportPasses: (
+    opts: Pick<ApplyReconcileOptions, "ctx" | "run">,
+    accumulators: ScopePassAccumulators,
+    extras: {
+      readonly context: typeof RESET_APPLIED_CONTEXT;
+      readonly mcpConfigNotices: readonly McpConfigNotice[];
+    },
+  ) => boolean;
+  readonly newTransportContext: () => PluginTransportContext;
+}): (opts: {
+  readonly ctx: ExtensionContext;
+  readonly run: NotificationRun;
+  readonly cwd: string;
+  readonly hooksRouting: ApplyReconcileOptions["hooksRouting"];
+  readonly completionCache: ApplyReconcileOptions["completionCache"];
+  readonly scope?: Scope;
+  readonly keepData: boolean;
+}) => Promise<void> {
+  return async function resetScopes(opts): Promise<void> {
+    const scopes: readonly Scope[] = opts.scope === undefined ? ["project", "user"] : [opts.scope];
+    const run: ResetRun = {
+      composition,
+      opts,
+      accumulators: { outcomes: [], migration: { rows: [], notices: [] } },
+      mcpConfigNotices: [],
+      // D-SG-18: one transport context, shared by every rebuild of the run.
+      transportContext: composition.newTransportContext(),
+    };
+
+    await resetEachScope(run, scopes);
+    await resyncBuiltin(run);
+    // D-NBC-05: a run with no row at all says so once, as apply does. Reset
+    // is never a load, so no load-origin check applies.
+    if (!reportRun(run)) {
+      notify(opts.ctx, opts.run, { kind: "reconcile-pending-empty", command: "reset" });
+    }
+  };
+}
