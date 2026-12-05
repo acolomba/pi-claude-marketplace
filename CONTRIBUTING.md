@@ -55,6 +55,25 @@ scripts/pi.sh --home tmp/pi-home
 
 Without `--home` or `PI_CODING_AGENT_DIR`, the Pi home is `<prefix>/home`, inside the script's private npm prefix. That home starts without `auth.json` and `models.json`, so log in once with `/login` or set your provider's environment variables.
 
+## Recording the demos
+
+The GIFs in `demos/` are recordings of the [VHS](https://github.com/charmbracelet/vhs) tapes next to them (`demos/<name>.tape`). To record them again:
+
+```bash
+npm run demos              # every tape
+npm run demos -- browse    # one tape
+```
+
+The command needs `vhs`, `ttyd`, `ffmpeg`, `node`, and `git` on `PATH`.
+
+Each tape runs Pi in a new temporary sandbox with its own home and working directory. A recording does not read or change your Pi settings, your sessions, or your git configuration. Pi uses the scripted model of the behavioral tests, so you do not need to log in. The model's replies for a tape are in `demos/<name>.model.json`.
+
+The tapes need network access. They add real marketplaces from GitHub, and the context7 demo calls the Context7 server.
+
+`--keep` keeps the sandboxes so you can look at them. For all options, run `scripts/record-demos.sh --help`. If you run a tape with `vhs` alone, it stops at once: the tape requires the `demo-pi` launcher, and only `npm run demos` provides it.
+
+The GIFs are stored with Git LFS, so install `git-lfs` before you commit a new recording. Look at the GIF before you commit it.
+
 ## Checks
 
 ```bash
