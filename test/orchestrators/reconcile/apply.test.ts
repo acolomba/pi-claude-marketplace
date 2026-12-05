@@ -72,10 +72,13 @@ import { createPluginTransportContext } from "../../../extensions/pi-claude-mark
 import { createUninstallOperation } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import {
   createApplyReconcile,
+  createRebuildScopePass,
   createScopeDependencyInstall,
+  reportApplyPasses,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts";
 import { buildScopeSatisfactionVerdict } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/dependency-verdict.ts";
 import { planReconcile } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/plan.ts";
+import { RECONCILE_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/reconcile.messaging.ts";
 import { emptyReconcilePlan } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import { loadConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import { mergeScopeConfigs } from "../../../extensions/pi-claude-marketplace/persistence/config-merge.ts";
@@ -111,7 +114,10 @@ import type { ParsedSource } from "../../../extensions/pi-claude-marketplace/dom
 import type { PluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type { GitOps } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type * as ApplyOrchestrator from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts";
-import type { ReconcileStateReader } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/read-pass.ts";
+import type {
+  ReconcileStateReader,
+  ScopePassAccumulators,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/read-pass.ts";
 import type {
   ApplyReconcileOptions,
   McpMigrationStep,
@@ -867,7 +873,12 @@ test("apply.ts exposes the reconcile factories and no composed value", async () 
   const exportNames = Object.keys(applyModule);
 
   // assert
-  assert.deepStrictEqual(exportNames, ["createApplyReconcile", "createScopeDependencyInstall"]);
+  assert.deepStrictEqual(exportNames, [
+    "createApplyReconcile",
+    "createRebuildScopePass",
+    "createScopeDependencyInstall",
+    "reportApplyPasses",
+  ]);
 });
 
 describe("applyReconcile", () => {
@@ -11796,6 +11807,333 @@ describe("D-SG-18 / D-SG-22: apply's plugin transport context", () => {
       },
       { made: 0, probes: 1, rows: ["secrets-vault@mp failed", "secrets-vault@mp failed"] },
     );
+    verifyBoundary();
+  });
+});
+
+// ─── D-NBC-04: the reset command's rebuild pass and its report ──────────────
+
+interface DeclaredScope {
+  readonly cwd: string;
+  readonly project: ScopedLocations;
+  /** The bytes of `claude-plugins.json` as written. */
+  readonly baseBytes: string;
+}
+
+/**
+ * A project scope whose base config declares the path marketplace `mp` and
+ * `declared`, and whose state records `mp` with the `recorded` plugins.
+ */
+async function seedDeclaredScope(
+  t: TestContext,
+  label: string,
+  trees: Readonly<Record<string, PluginTree>>,
+  declared: Readonly<Record<string, { readonly enabled?: boolean }>>,
+  recorded: Readonly<Record<string, Omit<RecordSeed, "pluginRoot">>> = {},
+): Promise<DeclaredScope> {
+  const { cwd, project } = await createHermeticScopes(t, label);
+  const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(
+    cwd,
+    "mp-src",
+    "mp",
+    trees,
+  );
+  const baseBytes = configBytes({
+    marketplaces: { mp: { source: marketplaceRoot } },
+    plugins: declared,
+  });
+  await writeUnder(project.baseConfigJsonPath, baseBytes);
+  await seedState(project, {
+    schemaVersion: 3,
+    marketplaces: {
+      mp: marketplaceRecord({
+        cwd,
+        scope: "project",
+        marketplace: "mp",
+        rawSource: marketplaceRoot,
+        manifestPath,
+        marketplaceRoot,
+        plugins: Object.fromEntries(
+          Object.entries(recorded).map(([plugin, record]) => [
+            plugin,
+            pluginRecord({ ...record, pluginRoot: path.join(marketplaceRoot, "plugins", plugin) }),
+          ]),
+        ),
+      }),
+    },
+  });
+  return { cwd, project, baseBytes };
+}
+
+/** Empty accumulators, as the reset command opens them for its rebuild. */
+function rebuildAccumulators(): ScopePassAccumulators {
+  return { outcomes: [], migration: { rows: [], notices: [] } };
+}
+
+/**
+ * Runs the rebuild pass over the project scope of `cwd` with an offline git
+ * edge and a transport context whose probe refuses, and returns what it
+ * collected. The boundary states no emission, so any notify fails the case.
+ */
+async function rebuildProjectScope(cwd: string): Promise<ScopePassAccumulators> {
+  const accumulators = rebuildAccumulators();
+  const { ctx, verifyBoundary } = createNotificationBoundary(0);
+  const rebuildScope = createRebuildScopePass({ loadState });
+  await rebuildScope(
+    {
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      gitOps: createOfflineGitOps().gitOps,
+      completionCache: createCompletionCache(),
+      hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      transportContext: countingTransportContext({ count: 0 }, () =>
+        Promise.reject(new Error(PROBE_REFUSED)),
+      ),
+    },
+    "project",
+    accumulators,
+  );
+  verifyBoundary();
+  return accumulators;
+}
+
+/** reconcile's own row policies under the reset command's label. */
+const RESET_LABELLED_CONTEXT = {
+  Messaging: { label: "Reset" },
+  rowPolicies: RECONCILE_APPLIED_CONTEXT.rowPolicies,
+};
+
+describe("createRebuildScopePass", () => {
+  test("RST-07: a bare entry whose manifest defaults to disabled installs enabled, keeps the config bytes, and notifies nothing", async (t) => {
+    // arrange
+    const { cwd, project, baseBytes } = await seedDeclaredScope(
+      t,
+      "rebuild-bare",
+      { quiet: { entryDefaultEnabled: false, skill: "clean" } },
+      { "quiet@mp": {} },
+    );
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators, {
+      outcomes: [
+        {
+          kind: "plugin-installed",
+          scope: "project",
+          marketplace: "mp",
+          plugin: "quiet",
+          version: "1.0.0",
+          dependencies: [],
+        },
+      ],
+      migration: { rows: [], notices: [] },
+    });
+    assert.equal((await recordFor(project, "mp", "quiet"))?.enabled, true);
+    assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), baseBytes);
+    assert.equal(await pathExists(project.localConfigJsonPath), false);
+  });
+  test("RST-03: an unrecorded plugin declared disabled comes back disabled with one plain disabled row", async (t) => {
+    // arrange
+    const { cwd, project, baseBytes } = await seedDeclaredScope(
+      t,
+      "rebuild-declared-disabled",
+      { quiet: { skill: "clean" } },
+      { "quiet@mp": { enabled: false } },
+    );
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators.outcomes, [
+      {
+        kind: "plugin-disabled",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "quiet",
+        version: "1.0.0",
+      },
+    ]);
+    assert.equal((await recordFor(project, "mp", "quiet"))?.enabled, false);
+    assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), baseBytes);
+    assert.equal(await pathExists(project.localConfigJsonPath), false);
+  });
+
+  test("RST-03: a recorded plugin declared disabled is left to the toggle step", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "rebuild-declared-disabled-recorded",
+      { quiet: { skill: "clean" } },
+      { "quiet@mp": { enabled: false } },
+      { quiet: { enabled: false } },
+    );
+    const recordBefore = await recordFor(project, "mp", "quiet");
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators.outcomes, []);
+    assert.deepStrictEqual(await recordFor(project, "mp", "quiet"), recordBefore);
+  });
+
+  test("RST-03: a declared disabled plugin the catalog does not offer reports apply's install failure", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "rebuild-declared-disabled-missing",
+      { quiet: { skill: "clean" } },
+      { "ghost@mp": { enabled: false } },
+    );
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators.outcomes, [
+      {
+        kind: "plugin-install-failed",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "ghost",
+        reason: "not in manifest",
+      },
+    ]);
+    assert.equal(await recordFor(project, "mp", "ghost"), undefined);
+  });
+
+  test("RST-03 / D-09-07: a declared disabled dependency the cascade installs ends disabled, holding its dependent down", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "rebuild-declared-disabled-dependency",
+      {
+        "deploy-kit": { dependencies: ["secrets-vault"], skill: "clean" },
+        "secrets-vault": { skill: "clean" },
+      },
+      { "deploy-kit@mp": {}, "secrets-vault@mp": { enabled: false } },
+    );
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators.outcomes, [
+      {
+        kind: "plugin-installed",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "deploy-kit",
+        version: "1.0.0",
+        dependencies: [],
+      },
+      {
+        kind: "plugin-disabled",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "secrets-vault",
+        version: "1.0.0",
+      },
+      {
+        kind: "plugin-dependency-disabled",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "deploy-kit",
+        version: "1.0.0",
+        reasons: ["dependency unsatisfied"],
+        cause: new Error('Enable "secrets-vault@mp" or uninstall "deploy-kit@mp"'),
+      },
+    ]);
+    assert.deepStrictEqual(
+      {
+        deployKit: (await recordFor(project, "mp", "deploy-kit"))?.enabled,
+        secretsVault: (await recordFor(project, "mp", "secrets-vault"))?.enabled,
+      },
+      { deployKit: false, secretsVault: false },
+    );
+  });
+
+  test("RST-03: the apply command leaves an unrecorded plugin declared disabled uninstalled", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "apply-declared-disabled",
+      { quiet: { skill: "clean" } },
+      { "quiet@mp": { enabled: false } },
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcile({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      gitOps: createOfflineGitOps().gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [APPLY_EMPTY_NOTICE]);
+    assert.equal(await recordFor(project, "mp", "quiet"), undefined);
+    verifyBoundary();
+  });
+});
+
+describe("reportApplyPasses", () => {
+  test("D-NBC-04: sends the cascade under the caller's label, then the caller's notices before the carried ones", () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+    const accumulators = rebuildAccumulators();
+    accumulators.outcomes.push({
+      kind: "mp-added",
+      scope: "project",
+      marketplace: "mp",
+      mcpConfigNotices: [{ kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" }],
+    });
+
+    // act
+    const reported = reportApplyPasses({ ctx, run: runWithNothingLoaded() }, accumulators, {
+      context: RESET_LABELLED_CONTEXT,
+      mcpConfigNotices: [{ kind: "comments-dropped", scope: "user", file: "mcp-adapter.json" }],
+    });
+
+    // assert
+    assert.equal(reported, true);
+    assert.deepStrictEqual(notifications, [
+      { message: "● mp [project] (added)\n\nReset: 1 success" },
+      {
+        message:
+          "MCP config comments removed.\n" +
+          "\n" +
+          "The user-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.\n" +
+          "The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
+        severity: "warning",
+      },
+    ]);
+    verifyBoundary();
+  });
+
+  test("RECON-05: no outcome reports nothing, not even the caller's notices", () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+
+    // act
+    const reported = reportApplyPasses(
+      { ctx, run: runWithNothingLoaded() },
+      rebuildAccumulators(),
+      {
+        context: RESET_LABELLED_CONTEXT,
+        mcpConfigNotices: [{ kind: "comments-dropped", scope: "user", file: "mcp-adapter.json" }],
+      },
+    );
+
+    // assert
+    assert.equal(reported, false);
+    assert.deepStrictEqual(notifications, []);
     verifyBoundary();
   });
 });

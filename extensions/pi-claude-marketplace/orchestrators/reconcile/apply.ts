@@ -92,6 +92,8 @@
 // adds keep the marketplace path's rule and probe on every GitHub clone; each
 // add's note rides its outcome.
 
+import { isDeclaredEnabled } from "../../persistence/config-io.ts";
+import { loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { declaredDependencies } from "../../shared/concerns/soft-dep.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -156,6 +158,7 @@ import {
   enabledMoveOutcome,
   failedRowFromOutcome,
 } from "./notify.ts";
+import { planReconcile } from "./plan.ts";
 import {
   closeScopePass,
   notifyScopePasses,
@@ -164,19 +167,27 @@ import {
   readPlainPlanForScope,
   runScopeIsolated,
 } from "./read-pass.ts";
+import { RECONCILE_APPLIED_CONTEXT } from "./reconcile.messaging.ts";
 
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
+import type { CommandContext } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { GitHubCloneNotes, PluginTransportContext } from "../github-transport.ts";
 import type { IndexFailure } from "../plugin/dependency-index.ts";
 import type { EnableDegradationSignals } from "../plugin/enable-disable.ts";
 import type { UninstallPluginOperation } from "../plugin/uninstall.ts";
-import type { MovedDependency, PluginUpdateOutcome, ScopeDependencyInstallFn } from "../types.ts";
+import type {
+  InstallPluginOutcome,
+  MovedDependency,
+  PluginUpdateOutcome,
+  ScopeDependencyInstallFn,
+} from "../types.ts";
 import type {
   PerEntryOutcome,
   PluginConvergedOutcome,
   PluginDependencyDisabledOutcome,
+  PluginDisabledOutcome,
   PluginEnableFailedOutcome,
 } from "./apply-outcomes.ts";
 import type { CascadeStep, ConvergenceCascade, PlannedMove } from "./convergence.ts";
@@ -188,10 +199,14 @@ import type {
   PlannedDependencyDisable,
   PlannedDependencyInstall,
   PlannedPluginEnable,
+  PlannedPluginInstall,
   PlannedPluginUninstall,
   ReconcilePlan,
   ScopeReadResult,
 } from "./types.ts";
+
+/** The `apply` command's own report: reconcile's label and no extra notice. */
+const APPLY_REPORT = { context: RECONCILE_APPLIED_CONTEXT, mcpConfigNotices: [] } as const;
 
 /**
  * D-SG-18 / D-SG-19: the options of one `applyReconcile` run, with the run's
@@ -200,6 +215,12 @@ import type {
  */
 type ApplyRunOptions = ApplyReconcileOptions & {
   readonly transportContext: PluginTransportContext;
+  /**
+   * D-NBC-04 / RST-07: the reset rebuild installs each declared plugin as
+   * declared and writes no config file, so it asks no install for the
+   * DFEN-04 default-enabled stamp. The `apply` command leaves it unset.
+   */
+  readonly installAsDeclared?: boolean;
 };
 
 /**
@@ -560,12 +581,12 @@ function movedDependencyOutcomes(
  */
 async function applyPluginInstalls(
   opts: ApplyRunOptions,
-  plan: ReconcilePlan,
+  installs: readonly PlannedPluginInstall[],
   outcomes: PerEntryOutcome[],
 ): Promise<boolean> {
   const installPlugin = createInstallOperation(opts.hooksRouting, opts.completionCache);
   let installed = false;
-  for (const op of plan.pluginsToInstall) {
+  for (const op of installs) {
     const transportContext = withOwnCloneNotes(opts.transportContext);
     // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
     const result = await installPlugin({
@@ -579,12 +600,17 @@ async function applyPluginInstalls(
       // UPD-DEP-D1 / MISS-01: apply's missing-dependency step installs what a
       // moved dependency's new version needs, as `pending` previews it.
       dependencyInstallsFollow: true,
-      // DFEN-04 / D-102-04: unconditional on this path. A user who hand-adds
-      // a bare `"p@mp": {}` entry has declared WHICH plugin, not WHETHER it
-      // is enabled -- which is the gap the plugin's own `defaultEnabled`
-      // exists to fill. An entry that DOES carry `enabled` is untouched: the
-      // install's own precedence gate answers only the absent key.
-      applyDefaultEnabled: true,
+      // DFEN-04 / D-102-04: `apply` stamps a bare entry's manifest default. A
+      // user who hand-adds a bare `"p@mp": {}` entry has declared WHICH
+      // plugin, not WHETHER it is enabled -- which is the gap the plugin's own
+      // `defaultEnabled` exists to fill. An entry that DOES carry `enabled` is
+      // untouched: the install's own precedence gate answers only the absent
+      // key. D-NBC-04 / RST-07: the reset rebuild asks for no stamp, so a bare
+      // entry installs enabled, as declared, and no config is written.
+      applyDefaultEnabled: opts.installAsDeclared !== true,
+      // D-NBC-04 / RST-03: the rebuild lands an entry declared `enabled:
+      // false` disabled, and writes nothing, since the entry already says so.
+      ...(opts.installAsDeclared === true && { honorDeclaredDisabled: true }),
       // DFEN-05 / D-102-04: address the physical file the declaration lives
       // in, from the merge provenance the planner recorded. Both the
       // precedence read and the stamp follow this selection; a base-file read
@@ -595,85 +621,169 @@ async function applyPluginInstalls(
       ...(op.configSource === "local" && { local: true }),
       transportContext,
     });
-    const { notes } = transportContext;
-    const clone = cloneNoteOf(notes, `${op.plugin}@${op.marketplace}`);
-    // UPD-DEP-D1: the dependencies the install moved into range first report
-    // as the catalog moves they are, so `apply` lists every change it made.
-    outcomes.push(...movedDependencyOutcomes(op.scope, result.movedDependencies ?? [], notes));
-    installed ||= result.status === "installed";
-
-    if (result.status === "installed" && result.landedDisabled === true) {
-      // DFEN-04: the install ran whole and then unstaged, because the
-      // plugin's declaration said so. Reuse the EXISTING disabled outcome
-      // kind rather than reporting `(installed)` over a record that is
-      // disabled -- one row contradicting its own record teaches the user to
-      // distrust every other row in the same cascade. The projection's
-      // `(disabled)` arm hard-codes both soft-dep flags false (ENBL-15 /
-      // D-100-06), so this push needs no `dependencies` counterpart.
-      //
-      // The row inherits that arm's `needsReload: true` while the standalone
-      // install-disabled row stamps `false`. The asymmetry is deliberate:
-      // nothing net entered or left Pi's resource view inside the standalone
-      // command, whereas this row shares the realized-transition arm every
-      // other reconcile disable uses.
-      outcomes.push({
-        kind: "plugin-disabled",
-        scope: op.scope,
-        marketplace: op.marketplace,
-        plugin: op.plugin,
-        // DFEN-04 / OUT-01: name the author-declared cause, exactly as the
-        // standalone row does. This is the surface that needs it MOST -- the
-        // user hand-added a bare entry and reloaded, and without the token a
-        // plugin silently arrives inert under a row indistinguishable from a
-        // disable they asked for.
-        reasons: ["installs disabled"],
-        // OUT-04 / D-102-10: same reason -- an unrequested disable has to name
-        // the remedy. The toggle arm below stamps neither field.
-        enableHint: true,
-        // The version slot every other reconcile `(disabled)` row fills.
-        version: result.version,
-        // D-SG-22: the install cloned before its disable cascade ran, so the
-        // row names that clone, as the `(installed)` row below does.
-        ...clone,
-        // S2 / PR #51: the post-commit warnings are collected on this path
-        // exactly as on the install path -- none of the collection sites are
-        // gated on the disabled verdict -- so drop them here and a permission
-        // error on `pluginDataDir` or a preserved foreign agent file is
-        // silently discarded, though both are still on disk.
-        ...(result.postCommitWarnings !== undefined &&
-          result.postCommitWarnings.length > 0 && {
-            postCommitWarnings: result.postCommitWarnings,
-          }),
-        // AFILE-04: the install rewrote the MCP config before its disable
-        // cascade unstaged it again, so the notices ride this row too.
-        ...carriedMcpConfigNotices(result),
-      });
-    } else if (result.status === "installed") {
-      outcomes.push({
-        kind: "plugin-installed",
-        scope: op.scope,
-        marketplace: op.marketplace,
-        plugin: op.plugin,
-        version: result.version,
-        dependencies: declaredDependencies(result),
-        ...clone,
-        // S2 / PR #51: propagate post-commit warnings so the cascade
-        // caller can surface them to the operator (mirrors the
-        // `pushDiagnostic` channel in
-        // `import/execute.ts::installOnePlannedPlugin`).
-        ...(result.postCommitWarnings !== undefined &&
-          result.postCommitWarnings.length > 0 && {
-            postCommitWarnings: result.postCommitWarnings,
-          }),
-        ...installedRowDegradation(result),
-        ...carriedMcpConfigNotices(result),
-      });
-    } else {
-      outcomes.push(...installFailedOutcomes(op, result, outcomes, notes));
-    }
+    const landed = pushInstallOutcomes(opts, op, result, transportContext.notes, outcomes);
+    installed ||= landed;
   }
 
   return installed;
+}
+
+/**
+ * DFEN-04 / OUT-01 / OUT-04: the cause and the remedy of an install that
+ * landed disabled because the plugin's own `defaultEnabled` said so. The
+ * cause names the author-declared reason, exactly as the standalone row does.
+ * This is the surface that needs it MOST -- the user hand-added a bare entry
+ * and reloaded, and without the token a plugin silently arrives inert under a
+ * row indistinguishable from a disable they asked for. The remedy (D-102-10)
+ * is needed for the same reason: an unrequested disable has to name it. The
+ * toggle arm stamps neither field, and neither does an install the reset
+ * rebuild landed disabled, because its entry declared `enabled: false`
+ * (D-NBC-04).
+ */
+const INSTALLS_DISABLED_CAUSE = {
+  reasons: ["installs disabled"],
+  enableHint: true,
+} as const satisfies Pick<PluginDisabledOutcome, "reasons" | "enableHint">;
+
+/**
+ * The rows of one config install: the dependency moves it made, then its
+ * `(installed)` or `(disabled)` row, or its failure rows. Returns whether it
+ * installed. Both of the rebuild's install steps and `apply`'s fold through
+ * it, so their row shapes are one.
+ */
+function pushInstallOutcomes(
+  opts: ApplyRunOptions,
+  op: PlannedPluginInstall,
+  result: InstallPluginOutcome,
+  notes: GitHubCloneNotes,
+  outcomes: PerEntryOutcome[],
+): boolean {
+  const clone = cloneNoteOf(notes, `${op.plugin}@${op.marketplace}`);
+  // UPD-DEP-D1: the dependencies the install moved into range first report
+  // as the catalog moves they are, so `apply` lists every change it made.
+  outcomes.push(...movedDependencyOutcomes(op.scope, result.movedDependencies ?? [], notes));
+  if (result.status !== "installed") {
+    outcomes.push(...installFailedOutcomes(op, result, outcomes, notes));
+    return false;
+  }
+
+  if (result.landedDisabled === true) {
+    // DFEN-04: the install ran whole and then unstaged, because the
+    // plugin's declaration said so. Reuse the EXISTING disabled outcome
+    // kind rather than reporting `(installed)` over a record that is
+    // disabled -- one row contradicting its own record teaches the user to
+    // distrust every other row in the same cascade. The projection's
+    // `(disabled)` arm hard-codes both soft-dep flags false (ENBL-15 /
+    // D-100-06), so this push needs no `dependencies` counterpart.
+    //
+    // The row inherits that arm's `needsReload: true` while the standalone
+    // install-disabled row stamps `false`. The asymmetry is deliberate:
+    // nothing net entered or left Pi's resource view inside the standalone
+    // command, whereas this row shares the realized-transition arm every
+    // other reconcile disable uses.
+    outcomes.push({
+      kind: "plugin-disabled",
+      scope: op.scope,
+      marketplace: op.marketplace,
+      plugin: op.plugin,
+      ...(opts.installAsDeclared !== true && INSTALLS_DISABLED_CAUSE),
+      // The version slot every other reconcile `(disabled)` row fills.
+      version: result.version,
+      // D-SG-22: the install cloned before its disable cascade ran, so the
+      // row names that clone, as the `(installed)` row below does.
+      ...clone,
+      // S2 / PR #51: the post-commit warnings are collected on this path
+      // exactly as on the install path -- none of the collection sites are
+      // gated on the disabled verdict -- so drop them here and a permission
+      // error on `pluginDataDir` or a preserved foreign agent file is
+      // silently discarded, though both are still on disk.
+      ...(result.postCommitWarnings !== undefined &&
+        result.postCommitWarnings.length > 0 && {
+          postCommitWarnings: result.postCommitWarnings,
+        }),
+      // AFILE-04: the install rewrote the MCP config before its disable
+      // cascade unstaged it again, so the notices ride this row too.
+      ...carriedMcpConfigNotices(result),
+    });
+    return true;
+  }
+
+  outcomes.push({
+    kind: "plugin-installed",
+    scope: op.scope,
+    marketplace: op.marketplace,
+    plugin: op.plugin,
+    version: result.version,
+    dependencies: declaredDependencies(result),
+    ...clone,
+    // S2 / PR #51: propagate post-commit warnings so the cascade
+    // caller can surface them to the operator (mirrors the
+    // `pushDiagnostic` channel in
+    // `import/execute.ts::installOnePlannedPlugin`).
+    ...(result.postCommitWarnings !== undefined &&
+      result.postCommitWarnings.length > 0 && {
+        postCommitWarnings: result.postCommitWarnings,
+      }),
+    ...installedRowDegradation(result),
+    ...carriedMcpConfigNotices(result),
+  });
+  return true;
+}
+
+/**
+ * D-NBC-04 / RST-03: the reset rebuild's install of every plugin the config
+ * declares `enabled: false` and the scope does not record, so it comes back
+ * disabled. `apply` never runs it: an unrecorded disabled declaration stays
+ * unrecorded there. It runs after the config installs, so a plugin a declared
+ * plugin's dependency cascade installed is recorded by then and left to the
+ * refreshed toggle plan (D-09-07), which disables it.
+ *
+ * Its installs go through `applyPluginInstalls`, so they carry the same
+ * options and fold into the same rows. A read that throws becomes the
+ * `state.json` row every isolated step reports and installs nothing (WR-01).
+ * Returns whether any install landed.
+ */
+async function applyDeclaredDisabledInstalls(
+  reader: ReconcileStateReader,
+  opts: ApplyRunOptions,
+  scope: Scope,
+  outcomes: PerEntryOutcome[],
+): Promise<boolean> {
+  if (opts.installAsDeclared !== true) {
+    return false;
+  }
+
+  let installs: readonly PlannedPluginInstall[] = [];
+  await runScopeIsolated(scope, outcomes, async () => {
+    installs = await declaredDisabledInstalls(reader, scope, opts.cwd);
+  });
+  return applyPluginInstalls(opts, installs, outcomes);
+}
+
+/**
+ * The installs of the scope's declared-disabled, unrecorded plugins. The
+ * planner's install rule for a declared-enabled entry is the rule this step
+ * needs -- a well-formed key, a declared marketplace and the recorded name it
+ * claims, and no record -- so the step hands the planner those entries alone,
+ * each declared enabled, and takes its install bucket (D-04).
+ */
+async function declaredDisabledInstalls(
+  reader: ReconcileStateReader,
+  scope: Scope,
+  cwd: string,
+): Promise<readonly PlannedPluginInstall[]> {
+  const locations = locationsFor(scope, cwd);
+  const { merged } = await loadMergedScopeConfig(locations);
+  const state = await reader.loadState(locations.extensionRoot);
+  const plugins = Object.fromEntries(
+    Object.entries(merged.plugins)
+      .filter(([, declared]) => !isDeclaredEnabled(declared.entry))
+      .map(([key, declared]) => [
+        key,
+        { ...declared, entry: { ...declared.entry, enabled: true } },
+      ]),
+  );
+  return planReconcile({ ...merged, plugins }, state, scope).pluginsToInstall;
 }
 
 /**
@@ -1221,8 +1331,12 @@ async function applyPlan(
   await applyPluginUninstalls(opts, plan, outcomes);
   await applyMarketplaceRemoves(opts, plan, outcomes);
   await applyMarketplaceAdds(opts, plan, outcomes);
-  const installed = await applyPluginInstalls(opts, plan, outcomes);
-  const toggles = installed ? await refreshTogglePlan(reader, opts, round1, outcomes) : round1;
+  const installed = await applyPluginInstalls(opts, plan.pluginsToInstall, outcomes);
+  const installedDisabled = await applyDeclaredDisabledInstalls(reader, opts, plan.scope, outcomes);
+  const toggles =
+    installed || installedDisabled
+      ? await refreshTogglePlan(reader, opts, round1, outcomes)
+      : round1;
   await applyToggleSteps(opts, toggles.plan, outcomes);
   const repairedMarketplaces = new Set(plan.marketplacesToAdd.map((op) => op.marketplace));
   outcomes.push(
@@ -2258,14 +2372,14 @@ async function applyReconcileWithReader(
     // APPLYTHROW-01: a GHB-03 throw ends the pass after earlier steps have
     // committed, so their rows, the migration notice, and the `/reload` hint
     // go out before the throw reaches the caller.
-    reportScopePasses(opts, accumulators);
+    reportApplyPasses(opts, accumulators, APPLY_REPORT);
     throw err;
   }
 
   // AMIG-03 / IL-2 / RECON-04: the one migration notice, then the single
   // cascade through RECONCILE_APPLIED_CONTEXT. An empty-and-clean pass sends
   // the apply-empty advisory instead (APL-01 / D-08).
-  if (!reportScopePasses(opts, accumulators)) {
+  if (!reportApplyPasses(opts, accumulators, APPLY_REPORT)) {
     // AAP-02 / D-07: an autoapply load with nothing to change keeps the load's
     // silence (RECON-05); the advisory answers the command.
     if (opts.run.origin.kind !== "load") {
@@ -2357,12 +2471,23 @@ async function applyAndConverge(
 }
 
 /**
- * Sends the migration notice and the cascade, then the post-cascade warnings
- * and MCP config notices. Returns whether the cascade was sent; with no
- * cascade it sends no warning or notice either.
+ * Sends the migration notice and the cascade under `extras.context`, then the
+ * post-cascade warnings, the staging diagnostics, and the MCP config notices,
+ * `extras.mcpConfigNotices` first. Returns whether the cascade was sent; with
+ * no cascade it sends no warning or notice either. The `apply` command reports
+ * under reconcile's own label, and the reset command reports its rebuild under
+ * its own (D-NBC-04).
  */
-function reportScopePasses(opts: ApplyRunOptions, accumulators: ScopePassAccumulators): boolean {
-  if (!notifyScopePasses(opts.ctx, opts.run, accumulators)) {
+// fallow-ignore-next-line unused-export -- consumed once index.ts composes the reset command (D-NBC-01)
+export function reportApplyPasses(
+  opts: Pick<ApplyReconcileOptions, "ctx" | "run">,
+  accumulators: ScopePassAccumulators,
+  extras: {
+    readonly context: CommandContext<keyof (typeof RECONCILE_APPLIED_CONTEXT)["rowPolicies"]>;
+    readonly mcpConfigNotices: readonly McpConfigNotice[];
+  },
+): boolean {
+  if (!notifyScopePasses(opts.ctx, opts.run, accumulators, extras.context)) {
     return false;
   }
 
@@ -2389,10 +2514,28 @@ function reportScopePasses(opts: ApplyRunOptions, accumulators: ScopePassAccumul
   surfaceCascadeStagingDiagnostics(opts.ctx, opts.run, stagingDiagnosticsOf(outcomes));
 
   // AFILE-04: the MCP config notices every orchestrated operation returned,
-  // shown after the cascade rows they explain. The empty-pass return above
-  // sends none, since a pass with no outcome carries no notice.
-  surfaceMcpConfigNotices(opts, outcomes);
+  // shown after the cascade rows they explain and after the caller's own. The
+  // empty-pass return above sends none, since a pass with no outcome carries
+  // no notice.
+  notifyMcpConfigNotices(opts.ctx, opts.run, [
+    ...extras.mcpConfigNotices,
+    ...carriedOutcomeNotices(outcomes),
+  ]);
   return true;
+}
+
+/**
+ * The deferred-pin restore of one run: the composition's own, else the one
+ * that puts the pin back under the run's options.
+ */
+function deferredPinRestore(
+  composition: { readonly restoreDeferredPin?: DeferredPinRestore },
+  runOpts: ApplyRunOptions,
+): DeferredPinRestore {
+  return (
+    composition.restoreDeferredPin ??
+    ((scope: Scope, key: string, before: ExtensionState) => restorePin(runOpts, scope, key, before))
+  );
 }
 
 /**
@@ -2416,11 +2559,37 @@ export function createApplyReconcile(
     // D-SG-18 / T-04-48: a new context for each run, also for the run an
     // autoapply load makes.
     const runOpts: ApplyRunOptions = { ...opts, transportContext: newTransportContext() };
-    const restoreDeferredPin =
-      composition.restoreDeferredPin ??
-      ((scope: Scope, key: string, before: ExtensionState) =>
-        restorePin(runOpts, scope, key, before));
-    await applyReconcileWithReader(composition, restoreDeferredPin, runOpts);
+    await applyReconcileWithReader(composition, deferredPinRestore(composition, runOpts), runOpts);
+  };
+}
+
+/**
+ * D-NBC-04: creates the reset command's rebuild of one scope. It runs
+ * `apply`'s per-scope steps -- the read pass, the plan with its marketplace
+ * adds and its installs with their dependency cascade, the toggles, the
+ * convergence, and the close -- into the caller's accumulators, and sends no
+ * notification: the caller reports through `reportApplyPasses`. Its installs
+ * install as declared and write no config (RST-07). A throw reaches the
+ * caller, which reports what the pass collected and rethrows (APPLYTHROW-01).
+ * The caller passes the run's one transport context in `opts` (D-SG-18).
+ */
+// fallow-ignore-next-line unused-export -- consumed once index.ts composes the reset command (D-NBC-01)
+export function createRebuildScopePass(
+  composition: ReconcileStateReader & { readonly restoreDeferredPin?: DeferredPinRestore },
+): (
+  opts: ApplyReconcileOptions & { readonly transportContext: PluginTransportContext },
+  scope: Scope,
+  accumulators: ScopePassAccumulators,
+) => Promise<void> {
+  return async function rebuildScope(opts, scope, accumulators): Promise<void> {
+    const runOpts: ApplyRunOptions = { ...opts, installAsDeclared: true };
+    await applyScopes(
+      composition,
+      deferredPinRestore(composition, runOpts),
+      runOpts,
+      [scope],
+      accumulators,
+    );
   };
 }
 
@@ -2481,7 +2650,7 @@ export function createScopeDependencyInstall(
 }
 
 function surfacePostCommitWarnings(
-  opts: ApplyRunOptions,
+  opts: Pick<ApplyReconcileOptions, "ctx" | "run">,
   outcomes: readonly PerEntryOutcome[],
 ): void {
   const lines: string[] = [];
@@ -2523,20 +2692,12 @@ function surfacePostCommitWarnings(
 }
 
 /**
- * AFILE-04: one `notifyMcpConfigNotices` call over every outcome's notices, in
- * outcome order. The seam collapses repeats of one `(kind, scope, file)`, so
- * several operations rewriting the same file produce one line. The read-pass
- * rows (invalid blocks, layer gaps, source mismatches) come from no orchestrated
+ * AFILE-04: the MCP config notices the outcomes carry, in outcome order. The
+ * notice seam collapses repeats of one `(kind, scope, file)`, so several
+ * operations rewriting the same file produce one line. The read-pass rows
+ * (invalid blocks, layer gaps, source mismatches) come from no orchestrated
  * operation and carry none.
  */
-function surfaceMcpConfigNotices(
-  opts: ApplyRunOptions,
-  outcomes: readonly PerEntryOutcome[],
-): void {
-  notifyMcpConfigNotices(opts.ctx, opts.run, carriedOutcomeNotices(outcomes));
-}
-
-/** AFILE-04: the MCP config notices the outcomes carry, in outcome order. */
 function carriedOutcomeNotices(outcomes: readonly PerEntryOutcome[]): McpConfigNotice[] {
   return outcomes.flatMap((outcome) =>
     outcome.kind === "invalid-block" ||

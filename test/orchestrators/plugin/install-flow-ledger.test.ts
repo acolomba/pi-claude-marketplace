@@ -7506,6 +7506,158 @@ test("DFEN-04 / D-04-02: an orchestrated cascade whose root lands disabled decla
   });
 });
 
+// ───────────────────────────────────────────────────────────────────────────
+// D-NBC-04 / RST-07: `honorDeclaredDisabled` lands a declared `enabled: false`
+// root disabled through DFEN-04's disable cascade and writes no config.
+// ───────────────────────────────────────────────────────────────────────────
+
+interface DeclaredLanding {
+  readonly outcome: unknown;
+  readonly recordedEnabled: boolean | undefined;
+  readonly base: string | undefined;
+  readonly local: string | undefined;
+}
+
+/** The bytes of `filePath`, or `undefined` when it does not exist. */
+async function bytesOrAbsent(filePath: string): Promise<string | undefined> {
+  return (await pathExists(filePath)) ? readFile(filePath, "utf8") : undefined;
+}
+
+/**
+ * Seeds `hello@mp` (manifest default disabled) under a project scope, writes
+ * the given config layers, runs one orchestrated install with
+ * `honorDeclaredDisabled`, and reads back the outcome, the record, and both
+ * config files.
+ */
+async function installHonoringDeclaration(
+  installPlugin: InstallTestOwner["installPlugin"],
+  layers: { readonly base?: string; readonly local?: string },
+  options: { readonly local?: boolean },
+): Promise<DeclaredLanding> {
+  const cwd = await mkdtemp(path.join(tmpdir(), "install-honor-declared-"));
+  try {
+    const locations = locationsFor("project", cwd);
+    await seedPathMarketplaceWithPlugin({
+      cwd,
+      entryDefaultEnabled: false,
+      marketplaceRoot: path.join(cwd, "mp-src"),
+      marketplaceName: "mp",
+      pluginName: "hello",
+      skills: [{ sourceName: "tool" }],
+    });
+    if (layers.base !== undefined) {
+      await writeFile(locations.baseConfigJsonPath, layers.base);
+    }
+
+    if (layers.local !== undefined) {
+      await writeFile(locations.localConfigJsonPath, layers.local);
+    }
+
+    const { ctx, run } = makeCtx();
+    const outcome = await installPlugin({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      marketplace: "mp",
+      plugin: "hello",
+      notifications: { mode: "orchestrated" },
+      honorDeclaredDisabled: true,
+      ...options,
+    });
+    return {
+      outcome,
+      recordedEnabled: (await loadState(locations.extensionRoot)).marketplaces["mp"]?.plugins[
+        "hello"
+      ]?.enabled,
+      base: await bytesOrAbsent(locations.baseConfigJsonPath),
+      local: await bytesOrAbsent(locations.localConfigJsonPath),
+    };
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+}
+
+const DISABLED_DECLARATION = '{"schemaVersion":1,"plugins":{"hello@mp":{"enabled":false}}}\n';
+const BARE_DECLARATION = '{"schemaVersion":1,"plugins":{"hello@mp":{}}}\n';
+
+test("D-NBC-04 / RST-03: an install that honors a declared disabled entry lands disabled and writes no config", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    // arrange
+    const layers = { base: DISABLED_DECLARATION };
+
+    // act
+    const landing = await installHonoringDeclaration(installPlugin, layers, {});
+
+    // assert
+    assert.deepStrictEqual(landing, {
+      outcome: {
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        landedDisabled: true,
+        resourcesChanged: false,
+        status: "installed",
+        version: "0.0.1",
+      },
+      recordedEnabled: false,
+      base: DISABLED_DECLARATION,
+      local: undefined,
+    });
+  });
+});
+
+test("D-NBC-04 / RST-07: with --local the local layer's disabled entry wins and neither file changes", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    // arrange
+    const layers = { base: BARE_DECLARATION, local: DISABLED_DECLARATION };
+
+    // act
+    const landing = await installHonoringDeclaration(installPlugin, layers, { local: true });
+
+    // assert
+    assert.deepStrictEqual(landing, {
+      outcome: {
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        landedDisabled: true,
+        resourcesChanged: false,
+        status: "installed",
+        version: "0.0.1",
+      },
+      recordedEnabled: false,
+      base: BARE_DECLARATION,
+      local: DISABLED_DECLARATION,
+    });
+  });
+});
+
+test("D-NBC-04: a bare entry lands enabled when no default-enabled stamp is asked for", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    // arrange
+    const layers = { base: BARE_DECLARATION };
+
+    // act
+    const landing = await installHonoringDeclaration(installPlugin, layers, {});
+
+    // assert
+    assert.deepStrictEqual(landing, {
+      outcome: {
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        resourcesChanged: true,
+        status: "installed",
+        version: "0.0.1",
+      },
+      recordedEnabled: true,
+      base: BARE_DECLARATION,
+      local: undefined,
+    });
+  });
+});
+
 test("CMP-3 / D-03-08: a project install off a user-scope marketplace resolves a same-marketplace dependency", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-cmp3-dep-"));
