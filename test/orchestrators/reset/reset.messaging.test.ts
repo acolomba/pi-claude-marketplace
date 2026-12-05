@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { RECONCILE_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/reconcile.messaging.ts";
+import { RESET_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.messaging.ts";
+import { notifyReconcileAppliedWithContext } from "../../../extensions/pi-claude-marketplace/shared/notify-context.ts";
+import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
+import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
+
+test("the reset context keeps apply's row policies under its own label", () => {
+  // act
+  const { Messaging, rowPolicies } = RESET_APPLIED_CONTEXT;
+
+  // assert
+  assert.deepStrictEqual(Messaging, { label: "Reset" });
+  assert.strictEqual(rowPolicies, RECONCILE_APPLIED_CONTEXT.rowPolicies);
+});
+
+test("an applied cascade sent through the reset context tallies under Reset", () => {
+  // arrange
+  const boundary = createNotificationBoundary(1);
+
+  // act
+  notifyReconcileAppliedWithContext(boundary.ctx, runWithNothingLoaded(), RESET_APPLIED_CONTEXT, {
+    kind: "reconcile-applied-cascade",
+    marketplaces: [
+      {
+        name: "official",
+        scope: "user",
+        plugins: [
+          {
+            status: "uninstalled",
+            name: "alpha",
+            version: "1.0.0",
+            severity: "info",
+            needsReload: true,
+          },
+        ],
+      },
+    ],
+  });
+
+  // assert
+  assert.deepStrictEqual(boundary.notifications, [
+    {
+      message:
+        "● official [user]\n  ○ alpha v1.0.0 (uninstalled)\n\nReset: 1 success\n\n/reload to pick up changes",
+    },
+  ]);
+  boundary.verifyBoundary();
+});
