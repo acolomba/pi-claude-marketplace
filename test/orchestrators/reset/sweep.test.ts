@@ -427,3 +427,61 @@ test("D-NBC-05: an agents directory that cannot be listed stops the sweep before
   ]);
   assert.deepStrictEqual(await treeOf(locations.extensionRoot), before);
 });
+
+test("AFILE-02: an unreadable mcp-adapter.json refuses the scope before any other file changes", async (t) => {
+  // arrange
+  const locations = await createScope(t, "adapter-unreadable");
+  await seedPopulatedScope(
+    locations,
+    recordedState(path.dirname(locations.scopeRoot), { p: ["acme:deploy"] }),
+  );
+  await writeUnder(locations.workflowsSavedDir, { "acme:deploy.json": "{}" });
+  await writeUnder(locations.agentsDir, {
+    "pi-claude-marketplace-a.md": "generatedBy: pi-claude-marketplace\n",
+  });
+  await writeFile(locations.mcpAdapterJsonPath, '{"mcpServers":', "utf8");
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+  assert.deepStrictEqual(options.outcomes, [
+    {
+      kind: "invalid-block",
+      scope: "project",
+      basename: "mcp-adapter.json",
+      reason: "unreadable",
+      cause: new Error("MCP config mcp-adapter.json is not valid JSONC; it was left unchanged."),
+    },
+  ]);
+});
+
+test("AFILE-04: a sweep that rewrites mcp-adapter.json reports its notices and keeps the user's entry", async (t) => {
+  // arrange
+  const locations = await createScope(t, "adapter-notices");
+  const expectedState = await seedPopulatedScope(locations);
+  await writeFile(
+    locations.mcpAdapterJsonPath,
+    '{\n  // user note\n  "mcpServers": {"srv":{"command":"srv","_piClaudeMarketplace":{"plugin":"p","marketplace":"mp"}},"mine":{"command":"mine"}}\n}\n',
+    "utf8",
+  );
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, expectedState);
+  assert.deepStrictEqual(options.mcpConfigNotices, [
+    { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
+  ]);
+  assert.strictEqual(
+    await readFile(locations.mcpAdapterJsonPath, "utf8"),
+    '{\n  "mcpServers": {\n    "mine": {\n      "command": "mine"\n    }\n  }\n}\n',
+  );
+  assert.deepStrictEqual(options.outcomes, []);
+});

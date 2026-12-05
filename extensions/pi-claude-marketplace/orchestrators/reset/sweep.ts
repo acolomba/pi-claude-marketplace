@@ -10,6 +10,7 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
 
+import { unstageAllOwnedMcpServers } from "../../bridges/mcp/unstage.ts";
 import {
   findLayerMarketplaceGaps,
   hasInvalidConfigLayer,
@@ -105,6 +106,7 @@ async function sweepLocked(
   }
 
   const steps: readonly SweepStep[] = [
+    () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
     () => removeRecordedWorkflows(locations, state),
     () => removeOwnedAgents(locations.agentsDir),
     () => clearExtensionRoot(locations, options.keepData),
@@ -124,6 +126,24 @@ async function sweepLocked(
   }
 
   return state;
+}
+
+/**
+ * RST-02 / AFILE-02: the first removal. Every owner's markers are checked
+ * before the file's first write, so an unreadable or malformed file refuses
+ * the scope before any other file changes (D-NBC-05).
+ */
+async function removeOwnedMcpEntries(
+  locations: ScopedLocations,
+  notices: McpConfigNotice[],
+): Promise<RemovalFailure | undefined> {
+  try {
+    const removal = await unstageAllOwnedMcpServers(locations);
+    notices.push(...removal.notices);
+    return undefined;
+  } catch (error: unknown) {
+    return { basename: path.basename(locations.mcpAdapterJsonPath), error };
+  }
 }
 
 function configStopsReadPass(config: ScopeLoadOutcome): boolean {

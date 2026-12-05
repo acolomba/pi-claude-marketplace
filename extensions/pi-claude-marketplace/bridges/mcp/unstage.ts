@@ -42,6 +42,10 @@
 //   - A non-object top level: no server in it can be ours, and the user's
 //     structure is none of the unstage path's business.
 //
+// `reset` removes the marked entries of every owner from the adapter file
+// alone, one owner's write after another, once every owner's markers have
+// passed the refusal check below (RST-02).
+//
 // Refusals (typed `McpConfigFileError`, no write to either file): invalid
 // JSONC, a present server key whose value is not an object, and an entry of
 // the plugin whose marker holds a malformed member. When the user-visible
@@ -68,7 +72,9 @@ import {
   type McpConfigDoc,
   type McpServerKey,
 } from "./adapter-doc.ts";
+import { markerOwnerOf, type McpMarkerOwner } from "./marker.ts";
 
+import type { ScopedLocations } from "../../persistence/locations.ts";
 import type {
   McpCaFileRemovedNotice,
   McpConfigFileNotice,
@@ -77,6 +83,22 @@ import type {
 } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { UnstageMcpInput, UnstageMcpResult } from "./types.ts";
+
+/** The file's document, or none for a non-object top level, which holds no entry of ours. */
+async function readToleratedDoc(
+  filePath: string,
+  serverKeys: readonly [McpServerKey, ...McpServerKey[]],
+): Promise<McpConfigDoc | undefined> {
+  try {
+    return await readMcpConfigDoc(filePath, serverKeys);
+  } catch (err) {
+    if (err instanceof McpConfigFileError && err.defect === "top-level-not-object") {
+      return undefined;
+    }
+
+    throw err;
+  }
+}
 
 /** One config file and the plugin's entries in it. */
 interface UnstageTarget {
@@ -93,15 +115,9 @@ async function readUnstageTarget(
   pluginName: string,
   marketplaceName: string,
 ): Promise<UnstageTarget | undefined> {
-  let config: McpConfigDoc;
-  try {
-    config = await readMcpConfigDoc(filePath, serverKeys);
-  } catch (err) {
-    if (err instanceof McpConfigFileError && err.defect === "top-level-not-object") {
-      return undefined;
-    }
-
-    throw err;
+  const config = await readToleratedDoc(filePath, serverKeys);
+  if (config === undefined) {
+    return undefined;
   }
 
   assertOwnedMarkersReadable(config, filePath, pluginName, marketplaceName);
@@ -247,4 +263,75 @@ export async function unstageMcpServers(input: UnstageMcpInput): Promise<Unstage
     notices: noticesOf(targets, owner),
     written,
   };
+}
+
+/** The distinct owners the marked entries name, in file order. */
+function markedOwnersOf(config: McpConfigDoc): readonly McpMarkerOwner[] {
+  const owners = new Map<string, McpMarkerOwner>();
+  for (const servers of config.serverMaps.values()) {
+    for (const owner of Object.values(servers).map(markerOwnerOf)) {
+      if (owner !== undefined) {
+        owners.set(JSON.stringify([owner.plugin, owner.marketplace]), owner);
+      }
+    }
+  }
+
+  return [...owners.values()];
+}
+
+/**
+ * The owners of the adapter file's marked entries, after every owner's markers
+ * passed the AFILE-02 check. A malformed marker member still names its owner,
+ * so one malformed marker refuses the whole file before any write.
+ */
+async function readCheckedOwners(filePath: string): Promise<readonly McpMarkerOwner[]> {
+  const config = await readToleratedDoc(filePath, ADAPTER_SERVER_KEYS);
+  if (config === undefined) {
+    return [];
+  }
+
+  const owners = markedOwnersOf(config);
+  for (const owner of owners) {
+    assertOwnedMarkersReadable(config, filePath, owner.plugin, owner.marketplace);
+  }
+
+  return owners;
+}
+
+/**
+ * RST-02 / AFILE-02: removes every marked entry of the scope's
+ * `mcp-adapter.json`, whatever plugin owns it, through the per-plugin write,
+ * which restores each kept override marker-less and keeps the user's server
+ * choices (D-08-02, AFILE-06). The legacy `mcp.json` is not read: its marked
+ * entries are what earlier releases left.
+ */
+export async function unstageAllOwnedMcpServers(locations: ScopedLocations): Promise<{
+  readonly removedNames: readonly string[];
+  readonly notices: readonly McpConfigNotice[];
+}> {
+  const filePath = locations.mcpAdapterJsonPath;
+  const removedNames: string[] = [];
+  const notices: McpConfigNotice[] = [];
+  for (const { plugin, marketplace } of await readCheckedOwners(filePath)) {
+    // eslint-disable-next-line no-await-in-loop -- each owner's write reads the file the previous write left
+    const target = await readUnstageTarget(
+      "mcp-adapter.json",
+      filePath,
+      ADAPTER_SERVER_KEYS,
+      plugin,
+      marketplace,
+    );
+    const targets = [target].filter((owned) => owned !== undefined);
+    const owner: UnstageOwner = {
+      pluginName: plugin,
+      marketplaceName: marketplace,
+      scope: locations.scope,
+    };
+    // eslint-disable-next-line no-await-in-loop -- each owner's write reads the file the previous write left
+    await writeUnstageTargets(targets, owner);
+    removedNames.push(...removedNamesOf(targets));
+    notices.push(...noticesOf(targets, owner));
+  }
+
+  return { removedNames: Object.freeze(removedNames), notices: Object.freeze(notices) };
 }
