@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: system-git
 status: Awaiting next milestone
 stopped_at: Milestone system-git complete; PR #342 open
-last_updated: "2026-12-04T15:13:46.922Z"
+last_updated: "2026-12-05T13:56:58.000Z"
 last_activity: 2026-12-04
 last_activity_desc: Milestone system-git completed and archived
-state_head: 4f276c5a9f87180e4544ed90659f5e2cecca55c1
+state_head: 71c835e89ca3837803c6327116331ba94f77a3d8
 milestone_name: System Git
 current_phase: 8
 progress:
@@ -33,7 +33,7 @@ component as a working Pi artifact.
 Phase: Milestone system-git complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-12-04 - Completed quick task 261204-d4s: Show each MCP server in info under the active MCP implementation's name
+Last activity: 2026-12-05 - Completed quick task 261205-c3g: Keep docs and comments about the present
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -559,6 +559,7 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261202-egk | Make npm run check pass on macOS | 2026-12-02 | e82d39e97 | complete | [261202-egk-make-npm-run-check-pass-on-macos](./quick/261202-egk-make-npm-run-check-pass-on-macos/) |
 | 261204-bt6 | D-SKN-01: name a plugin skill in Pi from its frontmatter name | 2026-12-04 | dc13c204c | complete | [261204-bt6-name-a-plugin-skill-in-pi-from-its-front](./quick/261204-bt6-name-a-plugin-skill-in-pi-from-its-front/) |
 | 261204-d4s | D-MSN-01: show each MCP server in info under the active MCP implementation's name | 2026-12-04 | ef18c0eda | complete | [261204-d4s-show-each-mcp-server-in-info-under-the-a](./quick/261204-d4s-show-each-mcp-server-in-info-under-the-a/) |
+| 261205-c3g | Keep docs and comments about the present | 2026-12-05 | 71c835e89 | complete | [261205-c3g-keep-docs-and-comments-about-the-present](./quick/261205-c3g-keep-docs-and-comments-about-the-present/) |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 
