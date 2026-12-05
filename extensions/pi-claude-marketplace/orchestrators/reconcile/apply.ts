@@ -164,9 +164,11 @@ import {
   readPlainPlanForScope,
   runScopeIsolated,
 } from "./read-pass.ts";
+import { RECONCILE_APPLIED_CONTEXT } from "./reconcile.messaging.ts";
 
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
+import type { CommandContext } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { GitHubCloneNotes, PluginTransportContext } from "../github-transport.ts";
 import type { IndexFailure } from "../plugin/dependency-index.ts";
@@ -193,6 +195,9 @@ import type {
   ScopeReadResult,
 } from "./types.ts";
 
+/** The `apply` command's own report: reconcile's label and no extra notice. */
+const APPLY_REPORT = { context: RECONCILE_APPLIED_CONTEXT, mcpConfigNotices: [] } as const;
+
 /**
  * D-SG-18 / D-SG-19: the options of one `applyReconcile` run, with the run's
  * one plugin transport context. `createApplyReconcile` makes the context for
@@ -200,6 +205,12 @@ import type {
  */
 type ApplyRunOptions = ApplyReconcileOptions & {
   readonly transportContext: PluginTransportContext;
+  /**
+   * D-NBC-04 / RST-07: the reset rebuild installs each declared plugin as
+   * declared and writes no config file, so it asks no install for the
+   * DFEN-04 default-enabled stamp. The `apply` command leaves it unset.
+   */
+  readonly installAsDeclared?: boolean;
 };
 
 /**
@@ -579,12 +590,14 @@ async function applyPluginInstalls(
       // UPD-DEP-D1 / MISS-01: apply's missing-dependency step installs what a
       // moved dependency's new version needs, as `pending` previews it.
       dependencyInstallsFollow: true,
-      // DFEN-04 / D-102-04: unconditional on this path. A user who hand-adds
-      // a bare `"p@mp": {}` entry has declared WHICH plugin, not WHETHER it
-      // is enabled -- which is the gap the plugin's own `defaultEnabled`
-      // exists to fill. An entry that DOES carry `enabled` is untouched: the
-      // install's own precedence gate answers only the absent key.
-      applyDefaultEnabled: true,
+      // DFEN-04 / D-102-04: `apply` stamps a bare entry's manifest default. A
+      // user who hand-adds a bare `"p@mp": {}` entry has declared WHICH
+      // plugin, not WHETHER it is enabled -- which is the gap the plugin's own
+      // `defaultEnabled` exists to fill. An entry that DOES carry `enabled` is
+      // untouched: the install's own precedence gate answers only the absent
+      // key. D-NBC-04 / RST-07: the reset rebuild asks for no stamp, so a bare
+      // entry installs enabled, as declared, and no config is written.
+      applyDefaultEnabled: opts.installAsDeclared !== true,
       // DFEN-05 / D-102-04: address the physical file the declaration lives
       // in, from the merge provenance the planner recorded. Both the
       // precedence read and the stamp follow this selection; a base-file read
@@ -2258,14 +2271,14 @@ async function applyReconcileWithReader(
     // APPLYTHROW-01: a GHB-03 throw ends the pass after earlier steps have
     // committed, so their rows, the migration notice, and the `/reload` hint
     // go out before the throw reaches the caller.
-    reportScopePasses(opts, accumulators);
+    reportApplyPasses(opts, accumulators, APPLY_REPORT);
     throw err;
   }
 
   // AMIG-03 / IL-2 / RECON-04: the one migration notice, then the single
   // cascade through RECONCILE_APPLIED_CONTEXT. An empty-and-clean pass sends
   // the apply-empty advisory instead (APL-01 / D-08).
-  if (!reportScopePasses(opts, accumulators)) {
+  if (!reportApplyPasses(opts, accumulators, APPLY_REPORT)) {
     // AAP-02 / D-07: an autoapply load with nothing to change keeps the load's
     // silence (RECON-05); the advisory answers the command.
     if (opts.run.origin.kind !== "load") {
@@ -2357,12 +2370,23 @@ async function applyAndConverge(
 }
 
 /**
- * Sends the migration notice and the cascade, then the post-cascade warnings
- * and MCP config notices. Returns whether the cascade was sent; with no
- * cascade it sends no warning or notice either.
+ * Sends the migration notice and the cascade under `extras.context`, then the
+ * post-cascade warnings, the staging diagnostics, and the MCP config notices,
+ * `extras.mcpConfigNotices` first. Returns whether the cascade was sent; with
+ * no cascade it sends no warning or notice either. The `apply` command reports
+ * under reconcile's own label, and the reset command reports its rebuild under
+ * its own (D-NBC-04).
  */
-function reportScopePasses(opts: ApplyRunOptions, accumulators: ScopePassAccumulators): boolean {
-  if (!notifyScopePasses(opts.ctx, opts.run, accumulators)) {
+// fallow-ignore-next-line unused-export -- consumed once index.ts composes the reset command (D-NBC-01)
+export function reportApplyPasses(
+  opts: Pick<ApplyReconcileOptions, "ctx" | "run">,
+  accumulators: ScopePassAccumulators,
+  extras: {
+    readonly context: CommandContext<keyof (typeof RECONCILE_APPLIED_CONTEXT)["rowPolicies"]>;
+    readonly mcpConfigNotices: readonly McpConfigNotice[];
+  },
+): boolean {
+  if (!notifyScopePasses(opts.ctx, opts.run, accumulators, extras.context)) {
     return false;
   }
 
@@ -2389,10 +2413,28 @@ function reportScopePasses(opts: ApplyRunOptions, accumulators: ScopePassAccumul
   surfaceCascadeStagingDiagnostics(opts.ctx, opts.run, stagingDiagnosticsOf(outcomes));
 
   // AFILE-04: the MCP config notices every orchestrated operation returned,
-  // shown after the cascade rows they explain. The empty-pass return above
-  // sends none, since a pass with no outcome carries no notice.
-  surfaceMcpConfigNotices(opts, outcomes);
+  // shown after the cascade rows they explain and after the caller's own. The
+  // empty-pass return above sends none, since a pass with no outcome carries
+  // no notice.
+  notifyMcpConfigNotices(opts.ctx, opts.run, [
+    ...extras.mcpConfigNotices,
+    ...carriedOutcomeNotices(outcomes),
+  ]);
   return true;
+}
+
+/**
+ * The deferred-pin restore of one run: the composition's own, else the one
+ * that puts the pin back under the run's options.
+ */
+function deferredPinRestore(
+  composition: { readonly restoreDeferredPin?: DeferredPinRestore },
+  runOpts: ApplyRunOptions,
+): DeferredPinRestore {
+  return (
+    composition.restoreDeferredPin ??
+    ((scope: Scope, key: string, before: ExtensionState) => restorePin(runOpts, scope, key, before))
+  );
 }
 
 /**
@@ -2416,11 +2458,37 @@ export function createApplyReconcile(
     // D-SG-18 / T-04-48: a new context for each run, also for the run an
     // autoapply load makes.
     const runOpts: ApplyRunOptions = { ...opts, transportContext: newTransportContext() };
-    const restoreDeferredPin =
-      composition.restoreDeferredPin ??
-      ((scope: Scope, key: string, before: ExtensionState) =>
-        restorePin(runOpts, scope, key, before));
-    await applyReconcileWithReader(composition, restoreDeferredPin, runOpts);
+    await applyReconcileWithReader(composition, deferredPinRestore(composition, runOpts), runOpts);
+  };
+}
+
+/**
+ * D-NBC-04: creates the reset command's rebuild of one scope. It runs
+ * `apply`'s per-scope steps -- the read pass, the plan with its marketplace
+ * adds and its installs with their dependency cascade, the toggles, the
+ * convergence, and the close -- into the caller's accumulators, and sends no
+ * notification: the caller reports through `reportApplyPasses`. Its installs
+ * install as declared and write no config (RST-07). A throw reaches the
+ * caller, which reports what the pass collected and rethrows (APPLYTHROW-01).
+ * The caller passes the run's one transport context in `opts` (D-SG-18).
+ */
+// fallow-ignore-next-line unused-export -- consumed once index.ts composes the reset command (D-NBC-01)
+export function createRebuildScopePass(
+  composition: ReconcileStateReader & { readonly restoreDeferredPin?: DeferredPinRestore },
+): (
+  opts: ApplyReconcileOptions & { readonly transportContext: PluginTransportContext },
+  scope: Scope,
+  accumulators: ScopePassAccumulators,
+) => Promise<void> {
+  return async function rebuildScope(opts, scope, accumulators): Promise<void> {
+    const runOpts: ApplyRunOptions = { ...opts, installAsDeclared: true };
+    await applyScopes(
+      composition,
+      deferredPinRestore(composition, runOpts),
+      runOpts,
+      [scope],
+      accumulators,
+    );
   };
 }
 
@@ -2481,7 +2549,7 @@ export function createScopeDependencyInstall(
 }
 
 function surfacePostCommitWarnings(
-  opts: ApplyRunOptions,
+  opts: Pick<ApplyReconcileOptions, "ctx" | "run">,
   outcomes: readonly PerEntryOutcome[],
 ): void {
   const lines: string[] = [];
@@ -2523,20 +2591,12 @@ function surfacePostCommitWarnings(
 }
 
 /**
- * AFILE-04: one `notifyMcpConfigNotices` call over every outcome's notices, in
- * outcome order. The seam collapses repeats of one `(kind, scope, file)`, so
- * several operations rewriting the same file produce one line. The read-pass
- * rows (invalid blocks, layer gaps, source mismatches) come from no orchestrated
+ * AFILE-04: the MCP config notices the outcomes carry, in outcome order. The
+ * notice seam collapses repeats of one `(kind, scope, file)`, so several
+ * operations rewriting the same file produce one line. The read-pass rows
+ * (invalid blocks, layer gaps, source mismatches) come from no orchestrated
  * operation and carry none.
  */
-function surfaceMcpConfigNotices(
-  opts: ApplyRunOptions,
-  outcomes: readonly PerEntryOutcome[],
-): void {
-  notifyMcpConfigNotices(opts.ctx, opts.run, carriedOutcomeNotices(outcomes));
-}
-
-/** AFILE-04: the MCP config notices the outcomes carry, in outcome order. */
 function carriedOutcomeNotices(outcomes: readonly PerEntryOutcome[]): McpConfigNotice[] {
   return outcomes.flatMap((outcome) =>
     outcome.kind === "invalid-block" ||

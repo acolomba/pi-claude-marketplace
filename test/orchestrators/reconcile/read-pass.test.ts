@@ -25,6 +25,7 @@ import {
   readPlainPlanForScope,
   runScopeIsolated,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/read-pass.ts";
+import { RECONCILE_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/reconcile.messaging.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadState,
@@ -52,6 +53,12 @@ import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/p
 import type { TestContext } from "node:test";
 
 const reader = { loadState };
+
+/** reconcile's own row policies under the reset command's label. */
+const RESET_LABELLED_CONTEXT = {
+  Messaging: { label: "Reset" },
+  rowPolicies: RECONCILE_APPLIED_CONTEXT.rowPolicies,
+};
 
 interface ProjectScope {
   readonly cwd: string;
@@ -1284,6 +1291,26 @@ describe("notifyScopeOutcomes", () => {
     ]);
     verifyBoundary();
   });
+
+  test("D-NBC-04: a caller's context labels the cascade", () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    const cascaded = notifyScopeOutcomes(
+      ctx,
+      runWithNothingLoaded(),
+      [{ kind: "mp-added", scope: "project", marketplace: "mp" }],
+      RESET_LABELLED_CONTEXT,
+    );
+
+    // assert
+    assert.equal(cascaded, true);
+    assert.deepStrictEqual(notifications, [
+      { message: "● mp [project] (added)\n\nReset: 1 success" },
+    ]);
+    verifyBoundary();
+  });
 });
 
 describe("notifyScopePasses", () => {
@@ -1352,6 +1379,21 @@ describe("notifyScopePasses", () => {
         message: "● mp [project] (added)\n\n● mp [user] (added)\n\nReconcile: 2 successes",
       },
     ]);
+    verifyBoundary();
+  });
+
+  test("D-NBC-04: a caller's context labels the cascade", () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const pass = accumulators();
+    pass.outcomes.push({ kind: "mp-added", scope: "user", marketplace: "mp" });
+
+    // act
+    const cascaded = notifyScopePasses(ctx, runWithNothingLoaded(), pass, RESET_LABELLED_CONTEXT);
+
+    // assert
+    assert.equal(cascaded, true);
+    assert.deepStrictEqual(notifications, [{ message: "● mp [user] (added)\n\nReset: 1 success" }]);
     verifyBoundary();
   });
 });

@@ -62,6 +62,7 @@ import type { ExtensionState, loadState } from "../../persistence/state-io.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { McpConfigNotice, McpMigrationRow } from "../../shared/notification-types.ts";
+import type { CommandContext } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { InstallHooksRouting } from "../plugin/install-disable-cascade.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
@@ -638,36 +639,39 @@ export async function closeScopePass(
  * through reconcile's own row policies (D-02 / MOD-03). No outcome sends no
  * cascade (NFR-2 / RECON-05). Returns whether the cascade was sent. The
  * projection reads only each outcome's closed-set reason, never a raw error
- * message (T-55-02-02).
+ * message (T-55-02-02). `context` labels the cascade: reconcile's own by
+ * default, and the reset command's for its rebuild (D-NBC-04).
  */
 export function notifyScopeOutcomes(
   ctx: NotificationContext,
   run: NotificationRun,
   outcomes: readonly PerEntryOutcome[],
+  context: CommandContext<
+    keyof (typeof RECONCILE_APPLIED_CONTEXT)["rowPolicies"]
+  > = RECONCILE_APPLIED_CONTEXT,
 ): boolean {
   if (outcomes.length === 0) {
     return false;
   }
 
-  notifyReconcileAppliedWithContext(
-    ctx,
-    run,
-    RECONCILE_APPLIED_CONTEXT,
-    buildReconcileAppliedCascade(outcomes),
-  );
+  notifyReconcileAppliedWithContext(ctx, run, context, buildReconcileAppliedCascade(outcomes));
   return true;
 }
 
 /**
  * AMIG-03 / IL-2: sends the one migration notice for both scopes, which speaks
  * even when the pass has no other row, then the outcomes' cascade
- * (`notifyScopeOutcomes`). Returns whether the cascade was sent.
+ * (`notifyScopeOutcomes`) under `context`. Returns whether the cascade was
+ * sent.
  */
 export function notifyScopePasses(
   ctx: NotificationContext,
   run: NotificationRun,
   accumulators: ScopePassAccumulators,
+  context: CommandContext<
+    keyof (typeof RECONCILE_APPLIED_CONTEXT)["rowPolicies"]
+  > = RECONCILE_APPLIED_CONTEXT,
 ): boolean {
   notifyMcpMigration(ctx, run, accumulators.migration);
-  return notifyScopeOutcomes(ctx, run, accumulators.outcomes);
+  return notifyScopeOutcomes(ctx, run, accumulators.outcomes, context);
 }
