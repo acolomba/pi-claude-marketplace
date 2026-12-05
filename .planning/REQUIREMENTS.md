@@ -66,14 +66,38 @@ None.
 
 | Requirement | Phase | Status |
 | ----------- | ----- | ------ |
+| RST-01 | Phase 1 | Pending |
+| RST-02 | Phase 1 | Pending |
+| RST-03 | Phase 1 | Pending |
+| RST-04 | Phase 1 | Pending |
+| RST-05 | Phase 2 | Pending |
+| RST-06 | Phase 2 | Pending |
+| RST-07 | Phase 1 | Pending |
+| RST-08 | Phase 1 | Pending |
+| GEN-01 | Phase 3 | Pending |
+| GEN-02 | Phase 3 | Pending |
+| GEN-03 | Phase 3 | Pending |
+| GEN-04 | Phase 3 | Pending |
+| GEN-05 | Phase 5 | Pending |
+| RMV-01 | Phase 3 | Pending |
+| RMV-02 | Phase 4 | Pending |
+| RMV-03 | Phase 4 | Pending |
+| RMV-04 | Phase 5 | Pending |
+| RMV-05 | Phase 5 | Pending |
+| RMV-06 | Phase 6 | Pending |
+| RMV-07 | Phase 6 | Pending |
+| RMV-08 | Phase 6 | Pending |
+| DOC-01 | Phase 7 | Pending |
+| DOC-02 | Phase 7 | Pending |
+| DOC-03 | Phase 7 | Pending |
 
 **Coverage:**
 
 - v1 requirements: 24 total
-- Mapped to phases: 0
-- Unmapped: 24
+- Mapped to phases: 24
+- Unmapped: 0
 
 ---
 
 *Requirements defined: 2026-12-05*
-*Last updated: 2026-12-05 after initial definition*
+*Last updated: 2026-12-05 after the roadmap mapped every requirement to a phase*

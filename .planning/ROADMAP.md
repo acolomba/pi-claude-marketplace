@@ -2,6 +2,7 @@
 
 ## Milestones
 
+- 🚧 **new-backwards-compatibility** New Backwards Compatibility
 - ✅ **system-git** System Git — completed 2026-12-01 on branch `features/system-git` (PR #342 open, no npm release yet; version stays 0.23.0); 8 phases, 104 plans, 35/35 requirements. [Archive](milestones/system-git-ROADMAP.md), [requirements](milestones/system-git-REQUIREMENTS.md), [audit](milestones/system-git-MILESTONE-AUDIT.md).
 - ✅ **integration-rescope** Integration Test Rescope — completed 2026-11-23 on branch `claude/stoic-shannon-la9q7o` (pushed, no PR or npm release yet; version stays 0.23.0); 9 phases (one inserted), 26 plans, 22/22 requirements. [Archive](milestones/integration-rescope-ROADMAP.md), [requirements](milestones/integration-rescope-REQUIREMENTS.md), [audit](milestones/integration-rescope-MILESTONE-AUDIT.md).
 - ✅ **parity-gaps** Claude Code Parity Gaps and Defects — completed 2026-11-17 on branch `features/gaps` (not yet pushed, no PR or npm release; version stays 0.23.0); 11 phases, 102 plans, 42/42 requirements. [Archive](milestones/parity-gaps-ROADMAP.md), [requirements](milestones/parity-gaps-REQUIREMENTS.md), [audit](milestones/parity-gaps-MILESTONE-AUDIT.md).
@@ -23,6 +24,82 @@
 Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 ## Phases
+
+### In progress new-backwards-compatibility -- New Backwards Compatibility
+
+**Milestone goal:** Make `claude-plugins.json` the only source of truth, so
+that the code reads only current formats, and a new `/claude:plugin reset`
+rebuilds every derived file after an upgrade.
+
+Inputs: `.planning/PROJECT.md` (Current Milestone) and
+`.planning/REQUIREMENTS.md` (24 requirements: RST-01..08, GEN-01..05,
+RMV-01..08, DOC-01..03). No research ran: the evidence is the 2026-12-05
+inventory of compatibility code that REQUIREMENTS.md summarizes.
+
+#### Order and gates
+
+Phases run in numeric order, one at a time. `reset` comes first, because it
+is the user's only remedy once the migration code is gone, and because it
+becomes the only owner of legacy knowledge: Phase 1 builds it over the files
+the current build writes, and Phase 2 teaches it the files earlier releases
+left. The generation stamp (Phase 3) comes next: once a load refuses a scope
+of another generation, no older file reaches the code the later phases
+delete, and the state conversion that the stamp makes unreachable goes in the
+same phase. Phase 4 removes the load-time migrations. Phase 5 makes every
+record complete and removes the readers' fallbacks, so GEN-05 lands with
+RMV-04, never after it. Phase 6 removes the small branches and fences what is
+left into `reset`. Documentation is last.
+
+Phases 4 and 5 both need only Phase 3, but they share
+`orchestrators/plugin/update-swap.ts` and the MCP bridge, so Phase 5 runs
+after Phase 4.
+
+| Phase | Main code area | Open questions its discuss step answers | Research flag |
+| --- | --- | --- | --- |
+| 1 | a new reset module, `edge/router.ts`, `edge/handlers/plugin/`, `edge/completions/`, the `apply` code it reuses, the notification family | RST-04; the decision ID for `reset` as a divergence from Claude Code; where the reset module lives | light (upstream has no `reset`; record the evidence) |
+| 2 | the reset module: the tolerant state reader and the legacy leftovers | how `reset` holds legacy knowledge without importing the modules Phases 3 to 5 delete | no |
+| 3 | `persistence/state-io.ts`, `persistence/migrate.ts` and its 10 `persistMigration` callers, `orchestrators/reconcile/load.ts`, the command entry points, `rule-packs/architecture.json` | GEN-01, GEN-02, the GEN-03 exemptions | no |
+| 4 | `persistence/migrate-config.ts`, `orchestrators/reconcile/`, `orchestrators/reconcile/mcp-migration.ts`, `bridges/mcp/`, `orchestrators/plugin/update-swap.ts`, `shared/notification-*.ts` | none | no |
+| 5 | the record type in `persistence/state-io.ts`, the install ledger's state phase, `orchestrators/mcp/recorded-servers.ts` and its callers, `bridges/agents/` | none | no |
+| 6 | the RMV-06 branches, ESLint or the rule pack | the fence's form, its list of names and paths, and the tests it permits | no |
+| 7 | `README.md`, `README.*.md`, `CHANGELOG.md`, `.planning/PROJECT.md`, `AGENTS.md`, `.planning/codebase/` | none | no |
+
+#### Milestone rules
+
+- **Green gate.** Every phase leaves `npm run check` green on the combined
+  tree. A phase that deletes source deletes or rewrites its unit tests,
+  integration tests, and feature files in the same phase, because direct
+  coverage per source-test pair and `fallow dead-code` fail on an orphan. A
+  gate the phase changes (`rule-packs/architecture.json`, ESLint,
+  `.fallowrc.json`, `test/architecture/`) changes in the same commit as the
+  code it gates. RMV-08 is met phase by phase; Phase 6 runs its final check.
+- **Behavioral tests.** A change to `/claude:plugin` behavior that a user can
+  see ships with a cucumber scenario under `features/` that fails without the
+  change (AGENTS.md). That covers the new command and the generation warning,
+  and also each removal a user can see, such as a notice that no longer
+  prints.
+- **Config compatibility.** `claude-plugins.json` and
+  `claude-plugins.local.json` keep compatibility across versions, because
+  users write and commit them. No phase changes their format, and only
+  `reset` writes one from state (RST-06, RMV-02).
+- **Upstream parity.** Claude Code's `/plugin` has no `reset`, so the command
+  is a divergence that needs a recorded decision ID. Phase 1's discuss step
+  records it with evidence from `.agents/skills/claude-code-compat-research`,
+  and Phase 7 checks the wording (DOC-03).
+- **Open questions.** The three "per discuss" questions of REQUIREMENTS.md
+  (RST-04, GEN-01, GEN-02) are answered in the discuss step of the phase that
+  owns the requirement, and recorded in PROJECT.md as decisions. This roadmap
+  decides none of them.
+- **Release.** The version bump offer belongs to the pull request step, not
+  to a phase.
+
+- [ ] **Phase 1: Reset Command** - A user runs `/claude:plugin reset` to delete everything the extension created in a scope and rebuild the scope from its `claude-plugins.json`
+- [ ] **Phase 2: Reset for Earlier Releases** - `reset` also removes what earlier releases left, and writes `claude-plugins.json` from the old state when a scope has none
+- [ ] **Phase 3: Generation Stamp** - A scope of another generation gets one warning that names `reset` and is never changed, and no code converts an older `state.json`
+- [ ] **Phase 4: Load Without Migrations** - A load, `apply`, `pending`, and `autoapply` migrate nothing: no config written from state, no `mcp.json` move, and no command reads `mcp.json`
+- [ ] **Phase 5: Complete Records** - Every install writes every record field, and every reader takes MCP servers, hook entries, options, skill names, and agent grants from the record alone
+- [ ] **Phase 6: Legacy Fence** - The small legacy branches are gone, and a lint rule keeps every legacy name and path inside `reset`
+- [ ] **Phase 7: Documentation** - The READMEs, the CHANGELOG, the recorded decisions, `AGENTS.md`, and the codebase map describe `reset` and the upgrade step
 
 <details>
 <summary>✅ system-git — System Git — SHIPPED 2026-12-01</summary>
@@ -123,6 +200,126 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 **Outcome:** 64/64 requirements, 11/11 phases, 12/12 integration groups, and 10/10 end-to-end flows pass. The audit has no blockers and carries only the accepted HOSTED-DNS-01 residual under D-PL5-31.
 
 </details>
+
+## Phase Details
+
+### Phase 1: Reset Command
+
+**Goal**: A user can run `/claude:plugin reset` to delete every artifact the extension created in a scope and rebuild the scope from its effective configuration, with the safety `apply` has: the config never changes, a failure partway converges on the next run, and a held lock changes nothing.
+**Depends on**: Nothing (first phase)
+**Requirements**: RST-01, RST-02, RST-03, RST-04, RST-07, RST-08
+**Open questions**: RST-04 (where a user's typed option values live, and whether `--keep-data` keeps them); the decision ID that records `reset` as a divergence from Claude Code, whose `/plugin` has no such command; where the reset module lives, because RMV-07 later fences every legacy name into it.
+**Research flag**: Light. Confirm with `.agents/skills/claude-code-compat-research` that Claude Code's `/plugin` has no reset and how its uninstall treats plugin data, for the decision record.
+**Notes**: This phase handles only the files the current build writes; the leftovers of earlier releases and a scope with no config are Phase 2's. The rebuild runs through the code `apply` uses (marketplace add, install with the dependency cascade, a declared `enabled: false`), so `reset` adds no second install path. The removal covers every writer the extension has: `<scopeRoot>/pi-claude-marketplace/` (state, clones, staged resources, caches), the generated files under `<scopeRoot>/agents/` and their index, the marked entries of `mcp-adapter.json`, the saved workflow files, and the registrations with Pi's built-in MCP. Each removal stays inside the NFR-10 roots. The cascade goes through the notification chokepoint, so the json and rpc modes get it too. With no `--scope`, the project scope runs before the user scope, as in `apply`.
+**Success Criteria** (what must be TRUE):
+  1. `/claude:plugin reset` with no flags resets the project scope, then the user scope, and `--scope user|project` limits it to one scope; `help` and the completions list the command, `--scope`, and `--keep-data` (RST-01).
+  2. After `reset`, the scope holds none of the artifacts the extension created before it (state, clones, staged resources, caches, generated agents, marked `mcp-adapter.json` entries, saved workflow files, built-in MCP registrations), and the user's own agents, MCP server entries, and workflow files are byte-identical (RST-02).
+  3. `reset` then adds every declared marketplace and installs every declared plugin with its dependencies, each at the catalog's current version unless the declaration pins it, and a plugin declared `enabled: false` is installed disabled; the output is one cascade with a row for each marketplace and plugin, then the `/reload` hint (RST-03, RST-07).
+  4. Plugin data is deleted by default and kept with `--keep-data`, as `uninstall` does, and typed option values follow the discuss decision on RST-04 (RST-04).
+  5. `claude-plugins.json` and `claude-plugins.local.json` are byte-identical after any `reset`; a `reset` that fails partway leaves them so, and a second `reset` or an `apply` converges; a `reset` that finds the scope's lock held by another Pi process fails and changes nothing (RST-07, RST-08).
+**Plans**: TBD
+
+### Phase 2: Reset for Earlier Releases
+
+**Goal**: `reset` rebuilds a scope that an earlier release wrote: it removes the files that only earlier releases created, and in a scope with a `state.json` and no `claude-plugins.json`, it writes the config from the old state before it rebuilds.
+**Depends on**: Phase 1
+**Requirements**: RST-05, RST-06
+**Open questions**: None from REQUIREMENTS.md. The discuss step settles how `reset` holds the legacy knowledge (the `mcp.json` marker, the pre-0.10 agent marker, the former saved workflow directory, and the tolerant state reader) without importing `persistence/migrate.ts`, `persistence/migrate-config.ts`, `bridges/mcp/legacy.ts`, or `bridges/agents/legacy-grant-form.ts`, which Phases 3 to 5 delete, and without a `fallow dupes` clone group against them in the meantime.
+**Research flag**: None.
+**Notes**: The tolerant reader replaces the first-run config migration (`persistence/migrate-config.ts`) for the one case the milestone keeps. It reads only the marketplace names, the source text, the plugin names, and the disabled flag, from a `state.json` of any `schemaVersion` an earlier release wrote, and it fails closed on a file it cannot read (the project rule for corrupt data). The fixtures are files that 0.23.0, the last release with migration code, and the releases before it wrote.
+**Success Criteria** (what must be TRUE):
+  1. In a scope that holds marked entries in `mcp.json`, generated agent files with the pre-0.10 marker, and workflow files in the former saved directory, `reset` removes all three kinds, and the user's own `mcp.json` entries, agents, and workflow files are byte-identical (RST-05).
+  2. In a scope with a `state.json` from an earlier release and no `claude-plugins.json`, `reset` writes a `claude-plugins.json` that declares each recorded marketplace by its name and source text and each recorded plugin, with `enabled: false` for a disabled one, and then rebuilds the scope from it (RST-06).
+  3. When that `state.json` cannot be read, `reset` refuses with a remedy, writes no config, and deletes nothing (RST-06).
+  4. A scope that 0.23.0 wrote, with leftovers of every kind, holds after one `reset` the same marketplaces, plugins, and staged artifacts as a scope where the same declarations were installed fresh (RST-05, RST-06).
+**Plans**: TBD
+
+### Phase 3: Generation Stamp
+
+**Goal**: `schemaVersion` in `state.json` names the generation of every derived file; a scope of another generation gets one warning that names `reset`, is refused by every other command, and is never changed; and no code converts an older `state.json`.
+**Depends on**: Phase 2
+**Requirements**: GEN-01, GEN-02, GEN-03, GEN-04, RMV-01
+**Open questions**: GEN-01 (whether `agents-index.json` keeps its own `schemaVersion`); GEN-02 (whether a scope of another generation still gives its staged skills and commands to the load). GEN-03 exempts `reset` and `help`; the discuss step confirms whether a command that reads no state, such as `reload`, is exempt too.
+**Research flag**: None.
+**Notes**: Reading only one value leaves `persistence/migrate.ts` unreachable, so RMV-01 lands here: the legacy fills, the background rewrite, the `persistMigration` option of its 10 callers, the IL-3 `console.warn`, and the `migrate-console-warn-only` rule and the `no-console` exemption in `rule-packs/architecture.json` go in the commit that changes `loadState`, because a rule-pack rule whose files match nothing fails `npm run fallow`. The value this phase writes is the one the milestone's final build writes; Phase 5 completes the record shape under the same value, because no release carries the shape in between. Phase 2 comes first because after this phase `reset` is the only way out of a scope an earlier release wrote, with or without a config.
+**Success Criteria** (what must be TRUE):
+  1. A scope with no `state.json` counts as the current generation: a fresh install and load print no generation warning, and the `state.json` they write carries the current value (GEN-01, GEN-04).
+  2. A load that finds a `state.json` of another generation, such as one 0.23.0 wrote, prints one warning that names `/claude:plugin reset`, leaves every file of that scope byte-identical, and does not throw, with `autoapply` on and off (GEN-02).
+  3. In that scope, every command except `reset` and `help` refuses with the same remedy and changes nothing, and after a `reset` the warning and the refusals are gone (GEN-03).
+  4. No code converts an older `state.json`: `persistence/migrate.ts`, the `persistMigration` option, the background rewrite with its `console.warn`, and its rule-pack exemption are gone with their tests, and `npm run check` passes (RMV-01).
+**Plans**: TBD
+
+### Phase 4: Load Without Migrations
+
+**Goal**: A load, `apply`, `pending`, and `autoapply` migrate nothing: no code outside `reset` writes `claude-plugins.json` from state, the load-time move from `mcp.json` to `mcp-adapter.json` and its notice are gone, and install, update, and uninstall no longer read `mcp.json`.
+**Depends on**: Phase 3
+**Requirements**: RMV-02, RMV-03
+**Open questions**: None.
+**Research flag**: None.
+**Notes**: The removals are `persistence/migrate-config.ts` and its callers in `orchestrators/reconcile/{read-pass,load,apply,pending,autoapply-setting}.ts`; `orchestrators/reconcile/mcp-migration.ts` (953 lines), `bridges/mcp/legacy.ts`, the legacy branches of `bridges/mcp/{stage,unstage}.ts` and `orchestrators/plugin/update-swap.ts`, and the `notifyMcpMigration` message family in `shared/notification-*.ts`. The option hold-back that runs after the move today (D-PG10-25, `orchestrators/reconcile/option-withhold.ts`) is not legacy and stays. After this phase only `reset` touches `mcp.json`; the NFR-10 wording that keeps it as a root "for legacy entries" changes in Phase 7.
+**Success Criteria** (what must be TRUE):
+  1. A load, `apply`, `pending`, or `autoapply` in a scope with a `state.json` and no `claude-plugins.json` writes no `claude-plugins.json` (RMV-02).
+  2. A load in a scope whose `mcp.json` holds an entry the extension marked moves nothing, prints no move notice, and leaves `mcp.json` and `mcp-adapter.json` byte-identical (RMV-03).
+  3. Installing, updating, and uninstalling a plugin with MCP servers leave a marked entry in `mcp.json` byte-identical, and the servers still reach `mcp-adapter.json` or Pi's built-in MCP (RMV-03).
+  4. `persistence/migrate-config.ts`, `orchestrators/reconcile/mcp-migration.ts`, `bridges/mcp/legacy.ts`, and the `notifyMcpMigration` message family are gone with their unit tests, integration tests, and feature scenarios, and `npm run check` passes (RMV-02, RMV-03).
+**Plans**: TBD
+
+### Phase 5: Complete Records
+
+**Goal**: Every install writes every field a current record can carry, and every reader takes a record's MCP servers, hook entries, options, skill names, and agent grants from the record and its agents-index row alone, with the legacy agent grant translation and the pre-0.10 agent marker left only in `reset`.
+**Depends on**: Phase 3 (runs after Phase 4, because both change `orchestrators/plugin/update-swap.ts` and the MCP bridge)
+**Requirements**: GEN-05, RMV-04, RMV-05
+**Open questions**: None.
+**Research flag**: None.
+**Notes**: GEN-05 lands with RMV-04, never after it: the record fields become required in the state type, and the compiler then finds each reader's fallback. The legacy reader of `orchestrators/mcp/recorded-servers.ts` goes with its `LegacyServersSource` type, which is threaded through list, info, install, update, convergence, and the built-in MCP registration, and with the containment check that guards only that reader (UF-1). RMV-05 removes `bridges/agents/legacy-grant-form.ts` from `grant-rewrite.ts` and `mcp-async-warning.ts`, and the pre-0.10 marker from `bridges/agents/marker.ts`; `reset` keeps its own copy from Phase 2.
+**Success Criteria** (what must be TRUE):
+  1. A record that install, update, reinstall, enable, import, or apply writes carries every field of the current record type, an empty value included, and the state type marks each of those fields required (GEN-05).
+  2. `list`, `info`, the built-in MCP registration, and the hook routing show a plugin's MCP servers, hook entries, options, and skill names as its record holds them, even after the plugin's files change on disk (RMV-04).
+  3. The legacy reader of `orchestrators/mcp/recorded-servers.ts` and its `LegacyServersSource` type are gone from every caller (RMV-04).
+  4. The session-start agent grants step switches each generated agent between the adapter and built-in grants from its agents-index row alone, and the legacy grant translation and the pre-0.10 marker appear in no module but `reset` (RMV-05).
+  5. The tests and feature scenarios of the removed fallbacks are gone, and `npm run check` passes (GEN-05, RMV-04, RMV-05).
+**Plans**: TBD
+
+### Phase 6: Legacy Fence
+
+**Goal**: The smaller legacy branches are gone, a lint rule keeps every legacy name and path inside the reset module, and the tree holds no test or feature file for removed behavior.
+**Depends on**: Phase 5
+**Requirements**: RMV-06, RMV-07, RMV-08
+**Open questions**: The fence's form (an ESLint rule over identifiers and string literals, which can ban a name, where a fallow rule pack cannot, or another gate); its list of legacy names and paths; and which tests and feature files may name them, because the reset module's own tests and the reset scenarios need legacy fixtures.
+**Research flag**: None.
+**Notes**: RMV-06 lists the branches: `sha-<12>` versions, string sources and pre-hosted url sources in state, the legacy clone-URL lookup, the numbers-only marker defaults, the guard for unescaped entries, the missing-baseline fallback in `marketplace update`, and the kill path for children that an earlier release spawned. Each removal phase deleted its own tests; this phase runs RMV-08's final check over the whole tree.
+**Success Criteria** (what must be TRUE):
+  1. The `sha-<12>` versions, the string sources and pre-hosted url sources in state, the legacy clone-URL lookup, the numbers-only marker defaults, the guard for unescaped entries, the missing-baseline fallback in `marketplace update`, and the kill path for children an earlier release spawned are gone with their tests (RMV-06).
+  2. A lint rule that `npm run check` runs fails when a legacy name or path appears outside the reset module and the tests the discuss step permits, and the tree passes it (RMV-07).
+  3. No unit test, integration test, or feature file exercises removed behavior, the Phase 2 scenarios for a scope that 0.23.0 wrote still pass, and `npm run check` passes on the combined tree (RMV-08).
+**Plans**: TBD
+
+### Phase 7: Documentation
+
+**Goal**: The READMEs, the CHANGELOG, the recorded decisions, `AGENTS.md`, and the codebase map describe `reset`, the upgrade step, and the code as it stands with no migration code.
+**Depends on**: Phase 6
+**Requirements**: DOC-01, DOC-02, DOC-03
+**Open questions**: None.
+**Research flag**: None.
+**Notes**: The `readme` and `changelog` skills govern the writing, and `README.es.md` stays in sync with `README.md`. Today `AGENTS.md` names IL-3 (the migration `console.warn`), NFR-10's `mcp.json` root "kept for legacy entries", and NFR-2's `apply` then `/reload`; `.planning/codebase/` names `persistence/migrate.ts`, `orchestrators/reconcile/mcp-migration.ts`, `bridges/mcp/legacy.ts`, the legacy MCP reader, and the AMIG-01 move. The version bump offer belongs to the pull request step.
+**Success Criteria** (what must be TRUE):
+  1. `README.md` and each `README.*.md` translation document `reset`, `--scope`, `--keep-data`, and the upgrade step: run `/claude:plugin reset` in the first session after an upgrade (DOC-01).
+  2. `CHANGELOG.md` records the `reset` command and the breaking change: a scope that an earlier release wrote must be reset before any other command works in it (DOC-02).
+  3. PROJECT.md records `reset` as a divergence from Claude Code under its decision ID, and the amended NFR-2 and NFR-10 wording, and `AGENTS.md` carries the same wording (DOC-03).
+  4. `AGENTS.md` and `.planning/codebase/` name no removed module, rule, or exemption, and describe the reset module and the legacy fence (DOC-03).
+**Plans**: TBD
+
+## Progress
+
+| Phase | Plans Complete | Status | Completed |
+| --- | --- | --- | --- |
+| 1. Reset Command | 0/TBD | Not started | - |
+| 2. Reset for Earlier Releases | 0/TBD | Not started | - |
+| 3. Generation Stamp | 0/TBD | Not started | - |
+| 4. Load Without Migrations | 0/TBD | Not started | - |
+| 5. Complete Records | 0/TBD | Not started | - |
+| 6. Legacy Fence | 0/TBD | Not started | - |
+| 7. Documentation | 0/TBD | Not started | - |
 
 ## Carried Forward
 

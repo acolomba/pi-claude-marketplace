@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: new-backwards-compatibility
 milestone_name: New Backwards Compatibility
 status: planning
-last_updated: "2026-12-05T19:46:26.888Z"
+last_updated: "2026-12-05T20:30:00.000Z"
 last_activity: 2026-12-05
 progress:
-  total_phases: 0
+  total_phases: 7
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,19 +17,19 @@ progress:
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-01 after the system-git milestone completed)
+See: `.planning/PROJECT.md` (updated 2026-12-05 when the new-backwards-compatibility milestone started)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Planning the next milestone (`/gsd-new-milestone`); the system-git branch awaits its pull request
+**Current focus:** Phase 1 (Reset Command) of milestone new-backwards-compatibility
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-05 — Milestone new-backwards-compatibility started
+Phase: 1 of 7 (Reset Command)
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-05 -- Roadmap created: 7 phases, 24/24 requirements mapped
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -639,7 +639,8 @@ archived milestone artifacts.
 ## Operator Next Steps
 
 
-- Start the next milestone with /gsd-new-milestone
+- Discuss Phase 1 (Reset Command) with `/gsd-discuss-phase 1`; its discuss
+  step answers RST-04 and records `reset` as a divergence from Claude Code
 
 
 ## Performance Metrics
@@ -1188,6 +1189,16 @@ in the phase deferred items. The milestone remains open for audit and archival.
 
 ### Roadmap Evolution
 
+- new-backwards-compatibility roadmap created 2026-12-05 (phase numbers
+  reset to 1), from the REQUIREMENTS.md inventory with no research: Phase 1
+  (Reset Command), 2 (Reset for Earlier Releases), 3 (Generation Stamp), 4
+  (Load Without Migrations), 5 (Complete Records), 6 (Legacy Fence), 7
+  (Documentation). `reset` comes before every removal because it is the
+  only remedy once the migration code is gone. RMV-01 sits in Phase 3
+  because reading one generation leaves `persistence/migrate.ts`
+  unreachable; GEN-05 sits with RMV-04 and RMV-05 in Phase 5, because
+  required record fields make the readers' fallbacks dead. Phases run one
+  at a time; 4 and 5 share `update-swap.ts` and the MCP bridge.
 - system-git roadmap created 2026-11-22 (phase numbers reset to 1), in
   SUMMARY.md's eight-phase order with no change: Phase 1 (Harness on System
   Git), 2 (Git Process Seam and Typed Failures), 3 (System Git Transport and
@@ -1408,9 +1419,9 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-11-28T13:25:28.136Z
-Stopped at: Phase 8 complete — all phases complete
-Resume file: .planning/phases/06-failure-message-parity/06-CONTEXT.md
+Last session: 2026-12-05T20:30:00.000Z
+Stopped at: Roadmap created for new-backwards-compatibility (7 phases)
+Resume file: None
 
 ### Phase 2 completion-helper notes
 
