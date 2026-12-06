@@ -1249,15 +1249,7 @@ function applyMarketplaceOutcomeToBlock(
       // LAYER-06: the file heads its block with no status, so the one failed
       // row that carries the cause is the one error the tally counts, as in
       // the pending diff (T-55-02-01: the row is named by the basename).
-      block.plugins.push({
-        status: "failed",
-        name: outcome.basename,
-        reasons: ["invalid manifest"],
-        cause: outcome.cause,
-        // D-03/D-06: the layer error -> error, no reload.
-        severity: "error",
-        needsReload: false,
-      });
+      block.plugins.push(layerGapRow(outcome));
       return block;
     case "config-written":
       // RST-06: the config file the reset wrote heads its own `added` block.
@@ -1313,6 +1305,21 @@ function invalidBlockRow(
     reasons: [outcome.reason],
     ...(outcome.cause !== undefined && { cause: outcome.cause }),
     // D-03/D-06: a synthetic invalid-config child -> error, no reload.
+    severity: "error",
+    needsReload: false,
+  };
+}
+
+/** LAYER-06: the `(failed)` row of a layer gap, named by the file's basename. */
+function layerGapRow(
+  outcome: Extract<PerEntryOutcome, { kind: "layer-marketplace-gap" }>,
+): PluginFailedMessage {
+  return {
+    status: "failed",
+    name: outcome.basename,
+    reasons: ["invalid manifest"],
+    cause: outcome.cause,
+    // D-03/D-06: the layer error -> error, no reload.
     severity: "error",
     needsReload: false,
   };
@@ -1411,8 +1418,10 @@ export function failedRowFromOutcome(
  * marketplace add runs, built as `apply` builds them. An install or an install
  * refusal is named by its full `plugin@marketplace` key, because it renders
  * under the added marketplace's block rather than under its own. A scope read
- * that threw becomes `apply`'s `state.json` `(failed)` row. The step produces
- * nothing else, so every other kind maps to no row.
+ * that threw becomes `apply`'s `state.json` `(failed)` row, and a config that
+ * stopped the read pass becomes the `(failed)` row of each file `apply` names
+ * (CFG-03, LAYER-06, D-NBC-06). The step produces nothing else, so every other
+ * kind maps to no row.
  */
 export function dependencyInstallRows(
   outcomes: readonly PerEntryOutcome[],
@@ -1430,6 +1439,10 @@ export function dependencyInstallRows(
 
     if (outcome.kind === "invalid-block") {
       return [invalidBlockRow(outcome)];
+    }
+
+    if (outcome.kind === "layer-marketplace-gap") {
+      return [layerGapRow(outcome)];
     }
 
     return [];

@@ -2604,9 +2604,11 @@ export function createRebuildScopePass(
  * The caller's state commit already happened, so a read that throws answers
  * the `state.json` `(failed)` row `apply` reports for the same throw
  * (`runScopeIsolated`, D-PL2-20) and installs nothing; the next `apply`
- * installs the dependency (NFR-3). Only the read is isolated, so a throw out
- * of an install still reaches the caller. The single production composition
- * lives in the extension entry point, beside `createApplyReconcile`.
+ * installs the dependency (NFR-3). A config that stops the read pass (CFG-03,
+ * LAYER-06, D-NBC-06) answers the rows `apply` reports for it and installs
+ * nothing either. Only the read is isolated, so a throw out of an install
+ * still reaches the caller. The single production composition lives in the
+ * extension entry point, beside `createApplyReconcile`.
  *
  * D-SG-18: a step's installs clone over the transport context its request
  * carries, the one of the command that runs it, so a command that runs the
@@ -2624,6 +2626,7 @@ export function createScopeDependencyInstall(
     await runScopeIsolated(request.scope, outcomes, async () => {
       read = await readPlainPlanForScope(reader, request.scope, request.cwd);
     });
+    outcomes.push(...read.invalidOutcomes);
     const installs = (read.plan?.pluginsToDependencyInstall ?? []).filter(request.select);
     await applyDependencyInstalls(
       {
