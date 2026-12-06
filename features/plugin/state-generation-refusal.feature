@@ -18,8 +18,8 @@ Feature: Plugin state generation refusal
     Given the config and installation record bytes of the user scope are remembered
     When the user runs "/claude:plugin list"
     Then the command reports these results:
-      | kind                     | severity | needs reload | scope   | found |
-      | state-generation-refused | error    | false        | project | 4     |
+      | kind                     | severity | needs reload | scope   | found                  |
+      | state-generation-refused | error    | false        | project | {newer schema version} |
     Then the files of the project scope are unchanged
     Then the config and installation record bytes of the user scope are unchanged
 
@@ -32,8 +32,8 @@ Feature: Plugin state generation refusal
     Given the config and installation record bytes of the user scope are remembered
     When the user runs "/claude:plugin <command>"
     Then the command reports these results:
-      | kind                     | severity | needs reload | scope   | found |
-      | state-generation-refused | error    | false        | project | 4     |
+      | kind                     | severity | needs reload | scope   | found                  |
+      | state-generation-refused | error    | false        | project | {newer schema version} |
     Then the files of the project scope are unchanged
     Then the config and installation record bytes of the user scope are unchanged
 
@@ -71,8 +71,8 @@ Feature: Plugin state generation refusal
     Given the config and installation record bytes of the user scope are remembered
     When the user runs "/claude:plugin list --scope project"
     Then the command reports these results:
-      | kind                     | severity | needs reload | scope | found |
-      | state-generation-refused | error    | false        | user  | 4     |
+      | kind                     | severity | needs reload | scope | found                  |
+      | state-generation-refused | error    | false        | user  | {newer schema version} |
     Then the files of the project scope are unchanged
     Then the config and installation record bytes of the user scope are unchanged
 
@@ -85,9 +85,9 @@ Feature: Plugin state generation refusal
     Given the config and installation record bytes of the user scope are remembered
     When the user runs "/claude:plugin list"
     Then the command reports these results:
-      | kind                     | severity | needs reload | scope   | found |
-      | state-generation-refused | error    | false        | project | 4     |
-      | state-generation-refused | error    | false        | user    | 4     |
+      | kind                     | severity | needs reload | scope   | found                  |
+      | state-generation-refused | error    | false        | project | {newer schema version} |
+      | state-generation-refused | error    | false        | user    | {newer schema version} |
     Then the files of the project scope are unchanged
     Then the config and installation record bytes of the user scope are unchanged
 
