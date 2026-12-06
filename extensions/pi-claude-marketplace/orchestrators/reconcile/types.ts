@@ -391,9 +391,9 @@ export interface ApplyReconcileOptions {
    */
   readonly stampDependencyDisabled?: DependencyDisableStamp;
   /**
-   * AMIG-01 injection seam for the load-time MCP move. Production callers
-   * (index.ts) omit it and `mcp-migration.ts::migrateLegacyMcpEntries`
-   * applies. The seam exists because the step's call position is a contract
+   * Injection seam for the per-scope MCP step. Production callers (index.ts)
+   * omit it and the D-PG10-25 option hold-back applies; the step moves
+   * nothing out of `mcp.json` (RMV-03). The seam exists because the step's call position is a contract
    * no file layout distinguishes: it runs once per scope after the read pass
    * and before the plan is applied, also when the scope's config is invalid,
    * and never after a read pass that threw. Its NFR-2 isolation is the other
@@ -404,12 +404,12 @@ export interface ApplyReconcileOptions {
 }
 
 /**
- * AMIG-01 / AMIG-03: one scope's input to the load-time MCP move. `plan` is
- * the scope's reconcile plan, undefined when the config is invalid. The step
- * appends its rows and the MCP config facts of the files it wrote to the two
- * accumulators, which collect both scopes for the one migration notice. The
- * types live here, not in `mcp-migration.ts`, so the step and `apply.ts`,
- * which imports the step, share them without an import back (FLOW-09).
+ * AMIG-03: one scope's input to the per-scope MCP step. `plan` is the scope's
+ * reconcile plan, undefined when the config is invalid. The step appends its
+ * rows and the MCP config facts of the files it wrote to the two accumulators,
+ * which collect both scopes for the one migration notice. The types live
+ * here, beside the options that inject the step, so the step's modules and
+ * `apply.ts` share them without an import back (FLOW-09).
  */
 export interface McpMigrationInput {
   readonly scope: Scope;
@@ -419,7 +419,7 @@ export interface McpMigrationInput {
   readonly notices: McpConfigNotice[];
 }
 
-/** AMIG-01: the load-time MCP move for one scope. */
+/** The per-scope MCP step of a reconcile pass. */
 export type McpMigrationStep = (input: McpMigrationInput) => Promise<void>;
 
 /**

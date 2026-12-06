@@ -1,9 +1,9 @@
 Feature: MCP server legacy entries
 
-  An earlier release wrote plugin MCP servers into Pi's mcp.json. The plugin commands now leave that
-  file as it is, and /claude:plugin reset is the one command that removes those entries (RMV-03). An
-  mcp.json in release 0.19.2's shape stands in for the upgrade, and a local marketplace for a
-  published one.
+  An earlier release wrote plugin MCP servers into Pi's mcp.json. The plugin commands and the load
+  now leave that file as it is, and /claude:plugin reset is the one command that removes those
+  entries (RMV-03). An mcp.json in release 0.19.2's shape stands in for the upgrade, and a local
+  marketplace for a published one.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
@@ -122,6 +122,44 @@ Feature: MCP server legacy entries
             }
           }
         }
+      }
+
+      """
+
+  @mcp
+  Scenario: A load leaves a release 0.19.2 mcp.json and the plugin's entries in it as they are (RMV-03)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the mcp.json file of the user scope holds the servers of the plugin "demo@fixtures" as release 0.19.2 wrote them, beside the user's own server "mine"
+    When the user reloads pi
+    Then the session reports no results
+    Then the mcp configuration file "mcp.json" of the user scope holds this text:
+      """
+      {
+        "mcpServers": {
+          "mine": {
+            "command": "pi-features-users-own-mcp-server"
+          },
+          "srv": {
+            "command": "pi-features-absent-mcp-server",
+            "args": [],
+            "env": {
+              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+              "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo"
+            },
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures"
+            }
+          }
+        }
+      }
+
+      """
+    Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
+      """
+      {
+        "mcpServers": {}
       }
 
       """

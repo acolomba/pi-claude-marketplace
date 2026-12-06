@@ -16,9 +16,9 @@
 //     written from state.json.
 //   - WR-01: every per-scope step is isolated, so one scope's throw becomes
 //     one structured row and the other scope still runs.
-//   - Per scope, `openScopePass` runs the read pass, then the AMIG-01 MCP
-//     move and the D-PG10-25 hold-back of option-naming entries;
-//     `closeScopePass` reports the unreadable declarer, the plugins of a
+//   - Per scope, `openScopePass` runs the read pass, then the D-PG10-25
+//     hold-back of option-naming entries; the load moves nothing out of
+//     `mcp.json` (RMV-03). `closeScopePass` reports the unreadable declarer, the plugins of a
 //     marketplace Claude Code refuses, the delisted plugins, and the plugins
 //     whose recorded options do not parse, and rebuilds the hook routing
 //     table. A caller's own steps run between the two.
@@ -49,7 +49,6 @@ import {
   reportUnreadableOptions,
 } from "./delisted-plugins.ts";
 import { buildScopeSatisfactionVerdict, verdictAfterToggles } from "./dependency-verdict.ts";
-import { migrateLegacyMcpEntries } from "./mcp-migration.ts";
 import { buildReconcileAppliedCascade } from "./notify.ts";
 import { withholdUnreadableOptionServers } from "./option-withhold.ts";
 import { planReconcile, plansRemovalWithoutBaseConfig } from "./plan.ts";
@@ -435,13 +434,11 @@ function readPassFailureOutcome(scope: Scope, err: unknown): PerEntryOutcome {
 }
 
 /**
- * AMIG-01 / D-PG10-25: the default MCP step of a scope's pass: the legacy
- * move, then the hold-back of the entries whose record's options do not
- * parse, each isolated, so a throw out of the move still lets the hold-back
- * run.
+ * D-PG10-25 / RMV-03: the default MCP step of a scope's pass, the hold-back of
+ * the entries whose record's options do not parse. It moves nothing out of
+ * `mcp.json`.
  */
 async function defaultMcpStep(input: McpMigrationInput): Promise<void> {
-  await mcpStepIsolated(input, migrateLegacyMcpEntries);
   await mcpStepIsolated(input, withholdUnreadableOptionServers);
 }
 
@@ -463,8 +460,8 @@ async function mcpStepIsolated(input: McpMigrationInput, step: McpMigrationStep)
 }
 
 /**
- * AMIG-01 / D-MB-12: runs one scope's MCP step. `migrateMcpEntries` is the
- * injected step, which replaces both default steps: a pi-subagents child
+ * D-MB-12: runs one scope's MCP step. `migrateMcpEntries` is the injected
+ * step, which replaces the default one: a pi-subagents child
  * injects one that does nothing, so its load writes no MCP file.
  */
 async function migrateScopeIsolated(
@@ -544,7 +541,7 @@ async function rebuildScopeRoutingTableIsolated(
 /** The accumulators one reconcile pass collects across both scopes. */
 export interface ScopePassAccumulators {
   readonly outcomes: PerEntryOutcome[];
-  /** AMIG-03: the MCP move's rows and notices for the one migration notice. */
+  /** AMIG-03: the MCP step's rows and notices for the one migration notice. */
   readonly migration: { readonly rows: McpMigrationRow[]; readonly notices: McpConfigNotice[] };
 }
 
@@ -555,7 +552,7 @@ export interface ScopePassInput extends ScopePassAccumulators {
   readonly cwd: string;
   /** D-P3-03: the run's active MCP implementation, which the read pass plans under. */
   readonly mcpImplementation: ActiveMcpImplementation;
-  /** AMIG-01: the injected MCP move; `migrateLegacyMcpEntries` when absent. */
+  /** D-PG10-25: the injected MCP step; the option hold-back when absent. */
   readonly migrateMcpEntries?: McpMigrationStep | undefined;
   /**
    * D-06: where the invalid-config, layer-gap, and missing-base-config rows go;
@@ -566,8 +563,8 @@ export interface ScopePassInput extends ScopePassAccumulators {
 }
 
 /**
- * WR-01 / AMIG-01 / CFG-03: opens one scope's pass. Runs the read pass, then
- * the MCP move with the read pass's plan -- also when the config is invalid,
+ * WR-01 / D-PG10-25 / CFG-03: opens one scope's pass. Runs the read pass, then
+ * the MCP step with the read pass's plan -- also when the config is invalid,
  * never after a read pass that threw. Returns the readable scope's result, or
  * `undefined` once it has pushed the rows that stop the scope: the read-pass
  * throw's row, or the invalid-config, layer-gap, and missing-base-config rows
