@@ -65,7 +65,10 @@ import { createInstallOperation } from "../../extensions/pi-claude-marketplace/o
 import { enableRowDependencies } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/shared.ts";
 import { updatedRowFromOutcome } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/update-row.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { notify } from "../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { withHermeticEnvironment } from "../platform/hermetic-environment.ts";
@@ -173,7 +176,7 @@ async function recordMarketplace(cwd: string, marketplaceRoot: string): Promise<
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   const state: ExtensionState = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",

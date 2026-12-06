@@ -10,6 +10,7 @@ import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
   type ExtensionState,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
@@ -111,12 +112,11 @@ test("saves one explicit transaction while the real scope lock is held and permi
     },
   } satisfies LockedStateTransactionDeps;
   const expectedState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
     lastReconciledExtensionVersion: "saved-by-transaction",
   } satisfies ExtensionState;
-  const expectedStateBytes =
-    '{\n  "schemaVersion": 3,\n  "marketplaces": {},\n  "lastReconciledExtensionVersion": "saved-by-transaction"\n}\n';
+  const expectedStateBytes = `{\n  "schemaVersion": ${STATE_SCHEMA_VERSION},\n  "marketplaces": {},\n  "lastReconciledExtensionVersion": "saved-by-transaction"\n}\n`;
 
   // act
   const callbackOutcome = await withLockedStateTransaction(
@@ -204,7 +204,7 @@ test("returns a no-save transaction without creating durable state", async (t) =
 
   // assert
   assert.deepStrictEqual(callbackOutcome, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
     lastReconciledExtensionVersion: "memory-only",
   });
@@ -287,12 +287,11 @@ test("rejects a duplicate explicit save after one complete durable write", async
     },
   } satisfies LockedStateTransactionDeps;
   const expectedState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
     lastReconciledExtensionVersion: "saved-once",
   } satisfies ExtensionState;
-  const expectedStateBytes =
-    '{\n  "schemaVersion": 3,\n  "marketplaces": {},\n  "lastReconciledExtensionVersion": "saved-once"\n}\n';
+  const expectedStateBytes = `{\n  "schemaVersion": ${STATE_SCHEMA_VERSION},\n  "marketplaces": {},\n  "lastReconciledExtensionVersion": "saved-once"\n}\n`;
 
   // act
   const duplicateSaveError = await captureThrown(() =>
@@ -333,7 +332,7 @@ test("automatically saves a successful state guard callback and returns its comp
   t.after(() => rm(directory, { recursive: true, force: true }));
   const locations = locationsFor("project", directory);
   const expectedState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
     lastReconciledExtensionVersion: "automatic-save",
   } satisfies ExtensionState;
@@ -364,7 +363,7 @@ test("routes a state guard's load and automatic save through injected state I/O"
   const dependencies = {
     loadState: (extensionRoot: string): Promise<ExtensionState> => {
       persistenceLog.push(`load ${extensionRoot}`);
-      return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+      return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     },
     saveState: (extensionRoot: string, state: ExtensionState): Promise<void> => {
       persistenceLog.push(`save ${extensionRoot} ${JSON.stringify(state)}`);
@@ -387,7 +386,7 @@ test("routes a state guard's load and automatic save through injected state I/O"
   assert.strictEqual(callbackOutcome, "committed");
   assert.deepStrictEqual(persistenceLog, [
     `load ${locations.extensionRoot}`,
-    `save ${locations.extensionRoot} {"schemaVersion":2,"marketplaces":{},"lastReconciledExtensionVersion":"injected-save"}`,
+    `save ${locations.extensionRoot} {"schemaVersion":${STATE_SCHEMA_VERSION},"marketplaces":{},"lastReconciledExtensionVersion":"injected-save"}`,
   ]);
   assert.strictEqual(stateBytes, undefined);
 });
@@ -436,7 +435,7 @@ test("normalizes a non-Error callback failure without saving and releases for re
   const dependencies = {
     loadState: (extensionRoot: string): Promise<ExtensionState> => {
       persistenceLog.push(`load ${extensionRoot}`);
-      return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+      return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     },
     saveState: (): Promise<void> => {
       persistenceLog.push("save");
@@ -480,7 +479,7 @@ test("normalizes an undefined callback rejection without saving", async (t) => {
   let saveAttempts = 0;
   const dependencies = {
     loadState: (): Promise<ExtensionState> =>
-      Promise.resolve({ schemaVersion: 2, marketplaces: {} }),
+      Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
     saveState: (): Promise<void> => {
       saveAttempts += 1;
       return Promise.resolve();
@@ -556,14 +555,14 @@ test("propagates an injected save failure by identity with the complete attempte
   const saveLog: ExtensionState[] = [];
   const dependencies = {
     loadState: (): Promise<ExtensionState> =>
-      Promise.resolve({ schemaVersion: 2, marketplaces: {} }),
+      Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
     saveState: (_extensionRoot: string, state: ExtensionState): Promise<never> => {
       saveLog.push(structuredClone(state));
       return Promise.reject(saveError);
     },
   } satisfies LockedStateTransactionDeps;
   const expectedAttemptedState = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
     lastReconciledExtensionVersion: "failed-save",
   } satisfies ExtensionState;
@@ -592,7 +591,7 @@ test("propagates an injected save failure by identity with the complete attempte
   assert.strictEqual(thrownError, saveError);
   assert.deepStrictEqual(saveLog, [expectedAttemptedState]);
   assert.strictEqual(stateBytes, undefined);
-  assert.deepStrictEqual(retryOutcome, { schemaVersion: 3, marketplaces: {} });
+  assert.deepStrictEqual(retryOutcome, { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
   assert.strictEqual(lockHeldAfterRetry, false);
 });
 
@@ -610,12 +609,11 @@ test(
     let contenderEntries = 0;
     let retryEntries = 0;
     const expectedState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
       lastReconciledExtensionVersion: "retry-committed",
     } satisfies ExtensionState;
-    const expectedStateBytes =
-      '{\n  "schemaVersion": 3,\n  "marketplaces": {},\n  "lastReconciledExtensionVersion": "retry-committed"\n}\n';
+    const expectedStateBytes = `{\n  "schemaVersion": ${STATE_SCHEMA_VERSION},\n  "marketplaces": {},\n  "lastReconciledExtensionVersion": "retry-committed"\n}\n`;
 
     // act
     const holderTransaction = withLockedStateTransaction(locations, async () => {
@@ -698,7 +696,7 @@ test("propagates an ordinary acquisition Error without loading state or entering
   const dependencies = {
     loadState: (): Promise<ExtensionState> => {
       loadAttempts += 1;
-      return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+      return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     },
   } satisfies LockedStateTransactionDeps;
 
@@ -734,7 +732,7 @@ test("normalizes a non-Error acquisition failure without loading state", async (
   const dependencies = {
     loadState: (): Promise<ExtensionState> => {
       loadAttempts += 1;
-      return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+      return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     },
   } satisfies LockedStateTransactionDeps;
 
@@ -775,7 +773,7 @@ test("propagates a release Error by identity after a successful callback", async
   );
   const dependencies = {
     loadState: (): Promise<ExtensionState> =>
-      Promise.resolve({ schemaVersion: 2, marketplaces: {} }),
+      Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
   } satisfies LockedStateTransactionDeps;
 
   // act
@@ -813,7 +811,7 @@ test("normalizes a non-Error release failure after a successful callback", async
   );
   const dependencies = {
     loadState: (): Promise<ExtensionState> =>
-      Promise.resolve({ schemaVersion: 2, marketplaces: {} }),
+      Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
   } satisfies LockedStateTransactionDeps;
 
   // act
@@ -850,7 +848,7 @@ test("normalizes an undefined release rejection after a successful callback", as
   );
   const dependencies = {
     loadState: (): Promise<ExtensionState> =>
-      Promise.resolve({ schemaVersion: 2, marketplaces: {} }),
+      Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
   } satisfies LockedStateTransactionDeps;
 
   // act
@@ -879,7 +877,7 @@ test("chains a release Error behind the original callback Error", async (t) => {
   );
   const dependencies = {
     loadState: (): Promise<ExtensionState> =>
-      Promise.resolve({ schemaVersion: 2, marketplaces: {} }),
+      Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
   } satisfies LockedStateTransactionDeps;
 
   // act
@@ -911,7 +909,7 @@ test("chains non-Error callback and release failures without losing either messa
   );
   const dependencies = {
     loadState: (): Promise<ExtensionState> =>
-      Promise.resolve({ schemaVersion: 2, marketplaces: {} }),
+      Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
     saveState: (): Promise<void> => Promise.reject(new Error("save must not run")),
   } satisfies LockedStateTransactionDeps;
 
@@ -999,7 +997,7 @@ test("D-06 a lock compromised during an explicit transaction refuses its save an
   let saveAttempts = 0;
   const dependencies = {
     loadState: (): Promise<ExtensionState> =>
-      Promise.resolve({ schemaVersion: 2, marketplaces: {} }),
+      Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
     saveState: (): Promise<void> => {
       saveAttempts += 1;
       return Promise.resolve();
@@ -1043,7 +1041,7 @@ test("D-06 a state guard whose lock is compromised during its callback does not 
   let saveAttempts = 0;
   const dependencies = {
     loadState: (): Promise<ExtensionState> =>
-      Promise.resolve({ schemaVersion: 2, marketplaces: {} }),
+      Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
     saveState: (): Promise<void> => {
       saveAttempts += 1;
       return Promise.resolve();

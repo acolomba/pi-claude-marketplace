@@ -43,6 +43,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
@@ -218,7 +219,7 @@ test(
     const userMarketplaceRoot = path.join(root, "marketplaces", "user-catalog");
     const projectMarketplaceRoot = path.join(root, "marketplaces", "project-catalog");
     const userState = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "user-catalog": {
           name: "user-catalog",
@@ -250,7 +251,7 @@ test(
       },
     } satisfies ExtensionState;
     const projectState = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "project-catalog": {
           name: "project-catalog",
@@ -750,7 +751,7 @@ function makeScopeState(input: {
   const marketplace = input.marketplace ?? "catalog";
   const marketplaceRoot = path.join(input.cwd, `${marketplace}-source`);
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [marketplace]: {
         name: marketplace,
@@ -971,7 +972,7 @@ function readStoredServerNames(
 /** An empty-state reader, so registration hydrates without touching disk state. */
 const EMPTY_STATE_READER: HooksHydrationDeps = {
   loadState(): Promise<ExtensionState> {
-    return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+    return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
   },
   readHooksJson,
   readMcpServerNames: readStoredServerNames,
@@ -2575,7 +2576,7 @@ test(
       },
     });
     const state = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: { ...projectState.marketplaces, ...foreignState.marketplaces },
     } satisfies ExtensionState;
     for (const slug of [
@@ -2758,7 +2759,7 @@ test(
           return Promise.reject(new Error("factory project state refused"));
         }
 
-        return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+        return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
@@ -2817,7 +2818,7 @@ test("same-runtime registration invalidates an earlier callback before lazy hydr
   const hydrationReader: HooksHydrationDeps = {
     loadState(extensionRoot: string): Promise<ExtensionState> {
       readRoots.push(extensionRoot);
-      return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+      return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     },
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
@@ -2870,7 +2871,7 @@ test(
       "utf8",
     );
     const staleState = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         stale: {
           name: "stale",
@@ -2912,7 +2913,7 @@ test(
           });
         }
 
-        return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+        return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
@@ -2955,7 +2956,7 @@ test(
         return Promise.resolve(
           extensionRoot === fixture.locations.extensionRoot
             ? fixture.state
-            : { schemaVersion: 2, marketplaces: {} },
+            : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
         );
       },
       readHooksJson,
@@ -3014,7 +3015,7 @@ test("runtime hydration stops before mirroring when registration advances its ge
         return releaseRead.promise.then(() => fixture.state);
       }
 
-      return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+      return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     },
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
@@ -3055,7 +3056,7 @@ test(
           return releaseRead.promise.then(() => fixture.state);
         }
 
-        return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+        return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
@@ -3092,7 +3093,7 @@ test("project hydration parses a plugin's hooks.json into the parsed-config cach
       return Promise.resolve(
         extensionRoot === fixture.locations.extensionRoot
           ? fixture.state
-          : { schemaVersion: 2, marketplaces: {} },
+          : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
       );
     },
     readHooksJson,
@@ -3147,7 +3148,7 @@ test("D-PG10-23 project hydration caches the options its record holds", async (t
       Promise.resolve(
         extensionRoot === fixture.locations.extensionRoot
           ? state
-          : { schemaVersion: 2, marketplaces: {} },
+          : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
       ),
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
@@ -3167,7 +3168,7 @@ function fixtureStateReader(fixture: ProjectHookFixture): HooksHydrationDeps {
       return Promise.resolve(
         extensionRoot === fixture.locations.extensionRoot
           ? fixture.state
-          : { schemaVersion: 2, marketplaces: {} },
+          : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
       );
     },
     readHooksJson,
@@ -3243,7 +3244,7 @@ test("D-LOC-01 readAndCachePluginHooks caches a project config once the hydrate 
   const fixture = await makeProjectHookFixture(t, "trusted-project-read", "PreToolUse");
   const runtime = createHooksRuntime();
   await createHooksHydration(runtime, {
-    loadState: () => Promise.resolve({ schemaVersion: 2, marketplaces: {} }),
+    loadState: () => Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
   }).hydrateProjectScopeForCwd(fixture.projectRoot, true);
@@ -3296,7 +3297,7 @@ test("project hydration stops before parsing a plugin's hooks.json read under a 
       return Promise.resolve(
         extensionRoot === fixture.locations.extensionRoot
           ? fixture.state
-          : { schemaVersion: 2, marketplaces: {} },
+          : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
       );
     },
     readMcpServerNames: readStoredServerNames,
@@ -3354,7 +3355,7 @@ test(
         return Promise.resolve(
           extensionRoot === fixture.locations.extensionRoot
             ? fixture.state
-            : { schemaVersion: 2, marketplaces: {} },
+            : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
         );
       },
       readHooksJson,
@@ -3406,7 +3407,7 @@ test("separate runtimes keep their current callbacks live and route through thei
   const { root } = await createHermeticEnvironment(t, "hooks-router-runtime-isolation-");
   const reader: HooksHydrationDeps = {
     loadState(): Promise<ExtensionState> {
-      return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+      return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     },
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
@@ -6487,7 +6488,10 @@ test("a load names the user scope's plugin MCP servers, also of a plugin with no
   const reader = mcpStateReader(
     new Map([
       [locationsFor("user", root).extensionRoot, mcpServerState("user", root, "demo")],
-      [locationsFor("project", root).extensionRoot, { schemaVersion: 2, marketplaces: {} }],
+      [
+        locationsFor("project", root).extensionRoot,
+        { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
+      ],
     ]),
   );
 
@@ -6510,7 +6514,10 @@ test("a load whose user state fails to load names no user server (D-PG6-07)", as
   runtime.setMcpServers("user", [MCP_SERVER_ENTRY]);
   const reader = mcpStateReader(
     new Map([
-      [locationsFor("project", root).extensionRoot, { schemaVersion: 2, marketplaces: {} }],
+      [
+        locationsFor("project", root).extensionRoot,
+        { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
+      ],
     ]),
   );
 
@@ -6637,7 +6644,10 @@ test("a refresh changes no server table when a server read advances the generati
     ...mcpStateReader(
       new Map([
         [locationsFor("user", root).extensionRoot, mcpServerState("user", root, "demo")],
-        [locationsFor("project", root).extensionRoot, { schemaVersion: 2, marketplaces: {} }],
+        [
+          locationsFor("project", root).extensionRoot,
+          { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
+        ],
       ]),
     ),
     readMcpServerNames(): Promise<readonly string[]> {

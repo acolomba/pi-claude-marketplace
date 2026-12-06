@@ -8,6 +8,7 @@ import {
   type McpServerNamesReader,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-server-table.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -47,7 +48,7 @@ function scopeState(
 
 function stateOf(...marketplaces: ExtensionState["marketplaces"][string][]): ExtensionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(
       marketplaces.map((marketplace) => [marketplace.name, marketplace]),
     ),
