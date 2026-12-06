@@ -6,6 +6,7 @@ import {
   reinstallOutcomeFromRun,
   reinstallReasonsFromError,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/reinstall-record.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   CleanupContextError,
   DependencyDeclarationsUnreadableError,
@@ -50,7 +51,7 @@ function oldRecord(overrides: Partial<PluginInstallRecord> = {}): PluginInstallR
 
 function stateWith(record: PluginInstallRecord): ExtensionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       market: {
         name: "market",

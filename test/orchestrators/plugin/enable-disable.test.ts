@@ -41,7 +41,10 @@ import { emptyReconcilePlan } from "../../../extensions/pi-claude-marketplace/or
 import { isDeclaredEnabled } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import { loadMergedScopeConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-merge.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { loadState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  loadState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
   InvalidGitHubBaseUrlError,
@@ -335,7 +338,7 @@ async function writeUserState(
     "utf8",
   );
   const state = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.marketplaceName]: {
         name: opts.marketplaceName,
@@ -609,7 +612,7 @@ async function seedRealDisabledMarketplace(
         };
   const statePath = path.join(extRoot, "state.json");
   const state = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.marketplaceName]: {
         name: opts.marketplaceName,
@@ -6333,7 +6336,7 @@ async function seedEnableCascadeFixture(
 
   const statePath = path.join(extRoot, "state.json");
   const state = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       official: {
         name: "official",
@@ -6803,7 +6806,7 @@ async function seedEdepGraph(
 
   const statePath = path.join(extRoot, "state.json");
   const state = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       official: {
         name: "official",
