@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
 import {
+  checkOwnedMcpServers,
   unstageAllOwnedMcpServers,
   unstageMcpServers,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/unstage.ts";
@@ -1486,5 +1487,51 @@ describe("unstageAllOwnedMcpServers", () => {
     // assert
     assert.deepStrictEqual(unstage, { removedNames: [], notices: [] });
     assert.strictEqual(await readFile(locations.mcpJsonPath, "utf8"), legacyBytes);
+  });
+});
+
+describe("checkOwnedMcpServers", () => {
+  const acme = '{"plugin":"acme","marketplace":"official"}';
+
+  test("RST-02: accepts well-formed markers and leaves the file unwritten", async (t) => {
+    // arrange
+    const { locations } = await createScope(t, "mcp-check-owned-valid-");
+    const storedBytes = `{"mcpServers":{"a1":{"command":"a1","_piClaudeMarketplace":${acme}},"mine":{"command":"mine"}}}\n`;
+    await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+    await writeFile(locations.mcpAdapterJsonPath, storedBytes, "utf8");
+    const storedMetadata = await stat(locations.mcpAdapterJsonPath, { bigint: true });
+
+    // act
+    await checkOwnedMcpServers(locations);
+    const retainedMetadata = await stat(locations.mcpAdapterJsonPath, { bigint: true });
+
+    // assert
+    assert.strictEqual(await readFile(locations.mcpAdapterJsonPath, "utf8"), storedBytes);
+    assert.deepStrictEqual(
+      { ino: retainedMetadata.ino, mtimeNs: retainedMetadata.mtimeNs },
+      { ino: storedMetadata.ino, mtimeNs: storedMetadata.mtimeNs },
+    );
+  });
+
+  test("AFILE-02: refuses a malformed marker of any owner and keeps the file's bytes", async (t) => {
+    // arrange
+    const { locations } = await createScope(t, "mcp-check-owned-malformed-");
+    const storedBytes = `{"mcpServers":{"a1":{"command":"a1","_piClaudeMarketplace":${acme}},"b1":{"command":"b1","_piClaudeMarketplace":{"plugin":"beta","marketplace":"community","keptOverride":"stub"}}}}\n`;
+    await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+    await writeFile(locations.mcpAdapterJsonPath, storedBytes, "utf8");
+
+    // act & assert
+    await assert.rejects(
+      () => checkOwnedMcpServers(locations),
+      (error: unknown) => {
+        assert.ok(error instanceof McpConfigFileError);
+        assert.deepStrictEqual(
+          { defect: error.defect, marker: error.marker },
+          { defect: "marker-not-valid", marker: { server: "b1", member: "keptOverride" } },
+        );
+        return true;
+      },
+    );
+    assert.strictEqual(await readFile(locations.mcpAdapterJsonPath, "utf8"), storedBytes);
   });
 });

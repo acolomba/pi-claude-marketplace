@@ -5,7 +5,9 @@
 // the scope root before and after the sweep.
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { constants } from "node:fs";
+import { chmod, mkdir, open, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -15,6 +17,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { FIFO_SKIP } from "../plugin/state-fifo.ts";
 import { pluginRecord } from "../scope-state-seeds.ts";
 import { whileStateLockHeld } from "../state-lock.ts";
 
@@ -284,6 +287,25 @@ test("RST-02: a scope whose extension root was deleted still loses its marked ag
   assert.deepStrictEqual(options.outcomes, []);
 });
 
+test("AFILE-02: a scope with no extension root and an unparseable mcp-adapter.json refuses with one row and removes nothing", async (t) => {
+  // arrange
+  const locations = await createScope(t, "root-deleted-adapter-unparseable");
+  await writeUnder(locations.agentsDir, { "pi-claude-marketplace-a.md": OWNED_AGENT });
+  await writeFile(locations.mcpAdapterJsonPath, '{"mcpServers":', "utf8");
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "mcp-adapter.json", reason: "unreadable" },
+  ]);
+});
+
 test("a scope with no extension root and an unparseable claude-plugins.json removes nothing", async (t) => {
   // arrange
   const locations = await createScope(t, "root-deleted-config-stops");
@@ -512,6 +534,36 @@ test("RST-06: a config write that fails refuses the scope with one claude-plugin
   assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
 });
 
+test(
+  "RST-07: a claude-plugins.json that appears before the write is kept, and the scope sweeps as for an existing config",
+  { skip: FIFO_SKIP, timeout: 30_000 },
+  async (t) => {
+    // arrange
+    const locations = await createScope(t, "config-appears");
+    await seedScopeWithoutBaseConfig(locations);
+    const userConfig =
+      '{"marketplaces":{"mp":{"source":"./mp-src"}},"plugins":{"p@mp":{"enabled":false}}}\n';
+    // The sweep reads mcp.json after it reads the configs and before the
+    // write, so a FIFO there holds it in that window until this case writes.
+    execFileSync("mkfifo", [locations.mcpJsonPath]);
+    const options = sweepOptions();
+
+    // act
+    const sweeping = sweepScope(locations, options);
+    const legacyMcp = await open(locations.mcpJsonPath, constants.O_WRONLY);
+    await writeFile(locations.baseConfigJsonPath, userConfig, "utf8");
+    await legacyMcp.writeFile("{}\n");
+    await legacyMcp.close();
+    const sweptState = await sweeping;
+
+    // assert
+    assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+    assert.deepStrictEqual(options.outcomes, []);
+    assert.strictEqual(await readFile(locations.baseConfigJsonPath, "utf8"), userConfig);
+    assert.strictEqual(await pathExists(locations.stateJsonPath), false);
+  },
+);
+
 test("LAYER-06 / RST-07: a layer gap the written config leaves keeps the config and removes nothing else", async (t) => {
   // arrange
   const locations = await createScope(t, "gap-after-write");
@@ -535,22 +587,26 @@ test("LAYER-06 / RST-07: a layer gap the written config leaves keeps the config 
   assert.deepStrictEqual(after, before);
 });
 
-test("AFILE-02 / RST-07: a removal that fails after the write keeps the written config and reports both rows", async (t) => {
+test("D-NBC-05 / RST-07: a removal that fails after the write keeps the written config and reports both rows", async (t) => {
   // arrange
+  assert.ok(await chmodDeniesThisProcess(), CHMOD_DENIAL_HINT);
   const locations = await createScope(t, "write-then-fail");
   await seedScopeWithoutBaseConfig(locations);
   const stateBytes = await readFile(locations.stateJsonPath);
-  await writeFile(locations.mcpAdapterJsonPath, '{"mcpServers":', "utf8");
+  await mkdir(locations.agentsDir);
+  await chmod(locations.agentsDir, 0o000);
+  t.after(() => chmod(locations.agentsDir, 0o755).catch(() => undefined));
   const options = sweepOptions();
 
   // act
   const sweptState = await sweepScope(locations, options);
+  await chmod(locations.agentsDir, 0o755);
 
   // assert
   assert.strictEqual(sweptState, undefined);
   assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
     CONFIG_WRITTEN,
-    { kind: "invalid-block", scope: "project", basename: "mcp-adapter.json", reason: "unreadable" },
+    { kind: "invalid-block", scope: "project", basename: "agents", reason: "permission denied" },
   ]);
   assert.deepStrictEqual(await readJson(locations.baseConfigJsonPath), {
     schemaVersion: 1,
@@ -559,6 +615,41 @@ test("AFILE-02 / RST-07: a removal that fails after the write keeps the written 
   });
   assert.deepStrictEqual(await readFile(locations.stateJsonPath), stateBytes);
 });
+
+for (const { label, slug, adapterText } of [
+  { label: "does not parse", slug: "unparseable", adapterText: '{"mcpServers":' },
+  {
+    label: "holds a malformed marker",
+    slug: "malformed-marker",
+    adapterText:
+      '{"mcpServers":{"srv":{"command":"srv","_piClaudeMarketplace":{"plugin":"p","marketplace":"mp","keptOverride":"stub"}}}}\n',
+  },
+]) {
+  test(`AFILE-02 / D-NBC-05: an mcp-adapter.json that ${label} refuses the scope before the config write and changes no byte`, async (t) => {
+    // arrange
+    const locations = await createScope(t, `adapter-before-write-${slug}`);
+    await seedScopeWithoutBaseConfig(locations);
+    await writeFile(locations.mcpAdapterJsonPath, adapterText, "utf8");
+    const before = await treeOf(locations.scopeRoot);
+    const options = sweepOptions();
+
+    // act
+    const sweptState = await sweepScope(locations, options);
+
+    // assert
+    assert.strictEqual(sweptState, undefined);
+    assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+      {
+        kind: "invalid-block",
+        scope: "project",
+        basename: "mcp-adapter.json",
+        reason: "unreadable",
+      },
+    ]);
+    assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+    assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
+  });
+}
 
 for (const { label, files } of [
   { label: "an unparseable claude-plugins.json", files: { "claude-plugins.json": "{not json" } },

@@ -13,8 +13,8 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
 
-import { unstageAllOwnedMcpServers } from "../../bridges/mcp/unstage.ts";
-import { saveConfig } from "../../persistence/config-io.ts";
+import { checkOwnedMcpServers, unstageAllOwnedMcpServers } from "../../bridges/mcp/unstage.ts";
+import { loadConfig, saveConfig } from "../../persistence/config-io.ts";
 import {
   findLayerMarketplaceGaps,
   hasInvalidConfigLayer,
@@ -154,20 +154,21 @@ async function sweepLocked(
     return UNTOUCHED;
   }
 
-  // RST-05 / D-NBC-05: every file the sweep reads is read before its first
-  // write, so an `mcp.json` that does not parse leaves the scope as it was.
+  // RST-05 / D-NBC-05: `mcp.json` and `mcp-adapter.json` are checked before
+  // the config write, so a file of either that the sweep would refuse leaves
+  // the scope as it was. A removal that fails later keeps the written config.
   const legacyMcp = await readLegacyMcp(locations, options.outcomes);
-  if (legacyMcp === undefined) {
+  if (legacyMcp === undefined || !(await checkAdapterMarkers(locations, options.outcomes))) {
     return undefined;
   }
 
   if (projection !== undefined) {
-    if (!(await writeConfigFromRecords(locations, projection, options.outcomes))) {
+    if (!(await writeConfigFromRecords(locations, projection, options.outcomes, assertLockHeld))) {
       return undefined;
     }
 
-    // RST-07 / LAYER-06: the written config stays the source of truth, and
-    // the rebuild's read pass reports a gap it still leaves.
+    // RST-07 / LAYER-06: the base config now on disk stays the source of
+    // truth, and the rebuild's read pass reports a gap it still leaves.
     if (configStopsReadPass(await loadMergedScopeConfig(locations))) {
       return UNTOUCHED;
     }
@@ -226,13 +227,23 @@ function projectedConfig(
 
 /**
  * RST-06: writes `claude-plugins.json` and pushes its `config-written` row, or
- * pushes the failure row of the write. Returns whether it wrote.
+ * pushes the failure row of the write. Returns whether the sweep goes on.
+ * Like the state guards before they save, it first checks that the lock is
+ * still held. RST-07: a base config that appeared after the sweep read the
+ * configs is the user's, so it is kept, and the sweep goes on as for a scope
+ * that had one.
  */
 async function writeConfigFromRecords(
   locations: ScopedLocations,
   projection: ScopeConfig,
   outcomes: PerEntryOutcome[],
+  assertLockHeld: () => void,
 ): Promise<boolean> {
+  assertLockHeld();
+  if ((await loadConfig(locations.baseConfigJsonPath)).status !== "absent") {
+    return true;
+  }
+
   const basename = path.basename(locations.baseConfigJsonPath);
   try {
     await saveConfig(locations.baseConfigJsonPath, projection, locations.scopeRoot);
@@ -246,9 +257,27 @@ async function writeConfigFromRecords(
 }
 
 /**
+ * RST-02 / AFILE-02: runs the first removal's refusal check of
+ * `mcp-adapter.json` with no write. A refusal pushes its row and returns
+ * `false`.
+ */
+async function checkAdapterMarkers(
+  locations: ScopedLocations,
+  outcomes: PerEntryOutcome[],
+): Promise<boolean> {
+  try {
+    await checkOwnedMcpServers(locations);
+    return true;
+  } catch (error: unknown) {
+    outcomes.push(failureRow(locations.scope, path.basename(locations.mcpAdapterJsonPath), error));
+    return false;
+  }
+}
+
+/**
  * RST-02 / AFILE-02: the first removal. Every owner's markers are checked
  * before the file's first write, so an unreadable or malformed file refuses
- * the scope before any other file changes (D-NBC-05).
+ * the scope before this step changes any file (D-NBC-05).
  */
 async function removeOwnedMcpEntries(
   locations: ScopedLocations,
