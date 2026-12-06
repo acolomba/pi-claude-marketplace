@@ -581,7 +581,7 @@ describe("builtinRegistrationStep", () => {
 
     // assert
     assert.deepStrictEqual(logged, [
-      "[mcp] MCP servers of the project scope not registered: state.json at state.json has an unsupported schema version",
+      "[mcp] MCP servers of the project scope not registered: state.json at state.json has an unsupported schema version; run /claude:plugin reset to rebuild its scope",
     ]);
     verify(pi);
     verify(ctx);
@@ -601,7 +601,7 @@ describe("builtinRegistrationStep", () => {
 
     // assert
     assert.deepStrictEqual(logged, [
-      "[mcp] MCP servers of the user scope not registered: state.json at state.json has an unsupported schema version",
+      "[mcp] MCP servers of the user scope not registered: state.json at state.json has an unsupported schema version; run /claude:plugin reset to rebuild its scope",
     ]);
     verify(pi);
     verify(ctx);

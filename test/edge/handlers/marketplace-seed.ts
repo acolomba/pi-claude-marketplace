@@ -16,7 +16,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { saveConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 
@@ -98,7 +101,7 @@ export async function mergeMarketplaceIntoState(
   }
 
   await saveState(extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: { ...existing.marketplaces, [mpName]: record },
   } as unknown as Parameters<typeof saveState>[1]);
 }

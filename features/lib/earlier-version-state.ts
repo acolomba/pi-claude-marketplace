@@ -10,20 +10,22 @@
  *
  * Another rewrites the whole file into the shape that a named release
  * persisted, from that release's schema in the repository's history, and one
- * gives the file a schema version newer than this release reads. Every writer
- * takes the scope root its caller names, which lies in the scenario's sandbox.
+ * gives the file a schema version newer than this release reads. That one
+ * adds one to the extension's own generation constant, so it stays newer than
+ * the build under test (GEN-01). Every writer takes the scope root its caller
+ * names, which lies in the scenario's sandbox.
  */
 
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+
 import { isPlainObject } from "./field-rows.ts";
 import { writeLayerMarketplaces } from "./layer-config.ts";
 
 import type { PathPublication } from "./published-marketplace.ts";
-
-const STATE_SCHEMA_VERSION = 3;
 
 /** The scope's installation record file under `scopeRoot`. */
 function stateFilePath(scopeRoot: string): string {

@@ -921,6 +921,26 @@ export class StateLockHeldError extends Error {
 }
 
 /**
+ * GEN-03: the scope's `state.json` holds a generation this build does not read.
+ *
+ * `found` names the value from a closed set, the decimal text of a finite
+ * number, `none` for an absent key, or `unknown`, so no text from the file
+ * reaches a message, a payload, or a log.
+ */
+export class StateGenerationError extends Error {
+  readonly stateJsonPath: string;
+  readonly found: string;
+  constructor(stateJsonPath: string, found: string) {
+    super(
+      `state.json at ${stateJsonPath} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
+    );
+    this.name = "StateGenerationError";
+    this.stateJsonPath = stateJsonPath;
+    this.found = found;
+  }
+}
+
+/**
  * D-06 / NFR-2: the scope's state lock was lost while an operation held it.
  *
  * proper-lockfile reports a compromised lock (its mtime refresh failed, or

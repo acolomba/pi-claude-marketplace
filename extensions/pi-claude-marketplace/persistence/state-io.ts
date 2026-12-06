@@ -34,7 +34,7 @@ import { parseUserConfig, resolveOptions, type ResolvedOptions } from "../domain
 import { withoutTagCommit } from "../domain/version.ts";
 import { atomicWriteJson } from "../shared/atomic-json.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
-import { errorMessage } from "../shared/errors.ts";
+import { errorMessage, StateGenerationError } from "../shared/errors.ts";
 
 import { migrateLegacyMarketplaceRecords, persistMigratedState } from "./migrate.ts";
 
@@ -458,6 +458,14 @@ const MARKETPLACE_RECORD_SCHEMA = Type.Object({
 });
 
 /**
+ * GEN-01: the generation of every file the extension derives in a scope. This
+ * build writes it, and the flip makes it the only value a read accepts.
+ * `agents-index.json` keeps its own constant `schemaVersion: 1`; a change to
+ * any derived format raises this value instead.
+ */
+export const STATE_SCHEMA_VERSION = 3;
+
+/**
  * ST-1: state.json shape. schemaVersion 1 is the pre-ENBL-02 shape (no
  * `enabled` field on plugin records); schemaVersion 2 is the ENBL-02 shape
  * (`enabled: boolean` required); schemaVersion 3 is the D-04-03 shape
@@ -482,7 +490,7 @@ const STATE_VALIDATOR = Compile(STATE_SCHEMA);
 
 /** First-load default (ENOENT and empty treated identically). */
 export const DEFAULT_STATE: ExtensionState = Object.freeze({
-  schemaVersion: 3,
+  schemaVersion: STATE_SCHEMA_VERSION,
   marketplaces: {},
 });
 
@@ -577,6 +585,24 @@ function normalizeStoredSource(mpName: string, mp: Record<string, unknown>): voi
 }
 
 /**
+ * GEN-03: the generation a parsed `state.json` names, from a closed set: the
+ * decimal text of a finite number, `none` when the root has no
+ * `schemaVersion`, or `unknown` for any other value, so no text from the file
+ * reaches a message.
+ */
+function storedGeneration(root: Record<string, unknown> | undefined): string {
+  if (root === undefined || !Object.hasOwn(root, "schemaVersion")) {
+    return "none";
+  }
+
+  const value = root.schemaVersion;
+  return typeof value === "number" && Number.isFinite(value) ? String(value) : "unknown";
+}
+
+/** The generations a read accepts, `none` included, and migrates. */
+const READ_GENERATIONS: ReadonlySet<string> = new Set(["none", "1", "2", "3"]);
+
+/**
  * ST-1, ST-4, ST-5, ST-6: load + migrate + revalidate state.json.
  *
  * Returns DEFAULT_STATE on ENOENT. Throws on any other I/O
@@ -600,7 +626,7 @@ export async function loadState(
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       // Missing file -> default state (NOT throw).
-      return { schemaVersion: 3, marketplaces: {} };
+      return { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
     }
 
     throw new Error(`Failed to read ${stateJsonPath}: ${errorMessage(err)}`, { cause: err });
@@ -619,14 +645,9 @@ export async function loadState(
     typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : undefined;
-  if (
-    parsedRecord !== undefined &&
-    Object.hasOwn(parsedRecord, "schemaVersion") &&
-    parsedRecord.schemaVersion !== 1 &&
-    parsedRecord.schemaVersion !== 2 &&
-    parsedRecord.schemaVersion !== 3
-  ) {
-    throw new Error(`state.json at ${stateJsonPath} has an unsupported schema version`);
+  const found = storedGeneration(parsedRecord);
+  if (!READ_GENERATIONS.has(found)) {
+    throw new StateGenerationError(stateJsonPath, found);
   }
 
   // ST-4 / ST-5 / D-13: normalize legacy records. The third argument is the
@@ -671,11 +692,11 @@ export async function loadState(
   const normalized: unknown =
     typeof reconciliationStamp === "string"
       ? {
-          schemaVersion: 3,
+          schemaVersion: STATE_SCHEMA_VERSION,
           lastReconciledExtensionVersion: reconciliationStamp,
           marketplaces,
         }
-      : { schemaVersion: 3, marketplaces };
+      : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces };
 
   const [validationError] = STATE_VALIDATOR.Errors(normalized);
   if (validationError !== undefined) {

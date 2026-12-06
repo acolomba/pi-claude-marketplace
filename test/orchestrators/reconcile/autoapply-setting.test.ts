@@ -387,7 +387,8 @@ for (const { name, bytes, reason, cause } of [
     name: "of an unsupported schema version",
     bytes: '{"schemaVersion":99,"marketplaces":{}}',
     reason: "unreadable",
-    cause: "state.json at state.json has an unsupported schema version",
+    cause:
+      "state.json at state.json has an unsupported schema version; run /claude:plugin reset to rebuild its scope",
   },
 ]) {
   test(`AAP-04: set into the base config of a scope whose state.json is ${name} fails on state.json and writes nothing`, async (t) => {

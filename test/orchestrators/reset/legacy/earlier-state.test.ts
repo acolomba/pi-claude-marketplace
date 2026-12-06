@@ -18,6 +18,7 @@ import {
   loadConfig,
   saveConfig,
 } from "../../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
+import { STATE_SCHEMA_VERSION } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { redactAbsolutePaths } from "../../../../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../../chmod-denial.ts";
 
@@ -517,8 +518,32 @@ describe("readEarlierState", () => {
     assert.strictEqual(classifyReadPassThrow(error), "unparseable");
   });
 
-  for (const schemaVersion of ["4", `"3"`, "null"]) {
-    test(`D-NBC-05: refuses schema version ${schemaVersion} as unsupported`, async (t) => {
+  test("GEN-01: reads a state.json of the current generation", async (t) => {
+    // arrange
+    const stateJsonPath = await stateFile(
+      t,
+      `{ "schemaVersion": ${STATE_SCHEMA_VERSION}, "marketplaces": { "bare": { "source": "./bare" } } }`,
+    );
+
+    // act
+    const view = await readEarlierState(stateJsonPath);
+
+    // assert
+    assert.deepStrictEqual(view, {
+      marketplaces: [{ name: "bare", sourceText: "./bare", plugins: [] }],
+      workflowNames: [],
+    });
+  });
+
+  for (const { condition, schemaVersion } of [
+    {
+      condition: "a state.json one generation newer",
+      schemaVersion: `${STATE_SCHEMA_VERSION + 1}`,
+    },
+    { condition: 'schema version "3" as unsupported', schemaVersion: `"3"` },
+    { condition: "schema version null as unsupported", schemaVersion: "null" },
+  ]) {
+    test(`GEN-01 / D-NBC-05: refuses ${condition}`, async (t) => {
       // arrange
       const stateJsonPath = await stateFile(
         t,
