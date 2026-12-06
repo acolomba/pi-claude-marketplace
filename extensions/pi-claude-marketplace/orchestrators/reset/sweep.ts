@@ -14,7 +14,7 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 
 import { checkOwnedMcpServers, unstageAllOwnedMcpServers } from "../../bridges/mcp/unstage.ts";
-import { saveConfig } from "../../persistence/config-io.ts";
+import { loadConfig, saveConfig } from "../../persistence/config-io.ts";
 import {
   findLayerMarketplaceGaps,
   hasInvalidConfigLayer,
@@ -163,12 +163,12 @@ async function sweepLocked(
   }
 
   if (projection !== undefined) {
-    if (!(await writeConfigFromRecords(locations, projection, options.outcomes))) {
+    if (!(await writeConfigFromRecords(locations, projection, options.outcomes, assertLockHeld))) {
       return undefined;
     }
 
-    // RST-07 / LAYER-06: the written config stays the source of truth, and
-    // the rebuild's read pass reports a gap it still leaves.
+    // RST-07 / LAYER-06: the base config now on disk stays the source of
+    // truth, and the rebuild's read pass reports a gap it still leaves.
     if (configStopsReadPass(await loadMergedScopeConfig(locations))) {
       return UNTOUCHED;
     }
@@ -227,13 +227,23 @@ function projectedConfig(
 
 /**
  * RST-06: writes `claude-plugins.json` and pushes its `config-written` row, or
- * pushes the failure row of the write. Returns whether it wrote.
+ * pushes the failure row of the write. Returns whether the sweep goes on.
+ * Like the state guards before they save, it first checks that the lock is
+ * still held. RST-07: a base config that appeared after the sweep read the
+ * configs is the user's, so it is kept, and the sweep goes on as for a scope
+ * that had one.
  */
 async function writeConfigFromRecords(
   locations: ScopedLocations,
   projection: ScopeConfig,
   outcomes: PerEntryOutcome[],
+  assertLockHeld: () => void,
 ): Promise<boolean> {
+  assertLockHeld();
+  if ((await loadConfig(locations.baseConfigJsonPath)).status !== "absent") {
+    return true;
+  }
+
   const basename = path.basename(locations.baseConfigJsonPath);
   try {
     await saveConfig(locations.baseConfigJsonPath, projection, locations.scopeRoot);
