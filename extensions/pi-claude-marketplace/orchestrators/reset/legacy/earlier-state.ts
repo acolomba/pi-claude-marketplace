@@ -1,0 +1,244 @@
+// fallow-ignore-file unused-file -- consumed once the reset sweep calls it (RST-06)
+// orchestrators/reset/legacy/earlier-state.ts
+//
+// RST-06: reset's own reader of the `state.json` that an earlier release
+// wrote (schema version 1, 2, 3, or none), and its projection of that state
+// to a base config. The reader parses raw JSON and walks only the members
+// reset needs: each marketplace's name and source text, each plugin's name,
+// enabled flag, provenance, dependency hold, and version, and the recorded
+// workflow names. It fails closed (D-NBC-05): one malformed member refuses
+// the whole file, because a corrupt state rebuilt into a smaller config would
+// lose the user's plugins.
+
+import { readFile } from "node:fs/promises";
+
+import { isPlainObject } from "../../../bridges/mcp/marker.ts";
+import { ownValue } from "../../../shared/own-key.ts";
+
+import type {
+  MarketplaceConfigEntry,
+  PluginConfigEntry,
+  ScopeConfig,
+} from "../../../persistence/config-io.ts";
+
+/** What reset reads from an earlier release's `state.json` (RST-06). */
+export interface EarlierStateView {
+  readonly marketplaces: readonly {
+    readonly name: string;
+    readonly sourceText: string;
+    readonly plugins: readonly {
+      readonly name: string;
+      readonly enabled: boolean;
+      readonly provenance: "explicit" | "dependency";
+      readonly dependencyDisabled: boolean;
+      readonly version?: string;
+    }[];
+  }[];
+  readonly workflowNames: readonly string[];
+}
+
+type EarlierMarketplace = EarlierStateView["marketplaces"][number];
+type EarlierPlugin = EarlierMarketplace["plugins"][number];
+type Refuse = (detail: string) => never;
+type Member = Readonly<Record<string, unknown>>;
+
+interface Read<T> {
+  readonly value: T;
+  readonly workflows: readonly string[];
+}
+
+/**
+ * Reads the `state.json` at `stateJsonPath`. A missing file reads as
+ * `undefined`; any other read error reaches the caller unchanged. Every
+ * defect throws before the caller changes anything (D-NBC-05).
+ */
+export async function readEarlierState(
+  stateJsonPath: string,
+): Promise<EarlierStateView | undefined> {
+  const text = await readStateText(stateJsonPath);
+  if (text === undefined) {
+    return undefined;
+  }
+
+  const refuse = refusalFor(stateJsonPath);
+  const document = requireObject(JSON.parse(text), "the document", refuse);
+  const marketplaces = Object.entries(optionalObject(document, "marketplaces", "", refuse)).map(
+    ([name, record]) => readMarketplace(name, record, refuse),
+  );
+  return {
+    marketplaces: marketplaces.map((marketplace) => marketplace.value),
+    workflowNames: [...new Set(marketplaces.flatMap((marketplace) => marketplace.workflows))],
+  };
+}
+
+/**
+ * The base config MIG-01's entry rules give `view`, or `undefined` when it
+ * declares nothing (UAT-01). What `local` declares stays only there (FIX-02).
+ * No marketplace `autoupdate` and no version pin is carried: plugins
+ * reinstall at the catalog's current version (RST-03).
+ */
+export function configFromEarlierState(
+  view: EarlierStateView,
+  local: ScopeConfig,
+): ScopeConfig | undefined {
+  const kept = view.marketplaces.filter(
+    (marketplace) => ownValue(local.marketplaces, marketplace.name) === undefined,
+  );
+  if (kept.length === 0) {
+    return undefined;
+  }
+
+  const marketplaces = Object.fromEntries(
+    kept.map((marketplace): [string, MarketplaceConfigEntry] => [
+      marketplace.name,
+      { source: marketplace.sourceText },
+    ]),
+  );
+  const plugins = Object.fromEntries(
+    kept.flatMap((marketplace) => pluginEntries(marketplace, local)),
+  );
+  return { schemaVersion: 1, marketplaces, plugins };
+}
+
+function pluginEntries(
+  marketplace: EarlierMarketplace,
+  local: ScopeConfig,
+): Array<[string, PluginConfigEntry]> {
+  return marketplace.plugins.flatMap((plugin): Array<[string, PluginConfigEntry]> => {
+    const key = `${plugin.name}@${marketplace.name}`;
+    const entry = ownValue(local.plugins, key) === undefined ? declaredEntry(plugin) : undefined;
+    return entry === undefined ? [] : [[key, entry]];
+  });
+}
+
+// D-BG-801: `disable` wrote `{ enabled: false }`, also for a dependency the
+// user disabled by name. D-BG-802: a plugin only a dependency cascade
+// installed was never declared. D-BG-803: a record the dependency check holds
+// gets `{}`, so the hold stays liftable. The view is reset's own, so it reads
+// its flags directly rather than through the current state's predicate.
+function declaredEntry(plugin: EarlierPlugin): PluginConfigEntry | undefined {
+  if (plugin.enabled || plugin.dependencyDisabled) {
+    return plugin.provenance === "dependency" ? undefined : {};
+  }
+
+  return { enabled: false };
+}
+
+async function readStateText(stateJsonPath: string): Promise<string | undefined> {
+  try {
+    return await readFile(stateJsonPath, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return undefined;
+    }
+
+    throw err;
+  }
+}
+
+function refusalFor(stateJsonPath: string): Refuse {
+  return (detail: string): never => {
+    throw new Error(`state.json at ${stateJsonPath} failed schema validation: ${detail}`);
+  };
+}
+
+function readMarketplace(name: string, record: unknown, refuse: Refuse): Read<EarlierMarketplace> {
+  const label = `marketplace ${JSON.stringify(name)}`;
+  const marketplace = requireObject(record, label, refuse);
+  const plugins = Object.entries(
+    optionalObject(marketplace, "plugins", ` of ${label}`, refuse),
+  ).map(([pluginName, pluginRecord]) => readPlugin(pluginName, pluginRecord, label, refuse));
+  return {
+    value: {
+      name,
+      sourceText:
+        sourceText(ownValue(marketplace, "source")) ?? refuse(`${label} has no source text`),
+      plugins: plugins.map((plugin) => plugin.value),
+    },
+    workflows: plugins.flatMap((plugin) => plugin.workflows),
+  };
+}
+
+// SP-7: the user's verbatim input is the source text: a bare string in the
+// earliest records, or the own string `raw` of a source object of any kind.
+function sourceText(source: unknown): string | undefined {
+  const text = isPlainObject(source) ? ownValue(source, "raw") : source;
+  return typeof text === "string" && text !== "" ? text : undefined;
+}
+
+function readPlugin(
+  name: string,
+  record: unknown,
+  marketplaceLabel: string,
+  refuse: Refuse,
+): Read<EarlierPlugin> {
+  const label = `plugin ${JSON.stringify(name)} of ${marketplaceLabel}`;
+  const plugin = requireObject(record, label, refuse);
+  const version = ownValue(plugin, "version");
+  return {
+    value: {
+      name,
+      enabled: readFlag(plugin, "enabled", true, label, refuse),
+      provenance: readProvenance(plugin, label, refuse),
+      dependencyDisabled: readFlag(plugin, "dependencyDisabled", false, label, refuse),
+      ...(typeof version === "string" ? { version } : {}),
+    },
+    workflows: readWorkflows(plugin, label, refuse),
+  };
+}
+
+// Schema version 1 records have no `enabled` and count as enabled.
+function readFlag(
+  plugin: Member,
+  member: string,
+  absent: boolean,
+  label: string,
+  refuse: Refuse,
+): boolean {
+  const flag = ownValue(plugin, member);
+  if (flag === undefined) {
+    return absent;
+  }
+
+  return typeof flag === "boolean" ? flag : refuse(`${member} of ${label} is not a boolean`);
+}
+
+function readProvenance(
+  plugin: Member,
+  label: string,
+  refuse: Refuse,
+): EarlierPlugin["provenance"] {
+  const provenance = ownValue(plugin, "provenance");
+  if (provenance === undefined) {
+    return "explicit";
+  }
+
+  return provenance === "explicit" || provenance === "dependency"
+    ? provenance
+    : refuse(`provenance of ${label} is not "explicit" or "dependency"`);
+}
+
+function readWorkflows(plugin: Member, label: string, refuse: Refuse): readonly string[] {
+  const workflows = ownValue(
+    optionalObject(plugin, "resources", ` of ${label}`, refuse),
+    "workflows",
+  );
+  if (workflows === undefined) {
+    return [];
+  }
+
+  return Array.isArray(workflows) &&
+    workflows.every((name): name is string => typeof name === "string")
+    ? workflows
+    : refuse(`workflows of ${label} is not an array of strings`);
+}
+
+function requireObject(value: unknown, label: string, refuse: Refuse): Member {
+  return isPlainObject(value) ? value : refuse(`${label} is not an object`);
+}
+
+// An absent member reads as an empty object; any other non-object refuses.
+function optionalObject(owner: Member, member: string, of: string, refuse: Refuse): Member {
+  const value = ownValue(owner, member);
+  return value === undefined ? {} : requireObject(value, `${member}${of}`, refuse);
+}
