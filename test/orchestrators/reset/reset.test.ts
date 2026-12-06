@@ -16,6 +16,7 @@ import type { PluginTransportContext } from "../../../extensions/pi-claude-marke
 import type { BuiltinRegistrationStepInput } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/builtin-registration-step.ts";
 import type { PerEntryOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
 import type { ScopePassAccumulators } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/read-pass.ts";
+import type { EarlierStateView } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/earlier-state.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type {
   ExtensionContext,
@@ -65,8 +66,40 @@ function emptyState(): ExtensionState {
   return { schemaVersion: 3, marketplaces: {} };
 }
 
-function swept(state: ExtensionState): SweepResult {
-  return { kind: "swept", state };
+function swept(view: EarlierStateView): SweepResult {
+  return { kind: "swept", view };
+}
+
+type ViewPlugin = EarlierStateView["marketplaces"][number]["plugins"][number];
+
+function emptyView(): EarlierStateView {
+  return { marketplaces: [], workflowNames: [] };
+}
+
+/** An enabled, explicit plugin record at 1.0.0, as `pluginRecord` seeds it. */
+function viewPlugin(name: string, overrides: Partial<ViewPlugin> = {}): ViewPlugin {
+  return {
+    name,
+    enabled: true,
+    provenance: "explicit",
+    dependencyDisabled: false,
+    version: "1.0.0",
+    ...overrides,
+  };
+}
+
+/** One marketplace per entry, each with the given plugins. */
+function viewOf(
+  pluginsByMarketplace: Readonly<Record<string, readonly ViewPlugin[]>>,
+): EarlierStateView {
+  return {
+    marketplaces: Object.entries(pluginsByMarketplace).map(([name, plugins]) => ({
+      name,
+      sourceText: `/catalog-${name}`,
+      plugins,
+    })),
+    workflowNames: [],
+  };
 }
 
 function stateWithPlugin(scope: Scope, marketplace: string, plugin: string): ExtensionState {
@@ -116,7 +149,7 @@ function createResetHarness(
       log.push(`sweep ${locations.scope} ${locations.extensionRoot} keepData=${options.keepData}`);
       sweeps.push(options);
       return Promise.resolve(
-        ports.sweep === undefined ? swept(emptyState()) : ports.sweep(locations.scope),
+        ports.sweep === undefined ? swept(emptyView()) : ports.sweep(locations.scope),
       );
     },
     rebuildScope: (opts, scope, accumulators) => {
@@ -247,7 +280,7 @@ test("a swept plugin and marketplace leave the routing and completion caches bef
   const cwd = await hermeticCwd(t);
   const harness = createResetHarness(
     cwd,
-    { sweep: (scope) => swept(stateWithPlugin(scope, "mp", "p")) },
+    { sweep: () => swept(viewOf({ mp: [viewPlugin("p")] })) },
     { scope: "project" },
   );
   const resetScopes = createResetScopes(harness.composition);
@@ -323,7 +356,7 @@ test("a refused project sweep skips its resync and rebuild, and the user scope s
   // arrange
   const environment = await createHermeticEnvironment(t, "reset-");
   const harness = createResetHarness(environment.cwd, {
-    sweep: (scope) => (scope === "project" ? undefined : swept(emptyState())),
+    sweep: (scope) => (scope === "project" ? undefined : swept(emptyView())),
   });
   const resetScopes = createResetScopes(harness.composition);
   const user = path.join(environment.agentDir, "pi-claude-marketplace");
@@ -381,16 +414,6 @@ test("an untouched sweep leaves the config to the rebuild's read pass and report
   assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [configRow]);
 });
 
-function twoMarketplaces(scope: Scope): ExtensionState {
-  return {
-    schemaVersion: 3,
-    marketplaces: {
-      a: marketplaceRecord("a", scope, "/catalog-a", { p: pluginRecord("/catalog-a/p", true) }),
-      b: marketplaceRecord("b", scope, "/catalog-b", { q: pluginRecord("/catalog-b/q", true) }),
-    },
-  };
-}
-
 const installedP = {
   kind: "plugin-installed",
   scope: "project",
@@ -421,7 +444,7 @@ test("a marketplace the rebuild did not bring back gets one removed row, and a p
   const harness = createResetHarness(
     cwd,
     {
-      sweep: (scope) => swept(twoMarketplaces(scope)),
+      sweep: () => swept(viewOf({ a: [viewPlugin("p")], b: [viewPlugin("q")] })),
       rebuild: (_scope, accumulators) => {
         accumulators.outcomes.push(installedP, installFailed);
         return Promise.resolve();
@@ -449,16 +472,10 @@ test("a plugin recorded before and missing after, which no row names, gets an un
   const harness = createResetHarness(
     cwd,
     {
-      sweep: (scope) =>
-        swept({
-          schemaVersion: 3,
-          marketplaces: {
-            a: marketplaceRecord("a", scope, "/catalog-a", {
-              p: pluginRecord("/catalog-a/p", true),
-              r: { ...pluginRecord("/catalog-a/r", false), version: "2.0.0" },
-            }),
-          },
-        }),
+      sweep: () =>
+        swept(
+          viewOf({ a: [viewPlugin("p"), viewPlugin("r", { enabled: false, version: "2.0.0" })] }),
+        ),
       rebuild: (_scope, accumulators) => {
         accumulators.outcomes.push(installedP);
         return Promise.resolve();
@@ -485,13 +502,67 @@ test("a plugin recorded before and missing after, which no row names, gets an un
   ]);
 });
 
+test("a removed plugin whose earlier record holds no version gets an uninstalled row without one (RST-07)", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const { version: _version, ...unversioned } = viewPlugin("r");
+  const harness = createResetHarness(
+    cwd,
+    {
+      sweep: () => swept(viewOf({ a: [viewPlugin("p"), unversioned] })),
+      rebuild: (_scope, accumulators) => {
+        accumulators.outcomes.push(installedP);
+        return Promise.resolve();
+      },
+      load: (scope) => Promise.resolve(onlyMarketplaceA(scope)),
+    },
+    { scope: "project" },
+  );
+  const resetScopes = createResetScopes(harness.composition);
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [
+    installedP,
+    { kind: "plugin-uninstalled", scope: "project", marketplace: "a", plugin: "r" },
+  ]);
+});
+
+test("a removed marketplace named like a prototype member still gets its rows (RST-07)", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const harness = createResetHarness(
+    cwd,
+    { sweep: () => swept(viewOf({ constructor: [viewPlugin("toString")] })) },
+    { scope: "project" },
+  );
+  const resetScopes = createResetScopes(harness.composition);
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [
+    {
+      kind: "plugin-uninstalled",
+      scope: "project",
+      marketplace: "constructor",
+      plugin: "toString",
+      version: "1.0.0",
+    },
+    { kind: "mp-removed", scope: "project", marketplace: "constructor" },
+  ]);
+});
+
 test("a plugin the rebuild recorded that no row names gets a dependency installed row with its version (RST-07)", async (t) => {
   // arrange
   const cwd = await hermeticCwd(t);
   const harness = createResetHarness(
     cwd,
     {
-      sweep: () => swept(emptyState()),
+      sweep: () => swept(emptyView()),
       load: (scope) =>
         Promise.resolve({
           schemaVersion: 3,

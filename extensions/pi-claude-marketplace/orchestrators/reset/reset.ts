@@ -2,6 +2,7 @@ import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { notify } from "../../shared/notification-dispatch.ts";
+import { ownValue } from "../../shared/own-key.ts";
 import { runScopeIsolated } from "../reconcile/read-pass.ts";
 
 import { RESET_APPLIED_CONTEXT } from "./reset.messaging.ts";
@@ -17,6 +18,7 @@ import type { BuiltinRegistrationStepInput } from "../mcp/builtin-registration-s
 import type { PerEntryOutcome } from "../reconcile/apply-outcomes.ts";
 import type { ScopePassAccumulators } from "../reconcile/read-pass.ts";
 import type { ApplyReconcileOptions } from "../reconcile/types.ts";
+import type { EarlierStateView } from "./legacy/earlier-state.ts";
 import type { SweepResult } from "./sweep.ts";
 
 type ResetComposition = Parameters<typeof createResetScopes>[0];
@@ -30,6 +32,8 @@ interface ResetRun {
   readonly mcpConfigNotices: McpConfigNotice[];
   readonly transportContext: PluginTransportContext;
 }
+
+type SweptMarketplace = EarlierStateView["marketplaces"][number];
 
 /** The marketplace rows: `mp-added`, `mp-add-failed`, `mp-removed`, `mp-remove-failed`, `mp-remove-partial`. */
 type MarketplaceRow = Extract<PerEntryOutcome, { readonly kind: `mp-${string}` }>;
@@ -109,40 +113,51 @@ function pushDependencyRows(
  * RST-07: the rows of what the reset removed for good. The rebuild reports
  * what it brings back; a plugin or a marketplace recorded before the sweep,
  * which the scope no longer records and which no row names, gets one
- * `uninstalled` or `removed` row here.
+ * `uninstalled` or `removed` row here. The rebuilt maps are read by own key,
+ * so a recorded name such as `constructor` names no prototype member.
  */
 function pushRemovedRows(
   outcomes: PerEntryOutcome[],
   scope: Scope,
-  swept: ExtensionState,
+  swept: EarlierStateView,
   rebuilt: ExtensionState,
   named: ReturnType<typeof namedByRows>,
 ): void {
-  for (const [marketplace, record] of Object.entries(swept.marketplaces)) {
-    const kept = rebuilt.marketplaces[marketplace];
-    for (const [plugin, pluginRecord] of Object.entries(record.plugins)) {
-      if (kept?.plugins[plugin] === undefined && !named.plugins.has(`${marketplace}/${plugin}`)) {
-        outcomes.push({
-          kind: "plugin-uninstalled",
-          scope,
-          marketplace,
-          plugin,
-          version: pluginRecord.version,
-        });
+  for (const marketplace of swept.marketplaces) {
+    const kept = ownValue(rebuilt.marketplaces, marketplace.name);
+    for (const plugin of marketplace.plugins) {
+      const key = `${marketplace.name}/${plugin.name}`;
+      if (ownValue(kept?.plugins, plugin.name) === undefined && !named.plugins.has(key)) {
+        outcomes.push(uninstalledRow(scope, marketplace, plugin));
       }
     }
 
-    if (kept === undefined && !named.marketplaces.has(marketplace)) {
-      outcomes.push({ kind: "mp-removed", scope, marketplace });
+    if (kept === undefined && !named.marketplaces.has(marketplace.name)) {
+      outcomes.push({ kind: "mp-removed", scope, marketplace: marketplace.name });
     }
   }
+}
+
+/** An earlier record may hold no version; its row then carries none. */
+function uninstalledRow(
+  scope: Scope,
+  marketplace: SweptMarketplace,
+  plugin: SweptMarketplace["plugins"][number],
+): PerEntryOutcome {
+  return {
+    kind: "plugin-uninstalled",
+    scope,
+    marketplace: marketplace.name,
+    plugin: plugin.name,
+    ...(plugin.version === undefined ? {} : { version: plugin.version }),
+  };
 }
 
 /** RST-07: the rows the rebuild's own steps leave out, all read against the rows before them. */
 function pushUnreportedRows(
   outcomes: PerEntryOutcome[],
   scope: Scope,
-  swept: ExtensionState,
+  swept: EarlierStateView,
   rebuilt: ExtensionState,
 ): void {
   const named = namedByRows(outcomes, scope);
@@ -154,11 +169,11 @@ function pushUnreportedRows(
 function dropRoutes(
   hooksRouting: ResetRunOptions["hooksRouting"],
   scope: Scope,
-  swept: ExtensionState,
+  swept: EarlierStateView,
 ): void {
-  for (const [marketplace, record] of Object.entries(swept.marketplaces)) {
-    for (const plugin of Object.keys(record.plugins)) {
-      hooksRouting.removePluginConfigFromCache(scope, marketplace, plugin);
+  for (const marketplace of swept.marketplaces) {
+    for (const plugin of marketplace.plugins) {
+      hooksRouting.removePluginConfigFromCache(scope, marketplace.name, plugin.name);
     }
   }
 
@@ -170,13 +185,13 @@ async function dropCompletionCaches(
   completionCache: ResetRunOptions["completionCache"],
   locations: ScopedLocations,
   scope: Scope,
-  swept: ExtensionState,
+  swept: EarlierStateView,
 ): Promise<void> {
-  for (const marketplace of Object.keys(swept.marketplaces)) {
+  for (const { name } of swept.marketplaces) {
     // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
-    const pluginCachePath = await locations.pluginCacheFile(marketplace);
+    const pluginCachePath = await locations.pluginCacheFile(name);
     // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
-    await completionCache.dropMarketplaceCache(pluginCachePath, scope, marketplace);
+    await completionCache.dropMarketplaceCache(pluginCachePath, scope, name);
   }
 
   await completionCache.invalidateMarketplaceNames(locations.marketplaceNamesCacheFile, scope);
@@ -225,15 +240,15 @@ async function resetScope(run: ResetRun, scope: Scope): Promise<void> {
     return;
   }
 
-  dropRoutes(opts.hooksRouting, scope, swept.state);
-  await dropCompletionCaches(opts.completionCache, locations, scope, swept.state);
+  dropRoutes(opts.hooksRouting, scope, swept.view);
+  await dropCompletionCaches(opts.completionCache, locations, scope, swept.view);
   await resyncBuiltin(run);
   await rebuildScope(run, scope);
   await runScopeIsolated(scope, accumulators.outcomes, async () => {
     const rebuilt = await composition.loadState(locations.extensionRoot, {
       persistMigration: false,
     });
-    pushUnreportedRows(accumulators.outcomes, scope, swept.state, rebuilt);
+    pushUnreportedRows(accumulators.outcomes, scope, swept.view, rebuilt);
   });
 }
 
@@ -267,10 +282,10 @@ async function resetEachScope(run: ResetRun, scopes: readonly Scope[]): Promise<
  * then the user scope, or only the scope it is given. Each scope is swept, then
  * rebuilt through apply's step code; after the last scope, or the scope that
  * throws, a second built-in MCP resync registers the rebuilt servers. The run
- * reports one cascade
- * labelled `Reset`. The module writes no config file and names no git
- * surface: the rebuild port is its only path to the network (RST-07,
- * D-NBC-03).
+ * reports one cascade labelled `Reset`. The sweep may write the missing
+ * `claude-plugins.json` from the records (RST-06); this module writes no
+ * config file and names no git surface: the rebuild port is its only path to
+ * the network (RST-07, D-NBC-03).
  */
 export function createResetScopes(composition: {
   readonly loadState: typeof loadState;

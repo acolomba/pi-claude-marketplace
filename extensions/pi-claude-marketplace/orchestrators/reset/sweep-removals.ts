@@ -12,7 +12,6 @@ import { unstagePluginWorkflows } from "../../bridges/workflows/index.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 
 import type { ScopedLocations } from "../../persistence/locations.ts";
-import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { Dirent } from "node:fs";
 
 /** The entry a removal could not remove, and why. */
@@ -33,15 +32,14 @@ const GIT_NEUTRAL_DIRECTORY = "git-neutral";
 const SHARED_DATA_DIRECTORY = "_shared";
 
 /**
- * WLIF-01: removes the workflow envelopes the records name, each name once. A
- * workflow carries no marker, so its recorded name is its only ownership
- * claim, and a workflow no record names keeps its bytes.
+ * WLIF-01: removes the workflow envelope of each recorded name. A workflow
+ * carries no marker, so its recorded name is its only ownership claim, and a
+ * workflow no record names keeps its bytes.
  */
 export async function removeRecordedWorkflows(
   locations: ScopedLocations,
-  state: ExtensionState,
+  names: readonly string[],
 ): Promise<RemovalFailure | undefined> {
-  const names = recordedWorkflowNames(state);
   const [firstName] = names;
   if (firstName === undefined) {
     return undefined;
@@ -95,13 +93,6 @@ export async function clearExtensionRoot(
   return removeListed(
     childrenRemoval(locations.extensionRoot, locations.dataRoot, new Set([SHARED_DATA_DIRECTORY])),
   );
-}
-
-function recordedWorkflowNames(state: ExtensionState): readonly string[] {
-  const names = Object.values(state.marketplaces).flatMap((marketplace) =>
-    Object.values(marketplace.plugins).flatMap((record) => record.resources.workflows),
-  );
-  return [...new Set(names)];
 }
 
 /** The `; `-joined failure text `marketplace remove` reports, named by the first failed workflow. */

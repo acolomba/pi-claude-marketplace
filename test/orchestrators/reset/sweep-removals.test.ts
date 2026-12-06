@@ -29,31 +29,8 @@ import { WorkflowsUnstageRefusedError } from "../../../extensions/pi-claude-mark
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
-import { marketplaceRecord, pluginRecord } from "../scope-state-seeds.ts";
 
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-
-/** One marketplace per entry, each plugin recording the given workflow names. */
-function stateRecording(
-  workflowsByMarketplace: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>,
-): ExtensionState {
-  const marketplaces = Object.fromEntries(
-    Object.entries(workflowsByMarketplace).map(([marketplace, workflowsByPlugin]) => {
-      const plugins = Object.fromEntries(
-        Object.entries(workflowsByPlugin).map(([plugin, workflows]) => {
-          const record = pluginRecord(`/mp-src/${plugin}`, true);
-          return [
-            plugin,
-            { ...record, resources: { ...record.resources, workflows: [...workflows] } },
-          ];
-        }),
-      );
-      return [marketplace, marketplaceRecord(marketplace, "project", "/mp-src", plugins)];
-    }),
-  );
-  return { schemaVersion: 3, marketplaces };
-}
 
 async function createScope(t: TestContext, label: string): Promise<ScopedLocations> {
   const { cwd } = await createHermeticEnvironment(t, `reset-removals-${label}-`);
@@ -226,7 +203,7 @@ describe("clearExtensionRoot", () => {
 });
 
 describe("removeRecordedWorkflows", () => {
-  test("WLIF-01: removes each name the records hold, across marketplaces, and keeps a workflow no record names", async (t) => {
+  test("WLIF-01: removes each recorded name and keeps a workflow no record names", async (t) => {
     // arrange
     const locations = await createScope(t, "workflows");
     await writeUnder(locations.workflowsSavedDir, {
@@ -234,13 +211,9 @@ describe("removeRecordedWorkflows", () => {
       "beta:status.json": '{"name":"beta:status"}\n',
       "other:keep.json": '{"name":"other:keep"}\n',
     });
-    const state = stateRecording({
-      mp: { p: ["acme:deploy"], q: ["acme:deploy"] },
-      other: { r: ["beta:status"] },
-    });
 
     // act
-    const failure = await removeRecordedWorkflows(locations, state);
+    const failure = await removeRecordedWorkflows(locations, ["acme:deploy", "beta:status"]);
 
     // assert
     assert.strictEqual(failure, undefined);
@@ -249,13 +222,13 @@ describe("removeRecordedWorkflows", () => {
     });
   });
 
-  test("returns nothing and touches no file when no record names a workflow", async (t) => {
+  test("returns nothing and touches no file when no workflow name is recorded", async (t) => {
     // arrange
     const locations = await createScope(t, "no-workflows");
     await writeUnder(locations.workflowsSavedDir, { "other:keep.json": "{}" });
 
     // act
-    const failure = await removeRecordedWorkflows(locations, stateRecording({ mp: { p: [] } }));
+    const failure = await removeRecordedWorkflows(locations, []);
 
     // assert
     assert.strictEqual(failure, undefined);
@@ -275,10 +248,7 @@ describe("removeRecordedWorkflows", () => {
     const denialB = await unlinkDenial(path.join(locations.workflowsSavedDir, "acme:b.json"));
 
     // act
-    const failure = await removeRecordedWorkflows(
-      locations,
-      stateRecording({ mp: { p: ["acme:a", "acme:b"] } }),
-    );
+    const failure = await removeRecordedWorkflows(locations, ["acme:a", "acme:b"]);
     await chmod(locations.workflowsSavedDir, 0o755);
 
     // assert
@@ -303,10 +273,7 @@ describe("removeRecordedWorkflows", () => {
     );
 
     // act
-    const failure = await removeRecordedWorkflows(
-      locations,
-      stateRecording({ mp: { p: ["acme:a", "acme:b"] } }),
-    );
+    const failure = await removeRecordedWorkflows(locations, ["acme:a", "acme:b"]);
 
     // assert
     assert.strictEqual(failure?.basename, "acme:a");
