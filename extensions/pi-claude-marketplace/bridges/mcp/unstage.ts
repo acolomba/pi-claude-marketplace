@@ -44,7 +44,8 @@
 //
 // `reset` removes the marked entries of every owner from the adapter file
 // alone, one owner's write after another, once every owner's markers have
-// passed the refusal check below (RST-02).
+// passed the refusal check below (RST-02). It can also run that check alone,
+// before it writes another file.
 //
 // Refusals (typed `McpConfigFileError`, no write to either file): invalid
 // JSONC, a present server key whose value is not an object, and an entry of
@@ -296,6 +297,15 @@ async function readCheckedOwners(filePath: string): Promise<readonly McpMarkerOw
   }
 
   return owners;
+}
+
+/**
+ * RST-02 / AFILE-02: the refusal check `unstageAllOwnedMcpServers` runs
+ * before its first write, with no write, so `reset` can refuse a malformed
+ * file before it changes any other file (D-NBC-05).
+ */
+export async function checkOwnedMcpServers(locations: ScopedLocations): Promise<void> {
+  await readCheckedOwners(locations.mcpAdapterJsonPath);
 }
 
 /**

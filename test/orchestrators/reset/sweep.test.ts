@@ -284,6 +284,25 @@ test("RST-02: a scope whose extension root was deleted still loses its marked ag
   assert.deepStrictEqual(options.outcomes, []);
 });
 
+test("AFILE-02: a scope with no extension root and an unparseable mcp-adapter.json refuses with one row and removes nothing", async (t) => {
+  // arrange
+  const locations = await createScope(t, "root-deleted-adapter-unparseable");
+  await writeUnder(locations.agentsDir, { "pi-claude-marketplace-a.md": OWNED_AGENT });
+  await writeFile(locations.mcpAdapterJsonPath, '{"mcpServers":', "utf8");
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "mcp-adapter.json", reason: "unreadable" },
+  ]);
+});
+
 test("a scope with no extension root and an unparseable claude-plugins.json removes nothing", async (t) => {
   // arrange
   const locations = await createScope(t, "root-deleted-config-stops");
@@ -535,22 +554,26 @@ test("LAYER-06 / RST-07: a layer gap the written config leaves keeps the config 
   assert.deepStrictEqual(after, before);
 });
 
-test("AFILE-02 / RST-07: a removal that fails after the write keeps the written config and reports both rows", async (t) => {
+test("D-NBC-05 / RST-07: a removal that fails after the write keeps the written config and reports both rows", async (t) => {
   // arrange
+  assert.ok(await chmodDeniesThisProcess(), CHMOD_DENIAL_HINT);
   const locations = await createScope(t, "write-then-fail");
   await seedScopeWithoutBaseConfig(locations);
   const stateBytes = await readFile(locations.stateJsonPath);
-  await writeFile(locations.mcpAdapterJsonPath, '{"mcpServers":', "utf8");
+  await mkdir(locations.agentsDir);
+  await chmod(locations.agentsDir, 0o000);
+  t.after(() => chmod(locations.agentsDir, 0o755).catch(() => undefined));
   const options = sweepOptions();
 
   // act
   const sweptState = await sweepScope(locations, options);
+  await chmod(locations.agentsDir, 0o755);
 
   // assert
   assert.strictEqual(sweptState, undefined);
   assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
     CONFIG_WRITTEN,
-    { kind: "invalid-block", scope: "project", basename: "mcp-adapter.json", reason: "unreadable" },
+    { kind: "invalid-block", scope: "project", basename: "agents", reason: "permission denied" },
   ]);
   assert.deepStrictEqual(await readJson(locations.baseConfigJsonPath), {
     schemaVersion: 1,
@@ -559,6 +582,41 @@ test("AFILE-02 / RST-07: a removal that fails after the write keeps the written 
   });
   assert.deepStrictEqual(await readFile(locations.stateJsonPath), stateBytes);
 });
+
+for (const { label, slug, adapterText } of [
+  { label: "does not parse", slug: "unparseable", adapterText: '{"mcpServers":' },
+  {
+    label: "holds a malformed marker",
+    slug: "malformed-marker",
+    adapterText:
+      '{"mcpServers":{"srv":{"command":"srv","_piClaudeMarketplace":{"plugin":"p","marketplace":"mp","keptOverride":"stub"}}}}\n',
+  },
+]) {
+  test(`AFILE-02 / D-NBC-05: an mcp-adapter.json that ${label} refuses the scope before the config write and changes no byte`, async (t) => {
+    // arrange
+    const locations = await createScope(t, `adapter-before-write-${slug}`);
+    await seedScopeWithoutBaseConfig(locations);
+    await writeFile(locations.mcpAdapterJsonPath, adapterText, "utf8");
+    const before = await treeOf(locations.scopeRoot);
+    const options = sweepOptions();
+
+    // act
+    const sweptState = await sweepScope(locations, options);
+
+    // assert
+    assert.strictEqual(sweptState, undefined);
+    assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+      {
+        kind: "invalid-block",
+        scope: "project",
+        basename: "mcp-adapter.json",
+        reason: "unreadable",
+      },
+    ]);
+    assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+    assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
+  });
+}
 
 for (const { label, files } of [
   { label: "an unparseable claude-plugins.json", files: { "claude-plugins.json": "{not json" } },
