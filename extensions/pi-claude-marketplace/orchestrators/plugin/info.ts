@@ -3709,9 +3709,7 @@ async function readProjectInstallRecord(
   }
 
   try {
-    const state = await loadState(locationsFor("project", opts.cwd).extensionRoot, {
-      persistMigration: false,
-    });
+    const state = await loadState(locationsFor("project", opts.cwd).extensionRoot);
     return ownValue(ownValue(state.marketplaces, opts.marketplace)?.plugins, opts.plugin);
   } catch {
     // A project state that cannot be read counts as not overriding, so it can

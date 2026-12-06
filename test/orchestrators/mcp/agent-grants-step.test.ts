@@ -232,10 +232,8 @@ test("NFR-2: a held user-scope lock skips the user scope and still rewrites the 
   const ctx = contextFor(cwd, true);
 
   // act
-  await withLockedStateTransaction(
-    user,
-    () => agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD),
-    { persistMigration: false },
+  await withLockedStateTransaction(user, () =>
+    agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD),
   );
 
   // assert

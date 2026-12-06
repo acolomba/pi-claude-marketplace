@@ -237,7 +237,7 @@ export function createPrunePlugin(
     const locations = locationsFor(scope, options.cwd);
     if (options.dryRun === true) {
       try {
-        const state = await loadState(locations.extensionRoot, { persistMigration: false });
+        const state = await loadState(locations.extensionRoot);
         const snapshot = await buildScopeDeclarationIndex({ state, locations });
         if (!snapshot.ok) {
           notifyUnreadable(options, scope, snapshot.declarer, snapshot.cause);
@@ -285,67 +285,61 @@ export function createPrunePlugin(
     let savedMembers: Awaited<ReturnType<typeof sweepOrphans>> | undefined;
     let postCommitFailure: { readonly cause: unknown } | undefined;
     try {
-      outcome = await transaction.withLockedStateTransaction(
-        locations,
-        async (tx) => {
-          const snapshot = await buildScopeDeclarationIndex({ state: tx.state, locations });
-          if (!snapshot.ok) {
-            return {
-              kind: "unreadable" as const,
-              declarer: snapshot.declarer,
-              cause: snapshot.cause,
-            };
+      outcome = await transaction.withLockedStateTransaction(locations, async (tx) => {
+        const snapshot = await buildScopeDeclarationIndex({ state: tx.state, locations });
+        if (!snapshot.ok) {
+          return {
+            kind: "unreadable" as const,
+            declarer: snapshot.declarer,
+            cause: snapshot.cause,
+          };
+        }
+
+        const order = pruneOrphans(snapshot.candidates, snapshot.index, new Set<string>());
+        const candidates = snapshot.candidates.filter((candidate) => order.includes(candidate.key));
+        const backup =
+          candidates.length > 0
+            ? await preparePruneRollback(locations, candidates, restoreOps)
+            : undefined;
+        let members: Awaited<ReturnType<typeof sweepOrphans>>;
+        const configWrites: ConfigLayerWrite[] = [];
+        try {
+          members = await sweepOrphans({
+            snapshot,
+            initiallyGone: new Set<string>(),
+            locations,
+            keepData: false,
+            cascade:
+              backup === undefined
+                ? transaction.cascadeUnstagePlugin
+                : recordingCascade(transaction.cascadeUnstagePlugin, backup),
+            transaction,
+            recordConfigWrite: (write) => {
+              configWrites.push(write);
+            },
+          });
+          if (members.length > 0) {
+            await tx.save();
+            savedMembers = members;
           }
-
-          const order = pruneOrphans(snapshot.candidates, snapshot.index, new Set<string>());
-          const candidates = snapshot.candidates.filter((candidate) =>
-            order.includes(candidate.key),
-          );
-          const backup =
-            candidates.length > 0
-              ? await preparePruneRollback(locations, candidates, restoreOps)
-              : undefined;
-          let members: Awaited<ReturnType<typeof sweepOrphans>>;
-          const configWrites: ConfigLayerWrite[] = [];
-          try {
-            members = await sweepOrphans({
-              snapshot,
-              initiallyGone: new Set<string>(),
-              locations,
-              keepData: false,
-              cascade:
-                backup === undefined
-                  ? transaction.cascadeUnstagePlugin
-                  : recordingCascade(transaction.cascadeUnstagePlugin, backup),
-              transaction,
-              recordConfigWrite: (write) => {
-                configWrites.push(write);
-              },
-            });
-            if (members.length > 0) {
-              await tx.save();
-              savedMembers = members;
-            }
-          } catch (error: unknown) {
-            if (backup !== undefined) {
-              backup.recordConfigWrites(configWrites);
-              const failures = await backup.rollback();
-              if (failures.length > 0) {
-                throw new PruneRollbackError(error, failures, backup.backupName);
-              }
-            }
-
-            throw error;
-          }
-
+        } catch (error: unknown) {
           if (backup !== undefined) {
-            await backup.discard();
+            backup.recordConfigWrites(configWrites);
+            const failures = await backup.rollback();
+            if (failures.length > 0) {
+              throw new PruneRollbackError(error, failures, backup.backupName);
+            }
           }
 
-          return { kind: "swept" as const, members };
-        },
-        { persistMigration: false },
-      );
+          throw error;
+        }
+
+        if (backup !== undefined) {
+          await backup.discard();
+        }
+
+        return { kind: "swept" as const, members };
+      });
     } catch (error: unknown) {
       if (savedMembers === undefined) {
         notifyOperationFailure(options, scope, error);

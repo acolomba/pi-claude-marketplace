@@ -3,7 +3,7 @@
  *
  * A scope whose `state.json` names a generation this build does not read is of
  * another generation. The probe reads each asked scope through `loadState`,
- * with no migration write, and reports the scopes whose read raises
+ * which writes nothing, and reports the scopes whose read raises
  * `StateGenerationError`. Every other failure is the caller's own read to
  * report, so the probe ignores it. The probe writes nothing (NFR-2).
  */
@@ -24,10 +24,7 @@ export interface OtherGenerationOptions {
   /** The scopes to read, in order; project first, then user, by default. */
   readonly scopes?: readonly Scope[];
   /** The read the probe runs per scope: `loadState`'s contract. */
-  readonly read?: (
-    extensionRoot: string,
-    options: { readonly persistMigration: false },
-  ) => Promise<unknown>;
+  readonly read?: (extensionRoot: string) => Promise<unknown>;
 }
 
 /** GEN-02 / GEN-03: the asked scopes whose `state.json` is of another generation. */
@@ -40,7 +37,7 @@ export async function otherGenerationScopes(
   for (const scope of scopes) {
     try {
       // eslint-disable-next-line no-await-in-loop -- project first, so the warnings and refusals that list these scopes read in a fixed order
-      await read(locationsFor(scope, cwd).extensionRoot, { persistMigration: false });
+      await read(locationsFor(scope, cwd).extensionRoot);
     } catch (error: unknown) {
       if (error instanceof StateGenerationError) {
         others.push({ scope, found: error.found });

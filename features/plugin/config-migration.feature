@@ -1,28 +1,11 @@
 Feature: Plugin config migration
 
   A user who upgrades from a release with no config gets one written from the installation
-  records on the first load, and no later load rewrites it. An earlier release's record and a
-  config the user deleted stand in for the upgrade; directory marketplaces stand in for published ones.
+  records on the first load, and no later load rewrites it. A config the user deleted stands in
+  for a missing one; directory marketplaces stand in for published ones.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
-
-  Scenario: The first load after an upgrade from release 0.4.3 writes the config from the records
-    Given the marketplace "fixtures" offers these plugins:
-      | name | version |
-      | demo | 1.0.0   |
-    Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin marketplace autoupdate fixtures --scope user"
-    Given the user has run "/claude:plugin install demo@fixtures --scope user"
-    Given the user scope holds what release 0.4.3 left: its installation record and no config
-    When the user reloads pi
-    Then the session reports no results
-    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
-      | name     | source                       | autoupdate |
-      | fixtures | {home}/marketplaces/fixtures | true       |
-    Then the "claude-plugins.json" file of the user scope declares these plugins:
-      | id            |
-      | demo@fixtures |
 
   Scenario: The first load after the user deleted the config writes it with a disabled plugin's enabled state
     Given the marketplace "fixtures" offers these plugins:
@@ -238,24 +221,6 @@ Feature: Plugin config migration
     Then the project scope stages these skills and prompts:
       | kind  | name       |
       | skill | demo-skill |
-
-  Scenario: The first load after an upgrade from release 0.4.3 writes the project config with autoupdate off
-    Given the marketplace "fixtures" offers these plugins:
-      | name | version |
-      | demo | 1.0.0   |
-    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/fixtures --scope project"
-    Given the user has run "/claude:plugin marketplace autoupdate fixtures --scope project"
-    Given the user has run "/claude:plugin marketplace noautoupdate fixtures --scope project"
-    Given the user has run "/claude:plugin install demo@fixtures --scope project"
-    Given the project scope holds what release 0.4.3 left: its installation record and no config
-    When the user reloads pi
-    Then the session reports no results
-    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
-      | name     | source                       | autoupdate |
-      | fixtures | {home}/marketplaces/fixtures | false      |
-    Then the "claude-plugins.json" file of the project scope declares these plugins:
-      | id            |
-      | demo@fixtures |
 
   Scenario: Pending shows nothing to apply after the first load rebuilt the project config
     Given the marketplace "fixtures" offers these plugins:

@@ -22,10 +22,11 @@ import type {
 import type {
   ExtensionState,
   PluginInstallRecord,
+  STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
-// The actual public state contract keeps exactly the three accepted schema
-// versions and requires all six resource arrays. Persistence owner tests exercise these
+// GEN-01: the actual public state contract holds exactly the one generation
+// this build reads, and requires all six resource arrays. Persistence owner tests exercise these
 
 // same fields through loadState/saveState, including invalid records and bytes.
 type IsExact<Actual, Expected> = [Actual] extends [Expected]
@@ -34,7 +35,7 @@ type IsExact<Actual, Expected> = [Actual] extends [Expected]
     : false
   : false;
 
-void (true satisfies IsExact<ExtensionState["schemaVersion"], 1 | 2 | 3>);
+void (true satisfies IsExact<ExtensionState["schemaVersion"], typeof STATE_SCHEMA_VERSION>);
 void (true satisfies IsExact<
   PluginInstallRecord["resources"],
   {

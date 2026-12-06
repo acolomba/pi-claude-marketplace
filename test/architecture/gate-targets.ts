@@ -85,12 +85,11 @@ export const COMPAT_NO_EXPANSION_TARGETS = [
  * NFR-10 / SPLIT-02: the only modules allowed to write state and config directly.
  *
  * Every other module reaches persisted state through them, which is what makes
- * the atomic-write and containment guarantees checkable in three files instead of
+ * the atomic-write and containment guarantees checkable in two files instead of
  * across the tree.
  */
 export const STATE_WRITE_SEAM_TARGETS = [
   "extensions/pi-claude-marketplace/persistence/state-io.ts",
-  "extensions/pi-claude-marketplace/persistence/migrate.ts",
   "extensions/pi-claude-marketplace/persistence/config-io.ts",
 ] as const;
 
@@ -139,7 +138,6 @@ export const MANIFEST_LOOKUP_TARGETS = [
  */
 export const CREDENTIAL_LEAK_TARGETS = [
   "extensions/pi-claude-marketplace/persistence/state-io.ts",
-  "extensions/pi-claude-marketplace/persistence/migrate.ts",
   "extensions/pi-claude-marketplace/transaction/with-state-guard.ts",
   "extensions/pi-claude-marketplace/platform/git.ts",
   "extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts",

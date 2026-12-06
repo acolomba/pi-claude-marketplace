@@ -55,9 +55,9 @@ async function createOptionScope(t: TestContext, label: string): Promise<OptionS
     reads,
     deps: {
       env,
-      loadState: async (extensionRoot, options) => {
+      loadState: async (extensionRoot) => {
         reads.push(extensionRoot);
-        return loadState(extensionRoot, options);
+        return loadState(extensionRoot);
       },
     },
     userRoot: path.join(agentDir, "pi-claude-marketplace"),

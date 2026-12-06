@@ -64,16 +64,13 @@ export async function withholdUnreadableOptionServers(
     return;
   }
 
-  const notices = await withLockedStateTransaction(
-    locations,
-    (tx) =>
-      syncWithheldOptionServers({
-        scope: input.scope,
-        filePath: locations.mcpAdapterJsonPath,
-        keepCommentedFile,
-        optionsOf: ({ marketplace, plugin }) => readingOf(tx.state, marketplace, plugin),
-      }),
-    { persistMigration: false },
+  const notices = await withLockedStateTransaction(locations, (tx) =>
+    syncWithheldOptionServers({
+      scope: input.scope,
+      filePath: locations.mcpAdapterJsonPath,
+      keepCommentedFile,
+      optionsOf: ({ marketplace, plugin }) => readingOf(tx.state, marketplace, plugin),
+    }),
   );
   input.notices.push(...notices);
 }

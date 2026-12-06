@@ -135,8 +135,8 @@ function createResetHarness(
   const reports: ResetHarness["reports"] = [];
   const transportContexts = { count: 0 };
   const composition = {
-    loadState: (extensionRoot, options) => {
-      log.push(`load ${extensionRoot} persistMigration=${options?.persistMigration}`);
+    loadState: (extensionRoot) => {
+      log.push(`load ${extensionRoot}`);
       const scope = extensionRoot.startsWith(cwd) ? "project" : "user";
       return ports.load === undefined ? Promise.resolve(emptyState()) : ports.load(scope);
     },
@@ -242,7 +242,7 @@ test("one scope runs the sweep, the resync, the rebuild, a final resync, then on
     `names drop ${path.join(root, "cache", "marketplace-names.json")} project`,
     "resync",
     "rebuild project",
-    `load ${root} persistMigration=false`,
+    `load ${root}`,
     "resync",
     "report",
   ]);
@@ -299,7 +299,7 @@ test("a swept plugin and marketplace leave the routing and completion caches bef
     `names drop ${path.join(cacheDir, "marketplace-names.json")} project`,
     "resync",
     "rebuild project",
-    `load ${projectRoot(cwd)} persistMigration=false`,
+    `load ${projectRoot(cwd)}`,
     "resync",
     "report",
   ]);
@@ -341,13 +341,13 @@ test("with no scope the project scope sweeps and rebuilds before the user scope 
     namesDrop(project, "project"),
     "resync",
     "rebuild project",
-    `load ${project} persistMigration=false`,
+    `load ${project}`,
     `sweep user ${user} keepData=false`,
     "routes rebuild",
     namesDrop(user, "user"),
     "resync",
     "rebuild user",
-    `load ${user} persistMigration=false`,
+    `load ${user}`,
     "resync",
     "report",
   ]);
@@ -373,7 +373,7 @@ test("a refused project sweep skips its resync and rebuild, and the user scope s
     namesDrop(user, "user"),
     "resync",
     "rebuild user",
-    `load ${user} persistMigration=false`,
+    `load ${user}`,
     "resync",
     "report",
   ]);
@@ -676,7 +676,7 @@ test("a throwing rebuild still runs the closing resync after the report, then re
     namesDrop(project, "project"),
     "resync",
     "rebuild project",
-    `load ${project} persistMigration=false`,
+    `load ${project}`,
     `sweep user ${user} keepData=false`,
     "routes rebuild",
     namesDrop(user, "user"),
@@ -707,7 +707,7 @@ test("a failed built-in resync is logged and stops nothing (NFR-2)", async (t) =
     namesDrop(projectRoot(cwd), "project"),
     "resync",
     "rebuild project",
-    `load ${projectRoot(cwd)} persistMigration=false`,
+    `load ${projectRoot(cwd)}`,
     "resync",
     "report",
   ]);

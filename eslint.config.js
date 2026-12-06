@@ -529,11 +529,10 @@ export default tseslint.config(
     },
   },
   {
-    // IL-2 / IL-3 / OBS-01: the fallow rule pack (rule-packs/architecture.json)
-    // owns console discipline in the extension. It bans every console call
-    // except the console.warn in persistence/migrate.ts and the console.error
-    // in shared/debug-log.ts, and it holds each of those files to that one
-    // method. The base no-console warning would flag both sanctioned calls.
+    // IL-2 / OBS-01: the fallow rule pack (rule-packs/architecture.json) owns
+    // console discipline in the extension. It bans every console call except
+    // the console.error in shared/debug-log.ts, and it holds that file to that
+    // one method. The base no-console warning would flag the sanctioned call.
     files: ["extensions/pi-claude-marketplace/**/*.ts"],
     rules: { "no-console": "off" },
   },
