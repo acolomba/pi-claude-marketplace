@@ -952,12 +952,16 @@ describe("openScopePass", () => {
     assert.deepStrictEqual(pass.outcomes, [LOCK_HELD_ROW]);
   });
 
-  test("NFR-2: a throwing MCP move becomes a stopped row and the scope still opens", async (t) => {
+  test("NFR-2 / D-PG10-25: a throwing MCP step becomes a failed mcp-adapter.json row and the scope still opens", async (t) => {
     // arrange
-    const scope = await createProjectScope(t, "open-move-throws");
+    const scope = await createProjectScope(t, "open-step-throws");
     await seedRecordedState(scope);
     await writeUnder(scope.project.baseConfigJsonPath, declaring({ mp: scope.marketplaceRoot }));
     const pass = accumulators();
+    const refused = Object.assign(
+      new Error(`EACCES: permission denied, open '${scope.project.mcpAdapterJsonPath}'`),
+      { code: "EACCES" },
+    );
 
     // act
     const readResult = await openScopePass({
@@ -966,16 +970,21 @@ describe("openScopePass", () => {
       scope: "project",
       cwd: scope.cwd,
       mcpImplementation: "adapter",
-      migrateMcpEntries: () =>
-        Promise.reject(new Error(`cannot read ${path.join(scope.cwd, ".pi", "mcp.json")}`)),
+      migrateMcpEntries: () => Promise.reject(refused),
     });
 
     // assert
     assert.deepStrictEqual(readResult?.plan, planOf({}));
-    assert.deepStrictEqual(pass.migration.rows, [
-      { kind: "stopped", scope: "project", detail: "cannot read mcp.json" },
+    assert.deepStrictEqual(pass.outcomes, [
+      {
+        kind: "invalid-block",
+        scope: "project",
+        basename: "mcp-adapter.json",
+        reason: "permission denied",
+        cause: new Error("EACCES: permission denied, open 'mcp-adapter.json'"),
+      },
     ]);
-    assert.deepStrictEqual(pass.outcomes, []);
+    assert.deepStrictEqual(pass.migration.rows, []);
   });
 
   test("RMV-03: with no injected step the production step leaves a release 0.19.2 mcp.json and mcp-adapter.json as they are", async (t) => {
@@ -1073,6 +1082,30 @@ describe("runScopeIsolated", () => {
         basename: "state.json",
         reason: "unreadable",
         cause: new Error("cannot write state.json"),
+      },
+    ]);
+  });
+
+  test("NFR-2: a named basename is the subject of the failed row", async () => {
+    // arrange
+    const outcomes: PerEntryOutcome[] = [];
+
+    // act
+    await runScopeIsolated(
+      "project",
+      outcomes,
+      () => Promise.reject(new Error("cannot write /work/.pi/mcp-adapter.json")),
+      "mcp-adapter.json",
+    );
+
+    // assert
+    assert.deepStrictEqual(outcomes, [
+      {
+        kind: "invalid-block",
+        scope: "project",
+        basename: "mcp-adapter.json",
+        reason: "unreadable",
+        cause: new Error("cannot write mcp-adapter.json"),
       },
     ]);
   });

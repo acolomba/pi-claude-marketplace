@@ -657,7 +657,7 @@ test("D-22 / AMIG-04: the MCP move runs for each readable scope with the plan it
   verifyBoundary();
 });
 
-test("IL-2: the migration notice, the pending block and the warnings go out in that order", async (t) => {
+test("IL-2: the MCP step's notices, the pending block and the warnings go out in that order", async (t) => {
   // arrange
   const scope = await createLoadScope(t, "all-payloads");
   await seedInstalled(scope, scope.project, { gone: {} }, ["hello"]);
@@ -665,18 +665,22 @@ test("IL-2: the migration notice, the pending block and the warnings go out in t
     scope.project.baseConfigJsonPath,
     declaring(scope.marketplaceRoot, { "gone@mp": {}, "hello@mp": {} }),
   );
-  const migrateMcpEntries: McpMigrationStep = () => Promise.reject(new Error("cannot read"));
+  const migrateMcpEntries: McpMigrationStep = (input) => {
+    input.notices.push({ kind: "comments-dropped", scope: input.scope, file: "mcp-adapter.json" });
+    return Promise.resolve();
+  };
+
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(3);
 
   // act
   await load({ ctx, cwd: scope.cwd, migrateMcpEntries });
 
   // assert
-  // The notice names each scope's stopped move; the user scope's comes last.
+  // The notices name each scope's rewritten file; the user scope's comes last.
   assert.deepStrictEqual(
     notifications.map(({ message }) => message.split("\n").at(-1)),
     [
-      "  The user-scope move stopped: cannot read. The next /reload tries again.",
+      "The user-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
       "/claude:plugin apply to make these changes",
       "Reconcile: 1 warning",
     ],

@@ -4,7 +4,7 @@ Feature: MCP server options
   that names an option with no value is left out and reported (PG-CORE-03, D-PG10-11, D-PG10-12,
   D-PG10-21). An install writes a reference to each option's variable, and no option value, in all
   five fields of an entry (D-PG10-11, D-PG10-20). A server that names an option of a record whose
-  options do not parse is held back (D-PG10-25). A stdio stub server and a loopback HTTP server
+  options do not parse is held back (D-PG10-25). A reload that cannot write the file reports it as failed and goes on (NFR-2). A stdio stub server and a loopback HTTP server
   stand in for real servers, and a local marketplace for a published one.
 
   Background:
@@ -549,6 +549,66 @@ Feature: MCP server options
                 "lifecycle": "lazy-keep-alive"
               },
               "withheld": {}
+            }
+          }
+        }
+      }
+
+      """
+
+  @adapter-only
+  Scenario: A reload that cannot write mcp-adapter.json to hold back a server reports the file as failed beside the plugin's row (D-PG10-25, NFR-2)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "tool": { "type": "string", "title": "Tool", "description": "The tool.", "default": "reverse" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"keyed": {"command": "pi-features-absent-mcp-server", "args": ["--tool", "${user_config.tool}"]}}}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the installation record of the plugin "demo@fixtures" in the project scope holds plugin options that do not parse
+    Given the project scope directory that holds the mcp-adapter.json the install wrote is read-only
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                      | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | error    | false        | Some operations have failed. | Reconcile   | 2              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id                                | name             | status | reasons           | scope   | cause chain                                                                                                                                                       | cause truncated | leaks | marketplace reasons | marketplace status | rollback partial |
+      | fixtures         | project           | demo@fixtures                     | demo             | failed | unreadable        | project | The plugin options in the install record of demo@fixtures do not parse (userConfig is not an object). Run /claude:plugin reinstall demo@fixtures to restore them. | false           |       |                     |                    |                  |
+      | mcp-adapter.json | project           | mcp-adapter.json@mcp-adapter.json | mcp-adapter.json | failed | permission denied | project | {mcp-adapter.json write error}                                                                                                                                    | false           |       | permission denied   | failed             |                  |
+    Then the mcp configuration file "mcp-adapter.json" of the project scope holds this text:
+      """
+      {
+        "mcpServers": {
+          "plugin_demo_keyed_": {
+            "command": "pi-features-absent-mcp-server",
+            "args": [
+              "--tool",
+              "${PI_CLAUDE_MARKETPLACE_OPTION_2d8591b02ab9c08e}"
+            ],
+            "env": {
+              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+              "CLAUDE_PLUGIN_DATA": "{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"
+            },
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 1800000,
+                "lifecycle": "lazy-keep-alive"
+              }
             }
           }
         }

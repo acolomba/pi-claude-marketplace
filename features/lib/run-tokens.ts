@@ -30,9 +30,10 @@
  * `{read-only skill directory removal error}` also stands for its message with
  * each quoted path replaced by any path that ends in that segment, because
  * install shows that cause at a path where the step cannot make its call
- * (D-PL6-16). Only `{installation record save error}` also stands for its
- * message with any number on the quoted temporary file, because
- * write-file-atomic numbers that file differently on every run. A message can
+ * (D-PL6-16). Only `{installation record save error}` and
+ * `{mcp-adapter.json write error}` also stand for their message with any
+ * number on the quoted temporary file, because write-file-atomic numbers that
+ * file differently on every run. A message can
  * hold a sandbox path, so a result is projected through the error tokens
  * before any other. `{git output}` stands for the whole of git's own output in
  * a cause chain entry, `git printed: {git output}`, because git words its
@@ -110,6 +111,13 @@ export const READ_ONLY_SKILL_REMOVAL_ERROR_TOKEN = "{read-only skill directory r
  */
 export const INSTALLATION_RECORD_SAVE_ERROR_TOKEN = "{installation record save error}";
 
+/**
+ * The error token of a write of a scope's `mcp-adapter.json` whose directory
+ * is read-only. Like the installation record's, it matches its message with
+ * any number on the quoted temporary file (D-PG10-25).
+ */
+export const MCP_ADAPTER_WRITE_ERROR_TOKEN = "{mcp-adapter.json write error}";
+
 // Escapes `text` for a regular expression.
 function escapeRegExp(text: string): string {
   return text.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
@@ -165,6 +173,7 @@ function shorterErrorForm(token: string, standsFor: string): string | RegExp {
     case READ_ONLY_SKILL_REMOVAL_ERROR_TOKEN:
       return anyQuotedPathPattern(standsFor);
     case INSTALLATION_RECORD_SAVE_ERROR_TOKEN:
+    case MCP_ADAPTER_WRITE_ERROR_TOKEN:
       return anyTemporaryNumberPattern(standsFor);
     default:
       return cutQuotedPaths(standsFor);
@@ -238,8 +247,9 @@ export function projectGitOutputLines(text: string): string {
  * of that message with its quoted paths cut, becomes its error token. For
  * `{read-only skill directory removal error}` alone, the cut paths can also
  * stand at any path that ends in the same segment (D-PL6-16), and for
- * `{installation record save error}` alone, the temporary file's number can be
- * any digits, in the message and in its cut form. Then every
+ * `{installation record save error}` and `{mcp-adapter.json write error}`
+ * alone, the temporary file's number can be any digits, in the message and in
+ * its cut form. Then every
  * occurrence of a sandbox directory becomes its token, every
  * occurrence of the git host's address becomes `{git host}`, every
  * occurrence of a revision's commit becomes its commit token, and every

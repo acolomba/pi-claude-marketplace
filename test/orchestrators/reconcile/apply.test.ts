@@ -8570,9 +8570,9 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
-  test("NFR-2: a throwing MCP move becomes one warning notice before the cascade, which still follows", async (t) => {
+  test("NFR-2 / D-PG10-25: a throwing MCP step becomes a failed mcp-adapter.json block in the cascade, and the apply goes on", async (t) => {
     // arrange
-    const { cwd, project } = await createHermeticScopes(t, "mcp-move-throws");
+    const { cwd, project } = await createHermeticScopes(t, "mcp-step-throws");
     const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
       gone: { skill: "clean" },
     });
@@ -8598,10 +8598,13 @@ describe("applyReconcile", () => {
     });
     const migrateMcpEntries: McpMigrationStep = async () => {
       await Promise.resolve();
-      throw new Error(`cannot read ${path.join(cwd, ".pi", "mcp.json")}`);
+      throw Object.assign(
+        new Error(`EACCES: permission denied, open '${project.mcpAdapterJsonPath}'`),
+        { code: "EACCES" },
+      );
     };
 
-    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
     const { gitOps } = createOfflineGitOps();
 
     // act
@@ -8618,20 +8621,19 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "Plugin MCP servers in mcp.json need attention.\n" +
+          "Some operations have failed.\n" +
           "\n" +
-          "Left in mcp.json:\n" +
-          "  The project-scope move stopped: cannot read mcp.json. The next /reload tries again.",
-        severity: "warning",
-      },
-      {
-        message:
+          "⊘ mcp-adapter.json [project] (failed) {permission denied}\n" +
+          "  ⊘ mcp-adapter.json (failed) {permission denied}\n" +
+          "    cause: EACCES: permission denied, open 'mcp-adapter.json'\n" +
+          "\n" +
           "● mp [project]\n" +
           "  ○ gone v1.0.0 (uninstalled)\n" +
           "\n" +
-          "Reconcile: 1 success\n" +
+          "Reconcile: 2 failures, 1 success\n" +
           "\n" +
           "/reload to pick up changes",
+        severity: "error",
       },
     ]);
     assert.deepStrictEqual(

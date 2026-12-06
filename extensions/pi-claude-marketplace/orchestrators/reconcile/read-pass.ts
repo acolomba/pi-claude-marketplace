@@ -15,7 +15,9 @@
 //     file: state.json bytes and mtime stay untouched, and no config is
 //     written from state.json.
 //   - WR-01: every per-scope step is isolated, so one scope's throw becomes
-//     one structured row and the other scope still runs.
+//     one structured row and the other scope still runs. A throw out of the
+//     MCP load step becomes a failed `mcp-adapter.json` row in the scope's
+//     cascade, and the scope's pass goes on (NFR-2).
 //   - Per scope, `openScopePass` runs the read pass, then the D-PG10-25
 //     hold-back of option-naming entries; the load moves nothing out of
 //     `mcp.json` (RMV-03). `closeScopePass` reports the unreadable declarer, the plugins of a
@@ -419,75 +421,60 @@ async function readScopeLocked(
  * WR-01: the row one scope's read-pass throw becomes (a corrupt or unparseable
  * state.json, a `StateLockHeldError` from a concurrent process, an EACCES on
  * the lock file), so the throw never discards the sibling scope's outcomes or
- * skips its reconcile -- the scopes lock independently. The pass writes no
- * file, so every throw names state.json. The cause text is redacted
- * (T-55-02-01).
+ * skips its reconcile -- the scopes lock independently. The row names
+ * `basename`, the file the step failed on: state.json, which the read pass
+ * reads and nothing writes, unless the caller names another. The cause text
+ * is redacted (T-55-02-01).
  */
-function readPassFailureOutcome(scope: Scope, err: unknown): PerEntryOutcome {
+function readPassFailureOutcome(
+  scope: Scope,
+  err: unknown,
+  basename = "state.json",
+): PerEntryOutcome {
   return {
     kind: "invalid-block",
     scope,
-    basename: "state.json",
+    basename,
     reason: classifyReadPassThrow(err),
     cause: new Error(redactAbsolutePaths(errorMessage(err))),
   };
 }
 
 /**
- * D-PG10-25 / RMV-03: the default MCP step of a scope's pass, the hold-back of
- * the entries whose record's options do not parse. It moves nothing out of
- * `mcp.json`.
+ * D-PG10-25 / D-MB-12 / NFR-2: runs one scope's MCP load step: the injected
+ * step, or the hold-back of the entries whose record's options do not parse
+ * when none is injected. A pi-subagents child injects one that does nothing,
+ * so its load writes no MCP file. A throw out of the step becomes one failed
+ * `mcp-adapter.json` row in `outcomes`, so it stops neither the scope's pass
+ * nor the other scope's.
  */
-async function defaultMcpStep(input: McpMigrationInput): Promise<void> {
-  await mcpStepIsolated(input, withholdUnreadableOptionServers);
-}
-
-/**
- * AMIG-01 / NFR-2: runs one MCP step and turns any throw out of it into a
- * stopped row, never an `invalid-block` reconcile row, so the step cannot
- * abort the reconcile of either scope.
- */
-async function mcpStepIsolated(input: McpMigrationInput, step: McpMigrationStep): Promise<void> {
-  try {
-    await step(input);
-  } catch (err) {
-    input.rows.push({
-      kind: "stopped",
-      scope: input.scope,
-      detail: redactAbsolutePaths(errorMessage(err)),
-    });
-  }
-}
-
-/**
- * D-MB-12: runs one scope's MCP step. `migrateMcpEntries` is the injected
- * step, which replaces the default one: a pi-subagents child
- * injects one that does nothing, so its load writes no MCP file.
- */
-async function migrateScopeIsolated(
+async function runMcpLoadStep(
   input: McpMigrationInput & { readonly migrateMcpEntries?: McpMigrationStep | undefined },
+  outcomes: PerEntryOutcome[],
 ): Promise<void> {
-  const { migrateMcpEntries, ...step } = input;
-  await (migrateMcpEntries === undefined
-    ? defaultMcpStep(step)
-    : mcpStepIsolated(step, migrateMcpEntries));
+  const { migrateMcpEntries, ...stepInput } = input;
+  const step = migrateMcpEntries ?? withholdUnreadableOptionServers;
+  await runScopeIsolated(stepInput.scope, outcomes, () => step(stepInput), "mcp-adapter.json");
 }
 
 /**
  * The throw-to-`invalid-block` coercion every isolated per-scope step applies.
- * A transient `StateLockHeldError` or EACCES becomes a structured row (subject
- * `state.json`, closed-set reason) carrying a redacted cause, so one scope's
- * transient failure never aborts the cascade for the other.
+ * A transient `StateLockHeldError` or EACCES becomes a structured row
+ * (closed-set reason) carrying a redacted cause, so one scope's transient
+ * failure never aborts the cascade for the other. The row names the file the
+ * step failed on: `basename`, or `state.json` unless the caller names
+ * another.
  */
 export async function runScopeIsolated(
   scope: Scope,
   outcomes: PerEntryOutcome[],
   op: () => Promise<void>,
+  basename = "state.json",
 ): Promise<void> {
   try {
     await op();
   } catch (err) {
-    outcomes.push(readPassFailureOutcome(scope, err));
+    outcomes.push(readPassFailureOutcome(scope, err, basename));
   }
 }
 
@@ -552,7 +539,11 @@ export interface ScopePassInput extends ScopePassAccumulators {
   readonly cwd: string;
   /** D-P3-03: the run's active MCP implementation, which the read pass plans under. */
   readonly mcpImplementation: ActiveMcpImplementation;
-  /** D-PG10-25: the injected MCP step; the option hold-back when absent. */
+  /**
+   * D-PG10-25: the injected MCP step; the option hold-back when absent. A
+   * throw out of it becomes a failed `mcp-adapter.json` row in `outcomes`
+   * (NFR-2).
+   */
   readonly migrateMcpEntries?: McpMigrationStep | undefined;
   /**
    * D-06: where the invalid-config, layer-gap, and missing-base-config rows go;
@@ -565,10 +556,12 @@ export interface ScopePassInput extends ScopePassAccumulators {
 /**
  * WR-01 / D-PG10-25 / CFG-03: opens one scope's pass. Runs the read pass, then
  * the MCP step with the read pass's plan -- also when the config is invalid,
- * never after a read pass that threw. Returns the readable scope's result, or
- * `undefined` once it has pushed the rows that stop the scope: the read-pass
- * throw's row, or the invalid-config, layer-gap, and missing-base-config rows
- * the read pass returned. An invalid or absent config is never coerced to an
+ * never after a read pass that threw. A throw out of the MCP step becomes a
+ * failed `mcp-adapter.json` row in `outcomes`, never among the config rows,
+ * and the scope stays readable (NFR-2). Returns the readable scope's result,
+ * or `undefined` once it has pushed the rows that stop the scope: the
+ * read-pass throw's row, or the invalid-config, layer-gap, and
+ * missing-base-config rows the read pass returned. An invalid or absent config is never coerced to an
  * empty desired state that removes records (CFG-03, D-NBC-06).
  */
 export async function openScopePass(input: ScopePassInput): Promise<ScopeReadResult | undefined> {
@@ -585,14 +578,17 @@ export async function openScopePass(input: ScopePassInput): Promise<ScopeReadRes
     return undefined;
   }
 
-  await migrateScopeIsolated({
-    migrateMcpEntries: input.migrateMcpEntries,
-    scope: input.scope,
-    cwd: input.cwd,
-    plan: readResult.plan,
-    rows: input.migration.rows,
-    notices: input.migration.notices,
-  });
+  await runMcpLoadStep(
+    {
+      migrateMcpEntries: input.migrateMcpEntries,
+      scope: input.scope,
+      cwd: input.cwd,
+      plan: readResult.plan,
+      rows: input.migration.rows,
+      notices: input.migration.notices,
+    },
+    input.outcomes,
+  );
 
   if (readResult.invalidOutcomes.length > 0) {
     (input.configOutcomes ?? input.outcomes).push(...readResult.invalidOutcomes);
