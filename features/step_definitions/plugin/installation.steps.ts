@@ -166,6 +166,7 @@ async function recordedPluginOf(
 const RELEASE_SCHEMA_VERSIONS: ReadonlyMap<string, number> = new Map([
   ["0.6.0", 1],
   ["0.19.2", 2],
+  ["0.23.0", 3],
 ]);
 
 // The JSON object the scope's installation record file holds.
