@@ -273,7 +273,25 @@ after Phase 4.
   2. A load that finds a `state.json` of another generation, such as one 0.23.0 wrote, prints one warning that names `/claude:plugin reset`, leaves every file of that scope byte-identical, and does not throw, with `autoapply` on and off (GEN-02).
   3. In that scope, every command except `reset` and `help` refuses with the same remedy and changes nothing, and after a `reset` the warning and the refusals are gone (GEN-03).
   4. No code converts an older `state.json`: `persistence/migrate.ts`, the `persistMigration` option, the background rewrite with its `console.warn`, and its rule-pack exemption are gone with their tests, and `npm run check` passes (RMV-01).
-**Plans**: TBD
+**Plans**: 11 plans
+**Wave 1**
+- [ ] 03-01-PLAN.md — `StateGenerationError` with the reset remedy, the `otherGenerationScopes` probe with the agent grants step as its first consumer, and the one `STATE_SCHEMA_VERSION` constant in the reader, reset's tolerant reader, the harness writers, and the shared test seeds (GEN-01, GEN-02, GEN-03). Wave 1, autonomous.
+- [ ] 03-02-PLAN.md — the `state-generation-skipped` and `state-generation-refused` notification kinds end to end, with the shared refusal text, the docs, the wire schema, and a temporary fallow bridge for the waiting exports (GEN-02, GEN-03). Wave 1, autonomous.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 03-03-PLAN.md — a load skips a scope of another generation after one warning, printed first, with autoapply off and on, in a pi-subagents child too, and keeps offering its staged skills; `state-generation.feature` (GEN-02). Wave 2, autonomous.
+- [ ] 03-04-PLAN.md — the edge gate refuses every command but `reset`, `help`, and `reload` while either scope is of another generation, the LLM tools return the refusal as an error, and `state-generation-refusal.feature` (GEN-03). Wave 2, autonomous.
+- [ ] 03-05-PLAN.md — the install-family test fixtures stamped with the constant and complete records, proven by the strict-reader probe (GEN-01, RMV-01). Wave 2, autonomous.
+- [ ] 03-06-PLAN.md — the update, reinstall, enable-disable, uninstall, and prune test fixtures stamped and completed (GEN-01, RMV-01). Wave 2, autonomous.
+- [ ] 03-07-PLAN.md — the reconcile, reset, import, MCP step, and persistence test fixtures stamped and completed (GEN-01, RMV-01). Wave 2, autonomous.
+- [ ] 03-08-PLAN.md — the marketplace orchestrator test fixtures stamped and completed (GEN-01, RMV-01). Wave 2, autonomous.
+- [ ] 03-09-PLAN.md — the edge handler, hooks bridge, architecture, transaction, and integration test fixtures stamped and completed (GEN-01, RMV-01). Wave 2, autonomous.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 03-10-PLAN.md — in one commit, `loadState` reads only generation 4 and writes nothing, and `persistence/migrate.ts`, `persistMigration`, the background rewrite with its `console.warn`, the rule-pack exemption, and their tests and scenarios go; then the comments and the fallow bridge (RMV-01, GEN-01, GEN-04). Wave 3, autonomous.
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 03-11-PLAN.md — scenarios for real upgrades: the load warning with each earlier release's schema version, autoapply, an RPC and a terminal reload, the refusal in the terminal and through the list tool, a fresh install at generation 4, and a reset that ends the warning and the refusal (GEN-01, GEN-02, GEN-03, GEN-04). Wave 4, autonomous.
 
 ### Phase 4: Load Without Migrations
 
@@ -341,7 +359,7 @@ after Phase 4.
 | --- | --- | --- | --- |
 | 1. Reset Command | 8/8 | Complete    | 2026-12-05 |
 | 2. Reset for Earlier Releases | 8/8 | Complete    | 2026-12-06 |
-| 3. Generation Stamp | 0/TBD | Not started | - |
+| 3. Generation Stamp | 0/11 | Not started | - |
 | 4. Load Without Migrations | 0/TBD | Not started | - |
 | 5. Complete Records | 0/TBD | Not started | - |
 | 6. Legacy Fence | 0/TBD | Not started | - |
