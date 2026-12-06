@@ -6,8 +6,6 @@ import type {
   PreparedMcpStaged,
   PreparedMcpStaging,
   RawMcpDoc,
-  RemoveLegacyMcpInput,
-  RemoveLegacyMcpResult,
   StageMcpCommitResult,
   StageMcpInput,
   StagedMcpRecord,
@@ -85,15 +83,6 @@ const preparedMcpStaged: PreparedMcpStaged = {
 } satisfies PreparedMcpStaged;
 void preparedMcpStaged;
 
-const preparedMcpLegacyOnly: PreparedMcpStaged = {
-  kind: "staged",
-  locations: undefined!,
-  stagedNames: [],
-  result: stageMcpCommitResult,
-  _legacy: { pluginName: "acme", marketplaceName: "official", names: ["search"] },
-} satisfies PreparedMcpStaged;
-void preparedMcpLegacyOnly;
-
 void (preparedMcpNoop satisfies PreparedMcpStaging);
 void (preparedMcpStaged satisfies PreparedMcpStaging);
 void (preparedMcpNoop.kind satisfies "noop");
@@ -108,11 +97,6 @@ void mcpReplacementNoop;
 const mcpReplacementReplaced: McpReplacementReplaced = {
   kind: "replaced",
   prepared: preparedMcpStaged,
-  legacy: {
-    removedNames: ["search"],
-    notices: [{ kind: "comments-dropped", scope: "project", file: "mcp.json" }],
-    written: [{ path: "/scope/mcp.json", bytes: Buffer.from("{}\n") }],
-  },
 } satisfies McpReplacementReplaced;
 void mcpReplacementReplaced;
 
@@ -137,18 +121,6 @@ const unstageMcpResult: UnstageMcpResult = {
   written: [{ path: "/scope/mcp.json", bytes: Buffer.from("{}\n") }],
 } satisfies UnstageMcpResult;
 void unstageMcpResult;
-
-void ({
-  locations: undefined!,
-  pluginName: "acme",
-  marketplaceName: "official",
-} satisfies RemoveLegacyMcpInput);
-
-void ({
-  removedNames: ["search"],
-  notices: [{ kind: "left-unchanged", scope: "project", file: "mcp.json" }],
-  written: [{ path: "/scope/mcp.json", bytes: Buffer.from("{}\n") }],
-} satisfies RemoveLegacyMcpResult);
 
 type IsMutableArray<T extends readonly unknown[]> = T extends unknown[] ? true : false;
 
@@ -206,10 +178,14 @@ void stageMcpCommitResultWithoutWarnings;
 void ({ kind: "prepared", result: stageMcpCommitResult } satisfies PreparedMcpStaging);
 // @ts-expect-error staged preparations require their locations and server names
 void ({ kind: "staged", result: stageMcpCommitResult } satisfies PreparedMcpStaging);
-// @ts-expect-error exact optional properties reject an explicit undefined pending document
-void ({ ...preparedMcpStaged, _nextDoc: undefined } satisfies PreparedMcpStaged);
-// @ts-expect-error a legacy sweep always names the entries' owner
-void ({ ...preparedMcpStaged, _legacy: { names: ["search"] } } satisfies PreparedMcpStaged);
+// @ts-expect-error a staged preparation requires its pending document
+const preparedMcpStagedWithoutDoc: PreparedMcpStaged = {
+  kind: "staged",
+  locations: undefined!,
+  stagedNames: ["search"],
+  result: stageMcpCommitResult,
+};
+void preparedMcpStagedWithoutDoc;
 // @ts-expect-error noop preparations do not expose staged locations
 void preparedMcpNoop.locations;
 // @ts-expect-error noop preparations do not expose staged server names
@@ -222,8 +198,6 @@ void (preparedMcpStaged satisfies PreparedMcpNoop);
 void mcpReplacementNoop.prepared._nextDoc;
 // @ts-expect-error replaced handles require a staged preparation
 void ({ ...mcpReplacementReplaced, prepared: preparedMcpNoop } satisfies McpReplacement);
-// @ts-expect-error replaced handles always report the legacy removal
-void ({ kind: "replaced", prepared: preparedMcpStaged } satisfies McpReplacement);
 // @ts-expect-error noop handles require a noop preparation
 void ({ kind: "noop", prepared: preparedMcpStaged } satisfies McpReplacement);
 // @ts-expect-error replacement handles have a closed discriminant set
@@ -284,5 +258,3 @@ void (true satisfies IsMutableArray<UnstageMcpResult["removedNames"]>);
 void (true satisfies IsMutableArray<UnstageMcpResult["warnings"]>);
 // @ts-expect-error unstage result written files are a readonly array
 void (true satisfies IsMutableArray<UnstageMcpResult["written"]>);
-// @ts-expect-error legacy removal results always expose the files they wrote
-void ({ removedNames: [], notices: [] } satisfies RemoveLegacyMcpResult);

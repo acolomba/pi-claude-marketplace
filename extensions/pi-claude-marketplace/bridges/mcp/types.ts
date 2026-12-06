@@ -1,7 +1,7 @@
 // bridges/mcp/types.ts
 //
 // Type-only module: shapes shared across the MCP bridge surface
-// (collision-slots / adapter-doc / stage / unstage / legacy). Kept in a single file so
+// (collision-slots / adapter-doc / stage / unstage). Kept in a single file so
 // the discriminated `PreparedMcpStaging` union and `StageMcpInput` /
 // `UnstageMcpInput` records cannot drift apart across modules.
 
@@ -92,8 +92,7 @@ export interface StageMcpCommitResult {
    * reports of the staged entries, in declared server order: a server's
    * `variables-missing` notice before its `credentials-blanked` notice
    * (AVAR-05), then the per-server `tool-rules-unenforced` notices, in
-   * declared server order (ANAME-07), then one `leftover-removed` notice per
-   * old-name leftover the stage drops from the target (AMIG-01), then one
+   * declared server order (ANAME-07), then one
    * `ca-file-removed` notice per server whose entry leaves out the user's
    * `caFile` (D-PG9-14), then one `option-blocked` notice per server the
    * stage left out for its options, in declared server order (D-PG10-21).
@@ -128,22 +127,8 @@ export interface PreparedMcpStaged {
   readonly locations: ScopedLocations;
   readonly stagedNames: readonly string[];
   readonly result: StageMcpCommitResult;
-  /**
-   * The next scope `mcp-adapter.json`. Absent when the stage leaves that file
-   * alone: the plugin has no server, owns no entry there and left no leftover
-   * there (AMIG-01).
-   */
-  readonly _nextDoc?: RawMcpDoc;
-  /**
-   * AMIG-02: present when the scope's `mcp.json` holds the plugin's marked
-   * entries, so `replacePreparedMcp` knows whose entries to remove. `names`
-   * lists them in file order.
-   */
-  readonly _legacy?: {
-    readonly pluginName: string;
-    readonly marketplaceName: string;
-    readonly names: readonly string[];
-  };
+  /** The next scope `mcp-adapter.json`, the stage's one target (RMV-03). */
+  readonly _nextDoc: RawMcpDoc;
 }
 
 /** Opaque reinstall replacement handle for staged MCP changes. */
@@ -159,11 +144,6 @@ export interface McpReplacementNoop {
 export interface McpReplacementReplaced {
   readonly kind: "replaced";
   readonly prepared: PreparedMcpStaged;
-  /**
-   * AMIG-02: what the replace removed from the scope's `mcp.json` after its
-   * `mcp-adapter.json` writes; all empty when the plugin had no marked entry.
-   */
-  readonly legacy: RemoveLegacyMcpResult;
 }
 
 /** Input record for `unstageMcpServers`. */
@@ -189,36 +169,5 @@ export interface UnstageMcpResult {
    * NFR-3: the `mcp-adapter.json` the unstage rewrote and the exact bytes it
    * wrote. Empty when nothing was removed.
    */
-  readonly written: readonly McpWrittenFile[];
-}
-
-/**
- * AMIG-01: where an old-name leftover sits and whose legacy entries the move
- * removes: the leftover's file, the scope's legacy `mcp.json`, and the
- * plugin that owns the marked entries there.
- */
-export interface McpLeftoverPlace {
-  readonly leftoverPath: string;
-  readonly legacyPath: string;
-  readonly pluginName: string;
-  readonly marketplaceName: string;
-}
-
-/** AMIG-01: input record for `removeLegacyMcpEntries`. */
-export interface RemoveLegacyMcpInput {
-  readonly locations: ScopedLocations;
-  readonly pluginName: string;
-  readonly marketplaceName: string;
-}
-
-/**
- * AMIG-01: result of `removeLegacyMcpEntries`. `removedNames` lists the
- * removed server keys in file order, `notices` the facts about `mcp.json`
- * (AFILE-04, AFILE-02), and `written` the file and the exact bytes written to
- * it (NFR-3). All three are empty when nothing was removed.
- */
-export interface RemoveLegacyMcpResult {
-  readonly removedNames: readonly string[];
-  readonly notices: readonly McpConfigNotice[];
   readonly written: readonly McpWrittenFile[];
 }

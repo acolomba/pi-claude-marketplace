@@ -1516,17 +1516,10 @@ async function runInstallLedgerBody(
       // are tagged hygiene, so they join the commit leaks (D-PL1-02).
       collectStagingWarnings(installCtx, result.warnings);
       installCtx.mcpConfigNotices.push(...result.notices);
-      // AMIG-02: the replace removed the plugin's marked entries from the
-      // scope's mcp.json after writing mcp-adapter.json; its notices describe
-      // that later write. This phase serves install, enable, the install
-      // cascade, the reconcile install and import.
-      if (installCtx.mcpReplacement.kind === "replaced") {
-        installCtx.mcpConfigNotices.push(...installCtx.mcpReplacement.legacy.notices);
-      }
     },
-    // AFILE-04 / AMIG-02 / NFR-3: a failed install restores every file the mcp
-    // phase rewrote to its prior bytes, comments included, `mcp.json` first,
-    // instead of unstaging from the rewritten files. A restore that cannot
+    // AFILE-04 / NFR-3: a failed install restores `mcp-adapter.json` to its
+    // prior bytes, comments included, instead of unstaging from the rewritten
+    // file. A restore that cannot
     // write throws, so the ledger records the mcp rollback partial rather than
     // reporting a clean unwind over a changed file. The handle needs no
     // finalize on success; it is dropped with the context.

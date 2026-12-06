@@ -18,16 +18,13 @@
 // per-file rename loop, no EXDEV risk. Abort is a synchronous no-op because
 // prepare wrote nothing to disk.
 //
-// AMIG-01 / AMIG-02: prepare also reads the plugin's marked entries in the
-// scope's legacy `mcp.json` and drops the leftovers pi-mcp-adapter wrote under
-// their old names in the scope's `mcp-adapter.json`. A stage writes no file of
-// the other scope: it holds only its own scope's lock, and nothing removes the
-// project `mcp-adapter.json` disable stubs of a user-scope plugin (RMV-03).
-// The replace writes the scope's `mcp-adapter.json` and only then removes the
-// marked legacy entries, so a server is never in neither file. A replace that
-// fails part way restores what it wrote, in reverse order. The rollback
-// restores `mcp.json` first; when that restore fails it leaves the adapter
-// file as written, so the server stays in one of them.
+// RMV-03: a stage, its commit, its replace and its rollback never read or
+// write the scope's `mcp.json`. A marked entry an earlier release left there
+// stays byte for byte until `/claude:plugin reset` removes it (RST-05). The
+// collision check still walks every MCP source, `mcp.json` included, and
+// exempts the plugin's own marked entries (AFILE-05, MC-4). A stage writes no
+// file of the other scope: it holds only its own scope's lock. A replace that
+// fails part way restores the adapter file's prior bytes (AFILE-04, NFR-3).
 //
 // The collision throw is a typed `McpServerCollisionError` so callers can
 // `instanceof`-discriminate the refusal category.
@@ -67,13 +64,6 @@ import {
 import { inactiveOverrideFields, stampServers } from "./adapter-entry.ts";
 import { ownedOptionVariables } from "./adapter-escape.ts";
 import { walkMcpSources, type McpSourceWalk } from "./collision-slots.ts";
-import {
-  leftoverNames,
-  namesWithNoLiveServer,
-  readLegacyMcpNames,
-  removeLegacyMcpEntries,
-  withoutServers,
-} from "./legacy.ts";
 import { isOwnedBy, isPlainObject, pluginSetFieldsOf } from "./marker.ts";
 import { safeSet } from "./safe-set.ts";
 import { adapterFieldEncoder } from "./substitute.ts";
@@ -83,7 +73,6 @@ import type {
   McpConfigFileNotice,
   McpConfigNotice,
   McpCredentialsBlankedNotice,
-  McpLeftoverRemovedNotice,
   McpOptionBlockedNotice,
   McpOverrideKeptNotice,
   McpOverrideRestoredNotice,
@@ -98,7 +87,6 @@ import type {
   PreparedMcpStaged,
   PreparedMcpStaging,
   RawMcpDoc,
-  RemoveLegacyMcpResult,
   StageMcpCommitResult,
   StageMcpInput,
   StagedMcpRecord,
@@ -109,20 +97,12 @@ interface PriorFile {
   readonly filePath: string;
   /** The raw prior bytes, so a restore is byte-exact even for invalid UTF-8. */
   readonly bytes: Buffer | undefined;
-  /** Whether this is the scope's legacy `mcp.json`. */
-  readonly legacy: boolean;
 }
 
 interface McpReplacementInternals {
   /** The files the replace wrote, in write order. */
   readonly written: readonly PriorFile[];
 }
-
-const NOTHING_REMOVED: RemoveLegacyMcpResult = Object.freeze({
-  removedNames: Object.freeze([]),
-  notices: Object.freeze([]),
-  written: Object.freeze([]),
-});
 
 const mcpReplacementInternals = new WeakMap<
   Extract<McpReplacement, { kind: "replaced" }>,
@@ -232,21 +212,6 @@ async function assertNoMcpCollisions(check: McpCollisionCheck): Promise<void> {
 
 function commentsDroppedNotices(hadComments: boolean, scope: Scope): McpConfigFileNotice[] {
   return hadComments ? [{ kind: "comments-dropped", scope, file: "mcp-adapter.json" }] : [];
-}
-
-/** AMIG-01: one notice per old-name leftover the stage drops from a file. */
-function leftoverNotices(
-  names: readonly string[],
-  scope: Scope,
-  pluginName: string,
-): McpLeftoverRemovedNotice[] {
-  return names.map((server) => ({
-    kind: "leftover-removed",
-    scope,
-    file: "mcp-adapter.json",
-    plugin: pluginName,
-    server,
-  }));
 }
 
 /** D-PG9-14: one notice per server whose entry leaves out the user's `caFile`, with why. */
@@ -380,7 +345,7 @@ function variableNotices(
 }
 
 /**
- * ANAME-07 / AMIG-01: one `tool-rules-unenforced` notice per server, in
+ * ANAME-07: one `tool-rules-unenforced` notice per server, in
  * declared order, whose raw config declares tool permission rules that
  * pi-mcp-adapter does not enforce. It names the adapter key and the field
  * names only.
@@ -548,10 +513,10 @@ function adapterSubstitution(input: StageMcpInput): {
  * (D-PG9-14), then one `option-blocked` notice per server left out because
  * its fields name a plugin option with no value; such a server is in no
  * entry, collision check, or record (D-PG10-21). AS-8 noop
- * short-circuits when there is nothing new, nothing previously-ours and no
- * marked entry in the legacy `mcp.json` (AMIG-01) -- in that case
- * `commitPreparedMcp` writes no file (PRD success criterion: AS-8 noop
- * produces no `mcp-adapter.json`).
+ * short-circuits when there is nothing new and nothing previously-ours -- in
+ * that case `commitPreparedMcp` writes no file (PRD success criterion: AS-8
+ * noop produces no `mcp-adapter.json`). It never reads the scope's `mcp.json`
+ * (RMV-03).
  *
  * Throws `McpConfigFileError` when the target cannot be read and there are
  * servers to stage (AFILE-02), and `McpServerCollisionError` when another
@@ -600,30 +565,11 @@ export async function prepareStageMcpServers(input: StageMcpInput): Promise<Prep
     marketplaceName,
   });
 
-  // AMIG-01: the plugin's marked entries in the scope's legacy mcp.json. Their
-  // names are the old names whose adapter leftovers the stage drops.
-  const legacyNames = await readLegacyMcpNames(locations.mcpJsonPath, pluginName, marketplaceName);
-
-  // AS-8 noop: nothing new, nothing previously-ours AND no legacy entry. Don't
-  // materialize the file; commit returns the noop result without touching
-  // disk. A leftover sits under a legacy name, so none can exist here.
-  if (newKeys.length === 0 && Object.keys(ours).length === 0 && legacyNames.length === 0) {
+  // AS-8 noop: nothing new AND nothing previously-ours. Don't materialize the
+  // file; commit returns the noop result without touching disk.
+  if (newKeys.length === 0 && Object.keys(ours).length === 0) {
     return noopStaging(blockedNotices);
   }
-
-  // AMIG-01: an override stub under a name another source still defines
-  // applies to that live server, so it stays. A panel copy is a full server
-  // that would run beside the new key, so it always goes.
-  const stubs = leftoverNames(config, legacyNames, { newKeys, panelCopies: false });
-  const deadStubs = await namesWithNoLiveServer(cwd, stubs, {
-    leftoverPath: locations.mcpAdapterJsonPath,
-    legacyPath: locations.mcpJsonPath,
-    pluginName,
-    marketplaceName,
-  });
-  const leftovers = leftoverNames(config, legacyNames, { newKeys, panelCopies: true }).filter(
-    (name) => !stubs.includes(name) || deadStubs.includes(name),
-  );
 
   // AFILE-06: each new entry carries the user's fields from the entry it
   // replaces. A marker-less override stub under the selected key wins over the
@@ -651,16 +597,8 @@ export async function prepareStageMcpServers(input: StageMcpInput): Promise<Prep
   });
 
   // Keep theirs verbatim; replace ours with stamped (or drop ours when
-  // there are no new servers), and drop the old-name leftovers. A plugin that
-  // has no server, owns no entry and left no leftover leaves the file alone.
-  const rewritesTarget = newKeys.length > 0 || Object.keys(ours).length > 0 || leftovers.length > 0;
-  const next = rewritesTarget
-    ? withoutServers(
-        withPluginServersKeepingChoices(config, pluginName, marketplaceName, stamped),
-        config.serverKey,
-        leftovers,
-      )
-    : undefined;
+  // there are no new servers).
+  const next = withPluginServersKeepingChoices(config, pluginName, marketplaceName, stamped);
 
   // W-05: callers read `recorded` to populate state.json. `sourcePath`
   // is the canonical provenance the install path passes in (e.g.
@@ -681,12 +619,11 @@ export async function prepareStageMcpServers(input: StageMcpInput): Promise<Prep
   // does not carry is reported after them, then each override a dropped entry
   // writes back. AVAR-04 / AVAR-05: each server's missing-variable and
   // withheld-credential notices follow, then ANAME-07: each server's
-  // unenforced tool-rule notice. AMIG-01: each dropped leftover follows.
-  // D-PG9-14: each server whose entry left out the user's caFile follows,
+  // unenforced tool-rule notice. D-PG9-14: each server whose entry left out the user's caFile follows,
   // then each entry the stage removed with a caFile the stored choices do not
   // keep. D-PG10-21: each server left out for its options comes last.
   const notices = Object.freeze<McpConfigNotice[]>([
-    ...commentsDroppedNotices(rewritesTarget && config.hadComments, locations.scope),
+    ...commentsDroppedNotices(config.hadComments, locations.scope),
     ...overrideKeptNotices(stamped, overlays, locations.scope, pluginName),
     ...overrideRestoredNotices(config, newKeys, {
       scope: locations.scope,
@@ -695,7 +632,6 @@ export async function prepareStageMcpServers(input: StageMcpInput): Promise<Prep
     }),
     ...variableNotices(variableReports, locations.scope, pluginName),
     ...toolRuleNotices(keyed, locations.scope, pluginName),
-    ...leftoverNotices(leftovers, locations.scope, pluginName),
     ...caFileRemovedNotices(
       [
         ...caFileRemoved,
@@ -721,15 +657,12 @@ export async function prepareStageMcpServers(input: StageMcpInput): Promise<Prep
     locations,
     stagedNames: result.stagedNames,
     result,
-    ...(next !== undefined && { _nextDoc: next }),
-    ...(legacyNames.length > 0 && {
-      _legacy: { pluginName, marketplaceName, names: legacyNames },
-    }),
+    _nextDoc: next,
   };
 }
 
 /**
- * AMIG-01: writes `doc` unless the file already holds the bytes
+ * MC-6 / NFR-3: writes `doc` unless the file already holds the bytes
  * `atomicWriteJson` would write, so a re-stage that changes nothing keeps the
  * file, its inode and its mtime. A write first records the file's prior bytes
  * in `written`, so a restore covers a write that failed part way.
@@ -744,23 +677,19 @@ async function writeIfChanged(
     return;
   }
 
-  written.push({ filePath, bytes: prior, legacy: false });
+  written.push({ filePath, bytes: prior });
   await atomicWriteJson(filePath, doc);
 }
 
 /** The staged write of the scope's `mcp-adapter.json`. */
 async function writeStagedDoc(prepared: PreparedMcpStaged, written: PriorFile[]): Promise<void> {
-  if (prepared._nextDoc !== undefined) {
-    await writeIfChanged(prepared.locations.mcpAdapterJsonPath, prepared._nextDoc, written);
-  }
+  await writeIfChanged(prepared.locations.mcpAdapterJsonPath, prepared._nextDoc, written);
 }
 
 /**
- * MC-6 commit: one write of the scope's `mcp-adapter.json` when the stage
- * rewrites it, skipped when the file already holds its bytes (AMIG-01); a
- * zero-op for the noop branch. It never touches
- * `mcp.json`: a caller that commits removes the legacy entries itself, in the
- * order it needs. Returns the same `StageMcpCommitResult` the prepare phase
+ * MC-6 commit: one write of the scope's `mcp-adapter.json`, skipped when the
+ * file already holds its bytes (NFR-3); a zero-op for the noop branch. It
+ * never touches `mcp.json` (RMV-03). Returns the same `StageMcpCommitResult` the prepare phase
  * computed (W-05) so callers have a stable hand-off shape regardless of which
  * branch the prepare took.
  */
@@ -784,28 +713,6 @@ export function abortPreparedMcp(_prepared: PreparedMcpStaging): void {
   // No-op: nothing was written outside memory pre-commit.
 }
 
-/** AMIG-02: removes the plugin's marked legacy entries, recording `mcp.json` first. */
-async function removeLegacy(
-  prepared: PreparedMcpStaged,
-  written: PriorFile[],
-): Promise<RemoveLegacyMcpResult> {
-  if (prepared._legacy === undefined) {
-    return NOTHING_REMOVED;
-  }
-
-  const { mcpJsonPath } = prepared.locations;
-  written.push({
-    filePath: mcpJsonPath,
-    bytes: await readOptionalBytes(mcpJsonPath),
-    legacy: true,
-  });
-  return removeLegacyMcpEntries({
-    locations: prepared.locations,
-    pluginName: prepared._legacy.pluginName,
-    marketplaceName: prepared._legacy.marketplaceName,
-  });
-}
-
 async function restoreFile(file: PriorFile): Promise<void> {
   if (file.bytes === undefined) {
     await rm(file.filePath, { force: true });
@@ -816,25 +723,19 @@ async function restoreFile(file: PriorFile): Promise<void> {
 }
 
 /**
- * AMIG-02: restores the written files to their prior bytes in reverse write
- * order, so `mcp.json` comes first, and returns one leak per file it could
- * not restore. When `mcp.json` cannot be restored it stops: the adapter file
- * keeps the plugin's new entries, so the servers removed from `mcp.json` stay
- * in one file.
+ * AFILE-04 / NFR-3: restores the written files to their prior bytes in
+ * reverse write order, and returns one leak per file it could not restore.
  */
 async function restoreFiles(written: readonly PriorFile[]): Promise<string[]> {
   const leaks: string[] = [];
   for (const file of [...written].reverse()) {
     try {
-      // eslint-disable-next-line no-await-in-loop -- mcp.json is restored before the adapter file it decides about
+      // eslint-disable-next-line no-await-in-loop -- files are restored in reverse write order
       await restoreFile(file);
     } catch (err) {
       leaks.push(
         `failed to restore ${path.basename(file.filePath)} at ${file.filePath}: ${errorMessage(err)}`,
       );
-      if (file.legacy) {
-        return leaks;
-      }
     }
   }
 
@@ -842,12 +743,11 @@ async function restoreFiles(written: readonly PriorFile[]): Promise<string[]> {
 }
 
 /**
- * AMIG-02 / NFR-3: performs a staged preparation's writes as one
- * compensatable step: the scope's `mcp-adapter.json`, then the removal of the
- * plugin's marked entries from the scope's `mcp.json`.
- * Each file's prior bytes are kept for `rollbackMcpReplacement`. A failure
- * part way restores what was already written, in reverse order, and rethrows,
- * as a `ManualRecoveryError` when a restore leaked.
+ * AFILE-04 / NFR-3: performs a staged preparation's write of the scope's
+ * `mcp-adapter.json` as one compensatable step, and never touches the scope's
+ * `mcp.json` (RMV-03). The file's prior bytes are kept for
+ * `rollbackMcpReplacement`. A failure restores what was already written and
+ * rethrows, as a `ManualRecoveryError` when a restore leaked.
  */
 export async function replacePreparedMcp(prepared: PreparedMcpStaging): Promise<McpReplacement> {
   if (prepared.kind === "noop") {
@@ -855,10 +755,8 @@ export async function replacePreparedMcp(prepared: PreparedMcpStaging): Promise<
   }
 
   const written: PriorFile[] = [];
-  let legacy: RemoveLegacyMcpResult;
   try {
     await writeStagedDoc(prepared, written);
-    legacy = await removeLegacy(prepared, written);
   } catch (err) {
     throw errorWithManualRecovery(err, await restoreFiles(written));
   }
@@ -866,18 +764,15 @@ export async function replacePreparedMcp(prepared: PreparedMcpStaging): Promise<
   const replacement: Extract<McpReplacement, { kind: "replaced" }> = {
     kind: "replaced",
     prepared,
-    legacy,
   };
   mcpReplacementInternals.set(replacement, { written: Object.freeze(written) });
   return replacement;
 }
 
 /**
- * AMIG-02 / NFR-3: restores every file the replace wrote to its exact prior
- * bytes, `mcp.json` first, then the scope's `mcp-adapter.json`. When the
- * `mcp.json` restore fails it returns that leak at once and leaves the
- * adapter file as written. Returns one leak per file it could not
- * restore.
+ * AFILE-04 / NFR-3: restores the scope's `mcp-adapter.json` the replace wrote
+ * to its exact prior bytes, comments included. It never touches the scope's
+ * `mcp.json` (RMV-03). Returns one leak per file it could not restore.
  */
 export async function rollbackMcpReplacement(
   replacement: McpReplacement,

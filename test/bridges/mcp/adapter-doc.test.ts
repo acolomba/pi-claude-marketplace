@@ -15,7 +15,6 @@ import {
   readMcpConfigDoc,
   restoredOverrideNames,
   storedChoicesFor,
-  withPluginServers,
   withPluginServersKeepingChoices,
   type McpConfigDoc,
   type McpServerKey,
@@ -618,7 +617,7 @@ describe("isFullDefinition", () => {
   });
 });
 
-describe("withPluginServers", () => {
+describe("withPluginServersKeepingChoices over a document with no choice store", () => {
   test("appends entries after the kept entries and keeps every top-level key in place", () => {
     // arrange
     const config = {
@@ -644,7 +643,7 @@ describe("withPluginServers", () => {
     } satisfies McpConfigDoc;
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", {
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {
       second: { command: "second" },
       first: { command: "first" },
     });
@@ -666,7 +665,9 @@ describe("withPluginServers", () => {
     } satisfies McpConfigDoc;
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", { server: { command: "server" } });
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {
+      server: { command: "server" },
+    });
 
     // assert
     assert.strictEqual(
@@ -692,7 +693,9 @@ describe("withPluginServers", () => {
     } satisfies McpConfigDoc;
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", { server: { command: "server" } });
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {
+      server: { command: "server" },
+    });
 
     // assert
     assert.strictEqual(
@@ -711,7 +714,7 @@ describe("withPluginServers", () => {
     } satisfies McpConfigDoc;
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", {});
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {});
 
     // assert
     assert.strictEqual(JSON.stringify(next), '{"settings":{}}');
@@ -727,7 +730,9 @@ describe("withPluginServers", () => {
     } satisfies McpConfigDoc;
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", { server: { command: "server" } });
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {
+      server: { command: "server" },
+    });
 
     // assert
     assert.strictEqual(
@@ -750,7 +755,9 @@ describe("withPluginServers", () => {
     } satisfies McpConfigDoc;
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", { server: { command: "server" } });
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {
+      server: { command: "server" },
+    });
 
     // assert
     assert.strictEqual(
@@ -773,7 +780,9 @@ describe("withPluginServers", () => {
     } satisfies McpConfigDoc;
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", { server: { command: "server" } });
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {
+      server: { command: "server" },
+    });
 
     // assert
     assert.strictEqual(
@@ -792,7 +801,7 @@ describe("withPluginServers", () => {
     } satisfies McpConfigDoc;
 
     // act
-    const next = withPluginServers(
+    const next = withPluginServersKeepingChoices(
       config,
       "acme",
       "catalog",
@@ -826,7 +835,7 @@ describe("withPluginServers", () => {
     } satisfies McpConfigDoc;
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", {});
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {});
 
     // assert
     assert.strictEqual(
@@ -866,7 +875,7 @@ describe("withPluginServers", () => {
     } satisfies McpConfigDoc;
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", {
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {
       server: { command: "server" },
       moved: { command: "moved-new" },
     });
@@ -891,7 +900,7 @@ describe("withPluginServers", () => {
     } satisfies McpConfigDoc;
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", {});
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {});
 
     // assert
     assert.strictEqual(JSON.stringify(next), '{"mcpServers":{"__proto__":{"disabled":true}}}');
@@ -910,7 +919,7 @@ describe("withPluginServers", () => {
     });
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", {});
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {});
 
     // assert
     assert.deepStrictEqual(next, { mcpServers: { mine: { command: "mine" } } });
@@ -925,7 +934,7 @@ describe("withPluginServers", () => {
     });
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", {});
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {});
 
     // assert
     assert.deepStrictEqual(next, { mcpServers: { srv: {} } });
@@ -959,7 +968,7 @@ describe("withPluginServers", () => {
     } satisfies McpConfigDoc;
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", {});
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {});
 
     // assert
     assert.strictEqual(
@@ -992,7 +1001,7 @@ describe("withPluginServers", () => {
     } satisfies McpConfigDoc;
 
     // act
-    const next = withPluginServers(config, "acme", "catalog", {});
+    const next = withPluginServersKeepingChoices(config, "acme", "catalog", {});
 
     // assert
     assert.strictEqual(
