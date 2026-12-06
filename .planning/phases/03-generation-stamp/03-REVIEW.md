@@ -184,3 +184,15 @@ The alternative is to let reset sweep and rebuild over any generation, since it 
 _Reviewed: 2026-12-06T00:00:00Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+## Fixes
+
+Applied on 2026-12-06, one commit per fix.
+
+- **WR-01 + WR-02 -- fixed (`8aa0dd46`).** The new leaf `shared/state-generation-remedy.ts` words the remedy once. `isEarlierReleaseGeneration(found)` is true for `none`, `1`, `2`, and `3`. `stateGenerationRemedy(found, scope?)` names the reset for those, and for any other value says "A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope X to rebuild it." The load warning, the command refusal, the LLM tools (through `stateGenerationRefusalText`), and the `StateGenerationError` message all use it. Reset's reader now accepts the current generation or `isEarlierReleaseGeneration(storedGeneration(document))`, with `storedGeneration` exported from `state-io.ts`, so the reader and the remedy cannot drift. Reset still refuses a newer generation. The run-token projection now maps `schema version <next>` in any text to `{newer schema version}`. Two terminal scenarios, the load warning and a `list` refusal, pin the newer wording and fail without the change. `docs/json-output.md` describes both texts.
+- **IN-02 -- fixed (`0cdce2bc`).** `withholdUnreadableOptionServers` asks `otherGenerationScopes` for its scope before `withLockedStateTransaction`, as the agent grants step does, and logs the skip.
+- **IN-04 -- fixed (`66743be4`).** `isRecordReadable` is now `offersStagedResources`.
+- **IN-05 -- fixed in production code only (`0a1701ab`).** The comments in `plan.ts`, `state-io.ts` (the post-migration shape and three "migrate fill" clauses), `info.ts`, and `load.ts` no longer name the removed migration. `AGENTS.md` and `.planning/codebase/*` are left for the documentation phase.
+- **IN-07 -- fixed (`adfa57d1`).** `router.ts` exports a `CommandId` union that types `SelectedCommandRoute.commandId` and the verb-route table. The gate's exempt set and the test's id lists are `CommandId`, so renaming an id fails the typecheck.
+- **IN-01, IN-03 -- skipped.** Not in this fix pass. IN-03's both-scopes rule (A4) is still a research assumption.
+- **IN-06 -- skipped.** RMV-02 and RMV-06 own those removals.
