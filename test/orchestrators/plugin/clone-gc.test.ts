@@ -11,7 +11,10 @@ import {
   collectPluginClonesLocked,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/clone-gc.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { StateLockHeldError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { holdStateLock } from "../state-lock.ts";
 
@@ -72,7 +75,7 @@ async function seedState(
   locations: ScopedLocations,
   marketplaces: Record<string, MarketplaceRecord>,
 ): Promise<void> {
-  await saveState(locations.extensionRoot, { schemaVersion: 2, marketplaces });
+  await saveState(locations.extensionRoot, { schemaVersion: STATE_SCHEMA_VERSION, marketplaces });
 }
 
 async function seedCloneDirectories(

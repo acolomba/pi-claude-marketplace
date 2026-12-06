@@ -44,6 +44,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { narrowUnsupportedKinds } from "../../../extensions/pi-claude-marketplace/shared/probe-classifiers.ts";
 import {
@@ -392,7 +393,7 @@ async function seedMarketplace(opts: SeedMarketplaceOpts): Promise<void> {
 test("CMC-10: exact zero-row notification ignores an ambient Pi agent directory", async (t) => {
   const { agentDir: ambientAgentDir } = await createHermeticEnvironment(t, "plug-list-ambient-");
   await saveState(locationsFor("user", "/ambient-cwd").extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       ambient: {
         name: "ambient",
@@ -1597,7 +1598,7 @@ test("FSTAT-02 / FSTAT-04: same-name partially-installed + partially-upgradable 
     const projectLocations = locationsFor("project", cwd);
     await mkdir(projectLocations.extensionRoot, { recursive: true });
     await saveState(projectLocations.extensionRoot, {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp1: {
           name: "mp1",
@@ -2219,7 +2220,7 @@ test("CR-01 / G-21-01: project-scope plugin under a CLONED user marketplace fold
     const projectLocations = locationsFor("project", cwd);
     await mkdir(projectLocations.extensionRoot, { recursive: true });
     await saveState(projectLocations.extensionRoot, {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp1: {
           name: "mp1",
@@ -4258,7 +4259,7 @@ async function seedFoldedProjectClone(opts: {
   const projectLocations = locationsFor("project", opts.cwd);
   await mkdir(projectLocations.extensionRoot, { recursive: true });
   await saveState(projectLocations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp1: {
         name: "mp1",
