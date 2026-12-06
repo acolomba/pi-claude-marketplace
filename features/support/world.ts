@@ -146,6 +146,12 @@ export interface ScopeBytes {
 }
 
 /**
+ * The bytes of each config a scope can hold, by file name, base config first;
+ * `undefined` stands for a file that does not exist.
+ */
+export type ConfigBytes = readonly (readonly [string, Buffer | undefined])[];
+
+/**
  * Every entry under a scope's root, in path order: a directory as its path and
  * a trailing `/`, a file beside its bytes in base64, a link beside its target.
  */
@@ -343,6 +349,9 @@ export class ScenarioWorld extends World {
   readonly rememberedScopeBytes = new Map<string, ScopeBytes>();
   // The installation record bytes the config steps remembered, by scope.
   readonly rememberedRecordBytes = new Map<string, Buffer>();
+  // The bytes of both configs the config steps remembered, by scope, so a
+  // command that rewrites the installation record can prove it wrote no config.
+  readonly rememberedConfigBytes = new Map<string, ConfigBytes>();
   // The entries of each scope tree the scope-state steps remembered, by scope.
   readonly rememberedScopeFiles = new Map<string, ScopeFiles>();
   private readonly completionSets = new Map<string, readonly PluginCompletion[]>();

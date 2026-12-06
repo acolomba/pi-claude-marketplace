@@ -86,6 +86,7 @@ Feature: Plugin usage errors
       | install notes@tools --bogus    | --bogus     | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]                      |
       | uninstall notes@tools --bogus  | --bogus     | Usage: /claude:plugin uninstall <plugin>@<marketplace> [--scope user\|project] [--keep-data] [--local] [--prune]                      |
       | prune --bogus                  | --bogus     | Usage: /claude:plugin prune [--scope user\|project] [--dry-run]                                                                       |
+      | reset --bogus                  | --bogus     | Usage: /claude:plugin reset [--scope user\|project] [--keep-data]                                                                     |
       | update notes@tools --bogus     | --bogus     | Usage: /claude:plugin update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--map-model] [--partial] [--local]   |
       | fetch notes@tools --bogus      | --bogus     | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                        |
       | reinstall notes@tools --bogus  | --bogus     | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--local]                          |
@@ -100,6 +101,7 @@ Feature: Plugin usage errors
       | browse --bogus                 | --bogus     | Usage: /claude:plugin browse                                                                                                          |
       | help marketplace --bogus       | --bogus     | Usage: /claude:plugin help [marketplace]                                                                                              |
       | prune --local                  | --local     | Usage: /claude:plugin prune [--scope user\|project] [--dry-run]                                                                       |
+      | reset --local                  | --local     | Usage: /claude:plugin reset [--scope user\|project] [--keep-data]                                                                     |
       | fetch notes@tools --local      | --local     | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                        |
       | info notes@tools --local       | --local     | Usage: /claude:plugin info <plugin>@<marketplace> [--fetch] [--scope user\|project]                                                   |
       | list tools --local             | --local     | Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project] |
@@ -133,6 +135,7 @@ Feature: Plugin usage errors
       | install notes@tools extra      | Too many arguments.                          | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]                      |
       | uninstall notes@tools extra    | Too many arguments.                          | Usage: /claude:plugin uninstall <plugin>@<marketplace> [--scope user\|project] [--keep-data] [--local] [--prune]                      |
       | prune extra                    | Too many arguments.                          | Usage: /claude:plugin prune [--scope user\|project] [--dry-run]                                                                       |
+      | reset extra                    | Too many arguments.                          | Usage: /claude:plugin reset [--scope user\|project] [--keep-data]                                                                     |
       | update notes@tools extra       | Too many arguments.                          | Usage: /claude:plugin update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--map-model] [--partial] [--local]   |
       | fetch notes@tools extra        | Too many arguments.                          | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                        |
       | reinstall notes@tools extra    | Too many arguments.                          | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--local]                          |
@@ -165,6 +168,7 @@ Feature: Plugin usage errors
       | uninstall --scope bad notes@tools  | bad     | Usage: /claude:plugin uninstall <plugin>@<marketplace> [--scope user\|project] [--keep-data] [--local] [--prune]                      |
       | uninstall notes@tools --scope bad  | bad     | Usage: /claude:plugin uninstall <plugin>@<marketplace> [--scope user\|project] [--keep-data] [--local] [--prune]                      |
       | prune --scope bad                  | bad     | Usage: /claude:plugin prune [--scope user\|project] [--dry-run]                                                                       |
+      | reset --scope bad                  | bad     | Usage: /claude:plugin reset [--scope user\|project] [--keep-data]                                                                     |
       | update --scope bad notes@tools     | bad     | Usage: /claude:plugin update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--map-model] [--partial] [--local]   |
       | update notes@tools --scope bad     | bad     | Usage: /claude:plugin update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--map-model] [--partial] [--local]   |
       | fetch --scope bad notes@tools      | bad     | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                        |
@@ -201,6 +205,7 @@ Feature: Plugin usage errors
       | install notes@tools --scope   | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]                      |
       | uninstall notes@tools --scope | Usage: /claude:plugin uninstall <plugin>@<marketplace> [--scope user\|project] [--keep-data] [--local] [--prune]                      |
       | prune --scope                 | Usage: /claude:plugin prune [--scope user\|project] [--dry-run]                                                                       |
+      | reset --scope                 | Usage: /claude:plugin reset [--scope user\|project] [--keep-data]                                                                     |
       | update notes@tools --scope    | Usage: /claude:plugin update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--map-model] [--partial] [--local]   |
       | fetch notes@tools --scope     | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                        |
       | reinstall notes@tools --scope | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--local]                          |

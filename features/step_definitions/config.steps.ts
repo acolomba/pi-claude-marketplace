@@ -14,7 +14,10 @@
  * nothing else. `holds this text` compares the raw text of a
  * config, while the byte snapshot steps prove a no-op leaves both the base
  * config and installation record untouched, or the installation record alone
- * when the command writes the base config.
+ * when the command writes the base config. The config byte steps remember both
+ * configs of a scope, a missing file as missing, and prove that a command
+ * which rewrites the installation record, such as reset, leaves both configs
+ * as they were, and creates neither (RST-07).
  *
  * A missing file fails every step that reads one; it never reads as zero
  * declarations. A file whose `marketplaces` map is empty declares that no
@@ -46,7 +49,7 @@ import {
 } from "../lib/layer-config.ts";
 import { expandTokens } from "../lib/run-tokens.ts";
 
-import type { ScenarioWorld, ScopeBytes } from "../support/world.ts";
+import type { ConfigBytes, ScenarioWorld, ScopeBytes } from "../support/world.ts";
 
 const CONFIG_FILES: ReadonlySet<string> = new Set([
   "claude-plugins.json",
@@ -70,6 +73,15 @@ function configFilePath(world: ScenarioWorld, fileName: string, scope: string): 
   }
 
   return path.join(world.scopeRoot(scope), fileName);
+}
+
+async function configBytes(world: ScenarioWorld, scope: string): Promise<ConfigBytes> {
+  return Promise.all(
+    [...CONFIG_FILES].map(async (fileName) => {
+      const file = configFilePath(world, fileName, scope);
+      return [fileName, existsSync(file) ? await readFile(file) : undefined] as const;
+    }),
+  );
 }
 
 // The file of each layer word a scenario names.
@@ -186,6 +198,13 @@ Given(
 );
 
 Given(
+  "the config bytes of the {word} scope are remembered",
+  async function (this: ScenarioWorld, scope: string) {
+    this.rememberedConfigBytes.set(scope, await configBytes(this, scope));
+  },
+);
+
+Given(
   "a config in scope {word} and layer {word}, with these marketplaces:",
   async function (this: ScenarioWorld, scope: string, layer: string, table: DataTable) {
     const file = layerConfigPath(this, scope, layer);
@@ -263,6 +282,15 @@ Then(
     const remembered = this.rememberedRecordBytes.get(scope);
     assert.ok(remembered !== undefined, `the ${scope} record bytes were not remembered`);
     assert.deepStrictEqual(await recordBytes(this, scope), remembered);
+  },
+);
+
+Then(
+  "the config bytes of the {word} scope are unchanged",
+  async function (this: ScenarioWorld, scope: string) {
+    const remembered = this.rememberedConfigBytes.get(scope);
+    assert.ok(remembered !== undefined, `the ${scope} config bytes were not remembered`);
+    assert.deepStrictEqual(await configBytes(this, scope), remembered);
   },
 );
 

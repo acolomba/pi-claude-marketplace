@@ -30,3 +30,39 @@ Feature: Plugin reset
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
+
+  Scenario: Reset leaves both configs of the scope as they were
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given a config in scope project and layer local, with these marketplaces:
+      | name     | source                       | autoupdate |
+      | fixtures | {home}/marketplaces/fixtures |            |
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | alpha  |         |
+    Given the config bytes of the project scope are remembered
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 3                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id             | name  | status    | reasons | scope   | version |
+      | fixtures         | project           | added              | demo@fixtures  | demo  | installed |         | project | 1.0.0   |
+      | fixtures         | project           | added              | alpha@fixtures | alpha | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id             | version | enabled |
+      | alpha@fixtures | 1.0.0   | true    |
+      | demo@fixtures  | 1.0.0   | true    |
+    Then the config bytes of the project scope are unchanged
+
+  Scenario: Reset completes its flags
+    When the user requests plugin completions for "reset -"
+    Then the plugin completion set for "reset -" contains these suggestions:
+      | label       | value                | description                                               |
+      | --scope     | "reset --scope "     | Scope: user or project                                    |
+      | --keep-data | "reset --keep-data " | Keep the scope's plugin data; data/_shared is always kept |
