@@ -21,6 +21,7 @@ import {
   replaceCompatibility,
   replaceUserConfig,
   saveState,
+  STATE_SCHEMA_VERSION,
   toDisabledRecord,
   unreadableUserConfigOf,
   userConfigFieldsOf,
@@ -405,7 +406,7 @@ test("rejects an unsupported stored schema version without replacing future byte
   // arrange
   const extensionRoot = await createExtensionRoot(t, "state-io-future-version-");
   const stateJsonPath = path.join(extensionRoot, "state.json");
-  const storedBytes = '{"schemaVersion":4,"marketplaces":{},"futureField":"keep"}\n';
+  const storedBytes = `{"schemaVersion":${STATE_SCHEMA_VERSION + 1},"marketplaces":{},"futureField":"keep"}\n`;
   await writeFile(stateJsonPath, storedBytes);
 
   // act
@@ -429,7 +430,7 @@ test("rejects an unsupported stored schema version without replacing future byte
       name: "StateGenerationError",
       message: `state.json at ${stateJsonPath} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
       stateJsonPath,
-      found: "4",
+      found: `${STATE_SCHEMA_VERSION + 1}`,
       cause: undefined,
     },
   );

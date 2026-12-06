@@ -13,7 +13,10 @@ import {
 import { pathSource } from "../../extensions/pi-claude-marketplace/domain/source.ts";
 import { createInstallOperation } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { openNotificationRun } from "../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import { emptyPiInventory } from "../platform/pi-inventory-seed.ts";
@@ -99,7 +102,7 @@ export async function seedMcpPlugin(
     const locations = locationsFor(scope, cwd);
     await mkdir(locations.extensionRoot, { recursive: true });
     await saveState(locations.extensionRoot, {
-      schemaVersion: 1,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",

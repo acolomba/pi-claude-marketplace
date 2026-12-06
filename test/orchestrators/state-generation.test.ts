@@ -4,6 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { otherGenerationScopes } from "../../extensions/pi-claude-marketplace/orchestrators/state-generation.ts";
+import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import type { HermeticEnvironment } from "../platform/hermetic-environment.ts";
@@ -36,7 +37,7 @@ test("reports no scope for a state.json this build reads", async (t) => {
   const environment = await createHermeticEnvironment(t, "state-generation-readable-");
   await writeStateBytes(
     extensionRootOf(environment, "project"),
-    '{"schemaVersion":3,"marketplaces":{}}\n',
+    `{"schemaVersion":${STATE_SCHEMA_VERSION},"marketplaces":{}}\n`,
   );
 
   // act

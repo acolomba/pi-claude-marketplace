@@ -58,7 +58,10 @@ import { It, mock, verify, when } from "strong-mock";
 
 import claudeMarketplaceExtension from "../extensions/pi-claude-marketplace/index.ts";
 import * as entryModule from "../extensions/pi-claude-marketplace/index.ts";
-import { loadState } from "../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  loadState,
+  STATE_SCHEMA_VERSION,
+} from "../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import {
   buildInstalledPluginRecord,
@@ -1109,7 +1112,7 @@ async function seedUnreadableState(cwd: string): Promise<string> {
 
 /** A current-generation state whose one marketplace has no source. */
 function unreadableStateBytes(): string {
-  return JSON.stringify({ schemaVersion: 3, marketplaces: { mp: {} } });
+  return JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: { mp: {} } });
 }
 
 /** Record install state the loader refuses at the given extension root. */

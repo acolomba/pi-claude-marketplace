@@ -458,6 +458,14 @@ const MARKETPLACE_RECORD_SCHEMA = Type.Object({
 });
 
 /**
+ * GEN-01: the generation of every file the extension derives in a scope. This
+ * build writes it, and the flip makes it the only value a read accepts.
+ * `agents-index.json` keeps its own constant `schemaVersion: 1`; a change to
+ * any derived format raises this value instead.
+ */
+export const STATE_SCHEMA_VERSION = 3;
+
+/**
  * ST-1: state.json shape. schemaVersion 1 is the pre-ENBL-02 shape (no
  * `enabled` field on plugin records); schemaVersion 2 is the ENBL-02 shape
  * (`enabled: boolean` required); schemaVersion 3 is the D-04-03 shape
@@ -482,7 +490,7 @@ const STATE_VALIDATOR = Compile(STATE_SCHEMA);
 
 /** First-load default (ENOENT and empty treated identically). */
 export const DEFAULT_STATE: ExtensionState = Object.freeze({
-  schemaVersion: 3,
+  schemaVersion: STATE_SCHEMA_VERSION,
   marketplaces: {},
 });
 
@@ -618,7 +626,7 @@ export async function loadState(
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       // Missing file -> default state (NOT throw).
-      return { schemaVersion: 3, marketplaces: {} };
+      return { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
     }
 
     throw new Error(`Failed to read ${stateJsonPath}: ${errorMessage(err)}`, { cause: err });
@@ -684,11 +692,11 @@ export async function loadState(
   const normalized: unknown =
     typeof reconciliationStamp === "string"
       ? {
-          schemaVersion: 3,
+          schemaVersion: STATE_SCHEMA_VERSION,
           lastReconciledExtensionVersion: reconciliationStamp,
           marketplaces,
         }
-      : { schemaVersion: 3, marketplaces };
+      : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces };
 
   const [validationError] = STATE_VALIDATOR.Errors(normalized);
   if (validationError !== undefined) {
