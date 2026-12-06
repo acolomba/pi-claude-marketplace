@@ -178,15 +178,16 @@ export interface UnstageMcpResult {
   readonly removedNames: readonly string[];
   readonly warnings: readonly string[];
   /**
-   * AFILE-04 / AFILE-06: for each file the unstage rewrote,
-   * `mcp-adapter.json` before `mcp.json`, a `comments-dropped` notice when
-   * its bytes held JSONC comments, then one `override-restored` notice per
-   * kept override it wrote back. Empty when nothing was removed.
+   * AFILE-04 / AFILE-06 / D-PG9-14: when the unstage rewrote
+   * `mcp-adapter.json`, a `comments-dropped` notice when its bytes held JSONC
+   * comments, then one `override-restored` notice per kept override it wrote
+   * back, then one `ca-file-removed` notice per removed entry whose user
+   * `caFile` nothing keeps. Empty when nothing was removed.
    */
   readonly notices: readonly McpConfigNotice[];
   /**
-   * NFR-3: each file the unstage rewrote and the exact bytes it wrote, in
-   * write order. Empty when nothing was removed.
+   * NFR-3: the `mcp-adapter.json` the unstage rewrote and the exact bytes it
+   * wrote. Empty when nothing was removed.
    */
   readonly written: readonly McpWrittenFile[];
 }
