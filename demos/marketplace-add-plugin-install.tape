@@ -47,7 +47,7 @@ Type "/plu"
 Sleep 170ms
 Tab
 Sleep 170ms
-Type "ls"
+Type "list"
 Sleep 170ms
 Tab
 Sleep 170ms
