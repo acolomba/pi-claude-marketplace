@@ -1,22 +1,20 @@
 // bridges/mcp/stage.ts
 //
-// MC-6 prepare/commit/abort for the MCP bridge, plus replacement
-// exports: replacePreparedMcp, rollbackMcpReplacement.
-// The prepare phase reads the scope's `mcp-adapter.json` with
-// pi-mcp-adapter's grammar and refuses a file it cannot read (AFILE-02). Each
-// plugin server goes under the key Claude Code's tool names use,
-// `generatedMcpServerKey(plugin, server)` (ANAME-01), while the record keeps
-// the declared name. It partitions existing entries into ours-vs-theirs by
-// `_piClaudeMarketplace` marker across both server keys, checks every new key
-// against the full
-// definitions in pi-mcp-adapter's nine config sources (AFILE-05, MC-4, RN-5),
-// short-circuits AS-8 noops, hands the new entries and the entries they
-// replace to adapter-entry.ts, which applies the AFILE-06 carry-forward and
-// the MC-5 marker, and builds the next doc IN MEMORY only, writing under the
-// key the adapter loads (AFILE-03). Commit is one `atomicWriteJson` of the
-// adapter file, skipped when the file already holds those bytes -- no rename
-// loop, no EXDEV risk. Abort is a synchronous no-op because
-// prepare wrote nothing to disk.
+// MC-6 prepare/commit/abort for the MCP bridge, plus replacement exports:
+// replacePreparedMcp, rollbackMcpReplacement. The prepare phase reads the
+// scope's `mcp-adapter.json` with pi-mcp-adapter's grammar and refuses a file
+// it cannot read (AFILE-02). Each plugin server goes under the key Claude
+// Code's tool names use, `generatedMcpServerKey(plugin, server)` (ANAME-01),
+// while the record keeps the declared name. It partitions existing entries
+// into ours-vs-theirs by `_piClaudeMarketplace` marker across both server
+// keys, checks every new key against the full definitions in pi-mcp-adapter's
+// nine config sources (AFILE-05, MC-4, RN-5), short-circuits AS-8 noops, hands
+// the new entries and the entries they replace to adapter-entry.ts, which
+// applies the AFILE-06 carry-forward and the MC-5 marker, and builds the next
+// doc IN MEMORY only, writing under the key the adapter loads (AFILE-03).
+// Commit is one `atomicWriteJson` of the adapter file, skipped when the file
+// already holds those bytes -- no rename loop, no EXDEV risk. Abort is a
+// synchronous no-op because prepare wrote nothing to disk.
 //
 // RMV-03: a stage, its commit, its replace and its rollback never read or
 // write the scope's `mcp.json`. A marked entry an earlier release left there
