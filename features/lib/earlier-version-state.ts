@@ -221,6 +221,36 @@ const RELEASE_SHAPES: ReadonlyMap<string, ReleaseShape> = new Map([
       resources: RESOURCES_WITH_HOOKS,
     },
   ],
+  [
+    "0.23.0",
+    {
+      schemaVersion: 3,
+      beforeConfig: false,
+      file: {
+        required: ["schemaVersion", "marketplaces"],
+        optional: ["lastReconciledExtensionVersion"],
+      },
+      marketplace: {
+        ...MARKETPLACE,
+        optional: [...MARKETPLACE.optional, "lastSuccessfulManifest"],
+      },
+      source: PATH_SOURCE,
+      plugin: {
+        required: [...PLUGIN_BEFORE_ENABLED.required, "enabled", "provenance"],
+        optional: [
+          "resolvedSha",
+          "resolvedVersion",
+          "hookEntries",
+          "dependencyDisabled",
+          "mcpServerConfigs",
+          "mcpBundle",
+          "compatibilityBasis",
+        ],
+      },
+      compatibility: COMPATIBILITY,
+      resources: { required: [...RESOURCES_WITH_HOOKS.required, "workflows"], optional: [] },
+    },
+  ],
 ]);
 
 // The members of `holder` that `members` names, in their order in `holder`.
@@ -326,6 +356,9 @@ function releaseMarketplace(
  *   hold no `enabled`; commit `222a7344` (ENBL-02) ended that shape.
  * - `0.19.2` is the last release of schema version 2, whose plugin records
  *   hold no `provenance`; commit `8b6ac3bc` (schema version 3) ended it.
+ * - `0.23.0` is the last release with migration code, of schema version 3.
+ *   Its plugin records hold no `userConfig`, which commit `1b33c7eb`
+ *   (D-PG10-23) added after it.
  *
  * Only the record is rewritten. The installed artifacts stay where today's
  * install put them, which is not always where the release put them.
