@@ -13,7 +13,10 @@ import {
 import { getMarketplaceInfo } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/info.ts";
 import { saveConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { openNotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -121,7 +124,7 @@ async function saveMarketplace(
 ): Promise<void> {
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: { [record.name]: record },
   });
 }
@@ -1370,7 +1373,7 @@ test("a malformed stored marketplace record rejects without notifying or mutatin
     await writeFile(
       path.join(locations.extensionRoot, "state.json"),
       JSON.stringify({
-        schemaVersion: 2,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           "broken-mp": {
             addedFromCwd: cwd,
