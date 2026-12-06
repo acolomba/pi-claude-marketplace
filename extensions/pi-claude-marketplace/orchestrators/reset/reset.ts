@@ -17,6 +17,7 @@ import type { BuiltinRegistrationStepInput } from "../mcp/builtin-registration-s
 import type { PerEntryOutcome } from "../reconcile/apply-outcomes.ts";
 import type { ScopePassAccumulators } from "../reconcile/read-pass.ts";
 import type { ApplyReconcileOptions } from "../reconcile/types.ts";
+import type { SweepResult } from "./sweep.ts";
 
 type ResetComposition = Parameters<typeof createResetScopes>[0];
 type ResetRunOptions = Parameters<ReturnType<typeof createResetScopes>>[0];
@@ -181,12 +182,31 @@ async function dropCompletionCaches(
   await completionCache.invalidateMarketplaceNames(locations.marketplaceNamesCacheFile, scope);
 }
 
+/** D-NBC-03: runs apply's step code for the scope. */
+async function rebuildScope(run: ResetRun, scope: Scope): Promise<void> {
+  const { opts } = run;
+  await run.composition.rebuildScope(
+    {
+      ctx: opts.ctx,
+      run: opts.run,
+      cwd: opts.cwd,
+      hooksRouting: opts.hooksRouting,
+      completionCache: opts.completionCache,
+      transportContext: run.transportContext,
+    },
+    scope,
+    run.accumulators,
+  );
+}
+
 /**
  * D-NBC-01: one scope of a reset run. The sweep removes the scope's records and
  * files; a sweep that refuses has already pushed its row, so the scope stops
- * there and the next scope still runs (D-NBC-05, RST-08). Otherwise the session
- * caches drop what the sweep removed, the built-in MCP resync unregisters its
- * servers, and the rebuild runs apply's step code for the scope (D-NBC-03).
+ * there and the next scope still runs (D-NBC-05, RST-08). A sweep that left the
+ * scope untouched leaves its config to the rebuild's read pass, which reports
+ * the config and stops; the records it kept are not the rebuild's, so they get
+ * no rows. Otherwise the session caches drop what the sweep removed, the
+ * built-in MCP resync unregisters its servers, and the rebuild runs.
  */
 async function resetScope(run: ResetRun, scope: Scope): Promise<void> {
   const { composition, opts, accumulators } = run;
@@ -200,26 +220,20 @@ async function resetScope(run: ResetRun, scope: Scope): Promise<void> {
     return;
   }
 
-  dropRoutes(opts.hooksRouting, scope, swept);
-  await dropCompletionCaches(opts.completionCache, locations, scope, swept);
+  if (swept.kind === "untouched") {
+    await rebuildScope(run, scope);
+    return;
+  }
+
+  dropRoutes(opts.hooksRouting, scope, swept.state);
+  await dropCompletionCaches(opts.completionCache, locations, scope, swept.state);
   await resyncBuiltin(run);
-  await composition.rebuildScope(
-    {
-      ctx: opts.ctx,
-      run: opts.run,
-      cwd: opts.cwd,
-      hooksRouting: opts.hooksRouting,
-      completionCache: opts.completionCache,
-      transportContext: run.transportContext,
-    },
-    scope,
-    accumulators,
-  );
+  await rebuildScope(run, scope);
   await runScopeIsolated(scope, accumulators.outcomes, async () => {
     const rebuilt = await composition.loadState(locations.extensionRoot, {
       persistMigration: false,
     });
-    pushUnreportedRows(accumulators.outcomes, scope, swept, rebuilt);
+    pushUnreportedRows(accumulators.outcomes, scope, swept.state, rebuilt);
   });
 }
 
@@ -251,8 +265,9 @@ async function resetEachScope(run: ResetRun, scopes: readonly Scope[]): Promise<
 /**
  * D-NBC-01 / RST-01: creates the reset operation. It runs the project scope,
  * then the user scope, or only the scope it is given. Each scope is swept, then
- * rebuilt through apply's step code; after the last scope a second built-in
- * MCP resync registers the rebuilt servers. The run reports one cascade
+ * rebuilt through apply's step code; after the last scope, or the scope that
+ * throws, a second built-in MCP resync registers the rebuilt servers. The run
+ * reports one cascade
  * labelled `Reset`. The module writes no config file and names no git
  * surface: the rebuild port is its only path to the network (RST-07,
  * D-NBC-03).
@@ -268,7 +283,7 @@ export function createResetScopes(composition: {
       readonly outcomes: PerEntryOutcome[];
       readonly mcpConfigNotices: McpConfigNotice[];
     },
-  ) => Promise<ExtensionState | undefined>;
+  ) => Promise<SweepResult | undefined>;
   readonly rebuildScope: (
     opts: ApplyReconcileOptions & { readonly transportContext: PluginTransportContext },
     scope: Scope,
@@ -303,8 +318,14 @@ export function createResetScopes(composition: {
       transportContext: composition.newTransportContext(),
     };
 
-    await resetEachScope(run, scopes);
-    await resyncBuiltin(run);
+    try {
+      await resetEachScope(run, scopes);
+    } finally {
+      // A scope that rebuilt before a later one threw still gets its servers
+      // registered; `resyncBuiltin` never throws, so the error stays the one thrown.
+      await resyncBuiltin(run);
+    }
+
     // D-NBC-05: a run with no row at all says so once, as apply does. Reset
     // is never a load, so no load-origin check applies.
     if (!reportRun(run)) {

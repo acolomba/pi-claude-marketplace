@@ -3,14 +3,15 @@
  * in the project, which a reset keeps with its bytes, and the scope's
  * extension folder, where the steps plant a file in the shared data and a
  * leftover file before the reset, then list what the reset left there
- * (RST-02, RST-04, D-NBC-02).
+ * (RST-02, RST-04, D-NBC-02), or which they replace with a symbolic link
+ * that the reset refuses to follow (NFR-10).
  *
  * The text of each step names the reset, so no other verb module defines the
  * same text (D-08).
  */
 
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
@@ -48,6 +49,21 @@ Given(
   "the extension folder of the {word} scope holds the leftover file {string} before the reset",
   async function (this: ScenarioWorld, scope: string, name: string) {
     await writeScenarioFile(this, path.join(extensionFolder(this, scope), name), "Left over.");
+  },
+);
+
+// A folder that a cloned repository can commit as a link, such as one to a
+// folder of the repository the reset must not touch (NFR-10).
+Given(
+  "the extension folder of the {word} scope is a symbolic link to the folder {string} beside it, which holds the file {string} with the text {string}",
+  async function (this: ScenarioWorld, scope: string, folder: string, name: string, text: string) {
+    const target = path.join(this.scopeRoot(scope), folder);
+    const link = extensionFolder(this, scope);
+    await mkdir(target, { recursive: true });
+    await writeScenarioFile(this, path.join(target, name), text);
+    await symlink(folder, link);
+    this.onRelease(() => rm(link, { force: true }));
+    assert.strictEqual((await lstat(link)).isSymbolicLink(), true);
   },
 );
 

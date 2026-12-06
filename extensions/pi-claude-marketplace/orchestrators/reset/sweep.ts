@@ -18,6 +18,7 @@ import {
 import { loadState } from "../../persistence/state-io.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
+import { assertPathInside } from "../../shared/path-safety.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 import { classifyReadPassThrow } from "../reconcile/apply-outcomes.ts";
@@ -39,6 +40,17 @@ import type { RemovalFailure } from "./sweep-removals.ts";
 
 type SweepOptions = Parameters<typeof sweepScope>[1];
 
+/**
+ * What a sweep that did not refuse leaves: `swept` carries the state read
+ * before its removals, and `untouched` means it removed nothing on purpose.
+ */
+export type SweepResult =
+  { readonly kind: "swept"; readonly state: ExtensionState } | { readonly kind: "untouched" };
+
+const UNTOUCHED: SweepResult = { kind: "untouched" };
+
+const SWEEP_LABEL = "reset sweep";
+
 // D-NBC-05: the remedy of a scope whose records have no config to rebuild from.
 const MISSING_CONFIG_REMEDY =
   "claude-plugins.json is missing while state.json holds records; run /claude:plugin apply, which writes it from the records, then run /claude:plugin reset again";
@@ -47,9 +59,9 @@ const MISSING_CONFIG_REMEDY =
 type SweepStep = () => Promise<RemovalFailure | undefined>;
 
 /**
- * Sweeps one scope. Returns the state read before the sweep when it ran to the
- * end, an empty state when it removed nothing on purpose, and `undefined` when
- * it refused or stopped, with its row pushed to `options.outcomes`.
+ * Sweeps one scope. Returns `swept` when it ran to the end, `untouched` when
+ * it removed nothing on purpose, and `undefined` when it refused or stopped,
+ * with its row pushed to `options.outcomes`.
  */
 export async function sweepScope(
   locations: ScopedLocations,
@@ -58,12 +70,14 @@ export async function sweepScope(
     readonly outcomes: PerEntryOutcome[];
     readonly mcpConfigNotices: McpConfigNotice[];
   },
-): Promise<ExtensionState | undefined> {
+): Promise<SweepResult | undefined> {
   try {
-    // A scope with no extension root holds no records, and the lock helper
-    // creates nothing, so the sweep takes no lock and creates no root.
+    // NFR-10: the removals trust the extension root as their boundary, so a
+    // root, or a project `.pi`, that is a symbolic link refuses the scope
+    // before anything follows it.
+    await assertPathInside(sweepBoundary(locations), locations.extensionRoot, SWEEP_LABEL);
     if (!(await pathExists(locations.extensionRoot))) {
-      return emptyState();
+      return await sweepWithoutRoot(locations, options);
     }
 
     return await withExistingScopeLock(locations, (assertLockHeld) =>
@@ -77,11 +91,37 @@ export async function sweepScope(
   }
 }
 
+/** Where the scope's path check starts: the project's working directory, or the Pi agent directory. */
+function sweepBoundary(locations: ScopedLocations): string {
+  return locations.scope === "project" ? path.dirname(locations.scopeRoot) : locations.scopeRoot;
+}
+
+/**
+ * RST-02: a scope with no extension root holds no records, but the agent files
+ * and the `mcp-adapter.json` entries this extension wrote carry its markers, so
+ * the sweep still removes them. The lock file lives in the root, and the lock
+ * helper creates nothing; creating the root to lock it would leave a root the
+ * scope did not have, so these two marker-checked removals run unlocked.
+ */
+async function sweepWithoutRoot(
+  locations: ScopedLocations,
+  options: SweepOptions,
+): Promise<SweepResult | undefined> {
+  if (configStopsReadPass(await loadMergedScopeConfig(locations))) {
+    return UNTOUCHED;
+  }
+
+  return runSteps(options.outcomes, locations.scope, emptyState(), [
+    () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
+    () => removeOwnedAgents(locations.agentsDir),
+  ]);
+}
+
 async function sweepLocked(
   locations: ScopedLocations,
   options: SweepOptions,
   assertLockHeld: () => void,
-): Promise<ExtensionState | undefined> {
+): Promise<SweepResult | undefined> {
   const state = await loadState(locations.extensionRoot, { persistMigration: false });
   // RST-07: the config is read only through the merged loader. The read pass
   // would run the MIG-01 first-run write, and the sweep writes no config.
@@ -101,10 +141,10 @@ async function sweepLocked(
   // An invalid layer or a layer gap stops the rebuild's read pass, which
   // reports the config as `apply` does, so the sweep removes nothing.
   if (configStopsReadPass(config)) {
-    return emptyState();
+    return UNTOUCHED;
   }
 
-  const steps: readonly SweepStep[] = [
+  return runSteps(options.outcomes, locations.scope, state, [
     () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
     () => removeRecordedWorkflows(locations, state),
     () => removeOwnedAgents(locations.agentsDir),
@@ -114,17 +154,26 @@ async function sweepLocked(
       await rm(locations.stateJsonPath, { force: true });
       return undefined;
     },
-  ];
+  ]);
+}
+
+/** Runs the removals in order; the first failure pushes its row and stops the sweep. */
+async function runSteps(
+  outcomes: PerEntryOutcome[],
+  scope: Scope,
+  state: ExtensionState,
+  steps: readonly SweepStep[],
+): Promise<SweepResult | undefined> {
   for (const step of steps) {
     // eslint-disable-next-line no-await-in-loop -- D-NBC-05: each removal finishes before the next, and state.json goes last
     const failure = await step();
     if (failure !== undefined) {
-      options.outcomes.push(failureRow(locations.scope, failure.basename, failure.error));
+      outcomes.push(failureRow(scope, failure.basename, failure.error));
       return undefined;
     }
   }
 
-  return state;
+  return { kind: "swept", state };
 }
 
 /**

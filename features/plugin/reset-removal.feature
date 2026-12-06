@@ -265,3 +265,20 @@ Feature: Plugin reset removal
     Then the data directory of "demo@fixtures" in the project scope holds these files:
       | file      | text               |
       | notes.txt | Kept by the reset. |
+
+  Scenario: Reset refuses a project scope whose extension folder is a symbolic link, and keeps the files the link points at (NFR-10)
+    Given the extension folder of the project scope is a symbolic link to the folder "elsewhere" beside it, which holds the file "important.txt" with the text "Not the extension's file."
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade    |
+      | severity       | error                        |
+      | needs reload   | false                        |
+      | summary        | Some operations have failed. |
+      | tally label    | Reset                        |
+      | tally failures | 2                            |
+      | tally warnings | 0                            |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons    | scope   | cause chain                                                                                         | cause truncated | leaks | rollback partial |
+      | state.json       | project           | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | project | reset sweep contains symlink pi-claude-marketplace -> elsewhere (parent: project, target: pi-claude-marketplace). | false           |       |                  |
+    Then the files of the project scope are unchanged

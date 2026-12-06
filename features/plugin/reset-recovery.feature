@@ -74,6 +74,28 @@ Feature: Plugin reset recovery
     Then the files of the project scope are unchanged
     Then the "claude-plugins.json" file of the project scope does not exist
 
+  Scenario: Reset of a scope whose config does not parse reports only the config and changes nothing
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given a config in scope project and layer base, with this text:
+      """
+      { "plugins":
+      """
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade    |
+      | severity       | error                        |
+      | needs reload   | false                        |
+      | summary        | Some operations have failed. |
+      | tally label    | Reset                        |
+      | tally failures | 2                            |
+      | tally warnings | 0                            |
+    Then the results list these marketplaces and plugins:
+      | marketplace name    | marketplace scope | marketplace status | marketplace reasons | id                                      | name                | status | reasons          | scope   | cause chain                                     | cause truncated | leaks | rollback partial |
+      | claude-plugins.json | project           | failed             | invalid manifest    | claude-plugins.json@claude-plugins.json | claude-plugins.json | failed | invalid manifest | project | JSON parse failed: Unexpected end of JSON input | false           |       |                  |
+    Then the files of the project scope are unchanged
+
   Scenario: Apply after a reset refused for a missing config lets the next reset complete
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
