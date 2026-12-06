@@ -522,7 +522,8 @@ function generationWarning(scope: Scope): { message: string; severity: "warning"
   return {
     message:
       `${scope} scope skipped: this release does not read its state.json ` +
-      `(schema version ${OTHER_GENERATION}). Run /claude:plugin reset --scope ${scope} to rebuild it.`,
+      `(schema version ${OTHER_GENERATION}). A newer or unknown release wrote it: ` +
+      `move state.json aside, then run /claude:plugin reset --scope ${scope} to rebuild it.`,
     severity: "warning",
   };
 }

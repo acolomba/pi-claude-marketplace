@@ -16,14 +16,22 @@ import { runWithNothingLoaded } from "../shared/notification-run-seeds.ts";
 
 import { createNotificationBoundary } from "./notification-boundary.ts";
 
-import type { SelectedCommandRoute } from "../../extensions/pi-claude-marketplace/edge/router.ts";
+import type {
+  CommandId,
+  SelectedCommandRoute,
+} from "../../extensions/pi-claude-marketplace/edge/router.ts";
 import type { otherGenerationScopes } from "../../extensions/pi-claude-marketplace/orchestrators/state-generation.ts";
 
 const CWD = "/work/project";
 
-const EXEMPT_COMMAND_IDS = ["plugin reset", "plugin help", "marketplace help", "plugin reload"];
+const EXEMPT_COMMAND_IDS: readonly CommandId[] = [
+  "plugin reset",
+  "plugin help",
+  "marketplace help",
+  "plugin reload",
+];
 
-const GATED_COMMAND_IDS = [
+const GATED_COMMAND_IDS: readonly CommandId[] = [
   "plugin bootstrap",
   "plugin install",
   "plugin uninstall",
@@ -49,7 +57,7 @@ const GATED_COMMAND_IDS = [
   "marketplace noautoupdate",
 ];
 
-function handlerRoute(commandId: string): SelectedCommandRoute {
+function handlerRoute(commandId: CommandId): SelectedCommandRoute {
   return { commandId, handler: () => Promise.resolve(), args: "" };
 }
 
@@ -152,7 +160,7 @@ test("GEN-03: a scope of another generation refuses the command and names the sc
   const dispatch = createDispatch(0);
   const probe = createProbe();
   when(() => probe(CWD))
-    .thenResolve([{ scope: "user", found: "4" }])
+    .thenResolve([{ scope: "user", found: "5" }])
     .times(1);
 
   // act
@@ -168,7 +176,7 @@ test("GEN-03: a scope of another generation refuses the command and names the sc
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "user scope refused: this release does not read its state.json (schema version 4), so nothing was changed. Run /claude:plugin reset --scope user to rebuild it.",
+        "user scope refused: this release does not read its state.json (schema version 5), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user to rebuild it.",
       severity: "error",
     },
   ]);

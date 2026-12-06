@@ -126,6 +126,17 @@ Feature: Plugin state generation refusal
       Run /claude:plugin reset --scope project to rebuild it.
       """
 
+  Scenario: Pi's terminal shows the refusal for a project scope that a newer release wrote, which moves state.json aside before the reset (GEN-03, D-NBC-05)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    When the user runs "/claude:plugin list" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Error: project scope refused: this release does not read its state.json (schema version {newer schema version}), so nothing was changed. A
+      newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope project to rebuild it.
+      """
+
   Scenario: The list tool returns the refusal to the model while the project scope holds what release 0.23.0 wrote (GEN-03)
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is added to the project scope

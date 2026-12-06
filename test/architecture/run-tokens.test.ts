@@ -3,7 +3,8 @@
  * `{uuid}` and `{clone key}` tokens that stand for a clone's random staging
  * folder and a plugin mirror's key, the recorded error token of a dropped
  * connection, and the `{git output}` token that stands for git's own output,
- * and the `{newer schema version}` token of a `found` field.
+ * and the `{newer schema version}` token of a `found` field and of the
+ * generation a warning or refusal text names.
  */
 
 import assert from "node:assert/strict";
@@ -52,6 +53,24 @@ test("GEN-02: keeps any other found generation, and the newer one under another 
 
   // assert
   assert.deepStrictEqual(projected, [String(STATE_SCHEMA_VERSION), "999", newer]);
+});
+
+test("GEN-02: projects the newer generation a text names, and no other number", () => {
+  // arrange
+  const newer = STATE_SCHEMA_VERSION + 1;
+  const text =
+    `user scope skipped: this release does not read its state.json (schema version ${newer}). ` +
+    `Not schema version ${newer}0, schema version ${STATE_SCHEMA_VERSION}, or ${newer} alone.`;
+
+  // act
+  const projected = projectTokens("", text, runTokens());
+
+  // assert
+  assert.strictEqual(
+    projected,
+    "user scope skipped: this release does not read its state.json (schema version {newer schema version}). " +
+      `Not schema version ${newer}0, schema version ${STATE_SCHEMA_VERSION}, or ${newer} alone.`,
+  );
 });
 
 test("projects a lowercase UUID in a cause chain entry, one that starts with a digit included", () => {

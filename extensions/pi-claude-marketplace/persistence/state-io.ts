@@ -91,8 +91,8 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   resolvedSource: Type.String(),
   // D-77-02 / PURL-09: the full 40-hex resolved commit sha for git-source
   // installs. OPTIONAL and additive -- NO schemaVersion bump (mirrors the
-  // lastReconciledExtensionVersion precedent), so a legacy record without it
-  // loads unchanged and absence needs no migrate fill. Git-source-only:
+  // lastReconciledExtensionVersion precedent), so a record without it loads
+  // unchanged. Git-source-only:
   // path/github-name installs omit it. Reinstall uses THIS full sha as its
   // re-clone checkout pin; clone GC presence-checks it to derive live keys.
   resolvedSha: Type.Optional(Type.String()),
@@ -104,8 +104,7 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   resolvedVersion: Type.Optional(Type.String()),
   // D-100-01 / ENBL-10: the supported hook entries the install materialized.
   // OPTIONAL and additive -- NO schemaVersion bump (the resolvedSha
-  // precedent), so a legacy record without it loads unchanged and absence
-  // needs no migrate fill.
+  // precedent), so a record without it loads unchanged.
   //
   // ABSENCE MEANS "this record predates the key": the reader falls through to
   // the materialized-file read. That is a DIFFERENT fact from a present empty
@@ -124,8 +123,7 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // LOAD-02 / D-06-01: the record is disabled as a CONSEQUENCE of a
   // declaration the load-time check found unsatisfied, not by a user choice.
   // OPTIONAL and additive -- NO schemaVersion bump (the resolvedSha /
-  // hookEntries precedent), so a legacy record without it loads unchanged and
-  // absence needs no migrate fill.
+  // hookEntries precedent), so a record without it loads unchanged.
   //
   // ABSENCE MEANS "not currently held down by the check". It is never a claim
   // that the check ran and found nothing: the verdict is re-derived live on
@@ -272,8 +270,7 @@ export function toDisabledRecord<R extends PluginInstallRecord["resources"]>(
  *
  * The `resources.*` arrays are not read either: emptiness is a consequence of
  * disabling, never the marker (a hooks-only plugin is legitimately installed
- * with four empty arrays, and the transient post-migration shape is enabled
- * with five).
+ * with four empty arrays).
  *
  * Structural parameter so every caller's record view satisfies it directly.
  */
@@ -573,9 +570,9 @@ function normalizeStoredSource(mpName: string, mp: Record<string, unknown>): voi
  * GEN-03: the generation a parsed `state.json` names, from a closed set: the
  * decimal text of a finite number, `none` when the root has no
  * `schemaVersion`, or `unknown` for any other value, so no text from the file
- * reaches a message.
+ * reaches a message. Reset's reader renders a value the same way (D-NBC-05).
  */
-function storedGeneration(root: Record<string, unknown>): string {
+export function storedGeneration(root: Readonly<Record<string, unknown>>): string {
   if (!Object.hasOwn(root, "schemaVersion")) {
     return "none";
   }

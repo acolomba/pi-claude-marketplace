@@ -35,7 +35,7 @@ export async function aggregateDiscoveredResources(
 
   for (const locations of scopes) {
     // eslint-disable-next-line no-await-in-loop -- two scopes, one state.json read each
-    if (!(await isRecordReadable(locations))) {
+    if (!(await offersStagedResources(locations))) {
       continue;
     }
 
@@ -76,7 +76,7 @@ export async function aggregateDiscoveredResources(
 // working, so they stay offered until a reset rebuilds the scope. The snapshot
 // writes nothing (APL-D1), and the catch keeps the refusal inside discovery
 // (NFR-2).
-async function isRecordReadable(locations: ScopedLocations): Promise<boolean> {
+async function offersStagedResources(locations: ScopedLocations): Promise<boolean> {
   try {
     await loadState(locations.extensionRoot);
     return true;

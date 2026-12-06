@@ -3692,8 +3692,8 @@ async function withServerStatus(
 /**
  * ASTAT-01: the plugin's installation record in the project scope, which
  * decides whether a user row's MCP servers are overridden. The fan-out already
- * read it; under `--scope user` it is read here without persisting a
- * migration, so info writes nothing (NFR-5: a local read only).
+ * read it; under `--scope user` it is read here, and info writes nothing
+ * (NFR-5: a local read only).
  */
 async function readProjectInstallRecord(
   opts: GetPluginInfoOptions,

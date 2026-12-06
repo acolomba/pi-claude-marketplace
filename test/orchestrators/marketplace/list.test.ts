@@ -570,7 +570,7 @@ test("unsupported state schema rejects exactly without notifying or mutating the
         { cause: error.cause, message: error.message, name: error.name },
         {
           cause: undefined,
-          message: `state.json at ${locations.stateJsonPath} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
+          message: `state.json at ${locations.stateJsonPath} has an unsupported schema version. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset to rebuild it.`,
           name: "StateGenerationError",
         },
       );

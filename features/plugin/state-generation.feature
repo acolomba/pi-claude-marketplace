@@ -164,3 +164,16 @@ Feature: Plugin state generation
 
       Reloaded keybindings, extensions, skills, prompts, themes, and context files
       """
+
+  Scenario: Pi's terminal shows the warning for a project scope that a newer release wrote, which moves state.json aside before the reset (GEN-02, D-NBC-05)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    When the user runs "/claude:plugin reload" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Warning: project scope skipped: this release does not read its state.json (schema version {newer schema version}). A newer or unknown
+      release wrote it: move state.json aside, then run /claude:plugin reset --scope project to rebuild it.
+
+      Reloaded keybindings, extensions, skills, prompts, themes, and context files
+      """

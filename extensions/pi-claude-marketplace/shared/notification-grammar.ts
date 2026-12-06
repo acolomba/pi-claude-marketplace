@@ -3,6 +3,7 @@ import { formatCauseChain } from "./errors.ts";
 import { composeMcpConfigNoticesText, composeMcpMigrationText } from "./notification-mcp.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { tallyCategory } from "./notification-summary.ts";
+import { stateGenerationRemedy } from "./state-generation-remedy.ts";
 
 import type { SerializedCauseChain } from "./errors.ts";
 import type {
@@ -1449,7 +1450,7 @@ function mcpMigrationArguments(
  * read, so the command and the LLM tools say the same words.
  */
 export function stateGenerationRefusalText(scope: Scope, found: string): string {
-  return `${scope} scope refused: this release does not read its state.json (schema version ${found}), so nothing was changed. Run /claude:plugin reset --scope ${scope} to rebuild it.`;
+  return `${scope} scope refused: this release does not read its state.json (schema version ${found}), so nothing was changed. ${stateGenerationRemedy(found, scope)}`;
 }
 
 /**
@@ -1504,7 +1505,7 @@ export function formatRawSurface(
     case "state-generation-skipped":
       // GEN-02: the warning names the reset; it needs no reload.
       return [
-        `${surface.scope} scope skipped: this release does not read its state.json (schema version ${surface.found}). Run /claude:plugin reset --scope ${surface.scope} to rebuild it.`,
+        `${surface.scope} scope skipped: this release does not read its state.json (schema version ${surface.found}). ${stateGenerationRemedy(surface.found, surface.scope)}`,
         RAW_SURFACE_SEVERITY[surface.kind],
       ];
     case "state-generation-refused":

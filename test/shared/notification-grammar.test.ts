@@ -2740,6 +2740,15 @@ for (const { title, surface, expectedArguments } of [
     ],
   },
   {
+    title:
+      "moves state.json aside before the reset in a skipped-generation warning for a newer generation (GEN-02)",
+    surface: { kind: "state-generation-skipped", scope: "user", found: "5" },
+    expectedArguments: [
+      "user scope skipped: this release does not read its state.json (schema version 5). A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user to rebuild it.",
+      "warning",
+    ],
+  },
+  {
     title: "emits nothing for reload-started, because Pi shows its own reload (RELOADCMD-D1)",
     surface: { kind: "reload-started" },
     expectedArguments: undefined,
@@ -2780,10 +2789,16 @@ for (const { scope, found, expected } of [
     scope: "project",
     found: "unknown",
     expected:
-      "project scope refused: this release does not read its state.json (schema version unknown), so nothing was changed. Run /claude:plugin reset --scope project to rebuild it.",
+      "project scope refused: this release does not read its state.json (schema version unknown), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope project to rebuild it.",
+  },
+  {
+    scope: "user",
+    found: "5",
+    expected:
+      "user scope refused: this release does not read its state.json (schema version 5), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user to rebuild it.",
   },
 ] as const) {
-  test(`stateGenerationRefusalText names the ${scope} scope, schema version ${found}, and its reset (GEN-03)`, () => {
+  test(`stateGenerationRefusalText names the ${scope} scope, schema version ${found}, and its remedy (GEN-03)`, () => {
     // act
     const text = stateGenerationRefusalText(scope, found);
 

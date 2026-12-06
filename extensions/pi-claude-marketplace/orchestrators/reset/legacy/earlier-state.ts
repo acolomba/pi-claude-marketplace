@@ -13,9 +13,10 @@ import { readFile } from "node:fs/promises";
 
 import { isPlainObject } from "../../../bridges/mcp/marker.ts";
 import { assertSafeName, isReservedRecordKey } from "../../../domain/name.ts";
-import { STATE_SCHEMA_VERSION } from "../../../persistence/state-io.ts";
+import { STATE_SCHEMA_VERSION, storedGeneration } from "../../../persistence/state-io.ts";
 import { errorMessage } from "../../../shared/errors.ts";
 import { ownValue } from "../../../shared/own-key.ts";
+import { isEarlierReleaseGeneration } from "../../../shared/state-generation-remedy.ts";
 
 import type {
   MarketplaceConfigEntry,
@@ -43,16 +44,16 @@ export interface EarlierStateView {
 // keeps one of the frames `redactAbsolutePaths` reduces to `state.json`.
 const REMEDY = "move state.json aside, then run /claude:plugin reset again";
 
-// The versions an earlier release wrote, the earliest files having none, and
-// the current generation, so a reset still reads a scope this build wrote and
-// refuses a newer one (GEN-01).
-const EARLIER_SCHEMA_VERSIONS: ReadonlySet<unknown> = new Set([
-  undefined,
-  1,
-  2,
-  3,
-  STATE_SCHEMA_VERSION,
-]);
+// The current generation and the ones an earlier release wrote, the earliest
+// files having none, so a reset still reads a scope this build wrote and
+// refuses a newer one (GEN-01). The generation remedy asks the same question
+// to decide whether it names reset alone.
+function readsSchemaVersion(document: Member): boolean {
+  return (
+    ownValue(document, "schemaVersion") === STATE_SCHEMA_VERSION ||
+    isEarlierReleaseGeneration(storedGeneration(document))
+  );
+}
 
 type EarlierMarketplace = EarlierStateView["marketplaces"][number];
 type EarlierPlugin = EarlierMarketplace["plugins"][number];
@@ -79,7 +80,7 @@ export async function readEarlierState(
 
   const refuse = refusalFor(stateJsonPath);
   const document = requireObject(parseState(text, stateJsonPath), "the document", refuse);
-  if (!EARLIER_SCHEMA_VERSIONS.has(ownValue(document, "schemaVersion"))) {
+  if (!readsSchemaVersion(document)) {
     throw new Error(`state.json at ${stateJsonPath} has an unsupported schema version; ${REMEDY}`);
   }
 

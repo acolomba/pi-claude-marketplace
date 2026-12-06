@@ -78,6 +78,11 @@ const AGENT_DIR_TOKEN = "{agent dir}";
 const GIT_HOST_TOKEN = "{git host}";
 const SCENARIO_TIME_TOKEN = "{scenario time}";
 const NEWER_SCHEMA_VERSION_TOKEN = "{newer schema version}";
+// The generation after this build's, as a warning or refusal text names it.
+const NEWER_SCHEMA_VERSION_TEXT = new RegExp(
+  String.raw`\bschema version ${STATE_SCHEMA_VERSION + 1}(?!\d)`,
+  "gu",
+);
 const UUID_TOKEN = "{uuid}";
 // A lowercase RFC 4122 UUID, as a clone's staging folder is named.
 const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gu;
@@ -226,7 +231,8 @@ export function projectGitOutputLines(text: string): string {
  * `lastUpdatedAt` inside the scenario's window becomes `{scenario time}`. A
  * `found` that is the generation after this build's becomes
  * `{newer schema version}`, the value the newer-schema step writes, which
- * moves whenever the generation is raised (GEN-02).
+ * moves whenever the generation is raised (GEN-02), and so does that
+ * generation in the words `schema version <generation>` of any other value.
  * Otherwise a `causeChain` entry of git's output first reads that output as
  * `{git output}`. Then every occurrence of a recorded error message, then
  * of that message with its quoted paths cut, becomes its error token. For
@@ -252,7 +258,10 @@ export function projectTokens(key: string, value: string, tokens: RunTokens): st
     return NEWER_SCHEMA_VERSION_TOKEN;
   }
 
-  let projected = key === "causeChain" ? gitOutputToken(value) : value;
+  let projected = (key === "causeChain" ? gitOutputToken(value) : value).replaceAll(
+    NEWER_SCHEMA_VERSION_TEXT,
+    `schema version ${NEWER_SCHEMA_VERSION_TOKEN}`,
+  );
   for (const [token, standsFor] of tokens.errors) {
     projected = projected
       .replaceAll(standsFor, token)

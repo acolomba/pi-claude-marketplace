@@ -15,11 +15,11 @@ import { notifyStateGenerationRefused } from "../shared/notification-dispatch.ts
 import type { OtherGeneration } from "../orchestrators/state-generation.ts";
 import type { ExtensionCommandContext } from "../platform/pi-api.ts";
 import type { NotificationRun } from "../shared/notification-run.ts";
-import type { SelectedCommandRoute } from "./router.ts";
+import type { CommandId, SelectedCommandRoute } from "./router.ts";
 
 // The way out: reset rebuilds a scope of another generation, help reads no
 // state, and reload only asks Pi to reload.
-const EXEMPT_COMMAND_IDS: ReadonlySet<string> = new Set([
+const EXEMPT_COMMAND_IDS: ReadonlySet<CommandId> = new Set<CommandId>([
   "plugin reset",
   "plugin help",
   "marketplace help",

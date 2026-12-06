@@ -1042,7 +1042,7 @@ test("skips a scope whose install state cannot be read", async (t) => {
   assert.deepStrictEqual(updatedTargets(calls), ["gamma [user]"]);
   assert.deepStrictEqual(lines, [
     "[autoupdate] background update skipped the project scope: " +
-      "state.json at state.json has an unsupported schema version; run /claude:plugin reset to rebuild its scope",
+      "state.json at state.json has an unsupported schema version. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset to rebuild it.",
   ]);
 });
 

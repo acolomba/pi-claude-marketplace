@@ -203,6 +203,28 @@ describe("withholdUserOptionServersAtStartup", () => {
     assert.strictEqual(await readFile(adapterPath, "utf8"), text);
   });
 
+  test("GEN-02: skips a user scope of another generation before taking its lock", async (t) => {
+    // arrange
+    const { cwd, adapterPath } = await userScope(t);
+    const text = configText({ bad: entry("bad") });
+    await writeFile(adapterPath, text);
+    const { extensionRoot } = locationsFor("user", cwd);
+    await writeFile(
+      path.join(extensionRoot, "state.json"),
+      JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION + 1, marketplaces: {} }),
+    );
+    const debugLines = captureDebugLog(t);
+
+    // act
+    await withholdUserOptionServersAtStartup(cwd, {});
+
+    // assert
+    assert.deepStrictEqual(debugLines, [
+      "[mcp] plugin options of the user scope skipped: its state.json is of another generation",
+    ]);
+    assert.strictEqual(await readFile(adapterPath, "utf8"), text);
+  });
+
   test("D-MB-12: writes nothing in a pi-subagents child", async (t) => {
     // arrange
     const { cwd, adapterPath } = await userScope(t);
