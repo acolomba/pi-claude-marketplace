@@ -22,6 +22,7 @@ import { pathSource } from "../../extensions/pi-claude-marketplace/domain/source
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   saveState,
+  STATE_SCHEMA_VERSION,
   type ExtensionState,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { allowlistedEnvironment } from "../platform/process-environment.ts";
@@ -113,7 +114,7 @@ async function seedMarketplace(opts: {
   const locations = locationsFor("project", opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   const state: ExtensionState = {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.marketplace]: {
         name: opts.marketplace,
