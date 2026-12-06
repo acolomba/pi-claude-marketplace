@@ -19,8 +19,7 @@
 // `isRecordedButDisabled(record)` (the single definition in
 // `persistence/state-io.ts`) reads the explicit `enabled` field and nothing
 // else. An explicit `enabled: false` -- written only by the disable
-// orchestrator -- is the sole "currently disabled" marker; absence of the
-// field after migration is treated as enabled.
+// orchestrator -- is the sole "currently disabled" marker.
 //
 // Plugin-key parser (D-01): flat-keyed plugin entries are parsed by
 // `lastIndexOf("@")` so a plugin name containing `@` (e.g.

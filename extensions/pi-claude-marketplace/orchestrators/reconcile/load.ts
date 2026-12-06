@@ -56,8 +56,8 @@
 //
 // GEN-02: before anything else, the load asks the generation probe
 // (`state-generation.ts`) which scopes hold a `state.json` of another
-// generation. The probe reads through the load's own reader with no migration
-// write, so it writes and locks nothing. Each such scope gets one
+// generation. The probe reads through the load's own reader, which writes
+// nothing, so it writes and locks nothing. Each such scope gets one
 // `state-generation-skipped` warning, project first, before any other row of
 // the load, and then no apply step, read pass, MCP move, pending block,
 // warning row or hook routing rebuild: every file under it stays as it was,
