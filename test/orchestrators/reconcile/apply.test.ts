@@ -12117,6 +12117,30 @@ describe("reportApplyPasses", () => {
     verifyBoundary();
   });
 
+  test("RST-06: reports the written config as an added header that counts once, with no notice", () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const accumulators = rebuildAccumulators();
+    accumulators.outcomes.push({
+      kind: "config-written",
+      scope: "project",
+      basename: "claude-plugins.json",
+    });
+
+    // act
+    const reported = reportApplyPasses({ ctx, run: runWithNothingLoaded() }, accumulators, {
+      context: RESET_LABELLED_CONTEXT,
+      mcpConfigNotices: [],
+    });
+
+    // assert
+    assert.equal(reported, true);
+    assert.deepStrictEqual(notifications, [
+      { message: "● claude-plugins.json [project] (added)\n\nReset: 1 success" },
+    ]);
+    verifyBoundary();
+  });
+
   test("RECON-05: no outcome reports nothing, not even the caller's notices", () => {
     // arrange
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
