@@ -1,7 +1,8 @@
 Feature: Plugin reset recovery
 
-  A reset refuses a scope it cannot read safely and changes nothing. When it
-  fails partway, it leaves both configs as they were, and the next reset or an
+  A reset refuses a scope it cannot read safely and changes nothing. With
+  records and no base config, it first writes claude-plugins.json from them
+  (RST-06). When it fails partway, the configs stay, and the next reset or an
   apply converges (RST-07, D-NBC-05). A local marketplace stands in for a
   published one.
 
@@ -27,8 +28,8 @@ Feature: Plugin reset recovery
       | tally failures | 2                            |
       | tally warnings | 0                            |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons    | scope   | cause chain                                                | cause truncated | leaks | rollback partial |
-      | state.json       | project           | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | project | state.json at state.json has an unsupported schema version | false           |       |                  |
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons    | scope   | cause chain                                                                                                                                                  | cause truncated | leaks | rollback partial |
+      | state.json       | project           | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | project | state.json at state.json has an unsupported schema version; write claude-plugins.json by hand, or move state.json aside, then run /claude:plugin reset again | false           |       |                  |
     Then the files of the project scope are unchanged
 
   @mcp
@@ -54,25 +55,33 @@ Feature: Plugin reset recovery
       | mcp-adapter.json | project           | failed             | unreadable          | mcp-adapter.json@mcp-adapter.json | mcp-adapter.json | failed | unreadable | project | MCP config mcp-adapter.json is not valid JSONC; it was left unchanged. | false           |       |                  |
     Then the files of the project scope are unchanged
 
-  Scenario: Reset refuses a scope whose state records plugins while its base config is missing, and changes nothing
+  Scenario: Reset writes claude-plugins.json from the installation record when the base config is missing, then installs what it declares
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has deleted the config files of the project scope
-    Given the files of the project scope are remembered
     When the user runs "/claude:plugin reset --scope project"
     Then the result has these fields:
-      | kind           | reconcile-applied-cascade    |
-      | severity       | error                        |
-      | needs reload   | false                        |
-      | summary        | Some operations have failed. |
-      | tally label    | Reset                        |
-      | tally failures | 2                            |
-      | tally warnings | 0                            |
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 3                         |
     Then the results list these marketplaces and plugins:
-      | marketplace name    | marketplace scope | marketplace status | marketplace reasons | id                                      | name                | status | reasons   | scope   | cause chain                                                                                                                                                    | cause truncated | leaks | rollback partial |
-      | claude-plugins.json | project           | failed             | not found           | claude-plugins.json@claude-plugins.json | claude-plugins.json | failed | not found | project | claude-plugins.json is missing while state.json holds records; run /claude:plugin apply, which writes it from the records, then run /claude:plugin reset again | false           |       |                  |
-    Then the files of the project scope are unchanged
-    Then the "claude-plugins.json" file of the project scope does not exist
+      | marketplace name    | marketplace scope | marketplace status | id            | name | status    | reasons | scope   | version |
+      | claude-plugins.json | project           | added              |               |      |           |         |         |         |
+      | fixtures            | project           | added              | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name     | source                       |
+      | fixtures | {home}/marketplaces/fixtures |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id            |
+      | demo@fixtures |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+    Then the "claude-plugins.local.json" file of the project scope does not exist
 
   Scenario: Reset of a scope whose config does not parse reports only the config and changes nothing
     Given the marketplace "fixtures" is added to the project scope
@@ -96,27 +105,26 @@ Feature: Plugin reset recovery
       | claude-plugins.json | project           | failed             | invalid manifest    | claude-plugins.json@claude-plugins.json | claude-plugins.json | failed | invalid manifest | project | JSON parse failed: Unexpected end of JSON input | false           |       |                  |
     Then the files of the project scope are unchanged
 
-  Scenario: Apply after a reset refused for a missing config lets the next reset complete
+  Scenario: Reset refuses a scope whose installation record it cannot read while the base config is missing, writes no config, and changes nothing
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
     Given the user has deleted the config files of the project scope
-    Given the user has run "/claude:plugin reset --scope project", which failed
-    Given the user has run "/claude:plugin apply --scope project"
+    Given the files of the project scope are remembered
     When the user runs "/claude:plugin reset --scope project"
     Then the result has these fields:
-      | kind                | reconcile-applied-cascade |
-      | severity            | info                      |
-      | needs reload        | true                      |
-      | tally label         | Reset                     |
-      | tally failures      | 0                         |
-      | tally warnings      | 0                         |
-      | tally success count | 2                         |
+      | kind           | reconcile-applied-cascade    |
+      | severity       | error                        |
+      | needs reload   | false                        |
+      | summary        | Some operations have failed. |
+      | tally label    | Reset                        |
+      | tally failures | 2                            |
+      | tally warnings | 0                            |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons | scope   | version |
-      | fixtures         | project           | added              | demo@fixtures | demo | installed |         | project | 1.0.0   |
-    Then the installation record of the project scope holds these plugins:
-      | id            | version | enabled |
-      | demo@fixtures | 1.0.0   | true    |
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons    | scope   | cause chain                                                                                                                                                  | cause truncated | leaks | rollback partial |
+      | state.json       | project           | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | project | state.json at state.json has an unsupported schema version; write claude-plugins.json by hand, or move state.json aside, then run /claude:plugin reset again | false           |       |                  |
+    Then the files of the project scope are unchanged
+    Then the "claude-plugins.json" file of the project scope does not exist
 
   Scenario: A reset that cannot clear the extension folder fails, keeps both configs, and the next reset completes
     Given the marketplace "tools" is published as a url source

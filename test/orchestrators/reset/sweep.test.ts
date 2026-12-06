@@ -19,6 +19,7 @@ import { pluginRecord } from "../scope-state-seeds.ts";
 import { whileStateLockHeld } from "../state-lock.ts";
 
 import type { PerEntryOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
+import type { EarlierStateView } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/earlier-state.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { McpConfigNotice } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
@@ -58,6 +59,30 @@ function recordedState(
     },
   };
 }
+
+/** The view the reader gives a `recordedState` seed with the same workflow names. */
+function recordedView(
+  workflowsByPlugin: Readonly<Record<string, readonly string[]>> = { p: [] },
+): EarlierStateView {
+  return {
+    marketplaces: [
+      {
+        name: "mp",
+        sourceText: "./mp-src",
+        plugins: Object.keys(workflowsByPlugin).map((name) => ({
+          name,
+          enabled: true,
+          provenance: "explicit",
+          dependencyDisabled: false,
+          version: "1.0.0",
+        })),
+      },
+    ],
+    workflowNames: [...new Set(Object.values(workflowsByPlugin).flat())],
+  };
+}
+
+const EMPTY_VIEW: EarlierStateView = { marketplaces: [], workflowNames: [] };
 
 async function writeUnder(root: string, files: Readonly<Record<string, string>>): Promise<void> {
   for (const [relative, text] of Object.entries(files)) {
@@ -123,17 +148,17 @@ function rowsWithoutCause(outcomes: readonly PerEntryOutcome[]): readonly object
   });
 }
 
-test("RST-02: clears the extension root, keeps the neutral directory and the shared data, and returns the swept state", async (t) => {
+test("RST-02: clears the extension root, keeps the neutral directory and the shared data, and returns the swept records", async (t) => {
   // arrange
   const locations = await createScope(t, "populated");
-  const expectedState = await seedPopulatedScope(locations);
+  await seedPopulatedScope(locations);
   const options = sweepOptions();
 
   // act
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", state: expectedState });
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
   assert.deepStrictEqual(await treeOf(locations.extensionRoot), {
     data: "directory",
     "data/_shared": "directory",
@@ -148,7 +173,7 @@ test("RST-02: clears the extension root, keeps the neutral directory and the sha
 test("RST-04: keepData keeps every byte of the data tree, the data of a plugin no record names included", async (t) => {
   // arrange
   const locations = await createScope(t, "keep-data");
-  const expectedState = await seedPopulatedScope(locations);
+  await seedPopulatedScope(locations);
   await writeUnder(locations.dataRoot, { "orphan/q/g": "orphan data" });
   const expectedData = await treeOf(locations.dataRoot);
   const options = sweepOptions(true);
@@ -157,7 +182,7 @@ test("RST-04: keepData keeps every byte of the data tree, the data of a plugin n
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", state: expectedState });
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
   assert.deepStrictEqual(await treeOf(locations.dataRoot), expectedData);
   assert.deepStrictEqual((await readdir(locations.extensionRoot)).sort(), ["data", "git-neutral"]);
   assert.deepStrictEqual(options.outcomes, []);
@@ -211,7 +236,7 @@ test("D-NBC-05: an unparseable state.json refuses the scope with one row and cha
   ]);
 });
 
-test("a scope with no extension root returns an empty state and creates no root", async (t) => {
+test("a scope with no extension root returns an empty view and creates no root", async (t) => {
   // arrange
   const locations = await createScope(t, "empty");
   const options = sweepOptions();
@@ -220,10 +245,7 @@ test("a scope with no extension root returns an empty state and creates no root"
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, {
-    kind: "swept",
-    state: { schemaVersion: 3, marketplaces: {} },
-  });
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
   assert.strictEqual(await pathExists(locations.extensionRoot), false);
   assert.deepStrictEqual(options.outcomes, []);
 });
@@ -250,10 +272,7 @@ test("RST-02: a scope whose extension root was deleted still loses its marked ag
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, {
-    kind: "swept",
-    state: { schemaVersion: 3, marketplaces: {} },
-  });
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
   assert.deepStrictEqual(await treeOf(locations.agentsDir), {
     "mine.md": Buffer.from("---\nname: mine\n---\n"),
   });
@@ -339,7 +358,7 @@ test("D-NBC-05: a failed removal stops the sweep with one row and keeps state.js
   // arrange
   assert.ok(await chmodDeniesThisProcess(), CHMOD_DENIAL_HINT);
   const locations = await createScope(t, "partial");
-  const expectedState = await seedPopulatedScope(locations);
+  await seedPopulatedScope(locations);
   const stateBytes = await readFile(locations.stateJsonPath);
   const sourcesDir = path.join(locations.extensionRoot, "sources");
   await chmod(sourcesDir, 0o555);
@@ -359,16 +378,62 @@ test("D-NBC-05: a failed removal stops the sweep with one row and keeps state.js
     { kind: "invalid-block", scope: "project", basename: "sources", reason: "permission denied" },
   ]);
   assert.deepStrictEqual(stateBytesAfterStop, stateBytes);
-  assert.deepStrictEqual(sweptState, { kind: "swept", state: expectedState });
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
   assert.deepStrictEqual(secondOptions.outcomes, []);
   assert.deepStrictEqual((await readdir(locations.extensionRoot)).sort(), ["data", "git-neutral"]);
 });
 
-test("D-NBC-05: records with no claude-plugins.json refuse the scope, name apply, and create no config", async (t) => {
-  // arrange
-  const locations = await createScope(t, "missing-config");
+const CONFIG_WRITTEN = {
+  kind: "config-written",
+  scope: "project",
+  basename: "claude-plugins.json",
+} as const satisfies PerEntryOutcome;
+
+/** A populated scope whose base config the user deleted. */
+async function seedScopeWithoutBaseConfig(locations: ScopedLocations): Promise<void> {
   await seedPopulatedScope(locations);
   await rm(locations.baseConfigJsonPath);
+}
+
+async function readJson(filePath: string): Promise<unknown> {
+  return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+}
+
+test("RST-06: records with no claude-plugins.json get it written from them, then the scope sweeps", async (t) => {
+  // arrange
+  const locations = await createScope(t, "missing-config");
+  await seedScopeWithoutBaseConfig(locations);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(options.outcomes, [CONFIG_WRITTEN]);
+  assert.deepStrictEqual(await readJson(locations.baseConfigJsonPath), {
+    schemaVersion: 1,
+    marketplaces: { mp: { source: "./mp-src" } },
+    plugins: { "p@mp": {} },
+  });
+  assert.strictEqual(await pathExists(locations.localConfigJsonPath), false);
+  assert.deepStrictEqual(await treeOf(locations.extensionRoot), {
+    data: "directory",
+    "data/_shared": "directory",
+    "data/_shared/claude-env-x.env": Buffer.from("X=1"),
+    "git-neutral": "directory",
+  });
+});
+
+test("RST-06 / D-NBC-05: a state.json the reader refuses names the remedy, writes no config, and changes no byte", async (t) => {
+  // arrange
+  const locations = await createScope(t, "newer-schema");
+  await seedScopeWithoutBaseConfig(locations);
+  await writeFile(
+    locations.stateJsonPath,
+    JSON.stringify({ ...recordedState(path.dirname(locations.scopeRoot)), schemaVersion: 99 }),
+    "utf8",
+  );
   const before = await treeOf(locations.scopeRoot);
   const options = sweepOptions();
 
@@ -379,18 +444,120 @@ test("D-NBC-05: records with no claude-plugins.json refuse the scope, name apply
   assert.strictEqual(sweptState, undefined);
   assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
   assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
-  assert.strictEqual(await pathExists(locations.localConfigJsonPath), false);
-  assert.deepStrictEqual(options.outcomes, [
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "state.json", reason: "unreadable" },
+  ]);
+  const [row] = options.outcomes as readonly (PerEntryOutcome & { readonly cause?: Error })[];
+  assert.ok(row?.cause?.message.endsWith("then run /claude:plugin reset again"));
+});
+
+test("an invalid claude-plugins.local.json with no base config writes no config and removes nothing", async (t) => {
+  // arrange
+  const locations = await createScope(t, "invalid-local");
+  await seedScopeWithoutBaseConfig(locations);
+  await writeFile(locations.localConfigJsonPath, "{not json", "utf8");
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "untouched" });
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
+test("FIX-02: records the local config already declares write no base config, and the scope sweeps", async (t) => {
+  // arrange
+  const locations = await createScope(t, "local-declares");
+  await seedScopeWithoutBaseConfig(locations);
+  await writeFile(locations.localConfigJsonPath, DECLARING_CONFIG, "utf8");
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
+  assert.strictEqual(await readFile(locations.localConfigJsonPath, "utf8"), DECLARING_CONFIG);
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
+test("RST-06: a config write that fails refuses the scope with one claude-plugins.json row and changes no byte", async (t) => {
+  // arrange
+  assert.ok(await chmodDeniesThisProcess(), CHMOD_DENIAL_HINT);
+  const locations = await createScope(t, "write-denied");
+  await seedScopeWithoutBaseConfig(locations);
+  const before = await treeOf(locations.scopeRoot);
+  await chmod(locations.scopeRoot, 0o555);
+  t.after(() => chmod(locations.scopeRoot, 0o755).catch(() => undefined));
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+  await chmod(locations.scopeRoot, 0o755);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
     {
       kind: "invalid-block",
       scope: "project",
       basename: "claude-plugins.json",
-      reason: "not found",
-      cause: new Error(
-        "claude-plugins.json is missing while state.json holds records; run /claude:plugin apply, which writes it from the records, then run /claude:plugin reset again",
-      ),
+      reason: "permission denied",
     },
   ]);
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+});
+
+test("LAYER-06 / RST-07: a layer gap the written config leaves keeps the config and removes nothing else", async (t) => {
+  // arrange
+  const locations = await createScope(t, "gap-after-write");
+  await seedScopeWithoutBaseConfig(locations);
+  await writeFile(locations.localConfigJsonPath, '{"plugins":{"p@mp":{}}}\n', "utf8");
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "untouched" });
+  assert.deepStrictEqual(options.outcomes, [CONFIG_WRITTEN]);
+  assert.deepStrictEqual(await readJson(locations.baseConfigJsonPath), {
+    schemaVersion: 1,
+    marketplaces: { mp: { source: "./mp-src" } },
+    plugins: {},
+  });
+  const { "claude-plugins.json": _written, ...after } = await treeOf(locations.scopeRoot);
+  assert.deepStrictEqual(after, before);
+});
+
+test("AFILE-02 / RST-07: a removal that fails after the write keeps the written config and reports both rows", async (t) => {
+  // arrange
+  const locations = await createScope(t, "write-then-fail");
+  await seedScopeWithoutBaseConfig(locations);
+  const stateBytes = await readFile(locations.stateJsonPath);
+  await writeFile(locations.mcpAdapterJsonPath, '{"mcpServers":', "utf8");
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    CONFIG_WRITTEN,
+    { kind: "invalid-block", scope: "project", basename: "mcp-adapter.json", reason: "unreadable" },
+  ]);
+  assert.deepStrictEqual(await readJson(locations.baseConfigJsonPath), {
+    schemaVersion: 1,
+    marketplaces: { mp: { source: "./mp-src" } },
+    plugins: { "p@mp": {} },
+  });
+  assert.deepStrictEqual(await readFile(locations.stateJsonPath), stateBytes);
 });
 
 for (const { label, files } of [
@@ -421,9 +588,9 @@ for (const { label, files } of [
 test("a scope that records nothing sweeps with no claude-plugins.json", async (t) => {
   // arrange
   const locations = await createScope(t, "nothing-recorded");
-  const expectedState: ExtensionState = { schemaVersion: 3, marketplaces: {} };
+  const state: ExtensionState = { schemaVersion: 3, marketplaces: {} };
   await writeUnder(locations.extensionRoot, {
-    "state.json": JSON.stringify(expectedState),
+    "state.json": JSON.stringify(state),
     "cache/plugins/mp.json": "{}",
   });
   const options = sweepOptions();
@@ -432,7 +599,23 @@ test("a scope that records nothing sweeps with no claude-plugins.json", async (t
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", state: expectedState });
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
+  assert.deepStrictEqual(await readdir(locations.extensionRoot), []);
+  assert.deepStrictEqual(options.outcomes, []);
+  assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
+});
+
+test("an extension root with no state.json sweeps with an empty view and writes no config", async (t) => {
+  // arrange
+  const locations = await createScope(t, "no-state");
+  await writeUnder(locations.extensionRoot, { "cache/plugins/mp.json": "{}" });
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
   assert.deepStrictEqual(await readdir(locations.extensionRoot), []);
   assert.deepStrictEqual(options.outcomes, []);
   assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
@@ -457,7 +640,10 @@ test("WLIF-01: removes each recorded workflow once and keeps a workflow no recor
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", state });
+  assert.deepStrictEqual(sweptState, {
+    kind: "swept",
+    view: recordedView({ p: ["acme:deploy", "acme:status"], q: ["acme:deploy"] }),
+  });
   assert.deepStrictEqual(await treeOf(locations.workflowsSavedDir), {
     "other:keep.json": Buffer.from('{"name":"other:keep"}\n'),
   });
@@ -573,7 +759,7 @@ test("AFILE-02: an unreadable mcp-adapter.json refuses the scope before any othe
 test("AFILE-04: a sweep that rewrites mcp-adapter.json reports its notices and keeps the user's entry", async (t) => {
   // arrange
   const locations = await createScope(t, "adapter-notices");
-  const expectedState = await seedPopulatedScope(locations);
+  await seedPopulatedScope(locations);
   await writeFile(
     locations.mcpAdapterJsonPath,
     '{\n  // user note\n  "mcpServers": {"srv":{"command":"srv","_piClaudeMarketplace":{"plugin":"p","marketplace":"mp"}},"mine":{"command":"mine"}}\n}\n',
@@ -585,7 +771,7 @@ test("AFILE-04: a sweep that rewrites mcp-adapter.json reports its notices and k
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", state: expectedState });
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
   assert.deepStrictEqual(options.mcpConfigNotices, [
     { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
   ]);
@@ -593,5 +779,161 @@ test("AFILE-04: a sweep that rewrites mcp-adapter.json reports its notices and k
     await readFile(locations.mcpAdapterJsonPath, "utf8"),
     '{\n  "mcpServers": {\n    "mine": {\n      "command": "mine"\n    }\n  }\n}\n',
   );
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
+/** The marked entry of plugin `gone` of `mp`, which no record names, beside the user's `mine`. */
+const LEGACY_MCP_JSON =
+  '{"mcpServers":{"gone":{"command":"gone","_piClaudeMarketplace":{"plugin":"gone","marketplace":"mp"}},"mine":{"command":"mine","args":["--port","1"]}}}\n';
+
+const USER_MCP_JSON = { mcpServers: { mine: { command: "mine", args: ["--port", "1"] } } };
+
+test("RST-05: removes the marked mcp.json entries and keeps the user's entry with its value", async (t) => {
+  // arrange
+  const locations = await createScope(t, "legacy-mcp");
+  await seedPopulatedScope(locations);
+  await writeFile(locations.mcpJsonPath, LEGACY_MCP_JSON, "utf8");
+  await writeFile(locations.mcpAdapterJsonPath, ADAPTER_WITH_OWNED_ENTRY, "utf8");
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(await readJson(locations.mcpJsonPath), USER_MCP_JSON);
+  assert.deepStrictEqual(await readJson(locations.mcpAdapterJsonPath), {
+    mcpServers: { mine: { command: "mine" } },
+  });
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
+test("RST-05 / D-NBC-05: an mcp.json that does not parse refuses the scope before the config write and changes no byte", async (t) => {
+  // arrange
+  const locations = await createScope(t, "legacy-mcp-unparseable");
+  await seedScopeWithoutBaseConfig(locations);
+  await writeFile(locations.mcpJsonPath, '{"mcpServers":', "utf8");
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "mcp.json", reason: "unreadable" },
+  ]);
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+  assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
+});
+
+test("RST-02 / RST-05: a scope with no extension root still loses its marked mcp.json entries", async (t) => {
+  // arrange
+  const locations = await createScope(t, "legacy-mcp-no-root");
+  await mkdir(locations.scopeRoot, { recursive: true });
+  await writeFile(locations.mcpJsonPath, LEGACY_MCP_JSON, "utf8");
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
+  assert.deepStrictEqual(await readJson(locations.mcpJsonPath), USER_MCP_JSON);
+  assert.strictEqual(await pathExists(locations.extensionRoot), false);
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
+test("RST-05: a scope with no extension root and an mcp.json that does not parse removes nothing", async (t) => {
+  // arrange
+  const locations = await createScope(t, "legacy-mcp-no-root-unparseable");
+  await writeUnder(locations.agentsDir, { "pi-claude-marketplace-a.md": OWNED_AGENT });
+  await writeFile(locations.mcpJsonPath, '{"mcpServers":', "utf8");
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "mcp.json", reason: "unreadable" },
+  ]);
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+});
+
+test("AFILE-04: a sweep that rewrites mcp.json reports that it dropped the comments", async (t) => {
+  // arrange
+  const locations = await createScope(t, "legacy-mcp-comments");
+  await seedPopulatedScope(locations);
+  await writeFile(
+    locations.mcpJsonPath,
+    '{\n  // user note\n  "mcpServers": {"gone":{"command":"gone","_piClaudeMarketplace":{"plugin":"gone","marketplace":"mp"}},"mine":{"command":"mine"}}\n}\n',
+    "utf8",
+  );
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(options.mcpConfigNotices, [
+    { kind: "comments-dropped", scope: "project", file: "mcp.json" },
+  ]);
+  assert.deepStrictEqual(await readJson(locations.mcpJsonPath), {
+    mcpServers: { mine: { command: "mine" } },
+  });
+});
+
+test("D-NBC-05: an mcp.json that cannot be rewritten stops the sweep with one row and keeps state.json", async (t) => {
+  // arrange
+  assert.ok(await chmodDeniesThisProcess(), CHMOD_DENIAL_HINT);
+  const locations = await createScope(t, "legacy-mcp-stuck");
+  await seedPopulatedScope(locations);
+  await writeFile(locations.mcpJsonPath, LEGACY_MCP_JSON, "utf8");
+  const stateBytes = await readFile(locations.stateJsonPath);
+  await chmod(locations.scopeRoot, 0o555);
+  t.after(() => chmod(locations.scopeRoot, 0o755).catch(() => undefined));
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+  await chmod(locations.scopeRoot, 0o755);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "mcp.json", reason: "permission denied" },
+  ]);
+  assert.strictEqual(await readFile(locations.mcpJsonPath, "utf8"), LEGACY_MCP_JSON);
+  assert.deepStrictEqual(await readFile(locations.stateJsonPath), stateBytes);
+});
+
+test("RST-05: removes the recorded envelopes from the former saved directory and keeps the user's file", async (t) => {
+  // arrange
+  const locations = await createScope(t, "former-workflows");
+  const formerDirectory = locations.formerWorkflowsSavedDir;
+  assert.ok(formerDirectory !== undefined);
+  await seedPopulatedScope(
+    locations,
+    recordedState(path.dirname(locations.scopeRoot), { p: ["mp-p-hello"] }),
+  );
+  await writeUnder(formerDirectory, {
+    "mp-p-hello.json": '{"name":"mp-p-hello"}\n',
+    "mine.json": '{"name":"mine"}\n',
+  });
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView({ p: ["mp-p-hello"] }) });
+  assert.deepStrictEqual(await treeOf(formerDirectory), {
+    "mine.json": Buffer.from('{"name":"mine"}\n'),
+  });
   assert.deepStrictEqual(options.outcomes, []);
 });

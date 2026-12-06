@@ -1,4 +1,3 @@
-// fallow-ignore-file unused-file -- consumed once the reset sweep calls it (RST-06)
 // orchestrators/reset/legacy/earlier-state.ts
 //
 // RST-06: reset's own reader of the `state.json` that an earlier release

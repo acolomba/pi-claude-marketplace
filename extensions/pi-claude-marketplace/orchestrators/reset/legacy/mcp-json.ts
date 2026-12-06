@@ -1,4 +1,3 @@
-// fallow-ignore-file unused-file -- consumed once the reset sweep calls it (RST-05)
 // orchestrators/reset/legacy/mcp-json.ts
 //
 // RST-05: releases 0.1.0 to 0.19.x wrote each plugin MCP server into the

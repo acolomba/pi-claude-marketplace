@@ -2,20 +2,24 @@
 //
 // RST-02 / RST-08 / D-NBC-05: removes every artifact the current build writes
 // for one scope. The sweep takes the scope's lock before it reads or removes
-// any file, and it validates what it reads before the first deletion. It
-// removes `state.json` last, so a sweep that stops leaves the records, and
-// the next `reset` sweeps again.
+// any file, and it validates what it reads before the first deletion. It reads
+// `state.json` with reset's own tolerant reader, so it also reads what an
+// earlier release wrote (RST-06). When the base config is absent and the
+// records name something to declare, it writes `claude-plugins.json` from
+// them once, before its first removal. It never runs the MIG-01 read pass. It
+// removes `state.json` last, so a sweep that stops leaves the records, and the
+// next `reset` sweeps again.
 
 import { rm } from "node:fs/promises";
 import path from "node:path";
 
 import { unstageAllOwnedMcpServers } from "../../bridges/mcp/unstage.ts";
+import { saveConfig } from "../../persistence/config-io.ts";
 import {
   findLayerMarketplaceGaps,
   hasInvalidConfigLayer,
   loadMergedScopeConfig,
 } from "../../persistence/config-merge.ts";
-import { loadState } from "../../persistence/state-io.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
@@ -23,40 +27,48 @@ import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 import { classifyReadPassThrow } from "../reconcile/apply-outcomes.ts";
 
+import { configFromEarlierState, readEarlierState } from "./legacy/earlier-state.ts";
+import { removeFormerWorkflows } from "./legacy/former-workflows.ts";
+import { readLegacyMcpJson, removeLegacyMcpJsonEntries } from "./legacy/mcp-json.ts";
 import {
   clearExtensionRoot,
   removeOwnedAgents,
   removeRecordedWorkflows,
 } from "./sweep-removals.ts";
 
+import type { McpConfigDoc } from "../../bridges/mcp/adapter-doc.ts";
 import type { ConfigLoadResult, ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopeLoadOutcome } from "../../persistence/config-merge.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
-import type { ExtensionState } from "../../persistence/state-io.ts";
-import type { ContentReason, McpConfigNotice } from "../../shared/notification-types.ts";
+import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { PerEntryOutcome } from "../reconcile/apply-outcomes.ts";
+import type { EarlierStateView } from "./legacy/earlier-state.ts";
 import type { RemovalFailure } from "./sweep-removals.ts";
 
 type SweepOptions = Parameters<typeof sweepScope>[1];
 
 /**
- * What a sweep that did not refuse leaves: `swept` carries the state read
+ * What a sweep that did not refuse leaves: `swept` carries the records read
  * before its removals, and `untouched` means it removed nothing on purpose.
  */
 export type SweepResult =
-  { readonly kind: "swept"; readonly state: ExtensionState } | { readonly kind: "untouched" };
+  { readonly kind: "swept"; readonly view: EarlierStateView } | { readonly kind: "untouched" };
 
 const UNTOUCHED: SweepResult = { kind: "untouched" };
 
-const SWEEP_LABEL = "reset sweep";
+// What a scope with no `state.json` records.
+const EMPTY_VIEW: EarlierStateView = { marketplaces: [], workflowNames: [] };
 
-// D-NBC-05: the remedy of a scope whose records have no config to rebuild from.
-const MISSING_CONFIG_REMEDY =
-  "claude-plugins.json is missing while state.json holds records; run /claude:plugin apply, which writes it from the records, then run /claude:plugin reset again";
+const SWEEP_LABEL = "reset sweep";
 
 /** One removal of the sweep, in the order D-NBC-05 fixes. */
 type SweepStep = () => Promise<RemovalFailure | undefined>;
+
+/** The legacy `mcp.json` as read; no document means no marked entry. */
+interface LegacyMcpRead {
+  readonly document: McpConfigDoc | undefined;
+}
 
 /**
  * Sweeps one scope. Returns `swept` when it ran to the end, `untouched` when
@@ -97,11 +109,12 @@ function sweepBoundary(locations: ScopedLocations): string {
 }
 
 /**
- * RST-02: a scope with no extension root holds no records, but the agent files
- * and the `mcp-adapter.json` entries this extension wrote carry its markers, so
- * the sweep still removes them. The lock file lives in the root, and the lock
- * helper creates nothing; creating the root to lock it would leave a root the
- * scope did not have, so these two marker-checked removals run unlocked.
+ * RST-02 / RST-05: a scope with no extension root holds no records, but the
+ * agent files and the `mcp-adapter.json` and `mcp.json` entries this extension
+ * wrote carry its markers, so the sweep still removes them. The lock file
+ * lives in the root, and the lock helper creates nothing; creating the root to
+ * lock it would leave a root the scope did not have, so these marker-checked
+ * removals run unlocked.
  */
 async function sweepWithoutRoot(
   locations: ScopedLocations,
@@ -111,8 +124,14 @@ async function sweepWithoutRoot(
     return UNTOUCHED;
   }
 
-  return runSteps(options.outcomes, locations.scope, emptyState(), [
+  const legacyMcp = await readLegacyMcp(locations, options.outcomes);
+  if (legacyMcp === undefined) {
+    return undefined;
+  }
+
+  return runSteps(options.outcomes, locations.scope, EMPTY_VIEW, [
     () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
+    () => removeLegacyMcpEntries(locations, legacyMcp.document, options.mcpConfigNotices),
     () => removeOwnedAgents(locations.agentsDir),
   ]);
 }
@@ -122,31 +141,43 @@ async function sweepLocked(
   options: SweepOptions,
   assertLockHeld: () => void,
 ): Promise<SweepResult | undefined> {
-  const state = await loadState(locations.extensionRoot, { persistMigration: false });
-  // RST-07: the config is read only through the merged loader. The read pass
-  // would run the MIG-01 first-run write, and the sweep writes no config.
+  // D-NBC-05: a record the reader refuses throws to `sweepScope`, which
+  // reports it before anything is written or removed.
+  const view = (await readEarlierState(locations.stateJsonPath)) ?? EMPTY_VIEW;
+  // RST-07: the config is read only through the merged loader, never through
+  // the read pass, whose MIG-01 first-run write is not the sweep's.
   const config = await loadMergedScopeConfig(locations);
-  if (config.base.status === "absent" && Object.keys(state.marketplaces).length > 0) {
-    options.outcomes.push(
-      failureRow(
-        locations.scope,
-        path.basename(locations.baseConfigJsonPath),
-        new Error(MISSING_CONFIG_REMEDY),
-        "not found",
-      ),
-    );
-    return undefined;
-  }
-
+  const projection = projectedConfig(config, view);
   // An invalid layer or a layer gap stops the rebuild's read pass, which
   // reports the config as `apply` does, so the sweep removes nothing.
-  if (configStopsReadPass(config)) {
+  if (projection === undefined && configStopsReadPass(config)) {
     return UNTOUCHED;
   }
 
-  return runSteps(options.outcomes, locations.scope, state, [
+  // RST-05 / D-NBC-05: every file the sweep reads is read before its first
+  // write, so an `mcp.json` that does not parse leaves the scope as it was.
+  const legacyMcp = await readLegacyMcp(locations, options.outcomes);
+  if (legacyMcp === undefined) {
+    return undefined;
+  }
+
+  if (projection !== undefined) {
+    if (!(await writeConfigFromRecords(locations, projection, options.outcomes))) {
+      return undefined;
+    }
+
+    // RST-07 / LAYER-06: the written config stays the source of truth, and
+    // the rebuild's read pass reports a gap it still leaves.
+    if (configStopsReadPass(await loadMergedScopeConfig(locations))) {
+      return UNTOUCHED;
+    }
+  }
+
+  return runSteps(options.outcomes, locations.scope, view, [
     () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
-    () => removeRecordedWorkflows(locations, state),
+    () => removeLegacyMcpEntries(locations, legacyMcp.document, options.mcpConfigNotices),
+    () => removeRecordedWorkflows(locations, view.workflowNames),
+    () => removeFormerWorkflows(locations, view.workflowNames),
     () => removeOwnedAgents(locations.agentsDir),
     () => clearExtensionRoot(locations, options.keepData),
     async () => {
@@ -161,7 +192,7 @@ async function sweepLocked(
 async function runSteps(
   outcomes: PerEntryOutcome[],
   scope: Scope,
-  state: ExtensionState,
+  view: EarlierStateView,
   steps: readonly SweepStep[],
 ): Promise<SweepResult | undefined> {
   for (const step of steps) {
@@ -173,7 +204,45 @@ async function runSteps(
     }
   }
 
-  return { kind: "swept", state };
+  return { kind: "swept", view };
+}
+
+/**
+ * RST-06: the base config the records give, only when the base config is
+ * absent and the local one is not invalid. An existing base config, valid or
+ * not, is the user's; the rebuild's read pass reports an invalid one. An
+ * empty projection is none (FIX-02).
+ */
+function projectedConfig(
+  config: ScopeLoadOutcome,
+  view: EarlierStateView,
+): ScopeConfig | undefined {
+  if (config.base.status !== "absent" || config.local.status === "invalid") {
+    return undefined;
+  }
+
+  return configFromEarlierState(view, validConfigOf(config.local));
+}
+
+/**
+ * RST-06: writes `claude-plugins.json` and pushes its `config-written` row, or
+ * pushes the failure row of the write. Returns whether it wrote.
+ */
+async function writeConfigFromRecords(
+  locations: ScopedLocations,
+  projection: ScopeConfig,
+  outcomes: PerEntryOutcome[],
+): Promise<boolean> {
+  const basename = path.basename(locations.baseConfigJsonPath);
+  try {
+    await saveConfig(locations.baseConfigJsonPath, projection, locations.scopeRoot);
+  } catch (error: unknown) {
+    outcomes.push(failureRow(locations.scope, basename, error));
+    return false;
+  }
+
+  outcomes.push({ kind: "config-written", scope: locations.scope, basename });
+  return true;
 }
 
 /**
@@ -194,6 +263,45 @@ async function removeOwnedMcpEntries(
   }
 }
 
+/**
+ * RST-05: reads the scope's `mcp.json`, which releases before 0.20 wrote
+ * plugin servers into. A refusal pushes its row and returns `undefined`.
+ */
+async function readLegacyMcp(
+  locations: ScopedLocations,
+  outcomes: PerEntryOutcome[],
+): Promise<LegacyMcpRead | undefined> {
+  try {
+    return { document: await readLegacyMcpJson(locations.mcpJsonPath) };
+  } catch (error: unknown) {
+    outcomes.push(failureRow(locations.scope, path.basename(locations.mcpJsonPath), error));
+    return undefined;
+  }
+}
+
+/**
+ * RST-05 / AFILE-04: removes the marked `mcp.json` entries, right after the
+ * `mcp-adapter.json` ones, and keeps every entry of the user's.
+ */
+async function removeLegacyMcpEntries(
+  locations: ScopedLocations,
+  document: McpConfigDoc | undefined,
+  notices: McpConfigNotice[],
+): Promise<RemovalFailure | undefined> {
+  if (document === undefined) {
+    return undefined;
+  }
+
+  try {
+    notices.push(
+      ...(await removeLegacyMcpJsonEntries(locations.mcpJsonPath, document, locations.scope)),
+    );
+    return undefined;
+  } catch (error: unknown) {
+    return { basename: path.basename(locations.mcpJsonPath), error };
+  }
+}
+
 function configStopsReadPass(config: ScopeLoadOutcome): boolean {
   return (
     hasInvalidConfigLayer(config) ||
@@ -206,21 +314,12 @@ function validConfigOf(result: ConfigLoadResult): ScopeConfig {
 }
 
 /** The row a refused or stopped scope gets; its cause names no absolute path. */
-function failureRow(
-  scope: Scope,
-  basename: string,
-  error: unknown,
-  reason: ContentReason = classifyReadPassThrow(error),
-): PerEntryOutcome {
+function failureRow(scope: Scope, basename: string, error: unknown): PerEntryOutcome {
   return {
     kind: "invalid-block",
     scope,
     basename,
-    reason,
+    reason: classifyReadPassThrow(error),
     cause: new Error(redactAbsolutePaths(errorMessage(error))),
   };
-}
-
-function emptyState(): ExtensionState {
-  return { schemaVersion: 3, marketplaces: {} };
 }

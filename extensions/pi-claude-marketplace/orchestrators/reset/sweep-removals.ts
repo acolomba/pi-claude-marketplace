@@ -11,8 +11,9 @@ import { isOwnedAgentFile } from "../../bridges/agents/marker.ts";
 import { unstagePluginWorkflows } from "../../bridges/workflows/index.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 
+import { isPreTenAgentFile } from "./legacy/agent-marker.ts";
+
 import type { ScopedLocations } from "../../persistence/locations.ts";
-import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { Dirent } from "node:fs";
 
 /** The entry a removal could not remove, and why. */
@@ -33,15 +34,14 @@ const GIT_NEUTRAL_DIRECTORY = "git-neutral";
 const SHARED_DATA_DIRECTORY = "_shared";
 
 /**
- * WLIF-01: removes the workflow envelopes the records name, each name once. A
- * workflow carries no marker, so its recorded name is its only ownership
- * claim, and a workflow no record names keeps its bytes.
+ * WLIF-01: removes the workflow envelope of each recorded name. A workflow
+ * carries no marker, so its recorded name is its only ownership claim, and a
+ * workflow no record names keeps its bytes.
  */
 export async function removeRecordedWorkflows(
   locations: ScopedLocations,
-  state: ExtensionState,
+  names: readonly string[],
 ): Promise<RemovalFailure | undefined> {
-  const names = recordedWorkflowNames(state);
   const [firstName] = names;
   if (firstName === undefined) {
     return undefined;
@@ -57,9 +57,9 @@ export async function removeRecordedWorkflows(
 }
 
 /**
- * AG-5: removes each regular file of the agents directory that carries the
- * generated basename prefix and a marker. Any other file is the user's and
- * keeps its bytes.
+ * AG-5 / RST-05: removes each regular file of the agents directory that
+ * carries the generated basename prefix and the current marker or the pre-0.10
+ * marker. Any other file is the user's and keeps its bytes.
  */
 export async function removeOwnedAgents(agentsDir: string): Promise<RemovalFailure | undefined> {
   return removeListed({
@@ -97,13 +97,6 @@ export async function clearExtensionRoot(
   );
 }
 
-function recordedWorkflowNames(state: ExtensionState): readonly string[] {
-  const names = Object.values(state.marketplaces).flatMap((marketplace) =>
-    Object.values(marketplace.plugins).flatMap((record) => record.resources.workflows),
-  );
-  return [...new Set(names)];
-}
-
 /** The `; `-joined failure text `marketplace remove` reports, named by the first failed workflow. */
 function workflowFailure(
   failed: readonly { readonly name: string; readonly reason: string }[],
@@ -121,7 +114,7 @@ function workflowFailure(
 }
 
 async function removeIfOwnedAgent(target: string): Promise<void> {
-  if ((await isOwnedAgentFile(target)).ok) {
+  if ((await isOwnedAgentFile(target)).ok || (await isPreTenAgentFile(target))) {
     await rm(target, { force: true });
   }
 }
