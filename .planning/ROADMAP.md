@@ -245,7 +245,7 @@ after Phase 4.
   2. In a scope with a `state.json` from an earlier release and no `claude-plugins.json`, `reset` writes a `claude-plugins.json` that declares each recorded marketplace by its name and source text and each recorded plugin, with `enabled: false` for a disabled one, and then rebuilds the scope from it (RST-06).
   3. When that `state.json` cannot be read, `reset` refuses with a remedy, writes no config, and deletes nothing (RST-06).
   4. A scope that 0.23.0 wrote, with leftovers of every kind, holds after one `reset` the same marketplaces, plugins, and staged artifacts as a scope where the same declarations were installed fresh (RST-05, RST-06).
-**Plans**: 6/8 plans executed
+**Plans**: 8/8 plans executed
 **Wave 1**
 - [x] 02-01-PLAN.md — reset's tolerant `state.json` reader under `orchestrators/reset/legacy/`: any earlier schema version, fail closed with the reset remedy, and the config projection with MIG-01's entry rules (RST-06). Wave 1, autonomous.
 - [x] 02-02-PLAN.md — reset's legacy `mcp.json` read and the removal of its marked entries, keeping the user's entries, deleting an emptied file, and the dropped-comments notice (RST-05). Wave 1, autonomous.
@@ -257,8 +257,8 @@ after Phase 4.
 - [x] 02-06-PLAN.md — the sweep wiring: the tolerant read, the config write before the first removal, the three legacy removals in order, `reset.ts` over the swept view, the `reset-recovery.feature` updates, and no temporary fallow marker left (RST-05, RST-06). Wave 2, autonomous.
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 02-07-PLAN.md — `reset-earlier-releases.feature`: marked `mcp.json` entries of an undeclared plugin, an emptied `mcp.json`, a pre-0.10 agent file, and the config written from 0.4.3 and 0.19.2 records (RST-05, RST-06). Wave 3, autonomous.
-- [ ] 02-08-PLAN.md — the 0.23.0 record shape, the former-directory writer, the remembered-scope steps, and `reset-upgrade.feature`: the config from a 0.23.0 record, former-directory workflows, and one reset of a 0.23.0 scope with every leftover equal to a fresh install (RST-05, RST-06). Wave 3, autonomous.
+- [x] 02-07-PLAN.md — `reset-earlier-releases.feature`: marked `mcp.json` entries of an undeclared plugin, an emptied `mcp.json`, a pre-0.10 agent file, and the config written from 0.4.3 and 0.19.2 records (RST-05, RST-06). Wave 3, autonomous.
+- [x] 02-08-PLAN.md — the 0.23.0 record shape, the former-directory writer, the remembered-scope steps, and `reset-upgrade.feature`: the config from a 0.23.0 record, former-directory workflows, and one reset of a 0.23.0 scope with every leftover equal to a fresh install (RST-05, RST-06). Wave 3, autonomous.
 
 ### Phase 3: Generation Stamp
 
@@ -340,7 +340,7 @@ after Phase 4.
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Reset Command | 8/8 | Complete    | 2026-12-05 |
-| 2. Reset for Earlier Releases | 6/8 | In Progress | - |
+| 2. Reset for Earlier Releases | 8/8 | In Progress | - |
 | 3. Generation Stamp | 0/TBD | Not started | - |
 | 4. Load Without Migrations | 0/TBD | Not started | - |
 | 5. Complete Records | 0/TBD | Not started | - |
