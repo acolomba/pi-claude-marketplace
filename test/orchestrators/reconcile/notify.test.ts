@@ -4081,6 +4081,50 @@ describe("dependencyInstallRows", () => {
     ]);
   });
 
+  test("D-NBC-06 / LAYER-06: a config that stopped the read pass becomes apply's failed row of each file it names", () => {
+    // arrange
+    const missingBase = new Error("The base config (claude-plugins.json) is missing.");
+    const layerGap = new Error("The local config declares lib@other.");
+    const outcomes: readonly PerEntryOutcome[] = [
+      {
+        kind: "invalid-block",
+        scope: "project",
+        basename: "claude-plugins.json",
+        reason: "not found",
+        cause: missingBase,
+      },
+      {
+        kind: "layer-marketplace-gap",
+        scope: "project",
+        basename: "claude-plugins.local.json",
+        cause: layerGap,
+      },
+    ];
+
+    // act
+    const rows = dependencyInstallRows(outcomes);
+
+    // assert
+    assert.deepStrictEqual(rows, [
+      {
+        status: "failed",
+        name: "claude-plugins.json",
+        reasons: ["not found"],
+        cause: missingBase,
+        severity: "error",
+        needsReload: false,
+      },
+      {
+        status: "failed",
+        name: "claude-plugins.local.json",
+        reasons: ["invalid manifest"],
+        cause: layerGap,
+        severity: "error",
+        needsReload: false,
+      },
+    ]);
+  });
+
   test("maps an outcome the step does not produce to no row", () => {
     // arrange
     const outcomes: readonly PerEntryOutcome[] = [

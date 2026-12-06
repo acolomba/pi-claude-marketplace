@@ -398,8 +398,8 @@ export interface ApplyReconcileOptions {
    * runs once per scope after the read pass and before the plan is applied,
    * also when the scope's config is invalid, and never after a read pass that
    * threw. Its NFR-2 isolation is the other contract: a throwing step becomes
-   * a failed `mcp-adapter.json` row in the scope's cascade and never escapes
-   * `applyReconcile`.
+   * a failed row in the scope's cascade, naming `mcp-adapter.json` or the
+   * `state.json` it read, and never escapes `applyReconcile`.
    */
   readonly mcpLoadStep?: McpLoadStep;
 }

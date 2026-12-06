@@ -151,3 +151,29 @@ Feature: Plugin missing config
       | set file     | claude-plugins.json                                             |
       | set value    | true                                                            |
     Then the "claude-plugins.json" file of the project scope declares no plugins
+
+  Scenario: Adding a marketplace to the local config with no base config reports the missing base config instead of installing a dependency (D-NBC-06)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the marketplace "fixtures" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | demo | 1.0.0   | lib@other    |
+    Given the marketplace "fixtures" allows dependencies on the marketplace "other"
+    Given the marketplace "other" is published as a dir source
+    Given the marketplace "other" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the user has deleted the config files of the project scope
+    When the user runs "/claude:plugin marketplace add {home}/marketplaces/other --scope project --local"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | id                        | name                | status | reasons   | scope   | cause chain                                                                                                                                                                                                                                                                    | cause truncated | leaks | rollback partial |
+      | other            | project           | added              | claude-plugins.json@other | claude-plugins.json | failed | not found | project | The base config (claude-plugins.json) is missing, so applying the configs would remove plugins or marketplaces that state.json records. Nothing was changed. Restore claude-plugins.json, or run /claude:plugin reset --scope project --keep-data to write it from state.json. | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+    Then the "claude-plugins.json" file of the project scope does not exist

@@ -15,6 +15,7 @@ import lockfile from "proper-lockfile";
 import { mock, verify, when } from "strong-mock";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { withholdUnreadableOptionServers } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/option-withhold.ts";
 import {
   closeScopePass,
   notifyScopeOutcomes,
@@ -981,6 +982,63 @@ describe("openScopePass", () => {
     assert.deepStrictEqual(pass.mcpLoadStepNotices, []);
   });
 
+  test("NFR-2 / D-PG10-25: a hold-back that finds the state lock held after the read pass names state.json in its failed row", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "open-step-lock-held");
+    await seedRecordedState(scope);
+    await writeUnder(scope.project.baseConfigJsonPath, declaring({ mp: scope.marketplaceRoot }));
+    await writeUnder(scope.project.mcpAdapterJsonPath, '{ "mcpServers": {} }\n');
+    const pass = accumulators();
+
+    // act
+    const readResult = await openScopePass({
+      ...pass,
+      reader,
+      scope: "project",
+      cwd: scope.cwd,
+      mcpImplementation: "adapter",
+      mcpLoadStep: async (input) => {
+        await holdScopeLock(t, scope.project);
+        await withholdUnreadableOptionServers(input);
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(readResult?.plan, planOf({}));
+    assert.deepStrictEqual(pass.outcomes, [LOCK_HELD_ROW]);
+  });
+
+  test("NFR-2 / D-PG10-25: a hold-back that finds state.json no longer parses names state.json in its failed row", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "open-step-unparseable");
+    await seedRecordedState(scope);
+    await writeUnder(scope.project.baseConfigJsonPath, declaring({ mp: scope.marketplaceRoot }));
+    await writeUnder(scope.project.mcpAdapterJsonPath, '{ "mcpServers": {} }\n');
+    const pass = accumulators();
+
+    // act
+    await openScopePass({
+      ...pass,
+      reader,
+      scope: "project",
+      cwd: scope.cwd,
+      mcpImplementation: "adapter",
+      mcpLoadStep: async (input) => {
+        await writeFile(scope.project.stateJsonPath, "{");
+        await withholdUnreadableOptionServers(input);
+      },
+    });
+
+    // assert
+    const [row, ...rest] = pass.outcomes;
+    assert.deepStrictEqual(rest, []);
+    assert.equal(row?.kind, "invalid-block");
+    assert.deepStrictEqual(
+      { scope: row.scope, basename: row.basename, reason: row.reason },
+      { scope: "project", basename: "state.json", reason: "unparseable" },
+    );
+  });
+
   test("RMV-03: with no injected step the production step leaves a release 0.19.2 mcp.json and mcp-adapter.json as they are", async (t) => {
     // arrange
     const scope = await createProjectScope(t, "open-production-step");
@@ -1076,30 +1134,6 @@ describe("runScopeIsolated", () => {
         basename: "state.json",
         reason: "unreadable",
         cause: new Error("cannot write state.json"),
-      },
-    ]);
-  });
-
-  test("NFR-2: a named basename is the subject of the failed row", async () => {
-    // arrange
-    const outcomes: PerEntryOutcome[] = [];
-
-    // act
-    await runScopeIsolated(
-      "project",
-      outcomes,
-      () => Promise.reject(new Error("cannot write /work/.pi/mcp-adapter.json")),
-      "mcp-adapter.json",
-    );
-
-    // assert
-    assert.deepStrictEqual(outcomes, [
-      {
-        kind: "invalid-block",
-        scope: "project",
-        basename: "mcp-adapter.json",
-        reason: "unreadable",
-        cause: new Error("cannot write mcp-adapter.json"),
       },
     ]);
   });

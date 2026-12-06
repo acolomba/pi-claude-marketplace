@@ -1,22 +1,20 @@
 // bridges/mcp/stage.ts
 //
-// MC-6 prepare/commit/abort for the MCP bridge, plus replacement
-// exports: replacePreparedMcp, rollbackMcpReplacement.
-// The prepare phase reads the scope's `mcp-adapter.json` with
-// pi-mcp-adapter's grammar and refuses a file it cannot read (AFILE-02). Each
-// plugin server goes under the key Claude Code's tool names use,
-// `generatedMcpServerKey(plugin, server)` (ANAME-01), while the record keeps
-// the declared name. It partitions existing entries into ours-vs-theirs by
-// `_piClaudeMarketplace` marker across both server keys, checks every new key
-// against the full
-// definitions in pi-mcp-adapter's nine config sources (AFILE-05, MC-4, RN-5),
-// short-circuits AS-8 noops, hands the new entries and the entries they
-// replace to adapter-entry.ts, which applies the AFILE-06 carry-forward and
-// the MC-5 marker, and builds the next doc IN MEMORY only, writing under the
-// key the adapter loads (AFILE-03). Commit is one `atomicWriteJson` per
-// rewritten file, skipped when the file already holds those bytes -- no
-// per-file rename loop, no EXDEV risk. Abort is a synchronous no-op because
-// prepare wrote nothing to disk.
+// MC-6 prepare/commit/abort for the MCP bridge, plus replacement exports:
+// replacePreparedMcp, rollbackMcpReplacement. The prepare phase reads the
+// scope's `mcp-adapter.json` with pi-mcp-adapter's grammar and refuses a file
+// it cannot read (AFILE-02). Each plugin server goes under the key Claude
+// Code's tool names use, `generatedMcpServerKey(plugin, server)` (ANAME-01),
+// while the record keeps the declared name. It partitions existing entries
+// into ours-vs-theirs by `_piClaudeMarketplace` marker across both server
+// keys, checks every new key against the full definitions in pi-mcp-adapter's
+// nine config sources (AFILE-05, MC-4, RN-5), short-circuits AS-8 noops, hands
+// the new entries and the entries they replace to adapter-entry.ts, which
+// applies the AFILE-06 carry-forward and the MC-5 marker, and builds the next
+// doc IN MEMORY only, writing under the key the adapter loads (AFILE-03).
+// Commit is one `atomicWriteJson` of the adapter file, skipped when the file
+// already holds those bytes -- no rename loop, no EXDEV risk. Abort is a
+// synchronous no-op because prepare wrote nothing to disk.
 //
 // RMV-03: a stage, its commit, its replace and its rollback never read or
 // write the scope's `mcp.json`. A marked entry an earlier release left there
@@ -86,13 +84,12 @@ import type {
   McpReplacement,
   PreparedMcpStaged,
   PreparedMcpStaging,
-  RawMcpDoc,
   StageMcpCommitResult,
   StageMcpInput,
   StagedMcpRecord,
 } from "./types.ts";
 
-/** A file a replace is about to write, and what it held before. */
+/** The file a replace is about to write, and what it held before. */
 interface PriorFile {
   readonly filePath: string;
   /** The raw prior bytes, so a restore is byte-exact even for invalid UTF-8. */
@@ -100,8 +97,8 @@ interface PriorFile {
 }
 
 interface McpReplacementInternals {
-  /** The files the replace wrote, in write order. */
-  readonly written: readonly PriorFile[];
+  /** The file the replace wrote, or none when it already held the bytes. */
+  readonly written: PriorFile | undefined;
 }
 
 const mcpReplacementInternals = new WeakMap<
@@ -662,42 +659,30 @@ export async function prepareStageMcpServers(input: StageMcpInput): Promise<Prep
 }
 
 /**
- * MC-6 / NFR-3: writes `doc` unless the file already holds the bytes
+ * MC-6 / NFR-3: the scope's `mcp-adapter.json` with its prior bytes when the
+ * staged write would change it, or none when the file already holds the bytes
  * `atomicWriteJson` would write, so a re-stage that changes nothing keeps the
- * file, its inode and its mtime. A write first records the file's prior bytes
- * in `written`, so a restore covers a write that failed part way.
+ * file, its inode and its mtime.
  */
-async function writeIfChanged(
-  filePath: string,
-  doc: RawMcpDoc,
-  written: PriorFile[],
-): Promise<void> {
+async function pendingStagedWrite(prepared: PreparedMcpStaged): Promise<PriorFile | undefined> {
+  const filePath = prepared.locations.mcpAdapterJsonPath;
   const prior = await readOptionalBytes(filePath);
-  if (prior?.equals(Buffer.from(JSON.stringify(doc, null, 2) + "\n", "utf8")) === true) {
-    return;
-  }
-
-  written.push({ filePath, bytes: prior });
-  await atomicWriteJson(filePath, doc);
-}
-
-/** The staged write of the scope's `mcp-adapter.json`. */
-async function writeStagedDoc(prepared: PreparedMcpStaged, written: PriorFile[]): Promise<void> {
-  await writeIfChanged(prepared.locations.mcpAdapterJsonPath, prepared._nextDoc, written);
+  const next = Buffer.from(JSON.stringify(prepared._nextDoc, null, 2) + "\n", "utf8");
+  return prior?.equals(next) === true ? undefined : { filePath, bytes: prior };
 }
 
 /**
  * MC-6 commit: one write of the scope's `mcp-adapter.json`, skipped when the
  * file already holds its bytes (NFR-3); a zero-op for the noop branch. It
- * never touches `mcp.json` (RMV-03). Returns the same `StageMcpCommitResult` the prepare phase
- * computed (W-05) so callers have a stable hand-off shape regardless of which
- * branch the prepare took.
+ * never touches `mcp.json` (RMV-03). Returns the same `StageMcpCommitResult`
+ * the prepare phase computed (W-05) so callers have a stable hand-off shape
+ * regardless of which branch the prepare took.
  */
 export async function commitPreparedMcp(
   prepared: PreparedMcpStaging,
 ): Promise<StageMcpCommitResult> {
-  if (prepared.kind === "staged") {
-    await writeStagedDoc(prepared, []);
+  if (prepared.kind === "staged" && (await pendingStagedWrite(prepared)) !== undefined) {
+    await atomicWriteJson(prepared.locations.mcpAdapterJsonPath, prepared._nextDoc);
   }
 
   return prepared.result;
@@ -713,66 +698,64 @@ export function abortPreparedMcp(_prepared: PreparedMcpStaging): void {
   // No-op: nothing was written outside memory pre-commit.
 }
 
-async function restoreFile(file: PriorFile): Promise<void> {
-  if (file.bytes === undefined) {
-    await rm(file.filePath, { force: true });
-  } else {
-    await mkdir(path.dirname(file.filePath), { recursive: true });
-    await writeFileAtomic(file.filePath, file.bytes);
-  }
-}
-
 /**
- * AFILE-04 / NFR-3: restores the written files to their prior bytes in
- * reverse write order, and returns one leak per file it could not restore.
+ * AFILE-04 / NFR-3: restores the written file to its prior bytes, and returns
+ * the leak when it could not, or no leak when there is no file to restore.
  */
-async function restoreFiles(written: readonly PriorFile[]): Promise<string[]> {
-  const leaks: string[] = [];
-  for (const file of [...written].reverse()) {
-    try {
-      // eslint-disable-next-line no-await-in-loop -- files are restored in reverse write order
-      await restoreFile(file);
-    } catch (err) {
-      leaks.push(
-        `failed to restore ${path.basename(file.filePath)} at ${file.filePath}: ${errorMessage(err)}`,
-      );
-    }
+async function restoreFile(file: PriorFile | undefined): Promise<string[]> {
+  if (file === undefined) {
+    return [];
   }
 
-  return leaks;
+  try {
+    if (file.bytes === undefined) {
+      await rm(file.filePath, { force: true });
+    } else {
+      await mkdir(path.dirname(file.filePath), { recursive: true });
+      await writeFileAtomic(file.filePath, file.bytes);
+    }
+  } catch (err) {
+    return [
+      `failed to restore ${path.basename(file.filePath)} at ${file.filePath}: ${errorMessage(err)}`,
+    ];
+  }
+
+  return [];
 }
 
 /**
  * AFILE-04 / NFR-3: performs a staged preparation's write of the scope's
  * `mcp-adapter.json` as one compensatable step, and never touches the scope's
  * `mcp.json` (RMV-03). The file's prior bytes are kept for
- * `rollbackMcpReplacement`. A failure restores what was already written and
- * rethrows, as a `ManualRecoveryError` when a restore leaked.
+ * `rollbackMcpReplacement`. A failed write restores those bytes and
+ * rethrows, as a `ManualRecoveryError` when the restore leaked.
  */
 export async function replacePreparedMcp(prepared: PreparedMcpStaging): Promise<McpReplacement> {
   if (prepared.kind === "noop") {
     return { kind: "noop", prepared };
   }
 
-  const written: PriorFile[] = [];
-  try {
-    await writeStagedDoc(prepared, written);
-  } catch (err) {
-    throw errorWithManualRecovery(err, await restoreFiles(written));
+  const written = await pendingStagedWrite(prepared);
+  if (written !== undefined) {
+    try {
+      await atomicWriteJson(written.filePath, prepared._nextDoc);
+    } catch (err) {
+      throw errorWithManualRecovery(err, await restoreFile(written));
+    }
   }
 
   const replacement: Extract<McpReplacement, { kind: "replaced" }> = {
     kind: "replaced",
     prepared,
   };
-  mcpReplacementInternals.set(replacement, { written: Object.freeze(written) });
+  mcpReplacementInternals.set(replacement, { written });
   return replacement;
 }
 
 /**
  * AFILE-04 / NFR-3: restores the scope's `mcp-adapter.json` the replace wrote
  * to its exact prior bytes, comments included. It never touches the scope's
- * `mcp.json` (RMV-03). Returns one leak per file it could not restore.
+ * `mcp.json` (RMV-03). Returns the leak when it could not restore the file.
  */
 export async function rollbackMcpReplacement(
   replacement: McpReplacement,
@@ -781,7 +764,7 @@ export async function rollbackMcpReplacement(
     return Object.freeze([]);
   }
 
-  return Object.freeze(await restoreFiles(requireMcpReplacementInternals(replacement).written));
+  return Object.freeze(await restoreFile(requireMcpReplacementInternals(replacement).written));
 }
 
 function requireMcpReplacementInternals(

@@ -1519,10 +1519,10 @@ async function runInstallLedgerBody(
     },
     // AFILE-04 / NFR-3: a failed install restores `mcp-adapter.json` to its
     // prior bytes, comments included, instead of unstaging from the rewritten
-    // file. A restore that cannot
-    // write throws, so the ledger records the mcp rollback partial rather than
-    // reporting a clean unwind over a changed file. The handle needs no
-    // finalize on success; it is dropped with the context.
+    // file. A restore that cannot write throws, so the ledger records the mcp
+    // rollback partial rather than reporting a clean unwind over a changed
+    // file. The handle needs no finalize on success; it is dropped with the
+    // context.
     undo: async (installCtx) => {
       if (installCtx.mcpReplacement === undefined) {
         return;

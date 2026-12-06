@@ -71,8 +71,8 @@
 //     read pass and before the apply pass, also when the config is invalid
 //     and never after a read pass that threw (`option-withhold.ts`). It moves
 //     nothing out of `mcp.json` (RMV-03). It takes its own scope lock; a throw
-//     out of it becomes a failed `mcp-adapter.json` row in the cascade
-//     (NFR-2). Its notices for both scopes go out through
+//     out of it becomes a failed row in the cascade, naming `mcp-adapter.json`
+//     or the `state.json` it read (NFR-2). Its notices for both scopes go out through
 //     `notifyMcpConfigNotices` before the cascade, also when reconcile has no
 //     outcome (IL-2).
 //   - SINGLE notify() emission per applyReconcile invocation (IL-2 /
@@ -2346,8 +2346,8 @@ function grownMoveOutcomes(move: PlannedMove, result: PluginUpdateOutcome): PerE
 /**
  * RECON-01..05: the reconcile apply orchestrator. Fans out across both
  * scopes project-first (or just the explicit scope when `opts.scope` is
- * set), per-scope read pass under withLockedStateTransaction (migrate ->
- * load -> plan), per-scope apply pass with NO outer lock, single notify()
+ * set), per-scope read pass under withLockedStateTransaction (load -> plan
+ * -> D-NBC-06 guard), per-scope apply pass with NO outer lock, single notify()
  * emission per invocation (IL-2). An empty-and-clean pass reports
  * `Apply: nothing to change.` and writes nothing (APL-01 / D-08).
  *
@@ -2604,9 +2604,11 @@ export function createRebuildScopePass(
  * The caller's state commit already happened, so a read that throws answers
  * the `state.json` `(failed)` row `apply` reports for the same throw
  * (`runScopeIsolated`, D-PL2-20) and installs nothing; the next `apply`
- * installs the dependency (NFR-3). Only the read is isolated, so a throw out
- * of an install still reaches the caller. The single production composition
- * lives in the extension entry point, beside `createApplyReconcile`.
+ * installs the dependency (NFR-3). A config that stops the read pass (CFG-03,
+ * LAYER-06, D-NBC-06) answers the rows `apply` reports for it and installs
+ * nothing either. Only the read is isolated, so a throw out of an install
+ * still reaches the caller. The single production composition lives in the
+ * extension entry point, beside `createApplyReconcile`.
  *
  * D-SG-18: a step's installs clone over the transport context its request
  * carries, the one of the command that runs it, so a command that runs the
@@ -2624,6 +2626,7 @@ export function createScopeDependencyInstall(
     await runScopeIsolated(request.scope, outcomes, async () => {
       read = await readPlainPlanForScope(reader, request.scope, request.cwd);
     });
+    outcomes.push(...read.invalidOutcomes);
     const installs = (read.plan?.pluginsToDependencyInstall ?? []).filter(request.select);
     await applyDependencyInstalls(
       {

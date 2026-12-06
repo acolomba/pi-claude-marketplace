@@ -11268,7 +11268,7 @@ describe("createScopeDependencyInstall", () => {
     assert.equal(await pathExists(project.stateJsonPath), false);
   });
 
-  test("reports nothing for a scope whose config is invalid", async (t) => {
+  test("CFG-03: reports apply's failed row for a scope whose config is invalid and installs nothing", async (t) => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "scope-step-invalid-config");
     await writeUnder(project.baseConfigJsonPath, "{");
@@ -11277,7 +11277,50 @@ describe("createScopeDependencyInstall", () => {
     const scopeInstall = await runStep(scopeDependencyInstall(), cwd, () => true);
 
     // assert
-    assert.deepStrictEqual(scopeInstall, { rows: [], mcpConfigNotices: [] });
+    const [row, ...rest] = scopeInstall.rows;
+    assert.deepStrictEqual(rest, []);
+    assert.equal(row?.status, "failed");
+    const { cause, ...fields } = row;
+    assert.deepStrictEqual(fields, {
+      status: "failed",
+      name: "claude-plugins.json",
+      reasons: ["invalid manifest"],
+      severity: "error",
+      needsReload: false,
+    });
+    assert.match(cause?.message ?? "", /^JSON parse failed: /);
+    assert.deepStrictEqual(scopeInstall.mcpConfigNotices, []);
+  });
+
+  test("D-NBC-06: reports the missing base config's failed row and leaves the selected dependency uninstalled", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeployKitScope(t, "scope-step-missing-base", {
+      "deploy-kit": { dependencies: ["secrets-vault"], skill: "clean" },
+      "secrets-vault": { skill: "clean" },
+    });
+    await rm(project.baseConfigJsonPath);
+
+    // act
+    const scopeInstall = await runStep(scopeDependencyInstall(), cwd, () => true);
+
+    // assert
+    assert.deepStrictEqual(scopeInstall, {
+      rows: [
+        {
+          status: "failed",
+          name: "claude-plugins.json",
+          reasons: ["not found"],
+          cause: new Error(
+            "The base config (claude-plugins.json) is missing, so applying the configs would remove plugins or marketplaces that state.json records. Nothing was changed. Restore claude-plugins.json, or run /claude:plugin reset --scope project --keep-data to write it from state.json.",
+          ),
+          severity: "error",
+          needsReload: false,
+        },
+      ],
+      mcpConfigNotices: [],
+    });
+    assert.equal(await recordFor(project, "mp", "secrets-vault"), undefined);
+    assert.equal(await pathExists(project.baseConfigJsonPath), false);
   });
 
   test("D-PL2-11: a refused install reports the failed row apply reports, with its cause", async (t) => {

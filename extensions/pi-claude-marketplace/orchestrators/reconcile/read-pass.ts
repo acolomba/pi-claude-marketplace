@@ -16,8 +16,9 @@
 //     written from state.json.
 //   - WR-01: every per-scope step is isolated, so one scope's throw becomes
 //     one structured row and the other scope still runs. A throw out of the
-//     MCP load step becomes a failed `mcp-adapter.json` row in the scope's
-//     cascade, and the scope's pass goes on (NFR-2).
+//     MCP load step becomes a failed row in the scope's cascade, naming
+//     `mcp-adapter.json` or the `state.json` the step read, and the scope's
+//     pass goes on (NFR-2).
 //   - Per scope, `openScopePass` runs the read pass, then the MCP load step,
 //     the D-PG10-25 hold-back of option-naming entries; the load moves nothing
 //     out of `mcp.json` (RMV-03). `closeScopePass` reports the unreadable
@@ -36,7 +37,7 @@ import path from "node:path";
 
 import { findLayerMarketplaceGaps, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { errorMessage } from "../../shared/errors.ts";
+import { errorMessage, StateLockHeldError } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
 import { notifyReconcileAppliedWithContext } from "../../shared/notify-context.ts";
@@ -442,8 +443,8 @@ function readPassFailureOutcome(
  * step, or the hold-back of the entries whose record's options do not parse
  * when none is injected. A pi-subagents child injects one that does nothing,
  * so its load writes no MCP file. A throw out of the step becomes one failed
- * `mcp-adapter.json` row in `outcomes`, so it stops neither the scope's pass
- * nor the other scope's.
+ * row in `outcomes`, so it stops neither the scope's pass nor the other
+ * scope's. The row names the file that failed (`mcpLoadStepFile`).
  */
 async function runMcpLoadStep(
   input: McpLoadStepInput & { readonly mcpLoadStep?: McpLoadStep | undefined },
@@ -451,27 +452,41 @@ async function runMcpLoadStep(
 ): Promise<void> {
   const { mcpLoadStep, ...stepInput } = input;
   const step = mcpLoadStep ?? withholdUnreadableOptionServers;
-  await runScopeIsolated(stepInput.scope, outcomes, () => step(stepInput), "mcp-adapter.json");
+  try {
+    await step(stepInput);
+  } catch (err) {
+    outcomes.push(readPassFailureOutcome(stepInput.scope, err, mcpLoadStepFile(err)));
+  }
+}
+
+/**
+ * The file a failed MCP load step names. The hold-back reads the record's
+ * options under the scope's state lock, so a lock another process took after
+ * the read pass, or a `state.json` that stopped parsing since, names
+ * `state.json` (`loadState` keeps the parse error as the cause). Any other
+ * failure names `mcp-adapter.json`, the file the step writes.
+ */
+function mcpLoadStepFile(err: unknown): string {
+  const stateFailed =
+    err instanceof StateLockHeldError || (err instanceof Error && err.cause instanceof SyntaxError);
+  return stateFailed ? "state.json" : "mcp-adapter.json";
 }
 
 /**
  * The throw-to-`invalid-block` coercion every isolated per-scope step applies.
  * A transient `StateLockHeldError` or EACCES becomes a structured row
  * (closed-set reason) carrying a redacted cause, so one scope's transient
- * failure never aborts the cascade for the other. The row names the file the
- * step failed on: `basename`, or `state.json` unless the caller names
- * another.
+ * failure never aborts the cascade for the other. The row names `state.json`.
  */
 export async function runScopeIsolated(
   scope: Scope,
   outcomes: PerEntryOutcome[],
   op: () => Promise<void>,
-  basename = "state.json",
 ): Promise<void> {
   try {
     await op();
   } catch (err) {
-    outcomes.push(readPassFailureOutcome(scope, err, basename));
+    outcomes.push(readPassFailureOutcome(scope, err));
   }
 }
 
@@ -539,7 +554,7 @@ export interface ScopePassInput extends ScopePassAccumulators {
   /**
    * D-PG10-25: the injected MCP load step; the option hold-back when absent,
    * and a no-op in a pi-subagents child (D-MB-12). A throw out of it becomes
-   * a failed `mcp-adapter.json` row in `outcomes` (NFR-2).
+   * a failed row in `outcomes` naming the file that failed (NFR-2).
    */
   readonly mcpLoadStep?: McpLoadStep | undefined;
   /**
@@ -553,12 +568,12 @@ export interface ScopePassInput extends ScopePassAccumulators {
 /**
  * WR-01 / D-PG10-25 / CFG-03: opens one scope's pass. Runs the read pass, then
  * the MCP load step -- also when the config is invalid, never after a read
- * pass that threw. A throw out of the MCP load step becomes a
- * failed `mcp-adapter.json` row in `outcomes`, never among the config rows,
- * and the scope stays readable (NFR-2). Returns the readable scope's result,
- * or `undefined` once it has pushed the rows that stop the scope: the
- * read-pass throw's row, or the invalid-config, layer-gap, and
- * missing-base-config rows the read pass returned. An invalid or absent config is never coerced to an
+ * pass that threw. A throw out of the MCP load step becomes a failed row in
+ * `outcomes` naming the file that failed, never among the config rows, and
+ * the scope stays readable (NFR-2). Returns the readable scope's result, or
+ * `undefined` once it has pushed the rows that stop the scope: the read-pass
+ * throw's row, or the invalid-config, layer-gap, and missing-base-config rows
+ * the read pass returned. An invalid or absent config is never coerced to an
  * empty desired state that removes records (CFG-03, D-NBC-06).
  */
 export async function openScopePass(input: ScopePassInput): Promise<ScopeReadResult | undefined> {
