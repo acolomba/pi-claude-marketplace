@@ -13,6 +13,8 @@
 import { readFile } from "node:fs/promises";
 
 import { isPlainObject } from "../../../bridges/mcp/marker.ts";
+import { assertSafeName, isReservedRecordKey } from "../../../domain/name.ts";
+import { errorMessage } from "../../../shared/errors.ts";
 import { ownValue } from "../../../shared/own-key.ts";
 
 import type {
@@ -36,6 +38,14 @@ export interface EarlierStateView {
   }[];
   readonly workflowNames: readonly string[];
 }
+
+// D-NBC-05: every refusal names the file and how to get past it. Each message
+// keeps one of the frames `redactAbsolutePaths` reduces to `state.json`.
+const REMEDY =
+  "write claude-plugins.json by hand, or move state.json aside, then run /claude:plugin reset again";
+
+// The versions an earlier release wrote; the earliest files have none.
+const EARLIER_SCHEMA_VERSIONS: ReadonlySet<unknown> = new Set([undefined, 1, 2, 3]);
 
 type EarlierMarketplace = EarlierStateView["marketplaces"][number];
 type EarlierPlugin = EarlierMarketplace["plugins"][number];
@@ -61,7 +71,11 @@ export async function readEarlierState(
   }
 
   const refuse = refusalFor(stateJsonPath);
-  const document = requireObject(JSON.parse(text), "the document", refuse);
+  const document = requireObject(parseState(text, stateJsonPath), "the document", refuse);
+  if (!EARLIER_SCHEMA_VERSIONS.has(ownValue(document, "schemaVersion"))) {
+    throw new Error(`state.json at ${stateJsonPath} has an unsupported schema version; ${REMEDY}`);
+  }
+
   const marketplaces = Object.entries(optionalObject(document, "marketplaces", "", refuse)).map(
     ([name, record]) => readMarketplace(name, record, refuse),
   );
@@ -136,13 +150,45 @@ async function readStateText(stateJsonPath: string): Promise<string | undefined>
   }
 }
 
+// The `SyntaxError` stays the cause, so the failure row reads `unparseable`.
+function parseState(text: string, stateJsonPath: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    throw new Error(
+      `state.json at ${stateJsonPath} is not valid JSON: ${errorMessage(err)}; ${REMEDY}`,
+      { cause: err },
+    );
+  }
+}
+
 function refusalFor(stateJsonPath: string): Refuse {
   return (detail: string): never => {
-    throw new Error(`state.json at ${stateJsonPath} failed schema validation: ${detail}`);
+    throw new Error(
+      `state.json at ${stateJsonPath} failed schema validation: ${detail}; ${REMEDY}`,
+    );
   };
 }
 
+function checkName(name: string, label: string, refuse: Refuse): void {
+  try {
+    assertSafeName(name, label);
+  } catch (err) {
+    refuse(errorMessage(err).replace(/\.$/, ""));
+  }
+}
+
+// D-08-07: `marketplace add` and the resolver refuse `__proto__`, so a record
+// key with that name cannot come from them.
+function checkRecordName(name: string, label: string, refuse: Refuse): void {
+  checkName(name, label, refuse);
+  if (isReservedRecordKey(name)) {
+    refuse(`${label} ${JSON.stringify(name)} is reserved`);
+  }
+}
+
 function readMarketplace(name: string, record: unknown, refuse: Refuse): Read<EarlierMarketplace> {
+  checkRecordName(name, "marketplace name", refuse);
   const label = `marketplace ${JSON.stringify(name)}`;
   const marketplace = requireObject(record, label, refuse);
   const plugins = Object.entries(
@@ -172,6 +218,12 @@ function readPlugin(
   marketplaceLabel: string,
   refuse: Refuse,
 ): Read<EarlierPlugin> {
+  checkRecordName(name, "plugin name", refuse);
+  // The config key `<plugin>@<marketplace>` cannot carry an `@` in the name.
+  if (name.includes("@")) {
+    refuse(`plugin name ${JSON.stringify(name)} must not contain "@"`);
+  }
+
   const label = `plugin ${JSON.stringify(name)} of ${marketplaceLabel}`;
   const plugin = requireObject(record, label, refuse);
   const version = ownValue(plugin, "version");
@@ -227,10 +279,18 @@ function readWorkflows(plugin: Member, label: string, refuse: Refuse): readonly 
     return [];
   }
 
-  return Array.isArray(workflows) &&
-    workflows.every((name): name is string => typeof name === "string")
-    ? workflows
-    : refuse(`workflows of ${label} is not an array of strings`);
+  if (
+    !Array.isArray(workflows) ||
+    !workflows.every((name): name is string => typeof name === "string")
+  ) {
+    return refuse(`workflows of ${label} is not an array of strings`);
+  }
+
+  for (const name of workflows) {
+    checkName(name, "workflow name", refuse);
+  }
+
+  return workflows;
 }
 
 function requireObject(value: unknown, label: string, refuse: Refuse): Member {

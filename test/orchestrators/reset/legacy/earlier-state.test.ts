@@ -4,11 +4,12 @@
 // temporary directory of its own and reads it with reset's tolerant reader.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
+import { classifyReadPassThrow } from "../../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
 import {
   configFromEarlierState,
   readEarlierState,
@@ -17,6 +18,8 @@ import {
   loadConfig,
   saveConfig,
 } from "../../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
+import { redactAbsolutePaths } from "../../../../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts";
+import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../../chmod-denial.ts";
 
 import type { EarlierStateView } from "../../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/earlier-state.ts";
 import type { ScopeConfig } from "../../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
@@ -33,8 +36,11 @@ async function stateFile(t: TestContext, text: string): Promise<string> {
   return stateJsonPath;
 }
 
+const REMEDY =
+  "write claude-plugins.json by hand, or move state.json aside, then run /claude:plugin reset again";
+
 function schemaRefusal(stateJsonPath: string, detail: string): string {
-  return `state.json at ${stateJsonPath} failed schema validation: ${detail}`;
+  return `state.json at ${stateJsonPath} failed schema validation: ${detail}; ${REMEDY}`;
 }
 
 // The 0.23.0 shape (schema version 3), with the members an earlier release
@@ -342,6 +348,48 @@ describe("readEarlierState", () => {
     readonly detail: string;
   }> = [
     { title: "a top level that is an array", text: `[]`, detail: "the document is not an object" },
+    { title: "a top level that is a string", text: `"x"`, detail: "the document is not an object" },
+    { title: "a top level that is null", text: `null`, detail: "the document is not an object" },
+    {
+      title: "a marketplace named ../x",
+      text: `{ "marketplaces": { "../x": { "source": "./x" } } }`,
+      detail: `marketplace name "../x" must not contain path separators`,
+    },
+    {
+      title: "a marketplace named a/b",
+      text: `{ "marketplaces": { "a/b": { "source": "./x" } } }`,
+      detail: `marketplace name "a/b" must not contain path separators`,
+    },
+    {
+      title: "a marketplace named __proto__",
+      text: `{ "marketplaces": { "__proto__": { "source": "./x" } } }`,
+      detail: `marketplace name "__proto__" is reserved`,
+    },
+    {
+      title: "a plugin named a/b",
+      text: `{ "marketplaces": { "m": { "source": "./m", "plugins": { "a/b": {} } } } }`,
+      detail: `plugin name "a/b" must not contain path separators`,
+    },
+    {
+      title: "a plugin named __proto__",
+      text: `{ "marketplaces": { "m": { "source": "./m", "plugins": { "__proto__": {} } } } }`,
+      detail: `plugin name "__proto__" is reserved`,
+    },
+    {
+      title: "a plugin named demo@other",
+      text: `{ "marketplaces": { "m": { "source": "./m", "plugins": { "demo@other": {} } } } }`,
+      detail: `plugin name "demo@other" must not contain "@"`,
+    },
+    {
+      title: "a workflow named ../w",
+      text: `{ "marketplaces": { "m": { "source": "./m", "plugins": { "p": { "resources": { "workflows": ["../w"] } } } } } }`,
+      detail: `workflow name "../w" must not contain path separators`,
+    },
+    {
+      title: "one bad plugin among good ones",
+      text: `{ "marketplaces": { "m": { "source": "./m", "plugins": { "good": {}, "bad": { "enabled": 1 }, "fine": {} } } } }`,
+      detail: `enabled of plugin "bad" of marketplace "m" is not a boolean`,
+    },
     {
       title: "a marketplaces member that is an array",
       text: `{ "marketplaces": [] }`,
@@ -425,7 +473,93 @@ describe("readEarlierState", () => {
         message: schemaRefusal(stateJsonPath, detail),
       });
     });
+
+    test(`D-NBC-05: redacts the refusal of ${title} to state.json and the remedy`, async (t) => {
+      // arrange
+      const stateJsonPath = await stateFile(t, text);
+
+      // act
+      const error = await readEarlierState(stateJsonPath).then(
+        () => undefined,
+        (rejection: unknown) => rejection,
+      );
+
+      // assert
+      assert.ok(error instanceof Error);
+      assert.strictEqual(
+        redactAbsolutePaths(error.message),
+        `state.json at state.json failed schema validation: ${detail}; ${REMEDY}`,
+      );
+      assert.strictEqual(classifyReadPassThrow(error), "unreadable");
+    });
   }
+
+  test("D-NBC-05: refuses text that is not JSON with its SyntaxError as the cause", async (t) => {
+    // arrange
+    const stateJsonPath = await stateFile(t, "not json");
+
+    // act
+    const error = await readEarlierState(stateJsonPath).then(
+      () => undefined,
+      (rejection: unknown) => rejection,
+    );
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.ok(error.cause instanceof SyntaxError);
+    assert.strictEqual(
+      error.message,
+      `state.json at ${stateJsonPath} is not valid JSON: ${error.cause.message}; ${REMEDY}`,
+    );
+    assert.strictEqual(
+      redactAbsolutePaths(error.message),
+      `state.json at state.json is not valid JSON: ${error.cause.message}; ${REMEDY}`,
+    );
+    assert.strictEqual(classifyReadPassThrow(error), "unparseable");
+  });
+
+  for (const schemaVersion of ["4", `"3"`, "null"]) {
+    test(`D-NBC-05: refuses schema version ${schemaVersion} as unsupported`, async (t) => {
+      // arrange
+      const stateJsonPath = await stateFile(
+        t,
+        `{ "schemaVersion": ${schemaVersion}, "marketplaces": {} }`,
+      );
+
+      // act
+      const error = await readEarlierState(stateJsonPath).then(
+        () => undefined,
+        (rejection: unknown) => rejection,
+      );
+
+      // assert
+      assert.ok(error instanceof Error);
+      assert.strictEqual(
+        redactAbsolutePaths(error.message),
+        `state.json at state.json has an unsupported schema version; ${REMEDY}`,
+      );
+      assert.strictEqual(classifyReadPassThrow(error), "unreadable");
+    });
+  }
+
+  test("RST-06: passes a permission denial through unchanged", async (t) => {
+    // arrange
+    assert.ok(await chmodDeniesThisProcess(), CHMOD_DENIAL_HINT);
+    const stateJsonPath = await stateFile(t, "{}");
+    await chmod(stateJsonPath, 0o000);
+    t.after(() => chmod(stateJsonPath, 0o600).catch(() => undefined));
+
+    // act
+    const error = await readEarlierState(stateJsonPath).then(
+      () => undefined,
+      (rejection: unknown) => rejection,
+    );
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.strictEqual((error as NodeJS.ErrnoException).code, "EACCES");
+    assert.strictEqual(classifyReadPassThrow(error), "permission denied");
+  });
 });
 
 describe("configFromEarlierState", () => {
