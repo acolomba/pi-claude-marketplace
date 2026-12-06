@@ -404,3 +404,26 @@ Feature: Plugin state lock
       | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons   | scope   | cause chain                                                                                                       | cause truncated | leaks | rollback partial |
       | state.json       | project           | failed             | lock held           | state.json@state.json | state.json | failed | lock held | project | Another pi-claude-marketplace operation is in progress for project scope (.state-lock). Retry after it completes. | false           |       |                  |
     Then the files of the project scope are unchanged
+
+  Scenario: Resetting the user scope while another process holds its state lock fails as lock held
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given another process holds the state lock of the user scope
+    Given the files of the user scope are remembered
+    When the user runs "/claude:plugin reset --scope user"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade    |
+      | severity       | error                        |
+      | needs reload   | false                        |
+      | summary        | Some operations have failed. |
+      | tally label    | Reset                        |
+      | tally failures | 2                            |
+      | tally warnings | 0                            |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons   | scope | cause chain                                                                                                    | cause truncated | leaks | rollback partial |
+      | state.json       | user              | failed             | lock held           | state.json@state.json | state.json | failed | lock held | user  | Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes. | false           |       |                  |
+    Then the files of the user scope are unchanged
