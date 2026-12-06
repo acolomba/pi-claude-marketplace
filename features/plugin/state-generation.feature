@@ -151,3 +151,16 @@ Feature: Plugin state generation
       | kind                     | severity | needs reload | scope   | found |
       | reload-started           | info     | false        |         |       |
       | state-generation-skipped | warning  | false        | project | 3     |
+
+  Scenario: Pi's terminal shows the warning for a project scope that release 0.23.0 left, which names the reset (GEN-02)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    When the user runs "/claude:plugin reload" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Warning: project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset
+      --scope project to rebuild it.
+
+      Reloaded keybindings, extensions, skills, prompts, themes, and context files
+      """
