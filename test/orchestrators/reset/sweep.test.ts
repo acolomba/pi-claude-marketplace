@@ -133,7 +133,7 @@ test("RST-02: clears the extension root, keeps the neutral directory and the sha
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, expectedState);
+  assert.deepStrictEqual(sweptState, { kind: "swept", state: expectedState });
   assert.deepStrictEqual(await treeOf(locations.extensionRoot), {
     data: "directory",
     "data/_shared": "directory",
@@ -157,7 +157,7 @@ test("RST-04: keepData keeps every byte of the data tree, the data of a plugin n
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, expectedState);
+  assert.deepStrictEqual(sweptState, { kind: "swept", state: expectedState });
   assert.deepStrictEqual(await treeOf(locations.dataRoot), expectedData);
   assert.deepStrictEqual((await readdir(locations.extensionRoot)).sort(), ["data", "git-neutral"]);
   assert.deepStrictEqual(options.outcomes, []);
@@ -220,7 +220,10 @@ test("a scope with no extension root returns an empty state and creates no root"
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { schemaVersion: 3, marketplaces: {} });
+  assert.deepStrictEqual(sweptState, {
+    kind: "swept",
+    state: { schemaVersion: 3, marketplaces: {} },
+  });
   assert.strictEqual(await pathExists(locations.extensionRoot), false);
   assert.deepStrictEqual(options.outcomes, []);
 });
@@ -249,7 +252,7 @@ test("D-NBC-05: a failed removal stops the sweep with one row and keeps state.js
     { kind: "invalid-block", scope: "project", basename: "sources", reason: "permission denied" },
   ]);
   assert.deepStrictEqual(stateBytesAfterStop, stateBytes);
-  assert.deepStrictEqual(sweptState, expectedState);
+  assert.deepStrictEqual(sweptState, { kind: "swept", state: expectedState });
   assert.deepStrictEqual(secondOptions.outcomes, []);
   assert.deepStrictEqual((await readdir(locations.extensionRoot)).sort(), ["data", "git-neutral"]);
 });
@@ -302,7 +305,7 @@ for (const { label, files } of [
     const sweptState = await sweepScope(locations, options);
 
     // assert
-    assert.deepStrictEqual(sweptState, { schemaVersion: 3, marketplaces: {} });
+    assert.deepStrictEqual(sweptState, { kind: "untouched" });
     assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
     assert.deepStrictEqual(options.outcomes, []);
   });
@@ -322,7 +325,7 @@ test("a scope that records nothing sweeps with no claude-plugins.json", async (t
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, expectedState);
+  assert.deepStrictEqual(sweptState, { kind: "swept", state: expectedState });
   assert.deepStrictEqual(await readdir(locations.extensionRoot), []);
   assert.deepStrictEqual(options.outcomes, []);
   assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
@@ -347,7 +350,7 @@ test("WLIF-01: removes each recorded workflow once and keeps a workflow no recor
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, state);
+  assert.deepStrictEqual(sweptState, { kind: "swept", state });
   assert.deepStrictEqual(await treeOf(locations.workflowsSavedDir), {
     "other:keep.json": Buffer.from('{"name":"other:keep"}\n'),
   });
@@ -475,7 +478,7 @@ test("AFILE-04: a sweep that rewrites mcp-adapter.json reports its notices and k
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, expectedState);
+  assert.deepStrictEqual(sweptState, { kind: "swept", state: expectedState });
   assert.deepStrictEqual(options.mcpConfigNotices, [
     { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
   ]);

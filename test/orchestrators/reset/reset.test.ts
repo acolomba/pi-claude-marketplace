@@ -29,9 +29,10 @@ type ResetOptions = Parameters<ReturnType<typeof createResetScopes>>[0];
 type SweepOptions = Parameters<ResetComposition["sweepScope"]>[1];
 type RebuildOptions = Parameters<ResetComposition["rebuildScope"]>[0];
 type ReportExtras = Parameters<ResetComposition["reportPasses"]>[2];
+type SweepResult = Awaited<ReturnType<ResetComposition["sweepScope"]>>;
 
 interface ResetPorts {
-  readonly sweep?: (scope: Scope) => ExtensionState | undefined;
+  readonly sweep?: (scope: Scope) => SweepResult;
   readonly load?: (scope: Scope) => Promise<ExtensionState>;
   readonly rebuild?: (scope: Scope, accumulators: ScopePassAccumulators) => Promise<void>;
   readonly resync?: () => Promise<void>;
@@ -62,6 +63,10 @@ interface ResetHarness {
 
 function emptyState(): ExtensionState {
   return { schemaVersion: 3, marketplaces: {} };
+}
+
+function swept(state: ExtensionState): SweepResult {
+  return { kind: "swept", state };
 }
 
 function stateWithPlugin(scope: Scope, marketplace: string, plugin: string): ExtensionState {
@@ -110,7 +115,9 @@ function createResetHarness(
     sweepScope: (locations, options) => {
       log.push(`sweep ${locations.scope} ${locations.extensionRoot} keepData=${options.keepData}`);
       sweeps.push(options);
-      return Promise.resolve((ports.sweep ?? emptyState)(locations.scope));
+      return Promise.resolve(
+        ports.sweep === undefined ? swept(emptyState()) : ports.sweep(locations.scope),
+      );
     },
     rebuildScope: (opts, scope, accumulators) => {
       log.push(`rebuild ${scope}`);
@@ -240,7 +247,7 @@ test("a swept plugin and marketplace leave the routing and completion caches bef
   const cwd = await hermeticCwd(t);
   const harness = createResetHarness(
     cwd,
-    { sweep: (scope) => stateWithPlugin(scope, "mp", "p") },
+    { sweep: (scope) => swept(stateWithPlugin(scope, "mp", "p")) },
     { scope: "project" },
   );
   const resetScopes = createResetScopes(harness.composition);
@@ -316,7 +323,7 @@ test("a refused project sweep skips its resync and rebuild, and the user scope s
   // arrange
   const environment = await createHermeticEnvironment(t, "reset-");
   const harness = createResetHarness(environment.cwd, {
-    sweep: (scope) => (scope === "project" ? undefined : emptyState()),
+    sweep: (scope) => (scope === "project" ? undefined : swept(emptyState())),
   });
   const resetScopes = createResetScopes(harness.composition);
   const user = path.join(environment.agentDir, "pi-claude-marketplace");
@@ -336,6 +343,42 @@ test("a refused project sweep skips its resync and rebuild, and the user scope s
     "resync",
     "report",
   ]);
+});
+
+test("an untouched sweep leaves the config to the rebuild's read pass and reports no row for the records it kept", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const configRow = {
+    kind: "invalid-block",
+    scope: "project",
+    basename: "claude-plugins.json",
+    reason: "unparseable",
+  } as const satisfies PerEntryOutcome;
+  const harness = createResetHarness(
+    cwd,
+    {
+      sweep: () => ({ kind: "untouched" }),
+      rebuild: (_scope, accumulators) => {
+        accumulators.outcomes.push(configRow);
+        return Promise.resolve();
+      },
+      load: (scope) => Promise.resolve(stateWithPlugin(scope, "mp", "p")),
+    },
+    { scope: "project" },
+  );
+  const resetScopes = createResetScopes(harness.composition);
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.log, [
+    `sweep project ${projectRoot(cwd)} keepData=false`,
+    "rebuild project",
+    "resync",
+    "report",
+  ]);
+  assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [configRow]);
 });
 
 function twoMarketplaces(scope: Scope): ExtensionState {
@@ -378,7 +421,7 @@ test("a marketplace the rebuild did not bring back gets one removed row, and a p
   const harness = createResetHarness(
     cwd,
     {
-      sweep: twoMarketplaces,
+      sweep: (scope) => swept(twoMarketplaces(scope)),
       rebuild: (_scope, accumulators) => {
         accumulators.outcomes.push(installedP, installFailed);
         return Promise.resolve();
@@ -406,15 +449,16 @@ test("a plugin recorded before and missing after, which no row names, gets an un
   const harness = createResetHarness(
     cwd,
     {
-      sweep: (scope) => ({
-        schemaVersion: 3,
-        marketplaces: {
-          a: marketplaceRecord("a", scope, "/catalog-a", {
-            p: pluginRecord("/catalog-a/p", true),
-            r: { ...pluginRecord("/catalog-a/r", false), version: "2.0.0" },
-          }),
-        },
-      }),
+      sweep: (scope) =>
+        swept({
+          schemaVersion: 3,
+          marketplaces: {
+            a: marketplaceRecord("a", scope, "/catalog-a", {
+              p: pluginRecord("/catalog-a/p", true),
+              r: { ...pluginRecord("/catalog-a/r", false), version: "2.0.0" },
+            }),
+          },
+        }),
       rebuild: (_scope, accumulators) => {
         accumulators.outcomes.push(installedP);
         return Promise.resolve();
@@ -447,7 +491,7 @@ test("a plugin the rebuild recorded that no row names gets a dependency installe
   const harness = createResetHarness(
     cwd,
     {
-      sweep: () => emptyState(),
+      sweep: () => swept(emptyState()),
       load: (scope) =>
         Promise.resolve({
           schemaVersion: 3,

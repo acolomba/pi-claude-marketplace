@@ -39,6 +39,15 @@ import type { RemovalFailure } from "./sweep-removals.ts";
 
 type SweepOptions = Parameters<typeof sweepScope>[1];
 
+/**
+ * What a sweep that did not refuse leaves: `swept` carries the state read
+ * before its removals, and `untouched` means it removed nothing on purpose.
+ */
+export type SweepResult =
+  { readonly kind: "swept"; readonly state: ExtensionState } | { readonly kind: "untouched" };
+
+const UNTOUCHED: SweepResult = { kind: "untouched" };
+
 // D-NBC-05: the remedy of a scope whose records have no config to rebuild from.
 const MISSING_CONFIG_REMEDY =
   "claude-plugins.json is missing while state.json holds records; run /claude:plugin apply, which writes it from the records, then run /claude:plugin reset again";
@@ -47,9 +56,9 @@ const MISSING_CONFIG_REMEDY =
 type SweepStep = () => Promise<RemovalFailure | undefined>;
 
 /**
- * Sweeps one scope. Returns the state read before the sweep when it ran to the
- * end, an empty state when it removed nothing on purpose, and `undefined` when
- * it refused or stopped, with its row pushed to `options.outcomes`.
+ * Sweeps one scope. Returns `swept` when it ran to the end, `untouched` when
+ * it removed nothing on purpose, and `undefined` when it refused or stopped,
+ * with its row pushed to `options.outcomes`.
  */
 export async function sweepScope(
   locations: ScopedLocations,
@@ -58,12 +67,12 @@ export async function sweepScope(
     readonly outcomes: PerEntryOutcome[];
     readonly mcpConfigNotices: McpConfigNotice[];
   },
-): Promise<ExtensionState | undefined> {
+): Promise<SweepResult | undefined> {
   try {
     // A scope with no extension root holds no records, and the lock helper
     // creates nothing, so the sweep takes no lock and creates no root.
     if (!(await pathExists(locations.extensionRoot))) {
-      return emptyState();
+      return { kind: "swept", state: emptyState() };
     }
 
     return await withExistingScopeLock(locations, (assertLockHeld) =>
@@ -81,7 +90,7 @@ async function sweepLocked(
   locations: ScopedLocations,
   options: SweepOptions,
   assertLockHeld: () => void,
-): Promise<ExtensionState | undefined> {
+): Promise<SweepResult | undefined> {
   const state = await loadState(locations.extensionRoot, { persistMigration: false });
   // RST-07: the config is read only through the merged loader. The read pass
   // would run the MIG-01 first-run write, and the sweep writes no config.
@@ -101,10 +110,10 @@ async function sweepLocked(
   // An invalid layer or a layer gap stops the rebuild's read pass, which
   // reports the config as `apply` does, so the sweep removes nothing.
   if (configStopsReadPass(config)) {
-    return emptyState();
+    return UNTOUCHED;
   }
 
-  const steps: readonly SweepStep[] = [
+  return runSteps(options.outcomes, locations.scope, state, [
     () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
     () => removeRecordedWorkflows(locations, state),
     () => removeOwnedAgents(locations.agentsDir),
@@ -114,17 +123,26 @@ async function sweepLocked(
       await rm(locations.stateJsonPath, { force: true });
       return undefined;
     },
-  ];
+  ]);
+}
+
+/** Runs the removals in order; the first failure pushes its row and stops the sweep. */
+async function runSteps(
+  outcomes: PerEntryOutcome[],
+  scope: Scope,
+  state: ExtensionState,
+  steps: readonly SweepStep[],
+): Promise<SweepResult | undefined> {
   for (const step of steps) {
     // eslint-disable-next-line no-await-in-loop -- D-NBC-05: each removal finishes before the next, and state.json goes last
     const failure = await step();
     if (failure !== undefined) {
-      options.outcomes.push(failureRow(locations.scope, failure.basename, failure.error));
+      outcomes.push(failureRow(scope, failure.basename, failure.error));
       return undefined;
     }
   }
 
-  return state;
+  return { kind: "swept", state };
 }
 
 /**
