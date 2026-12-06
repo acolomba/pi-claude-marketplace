@@ -2,6 +2,16 @@
   "entry": ["extensions/pi-claude-marketplace/index.ts"],
   "rulePacks": ["rule-packs/architecture.json"],
   "ignorePatterns": [".pi/**", ".planning/**"],
+  "ignoreExports": [
+    {
+      "file": "extensions/pi-claude-marketplace/shared/notification-dispatch.ts",
+      "exports": ["notifyStateGenerationSkipped", "notifyStateGenerationRefused"]
+    },
+    {
+      "file": "extensions/pi-claude-marketplace/shared/notification-grammar.ts",
+      "exports": ["stateGenerationRefusalText"]
+    }
+  ],
   "production": {
     "deadCode": true,
     "health": false,

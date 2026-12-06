@@ -2918,6 +2918,30 @@ const RAW_CASES: {
       reason: "EACCES",
     },
   },
+  "state-generation-skipped": {
+    surface: { kind: "state-generation-skipped", scope: "user", found: "unknown" },
+    expected: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "state-generation-skipped",
+      severity: "warning",
+      needsReload: false,
+      scope: "user",
+      found: "unknown",
+    },
+  },
+  "state-generation-refused": {
+    surface: { kind: "state-generation-refused", scope: "project", found: "3" },
+    expected: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "state-generation-refused",
+      severity: "error",
+      needsReload: false,
+      scope: "project",
+      found: "3",
+    },
+  },
   "mcp-config-notices": {
     surface: {
       kind: "mcp-config-notices",

@@ -654,12 +654,14 @@ export const RAW_SURFACE_SEVERITY = {
   "usage-info": "info",
   "autoapply-status": "info",
   "reload-started": "info",
+  "state-generation-refused": "error",
   diagnostic: "warning",
   "mcp-config-notices": "warning",
   "async-rewake-summary": "info",
   "stop-override-cap": "warning",
   "reconcile-aborted": "error",
   "plugin-path-skipped": "warning",
+  "state-generation-skipped": "warning",
   "background-update": "info",
   "hook-notice": "info",
 } as const satisfies Record<Exclude<RawSurface["kind"], "mcp-migration">, Severity>;
@@ -773,6 +775,8 @@ export function resolveRawSurface(surface: RawSurface): ResolvedRawSurface {
     case "stop-override-cap":
     case "hook-notice":
     case "reload-started":
+    case "state-generation-skipped":
+    case "state-generation-refused":
       return surface;
   }
 }

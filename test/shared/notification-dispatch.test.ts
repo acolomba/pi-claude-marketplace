@@ -22,6 +22,8 @@ import {
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
+  notifyStateGenerationRefused,
+  notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
   notifyUsageError,
   notifyAutoapplyStatus,
@@ -539,6 +541,13 @@ for (const { kind, outcome, emit } of [
     },
   },
   {
+    kind: "state-generation-refused",
+    outcome: true,
+    emit: (ctx, run) => {
+      notifyStateGenerationRefused(ctx, run, "project", "3");
+    },
+  },
+  {
     kind: "internal-error",
     outcome: true,
     emit: (ctx, run) => {
@@ -565,6 +574,13 @@ for (const { kind, outcome, emit } of [
     outcome: false,
     emit: (ctx, run) => {
       notifyPluginPathSkipped(ctx, run, "user", "Unreadable.");
+    },
+  },
+  {
+    kind: "state-generation-skipped",
+    outcome: false,
+    emit: (ctx, run) => {
+      notifyStateGenerationSkipped(ctx, run, "user", "3");
     },
   },
   {
@@ -7716,6 +7732,64 @@ test("RELOADCMD-D1: reload-started appends the command's outcome over rpc", () =
   });
 });
 
+test("GEN-03: notifyStateGenerationRefused emits one error naming the scope and its reset", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyStateGenerationRefused(ctx, runWithNothingLoaded(), "user", "none");
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "user scope refused: this release does not read its state.json (schema version none), so nothing was changed. Run /claude:plugin reset --scope user to rebuild it.",
+        "error",
+      ],
+    ],
+  );
+});
+
+test("GEN-03: a state-generation refusal is the command's outcome in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+
+  // act
+  notifyStateGenerationRefused(ctx, run, "project", "unknown");
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        kind: "state-generation-refused",
+        severity: "error",
+        needsReload: false,
+        scope: "project",
+        found: "unknown",
+      },
+    },
+  ]);
+  capture.assertValid();
+  assert.deepStrictEqual(run.commandState, {
+    hasOutcome: true,
+    needsReload: false,
+    settled: false,
+    delivery: "open",
+  });
+});
+
 test("notifyBackgroundUpdate names the updated plugins at info severity", (t) => {
   // arrange
   const ctx = createContext(t);
@@ -7841,6 +7915,66 @@ test("notifyPluginPathSkipped emits the skipped scope and reason at warning seve
       ],
     ],
   );
+});
+
+test("GEN-02: notifyStateGenerationSkipped emits one warning naming the scope and its reset", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyStateGenerationSkipped(ctx, runWithNothingLoaded(), "project", "3");
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope project to rebuild it.",
+        "warning",
+      ],
+    ],
+  );
+});
+
+test("GEN-02: notifyStateGenerationSkipped appends one load-origin entry in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run: NotificationRun = {
+    origin: { kind: "load" },
+    softDeps: {
+      piSubagentsLoaded: false,
+      mcpImplementation: "none",
+      workflowEngineLoaded: false,
+    },
+    entrySink: capture.entrySink,
+  };
+
+  // act
+  notifyStateGenerationSkipped(ctx, run, "user", "none");
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "load" },
+        kind: "state-generation-skipped",
+        severity: "warning",
+        needsReload: false,
+        scope: "user",
+        found: "none",
+      },
+    },
+  ]);
+  capture.assertValid();
 });
 
 test("context dispatch preserves ordered rows and stamped reload hint", (t) => {

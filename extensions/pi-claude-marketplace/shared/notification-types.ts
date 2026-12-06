@@ -1775,6 +1775,17 @@ export interface PluginPathSkippedSurface {
 }
 
 /**
+ * GEN-02: a load skipped `scope`, because its `state.json` holds a generation
+ * this build does not read. `found` is the file's `schemaVersion` as the
+ * reader renders it, never text read from the file.
+ */
+export interface StateGenerationSkippedSurface {
+  readonly kind: "state-generation-skipped";
+  readonly scope: Scope;
+  readonly found: string;
+}
+
+/**
  * AUP-03 / D-PL8-10: one install a background update moved. `fromVersion` is
  * optional on the wire (D-PL8-16).
  */
@@ -1799,6 +1810,7 @@ export interface BackgroundUpdateSurface {
 export type LoadSurface =
   | ReconcileAbortedSurface
   | PluginPathSkippedSurface
+  | StateGenerationSkippedSurface
   | McpMigrationSurface
   | BackgroundUpdateSurface;
 
@@ -1894,6 +1906,17 @@ export interface ReloadStartedSurface {
 }
 
 /**
+ * GEN-03: a command refused, because `scope`'s `state.json` holds a generation
+ * this build does not read, and changed nothing. `found` is the file's
+ * `schemaVersion` as the reader renders it, never text read from the file.
+ */
+export interface StateGenerationRefusedSurface {
+  readonly kind: "state-generation-refused";
+  readonly scope: Scope;
+  readonly found: string;
+}
+
+/**
  * D-01 / D-04: every raw output surface. It is deliberately not a
  * `NotificationMessage` member, so `notify()`'s run never reaches a raw call
  * site.
@@ -1903,6 +1926,7 @@ export type RawSurface =
   | UsageInfoSurface
   | AutoapplyStatusSurface
   | ReloadStartedSurface
+  | StateGenerationRefusedSurface
   | DiagnosticSurface
   | McpConfigNoticesSurface
   | HookSurface

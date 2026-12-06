@@ -42,6 +42,8 @@ import {
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
+  notifyStateGenerationRefused,
+  notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
   notifyUsageError,
   notifyUsageInfo,
@@ -169,6 +171,7 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
   "stop-override-cap": { kind: "hook" },
   "reconcile-aborted": { kind: "load" },
   "plugin-path-skipped": { kind: "load" },
+  "state-generation-skipped": { kind: "load" },
   "mcp-config-notices": {
     kind: "command",
     commandId: "plugin install",
@@ -181,6 +184,11 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
     kind: "command",
     commandId: "plugin reload",
     invocationId: "raw-reload-started",
+  },
+  "state-generation-refused": {
+    kind: "command",
+    commandId: "plugin install",
+    invocationId: "raw-state-generation-refused",
   },
 };
 
@@ -223,6 +231,7 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
     scope: "user",
     reason: "EACCES: permission denied, open '/home/user/.pi/agent/bin'",
   },
+  "state-generation-skipped": { kind: "state-generation-skipped", scope: "project", found: "3" },
   "mcp-config-notices": {
     kind: "mcp-config-notices",
     section: "variables-missing",
@@ -265,6 +274,7 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
   },
   "hook-notice": { kind: "hook-notice", text: "UserPromptSubmit says: remember the tests" },
   "reload-started": { kind: "reload-started" },
+  "state-generation-refused": { kind: "state-generation-refused", scope: "user", found: "none" },
 };
 
 /** The message the byte contract notifies for `fixture`, with the list label it injects. */
@@ -337,6 +347,9 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
     case "plugin-path-skipped":
       notifyPluginPathSkipped(ctx, run, surface.scope, surface.reason);
       return;
+    case "state-generation-skipped":
+      notifyStateGenerationSkipped(ctx, run, surface.scope, surface.found);
+      return;
     case "mcp-config-notices":
       notifyMcpConfigNotices(ctx, run, surface.notices);
       return;
@@ -351,6 +364,9 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       return;
     case "reload-started":
       notifyReloadStarted(ctx, run);
+      return;
+    case "state-generation-refused":
+      notifyStateGenerationRefused(ctx, run, surface.scope, surface.found);
       return;
   }
 }
@@ -496,7 +512,7 @@ function realPayloads(): {
   }));
 }
 
-test("WIRE-02: the retained inventory and separate command error cover all 24 kinds", () => {
+test("WIRE-02: the retained inventory and separate command error cover all 26 kinds", () => {
   // arrange
   const error = resolveCommandError(new Error("operation failed"), false);
   const origin = {
@@ -531,11 +547,13 @@ test("WIRE-02: the retained inventory and separate command error cover all 24 ki
     "reconcile-applied-cascade",
     "reconcile-pending-empty",
     "reload-started",
+    "state-generation-refused",
+    "state-generation-skipped",
     "stop-override-cap",
     "usage-error",
     "usage-info",
   ]);
-  assert.strictEqual(PRESENTED.length, 349);
+  assert.strictEqual(PRESENTED.length, 351);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));

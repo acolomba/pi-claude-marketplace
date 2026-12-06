@@ -567,6 +567,89 @@ test("RELOADCMD-D1: rejects a reload-started payload that carries a field beyond
   assert.strictEqual(valid, false);
 });
 
+const STATE_GENERATION_SKIPPED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[23];
+
+function stateGenerationSkippedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "load" },
+    kind: "state-generation-skipped",
+    severity: "warning",
+    needsReload: false,
+    scope: "project",
+    found: "3",
+  };
+}
+
+test("GEN-02: accepts a load-origin state-generation-skipped payload", () => {
+  // arrange
+  const payload = stateGenerationSkippedPayload();
+
+  // act
+  const errors = leafErrors(STATE_GENERATION_SKIPPED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, []);
+  assert.strictEqual(valid, true);
+});
+
+test("GEN-02: rejects a state-generation-skipped payload with an empty found value", () => {
+  // arrange
+  const payload = { ...stateGenerationSkippedPayload(), found: "" };
+
+  // act
+  const errors = leafErrors(STATE_GENERATION_SKIPPED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, [{ keyword: "minLength", instancePath: "/found" }]);
+  assert.strictEqual(valid, false);
+});
+
+const STATE_GENERATION_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[24];
+
+function stateGenerationRefusedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "command", commandId: "plugin install", invocationId: "install-run" },
+    kind: "state-generation-refused",
+    severity: "error",
+    needsReload: false,
+    scope: "user",
+    found: "none",
+  };
+}
+
+test("GEN-03: accepts a command-origin state-generation-refused payload", () => {
+  // arrange
+  const payload = stateGenerationRefusedPayload();
+
+  // act
+  const errors = leafErrors(STATE_GENERATION_REFUSED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, []);
+  assert.strictEqual(valid, true);
+});
+
+test("GEN-03: rejects a state-generation-refused payload that carries a reason", () => {
+  // arrange
+  const payload = { ...stateGenerationRefusedPayload(), reason: "unreadable" };
+
+  // act
+  const errors = leafErrors(STATE_GENERATION_REFUSED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, [
+    { keyword: "boolean", instancePath: "/reason" },
+    { keyword: "additionalProperties", instancePath: "" },
+  ]);
+  assert.strictEqual(valid, false);
+});
+
 function mcpConfigNoticesPayload(notices: readonly unknown[]): Record<string, unknown> {
   return {
     schemaVersion: 1,

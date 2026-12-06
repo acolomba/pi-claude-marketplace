@@ -230,6 +230,9 @@ function wireRawSurface(
       return { ...envelope, kind: surface.kind, causeMessage: surface.causeMessage };
     case "plugin-path-skipped":
       return { ...envelope, kind: surface.kind, scope: surface.scope, reason: surface.reason };
+    case "state-generation-skipped":
+    case "state-generation-refused":
+      return { ...envelope, kind: surface.kind, scope: surface.scope, found: surface.found };
     case "mcp-config-notices":
       return {
         ...envelope,

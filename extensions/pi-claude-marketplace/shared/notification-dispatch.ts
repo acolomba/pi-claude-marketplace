@@ -122,11 +122,13 @@ function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentatio
     case "usage-info":
     case "autoapply-status":
     case "reload-started":
+    case "state-generation-refused":
     case "internal-error":
       return true;
     case "diagnostic":
     case "reconcile-aborted":
     case "plugin-path-skipped":
+    case "state-generation-skipped":
     case "async-rewake-summary":
     case "stop-override-cap":
     case "mcp-config-notices":
@@ -274,6 +276,19 @@ export function notifyPluginPathSkipped(
 }
 
 /**
+ * GEN-02: reports that the load skipped `scope`, because its `state.json`
+ * holds a generation this build does not read, and names the reset.
+ */
+export function notifyStateGenerationSkipped(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  scope: Scope,
+  found: string,
+): void {
+  emitLoadSurface(ctx, run, { kind: "state-generation-skipped", scope, found });
+}
+
+/**
  * AUP-03 / D-PL8-10: reports the plugins a background update moved. An empty
  * list emits nothing, so no payload breaks the schema's one-row minimum.
  */
@@ -341,6 +356,19 @@ export function notifyAutoapplyStatus(
  */
 export function notifyReloadStarted(ctx: NotificationContext, run: NotificationRun): void {
   emitPresentation(ctx, run, resolveRawSurface({ kind: "reload-started" }));
+}
+
+/**
+ * GEN-03: sends the outcome of a command that refused, and changed nothing,
+ * because `scope`'s `state.json` holds a generation this build does not read.
+ */
+export function notifyStateGenerationRefused(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  scope: Scope,
+  found: string,
+): void {
+  emitPresentation(ctx, run, resolveRawSurface({ kind: "state-generation-refused", scope, found }));
 }
 
 /**

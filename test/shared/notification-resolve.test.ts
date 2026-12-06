@@ -2218,6 +2218,8 @@ describe("resolveRawSurface", () => {
     { kind: "stop-override-cap", pluginId: "alpha@official", cap: 8 },
     { kind: "hook-notice", text: "UserPromptSubmit says: token Bearer abc" },
     { kind: "reload-started" },
+    { kind: "state-generation-skipped", scope: "user", found: "3" },
+    { kind: "state-generation-refused", scope: "project", found: "none" },
   ] as const) {
     test(`returns a ${surface.kind} surface as the same object`, () => {
       // arrange
@@ -2237,6 +2239,22 @@ describe("resolveRawSurface", () => {
 
     // assert
     assert.strictEqual(severity, "info");
+  });
+
+  test("reports state-generation-skipped at warning severity (GEN-02)", () => {
+    // act
+    const severity = RAW_SURFACE_SEVERITY["state-generation-skipped"];
+
+    // assert
+    assert.strictEqual(severity, "warning");
+  });
+
+  test("reports state-generation-refused at error severity (GEN-03)", () => {
+    // act
+    const severity = RAW_SURFACE_SEVERITY["state-generation-refused"];
+
+    // assert
+    assert.strictEqual(severity, "error");
   });
 
   for (const { requirement, notice } of [

@@ -15,6 +15,7 @@ import {
   renderPruneCommittedWarning,
   renderPruneEmpty,
   renderReconcilePendingEmpty,
+  stateGenerationRefusalText,
 } from "../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 import { composeMcpMigrationText } from "../../extensions/pi-claude-marketplace/shared/notification-mcp.ts";
 import { shouldEmitReloadHint } from "../../extensions/pi-claude-marketplace/shared/notification-summary.ts";
@@ -2424,6 +2425,20 @@ const RAW_SURFACE_ROWS: {
       "warning",
     ],
   },
+  "state-generation-skipped": {
+    surface: { kind: "state-generation-skipped", scope: "user", found: "3" },
+    expectedArguments: [
+      "user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user to rebuild it.",
+      "warning",
+    ],
+  },
+  "state-generation-refused": {
+    surface: { kind: "state-generation-refused", scope: "project", found: "3" },
+    expectedArguments: [
+      "project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset --scope project to rebuild it.",
+      "error",
+    ],
+  },
   "usage-error": {
     surface: {
       kind: "usage-error",
@@ -2716,6 +2731,15 @@ for (const { title, surface, expectedArguments } of [
     ],
   },
   {
+    title:
+      "names the project scope and its reset in a skipped-generation warning with no schema version (GEN-02)",
+    surface: { kind: "state-generation-skipped", scope: "project", found: "none" },
+    expectedArguments: [
+      "project scope skipped: this release does not read its state.json (schema version none). Run /claude:plugin reset --scope project to rebuild it.",
+      "warning",
+    ],
+  },
+  {
     title: "emits nothing for reload-started, because Pi shows its own reload (RELOADCMD-D1)",
     surface: { kind: "reload-started" },
     expectedArguments: undefined,
@@ -2742,6 +2766,29 @@ for (const { title, surface, expectedArguments } of [
 
     // assert
     assert.deepStrictEqual(notifyArguments, expectedNotifyArguments);
+  });
+}
+
+for (const { scope, found, expected } of [
+  {
+    scope: "user",
+    found: "none",
+    expected:
+      "user scope refused: this release does not read its state.json (schema version none), so nothing was changed. Run /claude:plugin reset --scope user to rebuild it.",
+  },
+  {
+    scope: "project",
+    found: "unknown",
+    expected:
+      "project scope refused: this release does not read its state.json (schema version unknown), so nothing was changed. Run /claude:plugin reset --scope project to rebuild it.",
+  },
+] as const) {
+  test(`stateGenerationRefusalText names the ${scope} scope, schema version ${found}, and its reset (GEN-03)`, () => {
+    // act
+    const text = stateGenerationRefusalText(scope, found);
+
+    // assert
+    assert.strictEqual(text, expected);
   });
 }
 
