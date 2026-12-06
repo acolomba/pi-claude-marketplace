@@ -25,8 +25,6 @@
 // `error.message` in the projection input -- `outcome.reason` is the sole
 // field the renderer reads.
 
-import path from "node:path";
-
 import { isRenderablePluginKey } from "../../domain/dependencies.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import {
@@ -884,23 +882,6 @@ function installFailureReasonFields(
   }
 
   return { reason };
-}
-
-/**
- * S3 / PR #51: sentinel wrapping a throw originating in
- * `migrateFirstRunConfig`'s inner `saveConfig` call. The per-scope read-pass
- * catch unwraps `.configFilePath` to attribute the failure row to
- * `claude-plugins.json` (the actual failing file) rather than `state.json`.
- */
-export class MigrateConfigSaveError extends Error {
-  readonly configFilePath: string;
-  override readonly cause: unknown;
-  constructor(configFilePath: string, cause: unknown) {
-    super(`migrateFirstRunConfig saveConfig failed for "${path.basename(configFilePath)}"`);
-    this.name = "MigrateConfigSaveError";
-    this.configFilePath = configFilePath;
-    this.cause = cause;
-  }
 }
 
 /**

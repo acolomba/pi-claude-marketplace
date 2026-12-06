@@ -186,3 +186,18 @@ export function composeLayerMarketplaceCause(gap: LayerMarketplaceGap, scope: Sc
     `or remove ${one ? "the plugin" : "the plugins"} from the ${gap.layer} config.`
   );
 }
+
+/**
+ * D-NBC-06: the cause line of a scope whose base config is absent while its
+ * plan would remove a plugin or a marketplace. It says nothing changed and
+ * gives the two repairs: restore the file, or let `reset --keep-data` write it
+ * from the recorded state (RST-06). No path is interpolated (T-53-02-02).
+ */
+export function composeMissingBaseConfigCause(scope: Scope): string {
+  return (
+    `The base config (${LAYER_CONFIGS.base}) is missing, so applying the configs would remove ` +
+    `plugins or marketplaces that state.json records. Nothing was changed. ` +
+    `Restore ${LAYER_CONFIGS.base}, or run /claude:plugin reset --scope ${scope} --keep-data ` +
+    `to write it from state.json.`
+  );
+}

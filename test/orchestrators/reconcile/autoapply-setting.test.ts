@@ -261,9 +261,8 @@ test("AAP-04: set into the project local config shows the value a more specific 
   verifyBoundary();
 });
 
-test("AAP-04 / MIG-01: set into an absent base config first captures the scope's recorded plugins", async (t) => {
-  // arrange
-  const tree = await createTree(t, "set-migrates");
+/** Records the path marketplace `mp`, with no plugin, in the project scope. */
+async function seedProjectMarketplace(tree: AutoapplyTree): Promise<string> {
   const marketplaceRoot = path.join(tree.cwd, "mp-src");
   await mkdir(tree.project.extensionRoot, { recursive: true });
   await saveState(tree.project.extensionRoot, {
@@ -280,7 +279,15 @@ test("AAP-04 / MIG-01: set into an absent base config first captures the scope's
       },
     },
   });
-  const { ctx, verifyBoundary } = createNotificationBoundary(1);
+  return marketplaceRoot;
+}
+
+test("AAP-04 / D-NBC-06: set into an absent base config refuses with the not-found block when the next apply would remove a record", async (t) => {
+  // arrange
+  const tree = await createTree(t, "set-missing-base");
+  await seedProjectMarketplace(tree);
+  const stateBytes = await readFile(tree.project.stateJsonPath, "utf8");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
 
   // act
   await setAutoapply({
@@ -293,10 +300,54 @@ test("AAP-04 / MIG-01: set into an absent base config first captures the scope's
   });
 
   // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "Some operations have failed.\n\n" +
+        "⊘ claude-plugins.json [project] (failed) {not found}\n" +
+        "  ⊘ claude-plugins.json (failed) {not found}\n" +
+        "    cause: The base config (claude-plugins.json) is missing, so applying the configs would remove plugins or marketplaces that state.json records. Nothing was changed. Restore claude-plugins.json, or run /claude:plugin reset --scope project --keep-data to write it from state.json.\n\n" +
+        "Reconcile pending: 2 failures",
+      severity: "error",
+    },
+  ]);
+  await assert.rejects(readFile(tree.project.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
+  assert.equal(await readFile(tree.project.stateJsonPath, "utf8"), stateBytes);
+  verifyBoundary();
+});
+
+test("AAP-04 / D-NBC-06: set into an absent base config writes it when the local config declares every record", async (t) => {
+  // arrange
+  const tree = await createTree(t, "set-local-declares");
+  const marketplaceRoot = await seedProjectMarketplace(tree);
+  await writeUnder(
+    tree.project.localConfigJsonPath,
+    JSON.stringify({ marketplaces: { mp: { source: marketplaceRoot } } }),
+  );
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await setAutoapply({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: tree.cwd,
+    projectTrusted: true,
+    scope: "project",
+    enabled: true,
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "Set autoapply to on in claude-plugins.json [project].\n\n" +
+        "Autoapply: on (claude-plugins.json [project])\n\n" +
+        "claude-plugins.json [project]: on",
+      severity: "info",
+    },
+  ]);
   assert.deepStrictEqual(JSON.parse(await readFile(tree.project.baseConfigJsonPath, "utf8")), {
     schemaVersion: 1,
-    marketplaces: { mp: { source: marketplaceRoot } },
-    plugins: {},
     autoapply: true,
   });
   verifyBoundary();
@@ -346,7 +397,7 @@ test("AAP-04 / D-03: set writes nothing when another config is invalid and repor
   verifyBoundary();
 });
 
-test("AAP-04 / MIG-01: set into an absent base config beside an invalid local config writes nothing, so the migration can still run", async (t) => {
+test("AAP-04 / D-03: set into an absent base config beside an invalid local config reports that config and writes nothing", async (t) => {
   // arrange
   const tree = await createTree(t, "set-local-invalid");
   await writeUnder(tree.project.localConfigJsonPath, "{");

@@ -15,7 +15,6 @@ import lockfile from "proper-lockfile";
 import { mock, verify, when } from "strong-mock";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
-import { MigrateConfigSaveError } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
 import {
   closeScopePass,
   notifyScopeOutcomes,
@@ -446,39 +445,47 @@ describe("readPassForScope", () => {
     ]);
   });
 
-  test("MIG-01: a recorded scope with no config gains a base config built from its state before it plans", async (t) => {
+  test("D-NBC-06: a recorded scope with no base config whose plan removes a marketplace stops on one not-found row, writes no config, and plans nothing", async (t) => {
     // arrange
-    const scope = await createProjectScope(t, "first-run");
+    const scope = await createProjectScope(t, "missing-base");
     await seedRecordedState(scope);
 
     // act
     const readResult = await readPassForScope(reader, "project", scope.cwd, "adapter");
 
     // assert
-    assert.deepStrictEqual(readResult.plan, planOf({}));
-    assert.deepStrictEqual(JSON.parse(await readFile(scope.project.baseConfigJsonPath, "utf8")), {
-      schemaVersion: 1,
-      marketplaces: { mp: { source: scope.marketplaceRoot } },
-      plugins: {},
+    assert.deepStrictEqual(readResult, {
+      plan: undefined,
+      invalidOutcomes: [
+        {
+          kind: "invalid-block",
+          scope: "project",
+          basename: "claude-plugins.json",
+          reason: "not found",
+          cause: new Error(
+            "The base config (claude-plugins.json) is missing, so applying the configs would remove plugins or marketplaces that state.json records. Nothing was changed. Restore claude-plugins.json, or run /claude:plugin reset --scope project --keep-data to write it from state.json.",
+          ),
+        },
+      ],
     });
+    assert.equal(existsSync(scope.project.baseConfigJsonPath), false);
   });
 
-  test("S3: a refused first-run config write rejects with the base config's attribution", async (t) => {
+  test("D-NBC-06: a scope with no base config whose local config declares every record plans as before and writes no base config", async (t) => {
     // arrange
-    const scope = await createProjectScope(t, "first-run-refused");
+    const scope = await createProjectScope(t, "local-only");
     await seedRecordedState(scope);
-    await scope.setMode(scope.project.scopeRoot, 0o555);
+    await writeUnder(scope.project.localConfigJsonPath, declaring({ mp: scope.marketplaceRoot }));
 
-    // act & assert
-    await assert.rejects(
-      () => readPassForScope(reader, "project", scope.cwd, "adapter"),
-      (error: unknown) => {
-        assert.ok(error instanceof MigrateConfigSaveError);
-        assert.equal(error.configFilePath, scope.project.baseConfigJsonPath);
-        assert.equal((error.cause as NodeJS.ErrnoException).code, "EACCES");
-        return true;
-      },
+    // act
+    const readResult = await readPlainPlanForScope(reader, "project", scope.cwd);
+
+    // assert
+    assert.deepStrictEqual(
+      { plan: readResult.plan, invalidOutcomes: readResult.invalidOutcomes },
+      { plan: planOf({}), invalidOutcomes: [] },
     );
+    assert.equal(existsSync(scope.project.baseConfigJsonPath), false);
   });
 
   test("CFG-03 / I5: an unreadable base config and an invalid local config each report a redacted row and no plan", async (t) => {
@@ -766,19 +773,6 @@ function recordingMove(inputs: McpMigrationInput[]): McpMigrationStep {
   };
 }
 
-/**
- * The atomic writer names its temporary file `<basename>.<digits>` and an
- * EACCES message quotes that name, so the digits differ per run.
- */
-function withoutTempSuffix(outcome: PerEntryOutcome): PerEntryOutcome {
-  return outcome.kind === "invalid-block" && outcome.cause !== undefined
-    ? {
-        ...outcome,
-        cause: new Error(outcome.cause.message.replaceAll(/\.json\.\d+/g, ".json.<tmp>")),
-      }
-    : outcome;
-}
-
 const LOCK_HELD_ROW: PerEntryOutcome = {
   kind: "invalid-block",
   scope: "project",
@@ -902,38 +896,6 @@ describe("openScopePass", () => {
       configOutcomes.map((outcome) => outcome.kind),
       ["invalid-block"],
     );
-  });
-
-  test("S3: a refused first-run config write stops the scope with a row naming the base config and runs no MCP move", async (t) => {
-    // arrange
-    const scope = await createProjectScope(t, "open-first-run-refused");
-    await seedRecordedState(scope);
-    await scope.setMode(scope.project.scopeRoot, 0o555);
-    const pass = accumulators();
-    const moves: McpMigrationInput[] = [];
-
-    // act
-    const readResult = await openScopePass({
-      ...pass,
-      reader,
-      scope: "project",
-      cwd: scope.cwd,
-      mcpImplementation: "adapter",
-      migrateMcpEntries: recordingMove(moves),
-    });
-
-    // assert
-    assert.equal(readResult, undefined);
-    assert.deepStrictEqual(pass.outcomes.map(withoutTempSuffix), [
-      {
-        kind: "invalid-block",
-        scope: "project",
-        basename: "claude-plugins.json",
-        reason: "permission denied",
-        cause: new Error("EACCES: permission denied, open 'claude-plugins.json.<tmp>'"),
-      },
-    ]);
-    assert.deepStrictEqual(moves, []);
   });
 
   test("WR-01: an unparseable state file stops the scope with a state.json row and runs no MCP move", async (t) => {

@@ -44,12 +44,9 @@
 // plan.
 //
 // `emptyReconcilePlan(scope)` is the canonical empty target used by the
-// deferred convergence proof:
-//
-//   planReconcile(mergeScopeConfigs(buildConfigFromState(state, {}), {}), state, scope)
-//     deepEqual emptyReconcilePlan(scope)
-//
-// for any populated state.
+// convergence proof: planning a populated state against a merged config that
+// declares every marketplace and plugin the state records, each as the state
+// holds it, deepEquals `emptyReconcilePlan(scope)`.
 
 import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
