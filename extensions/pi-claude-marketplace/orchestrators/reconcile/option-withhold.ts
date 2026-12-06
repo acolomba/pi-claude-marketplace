@@ -4,10 +4,10 @@
 // the entries that name an option of a plugin whose install record's stored
 // `userConfig` does not parse, and restores them once the record reads again
 // (`bridges/mcp/option-withhold.ts`). It amends APL-D1 (a load changes no
-// installation state) as D-MB-03 and AMIG-01 do: installing or editing a
-// record runs no plugin command, and pi-mcp-adapter would otherwise start the
-// server with blank option values. It runs after the AMIG-01 move, under the
-// scope's state lock, and saves no state. A pristine scope, and a scope with
+// installation state) as D-MB-03 does: installing or editing a record runs no
+// plugin command, and pi-mcp-adapter would otherwise start the server with
+// blank option values. It runs after the read pass, under the scope's state
+// lock, and saves no state. A pristine scope, and a scope with
 // no `mcp-adapter.json`, take no lock and write nothing. A pi-subagents
 // background child runs no MCP step, so it skips this one too (D-MB-12).
 //

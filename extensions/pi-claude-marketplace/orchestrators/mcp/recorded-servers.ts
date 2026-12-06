@@ -2,8 +2,8 @@
 //
 // MREC-01 / D-MB-04: the one reader of a plugin record's `mcpServerConfigs`.
 // Every reader of a record's MCP servers goes through here: the built-in
-// registration, the effective compatibility read, info, mcp-migration, and
-// the hooks bridge's server table.
+// registration, the effective compatibility read, info, and the hooks
+// bridge's server table.
 //
 // MREC-02: a record without the field predates it. Absence never means "no
 // servers": the legacy reader re-resolves the declaration from the recorded
