@@ -77,6 +77,34 @@ function namedByRows(
 }
 
 /**
+ * RST-07: a plugin the rebuild recorded that no row names is a dependency the
+ * install step brought in; it gets one `installed` row marked
+ * `dependency installed`.
+ */
+function pushDependencyRows(
+  outcomes: PerEntryOutcome[],
+  scope: Scope,
+  rebuilt: ExtensionState,
+  named: ReadonlySet<string>,
+): void {
+  for (const [marketplace, record] of Object.entries(rebuilt.marketplaces)) {
+    for (const [plugin, pluginRecord] of Object.entries(record.plugins)) {
+      if (!named.has(`${marketplace}/${plugin}`)) {
+        outcomes.push({
+          kind: "plugin-installed",
+          scope,
+          marketplace,
+          plugin,
+          version: pluginRecord.version,
+          dependencies: [],
+          dependencyInstalled: true,
+        });
+      }
+    }
+  }
+}
+
+/**
  * RST-07: the rows of what the reset removed for good. The rebuild reports
  * what it brings back; a plugin or a marketplace recorded before the sweep,
  * which the scope no longer records and which no row names, gets one
@@ -87,8 +115,8 @@ function pushRemovedRows(
   scope: Scope,
   swept: ExtensionState,
   rebuilt: ExtensionState,
+  named: ReturnType<typeof namedByRows>,
 ): void {
-  const named = namedByRows(outcomes, scope);
   for (const [marketplace, record] of Object.entries(swept.marketplaces)) {
     const kept = rebuilt.marketplaces[marketplace];
     for (const [plugin, pluginRecord] of Object.entries(record.plugins)) {
@@ -107,6 +135,18 @@ function pushRemovedRows(
       outcomes.push({ kind: "mp-removed", scope, marketplace });
     }
   }
+}
+
+/** RST-07: the rows the rebuild's own steps leave out, all read against the rows before them. */
+function pushUnreportedRows(
+  outcomes: PerEntryOutcome[],
+  scope: Scope,
+  swept: ExtensionState,
+  rebuilt: ExtensionState,
+): void {
+  const named = namedByRows(outcomes, scope);
+  pushDependencyRows(outcomes, scope, rebuilt, named.plugins);
+  pushRemovedRows(outcomes, scope, swept, rebuilt, named);
 }
 
 /** Drops the hooks routing of every plugin the sweep removed, as `uninstall` does. */
@@ -179,7 +219,7 @@ async function resetScope(run: ResetRun, scope: Scope): Promise<void> {
     const rebuilt = await composition.loadState(locations.extensionRoot, {
       persistMigration: false,
     });
-    pushRemovedRows(accumulators.outcomes, scope, swept, rebuilt);
+    pushUnreportedRows(accumulators.outcomes, scope, swept, rebuilt);
   });
 }
 

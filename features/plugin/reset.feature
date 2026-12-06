@@ -177,10 +177,11 @@ Feature: Plugin reset
       | tally label         | Reset                     |
       | tally failures      | 0                         |
       | tally warnings      | 0                         |
-      | tally success count | 2                         |
+      | tally success count | 3                         |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | marketplace status | id        | name | status    | reasons | scope   | version |
-      | tools            | project           | added              | app@tools | app  | installed |         | project | 1.0.0   |
+      | marketplace name | marketplace scope | marketplace status | id        | name | status    | reasons              | scope   | version |
+      | tools            | project           | added              | app@tools | app  | installed |                      | project | 1.0.0   |
+      | tools            | project           | added              | lib@tools | lib  | installed | dependency installed | project | 1.2.0   |
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |

@@ -348,6 +348,14 @@ function twoMarketplaces(scope: Scope): ExtensionState {
   };
 }
 
+const installedP = {
+  kind: "plugin-installed",
+  scope: "project",
+  marketplace: "a",
+  plugin: "p",
+  dependencies: [],
+} as const satisfies PerEntryOutcome;
+
 function onlyMarketplaceA(scope: Scope): ExtensionState {
   return {
     schemaVersion: 3,
@@ -372,7 +380,7 @@ test("a marketplace the rebuild did not bring back gets one removed row, and a p
     {
       sweep: twoMarketplaces,
       rebuild: (_scope, accumulators) => {
-        accumulators.outcomes.push(installFailed);
+        accumulators.outcomes.push(installedP, installFailed);
         return Promise.resolve();
       },
       load: (scope) => Promise.resolve(onlyMarketplaceA(scope)),
@@ -386,6 +394,7 @@ test("a marketplace the rebuild did not bring back gets one removed row, and a p
 
   // assert
   assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [
+    installedP,
     installFailed,
     { kind: "mp-removed", scope: "project", marketplace: "b" },
   ]);
@@ -406,6 +415,10 @@ test("a plugin recorded before and missing after, which no row names, gets an un
           }),
         },
       }),
+      rebuild: (_scope, accumulators) => {
+        accumulators.outcomes.push(installedP);
+        return Promise.resolve();
+      },
       load: (scope) => Promise.resolve(onlyMarketplaceA(scope)),
     },
     { scope: "project" },
@@ -417,12 +430,51 @@ test("a plugin recorded before and missing after, which no row names, gets an un
 
   // assert
   assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [
+    installedP,
     {
       kind: "plugin-uninstalled",
       scope: "project",
       marketplace: "a",
       plugin: "r",
       version: "2.0.0",
+    },
+  ]);
+});
+
+test("a plugin the rebuild recorded that no row names gets a dependency installed row with its version (RST-07)", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const harness = createResetHarness(
+    cwd,
+    {
+      sweep: () => emptyState(),
+      load: (scope) =>
+        Promise.resolve({
+          schemaVersion: 3,
+          marketplaces: {
+            a: marketplaceRecord("a", scope, "/catalog-a", {
+              lib: { ...pluginRecord("/catalog-a/lib", true), version: "1.2.0" },
+            }),
+          },
+        }),
+    },
+    { scope: "project" },
+  );
+  const resetScopes = createResetScopes(harness.composition);
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [
+    {
+      kind: "plugin-installed",
+      scope: "project",
+      marketplace: "a",
+      plugin: "lib",
+      version: "1.2.0",
+      dependencies: [],
+      dependencyInstalled: true,
     },
   ]);
 });
