@@ -781,3 +781,159 @@ test("AFILE-04: a sweep that rewrites mcp-adapter.json reports its notices and k
   );
   assert.deepStrictEqual(options.outcomes, []);
 });
+
+/** The marked entry of plugin `gone` of `mp`, which no record names, beside the user's `mine`. */
+const LEGACY_MCP_JSON =
+  '{"mcpServers":{"gone":{"command":"gone","_piClaudeMarketplace":{"plugin":"gone","marketplace":"mp"}},"mine":{"command":"mine","args":["--port","1"]}}}\n';
+
+const USER_MCP_JSON = { mcpServers: { mine: { command: "mine", args: ["--port", "1"] } } };
+
+test("RST-05: removes the marked mcp.json entries and keeps the user's entry with its value", async (t) => {
+  // arrange
+  const locations = await createScope(t, "legacy-mcp");
+  await seedPopulatedScope(locations);
+  await writeFile(locations.mcpJsonPath, LEGACY_MCP_JSON, "utf8");
+  await writeFile(locations.mcpAdapterJsonPath, ADAPTER_WITH_OWNED_ENTRY, "utf8");
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(await readJson(locations.mcpJsonPath), USER_MCP_JSON);
+  assert.deepStrictEqual(await readJson(locations.mcpAdapterJsonPath), {
+    mcpServers: { mine: { command: "mine" } },
+  });
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
+test("RST-05 / D-NBC-05: an mcp.json that does not parse refuses the scope before the config write and changes no byte", async (t) => {
+  // arrange
+  const locations = await createScope(t, "legacy-mcp-unparseable");
+  await seedScopeWithoutBaseConfig(locations);
+  await writeFile(locations.mcpJsonPath, '{"mcpServers":', "utf8");
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "mcp.json", reason: "unreadable" },
+  ]);
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+  assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
+});
+
+test("RST-02 / RST-05: a scope with no extension root still loses its marked mcp.json entries", async (t) => {
+  // arrange
+  const locations = await createScope(t, "legacy-mcp-no-root");
+  await mkdir(locations.scopeRoot, { recursive: true });
+  await writeFile(locations.mcpJsonPath, LEGACY_MCP_JSON, "utf8");
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
+  assert.deepStrictEqual(await readJson(locations.mcpJsonPath), USER_MCP_JSON);
+  assert.strictEqual(await pathExists(locations.extensionRoot), false);
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
+test("RST-05: a scope with no extension root and an mcp.json that does not parse removes nothing", async (t) => {
+  // arrange
+  const locations = await createScope(t, "legacy-mcp-no-root-unparseable");
+  await writeUnder(locations.agentsDir, { "pi-claude-marketplace-a.md": OWNED_AGENT });
+  await writeFile(locations.mcpJsonPath, '{"mcpServers":', "utf8");
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "mcp.json", reason: "unreadable" },
+  ]);
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+});
+
+test("AFILE-04: a sweep that rewrites mcp.json reports that it dropped the comments", async (t) => {
+  // arrange
+  const locations = await createScope(t, "legacy-mcp-comments");
+  await seedPopulatedScope(locations);
+  await writeFile(
+    locations.mcpJsonPath,
+    '{\n  // user note\n  "mcpServers": {"gone":{"command":"gone","_piClaudeMarketplace":{"plugin":"gone","marketplace":"mp"}},"mine":{"command":"mine"}}\n}\n',
+    "utf8",
+  );
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(options.mcpConfigNotices, [
+    { kind: "comments-dropped", scope: "project", file: "mcp.json" },
+  ]);
+  assert.deepStrictEqual(await readJson(locations.mcpJsonPath), {
+    mcpServers: { mine: { command: "mine" } },
+  });
+});
+
+test("D-NBC-05: an mcp.json that cannot be rewritten stops the sweep with one row and keeps state.json", async (t) => {
+  // arrange
+  assert.ok(await chmodDeniesThisProcess(), CHMOD_DENIAL_HINT);
+  const locations = await createScope(t, "legacy-mcp-stuck");
+  await seedPopulatedScope(locations);
+  await writeFile(locations.mcpJsonPath, LEGACY_MCP_JSON, "utf8");
+  const stateBytes = await readFile(locations.stateJsonPath);
+  await chmod(locations.scopeRoot, 0o555);
+  t.after(() => chmod(locations.scopeRoot, 0o755).catch(() => undefined));
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+  await chmod(locations.scopeRoot, 0o755);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "mcp.json", reason: "permission denied" },
+  ]);
+  assert.strictEqual(await readFile(locations.mcpJsonPath, "utf8"), LEGACY_MCP_JSON);
+  assert.deepStrictEqual(await readFile(locations.stateJsonPath), stateBytes);
+});
+
+test("RST-05: removes the recorded envelopes from the former saved directory and keeps the user's file", async (t) => {
+  // arrange
+  const locations = await createScope(t, "former-workflows");
+  const formerDirectory = locations.formerWorkflowsSavedDir;
+  assert.ok(formerDirectory !== undefined);
+  await seedPopulatedScope(
+    locations,
+    recordedState(path.dirname(locations.scopeRoot), { p: ["mp-p-hello"] }),
+  );
+  await writeUnder(formerDirectory, {
+    "mp-p-hello.json": '{"name":"mp-p-hello"}\n',
+    "mine.json": '{"name":"mine"}\n',
+  });
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView({ p: ["mp-p-hello"] }) });
+  assert.deepStrictEqual(await treeOf(formerDirectory), {
+    "mine.json": Buffer.from('{"name":"mine"}\n'),
+  });
+  assert.deepStrictEqual(options.outcomes, []);
+});

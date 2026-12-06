@@ -28,12 +28,15 @@ import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 import { classifyReadPassThrow } from "../reconcile/apply-outcomes.ts";
 
 import { configFromEarlierState, readEarlierState } from "./legacy/earlier-state.ts";
+import { removeFormerWorkflows } from "./legacy/former-workflows.ts";
+import { readLegacyMcpJson, removeLegacyMcpJsonEntries } from "./legacy/mcp-json.ts";
 import {
   clearExtensionRoot,
   removeOwnedAgents,
   removeRecordedWorkflows,
 } from "./sweep-removals.ts";
 
+import type { McpConfigDoc } from "../../bridges/mcp/adapter-doc.ts";
 import type { ConfigLoadResult, ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopeLoadOutcome } from "../../persistence/config-merge.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
@@ -61,6 +64,11 @@ const SWEEP_LABEL = "reset sweep";
 
 /** One removal of the sweep, in the order D-NBC-05 fixes. */
 type SweepStep = () => Promise<RemovalFailure | undefined>;
+
+/** The legacy `mcp.json` as read; no document means no marked entry. */
+interface LegacyMcpRead {
+  readonly document: McpConfigDoc | undefined;
+}
 
 /**
  * Sweeps one scope. Returns `swept` when it ran to the end, `untouched` when
@@ -101,11 +109,12 @@ function sweepBoundary(locations: ScopedLocations): string {
 }
 
 /**
- * RST-02: a scope with no extension root holds no records, but the agent files
- * and the `mcp-adapter.json` entries this extension wrote carry its markers, so
- * the sweep still removes them. The lock file lives in the root, and the lock
- * helper creates nothing; creating the root to lock it would leave a root the
- * scope did not have, so these two marker-checked removals run unlocked.
+ * RST-02 / RST-05: a scope with no extension root holds no records, but the
+ * agent files and the `mcp-adapter.json` and `mcp.json` entries this extension
+ * wrote carry its markers, so the sweep still removes them. The lock file
+ * lives in the root, and the lock helper creates nothing; creating the root to
+ * lock it would leave a root the scope did not have, so these marker-checked
+ * removals run unlocked.
  */
 async function sweepWithoutRoot(
   locations: ScopedLocations,
@@ -115,8 +124,14 @@ async function sweepWithoutRoot(
     return UNTOUCHED;
   }
 
+  const legacyMcp = await readLegacyMcp(locations, options.outcomes);
+  if (legacyMcp === undefined) {
+    return undefined;
+  }
+
   return runSteps(options.outcomes, locations.scope, EMPTY_VIEW, [
     () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
+    () => removeLegacyMcpEntries(locations, legacyMcp.document, options.mcpConfigNotices),
     () => removeOwnedAgents(locations.agentsDir),
   ]);
 }
@@ -139,6 +154,13 @@ async function sweepLocked(
     return UNTOUCHED;
   }
 
+  // RST-05 / D-NBC-05: every file the sweep reads is read before its first
+  // write, so an `mcp.json` that does not parse leaves the scope as it was.
+  const legacyMcp = await readLegacyMcp(locations, options.outcomes);
+  if (legacyMcp === undefined) {
+    return undefined;
+  }
+
   if (projection !== undefined) {
     if (!(await writeConfigFromRecords(locations, projection, options.outcomes))) {
       return undefined;
@@ -153,7 +175,9 @@ async function sweepLocked(
 
   return runSteps(options.outcomes, locations.scope, view, [
     () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
+    () => removeLegacyMcpEntries(locations, legacyMcp.document, options.mcpConfigNotices),
     () => removeRecordedWorkflows(locations, view.workflowNames),
+    () => removeFormerWorkflows(locations, view.workflowNames),
     () => removeOwnedAgents(locations.agentsDir),
     () => clearExtensionRoot(locations, options.keepData),
     async () => {
@@ -236,6 +260,45 @@ async function removeOwnedMcpEntries(
     return undefined;
   } catch (error: unknown) {
     return { basename: path.basename(locations.mcpAdapterJsonPath), error };
+  }
+}
+
+/**
+ * RST-05: reads the scope's `mcp.json`, which releases before 0.20 wrote
+ * plugin servers into. A refusal pushes its row and returns `undefined`.
+ */
+async function readLegacyMcp(
+  locations: ScopedLocations,
+  outcomes: PerEntryOutcome[],
+): Promise<LegacyMcpRead | undefined> {
+  try {
+    return { document: await readLegacyMcpJson(locations.mcpJsonPath) };
+  } catch (error: unknown) {
+    outcomes.push(failureRow(locations.scope, path.basename(locations.mcpJsonPath), error));
+    return undefined;
+  }
+}
+
+/**
+ * RST-05 / AFILE-04: removes the marked `mcp.json` entries, right after the
+ * `mcp-adapter.json` ones, and keeps every entry of the user's.
+ */
+async function removeLegacyMcpEntries(
+  locations: ScopedLocations,
+  document: McpConfigDoc | undefined,
+  notices: McpConfigNotice[],
+): Promise<RemovalFailure | undefined> {
+  if (document === undefined) {
+    return undefined;
+  }
+
+  try {
+    notices.push(
+      ...(await removeLegacyMcpJsonEntries(locations.mcpJsonPath, document, locations.scope)),
+    );
+    return undefined;
+  } catch (error: unknown) {
+    return { basename: path.basename(locations.mcpJsonPath), error };
   }
 }
 

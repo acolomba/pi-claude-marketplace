@@ -1,4 +1,3 @@
-// fallow-ignore-file unused-file -- consumed once the reset sweep calls it (RST-05)
 // orchestrators/reset/legacy/former-workflows.ts
 //
 // RST-05: removes the workflow envelopes that releases 0.20.0 to 0.21.x saved
