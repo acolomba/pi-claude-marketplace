@@ -16,6 +16,7 @@ import {
   sourceMismatchOutcomes,
   stagingDiagnosticsOf,
   withMoveClone,
+  type ConfigWrittenOutcome,
   type InvalidBlockOutcome,
   type LayerMarketplaceGapOutcome,
   type MpAddedOutcome,
@@ -259,6 +260,16 @@ void ({
   basename: "claude-plugins.local.json",
   cause: new Error("the local layer declares alpha@mp without its marketplace"),
 } satisfies LayerMarketplaceGapOutcome);
+void ({
+  kind: "config-written",
+  scope: "project",
+  basename: "claude-plugins.json",
+} satisfies ConfigWrittenOutcome);
+void ({
+  kind: "config-written",
+  scope: "project",
+  basename: "claude-plugins.json",
+} satisfies PerEntryOutcome);
 void ({
   kind: "plugin-converged",
   scope: "project",
@@ -522,6 +533,17 @@ void ({
   basename: "claude-plugins.local.json",
   // @ts-expect-error a layer marketplace gap always carries the cause that names the repair
 } satisfies LayerMarketplaceGapOutcome);
+void ({
+  kind: "config-written",
+  scope: "project",
+  // @ts-expect-error a written config always names its file by basename (RST-06)
+} satisfies ConfigWrittenOutcome);
+void ({
+  kind: "config-written",
+  scope: "project",
+  // @ts-expect-error a written config uses basename instead of a marketplace field
+  marketplace: "claude-plugins.json",
+} satisfies ConfigWrittenOutcome);
 void ({
   // @ts-expect-error per-entry outcomes reject unknown discriminants
   kind: "plugin-updated",

@@ -605,6 +605,26 @@ describe("buildReconcileAppliedCascade", () => {
     assert.deepStrictEqual(cascade, { kind: "reconcile-applied-cascade", marketplaces: [] });
   });
 
+  test("RST-06: sorts the written config's block by name among the marketplace blocks", () => {
+    // arrange
+    const outcomes: readonly PerEntryOutcome[] = [
+      { kind: "mp-added", scope: "project", marketplace: "fixtures" },
+      { kind: "config-written", scope: "project", basename: "claude-plugins.json" },
+    ];
+
+    // act
+    const cascade = buildReconcileAppliedCascade(outcomes);
+
+    // assert
+    assert.deepStrictEqual(cascade, {
+      kind: "reconcile-applied-cascade",
+      marketplaces: [
+        { name: "claude-plugins.json", scope: "project", status: "added", plugins: [] },
+        { name: "fixtures", scope: "project", status: "added", plugins: [] },
+      ],
+    });
+  });
+
   test("keeps the marketplace reasons brace off a partial remove while a failed remove keeps its own", () => {
     // arrange
     const outcomes: readonly PerEntryOutcome[] = [
