@@ -28,6 +28,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
@@ -511,6 +512,122 @@ test("WR-01: a project state file that cannot be parsed is one warning row, out 
   ]);
   assert.equal(await readFile(scope.project.stateJsonPath, "utf8"), "{ not json");
   verifyBoundary();
+});
+
+/** GEN-02: the generation a scope of another generation names in these cases. */
+const OTHER_GENERATION = STATE_SCHEMA_VERSION + 1;
+
+/** GEN-02: the warning a load prints for a scope of another generation. */
+function generationWarning(scope: Scope): { message: string; severity: "warning" } {
+  return {
+    message:
+      `${scope} scope skipped: this release does not read its state.json ` +
+      `(schema version ${OTHER_GENERATION}). Run /claude:plugin reset --scope ${scope} to rebuild it.`,
+    severity: "warning",
+  };
+}
+
+/** GEN-02: the pending block of a scope that declares the uninstalled `hello@mp`. */
+function pendingHello(scope: Scope): { message: string } {
+  return {
+    message:
+      `● mp [${scope}]\n  ● hello (will install)\n\nReconcile pending: 1 success` + APPLY_TRAILER,
+  };
+}
+
+/**
+ * GEN-02: a tree where each scope listed in `skipped` holds a state.json of
+ * another generation, and every scope's base config declares the uninstalled
+ * `hello@mp` and sets `autoapply` (left out of the file when undefined).
+ */
+async function createSkippedScope(
+  t: TestContext,
+  label: string,
+  skipped: readonly Scope[],
+  autoapply?: boolean,
+): Promise<LoadScope> {
+  const scope = await createLoadScope(t, label);
+  for (const locations of [scope.project, scope.user]) {
+    await seedInstalled(scope, locations, {}, ["hello"]);
+    await writeUnder(
+      locations.baseConfigJsonPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        marketplaces: { mp: { source: scope.marketplaceRoot } },
+        plugins: { "hello@mp": {} },
+        autoapply,
+      }),
+    );
+    if (skipped.includes(locations.scope)) {
+      await writeUnder(
+        locations.stateJsonPath,
+        JSON.stringify({ schemaVersion: OTHER_GENERATION, marketplaces: {} }),
+      );
+    }
+  }
+
+  return scope;
+}
+
+test("GEN-02: a project scope of another generation is one warning before the user scope's pending block, and its files stay as they were", async (t) => {
+  // arrange
+  const scope = await createSkippedScope(t, "project-generation", ["project"]);
+  const before = await scopeFiles(scope.project);
+  const treeBefore = await retryTree(scope.project.scopeRoot);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+
+  // act
+  await load({ ctx, cwd: scope.cwd });
+
+  // assert
+  assert.deepStrictEqual(notifications, [generationWarning("project"), pendingHello("user")]);
+  assert.deepStrictEqual(await scopeFiles(scope.project), before);
+  assert.deepStrictEqual(await retryTree(scope.project.scopeRoot), treeBefore);
+  verifyBoundary();
+});
+
+test("GEN-02: a user scope of another generation is one warning before the project scope's pending block, and its files stay as they were", async (t) => {
+  // arrange
+  const scope = await createSkippedScope(t, "user-generation", ["user"]);
+  const before = await scopeFiles(scope.user);
+  const treeBefore = await retryTree(scope.user.scopeRoot);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+
+  // act
+  await load({ ctx, cwd: scope.cwd });
+
+  // assert
+  assert.deepStrictEqual(notifications, [generationWarning("user"), pendingHello("project")]);
+  assert.deepStrictEqual(await scopeFiles(scope.user), before);
+  assert.deepStrictEqual(await retryTree(scope.user.scopeRoot), treeBefore);
+  verifyBoundary();
+});
+
+test("GEN-02 / NFR-2: a refused generation warning still lets the load run", async (t) => {
+  // arrange
+  const scope = await createSkippedScope(t, "generation-refused", ["project"]);
+  const attempted: string[] = [];
+  const ctx: LoadReconcileOptions["ctx"] = {
+    mode: "tui",
+    hasUI: true,
+    ui: {
+      notify: (message: string): void => {
+        attempted.push(message);
+        if (attempted.length === 1) {
+          throw new Error("host notification refused");
+        }
+      },
+    },
+  };
+
+  // act
+  await load({ ctx, cwd: scope.cwd });
+
+  // assert
+  assert.deepStrictEqual(attempted, [
+    generationWarning("project").message,
+    pendingHello("user").message,
+  ]);
 });
 
 test("D-22 / AMIG-04: the MCP move runs for each readable scope with the plan its read pass computed", async (t) => {

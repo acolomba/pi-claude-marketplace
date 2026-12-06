@@ -56,6 +56,15 @@
 // IL-2: one migration notice, then the pending block, then the warnings; a load
 // with nothing to report is silent (RECON-05).
 //
+// GEN-02: before anything else, the load asks the generation probe
+// (`state-generation.ts`) which scopes hold a `state.json` of another
+// generation. The probe reads through the load's own reader with no migration
+// write, so it writes and locks nothing. Each such scope gets one
+// `state-generation-skipped` warning, project first, before any other row of
+// the load, and then no read pass, MCP move, pending block, warning row or
+// hook routing rebuild: every file under it stays as it was. A failed warning
+// is debug-logged and the load goes on (NFR-2).
+//
 // NFR-5: this module is outside `NETWORK_SEAMS` in eslint.config.js. It names
 // no git surface. Its read-only pass calls no operation that clones; only the
 // injected apply step, run when autoapply is on, may reach the network
@@ -66,7 +75,12 @@ import { locationsFor } from "../../persistence/locations.ts";
 import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
-import { notifyMcpMigration, notifyReconcileAborted } from "../../shared/notification-dispatch.ts";
+import {
+  notifyMcpMigration,
+  notifyReconcileAborted,
+  notifyStateGenerationSkipped,
+} from "../../shared/notification-dispatch.ts";
+import { otherGenerationScopes } from "../state-generation.ts";
 
 import { composePendingReport, notifyPendingReport } from "./pending.ts";
 import { closeScopePass, notifyScopeOutcomes, openScopePass } from "./read-pass.ts";
@@ -102,6 +116,32 @@ export interface LoadReconcileOptions {
 
 const SCOPES: readonly Scope[] = ["project", "user"];
 
+/** GEN-02: `scopes` without the `skipped` ones, in their order. */
+function without(scopes: readonly Scope[], skipped: readonly Scope[]): readonly Scope[] {
+  return scopes.filter((scope) => !skipped.includes(scope));
+}
+
+/**
+ * GEN-02: warns once for each scope of another generation, project first, and
+ * returns those scopes. A refused warning is debug-logged, so the load goes on
+ * (NFR-2).
+ */
+async function warnOtherGenerations(
+  reader: ReconcileStateReader,
+  opts: LoadReconcileOptions,
+): Promise<readonly Scope[]> {
+  const others = await otherGenerationScopes(opts.cwd, { read: reader.loadState });
+  for (const { scope, found } of others) {
+    try {
+      notifyStateGenerationSkipped(opts.ctx, opts.run, scope, found);
+    } catch (notifyErr) {
+      hookDebugLog(`state-generation notify failed: ${errorMessage(notifyErr)}`, "env");
+    }
+  }
+
+  return others.map(({ scope }) => scope);
+}
+
 /** MGRT-02 / AMIG-01: the MCP move of a pi-subagents background child, which moves nothing. */
 const NO_MCP_MOVE: McpMigrationStep = () => Promise.resolve();
 
@@ -117,6 +157,7 @@ const NO_MCP_MOVE: McpMigrationStep = () => Promise.resolve();
 async function autoapplyScopes(
   applyReconcile: (opts: ApplyReconcileOptions) => Promise<void>,
   opts: LoadReconcileOptions,
+  skipped: readonly Scope[],
 ): Promise<readonly Scope[]> {
   const files = await loadAutoapplyFiles(
     locationsFor("project", opts.cwd),
@@ -130,7 +171,7 @@ async function autoapplyScopes(
     return applyLoadScopes(applyReconcile, opts);
   }
 
-  return SCOPES;
+  return without(SCOPES, skipped);
 }
 
 /** D-LOC-01: the apply step of an autoapply load, and the scopes the read-only pass still covers. */
@@ -165,8 +206,9 @@ async function loadReconcileWithReader(
   reader: ReconcileStateReader,
   applyReconcile: (opts: ApplyReconcileOptions) => Promise<void>,
   opts: LoadReconcileOptions,
+  skipped: readonly Scope[],
 ): Promise<void> {
-  const scopes = await autoapplyScopes(applyReconcile, opts);
+  const scopes = await autoapplyScopes(applyReconcile, opts, skipped);
   if (scopes.length === 0) {
     return;
   }
@@ -241,11 +283,12 @@ export function createLoadReconcile(
   env: SubagentChildEnv = process.env,
 ): (opts: LoadReconcileOptions) => Promise<void> {
   return async function loadReconcile(opts: LoadReconcileOptions): Promise<void> {
+    const skipped = await warnOtherGenerations(reader, opts);
     if (isSubagentChild(env)) {
       await readOnlyPass(reader, SCOPES, { ...opts, migrateMcpEntries: NO_MCP_MOVE });
       return;
     }
 
-    await loadReconcileWithReader(reader, applyReconcile, opts);
+    await loadReconcileWithReader(reader, applyReconcile, opts, skipped);
   };
 }
