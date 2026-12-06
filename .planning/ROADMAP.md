@@ -96,7 +96,7 @@ after Phase 4.
 - [x] **Phase 1: Reset Command** - A user runs `/claude:plugin reset` to delete everything the extension created in a scope and rebuild the scope from its `claude-plugins.json` (completed 2026-12-05)
 - [x] **Phase 2: Reset for Earlier Releases** - `reset` also removes what earlier releases left, and writes `claude-plugins.json` from the old state when a scope has none (completed 2026-12-06)
 - [x] **Phase 3: Generation Stamp** - A scope of another generation gets one warning that names `reset` and is never changed, and no code converts an older `state.json` (completed 2026-12-06)
-- [ ] **Phase 4: Load Without Migrations** - A load, `apply`, `pending`, and `autoapply` migrate nothing: no config written from state, no `mcp.json` move, and no command reads `mcp.json`
+- [x] **Phase 4: Load Without Migrations** - A load, `apply`, `pending`, and `autoapply` migrate nothing: no config written from state, no `mcp.json` move, and no command reads `mcp.json` (completed 2026-12-06)
 - [ ] **Phase 5: Complete Records** - Every install writes every record field, and every reader takes MCP servers, hook entries, options, skill names, and agent grants from the record alone
 - [ ] **Phase 6: Legacy Fence** - The small legacy branches are gone, and a lint rule keeps every legacy name and path inside `reset`
 - [ ] **Phase 7: Documentation** - The READMEs, the CHANGELOG, the recorded decisions, `AGENTS.md`, and the codebase map describe `reset` and the upgrade step
@@ -306,7 +306,7 @@ after Phase 4.
   2. A load in a scope whose `mcp.json` holds an entry the extension marked moves nothing, prints no move notice, and leaves `mcp.json` and `mcp-adapter.json` byte-identical (RMV-03).
   3. Installing, updating, and uninstalling a plugin with MCP servers leave a marked entry in `mcp.json` byte-identical, and the servers still reach `mcp-adapter.json` or Pi's built-in MCP (RMV-03).
   4. `persistence/migrate-config.ts`, `orchestrators/reconcile/mcp-migration.ts`, `bridges/mcp/legacy.ts`, and the `notifyMcpMigration` message family are gone with their unit tests, integration tests, and feature scenarios, and `npm run check` passes (RMV-02, RMV-03).
-**Plans**: 5/5 plans executed
+**Plans**: 5/5 plans complete
 **Wave 1**
 - [x] 04-01-PLAN.md — the MIG-01 first-run config migration goes, and in the same commit the D-NBC-06 fail-safe stops a scope with no `claude-plugins.json` whose plan would uninstall or remove something on one failed row in the load, the autoapply load, `apply`, `pending`, and `autoapply`; then the comments, the module README, the cucumber rules, and PROJECT.md (RMV-02). Wave 1, autonomous.
 - [x] 04-02-PLAN.md — the unstage behind `uninstall`, `disable`, and `prune`, the update swap, and the prune rollback touch only `mcp-adapter.json`, with `McpUnstagePartialError` gone; `legacy-entries.feature` with the uninstall and update scenarios (RMV-03). Wave 1, autonomous.
@@ -372,7 +372,7 @@ after Phase 4.
 | 1. Reset Command | 8/8 | Complete    | 2026-12-05 |
 | 2. Reset for Earlier Releases | 8/8 | Complete    | 2026-12-06 |
 | 3. Generation Stamp | 11/11 | Complete    | 2026-12-06 |
-| 4. Load Without Migrations | 5/5 | In Progress | - |
+| 4. Load Without Migrations | 5/5 | Complete    | 2026-12-06 |
 | 5. Complete Records | 0/TBD | Not started | - |
 | 6. Legacy Fence | 0/TBD | Not started | - |
 | 7. Documentation | 0/TBD | Not started | - |

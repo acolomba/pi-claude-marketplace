@@ -35,8 +35,8 @@
 ### Removal (RMV)
 
 - [x] **RMV-01**: No code converts an older `state.json`. The legacy fills, the background rewrite, its `console.warn`, and the rule-pack exemption for it are gone.
-- [ ] **RMV-02**: No code outside `reset` writes `claude-plugins.json` from state. The first-run migration leaves the load, `apply`, `pending`, and `autoapply`.
-- [ ] **RMV-03**: The load-time move from `mcp.json` to `mcp-adapter.json` and its notice are gone, and install, update, and uninstall no longer read `mcp.json`.
+- [x] **RMV-02**: No code outside `reset` writes `claude-plugins.json` from state. The first-run migration leaves the load, `apply`, `pending`, and `autoapply`.
+- [x] **RMV-03**: The load-time move from `mcp.json` to `mcp-adapter.json` and its notice are gone, and install, update, and uninstall no longer read `mcp.json`.
 - [ ] **RMV-04**: Every reader takes a record's MCP servers, hook entries, options, and skill names from the record alone, and re-resolves none of them from plugin files.
 - [ ] **RMV-05**: The legacy agent grant translation and the pre-0.10 agent marker exist only in `reset`.
 - [ ] **RMV-06**: The smaller legacy branches are gone: `sha-<12>` versions, string sources and pre-hosted url sources in state, the legacy clone-URL lookup, the numbers-only marker defaults, the guard for unescaped entries, the missing-baseline fallback in `marketplace update`, and the kill path for children that an earlier release spawned.
@@ -80,8 +80,8 @@ None.
 | GEN-04 | Phase 3 | Complete |
 | GEN-05 | Phase 5 | Pending |
 | RMV-01 | Phase 3 | Complete |
-| RMV-02 | Phase 4 | Pending |
-| RMV-03 | Phase 4 | Pending |
+| RMV-02 | Phase 4 | Complete |
+| RMV-03 | Phase 4 | Complete |
 | RMV-04 | Phase 5 | Pending |
 | RMV-05 | Phase 5 | Pending |
 | RMV-06 | Phase 6 | Pending |
