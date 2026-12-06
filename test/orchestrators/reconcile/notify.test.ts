@@ -18,6 +18,7 @@ import {
   resolvePendingForceInstalls,
   type PendingInstallCandidate,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/notify.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   DependencyCascadeError,
   GitCommandError,
@@ -2700,7 +2701,7 @@ describe("buildReconcilePendingNotification", () => {
       plugins,
     });
     const state: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "old-mp": marketplace("old-mp", { p1: plugin("1.0.0") }),
         mp: marketplace("mp", { cr: plugin("2.1.0") }),

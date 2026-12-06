@@ -16,6 +16,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/plan.ts";
 import { emptyReconcilePlan } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import { mergeScopeConfigs } from "../../../extensions/pi-claude-marketplace/persistence/config-merge.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import type { ScopeSatisfactionVerdict } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/dependency-verdict.ts";
 import type {
@@ -112,7 +113,7 @@ function pluginRecord(
 }
 
 function stateWith(marketplaces: Record<string, MarketplaceRecord> = {}): ExtensionState {
-  return { schemaVersion: 3, marketplaces: { ...marketplaces } };
+  return { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: { ...marketplaces } };
 }
 
 // D-04-05: one retained marketplace holding a dependency-provenance record and
