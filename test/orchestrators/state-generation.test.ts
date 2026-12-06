@@ -112,23 +112,23 @@ test("ignores a read that fails with another error", async (t) => {
   assert.deepStrictEqual(others, []);
 });
 
-test("reads each scope once, project first, with no migration write", async (t) => {
+test("reads each scope once, project first", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "state-generation-reads-");
-  const reads: Array<{ extensionRoot: string; persistMigration: false }> = [];
+  const reads: string[] = [];
 
   // act
   await otherGenerationScopes(environment.cwd, {
-    read: (extensionRoot, options) => {
-      reads.push({ extensionRoot, persistMigration: options.persistMigration });
+    read: (extensionRoot) => {
+      reads.push(extensionRoot);
       return Promise.resolve(undefined);
     },
   });
 
   // assert
   assert.deepStrictEqual(reads, [
-    { extensionRoot: extensionRootOf(environment, "project"), persistMigration: false },
-    { extensionRoot: extensionRootOf(environment, "user"), persistMigration: false },
+    extensionRootOf(environment, "project"),
+    extensionRootOf(environment, "user"),
   ]);
 });
 

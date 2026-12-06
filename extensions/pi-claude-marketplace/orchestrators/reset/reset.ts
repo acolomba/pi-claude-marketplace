@@ -245,9 +245,7 @@ async function resetScope(run: ResetRun, scope: Scope): Promise<void> {
   await resyncBuiltin(run);
   await rebuildScope(run, scope);
   await runScopeIsolated(scope, accumulators.outcomes, async () => {
-    const rebuilt = await composition.loadState(locations.extensionRoot, {
-      persistMigration: false,
-    });
+    const rebuilt = await composition.loadState(locations.extensionRoot);
     pushUnreportedRows(accumulators.outcomes, scope, swept.view, rebuilt);
   });
 }

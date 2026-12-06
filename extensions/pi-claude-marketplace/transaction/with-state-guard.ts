@@ -47,8 +47,6 @@ export interface LockedStateTransaction {
 export interface LockedStateTransactionDeps {
   readonly loadState?: typeof loadState;
   readonly saveState?: typeof saveState;
-  /** Defers legacy migration persistence to the caller's explicit save. */
-  readonly persistMigration?: boolean;
 }
 
 /**
@@ -93,9 +91,7 @@ export async function withLockedStateTransaction<T>(
   deps?: LockedStateTransactionDeps,
 ): Promise<T> {
   return withScopeLock(locations, async (assertLockHeld) => {
-    const fresh = await (deps?.loadState ?? loadState)(locations.extensionRoot, {
-      persistMigration: deps?.persistMigration ?? true,
-    });
+    const fresh = await (deps?.loadState ?? loadState)(locations.extensionRoot);
     let saved = false;
     const tx: LockedStateTransaction = {
       state: fresh,

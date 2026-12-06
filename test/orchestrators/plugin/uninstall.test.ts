@@ -117,7 +117,6 @@ import type { TestContext } from "node:test";
 //   PU-4: (DROPPED per D-19-01) -- data-dir cleanup leak is not a user surface;
 //         the rm() call still runs.
 //   PU-5: silent converge -- record already absent -> no notification
-//   PU-6: legacy state migration (resources.agents / resources.mcpServers absent) -> normalized to []
 //   PU-7: foreign-content propagation; agents-index row retained
 //   PU-8: reload hint per D-16-12 (always emitted on uninstalled variant)
 
@@ -1285,75 +1284,6 @@ test("SCOPE-01: explicit-scope uninstall of an other-scope-only target names the
       );
       const userAfter = await loadState(userLocations.extensionRoot);
       assert.ok("hello" in (userAfter.marketplaces["mp"]?.plugins ?? {}), "user record retained");
-    } finally {
-      await rm(cwd, { recursive: true, force: true });
-    }
-  });
-});
-
-// PU-6 legacy state migration ---------------------------------------
-
-test("PU-6: legacy state record missing resources.agents/mcpServers loads + uninstall completes", async () => {
-  await withHermeticHome(async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-pu6-"));
-    try {
-      // arrange
-      const locations = locationsFor("project", cwd);
-      await mkdir(locations.extensionRoot, { recursive: true });
-
-      // Hand-write a state.json in legacy shape: resources missing the
-      // agents + mcpServers fields. saveState would reject this; we go
-      // around it to simulate a legacy on-disk artifact.
-      const legacyState = {
-        schemaVersion: 1,
-        marketplaces: {
-          mp: {
-            name: "mp",
-            scope: "project",
-            source: { kind: "path", raw: "./src", logical: "./src" },
-            addedFromCwd: cwd,
-            manifestPath: path.join(cwd, "marketplace.json"),
-            marketplaceRoot: cwd,
-            plugins: {
-              hello: {
-                version: "0.0.1",
-                resolvedSource: "/tmp",
-                compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
-                resources: {
-                  skills: [],
-                  prompts: [],
-                  // agents + mcpServers absent -- migrate.ts (ST-5)
-                  // normalizes to [] at load time.
-                },
-                installedAt: "2025-01-01T00:00:00.000Z",
-                updatedAt: "2025-01-01T00:00:00.000Z",
-              },
-            },
-          },
-        },
-      };
-      await writeFile(locations.stateJsonPath, JSON.stringify(legacyState));
-
-      const { ctx, run, notifications } = makeCtx();
-
-      // act
-      await uninstallWithFreshOwner({
-        ctx,
-        run,
-        scope: "project",
-        cwd,
-        marketplace: "mp",
-        plugin: "hello",
-      });
-
-      // assert
-      // No error notification.
-      const errors = notifications.filter((n) => n.severity === "error");
-      assert.equal(errors.length, 0, `unexpected error notifications: ${JSON.stringify(errors)}`);
-
-      // Plugin record removed.
-      const after = await loadState(locations.extensionRoot);
-      assert.equal("hello" in (after.marketplaces["mp"]?.plugins ?? {}), false);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

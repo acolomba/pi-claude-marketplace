@@ -78,25 +78,10 @@ function assertAllInfo(payloads: readonly NotificationPayload[]): void {
   );
 }
 
-// A setup load that warned must report at least one result, and only warnings.
-function assertAllWarnings(payloads: readonly NotificationPayload[]): void {
-  assert.notDeepStrictEqual(payloads, []);
-  assert.deepStrictEqual(
-    payloads.filter((payload) => payload.severity !== "warning"),
-    [],
-  );
-}
-
 // startSession asserts that the session started; the setup keeps nothing on
 // the world.
 Given("the user has started a new pi session", async function (this: ScenarioWorld) {
   assertAllInfo((await startSession(this.pi)).payloads);
-});
-
-// A setup session whose every result warns, such as a legacy move that removed
-// a server pi-mcp-adapter cannot run (D-P3-16).
-Given("the user has started a new pi session, which warned", async function (this: ScenarioWorld) {
-  assertAllWarnings((await startSession(this.pi)).payloads);
 });
 
 // The reload steps send `/claude:plugin reload`. The command appends one

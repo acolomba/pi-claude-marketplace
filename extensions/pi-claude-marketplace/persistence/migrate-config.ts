@@ -17,9 +17,8 @@
 //     arm fires the write. The `invalid` and `valid` arms both
 //     short-circuit -- no half-set flag, no second probe.
 //   - SPLIT-01 cast for the legacy `autoupdate` field per D-13: the field
-//     does not appear on STATE_SCHEMA but is preserved in-memory on the
-//     first load (gate-closed scrub in migrate.ts) so this projection can
-//     capture it before the next load scrubs it.
+//     does not appear on STATE_SCHEMA. The projection copies an exact
+//     boolean only when a record still holds one; no load scrubs it.
 
 import { ownValue } from "../shared/own-key.ts";
 
@@ -165,8 +164,8 @@ export function buildConfigFromState(
       typeof storedSource?.raw === "string"
         ? storedSource.raw
         : JSON.stringify(storedSource ?? null);
-    // SPLIT-01 / D-13: legacy field, not on STATE_SCHEMA but preserved
-    // in-memory on the first load by the gate-closed migrate.ts scrub.
+    // SPLIT-01 / D-13: legacy field, not on STATE_SCHEMA; read only when a
+    // record still holds it.
     const legacyAutoupdate = (mp as unknown as Record<string, unknown>).autoupdate;
 
     // The projection entry is annotated with the consumer's own declared type,

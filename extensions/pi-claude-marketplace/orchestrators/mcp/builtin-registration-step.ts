@@ -298,7 +298,7 @@ async function scopeRegistrations(scope: Scope, session: SessionFacts): Promise<
   const locations = locationsFor(scope, session.cwd);
   let state: ExtensionState;
   try {
-    state = await loadState(locations.extensionRoot, { persistMigration: false });
+    state = await loadState(locations.extensionRoot);
   } catch (error: unknown) {
     debugLog(`MCP servers of the ${scope} scope not registered: ${errorMessage(error)}`);
     return { registrations: [], failures: [{ scope }] };

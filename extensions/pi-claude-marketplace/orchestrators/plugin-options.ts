@@ -32,11 +32,8 @@ import type { Scope } from "../shared/types.ts";
 
 /** What the option variables read and write. */
 export interface PluginOptionDeps {
-  /** The state reader; the shell always asks for a read that persists nothing. */
-  readonly loadState: (
-    extensionRoot: string,
-    options: { readonly persistMigration: false },
-  ) => Promise<ExtensionState>;
+  /** The state reader, which writes nothing. */
+  readonly loadState: (extensionRoot: string) => Promise<ExtensionState>;
   /** The environment the variables live in: Pi's `process.env` in production. */
   readonly env: NodeJS.ProcessEnv;
 }
@@ -84,9 +81,7 @@ function stateVariables(scope: Scope, state: ExtensionState): (readonly [string,
 export function createPluginOptionVariables(deps: PluginOptionDeps): PluginOptionVariables {
   async function scopeOutcome(scope: Scope, cwd: string): Promise<OptionScopeOutcome> {
     try {
-      const state = await deps.loadState(locationsFor(scope, cwd).extensionRoot, {
-        persistMigration: false,
-      });
+      const state = await deps.loadState(locationsFor(scope, cwd).extensionRoot);
       return { kind: "fresh", variables: stateVariables(scope, state) };
     } catch (err) {
       hookDebugLog(

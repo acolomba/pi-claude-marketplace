@@ -107,7 +107,7 @@ async function garbageCollectPluginClones(
   keep: ReadonlySet<string> = new Set(),
   candidates?: ReadonlySet<string>,
 ): Promise<string[]> {
-  const state = await loadState(locations.extensionRoot, { persistMigration: false });
+  const state = await loadState(locations.extensionRoot);
   const liveKeys = deriveLiveCloneKeys(state, locations.pluginClonesDir);
   const entries = await readCloneKeys(locations);
 

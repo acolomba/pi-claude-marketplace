@@ -44,6 +44,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { allowlistedEnvironment } from "../platform/process-environment.ts";
 
 interface ChildResult {
@@ -132,9 +133,9 @@ async function writeConfig(cwd: string, body: unknown): Promise<void> {
 /**
  * Pre-record a marketplace in state.json BYPASSING saveState's schema check.
  * Used to seed the legacy `autoupdate` field on the marketplace record so
- * the D-13 gated migration path can capture it on the first load.
- * (saveState validates against STATE_SCHEMA, which does not declare
- * `autoupdate`, so the legacy-field test cannot use saveState directly.)
+ * the first-run config migration can capture it. (saveState validates
+ * against STATE_SCHEMA, which does not declare `autoupdate`, so the
+ * legacy-field test cannot use saveState directly.)
  */
 async function seedStateRaw(cwd: string, raw: unknown): Promise<void> {
   const locations = locationsFor("project", cwd);
@@ -428,11 +429,10 @@ test("Concurrent first-load race: two first applies against state with legacy au
   try {
     // Pre-record a marketplace in state with the legacy `autoupdate: true`
     // field. STATE_SCHEMA does not declare the field (SPLIT-01), so we
-    // bypass saveState to seed it; loadState's D-13 ORDERING RAIL preserves
-    // the field on the first load (existsSync(claude-plugins.json) is
-    // false), letting migrateFirstRunConfig capture it.
+    // bypass saveState to seed it; loadState reads the record as stored,
+    // letting migrateFirstRunConfig capture it.
     await seedStateRaw(env.cwd, {
-      schemaVersion: 1,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "mp-legacy": {
           name: "mp-legacy",
@@ -479,19 +479,14 @@ test("Concurrent first-load race: two first applies against state with legacy au
     );
 
     // The legacy autoupdate field is captured -- each process that wrote
-    // the config wrote it from the in-memory state
-    // record (the D-13 gate preserved the field on the first loadState
-    // because the config did not yet exist).
+    // the config wrote it from the in-memory state record.
     assert.equal(
       config.marketplaces!["mp-legacy"]!.autoupdate,
       true,
       "migrate must capture legacy autoupdate from the first-load state",
     );
 
-    // state.json still parses + still has the marketplace record (the
-    // marketplace itself is not removed; the loadState D-13 scrub may have
-    // removed the legacy `autoupdate` field once the config existed, but
-    // the marketplace record itself is unchanged).
+    // state.json still parses + still has the marketplace record.
     const state = await readStateRaw(env.cwd);
     assert.ok(
       "mp-legacy" in state.marketplaces,

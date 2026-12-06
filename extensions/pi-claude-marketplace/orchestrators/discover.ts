@@ -78,7 +78,7 @@ export async function aggregateDiscoveredResources(
 // (NFR-2).
 async function isRecordReadable(locations: ScopedLocations): Promise<boolean> {
   try {
-    await loadState(locations.extensionRoot, { persistMigration: false });
+    await loadState(locations.extensionRoot);
     return true;
   } catch (error: unknown) {
     return error instanceof StateGenerationError;

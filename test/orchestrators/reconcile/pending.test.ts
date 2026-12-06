@@ -11,11 +11,8 @@
 // notifications render from the run's snapshot (D-05), so no case holds a tool
 // inventory to probe.
 //
-// Every seeded state.json is written in the canonical shape (`enabled` present,
-// `resources.hooks` present, both marketplace paths present), so `loadState`
-// performs no legacy migration and fires no best-effort background save. That
-// keeps the IL-3 legacy-migration warning off standard error and keeps the
-// no-mutation assertions from racing a fire-and-forget write.
+// Every seeded state.json is a complete record of the current generation,
+// which `loadState` reads without writing.
 
 import assert from "node:assert/strict";
 import fs, { chmod, mkdir, readdir, readFile, symlink, utimes, writeFile } from "node:fs/promises";

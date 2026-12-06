@@ -10,8 +10,8 @@
  * empty string, whitespace-padded `" 1 "` -- is silent. Non-hook consumers
  * (the session-env / plugin-PATH seams) pass their own tag (`"env"`) so a
  * user grepping debug output finds the failure filed under the right
- * subsystem. The console.error call is the SOLE sanctioned IL-2 / IL-3
- * deviation at this seam. The fallow rule pack (rule-packs/architecture.json)
+ * subsystem. The console.error call is the SOLE sanctioned IL-2 deviation
+ * (OBS-01). The fallow rule pack (rule-packs/architecture.json)
  * authorizes it: `architecture/no-console` leaves this file out, and
  * `architecture/debug-log-console-error-only` bans every other console method
  * here. No inline suppression lives in this file, so a drift in either rule

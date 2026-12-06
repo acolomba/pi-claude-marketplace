@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 
 import { resolveOptions } from "../../extensions/pi-claude-marketplace/domain/user-config.ts";
-import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   atCatalogVersion,
   DEFAULT_STATE,
@@ -61,17 +59,6 @@ async function createExtensionRoot(t: TestContext, prefix: string): Promise<stri
   const extensionRoot = path.join(scopeRoot, "pi-claude-marketplace");
   await mkdir(extensionRoot, { recursive: true });
   return extensionRoot;
-}
-
-/**
- * Waits for `loadState`'s background persist, which it does not await: the
- * file is atomically replaced, so its bytes change exactly once. The case's
- * own timeout bounds the wait.
- */
-async function waitForReplacedBytes(stateJsonPath: string, storedBytes: string): Promise<void> {
-  while ((await readFile(stateJsonPath, "utf8")) === storedBytes) {
-    await delay(5);
-  }
 }
 
 test("publishes the exact frozen default state", () => {
@@ -271,16 +258,6 @@ test("disables a plugin while preserving its complete inventory", () => {
 
 for (const { name, state, expectedState } of [
   {
-    name: "schema version 1",
-    state: { schemaVersion: 1, marketplaces: {} },
-    expectedState: { schemaVersion: 3, marketplaces: {} },
-  },
-  {
-    name: "schema version 2",
-    state: { schemaVersion: 2, marketplaces: {} },
-    expectedState: { schemaVersion: 3, marketplaces: {} },
-  },
-  {
     name: "the current schema version",
     state: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
     expectedState: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
@@ -376,105 +353,11 @@ test("rejects a non-string marketplace comparison baseline without changing stor
   assert.strictEqual(await readFile(stateJsonPath, "utf8"), storedBytes);
 });
 
-test("a nonpersisting legacy load leaves bytes intact while the default persists", async (t) => {
-  const extensionRoot = await createExtensionRoot(t, "state-io-preview-");
-  const stateJsonPath = path.join(extensionRoot, "state.json");
-  const originalBytes = JSON.stringify({
-    schemaVersion: 1,
-    marketplaces: {
-      legacy: {
-        name: "legacy",
-        scope: "user",
-        source: "./legacy",
-        addedFromCwd: "/work",
-        plugins: {},
-      },
-    },
-  });
-  await writeFile(stateJsonPath, originalBytes);
-  const before = await stat(stateJsonPath, { bigint: true });
-
-  const loaded = await loadState(extensionRoot, { persistMigration: false });
-  await new Promise((resolve) => setTimeout(resolve, 30));
-
-  assert.equal(loaded.schemaVersion, 3);
-  assert.equal(
-    loaded.marketplaces.legacy?.manifestPath,
-    path.join(extensionRoot, "sources", "legacy", ".claude-plugin", "marketplace.json"),
-  );
-  assert.equal(await readFile(stateJsonPath, "utf8"), originalBytes);
-  assert.equal((await stat(stateJsonPath, { bigint: true })).mtimeNs, before.mtimeNs);
-
-  assert.deepStrictEqual(await loadState(extensionRoot), loaded);
-  await waitForReplacedBytes(stateJsonPath, originalBytes);
-  assert.notEqual(await readFile(stateJsonPath, "utf8"), originalBytes);
-});
-
-test("rejects an unsupported stored schema version without replacing future bytes", async (t) => {
+test("GEN-01: loads a document of the current generation without changing its bytes", async (t) => {
   // arrange
-  const extensionRoot = await createExtensionRoot(t, "state-io-future-version-");
+  const extensionRoot = await createExtensionRoot(t, "state-io-current-generation-");
   const stateJsonPath = path.join(extensionRoot, "state.json");
-  const storedBytes = `{"schemaVersion":${STATE_SCHEMA_VERSION + 1},"marketplaces":{},"futureField":"keep"}\n`;
-  await writeFile(stateJsonPath, storedBytes);
-
-  // act
-  const error = await loadState(extensionRoot).then(
-    () => undefined,
-    (reason: unknown) => reason,
-  );
-  const retainedBytes = await readFile(stateJsonPath, "utf8");
-
-  // assert
-  assert.ok(error instanceof StateGenerationError);
-  assert.deepStrictEqual(
-    {
-      name: error.name,
-      message: error.message,
-      stateJsonPath: error.stateJsonPath,
-      found: error.found,
-      cause: error.cause,
-    },
-    {
-      name: "StateGenerationError",
-      message: `state.json at ${stateJsonPath} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
-      stateJsonPath,
-      found: `${STATE_SCHEMA_VERSION + 1}`,
-      cause: undefined,
-    },
-  );
-  assert.strictEqual(retainedBytes, storedBytes);
-});
-
-for (const { storedVersion, found } of [
-  { storedVersion: '"4"', found: "unknown" },
-  { storedVersion: "null", found: "unknown" },
-]) {
-  test(`names an unsupported schema version of ${storedVersion} as ${found} (GEN-03)`, async (t) => {
-    // arrange
-    const extensionRoot = await createExtensionRoot(t, "state-io-unknown-version-");
-    const stateJsonPath = path.join(extensionRoot, "state.json");
-    await writeFile(stateJsonPath, `{"schemaVersion":${storedVersion},"marketplaces":{}}\n`);
-
-    // act & assert
-    await assert.rejects(
-      loadState(extensionRoot, { persistMigration: false }),
-      (error: unknown) => {
-        assert.ok(error instanceof StateGenerationError);
-        assert.deepStrictEqual(
-          { stateJsonPath: error.stateJsonPath, found: error.found },
-          { stateJsonPath, found },
-        );
-        return true;
-      },
-    );
-  });
-}
-
-test("loads a null legacy root as empty state without replacing the stored bytes", async (t) => {
-  // arrange
-  const extensionRoot = await createExtensionRoot(t, "state-io-null-root-");
-  const stateJsonPath = path.join(extensionRoot, "state.json");
-  const storedBytes = "null\n";
+  const storedBytes = `{"schemaVersion":${STATE_SCHEMA_VERSION},"marketplaces":{}}\n`;
   await writeFile(stateJsonPath, storedBytes);
 
   // act
@@ -482,9 +365,100 @@ test("loads a null legacy root as empty state without replacing the stored bytes
   const retainedBytes = await readFile(stateJsonPath, "utf8");
 
   // assert
-  assert.deepStrictEqual(state, { schemaVersion: 3, marketplaces: {} });
+  assert.deepStrictEqual(state, { schemaVersion: 4, marketplaces: {} });
   assert.strictEqual(retainedBytes, storedBytes);
 });
+
+for (const { name, storedBytes, found } of [
+  { name: "3", storedBytes: '{"schemaVersion":3,"marketplaces":{}}\n', found: "3" },
+  { name: "2", storedBytes: '{"schemaVersion":2,"marketplaces":{}}\n', found: "2" },
+  { name: "1", storedBytes: '{"schemaVersion":1,"marketplaces":{}}\n', found: "1" },
+  { name: "an absent value", storedBytes: '{"marketplaces":{}}\n', found: "none" },
+  {
+    name: "the next generation",
+    storedBytes: `{"schemaVersion":${STATE_SCHEMA_VERSION + 1},"marketplaces":{},"futureField":"keep"}\n`,
+    found: "5",
+  },
+  {
+    name: 'the string "4"',
+    storedBytes: '{"schemaVersion":"4","marketplaces":{}}\n',
+    found: "unknown",
+  },
+  { name: "null", storedBytes: '{"schemaVersion":null,"marketplaces":{}}\n', found: "unknown" },
+]) {
+  test(`GEN-01 / GEN-03: refuses a schema version of ${name} as another generation without changing its bytes`, async (t) => {
+    // arrange
+    const extensionRoot = await createExtensionRoot(t, "state-io-other-generation-");
+    const stateJsonPath = path.join(extensionRoot, "state.json");
+    await writeFile(stateJsonPath, storedBytes);
+
+    // act
+    const error = await loadState(extensionRoot).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    const retainedBytes = await readFile(stateJsonPath, "utf8");
+
+    // assert
+    assert.ok(error instanceof StateGenerationError);
+    assert.deepStrictEqual(
+      {
+        name: error.name,
+        message: error.message,
+        stateJsonPath: error.stateJsonPath,
+        found: error.found,
+        cause: error.cause,
+      },
+      {
+        name: "StateGenerationError",
+        message: `state.json at ${stateJsonPath} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
+        stateJsonPath,
+        found,
+        cause: undefined,
+      },
+    );
+    assert.strictEqual(retainedBytes, storedBytes);
+  });
+}
+
+for (const { name, storedBytes, detail } of [
+  { name: "a null root", storedBytes: "null\n", detail: "<root>: must be object" },
+  { name: "an array root", storedBytes: "[]\n", detail: "<root>: must be object" },
+  { name: "a number root", storedBytes: "4\n", detail: "<root>: must be object" },
+  {
+    name: "a current-generation document with no marketplaces",
+    storedBytes: '{"schemaVersion":4}\n',
+    detail: "/marketplaces: must be object",
+  },
+  {
+    name: "a current-generation plugin record with no provenance",
+    storedBytes: `${JSON.stringify(storedStateWithPluginKeys({ provenance: undefined }))}\n`,
+    detail: "/marketplaces/catalog/plugins/plugin: must have required properties provenance",
+  },
+]) {
+  test(`RMV-01 / D-NBC-05: reports ${name} as unreadable, not another generation, without changing its bytes`, async (t) => {
+    // arrange
+    const extensionRoot = await createExtensionRoot(t, "state-io-unreadable-");
+    const stateJsonPath = path.join(extensionRoot, "state.json");
+    await writeFile(stateJsonPath, storedBytes);
+
+    // act
+    const error = await loadState(extensionRoot).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    const retainedBytes = await readFile(stateJsonPath, "utf8");
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.ok(!(error instanceof StateGenerationError));
+    assert.strictEqual(
+      error.message,
+      `state.json at ${stateJsonPath} failed schema validation: ${detail}`,
+    );
+    assert.strictEqual(retainedBytes, storedBytes);
+  });
+}
 
 test("loads complete hook and resolved-sha plugin records", async (t) => {
   // arrange
@@ -985,12 +959,12 @@ test("returns the exact default for a missing state file", async (t) => {
   assert.notStrictEqual(state, DEFAULT_STATE);
 });
 
-test("upgrades a complete version-2 document to version 3 and preserves its stamp", async (t) => {
+test("loads a complete current-generation document, keeps its stamp, and writes nothing", async (t) => {
   // arrange
   const extensionRoot = await createExtensionRoot(t, "state-io-valid-");
   const stateJsonPath = path.join(extensionRoot, "state.json");
   const storedState = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     lastReconciledExtensionVersion: "0.16.0",
     marketplaces: {
       catalog: {
@@ -1006,7 +980,7 @@ test("upgrades a complete version-2 document to version 3 and preserves its stam
     },
   };
   const expectedState: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     lastReconciledExtensionVersion: "0.16.0",
     marketplaces: {
       catalog: {
@@ -1030,272 +1004,6 @@ test("upgrades a complete version-2 document to version 3 and preserves its stam
   assert.deepStrictEqual(state, expectedState);
   assert.strictEqual(await readFile(stateJsonPath, "utf8"), JSON.stringify(storedState));
 });
-
-test(
-  "migrates legacy state, persists exact bytes, and replays as a fixed point",
-  { timeout: 5_000 },
-  async (t) => {
-    // arrange
-    const extensionRoot = await createExtensionRoot(t, "state-io-legacy-");
-    const stateJsonPath = path.join(extensionRoot, "state.json");
-    const storedState = {
-      schemaVersion: 1,
-      marketplaces: {
-        legacy: {
-          name: "legacy",
-          scope: "user",
-          source: "./legacy",
-          addedFromCwd: "/work",
-          plugins: {
-            plugin: {
-              version: "1.0.0",
-              resolvedSource: "/legacy/plugin",
-              compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
-              resources: { skills: ["skill-a"], prompts: ["command-a"] },
-              installedAt: "2025-01-01T00:00:00.000Z",
-              updatedAt: "2025-01-01T00:00:00.000Z",
-            },
-          },
-        },
-      },
-    };
-    const expectedState: ExtensionState = {
-      schemaVersion: 3,
-      marketplaces: {
-        legacy: {
-          name: "legacy",
-          scope: "user",
-          source: { kind: "path", raw: "./legacy", logical: "./legacy" },
-          addedFromCwd: "/work",
-          manifestPath: path.join(
-            extensionRoot,
-            "sources",
-            "legacy",
-            ".claude-plugin",
-            "marketplace.json",
-          ),
-          marketplaceRoot: path.join(extensionRoot, "sources", "legacy"),
-          plugins: {
-            plugin: {
-              version: "1.0.0",
-              resolvedSource: "/legacy/plugin",
-              compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
-              resources: {
-                skills: ["skill-a"],
-                prompts: ["command-a"],
-                agents: [],
-                mcpServers: [],
-                hooks: [],
-                workflows: [],
-              },
-              enabled: true,
-              provenance: "explicit",
-              installedAt: "2025-01-01T00:00:00.000Z",
-              updatedAt: "2025-01-01T00:00:00.000Z",
-            },
-          },
-        },
-      },
-    };
-    const expectedBytes = `{
-  "schemaVersion": 3,
-  "marketplaces": {
-    "legacy": {
-      "name": "legacy",
-      "scope": "user",
-      "source": {
-        "kind": "path",
-        "raw": "./legacy",
-        "logical": "./legacy"
-      },
-      "addedFromCwd": "/work",
-      "plugins": {
-        "plugin": {
-          "version": "1.0.0",
-          "resolvedSource": "/legacy/plugin",
-          "compatibility": {
-            "installable": true,
-            "notes": [],
-            "supported": [],
-            "unsupported": []
-          },
-          "resources": {
-            "skills": [
-              "skill-a"
-            ],
-            "prompts": [
-              "command-a"
-            ],
-            "agents": [],
-            "mcpServers": [],
-            "hooks": [],
-            "workflows": []
-          },
-          "installedAt": "2025-01-01T00:00:00.000Z",
-          "updatedAt": "2025-01-01T00:00:00.000Z",
-          "enabled": true,
-          "provenance": "explicit"
-        }
-      },
-      "manifestPath": ${JSON.stringify(path.join(extensionRoot, "sources", "legacy", ".claude-plugin", "marketplace.json"))},
-      "marketplaceRoot": ${JSON.stringify(path.join(extensionRoot, "sources", "legacy"))}
-    }
-  }
-}
-`;
-    await writeFile(stateJsonPath, JSON.stringify(storedState));
-    const storedMetadata = await stat(stateJsonPath, { bigint: true });
-
-    // act
-    const state = await loadState(extensionRoot);
-    await waitForReplacedBytes(stateJsonPath, JSON.stringify(storedState));
-    const persistedBytes = await readFile(stateJsonPath, "utf8");
-    const persistedMetadata = await stat(stateJsonPath, { bigint: true });
-    const replayedState = await loadState(extensionRoot);
-    const replayedBytes = await readFile(stateJsonPath, "utf8");
-    const replayedMetadata = await stat(stateJsonPath, { bigint: true });
-
-    // assert
-    // A new inode is the atomic rename's signature; an in-place write keeps it.
-    assert.notStrictEqual(persistedMetadata.ino, storedMetadata.ino);
-    assert.deepStrictEqual(state, expectedState);
-    assert.strictEqual(persistedBytes, expectedBytes);
-    assert.deepStrictEqual(replayedState, expectedState);
-    assert.strictEqual(replayedBytes, expectedBytes);
-    assert.deepStrictEqual(
-      {
-        ino: replayedMetadata.ino,
-        size: replayedMetadata.size,
-        mtimeNs: replayedMetadata.mtimeNs,
-        ctimeNs: replayedMetadata.ctimeNs,
-      },
-      {
-        ino: persistedMetadata.ino,
-        size: persistedMetadata.size,
-        mtimeNs: persistedMetadata.mtimeNs,
-        ctimeNs: persistedMetadata.ctimeNs,
-      },
-    );
-  },
-);
-
-test(
-  "D-04-03: fills an absent provenance with explicit on load and persists the upgraded document",
-  { timeout: 5_000 },
-  async (t) => {
-    // arrange
-    const extensionRoot = await createExtensionRoot(t, "state-io-provenance-fill-");
-    const stateJsonPath = path.join(extensionRoot, "state.json");
-    const storedState = {
-      schemaVersion: 2,
-      marketplaces: {
-        catalog: {
-          name: "catalog",
-          scope: "user",
-          source: { kind: "path", raw: "./catalog", logical: "./catalog" },
-          addedFromCwd: "/work",
-          manifestPath: "/catalog/.claude-plugin/marketplace.json",
-          marketplaceRoot: "/catalog",
-          plugins: {
-            plugin: {
-              version: "1.0.0",
-              resolvedSource: "/catalog/plugin",
-              compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
-              resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [] },
-              enabled: true,
-              installedAt: "2026-01-01T00:00:00.000Z",
-              updatedAt: "2026-01-01T00:00:00.000Z",
-            },
-          },
-        },
-      },
-    };
-    const expectedState: ExtensionState = {
-      schemaVersion: 3,
-      marketplaces: {
-        catalog: {
-          name: "catalog",
-          scope: "user",
-          source: { kind: "path", raw: "./catalog", logical: "./catalog" },
-          addedFromCwd: "/work",
-          manifestPath: "/catalog/.claude-plugin/marketplace.json",
-          marketplaceRoot: "/catalog",
-          plugins: {
-            plugin: {
-              version: "1.0.0",
-              resolvedSource: "/catalog/plugin",
-              compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
-              resources: {
-                workflows: [],
-                skills: [],
-                prompts: [],
-                agents: [],
-                mcpServers: [],
-                hooks: [],
-              },
-              enabled: true,
-              provenance: "explicit",
-              installedAt: "2026-01-01T00:00:00.000Z",
-              updatedAt: "2026-01-01T00:00:00.000Z",
-            },
-          },
-        },
-      },
-    };
-    const expectedBytes = `{
-  "schemaVersion": 3,
-  "marketplaces": {
-    "catalog": {
-      "name": "catalog",
-      "scope": "user",
-      "source": {
-        "kind": "path",
-        "raw": "./catalog",
-        "logical": "./catalog"
-      },
-      "addedFromCwd": "/work",
-      "manifestPath": "/catalog/.claude-plugin/marketplace.json",
-      "marketplaceRoot": "/catalog",
-      "plugins": {
-        "plugin": {
-          "version": "1.0.0",
-          "resolvedSource": "/catalog/plugin",
-          "compatibility": {
-            "installable": true,
-            "notes": [],
-            "supported": [],
-            "unsupported": []
-          },
-          "resources": {
-            "skills": [],
-            "prompts": [],
-            "agents": [],
-            "mcpServers": [],
-            "hooks": [],
-            "workflows": []
-          },
-          "enabled": true,
-          "installedAt": "2026-01-01T00:00:00.000Z",
-          "updatedAt": "2026-01-01T00:00:00.000Z",
-          "provenance": "explicit"
-        }
-      }
-    }
-  }
-}
-`;
-    await writeFile(stateJsonPath, JSON.stringify(storedState));
-
-    // act
-    const state = await loadState(extensionRoot);
-    await waitForReplacedBytes(stateJsonPath, JSON.stringify(storedState));
-    const persistedBytes = await readFile(stateJsonPath, "utf8");
-
-    // assert
-    assert.deepStrictEqual(state, expectedState);
-    assert.strictEqual(persistedBytes, expectedBytes);
-  },
-);
 
 test("D-04-03: rejects a provenance outside the two modes at its pointer without coercing it", async (t) => {
   // arrange
@@ -1402,17 +1110,16 @@ test("saves exact current-generation bytes and loads the complete state", async 
   assert.deepStrictEqual(loadedState, expectedState);
 });
 
-test("accepts and stores a version-1 empty state", async (t) => {
+test("GEN-01: saves the default state at the current generation", async (t) => {
   // arrange
-  const extensionRoot = await createExtensionRoot(t, "state-io-save-v1-");
-  const state: ExtensionState = { schemaVersion: 1, marketplaces: {} };
+  const extensionRoot = await createExtensionRoot(t, "state-io-save-default-");
 
   // act
-  await saveState(extensionRoot, state);
+  await saveState(extensionRoot, DEFAULT_STATE);
   const storedBytes = await readFile(path.join(extensionRoot, "state.json"), "utf8");
 
   // assert
-  assert.strictEqual(storedBytes, '{\n  "schemaVersion": 1,\n  "marketplaces": {}\n}\n');
+  assert.strictEqual(storedBytes, '{\n  "schemaVersion": 4,\n  "marketplaces": {}\n}\n');
 });
 
 for (const { name, source, expectedSource } of [
@@ -1453,6 +1160,11 @@ for (const { name, source, expectedSource } of [
       raw: "https://git.example.com/acme/catalog.json",
       url: "https://git.example.com/acme/catalog.json",
     },
+  },
+  {
+    name: "a legacy string path as a path source",
+    source: "./catalog",
+    expectedSource: { kind: "path", raw: "./catalog", logical: "./catalog" },
   },
   {
     name: "a legacy string URL whose path ends in .json as a URL source",
@@ -1820,118 +1532,6 @@ test("ignores a non-string reconciliation stamp", async (t) => {
   assert.deepStrictEqual(state, { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
 });
 
-test("preserves legacy autoupdate while the config migration gate is closed", async (t) => {
-  // arrange
-  const extensionRoot = await createExtensionRoot(t, "state-io-gate-closed-");
-  const storedState = {
-    schemaVersion: 2,
-    marketplaces: {
-      catalog: {
-        name: "catalog",
-        scope: "user",
-        source: { kind: "path", raw: "./catalog", logical: "./catalog" },
-        addedFromCwd: "/work",
-        manifestPath: "/catalog/.claude-plugin/marketplace.json",
-        marketplaceRoot: "/catalog",
-        autoupdate: true,
-        plugins: {},
-      },
-    },
-  };
-  const expectedState = {
-    schemaVersion: 3,
-    marketplaces: {
-      catalog: {
-        name: "catalog",
-        scope: "user",
-        source: { kind: "path", raw: "./catalog", logical: "./catalog" },
-        addedFromCwd: "/work",
-        manifestPath: "/catalog/.claude-plugin/marketplace.json",
-        marketplaceRoot: "/catalog",
-        autoupdate: true,
-        plugins: {},
-      },
-    },
-  };
-  await writeFile(path.join(extensionRoot, "state.json"), JSON.stringify(storedState));
-
-  // act
-  const state = await loadState(extensionRoot);
-
-  // assert
-  assert.deepStrictEqual(state, expectedState);
-});
-
-test(
-  "scrubs and persists legacy autoupdate when the config migration gate is open",
-  { timeout: 5_000 },
-  async (t) => {
-    // arrange
-    const extensionRoot = await createExtensionRoot(t, "state-io-gate-open-");
-    const scopeRoot = path.dirname(extensionRoot);
-    const stateJsonPath = path.join(extensionRoot, "state.json");
-    const storedState = {
-      schemaVersion: 2,
-      marketplaces: {
-        catalog: {
-          name: "catalog",
-          scope: "user",
-          source: { kind: "path", raw: "./catalog", logical: "./catalog" },
-          addedFromCwd: "/work",
-          manifestPath: "/catalog/.claude-plugin/marketplace.json",
-          marketplaceRoot: "/catalog",
-          autoupdate: true,
-          plugins: {},
-        },
-      },
-    };
-    const expectedState = {
-      schemaVersion: 3,
-      marketplaces: {
-        catalog: {
-          name: "catalog",
-          scope: "user",
-          source: { kind: "path", raw: "./catalog", logical: "./catalog" },
-          addedFromCwd: "/work",
-          manifestPath: "/catalog/.claude-plugin/marketplace.json",
-          marketplaceRoot: "/catalog",
-          plugins: {},
-        },
-      },
-    };
-    const expectedBytes = `{
-  "schemaVersion": 3,
-  "marketplaces": {
-    "catalog": {
-      "name": "catalog",
-      "scope": "user",
-      "source": {
-        "kind": "path",
-        "raw": "./catalog",
-        "logical": "./catalog"
-      },
-      "addedFromCwd": "/work",
-      "manifestPath": "/catalog/.claude-plugin/marketplace.json",
-      "marketplaceRoot": "/catalog",
-      "plugins": {}
-    }
-  }
-}
-`;
-    await writeFile(path.join(scopeRoot, "claude-plugins.json"), "{}");
-    await writeFile(stateJsonPath, JSON.stringify(storedState));
-
-    // act
-    const state = await loadState(extensionRoot);
-    await waitForReplacedBytes(stateJsonPath, JSON.stringify(storedState));
-    const persistedBytes = await readFile(stateJsonPath, "utf8");
-
-    // assert
-    assert.deepStrictEqual(state, expectedState);
-    assert.strictEqual(persistedBytes, expectedBytes);
-  },
-);
-
 for (const { name, plugin, expectedError } of [
   {
     name: "a plugin without hooks",
@@ -2246,15 +1846,4 @@ test("round-trips resolved sha, hook entries and provenance through exact state 
   // assert
   assert.strictEqual(storedBytes, expectedBytes);
   assert.deepStrictEqual(loadedState, expectedState);
-});
-
-test("derives the config migration gate path from the public locations contract", () => {
-  // arrange
-  const locations = locationsFor("project", path.join(tmpdir(), "state-io-drift-guard"));
-
-  // act
-  const derivedConfigPath = path.join(path.dirname(locations.extensionRoot), "claude-plugins.json");
-
-  // assert
-  assert.strictEqual(derivedConfigPath, locations.baseConfigJsonPath);
 });
