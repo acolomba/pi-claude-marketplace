@@ -2346,8 +2346,8 @@ function grownMoveOutcomes(move: PlannedMove, result: PluginUpdateOutcome): PerE
 /**
  * RECON-01..05: the reconcile apply orchestrator. Fans out across both
  * scopes project-first (or just the explicit scope when `opts.scope` is
- * set), per-scope read pass under withLockedStateTransaction (migrate ->
- * load -> plan), per-scope apply pass with NO outer lock, single notify()
+ * set), per-scope read pass under withLockedStateTransaction (load -> plan
+ * -> D-NBC-06 guard), per-scope apply pass with NO outer lock, single notify()
  * emission per invocation (IL-2). An empty-and-clean pass reports
  * `Apply: nothing to change.` and writes nothing (APL-01 / D-08).
  *

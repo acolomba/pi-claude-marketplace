@@ -13,9 +13,9 @@ import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 
 /**
- * Top-level shape of an MCP config document: `<scopeRoot>/mcp-adapter.json`,
- * or the legacy `<scopeRoot>/mcp.json`. Other top-level fields are
- * preserved verbatim; only the server maps are read or mutated.
+ * Top-level shape of an MCP config document, `<scopeRoot>/mcp-adapter.json`.
+ * Other top-level fields are preserved verbatim; only the server maps are
+ * read or mutated.
  */
 export interface RawMcpDoc {
   readonly mcpServers?: unknown;

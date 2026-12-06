@@ -92,8 +92,8 @@ const ADAPTER_MARKER = /\$env:|\{env:/;
 // A tail that the entry text after a kept `${CLAUDE_PROJECT_DIR}` can complete
 // into a marker. New entries escape that text (AVAR-03,
 // `bridges/mcp/adapter-escape.ts`), so this guards entries written before the
-// escape: legacy `mcp.json` entries that the reload migration has not moved yet,
-// until a reinstall, an update or the migration rewrites them.
+// escape: legacy `mcp.json` entries an earlier release wrote, which stay until
+// `/claude:plugin reset` removes them (RMV-03).
 const PARTIAL_MARKER_TAIL = /[${](?:e(?:nv?)?)?$/;
 
 /**
@@ -113,8 +113,8 @@ const PARTIAL_MARKER_TAIL = /[${](?:e(?:nv?)?)?$/;
  * expand the marker. The tail check guards entries written before text after a
  * kept reference was escaped: in those, plugin text after the reference can
  * complete such a tail into a reference to a withheld credential. Those are the
- * legacy `mcp.json` entries the reload migration has not moved yet, until a
- * reinstall, an update or the migration rewrites them. The skip also removes any
+ * legacy `mcp.json` entries an earlier release wrote, which stay until
+ * `/claude:plugin reset` removes them (RMV-03). The skip also removes any
  * previous `CLAUDE_PROJECT_DIR`, so no server reads a stale or inherited
  * project. Returns `false` for that skip so the caller can log it; this module
  * does not log. Bash and MCP children inherit both values.

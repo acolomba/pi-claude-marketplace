@@ -1,7 +1,7 @@
 // bridges/mcp/marker.ts
 //
 // `_piClaudeMarketplace` marker shape and ownership predicate. Per MC-5
-// the marker is per-server (not per-doc) -- every `mcp.json` entry the
+// the marker is per-server (not per-doc) -- every `mcp-adapter.json` entry the
 // bridge writes carries a `_piClaudeMarketplace: { plugin, marketplace }`
 // subobject. `unstage` and the `prepare` partition step read the marker
 // to identify which entries belong to a given (marketplace, plugin) tuple.
@@ -15,7 +15,8 @@
 // not parse (D-PG10-25).
 //
 // The marker key string is USER CONTRACT -- it must stay byte-stable so
-// existing `mcp.json` documents remain readable.
+// existing `mcp-adapter.json` documents, and the legacy `mcp.json` entries
+// `reset` removes, remain readable.
 
 import type { AdapterEntryDefaultValue } from "../../domain/mcp-server-features.ts";
 
