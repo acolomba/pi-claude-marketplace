@@ -143,7 +143,7 @@ async function seedInstalled(
 
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -551,12 +551,7 @@ async function createSkippedScope(
     await seedInstalled(scope, locations, {}, ["hello"]);
     await writeUnder(
       locations.baseConfigJsonPath,
-      JSON.stringify({
-        schemaVersion: 1,
-        marketplaces: { mp: { source: scope.marketplaceRoot } },
-        plugins: { "hello@mp": {} },
-        autoapply,
-      }),
+      declaringAutoapply(scope.marketplaceRoot, { "hello@mp": {} }, autoapply),
     );
     if (skipped.includes(locations.scope)) {
       await writeUnder(

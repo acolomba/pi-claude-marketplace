@@ -121,7 +121,7 @@ describe("recomputePluginPath", () => {
     const baseline = path.join(projectRoot, "system-bin");
     const pluginRoot = (name: string): string => path.join(projectRoot, "plugins", name);
     const state: ExtensionState = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         zeta: marketplaceRecord("zeta", "project", "/marketplaces/zeta", {
           second: pluginRecord(pluginRoot("second"), true),
@@ -169,7 +169,7 @@ describe("recomputePluginPath", () => {
       process.env.PATH = baseline;
       delete process.env.PI_CLAUDE_MARKETPLACE_PATH;
       await seedState(path.join(projectRoot, ".pi", "pi-claude-marketplace"), {
-        schemaVersion: 2,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {},
       });
 
