@@ -2,7 +2,7 @@ import { lstat, readdir } from "node:fs/promises";
 import path from "node:path";
 
 import { loadState } from "../persistence/state-io.ts";
-import { AggregateResourcesDiscoverError } from "../shared/errors.ts";
+import { AggregateResourcesDiscoverError, StateGenerationError } from "../shared/errors.ts";
 
 import type { ScopedLocations } from "../persistence/locations.ts";
 import type { ResourcesDiscoverFailure } from "../shared/errors.ts";
@@ -20,7 +20,8 @@ type ResourceKind = ResourcesDiscoverFailure["kind"];
  * the project scope. T-02-17: `projectLocations` is `undefined` for a project
  * Pi does not trust, and its resources are then left out. D-BG-705: a scope
  * whose `state.json` this release cannot read is left out too, and its staged
- * files stay on disk.
+ * files stay on disk. GEN-02: a scope of another generation still offers the
+ * files it staged.
  */
 export async function aggregateDiscoveredResources(
   userLocations: ScopedLocations,
@@ -69,14 +70,18 @@ export async function aggregateDiscoveredResources(
 }
 
 // D-BG-705: without its record, this release cannot tell which staged files
-// belong to a recorded install, so it fails closed. The snapshot writes
-// nothing (APL-D1), and the catch keeps the refusal inside discovery (NFR-2).
+// belong to a recorded install, so it fails closed. GEN-02: a record of
+// another generation is the exception: its staged skills and prompt templates
+// are plain files Pi reads, as the agents and MCP entries of that scope keep
+// working, so they stay offered until a reset rebuilds the scope. The snapshot
+// writes nothing (APL-D1), and the catch keeps the refusal inside discovery
+// (NFR-2).
 async function isRecordReadable(locations: ScopedLocations): Promise<boolean> {
   try {
     await loadState(locations.extensionRoot, { persistMigration: false });
     return true;
-  } catch {
-    return false;
+  } catch (error: unknown) {
+    return error instanceof StateGenerationError;
   }
 }
 

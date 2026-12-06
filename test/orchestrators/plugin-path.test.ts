@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, test } from "node:test";
 
 import { recomputePluginPath } from "../../extensions/pi-claude-marketplace/orchestrators/plugin-path.ts";
+import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import { marketplaceRecord, pluginRecord, seedState, stateFor } from "./scope-state-seeds.ts";
@@ -25,14 +26,23 @@ async function binDirectoryOf(pluginRoot: string): Promise<string> {
   return binDir;
 }
 
-async function seedUnsupportedState(extensionRoot: string): Promise<void> {
+// GEN-02: a state.json one generation past the one this build reads.
+async function seedOtherGenerationState(extensionRoot: string): Promise<void> {
   await mkdir(extensionRoot, { recursive: true });
   await writeFile(
     path.join(extensionRoot, "state.json"),
-    JSON.stringify({ schemaVersion: 4, marketplaces: {} }),
+    JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION + 1, marketplaces: {} }),
     "utf8",
   );
 }
+
+async function seedMalformedState(extensionRoot: string): Promise<void> {
+  await mkdir(extensionRoot, { recursive: true });
+  await writeFile(path.join(extensionRoot, "state.json"), "{ not json", "utf8");
+}
+
+const MALFORMED_REASON =
+  "is not valid JSON: Expected property name or '}' in JSON at position 2 (line 1 column 3)";
 
 function snapshotPathEnvironment(): PathEnvironmentSnapshot {
   return {
@@ -111,7 +121,7 @@ describe("recomputePluginPath", () => {
     const baseline = path.join(projectRoot, "system-bin");
     const pluginRoot = (name: string): string => path.join(projectRoot, "plugins", name);
     const state: ExtensionState = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         zeta: marketplaceRecord("zeta", "project", "/marketplaces/zeta", {
           second: pluginRecord(pluginRoot("second"), true),
@@ -159,7 +169,7 @@ describe("recomputePluginPath", () => {
       process.env.PATH = baseline;
       delete process.env.PI_CLAUDE_MARKETPLACE_PATH;
       await seedState(path.join(projectRoot, ".pi", "pi-claude-marketplace"), {
-        schemaVersion: 2,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {},
       });
 
@@ -290,7 +300,7 @@ describe("recomputePluginPath", () => {
     }
   });
 
-  test("reports an exact user read failure and keeps the project contribution", async (t) => {
+  test("GEN-02: skips a user scope of another generation without a skip entry and keeps the project contribution", async (t) => {
     // arrange
     const environmentBefore = snapshotPathEnvironment();
     const { agentDir: userRoot, cwd: projectRoot } = await createHermeticEnvironment(
@@ -305,7 +315,7 @@ describe("recomputePluginPath", () => {
       process.env.PATH = baseline;
       delete process.env.PI_CLAUDE_MARKETPLACE_PATH;
       await binDirectoryOf(projectSource);
-      await seedUnsupportedState(userExtensionRoot);
+      await seedOtherGenerationState(userExtensionRoot);
       await seedState(
         path.join(projectRoot, ".pi", "pi-claude-marketplace"),
         stateFor("project", projectRoot, {
@@ -317,14 +327,7 @@ describe("recomputePluginPath", () => {
       const pathUpdate = await recomputePluginPath(projectRoot, true);
 
       // assert
-      assert.deepStrictEqual(pathUpdate, {
-        skipped: [
-          {
-            scope: "user",
-            reason: `state.json at ${path.join(userExtensionRoot, "state.json")} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
-          },
-        ],
-      });
+      assert.deepStrictEqual(pathUpdate, { skipped: [] });
       assert.deepStrictEqual(pathEnvironmentShape(), {
         ledger: { present: true, value: path.join(projectSource, "bin") },
         path: {
@@ -337,7 +340,7 @@ describe("recomputePluginPath", () => {
     }
   });
 
-  test("reports an exact project read failure and keeps the user contribution", async (t) => {
+  test("reports an exact malformed project read failure and keeps the user contribution", async (t) => {
     // arrange
     const environmentBefore = snapshotPathEnvironment();
     const { agentDir: userRoot, cwd: projectRoot } = await createHermeticEnvironment(
@@ -358,7 +361,7 @@ describe("recomputePluginPath", () => {
           userPlugin: pluginRecord(userSource, true),
         }),
       );
-      await seedUnsupportedState(projectExtensionRoot);
+      await seedMalformedState(projectExtensionRoot);
 
       // act
       const pathUpdate = await recomputePluginPath(projectRoot, true);
@@ -368,7 +371,7 @@ describe("recomputePluginPath", () => {
         skipped: [
           {
             scope: "project",
-            reason: `state.json at ${path.join(projectExtensionRoot, "state.json")} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
+            reason: `state.json at ${path.join(projectExtensionRoot, "state.json")} ${MALFORMED_REASON}`,
           },
         ],
       });
@@ -384,7 +387,7 @@ describe("recomputePluginPath", () => {
     }
   });
 
-  test("reports both read failures in scope order and removes every owned path", async (t) => {
+  test("reports both malformed reads in scope order and removes every owned path", async (t) => {
     // arrange
     const environmentBefore = snapshotPathEnvironment();
     const { agentDir: userRoot, cwd: projectRoot } = await createHermeticEnvironment(
@@ -400,8 +403,8 @@ describe("recomputePluginPath", () => {
     try {
       process.env.PATH = [baseline, userOwned, projectOwned].join(path.delimiter);
       process.env.PI_CLAUDE_MARKETPLACE_PATH = [userOwned, projectOwned].join(path.delimiter);
-      await seedUnsupportedState(userExtensionRoot);
-      await seedUnsupportedState(projectExtensionRoot);
+      await seedMalformedState(userExtensionRoot);
+      await seedMalformedState(projectExtensionRoot);
 
       // act
       const pathUpdate = await recomputePluginPath(projectRoot, true);
@@ -411,11 +414,11 @@ describe("recomputePluginPath", () => {
         skipped: [
           {
             scope: "user",
-            reason: `state.json at ${path.join(userExtensionRoot, "state.json")} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
+            reason: `state.json at ${path.join(userExtensionRoot, "state.json")} ${MALFORMED_REASON}`,
           },
           {
             scope: "project",
-            reason: `state.json at ${path.join(projectExtensionRoot, "state.json")} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
+            reason: `state.json at ${path.join(projectExtensionRoot, "state.json")} ${MALFORMED_REASON}`,
           },
         ],
       });
