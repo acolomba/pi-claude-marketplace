@@ -8,9 +8,10 @@
 //
 // CONTRACT:
 //   - Per-scope READ PASS (locked, WRITE-FREE -- WR-05), shared with the
-//     load: `read-pass.ts::readPassForScope` (MIG-01, merged config load,
-//     CFG-03, LAYER-06, the LOAD-01 verdict, the plan). state.json bytes +
-//     mtime stay untouched.
+//     load: `read-pass.ts::readPassForScope` (merged config load, CFG-03,
+//     LAYER-06, the LOAD-01 verdict, the plan, and the D-NBC-06 guard that
+//     stops a scope with no base config whose plan removes something).
+//     It writes no config, and state.json bytes + mtime stay untouched.
 //   - Per-scope APPLY PASS with NO outer lock (CR-01 lesson preserved): for
 //     each scope's plan (skip when invalid-config aborted the read pass),
 //     drive the orchestrators (uninstallPlugin, removeMarketplace,
