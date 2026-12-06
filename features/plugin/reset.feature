@@ -66,3 +66,30 @@ Feature: Plugin reset
       | label       | value                | description                                               |
       | --scope     | "reset --scope "     | Scope: user or project                                    |
       | --keep-data | "reset --keep-data " | Keep the scope's plugin data; data/_shared is always kept |
+
+  Scenario: Reset installs a plugin at the version its marketplace offers now
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.1.0   |
+      | alpha | 1.0.0   |
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | added              | demo@fixtures | demo | installed |         | project | 1.1.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.1.0   | true    |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.1.0. |
