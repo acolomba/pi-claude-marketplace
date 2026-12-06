@@ -1,0 +1,133 @@
+// Owner suite for orchestrators/reset/legacy/former-workflows.ts.
+//
+// RST-05 / D-LOC-01: each case builds its scope under a hermetic Pi home, so
+// the former saved directory lies under the case's own workflow home.
+
+import assert from "node:assert/strict";
+import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import test, { type TestContext } from "node:test";
+
+import { removeFormerWorkflows } from "../../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/former-workflows.ts";
+import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
+
+import type { ScopedLocations } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+
+interface FormerScope {
+  readonly cwd: string;
+  readonly formerDirectory: string;
+  readonly locations: ScopedLocations;
+}
+
+async function createFormerScope(t: TestContext, label: string): Promise<FormerScope> {
+  const { cwd } = await createHermeticEnvironment(t, `reset-former-workflows-${label}-`);
+  const locations = locationsFor("project", cwd);
+  const formerDirectory = locations.formerWorkflowsSavedDir;
+  assert.ok(formerDirectory !== undefined);
+  return { cwd, formerDirectory, locations };
+}
+
+/** Writes each file into the directory, creating it first. */
+async function seedFiles(
+  directory: string,
+  files: Readonly<Record<string, string>>,
+): Promise<void> {
+  await mkdir(directory, { recursive: true });
+  for (const [name, bytes] of Object.entries(files)) {
+    await writeFile(path.join(directory, name), bytes);
+  }
+}
+
+/** The regular files of the directory and their bytes, by name. */
+async function filesIn(directory: string): Promise<Record<string, string>> {
+  const names = (await readdir(directory)).sort((left, right) => left.localeCompare(right));
+  const entries = await Promise.all(
+    names.map(async (name) => [name, await readFile(path.join(directory, name), "utf8")] as const),
+  );
+  return Object.fromEntries(entries);
+}
+
+async function exists(target: string): Promise<boolean> {
+  return access(target).then(
+    () => true,
+    () => false,
+  );
+}
+
+test("RST-05: removes the named envelopes and keeps the user's own workflow", async (t) => {
+  // arrange
+  const { formerDirectory, locations } = await createFormerScope(t, "named");
+  await seedFiles(formerDirectory, {
+    "fixtures-demo-hello.json": '{"name":"fixtures-demo-hello"}\n',
+    "fixtures-demo-bye.json": '{"name":"fixtures-demo-bye"}\n',
+    "mine.json": '{"name":"mine"}\n',
+  });
+
+  // act
+  const failure = await removeFormerWorkflows(locations, [
+    "fixtures-demo-hello",
+    "fixtures-demo-bye",
+  ]);
+
+  // assert
+  assert.strictEqual(failure, undefined);
+  assert.deepStrictEqual(await filesIn(formerDirectory), { "mine.json": '{"name":"mine"}\n' });
+});
+
+test("RST-05: skips a name with no envelope, so a second run fails nothing", async (t) => {
+  // arrange
+  const { formerDirectory, locations } = await createFormerScope(t, "missing");
+  await seedFiles(formerDirectory, { "fixtures-demo-bye.json": "{}\n" });
+  const names = ["fixtures-demo-hello", "fixtures-demo-bye"];
+
+  // act
+  const firstFailure = await removeFormerWorkflows(locations, names);
+  const secondFailure = await removeFormerWorkflows(locations, names);
+
+  // assert
+  assert.deepStrictEqual(
+    { firstFailure, secondFailure, files: await filesIn(formerDirectory) },
+    { firstFailure: undefined, secondFailure: undefined, files: {} },
+  );
+});
+
+test("RST-05: with no names, does not create a missing former directory", async (t) => {
+  // arrange
+  const { formerDirectory, locations } = await createFormerScope(t, "none-absent");
+
+  // act
+  const failure = await removeFormerWorkflows(locations, []);
+
+  // assert
+  assert.strictEqual(failure, undefined);
+  assert.strictEqual(await exists(formerDirectory), false);
+});
+
+test("RST-05: with no names, keeps every entry of the former directory", async (t) => {
+  // arrange
+  const { formerDirectory, locations } = await createFormerScope(t, "none-present");
+  const files = { "fixtures-demo-hello.json": "{}\n", "mine.json": '{"name":"mine"}\n' };
+  await seedFiles(formerDirectory, files);
+
+  // act
+  const failure = await removeFormerWorkflows(locations, []);
+
+  // assert
+  assert.strictEqual(failure, undefined);
+  assert.deepStrictEqual(await filesIn(formerDirectory), files);
+});
+
+test("RST-05: in the user scope, keeps the project's former envelope of the same name", async (t) => {
+  // arrange
+  const { cwd, formerDirectory } = await createFormerScope(t, "user");
+  await seedFiles(formerDirectory, { "fixtures-demo-hello.json": "{}\n" });
+  const userLocations = locationsFor("user", cwd);
+
+  // act
+  const failure = await removeFormerWorkflows(userLocations, ["fixtures-demo-hello"]);
+
+  // assert
+  assert.strictEqual(failure, undefined);
+  assert.deepStrictEqual(await filesIn(formerDirectory), { "fixtures-demo-hello.json": "{}\n" });
+});
