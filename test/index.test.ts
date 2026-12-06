@@ -1003,6 +1003,17 @@ async function seedEnabledPlugin(
     }),
     "utf8",
   );
+  // D-NBC-06: a load with no base config stops a scope whose plan removes the
+  // record, so the ordinary installation declares it.
+  await writeFile(
+    path.join(cwd, ".pi", "claude-plugins.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      marketplaces: { mp: { source: marketplaceRoot } },
+      plugins: { "plug@mp": {} },
+    }),
+    "utf8",
+  );
 }
 
 /** A plugin record's declared option `mode`, whose default is `fast` (D-PG10-23). */
