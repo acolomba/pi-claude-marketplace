@@ -334,7 +334,26 @@ after Phase 4.
   3. The legacy reader of `orchestrators/mcp/recorded-servers.ts` and its `LegacyServersSource` type are gone from every caller (RMV-04).
   4. The session-start agent grants step switches each generated agent between the adapter and built-in grants from its agents-index row alone, and the legacy grant translation and the pre-0.10 marker appear in no module but `reset` (RMV-05).
   5. The tests and feature scenarios of the removed fallbacks are gone, and `npm run check` passes (GEN-05, RMV-04, RMV-05).
-**Plans**: TBD
+**Plans**: 12 plans
+**Wave 1**
+- [ ] 05-01-PLAN.md — every record writer (the install state phase, the update swap, the disabled-update refresh, and the convergence placeholder) fills `hookEntries`, `mcpServerConfigs`, `mcpBundle`, `dependencyDisabled`, `userConfig`, and `compatibilityBasis` with `[]`, `[]`, `false`, `false`, `null`, and `"neutral"` when the plugin declares nothing, proven by load round-trip tests, while the schema still accepts their absence; the shared test seeds build complete records (GEN-05). Wave 1, autonomous.
+- [ ] 05-02-PLAN.md — a staged skill whose file holds no stored names gets no alias: `legacyAliases` and `skillSuffix` go, with the scenario in `aliases.feature` (RMV-04). Wave 1, autonomous.
+- [ ] 05-03-PLAN.md — the agents bridge owns only files with the current `generatedBy` line, so an update refuses to replace an agent file only a release before 0.10 marked (AG-5) and only `reset` claims it; the scenario in `features/agent/lifecycle.feature` (RMV-05). Wave 1, autonomous.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 05-04-PLAN.md — the session-start agent grants step reads each agent's index row alone: `legacy-grant-form.ts` and the legacy-only warning exports go, every staged row stores `mcpImplementation` and `mcpForms`, and the index schema requires them, so a row without them stays an AG-4 corruption and is not rewritten; the scenario in `agent-grants.feature` and complete records in the seven orchestrator test files the plan edits (RMV-05). Wave 2, autonomous.
+- [ ] 05-05-PLAN.md — `info` builds every installed row's components, option note, and `requires:` line from the record, as Claude Code lists the installed copy, while the status, the reasons, FSTAT-07, and the WR-09 advisories still come from the catalog; the `info.feature` scenario in which edited plugin files change nothing shown, the docs, and complete records in the info tests (RMV-04). Wave 2, autonomous.
+- [ ] 05-06-PLAN.md — complete plugin records in the update, reinstall, enable-disable, and dependency-move test files, proven by a flip check on a scratch copy (GEN-05). Wave 2, autonomous.
+- [ ] 05-07-PLAN.md — complete plugin records in the install cascade, list, prune, clone collection, dependency index, and MCP verdict test files (GEN-05). Wave 2, autonomous.
+- [ ] 05-08-PLAN.md — complete plugin records in the reconcile test files (GEN-05). Wave 2, autonomous.
+- [ ] 05-09-PLAN.md — complete plugin records in the marketplace, import, hook routing, and built-in MCP registration test files (GEN-05). Wave 2, autonomous.
+- [ ] 05-10-PLAN.md — complete plugin records in the edge handler, extension entry, persistence, and integration test files (GEN-05). Wave 2, autonomous.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 05-11-PLAN.md — `mcpServerConfigs` and `mcpBundle` become required and `recordedMcpServers` reads the record alone, keeping only the UF-1 refusal: the legacy reader, the re-resolved answer, the catch, and `UnreadableMcpServersReason` go, `LegacyServersSource` becomes `RecordedServersSource`, the scenarios and the helper that seeded a record without its servers go, and a reset-recovery outline shows that such a record leaves its scope `{unreadable}` until `reset` rebuilds it (GEN-05, RMV-04). Wave 3, autonomous.
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 05-12-PLAN.md — `hookEntries`, `compatibilityBasis`, `dependencyDisabled`, and `userConfig` become required, one commit per group: `info` lists hook entries from the record alone and its staged-hooks read and catalog state go, every stored verdict reads as neutral, `userConfig` holds `null` for no options, and the reset-recovery outline gains its last four rows (GEN-05, RMV-04). Wave 4, autonomous.
 
 ### Phase 6: Legacy Fence
 
