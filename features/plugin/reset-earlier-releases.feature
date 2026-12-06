@@ -123,3 +123,65 @@ Feature: Plugin reset earlier releases
     Then the agents directory of the project scope holds these files:
       | file    | text          |
       | mine.md | My own agent. |
+
+  Scenario: Reset writes claude-plugins.json from what release 0.4.3 left, without the record's autoupdate, then installs what it declares
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin marketplace autoupdate fixtures --scope project"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the project scope holds what release 0.4.3 left: its installation record and no config
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 3                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name    | marketplace scope | marketplace status | id            | name | status    | reasons | scope   | version |
+      | claude-plugins.json | project           | added              |               |      |           |         |         |         |
+      | fixtures            | project           | added              | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name     | source                       |
+      | fixtures | {home}/marketplaces/fixtures |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id            |
+      | demo@fixtures |
+    Then the "claude-plugins.local.json" file of the project scope does not exist
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+
+  Scenario: Reset writes claude-plugins.json from a record that release 0.19.2 wrote and keeps the disabled plugin disabled
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin install alpha@fixtures --scope project"
+    Given the user has run "/claude:plugin disable alpha@fixtures --scope project"
+    Given the installation record of the project scope is rewritten as release "0.19.2" wrote it
+    Given the user has deleted the config files of the project scope
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 4                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name    | marketplace scope | marketplace status | id             | name  | status    | reasons | scope   | version |
+      | claude-plugins.json | project           | added              |                |       |           |         |         |         |
+      | fixtures            | project           | added              | demo@fixtures  | demo  | installed |         | project | 1.0.0   |
+      | fixtures            | project           | added              | alpha@fixtures | alpha | disabled  |         | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name     | source                       |
+      | fixtures | {home}/marketplaces/fixtures |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id             | enabled |
+      | demo@fixtures  |         |
+      | alpha@fixtures | false   |
+    Then the installation record of the project scope holds these plugins:
+      | id             | version | enabled |
+      | alpha@fixtures | 1.0.0   | false   |
+      | demo@fixtures  | 1.0.0   | true    |
