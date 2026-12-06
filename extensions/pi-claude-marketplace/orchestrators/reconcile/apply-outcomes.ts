@@ -750,6 +750,18 @@ export interface LayerMarketplaceGapOutcome {
 }
 
 /**
+ * RST-06: the base config that the reset wrote from an earlier release's state
+ * before its rebuild. `basename` names the file and never a path (T-55-02-01).
+ * The cascade renders it as the file's block header with the status `added`,
+ * which the success tally counts once.
+ */
+export interface ConfigWrittenOutcome {
+  readonly kind: "config-written";
+  readonly scope: Scope;
+  readonly basename: string;
+}
+
+/**
  * RECON-04: the per-entry outcome union consumed by
  * `buildReconcileAppliedCascade`. Single source of truth for the apply-time
  * outcomes the projection knows how to fold.
@@ -774,7 +786,8 @@ export type PerEntryOutcome =
   | PluginConvergedOutcome
   | SourceMismatchOutcome
   | InvalidBlockOutcome
-  | LayerMarketplaceGapOutcome;
+  | LayerMarketplaceGapOutcome
+  | ConfigWrittenOutcome;
 
 // ───────────────────────────────────────────────────────────────────────────
 // Throw classification and the install-outcome dependency derivation, moved

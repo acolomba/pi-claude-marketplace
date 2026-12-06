@@ -2693,14 +2693,15 @@ function surfacePostCommitWarnings(
  * AFILE-04: the MCP config notices the outcomes carry, in outcome order. The
  * notice seam collapses repeats of one `(kind, scope, file)`, so several
  * operations rewriting the same file produce one line. The read-pass rows
- * (invalid blocks, layer gaps, source mismatches) come from no orchestrated
- * operation and carry none.
+ * (invalid blocks, layer gaps, source mismatches) and the reset's written
+ * config row (RST-06) come from no orchestrated operation and carry none.
  */
 function carriedOutcomeNotices(outcomes: readonly PerEntryOutcome[]): McpConfigNotice[] {
   return outcomes.flatMap((outcome) =>
     outcome.kind === "invalid-block" ||
     outcome.kind === "layer-marketplace-gap" ||
-    outcome.kind === "source-mismatch"
+    outcome.kind === "source-mismatch" ||
+    outcome.kind === "config-written"
       ? []
       : (outcome.mcpConfigNotices ?? []),
   );

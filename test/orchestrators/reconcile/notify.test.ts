@@ -568,6 +568,15 @@ function appliedOutcomeRows(): AppliedOutcomeRows {
         ],
       },
     },
+    "config-written": {
+      outcome: { kind: "config-written", scope: "project", basename: "claude-plugins.json" },
+      expected: {
+        kind: "reconcile-applied-cascade",
+        marketplaces: [
+          { name: "claude-plugins.json", scope: "project", status: "added", plugins: [] },
+        ],
+      },
+    },
   };
 }
 

@@ -1259,6 +1259,10 @@ function applyMarketplaceOutcomeToBlock(
         needsReload: false,
       });
       return block;
+    case "config-written":
+      // RST-06: the config file the reset wrote heads its own `added` block.
+      block.status = "added";
+      return block;
   }
 }
 
@@ -1597,7 +1601,8 @@ type MarketplaceSubjectOutcome = Extract<
       | "mp-remove-partial"
       | "source-mismatch"
       | "invalid-block"
-      | "layer-marketplace-gap";
+      | "layer-marketplace-gap"
+      | "config-written";
   }
 >;
 
@@ -1611,6 +1616,7 @@ const MARKETPLACE_SUBJECT: Record<MarketplaceSubjectOutcome["kind"], true> = {
   "source-mismatch": true,
   "invalid-block": true,
   "layer-marketplace-gap": true,
+  "config-written": true,
 };
 
 const MARKETPLACE_SUBJECT_KINDS: ReadonlySet<string> = new Set(Object.keys(MARKETPLACE_SUBJECT));
@@ -1642,8 +1648,8 @@ function applyOutcomeToBlock(
  * Derive the renderable block-key subject from a per-entry outcome. Most
  * variants carry `marketplace`; the Y2 / Y4 cuts moved two subjects off
  * that field:
- *   - `invalid-block` and `layer-marketplace-gap` carry `basename` (the
- *     file basename, T-55-02-01).
+ *   - `invalid-block`, `layer-marketplace-gap`, and `config-written` carry
+ *     `basename` (the file basename, T-55-02-01).
  *   - `source-mismatch` of cause `"malformed-plugin-key"` carries `rawKey`
  *     (the raw user-typed config key, NOT a marketplace name).
  *
@@ -1652,7 +1658,11 @@ function applyOutcomeToBlock(
  * invalid-block rename.
  */
 function outcomeSubject(outcome: PerEntryOutcome): string {
-  if (outcome.kind === "invalid-block" || outcome.kind === "layer-marketplace-gap") {
+  if (
+    outcome.kind === "invalid-block" ||
+    outcome.kind === "layer-marketplace-gap" ||
+    outcome.kind === "config-written"
+  ) {
     return outcome.basename;
   }
 
