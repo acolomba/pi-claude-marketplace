@@ -9,6 +9,7 @@ import {
   builtinRegistrationStep,
   resyncBuiltinRegistrations,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/builtin-registration-step.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   builtinRegistrationRefused,
   builtinServerOwner,
@@ -132,7 +133,7 @@ async function writeState(
 ): Promise<void> {
   const { marketplaceRoot } = shape;
   await writeJson(path.join(fixture.roots[scope], "state.json"), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",

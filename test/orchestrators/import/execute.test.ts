@@ -53,6 +53,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
   toDisabledRecord,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
@@ -323,7 +324,7 @@ function recordedMarketplace(recorded: {
 function recordedState(records: readonly MarketplaceRecord[]): ImportState {
   return {
     marketplaces: Object.fromEntries(records.map((record) => [record.name, record])),
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
   };
 }
 

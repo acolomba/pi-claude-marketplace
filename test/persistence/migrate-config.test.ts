@@ -10,6 +10,7 @@ import {
   migrateFirstRunConfig,
   type MigrateFirstRunResult,
 } from "../../extensions/pi-claude-marketplace/persistence/migrate-config.ts";
+import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { PathContainmentError } from "../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 
 import type { ScopeConfig } from "../../extensions/pi-claude-marketplace/persistence/config-io.ts";
@@ -47,7 +48,7 @@ async function createCaseLocations(t: TestContext) {
 
 function populatedState(plugins: Record<string, PluginInstallRecord> = {}): ExtensionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       catalog: {
         name: "catalog",
@@ -92,12 +93,12 @@ function stateRecording(pluginsByMarketplace: Readonly<Record<string, readonly s
       },
     ]),
   );
-  return { schemaVersion: 2, marketplaces } satisfies ExtensionState;
+  return { schemaVersion: STATE_SCHEMA_VERSION, marketplaces } satisfies ExtensionState;
 }
 
 test("projects an empty state as a complete version-one config", () => {
   // arrange
-  const state = { schemaVersion: 2, marketplaces: {} } satisfies ExtensionState;
+  const state = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} } satisfies ExtensionState;
   const expectedConfig = {
     schemaVersion: 1,
     marketplaces: {},
@@ -249,7 +250,7 @@ test("projects complete marketplaces, plugins, legacy flags, and nullish sources
     plugins: {},
   };
   const state = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       "path-catalog": pathMarketplace,
       "future-catalog": unknownMarketplace,
@@ -284,7 +285,7 @@ test("projects complete marketplaces, plugins, legacy flags, and nullish sources
 test("projects JSON-derived prototype-named marketplaces as own config entries", () => {
   // arrange
   const state = JSON.parse(
-    '{"schemaVersion":2,"marketplaces":{"__proto__":{"source":{"raw":"./proto"},"plugins":{}},"constructor":{"source":{"raw":"./constructor"},"plugins":{}},"toString":{"source":{"raw":"./to-string"},"plugins":{}}}}',
+    `{"schemaVersion":${STATE_SCHEMA_VERSION},"marketplaces":{"__proto__":{"source":{"raw":"./proto"},"plugins":{}},"constructor":{"source":{"raw":"./constructor"},"plugins":{}},"toString":{"source":{"raw":"./to-string"},"plugins":{}}}}`,
   ) as ExtensionState;
   const expectedConfig = {
     schemaVersion: 1,
@@ -384,7 +385,7 @@ test("preserves an existing invalid config and returns its complete validation f
 test("leaves an absent config absent when state has no entries", async (t) => {
   // arrange
   const { locations } = await createCaseLocations(t);
-  const state = { schemaVersion: 2, marketplaces: {} } satisfies ExtensionState;
+  const state = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} } satisfies ExtensionState;
 
   // act
   const migration = await migrateFirstRunConfig(locations, state);

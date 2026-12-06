@@ -5,7 +5,10 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { createPluginOptionVariables } from "../../extensions/pi-claude-marketplace/orchestrators/plugin-options.ts";
-import { loadState } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  loadState,
+  STATE_SCHEMA_VERSION,
+} from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import { marketplaceRecord, pluginRecord, seedState, stateFor } from "./scope-state-seeds.ts";
@@ -129,7 +132,7 @@ test("D-PG10-23: the load apply in a trusted project sets both scopes, two plugi
     }),
   );
   await seedState(scope.projectRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       catalog: marketplaceRecord("catalog", "project", "/marketplaces/catalog", {
         alpha: optionsRecord("/plugins/alpha", true, { mode: option({ default: "alpha-fast" }) }),

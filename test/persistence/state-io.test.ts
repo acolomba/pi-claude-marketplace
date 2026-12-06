@@ -76,7 +76,7 @@ async function waitForReplacedBytes(stateJsonPath: string, storedBytes: string):
 
 test("publishes the exact frozen default state", () => {
   // arrange
-  const expectedState = { schemaVersion: 3, marketplaces: {} };
+  const expectedState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 
   // act
   const defaultState = DEFAULT_STATE;
@@ -281,14 +281,22 @@ for (const { name, state, expectedState } of [
     expectedState: { schemaVersion: 3, marketplaces: {} },
   },
   {
-    name: "schema version 3",
-    state: { schemaVersion: 3, marketplaces: {} },
-    expectedState: { schemaVersion: 3, marketplaces: {} },
+    name: "the current schema version",
+    state: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
+    expectedState: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
   },
   {
     name: "optional reconciliation stamp",
-    state: { schemaVersion: 3, lastReconciledExtensionVersion: "0.17.0", marketplaces: {} },
-    expectedState: { schemaVersion: 3, lastReconciledExtensionVersion: "0.17.0", marketplaces: {} },
+    state: {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      lastReconciledExtensionVersion: "0.17.0",
+      marketplaces: {},
+    },
+    expectedState: {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      lastReconciledExtensionVersion: "0.17.0",
+      marketplaces: {},
+    },
   },
 ]) {
   test(`loads ${name} through the state contract`, async (t) => {
@@ -309,7 +317,7 @@ for (const baseline of [undefined, '{"name":"catalog","plugins":[],"vendor":{"en
     // arrange
     const extensionRoot = await createExtensionRoot(t, "state-io-manifest-baseline-");
     const state: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         catalog: {
           name: "catalog",
@@ -342,7 +350,7 @@ test("rejects a non-string marketplace comparison baseline without changing stor
   const extensionRoot = await createExtensionRoot(t, "state-io-invalid-baseline-");
   const stateJsonPath = path.join(extensionRoot, "state.json");
   const storedBytes = JSON.stringify({
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       catalog: {
         name: "catalog",
@@ -481,7 +489,7 @@ test("loads a null legacy root as empty state without replacing the stored bytes
 test("loads complete hook and resolved-sha plugin records", async (t) => {
   // arrange
   const storedState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       catalog: {
         name: "catalog",
@@ -528,7 +536,7 @@ test("loads complete hook and resolved-sha plugin records", async (t) => {
 /** A stored document whose one plugin record carries the given extra keys. */
 function storedStateWithPluginKeys(extra: Readonly<Record<string, unknown>>): unknown {
   return {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       catalog: {
         name: "catalog",
@@ -542,7 +550,14 @@ function storedStateWithPluginKeys(extra: Readonly<Record<string, unknown>>): un
             version: "1.0.0",
             resolvedSource: "/catalog/plugin",
             compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
-            resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [] },
+            resources: {
+              skills: [],
+              prompts: [],
+              agents: [],
+              mcpServers: [],
+              hooks: [],
+              workflows: [],
+            },
             enabled: false,
             provenance: "explicit",
             installedAt: "2026-01-01T00:00:00.000Z",
@@ -960,7 +975,7 @@ test("D-PG10-23: reads a stored option named __proto__ as an option", () => {
 test("returns the exact default for a missing state file", async (t) => {
   // arrange
   const extensionRoot = await createExtensionRoot(t, "state-io-missing-");
-  const expectedState: ExtensionState = { schemaVersion: 3, marketplaces: {} };
+  const expectedState: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 
   // act
   const state = await loadState(extensionRoot);
@@ -1287,7 +1302,7 @@ test("D-04-03: rejects a provenance outside the two modes at its pointer without
   const extensionRoot = await createExtensionRoot(t, "state-io-provenance-invalid-");
   const stateJsonPath = path.join(extensionRoot, "state.json");
   const storedState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       catalog: {
         name: "catalog",
@@ -1301,7 +1316,14 @@ test("D-04-03: rejects a provenance outside the two modes at its pointer without
             version: "1.0.0",
             resolvedSource: "/catalog/plugin",
             compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
-            resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [] },
+            resources: {
+              skills: [],
+              prompts: [],
+              agents: [],
+              mcpServers: [],
+              hooks: [],
+              workflows: [],
+            },
             enabled: true,
             provenance: "manual",
             installedAt: "2026-01-01T00:00:00.000Z",
@@ -1334,12 +1356,12 @@ test("D-04-03: rejects a provenance outside the two modes at its pointer without
   assert.strictEqual(retainedBytes, storedBytes);
 });
 
-test("saves exact version-3 bytes and loads the complete state", async (t) => {
+test("saves exact current-generation bytes and loads the complete state", async (t) => {
   // arrange
   const extensionRoot = await createExtensionRoot(t, "state-io-save-");
   const stateJsonPath = path.join(extensionRoot, "state.json");
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     lastReconciledExtensionVersion: "0.17.0",
     marketplaces: {
       catalog: {
@@ -1355,7 +1377,7 @@ test("saves exact version-3 bytes and loads the complete state", async (t) => {
   };
   const expectedBytes = `${JSON.stringify(state, null, 2)}\n`;
   const expectedState: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     lastReconciledExtensionVersion: "0.17.0",
     marketplaces: {
       catalog: {
@@ -1485,7 +1507,7 @@ for (const { name, source, expectedSource } of [
     const extensionRoot = await createExtensionRoot(t, "state-io-source-");
     const stateJsonPath = path.join(extensionRoot, "state.json");
     const storedState = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         catalog: {
           name: "catalog",
@@ -1499,7 +1521,7 @@ for (const { name, source, expectedSource } of [
       },
     };
     const expectedState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         catalog: {
           name: "catalog",
@@ -1562,7 +1584,7 @@ for (const { name, source, expectedMessage } of [
     const extensionRoot = await createExtensionRoot(t, "state-io-source-error-");
     const stateJsonPath = path.join(extensionRoot, "state.json");
     const storedState = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         catalog: {
           name: "catalog",
@@ -1671,7 +1693,7 @@ test("reports the exact post-normalization schema failure", async (t) => {
   const extensionRoot = await createExtensionRoot(t, "state-io-schema-error-");
   const stateJsonPath = path.join(extensionRoot, "state.json");
   const storedState = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       catalog: {
         name: "catalog",
@@ -1694,6 +1716,7 @@ test("reports the exact post-normalization schema failure", async (t) => {
               workflows: [],
             },
             enabled: null,
+            provenance: "explicit",
             installedAt: "2026-01-01T00:00:00.000Z",
             updatedAt: "2026-01-01T00:00:00.000Z",
           },
@@ -1754,7 +1777,7 @@ test("rejects an invalid save before replacing existing bytes", async (t) => {
   const stateJsonPath = path.join(extensionRoot, "state.json");
   const existingBytes = '{"keep":true}\n';
   const invalidState = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: { catalog: { name: "catalog" } },
   } as unknown as ExtensionState;
   await writeFile(stateJsonPath, existingBytes);
@@ -1784,7 +1807,7 @@ test("ignores a non-string reconciliation stamp", async (t) => {
   // arrange
   const extensionRoot = await createExtensionRoot(t, "state-io-stamp-");
   const storedState = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     lastReconciledExtensionVersion: 17,
     marketplaces: {},
   };
@@ -1794,7 +1817,7 @@ test("ignores a non-string reconciliation stamp", async (t) => {
   const state = await loadState(extensionRoot);
 
   // assert
-  assert.deepStrictEqual(state, { schemaVersion: 3, marketplaces: {} });
+  assert.deepStrictEqual(state, { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
 });
 
 test("preserves legacy autoupdate while the config migration gate is closed", async (t) => {
@@ -2016,7 +2039,7 @@ for (const { name, plugin, expectedError } of [
   test(`rejects ${name} before saving state`, async (t) => {
     // arrange
     const storedState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         catalog: {
           name: "catalog",
@@ -2055,7 +2078,7 @@ test("D-PL5-05: round-trips a hosted marketplace source through save and load", 
   // arrange
   const extensionRoot = await createExtensionRoot(t, "state-io-hosted-roundtrip-");
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       catalog: {
         name: "catalog",
@@ -2089,7 +2112,7 @@ test("round-trips the recorded workflow envelope names through save and load", a
   // name no removal path can ever reach.
   const extensionRoot = await createExtensionRoot(t, "state-io-workflows-roundtrip-");
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       catalog: {
         name: "catalog",
@@ -2141,7 +2164,7 @@ test("round-trips resolved sha, hook entries and provenance through exact state 
   // arrange
   const extensionRoot = await createExtensionRoot(t, "state-io-plugin-roundtrip-");
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       catalog: {
         name: "catalog",
@@ -2175,7 +2198,7 @@ test("round-trips resolved sha, hook entries and provenance through exact state 
     },
   };
   const expectedState: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       catalog: {
         name: "catalog",
