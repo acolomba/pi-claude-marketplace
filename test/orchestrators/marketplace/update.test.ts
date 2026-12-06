@@ -38,6 +38,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
@@ -287,7 +288,7 @@ async function seedGithubMarketplace(opts: {
     recursive: true,
   });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.name]: {
         name: opts.name,
@@ -303,15 +304,11 @@ async function seedGithubMarketplace(opts: {
         ...(opts.legacy === true
           ? {}
           : { lastSuccessfulManifest: opts.lastSuccessfulManifest ?? VALID_MANIFEST_JSON }),
-        ...(opts.autoupdate !== undefined && { autoupdate: opts.autoupdate }),
       },
     },
   });
-  // SPLIT-01: autoupdate lives in claude-plugins.json.
-  // The state-side autoupdate above is harmless legacy seeding (D-13 scrubs
-  // on next loadState once the config exists); seed the config too so the
-  // SPLIT-01-rewired orchestrators (update.ts reads via loadMergedScopeConfig)
-  // observe the autoupdate truth.
+  // SPLIT-01: autoupdate lives in claude-plugins.json, so the orchestrators
+  // (update.ts reads via loadMergedScopeConfig) observe it from the config.
   if (opts.autoupdate !== undefined) {
     await saveConfig(
       locations.baseConfigJsonPath,
@@ -347,7 +344,7 @@ async function seedUrlMarketplace(opts: {
   }`;
   const urlSrc = parsePluginSource(rawUrl);
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.name]: {
         name: opts.name,
@@ -2107,7 +2104,7 @@ test("UXG-05: path-source refresh whose local manifest is UNCHANGED renders the 
     // content-compare detects (path sources are the common no-op).
     const localMpDir = fixtureMarketplaceDir("valid-marketplace");
     await saveState(locations.extensionRoot, {
-      schemaVersion: 1,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "local-mp": {
           name: "local-mp",
@@ -2647,7 +2644,7 @@ async function seedPathMarketplace(opts: {
   const locations = locationsFor(scope, opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.name]: {
         name: opts.name,
@@ -2660,14 +2657,12 @@ async function seedPathMarketplace(opts: {
         ...(opts.legacy === true
           ? {}
           : { lastSuccessfulManifest: opts.lastSuccessfulManifest ?? VALID_MANIFEST_JSON }),
-        ...(opts.autoupdate !== undefined && { autoupdate: opts.autoupdate }),
       },
     },
   });
 
-  // SPLIT-01: autoupdate lives in claude-plugins.json, so the state-side flag
-  // above is not enough -- the orchestrators read it through
-  // loadMergedScopeConfig. Mirror the github helper's paired config write.
+  // SPLIT-01: autoupdate lives in claude-plugins.json; the orchestrators read
+  // it through loadMergedScopeConfig. Mirror the github helper's config write.
   if (opts.autoupdate !== undefined) {
     await saveConfig(
       locations.baseConfigJsonPath,
@@ -4350,7 +4345,10 @@ async function seedScopes(
   for (const scope of ["project", "user"] as const) {
     const { extensionRoot } = locationsFor(scope, cwd);
     await mkdir(extensionRoot, { recursive: true });
-    await saveState(extensionRoot, { schemaVersion: 1, marketplaces: marketplaces[scope] });
+    await saveState(extensionRoot, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: marketplaces[scope],
+    });
   }
 }
 
@@ -4547,7 +4545,7 @@ test("a bare update emits each cascade's MCP notices before the next marketplace
       lastUpdatedAt: now.toISOString(),
     });
     assert.deepStrictEqual(await loadState(locationsFor("project", cwd).extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         zeta: refreshed(
           bareRecord(cwd, "zeta", "project", STALE_BASELINE, {
@@ -4559,7 +4557,7 @@ test("a bare update emits each cascade's MCP notices before the next marketplace
       },
     });
     assert.deepStrictEqual(await loadState(locationsFor("user", cwd).extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         theta: refreshed(
           bareRecord(cwd, "theta", "user", STALE_BASELINE, { tasks: makePluginRecord() }),
@@ -4638,7 +4636,7 @@ test("a bare update keeps a failed marketplace registered and refreshes every la
     capture.assertValid();
     assert.deepStrictEqual(git.calls, []);
     assert.deepStrictEqual(await loadState(locationsFor("project", cwd).extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         zeta,
         alpha: {
@@ -4648,7 +4646,7 @@ test("a bare update keeps a failed marketplace registered and refreshes every la
       },
     });
     assert.deepStrictEqual(await loadState(locationsFor("user", cwd).extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         beta: {
           ...bareRecord(cwd, "beta", "user", VALID_MANIFEST_JSON),
@@ -4820,7 +4818,7 @@ test("NFR-5: path-source update calls zero gitOps methods", async () => {
     try {
       await cp(fixtureMarketplaceDir("valid-marketplace"), localMpDir, { recursive: true });
       await saveState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           local: {
             name: "local",
@@ -5360,7 +5358,7 @@ test("drops a changed target after persistence and before its plugin cascade", a
 
     // assert
     const expectedState: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         official: {
           name: "official",
@@ -5515,7 +5513,7 @@ test("SC-6 / MU-1: updateAllMarketplaces (no scope) processes user-scope marketp
     const cloneDir = await userLocations.sourceCloneDir("user-mp");
     await cp(fixtureMarketplaceDir("valid-marketplace"), cloneDir, { recursive: true });
     await saveState(userLocations.extensionRoot, {
-      schemaVersion: 1,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "user-mp": {
           name: "user-mp",
@@ -5634,7 +5632,7 @@ test("updateAllMarketplaces forwards the optional plugin cascade port", async (t
       { marketplace: "batch-mp", plugin: "alpha", scope: "project" },
     ]);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "batch-mp": {
           name: "batch-mp",
@@ -5679,14 +5677,14 @@ test("all-target update drops changed rows in project-before-user order and isol
       lastSuccessfulManifest: baseline,
     });
     await saveState(projectLocations.extensionRoot, {
-      schemaVersion: 1,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         alpha: marketplaceRecord("alpha", "project", '{"name":"valid-marketplace","plugins":[]}'),
         beta: marketplaceRecord("beta", "project", VALID_MANIFEST_JSON),
       },
     });
     await saveState(userLocations.extensionRoot, {
-      schemaVersion: 1,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         alpha: marketplaceRecord("alpha", "user", '{"name":"valid-marketplace","plugins":[]}'),
       },
@@ -5769,7 +5767,7 @@ test("all-target update drops changed rows in project-before-user order and isol
       },
     ]);
     assert.deepStrictEqual(await loadState(projectLocations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         alpha: {
           ...marketplaceRecord("alpha", "project", VALID_MANIFEST_JSON),
@@ -5782,7 +5780,7 @@ test("all-target update drops changed rows in project-before-user order and isol
       },
     });
     assert.deepStrictEqual(await loadState(userLocations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         alpha: {
           ...marketplaceRecord("alpha", "user", VALID_MANIFEST_JSON),
@@ -5821,7 +5819,7 @@ test("refreshRecord: unsupported source kind surfaces as notifyError (lines 219-
     const locations = locationsFor("project", cwd);
     await mkdir(locations.extensionRoot, { recursive: true });
     await saveState(locations.extensionRoot, {
-      schemaVersion: 1,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "unsupported-mp": {
           name: "unsupported-mp",
@@ -6472,7 +6470,7 @@ test("silently retains a failed changed-target cache cleanup and preserves later
 
     // assert
     const expectedState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "cache-mp": {
           name: "cache-mp",
@@ -6519,7 +6517,7 @@ test("silently stops when the marketplace vanishes after preflight", async () =>
     const stateTransaction = {
       loadState: async (): Promise<ExtensionState> => {
         inLockLoads += 1;
-        return await Promise.resolve({ schemaVersion: 2 as const, marketplaces: {} });
+        return await Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
       },
     };
     const { ctx, run, notifications } = makeCtx();
@@ -6541,7 +6539,7 @@ test("silently stops when the marketplace vanishes after preflight", async () =>
     assert.strictEqual(inLockLoads, 1);
     assert.deepStrictEqual(notifications, []);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     assert.deepStrictEqual(git.calls, []);
@@ -6582,7 +6580,7 @@ async function seedHostedMarketplace(opts: {
     lastSuccessfulManifest: HOSTED_CATALOG,
   };
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: { [name]: record },
   });
   if (opts.autoupdate !== undefined) {

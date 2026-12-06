@@ -16,7 +16,10 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/list.ts";
 import { saveConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
@@ -93,7 +96,7 @@ async function seedMarketplaces(
 ): Promise<void> {
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(records.map((record) => [record.name, record])),
   });
 }
@@ -543,7 +546,11 @@ test("unsupported state schema rejects exactly without notifying or mutating the
     // arrange
     const locations = locationsFor("project", cwd);
     await mkdir(locations.extensionRoot, { recursive: true });
-    await writeFile(locations.stateJsonPath, '{"schemaVersion":99,"marketplaces":{}}', "utf8");
+    await writeFile(
+      locations.stateJsonPath,
+      JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION + 1, marketplaces: {} }),
+      "utf8",
+    );
     const boundary = notificationBoundary("invalid state list", false);
     const options = {
       ctx: boundary.ctx,

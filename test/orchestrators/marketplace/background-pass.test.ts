@@ -29,6 +29,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { InvalidGitHubBaseUrlError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -1028,7 +1029,7 @@ test("skips a scope whose install state cannot be read", async (t) => {
   await mkdir(projectRoot, { recursive: true });
   await writeFile(
     path.join(projectRoot, "state.json"),
-    JSON.stringify({ schemaVersion: 99, marketplaces: {} }),
+    JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION + 1, marketplaces: {} }),
   );
   const lines = observeDebugLog(t);
   const { calls, deps } = createPassUnderTest({});
@@ -1595,7 +1596,7 @@ test("D-PL8-15: a runtime stopped during the project scope reads nothing of the 
   await mkdir(userRoot, { recursive: true });
   await writeFile(
     path.join(userRoot, "state.json"),
-    JSON.stringify({ schemaVersion: 99, marketplaces: {} }),
+    JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION + 1, marketplaces: {} }),
   );
   const lines = observeDebugLog(t);
   let stopped = false;
