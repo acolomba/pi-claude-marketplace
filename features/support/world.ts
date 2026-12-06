@@ -158,6 +158,25 @@ export type ConfigBytes = readonly (readonly [string, Buffer | undefined])[];
 export type ScopeFiles = readonly (readonly [string, string])[];
 
 /**
+ * What a reset must rebuild in a scope, each list sorted (RST-05, RST-06): the
+ * marketplace names of `state.json`, each plugin record as `<id> enabled
+ * <value>`, the text of `claude-plugins.json` or `undefined` when it does not
+ * exist, each entry under the extension's `resources/` and `hooks/` folders as
+ * its path (a directory with a trailing `/`) and a file beside its bytes in
+ * base64, the file names of the `agents/` folder and of the saved workflows
+ * directory, and the server names of `mcp-adapter.json`.
+ */
+export interface ScopeInventory {
+  readonly marketplaces: readonly string[];
+  readonly plugins: readonly string[];
+  readonly config: string | undefined;
+  readonly artifacts: readonly string[];
+  readonly agents: readonly string[];
+  readonly workflows: readonly string[];
+  readonly adapterServers: readonly string[];
+}
+
+/**
  * What a scenario's profile Pi loads and trusts (D-CF1-15). It loads
  * `leadingExtensions` in order, then always the real extension, the scripted
  * model, and the registry probe, then `companions` in the fixed order
@@ -354,6 +373,8 @@ export class ScenarioWorld extends World {
   readonly rememberedConfigBytes = new Map<string, ConfigBytes>();
   // The entries of each scope tree the scope-state steps remembered, by scope.
   readonly rememberedScopeFiles = new Map<string, ScopeFiles>();
+  // What each scope held before a reset, which the reset must rebuild, by scope.
+  readonly rememberedScopeInventories = new Map<string, ScopeInventory>();
   private readonly completionSets = new Map<string, readonly PluginCompletion[]>();
   private readonly uncomparedCompletionSets = new Set<string>();
   // Cucumber builds the world before any `Before()` hook, so the
