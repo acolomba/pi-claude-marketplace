@@ -7298,13 +7298,6 @@ test("AFILE-04: notices of every kind send one warning per kind in section order
   // act
   notifyMcpConfigNotices(ctx, runWithNothingLoaded(), [
     {
-      kind: "leftover-removed",
-      scope: "user",
-      file: "mcp-adapter.json",
-      plugin: "hello",
-      server: "srv",
-    },
-    {
       kind: "tool-rules-unenforced",
       scope: "user",
       file: "mcp-adapter.json",
@@ -7366,10 +7359,6 @@ test("AFILE-04: notices of every kind send one warning per kind in section order
       ],
       [
         'MCP server tool rules not enforced.\n\nServer "plugin_hello_srv_" from hello in the user-scope mcp-adapter.json declares tool permission rules that pi-mcp-adapter does not enforce: toolPermissions. Its tools run without these rules.',
-        "warning",
-      ],
-      [
-        'Old MCP server settings removed.\n\nRemoved "srv" from the user-scope mcp-adapter.json: pi-mcp-adapter had written it under the old name of a server from hello, for example for /mcp-adapter disable, and it no longer applies.',
         "warning",
       ],
     ],

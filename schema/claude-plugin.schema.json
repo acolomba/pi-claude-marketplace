@@ -2529,18 +2529,6 @@
               },
               {
                 "type": "object",
-                "required": ["kind", "scope", "file", "plugin", "server"],
-                "properties": {
-                  "kind": { "type": "string", "const": "leftover-removed" },
-                  "scope": { "enum": ["user", "project"] },
-                  "file": { "type": "string", "const": "mcp-adapter.json" },
-                  "plugin": { "type": "string" },
-                  "server": { "type": "string" }
-                },
-                "additionalProperties": false
-              },
-              {
-                "type": "object",
                 "required": ["kind", "scope", "file", "plugin", "server", "reason"],
                 "properties": {
                   "kind": { "type": "string", "const": "ca-file-removed" },

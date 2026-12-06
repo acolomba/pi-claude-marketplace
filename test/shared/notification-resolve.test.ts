@@ -2305,16 +2305,6 @@ describe("resolveRawSurface", () => {
       },
     },
     {
-      requirement: "AMIG-01",
-      notice: {
-        kind: "leftover-removed",
-        scope: "project",
-        file: "mcp-adapter.json",
-        plugin: "hello",
-        server: "srv",
-      },
-    },
-    {
       requirement: "D-PG9-14",
       notice: {
         kind: "ca-file-removed",
@@ -2773,46 +2763,7 @@ describe("mcpConfigNoticeSurfaces", () => {
     ]);
   });
 
-  test("AMIG-01: leftover-removed notices group after the tool-rules section, with a notice each", () => {
-    // arrange
-    const acmeLeftover = {
-      kind: "leftover-removed",
-      scope: "user",
-      file: "mcp-adapter.json",
-      plugin: "acme",
-      server: "github",
-    } as const;
-    const toolRules = {
-      kind: "tool-rules-unenforced",
-      scope: "project",
-      file: "mcp-adapter.json",
-      plugin: "hello",
-      server: "plugin_hello_srv_",
-      fields: ["toolPermissions"],
-    } as const;
-    const helloLeftover = {
-      kind: "leftover-removed",
-      scope: "project",
-      file: "mcp-adapter.json",
-      plugin: "hello",
-      server: "srv",
-    } as const;
-
-    // act
-    const surfaces = mcpConfigNoticeSurfaces([acmeLeftover, toolRules, helloLeftover]);
-
-    // assert
-    assert.deepStrictEqual(surfaces, [
-      { kind: "mcp-config-notices", section: "tool-rules-unenforced", notices: [toolRules] },
-      {
-        kind: "mcp-config-notices",
-        section: "leftover-removed",
-        notices: [acmeLeftover, helloLeftover],
-      },
-    ]);
-  });
-
-  test("D-PG9-14: ca-file-removed notices group after the leftover-removed section", () => {
+  test("D-PG9-14: ca-file-removed notices group after the tool-rules-unenforced section", () => {
     // arrange
     const caFile = {
       kind: "ca-file-removed",
@@ -2822,20 +2773,21 @@ describe("mcpConfigNoticeSurfaces", () => {
       server: "plugin_acme_srv_",
       reason: "not-https",
     } as const;
-    const leftover = {
-      kind: "leftover-removed",
+    const toolRules = {
+      kind: "tool-rules-unenforced",
       scope: "user",
       file: "mcp-adapter.json",
       plugin: "acme",
-      server: "srv",
+      server: "plugin_acme_srv_",
+      fields: ["toolPermissions"],
     } as const;
 
     // act
-    const surfaces = mcpConfigNoticeSurfaces([caFile, leftover]);
+    const surfaces = mcpConfigNoticeSurfaces([caFile, toolRules]);
 
     // assert
     assert.deepStrictEqual(surfaces, [
-      { kind: "mcp-config-notices", section: "leftover-removed", notices: [leftover] },
+      { kind: "mcp-config-notices", section: "tool-rules-unenforced", notices: [toolRules] },
       { kind: "mcp-config-notices", section: "ca-file-removed", notices: [caFile] },
     ]);
   });

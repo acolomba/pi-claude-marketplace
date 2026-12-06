@@ -3,7 +3,6 @@ import type {
   McpConfigFileNotice,
   McpConfigNoticeSection,
   McpCredentialsBlankedNotice,
-  McpLeftoverRemovedNotice,
   McpOptionBlockedNotice,
   McpOverrideKeptNotice,
   McpToolRulesUnenforcedNotice,
@@ -33,7 +32,6 @@ const MCP_CONFIG_NOTICE_SUMMARIES = {
   "variables-missing": "MCP server variables not set.",
   "credentials-blanked": "MCP server credentials withheld.",
   "tool-rules-unenforced": "MCP server tool rules not enforced.",
-  "leftover-removed": "Old MCP server settings removed.",
   "ca-file-removed": "MCP server caFile removed.",
   "option-blocked": "MCP server left out.",
 } as const satisfies Record<McpConfigNoticeSection, string>;
@@ -88,10 +86,6 @@ function mcpToolRulesUnenforcedLine(notice: McpToolRulesUnenforcedNotice): strin
   return `Server "${printable(notice.server)}" from ${printable(notice.plugin)} in the ${notice.scope}-scope ${notice.file} declares tool permission rules that pi-mcp-adapter does not enforce: ${notice.fields.join(", ")}. Its tools run without these rules.`;
 }
 
-function mcpLeftoverRemovedLine(notice: McpLeftoverRemovedNotice): string {
-  return `Removed "${printable(notice.server)}" from the ${notice.scope}-scope ${notice.file}: pi-mcp-adapter had written it under the old name of a server from ${printable(notice.plugin)}, for example for /mcp-adapter disable, and it no longer applies.`;
-}
-
 // D-PG9-14: what the line says about the server for each reason.
 const CA_FILE_REMOVED_CAUSES = {
   "not-https":
@@ -120,7 +114,7 @@ function mcpOptionBlockedLine(notice: McpOptionBlockedNotice): string {
 }
 
 /**
- * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / AMIG-01 / D-PG9-14 / D-PG10-21: the one line a notice
+ * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21: the one line a notice
  * renders. Resolve also keys duplicate removal on it, so two notices that
  * read the same render once.
  */
@@ -137,8 +131,6 @@ export function mcpConfigNoticeLine(notice: RenderedMcpConfigNotice): string {
       return mcpCredentialsBlankedLine(notice);
     case "tool-rules-unenforced":
       return mcpToolRulesUnenforcedLine(notice);
-    case "leftover-removed":
-      return mcpLeftoverRemovedLine(notice);
     case "ca-file-removed":
       return mcpCaFileRemovedLine(notice);
     case "option-blocked":

@@ -756,8 +756,8 @@ export function resolveRawSurface(surface: RawSurface): ResolvedRawSurface {
   }
 }
 
-// AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / AMIG-01 / D-PG9-14 / D-PG10-21:
-// the section order of the config notices.
+// AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21: the
+// section order of the config notices.
 const MCP_CONFIG_NOTICE_SECTIONS: readonly McpConfigNoticeSection[] = [
   "comments-dropped",
   "left-unchanged",
@@ -765,7 +765,6 @@ const MCP_CONFIG_NOTICE_SECTIONS: readonly McpConfigNoticeSection[] = [
   "variables-missing",
   "credentials-blanked",
   "tool-rules-unenforced",
-  "leftover-removed",
   "ca-file-removed",
   "option-blocked",
 ];
@@ -852,7 +851,6 @@ function redactNotice(notice: RenderedMcpConfigNotice): RenderedMcpConfigNotice 
         server: redactCredentials(notice.server),
         names: notice.names.map((name) => redactCredentials(name)),
       };
-    case "leftover-removed":
     case "ca-file-removed":
       return {
         ...notice,

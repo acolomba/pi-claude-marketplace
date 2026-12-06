@@ -270,63 +270,6 @@ describe("composeMcpConfigNoticesText", () => {
     );
   });
 
-  test("AMIG-01: control characters in a leftover's old name render as \\u escapes", () => {
-    // act
-    const text = composeMcpConfigNoticesText("leftover-removed", [
-      {
-        kind: "leftover-removed",
-        scope: "project",
-        file: "mcp-adapter.json",
-        plugin: "hello",
-        server: "s\u001b[2Jr\nv",
-      },
-    ]);
-
-    // assert
-    assert.strictEqual(
-      text,
-      'Old MCP server settings removed.\n\nRemoved "s\\u001b[2Jr\\u000av" from the project-scope mcp-adapter.json: pi-mcp-adapter had written it under the old name of a server from hello, for example for /mcp-adapter disable, and it no longer applies.',
-    );
-  });
-
-  test("AMIG-01: line separators and format characters in a leftover's old name render as \\u escapes", () => {
-    // act
-    const text = composeMcpConfigNoticesText("leftover-removed", [
-      {
-        kind: "leftover-removed",
-        scope: "project",
-        file: "mcp-adapter.json",
-        plugin: "hello",
-        server: "s\u2028r\u202ev",
-      },
-    ]);
-
-    // assert
-    assert.strictEqual(
-      text,
-      'Old MCP server settings removed.\n\nRemoved "s\\u2028r\\u202ev" from the project-scope mcp-adapter.json: pi-mcp-adapter had written it under the old name of a server from hello, for example for /mcp-adapter disable, and it no longer applies.',
-    );
-  });
-
-  test("AMIG-03: line separators and format characters in a leftover's plugin name render as \\u escapes", () => {
-    // act
-    const text = composeMcpConfigNoticesText("leftover-removed", [
-      {
-        kind: "leftover-removed",
-        scope: "project",
-        file: "mcp-adapter.json",
-        plugin: "he\u2028ll\u202eo",
-        server: "srv",
-      },
-    ]);
-
-    // assert
-    assert.strictEqual(
-      text,
-      'Old MCP server settings removed.\n\nRemoved "srv" from the project-scope mcp-adapter.json: pi-mcp-adapter had written it under the old name of a server from he\\u2028ll\\u202eo, for example for /mcp-adapter disable, and it no longer applies.',
-    );
-  });
-
   test("AMIG-03: line separators and format characters in plugin and server names render as \\u escapes in the other MCP config notices", () => {
     // arrange
     const names = {

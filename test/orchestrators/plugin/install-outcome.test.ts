@@ -3332,7 +3332,10 @@ test("AFILE-04: a later-phase failure restores the commented mcp-adapter.json by
   assert.equal(seeded.state.marketplaces.marketplace?.plugins.empty, undefined);
 });
 
-/** AMIG-02: a commented legacy mcp.json holding the plugin's marked entry and a foreign one. */
+/**
+ * RMV-03: a commented release 0.19.2 mcp.json holding the plugin's marked
+ * entry and a foreign one, which an install leaves byte for byte.
+ */
 const COMMENTED_LEGACY_MCP_BYTES = `{
   // released build
   "mcpServers": {
@@ -3342,7 +3345,7 @@ const COMMENTED_LEGACY_MCP_BYTES = `{
 }
 `;
 
-test("AMIG-02: a plugin with a commented legacy entry installs, and its MCP notices end with the mcp.json comments-dropped notice", async (t) => {
+test("RMV-03: an install over a commented mcp.json reports only the adapter file's notice and leaves mcp.json byte for byte", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-mcp-legacy-");
   const seeded = await seedPlugin(environment.cwd, {
@@ -3370,15 +3373,11 @@ test("AMIG-02: a plugin with a commented legacy entry installs, and its MCP noti
   assert.ok(ledgerOutcome.kind === "installed");
   assert.deepStrictEqual(ledgerOutcome.summary.mcpConfigNotices, [
     { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
-    { kind: "comments-dropped", scope: "project", file: "mcp.json" },
   ]);
-  assert.strictEqual(
-    await readFile(locations.mcpJsonPath, "utf8"),
-    '{\n  "mcpServers": {\n    "other": {\n      "command": "y"\n    }\n  }\n}\n',
-  );
+  assert.strictEqual(await readFile(locations.mcpJsonPath, "utf8"), COMMENTED_LEGACY_MCP_BYTES);
 });
 
-test("AMIG-02: a later-phase failure restores mcp.json and mcp-adapter.json byte for byte", async (t) => {
+test("RMV-03 / NFR-3: a later-phase failure leaves mcp.json and restores mcp-adapter.json byte for byte", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-mcp-legacy-restore-");
   const seeded = await seedPlugin(environment.cwd, {

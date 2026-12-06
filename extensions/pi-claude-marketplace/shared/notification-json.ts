@@ -262,8 +262,6 @@ function wireNotice(notice: RenderedMcpConfigNotice) {
     case "variables-missing":
     case "credentials-blanked":
       return { kind: notice.kind, ...wireNoticeSubject(notice), names: [...notice.names] };
-    case "leftover-removed":
-      return { kind: notice.kind, ...wireNoticeSubject(notice) };
     case "ca-file-removed":
       return { kind: notice.kind, ...wireNoticeSubject(notice), reason: notice.reason };
     case "option-blocked":

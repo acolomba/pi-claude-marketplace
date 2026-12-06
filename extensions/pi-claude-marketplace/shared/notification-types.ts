@@ -1464,7 +1464,7 @@ export interface McpCredentialsBlankedNotice {
 }
 
 /**
- * ANAME-07 / AMIG-01: a staged plugin server declares tool permission rules
+ * ANAME-07: a staged plugin server declares tool permission rules
  * that pi-mcp-adapter does not enforce. `fields` lists the field names in
  * table order. It names fields, never tool names or policy values.
  */
@@ -1475,19 +1475,6 @@ export interface McpToolRulesUnenforcedNotice {
   readonly plugin: string;
   readonly server: string;
   readonly fields: readonly string[];
-}
-
-/**
- * AMIG-01: a stage removed a marker-less entry pi-mcp-adapter had written
- * under `server`, the old name of a plugin server whose `mcp.json` entry the
- * command removed: an override stub or the panel's direct-tools copy.
- */
-export interface McpLeftoverRemovedNotice {
-  readonly kind: "leftover-removed";
-  readonly scope: Scope;
-  readonly file: "mcp-adapter.json";
-  readonly plugin: string;
-  readonly server: string;
 }
 
 /**
@@ -1540,8 +1527,8 @@ export interface McpOptionBlockedNotice {
 }
 
 /**
- * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / AMIG-01 / D-PG9-14 / D-PG10-21:
- * one MCP config fact a command routes to `notifyMcpConfigNotices`.
+ * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21: one MCP
+ * config fact a command routes to `notifyMcpConfigNotices`.
  */
 export type McpConfigNotice =
   | McpConfigFileNotice
@@ -1550,7 +1537,6 @@ export type McpConfigNotice =
   | McpVariablesMissingNotice
   | McpCredentialsBlankedNotice
   | McpToolRulesUnenforcedNotice
-  | McpLeftoverRemovedNotice
   | McpCaFileRemovedNotice
   | McpOptionBlockedNotice;
 
