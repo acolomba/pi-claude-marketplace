@@ -16,14 +16,22 @@ import { runWithNothingLoaded } from "../shared/notification-run-seeds.ts";
 
 import { createNotificationBoundary } from "./notification-boundary.ts";
 
-import type { SelectedCommandRoute } from "../../extensions/pi-claude-marketplace/edge/router.ts";
+import type {
+  CommandId,
+  SelectedCommandRoute,
+} from "../../extensions/pi-claude-marketplace/edge/router.ts";
 import type { otherGenerationScopes } from "../../extensions/pi-claude-marketplace/orchestrators/state-generation.ts";
 
 const CWD = "/work/project";
 
-const EXEMPT_COMMAND_IDS = ["plugin reset", "plugin help", "marketplace help", "plugin reload"];
+const EXEMPT_COMMAND_IDS: readonly CommandId[] = [
+  "plugin reset",
+  "plugin help",
+  "marketplace help",
+  "plugin reload",
+];
 
-const GATED_COMMAND_IDS = [
+const GATED_COMMAND_IDS: readonly CommandId[] = [
   "plugin bootstrap",
   "plugin install",
   "plugin uninstall",
@@ -49,7 +57,7 @@ const GATED_COMMAND_IDS = [
   "marketplace noautoupdate",
 ];
 
-function handlerRoute(commandId: string): SelectedCommandRoute {
+function handlerRoute(commandId: CommandId): SelectedCommandRoute {
   return { commandId, handler: () => Promise.resolve(), args: "" };
 }
 

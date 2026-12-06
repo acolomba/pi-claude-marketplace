@@ -243,10 +243,45 @@ function peelToken(args: string): [string, string] {
   return [trimmed.slice(0, match.index), trimmed.slice(match.index + match[0].length)];
 }
 
+/**
+ * The canonical identity of every route the router selects. `plugin` and
+ * `marketplace` name the usage errors of an unknown or missing subcommand.
+ */
+export type CommandId =
+  | "plugin"
+  | "plugin bootstrap"
+  | "plugin install"
+  | "plugin uninstall"
+  | "plugin prune"
+  | "plugin update"
+  | "plugin fetch"
+  | "plugin reinstall"
+  | "plugin list"
+  | "plugin info"
+  | "plugin pending"
+  | "plugin apply"
+  | "plugin reset"
+  | "plugin autoapply"
+  | "plugin enable"
+  | "plugin disable"
+  | "plugin import"
+  | "plugin browse"
+  | "plugin reload"
+  | "plugin help"
+  | "marketplace"
+  | "marketplace add"
+  | "marketplace remove"
+  | "marketplace list"
+  | "marketplace info"
+  | "marketplace update"
+  | "marketplace autoupdate"
+  | "marketplace noautoupdate"
+  | "marketplace help";
+
 /** One canonical identity and the executable route selected from command text. */
 export type SelectedCommandRoute =
-  | { readonly commandId: string; readonly handler: SubcommandHandler; readonly args: string }
-  | { readonly commandId: string; readonly message: string; readonly usage: string };
+  | { readonly commandId: CommandId; readonly handler: SubcommandHandler; readonly args: string }
+  | { readonly commandId: CommandId; readonly message: string; readonly usage: string };
 
 /** Executes a selected route, or selects command text for callers with a run. */
 export async function routeClaudePlugin(
@@ -264,7 +299,7 @@ export async function routeClaudePlugin(
 }
 
 interface VerbRoute {
-  readonly commandId: string;
+  readonly commandId: CommandId;
   readonly handler: keyof SubcommandHandlers;
 }
 
