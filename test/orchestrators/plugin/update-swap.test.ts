@@ -1,16 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  stat,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -40,7 +30,6 @@ import { createCompletionCache } from "../../../extensions/pi-claude-marketplace
 import { AgentTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { PluginUpdateConcurrencyError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
-import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 
@@ -2700,7 +2689,7 @@ const LEGACY_MCP_JSON_TEXT = `{
 }
 `;
 
-test("AMIG-02: a swap removes the plugin's marked mcp.json entries after the MCP commit and reports them after the stage notices", async () => {
+test("RMV-03: a swap leaves the plugin's marked mcp.json entries unchanged and reports the stage notices alone", async () => {
   await withHermeticHome(async () => {
     // arrange
     const cwd = await mkdtemp(path.join(tmpdir(), "update-swap-amig02-"));
@@ -2725,90 +2714,9 @@ test("AMIG-02: a swap removes the plugin's marked mcp.json entries after the MCP
         declaresMcp: { kind: "mcp", runEvery: "both" },
         constraint: undefined,
         declaresWorkflows: false,
-        mcpConfigNotices: [
-          PROJECT_COMMENTS_DROPPED,
-          { kind: "comments-dropped", scope: "project", file: "mcp.json" },
-        ],
-      });
-      assert.strictEqual(
-        await readFile(locations.mcpJsonPath, "utf8"),
-        '{\n  "mcpServers": {\n    "other": {\n      "command": "y"\n    }\n  }\n}\n',
-      );
-    } finally {
-      await rm(cwd, { recursive: true, force: true });
-    }
-  });
-});
-
-test("AMIG-02: a legacy removal that fails records an mcp phase failure and keeps both entries", async (t) => {
-  // A 0o555 directory stays writable for uid 0 with its default capabilities,
-  // so the removal would succeed.
-  if (!(await chmodDeniesThisProcess())) {
-    throw new Error(`this case cannot deny this process. ${CHMOD_DENIAL_HINT}`);
-  }
-
-  await withHermeticHome(async () => {
-    // arrange
-    const cwd = await mkdtemp(path.join(tmpdir(), "update-swap-amig02-failed-"));
-    try {
-      const { locations, pluginRoot, args } = await prepareMcpUpdate(cwd, COMMENTED_ADAPTER_TEXT);
-      const lockedDirectory = path.join(cwd, "locked");
-      await mkdir(lockedDirectory);
-      await writeFile(path.join(lockedDirectory, "mcp.json"), LEGACY_MCP_JSON_TEXT);
-      await symlink(path.join(lockedDirectory, "mcp.json"), locations.mcpJsonPath);
-      t.after(async () => {
-        await chmod(lockedDirectory, 0o700).catch(() => undefined);
-      });
-      await chmod(lockedDirectory, 0o555);
-      const preflight = await preflightOf(args);
-
-      // act
-      const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
-      await chmod(lockedDirectory, 0o700);
-
-      // assert
-      assert.ok(outcome.partition === "failed");
-      const failureMsg = outcome.phaseFailures?.[0]?.msg ?? "";
-      assert.match(failureMsg, /^EACCES: permission denied, open '.*\/locked\/mcp\.json\.\d+'$/);
-      assert.deepStrictEqual(outcome, {
-        partition: "failed",
-        name: "hello",
-        fromVersion: "1.0.0",
-        toVersion: "2.0.0",
-        notes: [
-          'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.',
-          `mcp: ${failureMsg}`,
-        ],
-        reasons: ["rollback partial"],
-        phaseFailures: [{ phase: "mcp", msg: failureMsg }],
-        declaresAgents: false,
-        declaresMcp: false,
-        declaresWorkflows: false,
         mcpConfigNotices: [PROJECT_COMMENTS_DROPPED],
       });
       assert.strictEqual(await readFile(locations.mcpJsonPath, "utf8"), LEGACY_MCP_JSON_TEXT);
-      assert.deepStrictEqual(JSON.parse(await readFile(locations.mcpAdapterJsonPath, "utf8")), {
-        mcpServers: {
-          mine: { command: "my-server" },
-          plugin_hello_server1_: {
-            command: "node",
-            args: ["s.js"],
-            env: {
-              CLAUDE_PLUGIN_ROOT: pluginRoot,
-              CLAUDE_PLUGIN_DATA: path.join(locations.dataRoot, "mp", "hello"),
-            },
-            directTools: "search",
-            toolPrefix: "mcp",
-            requestTimeoutMs: 1800000,
-            lifecycle: "lazy-keep-alive",
-            _piClaudeMarketplace: {
-              plugin: "hello",
-              marketplace: "mp",
-              defaultFields: { requestTimeoutMs: 1800000, lifecycle: "lazy-keep-alive" },
-            },
-          },
-        },
-      });
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

@@ -80,7 +80,6 @@ import {
   abortPreparedMcp,
   commitPreparedMcp,
   prepareStageMcpServers,
-  removeLegacyMcpEntries,
 } from "../../bridges/mcp/index.ts";
 import {
   abortPreparedSkills,
@@ -1279,10 +1278,8 @@ async function commitUpdateWorkflows(prepared: PreparedWorkflowsStaging): Promis
  * independently atomic at the OS level (rename for skills/commands/agents/
  * workflows, atomicWriteJson for mcp, write-or-remove for hooks).
  *
- * AMIG-02: right after the MCP commit writes `mcp-adapter.json`, the plugin's
- * marked entries leave the scope's `mcp.json`. Update has no rollback, so a
- * removal that throws is an `mcp` failure that keeps the new entry and the
- * legacy one; the next reload or a reinstall finishes the move.
+ * RMV-03: the MCP commit writes `mcp-adapter.json` alone and never the
+ * scope's `mcp.json`, where only `reset` removes what earlier releases left.
  *
  * D-18-15: `overwrite` reaches the agents commit only, as RINST-01 shipped.
  * Skills and commands already replace a stray target; the workflows commit
@@ -1303,9 +1300,7 @@ async function commitUpdatePhase3a(
    */
   readonly workflows: WorkflowsCommitReport;
   /**
-   * AFILE-04 / AMIG-02: the MCP commit's file notices, then the legacy
-   * removal's; empty when the commit threw, the commit's alone when the
-   * removal threw.
+   * AFILE-04: the MCP commit's file notices; empty when the commit threw.
    */
   readonly mcpConfigNotices: readonly McpConfigNotice[];
 }> {
@@ -1381,12 +1376,6 @@ async function commitUpdatePhase3a(
   try {
     await commitPreparedMcp(handles.mcp);
     mcpConfigNotices = handles.mcp.result.notices;
-    const legacy = await removeLegacyMcpEntries({
-      locations: args.locations,
-      pluginName: args.plugin,
-      marketplaceName: args.marketplace,
-    });
-    mcpConfigNotices = [...mcpConfigNotices, ...legacy.notices];
   } catch (err) {
     failures.push({ phase: "mcp", msg: errorMessage(err), cause: err as Error });
   }
@@ -1562,7 +1551,7 @@ export async function swapPluginUpdate(
   // Bridge prepare* writes only under <extensionRoot>/<bridge>-staging/<uuid>/.
   // Sequential ordering -- skills -> commands -> agents -> mcp -> workflows --
   // matches D-03 PU-1 order, but mcp's "prepare" is in-memory only (it
-  // materializes the merged doc; commit writes mcp.json atomically).
+  // materializes the merged doc; commit writes mcp-adapter.json atomically).
   //
   // PI-6 cross-plugin guard: re-check generated names against the SAME-SCOPE
   // state EXCLUDING this plugin's currently-recorded resources.

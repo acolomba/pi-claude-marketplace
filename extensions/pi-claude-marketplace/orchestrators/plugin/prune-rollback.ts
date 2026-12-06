@@ -412,7 +412,6 @@ export async function preparePruneRollback(
   );
   const artifacts: SavedPath[] = [];
   let agentsIndex: SavedPath;
-  let mcp: SavedPath;
   let mcpAdapter: SavedPath;
   let state: SavedPath;
   let config: SavedPath;
@@ -430,28 +429,21 @@ export async function preparePruneRollback(
       backupRoot,
       targets.length,
     );
-    mcp = await snapshotPath(
-      locations.scopeRoot,
-      locations.mcpJsonPath,
-      "mcp",
-      backupRoot,
-      targets.length + 1,
-    );
-    // AFILE-01: prune's unstage rewrites the adapter file; the legacy
-    // `mcp.json` snapshot stays because the file stays in the write set.
+    // AFILE-01: prune's unstage rewrites the adapter file. It never writes the
+    // scope's `mcp.json` (RMV-03), so that file is not in the snapshot.
     mcpAdapter = await snapshotPath(
       locations.scopeRoot,
       locations.mcpAdapterJsonPath,
       "mcp adapter",
       backupRoot,
-      targets.length + 2,
+      targets.length + 1,
     );
     state = await snapshotPath(
       locations.extensionRoot,
       locations.stateJsonPath,
       "state",
       backupRoot,
-      targets.length + 3,
+      targets.length + 2,
     );
     // PRUNECFG-01: the sweep deletes disabled declarations from both layers.
     config = await snapshotPath(
@@ -459,16 +451,16 @@ export async function preparePruneRollback(
       locations.baseConfigJsonPath,
       "config",
       backupRoot,
-      targets.length + 4,
+      targets.length + 3,
     );
     localConfig = await snapshotPath(
       locations.scopeRoot,
       locations.localConfigJsonPath,
       "local config",
       backupRoot,
-      targets.length + 5,
+      targets.length + 4,
     );
-    const entries = [...artifacts, agentsIndex, mcp, mcpAdapter, state, config, localConfig].map(
+    const entries = [...artifacts, agentsIndex, mcpAdapter, state, config, localConfig].map(
       (saved) => recoveryEntry(locations, saved),
     );
     await writeFileAtomic(
@@ -510,7 +502,7 @@ export async function preparePruneRollback(
         }
       }
 
-      for (const saved of [agentsIndex, mcp, mcpAdapter, config, localConfig]) {
+      for (const saved of [agentsIndex, mcpAdapter, config, localConfig]) {
         try {
           // eslint-disable-next-line no-await-in-loop -- restores run in order; each failure kept
           await restoreMetadata(saved, ops, ownWrites.get(saved.target));

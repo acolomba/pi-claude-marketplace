@@ -1,10 +1,10 @@
 Feature: MCP server legacy move
 
   A user upgrading from a release that wrote plugin MCP servers into mcp.json has them moved on
-  load (AMIG-01), and an install or a reinstall of a plugin finishes the move of its own entries
-  and keeps the user's own servers (AMIG-02). One notice reports the move in both scopes, the
-  project rows first (AMIG-03), and the load leaves an entry that no installed plugin owns and
-  warns about it (AMIG-04). An mcp.json in that release's shape stands in for the upgrade, a local
+  load (AMIG-01), and an install of a plugin finishes the move of its own entries and keeps the
+  user's own servers (AMIG-02). One notice reports the move in both scopes, the project rows first
+  (AMIG-03), and the load leaves an entry that no installed plugin owns and warns about it
+  (AMIG-04). An mcp.json in that release's shape stands in for the upgrade, a local
   marketplace or a repository on the loopback git host for a published one, and a stdio stub
   server for a real one.
 
@@ -836,70 +836,6 @@ Feature: MCP server legacy move
       """
       {
         "mcpServers": {}
-      }
-
-      """
-
-  @mcp
-  Scenario: The reinstall that the move notice names moves a git plugin's entries out of mcp.json (AMIG-02)
-    Given the git repository "ghp" holds these plugins:
-      | name | version | path |
-      | ghp  | 1.0.0   |      |
-    Given the git repository "ghp" adds this .mcp.json to the plugin "ghp":
-      """
-      {"mcpServers": {"srv": {"command": "pi-features-absent-mcp-server", "args": []}}}
-      """
-    Given the marketplace "gits" is published as a dir source
-    Given the marketplace "gits" offers these plugins from git repositories:
-      | name | source kind | repository | pinned |
-      | ghp  | github      | ghp        | false  |
-    Given the marketplace "gits" is added to the project scope
-    Given the user has run "/claude:plugin install ghp@gits --scope project", which did not fail
-    Given the mcp.json file of the project scope holds the servers of the plugin "ghp@gits" as release 0.19.2 wrote them, beside the user's own server "mine"
-    Given the cached clones of git plugins in the project scope are deleted
-    When the user runs "/claude:plugin reinstall ghp@gits --scope project"
-    Then the command reports these results:
-      | kind    | severity | needs reload |
-      | cascade | info     | true         |
-    Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id       | name | status      | reasons | scope   | version | clone note | clone url                       |
-      | gits             | project           | ghp@gits | ghp  | reinstalled |         | project | 1.0.0   | via-https  | https://github.com/acme/ghp.git |
-    Then the mcp configuration file "mcp-adapter.json" of the project scope holds this text:
-      """
-      {
-        "mcpServers": {
-          "plugin_ghp_srv_": {
-            "command": "pi-features-absent-mcp-server",
-            "args": [],
-            "env": {
-              "CLAUDE_PLUGIN_ROOT": "{project dir}/.pi/pi-claude-marketplace/plugin-clones/66356916cc08-{ghp revision 2}",
-              "CLAUDE_PLUGIN_DATA": "{project dir}/.pi/pi-claude-marketplace/data/gits/ghp"
-            },
-            "directTools": "search",
-            "toolPrefix": "mcp",
-            "requestTimeoutMs": 1800000,
-            "lifecycle": "lazy-keep-alive",
-            "_piClaudeMarketplace": {
-              "plugin": "ghp",
-              "marketplace": "gits",
-              "defaultFields": {
-                "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
-              }
-            }
-          }
-        }
-      }
-
-      """
-    Then the mcp configuration file "mcp.json" of the project scope holds this text:
-      """
-      {
-        "mcpServers": {
-          "mine": {
-            "command": "pi-features-users-own-mcp-server"
-          }
-        }
       }
 
       """
