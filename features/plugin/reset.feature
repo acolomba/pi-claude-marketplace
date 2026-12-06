@@ -93,3 +93,159 @@ Feature: Plugin reset
     Then the session offers these skills:
       | command           | description            |
       | /skill:demo-skill | A skill of demo 1.1.0. |
+
+  Scenario: Reset installs a pinned git plugin at the commit its marketplace entry pins
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | urlp | url         | urlp       | true   |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install urlp@gits --scope project"
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 2.0.0   |      |
+    Given the config bytes of the project scope are remembered
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id        | name | status    | reasons | scope   | version |
+      | gits             | project           | added              | urlp@gits | urlp | installed |         | project | 1.0.0   |
+    Then the git-source plugin "urlp" installed in the project scope runs revision 1 of its repository
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | urlp@gits | 1.0.0   | true    |
+    Then the config bytes of the project scope are unchanged
+
+  Scenario: Reset installs an unpinned git plugin at its repository's newest commit
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | urlp | url         | urlp       | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install urlp@gits --scope project"
+    Given the git repository "urlp" holds these plugins:
+      | name | version | path |
+      | urlp | 2.0.0   |      |
+    Given the config bytes of the project scope are remembered
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id        | name | status    | reasons | scope   | version |
+      | gits             | project           | added              | urlp@gits | urlp | installed |         | project | 2.0.0   |
+    Then the git-source plugin "urlp" installed in the project scope runs revision 2 of its repository
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | urlp@gits | 2.0.0   | true    |
+    Then the config bytes of the project scope are unchanged
+
+  Scenario: Reset installs the dependencies of a plugin the config declares
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib@^1.0.0   |
+      | lib  | 1.2.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    |         |
+    Given the config bytes of the project scope are remembered
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id        | name | status    | reasons | scope   | version |
+      | tools            | project           | added              | app@tools | app  | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | lib@tools | 1.2.0   | true    |
+    Then the config bytes of the project scope are unchanged
+
+  Scenario: Reset installs a plugin the config declares disabled and keeps it disabled
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given the config bytes of the project scope are remembered
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status   | reasons | scope   | version |
+      | fixtures         | project           | added              | demo@fixtures | demo | disabled |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | false   |
+    Then the config bytes of the project scope are unchanged
+    When the user reloads pi
+    Then the session offers no skills
+
+  Scenario: Reset installs enabled a plugin whose manifest says defaultEnabled false when the config declares it bare
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "demo", "source": "./plugins/demo", "version": "1.0.0", "defaultEnabled": false },
+          { "name": "alpha", "source": "./plugins/alpha", "version": "1.0.0" }
+        ]
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   |         |
+    Given the config bytes of the project scope are remembered
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | added              | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+    Then the config bytes of the project scope are unchanged
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
