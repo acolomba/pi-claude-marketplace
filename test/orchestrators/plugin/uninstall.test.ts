@@ -505,25 +505,23 @@ test("AFILE-01: uninstall removes only the plugin's marked entries from mcp-adap
   });
 });
 
-test("AFILE-01: uninstall also removes the plugin's legacy mcp.json entries", async () => {
+test("RMV-03: uninstall leaves the plugin's marked entries in the scope's mcp.json", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-afile01-legacy-"));
     try {
       // arrange
       const locations = locationsFor("project", cwd);
       await seedFullPlugin(locations, "mp", "hello", cwd);
-      await writeFile(
-        locations.mcpJsonPath,
-        JSON.stringify({
-          mcpServers: {
-            "uni-server": {
-              command: "node",
-              _piClaudeMarketplace: { plugin: "hello", marketplace: "mp" },
-            },
-            mine: { command: "my-server" },
+      const legacyBytes = JSON.stringify({
+        mcpServers: {
+          "uni-server": {
+            command: "node",
+            _piClaudeMarketplace: { plugin: "hello", marketplace: "mp" },
           },
-        }),
-      );
+          mine: { command: "my-server" },
+        },
+      });
+      await writeFile(locations.mcpJsonPath, legacyBytes);
       const { ctx, run } = makeCtx();
 
       // act
@@ -537,17 +535,7 @@ test("AFILE-01: uninstall also removes the plugin's legacy mcp.json entries", as
       });
 
       // assert
-      assert.equal(
-        await readFile(locations.mcpJsonPath, "utf8"),
-        `{
-  "mcpServers": {
-    "mine": {
-      "command": "my-server"
-    }
-  }
-}
-`,
-      );
+      assert.equal(await readFile(locations.mcpJsonPath, "utf8"), legacyBytes);
       assert.equal(
         await readFile(locations.mcpAdapterJsonPath, "utf8"),
         `{
@@ -8169,9 +8157,9 @@ test("AFILE-04: uninstall --prune reports the notice once for the primary and it
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-afile04-prune-"));
     try {
-      // arrange -- the primary's entry sits in a commented legacy mcp.json and
-      // the pruned dependency's in a commented mcp-adapter.json, so each file
-      // is rewritten by a different cascade.
+      // arrange -- the primary's and the pruned dependency's entries sit in
+      // one commented mcp-adapter.json, which each cascade rewrites. A
+      // commented mcp.json holds the primary's entry too, and stays (RMV-03).
       const locations = locationsFor("project", cwd);
       await seedDeclaringMarketplace(
         locations,
@@ -8179,13 +8167,12 @@ test("AFILE-04: uninstall --prune reports the notice once for the primary and it
         { x: { dependencies: ["d1"] }, d1: { provenance: "dependency" } },
         cwd,
       );
-      await writeFile(
-        locations.mcpJsonPath,
-        '// legacy note\n{"mcpServers":{"x-server":{"command":"x","_piClaudeMarketplace":{"plugin":"x","marketplace":"mp"}}}}\n',
-      );
+      const legacyBytes =
+        '// legacy note\n{"mcpServers":{"x-server":{"command":"x","_piClaudeMarketplace":{"plugin":"x","marketplace":"mp"}}}}\n';
+      await writeFile(locations.mcpJsonPath, legacyBytes);
       await writeFile(
         locations.mcpAdapterJsonPath,
-        '// adapter note\n{"mcpServers":{"d1-server":{"command":"d1","_piClaudeMarketplace":{"plugin":"d1","marketplace":"mp"}}}}\n',
+        '// adapter note\n{"mcpServers":{"x-server":{"command":"x","_piClaudeMarketplace":{"plugin":"x","marketplace":"mp"}},"d1-server":{"command":"d1","_piClaudeMarketplace":{"plugin":"d1","marketplace":"mp"}}}}\n',
       );
       const { ctx, run, notifications } = makeCtx();
 
@@ -8213,11 +8200,18 @@ test("AFILE-04: uninstall --prune reports the notice once for the primary and it
         {
           message:
             "MCP config comments removed.\n\n" +
-            "The project-scope mcp.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.\n" +
             "The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
           severity: "warning",
         },
       ]);
+      assert.equal(await readFile(locations.mcpJsonPath, "utf8"), legacyBytes);
+      assert.equal(
+        await readFile(locations.mcpAdapterJsonPath, "utf8"),
+        `{
+  "mcpServers": {}
+}
+`,
+      );
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

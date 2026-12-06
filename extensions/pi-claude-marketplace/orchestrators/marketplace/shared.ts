@@ -44,11 +44,7 @@ import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import * as defaultGit from "../../platform/git.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import {
-  McpUnstagePartialError,
-  WorkflowsUnstageRefusedError,
-  type McpWrittenFile,
-} from "../../shared/errors-bridges.ts";
+import { WorkflowsUnstageRefusedError, type McpWrittenFile } from "../../shared/errors-bridges.ts";
 import {
   errorMessage,
   InvalidMarketplaceManifestError,
@@ -495,8 +491,7 @@ function writtenMcpFilesMember(files: readonly McpWrittenFile[]): {
  * TR-03 / ANAME-01: the record's declared server names whose entry the MCP
  * unstage removed, in record order. An entry sits under
  * `generatedMcpServerKey(plugin, name)`, or under the declared name itself
- * when it was written under that name (the legacy mcp.json, or an adapter
- * entry staged under its declared name).
+ * when it was staged under that name.
  */
 function droppedMcpServers(
   plugin: string,
@@ -629,21 +624,8 @@ export async function cascadeUnstagePlugin(
       ...writtenMcpFilesMember(writtenMcpFiles),
     });
   } catch (err) {
-    // AFILE-04: an MCP unstage that rewrote the adapter file before its legacy
-    // write failed still reports the comments it dropped there, the servers no
-    // file still holds (TR-03), and the bytes it wrote (NFR-3). The write
-    // failure is the plugin's cause.
     let failure: unknown = err;
-    if (err instanceof McpUnstagePartialError) {
-      dropped.mcpServers = droppedMcpServers(
-        plugin,
-        installedPlugin.resources.mcpServers,
-        err.removedNames,
-      );
-      mcpConfigNotices = err.notices;
-      writtenMcpFiles = err.written;
-      failure = err.cause;
-    } else if (err instanceof WorkflowsUnstageRefusedError) {
+    if (err instanceof WorkflowsUnstageRefusedError) {
       // PI-14: a refusal after some envelopes were removed still reports
       // those names as dropped, so the record stops naming files that are
       // gone. The refusal itself stays the plugin's cause.

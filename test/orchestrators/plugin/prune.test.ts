@@ -1165,10 +1165,10 @@ test("a concurrent MCP edit survives failed save with its original in recovery b
     ) as { entries: Array<{ phase: string; root: string; target: string; backup: string | null }> };
     assert.deepStrictEqual(
       manifest.entries.filter((entry) => entry.phase === "mcp adapter"),
-      [{ phase: "mcp adapter", root: ".", target: "mcp-adapter.json", backup: "4" }],
+      [{ phase: "mcp adapter", root: ".", target: "mcp-adapter.json", backup: "3" }],
     );
     assert.deepStrictEqual(
-      await readFile(path.join(locations.extensionRoot, "prune-backup-ABC123", "4")),
+      await readFile(path.join(locations.extensionRoot, "prune-backup-ABC123", "3")),
       originalMcp,
     );
     assert.deepStrictEqual(

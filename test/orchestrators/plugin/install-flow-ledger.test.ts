@@ -4062,6 +4062,33 @@ async function writeCommentedProjectAdapterFile(cwd: string): Promise<void> {
   );
 }
 
+/**
+ * AFILE-04 / AFILE-06: writes a commented project mcp-adapter.json holding a
+ * user override with an env field under hello's `server1` key. Returns its path.
+ */
+async function writeCommentedProjectOverrideFile(cwd: string): Promise<string> {
+  const adapterPath = path.join(cwd, ".pi", "mcp-adapter.json");
+  await mkdir(path.dirname(adapterPath), { recursive: true });
+  await writeFile(
+    adapterPath,
+    '{\n  // mine\n  "mcpServers": { "plugin_hello_server1_": { "disabled": true, "env": { "STUB_TOKEN": "stub-secret" } } }\n}\n',
+  );
+  return adapterPath;
+}
+
+/** AFILE-06: the override of `writeCommentedProjectOverrideFile`, written back without its comment. */
+const RESTORED_OVERRIDE_BYTES = `{
+  "mcpServers": {
+    "plugin_hello_server1_": {
+      "disabled": true,
+      "env": {
+        "STUB_TOKEN": "stub-secret"
+      }
+    }
+  }
+}
+`;
+
 test("AFILE-04: install over a commented mcp-adapter.json shows the comments-removed notice once", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-afile04-"));
@@ -4595,9 +4622,10 @@ test("AFILE-04: an install that lands disabled reports the notices of both its s
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-afile04-landed-disabled-"));
     try {
-      // arrange -- the stage rewrites the commented mcp-adapter.json, and the
-      // disable cascade then removes the plugin's own entry from the commented
-      // legacy mcp.json, which the stage leaves alone.
+      // arrange -- the stage rewrites the commented mcp-adapter.json and keeps
+      // the user's override, and the disable cascade then writes the override
+      // back, so its override-restored notice cancels the stage's override-kept
+      // notice.
       await seedPathMarketplaceWithPlugin({
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
@@ -4606,12 +4634,7 @@ test("AFILE-04: an install that lands disabled reports the notices of both its s
         mcpServers: { server1: { command: "node", args: ["server.js"] } },
         entryDefaultEnabled: false,
       });
-      await writeCommentedProjectAdapterFile(cwd);
-      const legacyPath = path.join(cwd, ".pi", "mcp.json");
-      await writeFile(
-        legacyPath,
-        '// legacy note\n{"mcpServers":{"server1":{"command":"node","_piClaudeMarketplace":{"plugin":"hello","marketplace":"mp"}}}}\n',
-      );
+      const adapterPath = await writeCommentedProjectOverrideFile(cwd);
       const { ctx, run, notifications } = makeCtx({
         mcpImplementation: "adapter",
       });
@@ -4639,11 +4662,10 @@ test("AFILE-04: an install that lands disabled reports the notices of both its s
           severity: "warning",
           message:
             "MCP config comments removed.\n\n" +
-            "The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.\n" +
-            "The project-scope mcp.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
+            "The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
         },
       ]);
-      assert.equal(await readFile(legacyPath, "utf8"), '{\n  "mcpServers": {}\n}\n');
+      assert.equal(await readFile(adapterPath, "utf8"), RESTORED_OVERRIDE_BYTES);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -4926,11 +4948,7 @@ test("AFILE-04: an install that lands disabled and whose state save fails report
         mcpServers: { server1: { command: "node", args: ["server.js"] } },
         entryDefaultEnabled: false,
       });
-      await writeCommentedProjectAdapterFile(cwd);
-      await writeFile(
-        path.join(cwd, ".pi", "mcp.json"),
-        '// legacy note\n{"mcpServers":{"server1":{"command":"node","_piClaudeMarketplace":{"plugin":"hello","marketplace":"mp"}}}}\n',
-      );
+      const adapterPath = await writeCommentedProjectOverrideFile(cwd);
       const installPlugin = refusingSaveInstall(owner);
       const { ctx, run, notifications } = makeCtx({
         mcpImplementation: "adapter",
@@ -4961,10 +4979,10 @@ test("AFILE-04: an install that lands disabled and whose state save fails report
           severity: "warning",
           message:
             "MCP config comments removed.\n\n" +
-            "The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.\n" +
-            "The project-scope mcp.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
+            "The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
         },
       ]);
+      assert.equal(await readFile(adapterPath, "utf8"), RESTORED_OVERRIDE_BYTES);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
