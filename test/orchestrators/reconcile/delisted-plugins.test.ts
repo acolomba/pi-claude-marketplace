@@ -12,6 +12,7 @@ import {
   reportUnreadableDeclarer,
   reportUnreadableOptions,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/delisted-plugins.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import type { MarketplaceManifest } from "../../../extensions/pi-claude-marketplace/domain/manifest.ts";
 import type { PerEntryOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
@@ -58,7 +59,7 @@ function marketplaceRecord(
 
 function stateOf(...marketplaces: readonly MarketplaceRecord[]): ExtensionState {
   return {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(marketplaces.map((mp) => [mp.name, mp])),
   };
 }

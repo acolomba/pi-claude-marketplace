@@ -14,6 +14,7 @@ import { test, type TestContext } from "node:test";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { sweepScope } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -48,7 +49,7 @@ function recordedState(
     }),
   );
   return {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -679,7 +680,7 @@ for (const { label, files } of [
 test("a scope that records nothing sweeps with no claude-plugins.json", async (t) => {
   // arrange
   const locations = await createScope(t, "nothing-recorded");
-  const state: ExtensionState = { schemaVersion: 3, marketplaces: {} };
+  const state: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
   await writeUnder(locations.extensionRoot, {
     "state.json": JSON.stringify(state),
     "cache/plugins/mp.json": "{}",

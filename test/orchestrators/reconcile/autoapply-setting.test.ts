@@ -17,7 +17,10 @@ import {
   showAutoapply,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/autoapply-setting.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { errorMessage } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { redactAbsolutePaths } from "../../../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
@@ -264,7 +267,7 @@ test("AAP-04 / MIG-01: set into an absent base config first captures the scope's
   const marketplaceRoot = path.join(tree.cwd, "mp-src");
   await mkdir(tree.project.extensionRoot, { recursive: true });
   await saveState(tree.project.extensionRoot, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",

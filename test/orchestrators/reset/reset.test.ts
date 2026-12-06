@@ -6,6 +6,7 @@ import { mock } from "strong-mock";
 
 import { RESET_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.messaging.ts";
 import { createResetScopes } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { StateLockHeldError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -63,7 +64,7 @@ interface ResetHarness {
 }
 
 function emptyState(): ExtensionState {
-  return { schemaVersion: 3, marketplaces: {} };
+  return { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 }
 
 function swept(view: EarlierStateView): SweepResult {
@@ -104,7 +105,7 @@ function viewOf(
 
 function stateWithPlugin(scope: Scope, marketplace: string, plugin: string): ExtensionState {
   return {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [marketplace]: marketplaceRecord(marketplace, scope, "/catalog", {
         [plugin]: pluginRecord("/catalog/plugin", true),
@@ -424,7 +425,7 @@ const installedP = {
 
 function onlyMarketplaceA(scope: Scope): ExtensionState {
   return {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       a: marketplaceRecord("a", scope, "/catalog-a", { p: pluginRecord("/catalog-a/p", true) }),
     },
@@ -565,7 +566,7 @@ test("a plugin the rebuild recorded that no row names gets a dependency installe
       sweep: () => swept(emptyView()),
       load: (scope) =>
         Promise.resolve({
-          schemaVersion: 3,
+          schemaVersion: STATE_SCHEMA_VERSION,
           marketplaces: {
             a: marketplaceRecord("a", scope, "/catalog-a", {
               lib: { ...pluginRecord("/catalog-a/lib", true), version: "1.2.0" },
