@@ -18,6 +18,7 @@ import {
 import { loadState } from "../../persistence/state-io.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
+import { assertPathInside } from "../../shared/path-safety.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 import { classifyReadPassThrow } from "../reconcile/apply-outcomes.ts";
@@ -48,6 +49,8 @@ export type SweepResult =
 
 const UNTOUCHED: SweepResult = { kind: "untouched" };
 
+const SWEEP_LABEL = "reset sweep";
+
 // D-NBC-05: the remedy of a scope whose records have no config to rebuild from.
 const MISSING_CONFIG_REMEDY =
   "claude-plugins.json is missing while state.json holds records; run /claude:plugin apply, which writes it from the records, then run /claude:plugin reset again";
@@ -69,6 +72,10 @@ export async function sweepScope(
   },
 ): Promise<SweepResult | undefined> {
   try {
+    // NFR-10: the removals trust the extension root as their boundary, so a
+    // root, or a project `.pi`, that is a symbolic link refuses the scope
+    // before anything follows it.
+    await assertPathInside(sweepBoundary(locations), locations.extensionRoot, SWEEP_LABEL);
     // A scope with no extension root holds no records, and the lock helper
     // creates nothing, so the sweep takes no lock and creates no root.
     if (!(await pathExists(locations.extensionRoot))) {
@@ -84,6 +91,11 @@ export async function sweepScope(
     );
     return undefined;
   }
+}
+
+/** Where the scope's path check starts: the project's working directory, or the Pi agent directory. */
+function sweepBoundary(locations: ScopedLocations): string {
+  return locations.scope === "project" ? path.dirname(locations.scopeRoot) : locations.scopeRoot;
 }
 
 async function sweepLocked(

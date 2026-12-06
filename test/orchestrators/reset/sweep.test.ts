@@ -5,7 +5,7 @@
 // the scope root before and after the sweep.
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -226,6 +226,58 @@ test("a scope with no extension root returns an empty state and creates no root"
   });
   assert.strictEqual(await pathExists(locations.extensionRoot), false);
   assert.deepStrictEqual(options.outcomes, []);
+});
+
+/** A folder beside the scope that a link points at, holding a file and a `.git` folder. */
+async function seedLinkTarget(target: string): Promise<Tree> {
+  await writeUnder(target, { "important.txt": "keep me", ".git/HEAD": "ref: refs/heads/main\n" });
+  return treeOf(target);
+}
+
+for (const { label, scope } of [
+  { label: "a project extension root", scope: "project" },
+  { label: "a user extension root", scope: "user" },
+] as const) {
+  test(`NFR-10: ${label} that is a symbolic link refuses the scope and keeps every byte of its target`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "reset-sweep-linked-root-");
+    const locations = locationsFor(scope, environment.cwd);
+    const target = path.join(environment.root, "victim");
+    const expectedTarget = await seedLinkTarget(target);
+    await mkdir(locations.scopeRoot, { recursive: true });
+    await symlink(target, locations.extensionRoot);
+    const options = sweepOptions();
+
+    // act
+    const sweptState = await sweepScope(locations, options);
+
+    // assert
+    assert.strictEqual(sweptState, undefined);
+    assert.deepStrictEqual(await treeOf(target), expectedTarget);
+    assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+      { kind: "invalid-block", scope, basename: "state.json", reason: "unreadable" },
+    ]);
+  });
+}
+
+test("NFR-10: a project .pi that is a symbolic link refuses the scope and keeps every byte of its target", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "reset-sweep-linked-pi-");
+  const locations = locationsFor("project", environment.cwd);
+  const target = path.join(environment.root, "victim");
+  const expectedTarget = await seedLinkTarget(path.join(target, "pi-claude-marketplace"));
+  await symlink(target, locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(await treeOf(path.join(target, "pi-claude-marketplace")), expectedTarget);
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    { kind: "invalid-block", scope: "project", basename: "state.json", reason: "unreadable" },
+  ]);
 });
 
 test("D-NBC-05: a failed removal stops the sweep with one row and keeps state.json, and the next sweep completes", async (t) => {
