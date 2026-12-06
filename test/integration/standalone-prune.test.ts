@@ -151,6 +151,9 @@ function registeredCommand(cwd: string) {
       applyReconcile: (): Promise<void> => {
         throw new Error("standalone prune must not run a reconcile apply");
       },
+      resetScopes: (): Promise<void> => {
+        throw new Error("standalone prune must not run a reset");
+      },
       installMissingDependencies: (): Promise<never> => {
         throw new Error("standalone prune must not run the missing-dependency step");
       },

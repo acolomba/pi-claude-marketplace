@@ -1,4 +1,3 @@
-// fallow-ignore-file unused-file -- consumed once index.ts composes the reset command (D-NBC-01)
 // orchestrators/reset/sweep-removals.ts
 //
 // RST-02: the per-kind removals of the reset sweep. Each removal stops at its

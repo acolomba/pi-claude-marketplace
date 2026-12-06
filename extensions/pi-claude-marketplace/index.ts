@@ -15,7 +15,11 @@ import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
 import { createBackgroundGate } from "./orchestrators/marketplace/background-gate.ts";
 import { createBackgroundPass } from "./orchestrators/marketplace/background-pass.ts";
 import { createBackgroundUpdate } from "./orchestrators/marketplace/background-update.ts";
-import { DEFAULT_GIT_OPS, runWithGitAbortSignal } from "./orchestrators/marketplace/shared.ts";
+import {
+  DEFAULT_GIT_OPS,
+  defaultPluginTransportContext,
+  runWithGitAbortSignal,
+} from "./orchestrators/marketplace/shared.ts";
 import { updateMarketplace } from "./orchestrators/marketplace/update.ts";
 import { agentGrantsStep } from "./orchestrators/mcp/agent-grants-step.ts";
 import {
@@ -30,10 +34,14 @@ import { createPluginOptionVariables } from "./orchestrators/plugin-options.ts";
 import { recomputePluginPath } from "./orchestrators/plugin-path.ts";
 import {
   createApplyReconcile,
+  createRebuildScopePass,
   createScopeDependencyInstall,
+  reportApplyPasses,
 } from "./orchestrators/reconcile/apply.ts";
 import { createLoadReconcile } from "./orchestrators/reconcile/load.ts";
 import { withholdUserOptionServersAtStartup } from "./orchestrators/reconcile/option-withhold.ts";
+import { createResetScopes } from "./orchestrators/reset/reset.ts";
+import { sweepScope } from "./orchestrators/reset/sweep.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
 import { createTypedExpansionResolver } from "./orchestrators/typed-expansion.ts";
 import { locationsFor } from "./persistence/locations.ts";
@@ -148,6 +156,19 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // because no marketplace orchestrator may import the apply operation.
   const applyReconcile = createApplyReconcile({ loadState });
   const loadReconcile = createLoadReconcile({ loadState }, applyReconcile);
+  // D-NBC-01: `/claude:plugin reset` sweeps a scope, then rebuilds it through
+  // apply's step code and reports under its own label. D-MB-10: the built-in
+  // MCP resync runs around the rebuild, so Pi's registrations follow the
+  // records the reset leaves.
+  const resetScopes = createResetScopes({
+    loadState,
+    pi,
+    resyncBuiltin: resyncBuiltinRegistrations,
+    sweepScope,
+    rebuildScope: createRebuildScopePass({ loadState }),
+    reportPasses: reportApplyPasses,
+    newTransportContext: defaultPluginTransportContext,
+  });
   const installMissingDependencies = createScopeDependencyInstall(
     { loadState },
     { hooksRouting, completionCache },
@@ -375,6 +396,7 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
       gitOps: DEFAULT_GIT_OPS,
       beginPluginUpdateRun: pluginUpdateOperations.beginPluginUpdateRun,
       applyReconcile,
+      resetScopes,
       installMissingDependencies,
     },
     hooksRouting,

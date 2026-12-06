@@ -1,4 +1,3 @@
-// fallow-ignore-file unused-file -- consumed once index.ts composes the reset command (D-NBC-01)
 import { RECONCILE_APPLIED_CONTEXT } from "../reconcile/reconcile.messaging.ts";
 
 import type { CommandContext } from "../../shared/notify-context.ts";

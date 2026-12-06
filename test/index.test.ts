@@ -1549,7 +1549,7 @@ test("registers the slash command and the two read-only tools alongside the brid
   verifyBoundary();
 });
 
-test("constructs one runtime, completion cache and reconcile operation per extension load", async () => {
+test("constructs one runtime, completion cache, reconcile operation and reset operation per extension load", async () => {
   // arrange
   const source = await readFile(
     path.join(import.meta.dirname, "../extensions/pi-claude-marketplace/index.ts"),
@@ -1564,6 +1564,7 @@ test("constructs one runtime, completion cache and reconcile operation per exten
   const reconcileConstructions = source.match(/createApplyReconcile\(\{ loadState \}\)/g) ?? [];
   const loadConstructions =
     source.match(/createLoadReconcile\(\{ loadState \}, applyReconcile\)/g) ?? [];
+  const resetConstructions = source.match(/createResetScopes\(/g) ?? [];
 
   // act
   const hydrationConstruction = source.match(
@@ -1587,6 +1588,7 @@ test("constructs one runtime, completion cache and reconcile operation per exten
   );
   assert.deepStrictEqual(reconcileConstructions, ["createApplyReconcile({ loadState })"]);
   assert.deepStrictEqual(loadConstructions, ["createLoadReconcile({ loadState }, applyReconcile)"]);
+  assert.deepStrictEqual(resetConstructions, ["createResetScopes("]);
 });
 
 test("APL-03: the discover handler hands the load reconcile the event's cwd and no reason", async () => {

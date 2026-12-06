@@ -2478,7 +2478,6 @@ async function applyAndConverge(
  * under reconcile's own label, and the reset command reports its rebuild under
  * its own (D-NBC-04).
  */
-// fallow-ignore-next-line unused-export -- consumed once index.ts composes the reset command (D-NBC-01)
 export function reportApplyPasses(
   opts: Pick<ApplyReconcileOptions, "ctx" | "run">,
   accumulators: ScopePassAccumulators,
@@ -2573,7 +2572,6 @@ export function createApplyReconcile(
  * caller, which reports what the pass collected and rethrows (APPLYTHROW-01).
  * The caller passes the run's one transport context in `opts` (D-SG-18).
  */
-// fallow-ignore-next-line unused-export -- consumed once index.ts composes the reset command (D-NBC-01)
 export function createRebuildScopePass(
   composition: ReconcileStateReader & { readonly restoreDeferredPin?: DeferredPinRestore },
 ): (

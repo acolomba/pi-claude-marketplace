@@ -1,4 +1,3 @@
-// fallow-ignore-file unused-file -- consumed once index.ts composes the reset command (D-NBC-01)
 // orchestrators/reset/sweep.ts
 //
 // RST-02 / RST-08 / D-NBC-05: removes every artifact the current build writes

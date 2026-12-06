@@ -158,7 +158,7 @@ type PiRegistrar = Omit<ExtensionAPI, "registerTool"> & {
 
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -170,6 +170,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  info <plugin>@<marketplace> [--scope user|project]\n" +
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
+  "  reset [--scope user|project] [--keep-data]\n" +
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
@@ -181,7 +182,7 @@ const EXPECTED_SESSIONFUL_USAGE =
 
 // RELOADCMD-D1: the usage of a host that takes no later commands.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -193,6 +194,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  info <plugin>@<marketplace> [--scope user|project]\n" +
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
+  "  reset [--scope user|project] [--keep-data]\n" +
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
@@ -234,8 +236,8 @@ interface WrapperUnderTest {
 }
 
 const EXPECTED_COMMAND_DESCRIPTION =
-  "Manage Claude plugin marketplaces and plugins. Bootstrap, install, uninstall, prune, list, import, " +
-  "update, and reinstall plugins from configured marketplaces.";
+  "Manage Claude plugin marketplaces and plugins. Bootstrap, install, uninstall, prune, reset, list, " +
+  "import, update, and reinstall plugins from configured marketplaces.";
 
 const OWN_COMMAND_LINE = "/claude:plugin install  alpha";
 const FOREIGN_COMMAND_LINE = "/other-extension  alpha";
@@ -423,7 +425,7 @@ async function seedPrunableScope(scope: Scope, cwd: string): Promise<ExtensionSt
 
 /**
  * The injected dependency bag. The git operations are a memory-boundary fake and
- * the three orchestrator entrypoints refuse to run: no case here dispatches a
+ * the four orchestrator entrypoints refuse to run: no case here dispatches a
  * subcommand that reaches them, so a call is a defect rather than a fixture gap.
  * The missing-dependency step installs nothing, because the registered
  * `marketplace add` runs it.
@@ -443,6 +445,9 @@ function createEdgeDeps(
     },
     applyReconcile: (): Promise<void> => {
       throw new Error("the registration glue must not run a reconcile apply");
+    },
+    resetScopes: (): Promise<void> => {
+      throw new Error("the registration glue must not run a reset");
     },
     installMissingDependencies: () => Promise.resolve({ rows: [], mcpConfigNotices: [] }),
     importClaudeSettings:
@@ -1969,6 +1974,7 @@ test("RELOADCMD-D1: completions offer reload before any session starts", async (
   // assert
   assert.deepStrictEqual(suggestions, [
     { label: "reinstall", value: "reinstall " },
+    { label: "reset", value: "reset " },
     { label: "reload", value: "reload " },
   ]);
   verifyRegistrar();
@@ -3786,6 +3792,11 @@ const COMMAND_ARGUMENT_CASES = [
     verb: "apply",
     operand: "",
     usage: "apply [--scope user|project]",
+  },
+  {
+    verb: "reset",
+    operand: "",
+    usage: "reset [--scope user|project] [--keep-data]",
   },
   {
     verb: "autoapply",

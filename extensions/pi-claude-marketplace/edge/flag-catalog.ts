@@ -62,6 +62,7 @@ export type CatalogVerb =
   | "disable"
   | "pending"
   | "apply"
+  | "reset"
   | "autoapply"
   | "import"
   | "bootstrap"
@@ -131,6 +132,17 @@ const PRUNE_FLAG_ENTRY: FlagEntry = {
 const DRY_RUN_FLAG_ENTRY: FlagEntry = {
   name: "--dry-run",
   description: "Preview dependency plugins that prune would remove",
+  parse: true,
+  complete: true,
+};
+
+// D-NBC-01 / RST-01: reset's `--keep-data` keeps the scope's plugin data. Its
+// own entry carries reset's wording, because uninstall's entry speaks of one
+// plugin. WR-01 applies as it does to uninstall's flag (`RESET_KEEP_DATA_FLAG`
+// below).
+const RESET_KEEP_DATA_FLAG_ENTRY: FlagEntry = {
+  name: "--keep-data",
+  description: "Keep the scope's plugin data; data/_shared is always kept",
   parse: true,
   complete: true,
 };
@@ -205,6 +217,7 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   disable: [WRITE_TARGET_FLAG_ENTRY],
   pending: [],
   apply: [],
+  reset: [RESET_KEEP_DATA_FLAG_ENTRY],
   // AAP-04: `--local` picks the local config to write, or lists only it.
   autoapply: [
     {
@@ -262,6 +275,14 @@ export const KEEP_DATA_FLAG = KEEP_DATA_FLAG_ENTRY.name;
  * duplicated literal whose desynchronization would silently skip the sweep.
  */
 export const PRUNE_FLAG = PRUNE_FLAG_ENTRY.name;
+
+/**
+ * WR-01 / D-NBC-01: the reset data-preservation flag name (`--keep-data`). The
+ * reset handler reads this constant when mapping the scanner's consumed flags
+ * onto the `keepData` option, so a catalog rename breaks the mapping site at
+ * compile time instead of silently deleting the data the user asked to keep.
+ */
+export const RESET_KEEP_DATA_FLAG = RESET_KEEP_DATA_FLAG_ENTRY.name;
 
 /** The standalone prune preview flag name. */
 export const DRY_RUN_FLAG = DRY_RUN_FLAG_ENTRY.name;

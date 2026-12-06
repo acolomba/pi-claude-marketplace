@@ -1,4 +1,3 @@
-// fallow-ignore-file unused-file -- consumed once index.ts composes the reset command (D-NBC-01)
 import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";

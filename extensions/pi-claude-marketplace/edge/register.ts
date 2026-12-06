@@ -84,6 +84,7 @@ import { makePendingHandler } from "./handlers/plugin/pending.ts";
 import { makePruneHandler } from "./handlers/plugin/prune.ts";
 import { makeReinstallHandler } from "./handlers/plugin/reinstall.ts";
 import { makeReloadHandler } from "./handlers/plugin/reload.ts";
+import { makeResetHandler } from "./handlers/plugin/reset.ts";
 import { makeUninstallHandler } from "./handlers/plugin/uninstall.ts";
 import { makeUpdateHandler } from "./handlers/plugin/update.ts";
 import { registerListMarketplacesTool, registerListPluginsTool } from "./handlers/tools.ts";
@@ -97,7 +98,7 @@ import type { EdgeDeps } from "./types.ts";
 
 const COMMAND_DESCRIPTION =
   "Manage Claude plugin marketplaces and plugins. Bootstrap, install, " +
-  "uninstall, prune, list, import, update, and reinstall plugins from configured marketplaces.";
+  "uninstall, prune, reset, list, import, update, and reinstall plugins from configured marketplaces.";
 
 /**
  * RELOADCMD-D1: runs Pi's reload for a command that asked for one, as the last
@@ -168,6 +169,7 @@ export function registerClaudePluginCommand(
     pluginInfo,
     pending: makePendingHandler(),
     pluginApply: makeApplyHandler(deps, hooksRouting),
+    pluginReset: makeResetHandler(deps, hooksRouting),
     autoapply: makeAutoapplyHandler(),
     enable,
     disable,

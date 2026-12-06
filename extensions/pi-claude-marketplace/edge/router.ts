@@ -65,6 +65,10 @@ export interface SubcommandHandlers {
   // and `bind` on every mock, so a `SubcommandHandlers` mock could not state
   // an `apply` member.
   pluginApply: SubcommandHandler;
+  // D-NBC-01 / RST-01: `/claude:plugin reset` deletes what the extension
+  // derived for a scope and rebuilds it from the scope's config. Named
+  // `pluginReset` beside `pluginApply`, so the plugin-level handlers read alike.
+  pluginReset: SubcommandHandler;
   // AAP-04: `/claude:plugin autoapply` shows or sets the autoapply setting.
   autoapply: SubcommandHandler;
   // D-54-01 / ENBL-01..04: enable/disable commands.
@@ -102,6 +106,7 @@ export const TOP_LEVEL_SUBCOMMANDS = [
   "info",
   "pending",
   "apply",
+  "reset",
   "autoapply",
   "enable",
   "disable",
@@ -156,7 +161,7 @@ const MARKETPLACE_SPELLINGS = MARKETPLACE_VERB_ROWS.flatMap(([verb, { alias }]) 
 // RELOADCMD-D1: the top-level spellings and lines before `reload`, which a
 // host that takes no later commands leaves out of its usage.
 const SPELLINGS_BEFORE_RELOAD =
-  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|autoapply|enable|disable|import|browse";
+  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse";
 
 const USAGE_LINES_BEFORE_RELOAD = [
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope",
@@ -170,6 +175,7 @@ const USAGE_LINES_BEFORE_RELOAD = [
   "  info <plugin>@<marketplace> [--scope user|project]",
   "  pending [--scope user|project]",
   "  apply [--scope user|project]",
+  "  reset [--scope user|project] [--keep-data]",
   "  autoapply [on|off] [--scope user|project] [--local]",
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]",
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]",
@@ -278,6 +284,7 @@ const TOP_LEVEL_VERB_ROUTES: ReadonlyMap<string, VerbRoute> = new Map([
   ["info", { commandId: "plugin info", handler: "pluginInfo" }],
   ["pending", { commandId: "plugin pending", handler: "pending" }],
   ["apply", { commandId: "plugin apply", handler: "pluginApply" }],
+  ["reset", { commandId: "plugin reset", handler: "pluginReset" }],
   ["autoapply", { commandId: "plugin autoapply", handler: "autoapply" }],
   ["enable", { commandId: "plugin enable", handler: "enable" }],
   ["disable", { commandId: "plugin disable", handler: "disable" }],

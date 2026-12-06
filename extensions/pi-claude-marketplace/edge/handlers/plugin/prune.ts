@@ -21,6 +21,7 @@ export function makePruneHandler(
   completionCache: CompletionCache,
 ): SubcommandHandler {
   const prune = createPruneOperation(hooksRouting, completionCache);
+  // fallow-ignore-next-line code-duplication -- reviewed: prune and reset share the same --scope and verb-flag argument prologue on purpose, so each handler reads top to bottom
   return async (args, ctx, run): Promise<void> => {
     const scanned = extractLocalFlag(args, { ctx, run, usage: USAGE }, CONSUMED_FLAGS);
     if (scanned === undefined) {
