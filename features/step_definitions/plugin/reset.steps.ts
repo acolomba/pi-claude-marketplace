@@ -4,7 +4,10 @@
  * extension folder, where the steps plant a file in the shared data and a
  * leftover file before the reset, then list what the reset left there
  * (RST-02, RST-04, D-NBC-02), or which they replace with a symbolic link
- * that the reset refuses to follow (NFR-10).
+ * that the reset refuses to follow (NFR-10). They also plant the former saved
+ * workflows directory of the project as releases 0.20.0 to 0.21.0 left it,
+ * with the workflows the installation record names and a file of the user's,
+ * then read what the reset left there (RST-05, D-LOC-01).
  *
  * The text of each step names the reset, so no other verb module defines the
  * same text (D-08).
@@ -16,6 +19,10 @@ import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
+import {
+  formerSavedWorkflowsDirectory,
+  plantFormerSavedWorkflows,
+} from "../../lib/former-saved-workflows.ts";
 import { writeScenarioFile } from "../../lib/scenario-file.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -24,6 +31,15 @@ import type { ScenarioWorld } from "../../support/world.ts";
 // the user's workflows beside the ones an install saves.
 function savedWorkflowsDirectory(world: ScenarioWorld): string {
   return path.join(world.tokens.projectDir, ".pi", "workflows", "saved");
+}
+
+// The file names in the former saved workflows directory of the project, sorted.
+async function formerSavedWorkflowFiles(world: ScenarioWorld): Promise<readonly string[]> {
+  const directory = await formerSavedWorkflowsDirectory(
+    world.tokens.agentDir,
+    world.tokens.projectDir,
+  );
+  return (await readdir(directory)).sort((left, right) => left.localeCompare(right));
 }
 
 // The folder where the extension keeps everything it writes for the scope.
@@ -76,6 +92,25 @@ Given(
   },
 );
 
+Given(
+  "the former saved workflows directory of the project holds the workflows the installation record names, and the user's file {string} with the text {string}, before the reset",
+  async function (this: ScenarioWorld, name: string, text: string) {
+    const names = await plantFormerSavedWorkflows({
+      world: this,
+      scopeRoot: this.scopeRoot("project"),
+      agentDir: this.tokens.agentDir,
+      projectDir: this.tokens.projectDir,
+      userFile: name,
+      userText: text,
+    });
+    const planted = [...names.map((workflow) => `${workflow}.json`), name];
+    assert.deepStrictEqual(
+      await formerSavedWorkflowFiles(this),
+      planted.sort((left, right) => left.localeCompare(right)),
+    );
+  },
+);
+
 Then(
   "the reset has kept the user's workflow file {string} with the text {string} in the project",
   async function (this: ScenarioWorld, name: string, text: string) {
@@ -107,5 +142,17 @@ Then(
       })
       .sort((left, right) => left.localeCompare(right));
     assert.deepStrictEqual([["entry"], ...listed.map((entry) => [entry])], table.raw());
+  },
+);
+
+Then(
+  "the reset has left only the user's file {string} with the text {string} in the former saved workflows directory of the project",
+  async function (this: ScenarioWorld, name: string, text: string) {
+    assert.deepStrictEqual(await formerSavedWorkflowFiles(this), [name]);
+    const directory = await formerSavedWorkflowsDirectory(
+      this.tokens.agentDir,
+      this.tokens.projectDir,
+    );
+    assert.strictEqual(await readFile(path.join(directory, name), "utf8"), text);
   },
 );

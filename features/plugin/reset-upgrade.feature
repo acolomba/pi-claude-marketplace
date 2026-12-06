@@ -42,3 +42,28 @@ Feature: Plugin reset upgrade
       | id           | version | enabled |
       | app@fixtures | 1.0.0   | true    |
       | lib@fixtures | 1.0.0   | true    |
+
+  Scenario: Reset removes the workflow files that an earlier release saved in the former directory and keeps the user's file there
+    Given pi runs with the scripted model and these companions:
+      | companion            |
+      | pi-dynamic-workflows |
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the former saved workflows directory of the project holds the workflows the installation record names, and the user's file "theirs.json" with the text "Their own workflow.", before the reset
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | added              | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the reset has left only the user's file "theirs.json" with the text "Their own workflow." in the former saved workflows directory of the project
