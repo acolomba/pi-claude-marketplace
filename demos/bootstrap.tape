@@ -60,12 +60,12 @@ Type "i"
 Sleep 170ms
 Tab
 Sleep 170ms
-Type "pr-"
+Type "fea"
 Sleep 170ms
 Tab
 Sleep 1800ms
 Enter
-Wait+Screen@180s /pr-review-toolkit.*\(installed\)/
+Wait+Screen@180s /feature-dev.*\(installed\)/
 
 Sleep 1400ms
 
@@ -91,14 +91,16 @@ Enter
 
 Sleep 1800ms
 
-Type "/pr-"
+Type "/fea"
 Sleep 170ms
 Tab
+Sleep 170ms
+Type "Create a hello world program in TypeScript"
 Sleep 1800ms
 Enter
-Wait+Screen@60s /no pull request to review/
+Wait+Screen@120s /I created hello\.ts/
 
-Sleep 5s
+Sleep 8s
 
 Hide
 Type "/quit"

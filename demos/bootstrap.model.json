@@ -1,5 +1,18 @@
 [
   {
-    "reply": "There is no pull request to review here: this folder is not a git repository. Run /pr-review-toolkit:review-pr from a branch that has changes."
+    "tool": "write",
+    "arguments": {
+      "path": "hello.ts",
+      "content": "const greeting: string = \"Hello, world!\";\n\nconsole.log(greeting);\n"
+    }
+  },
+  {
+    "tool": "bash",
+    "arguments": {
+      "command": "node hello.ts"
+    }
+  },
+  {
+    "reply": "I created hello.ts and ran it with `node hello.ts`. It prints `Hello, world!`.\n\nThe program is one typed constant and one `console.log` call, so I skipped the design phases. Node runs TypeScript files directly, so there is no build step."
   }
 ]
