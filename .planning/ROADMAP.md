@@ -94,7 +94,7 @@ after Phase 4.
   to a phase.
 
 - [x] **Phase 1: Reset Command** - A user runs `/claude:plugin reset` to delete everything the extension created in a scope and rebuild the scope from its `claude-plugins.json` (completed 2026-12-05)
-- [ ] **Phase 2: Reset for Earlier Releases** - `reset` also removes what earlier releases left, and writes `claude-plugins.json` from the old state when a scope has none
+- [x] **Phase 2: Reset for Earlier Releases** - `reset` also removes what earlier releases left, and writes `claude-plugins.json` from the old state when a scope has none (completed 2026-12-06)
 - [ ] **Phase 3: Generation Stamp** - A scope of another generation gets one warning that names `reset` and is never changed, and no code converts an older `state.json`
 - [ ] **Phase 4: Load Without Migrations** - A load, `apply`, `pending`, and `autoapply` migrate nothing: no config written from state, no `mcp.json` move, and no command reads `mcp.json`
 - [ ] **Phase 5: Complete Records** - Every install writes every record field, and every reader takes MCP servers, hook entries, options, skill names, and agent grants from the record alone
@@ -245,7 +245,7 @@ after Phase 4.
   2. In a scope with a `state.json` from an earlier release and no `claude-plugins.json`, `reset` writes a `claude-plugins.json` that declares each recorded marketplace by its name and source text and each recorded plugin, with `enabled: false` for a disabled one, and then rebuilds the scope from it (RST-06).
   3. When that `state.json` cannot be read, `reset` refuses with a remedy, writes no config, and deletes nothing (RST-06).
   4. A scope that 0.23.0 wrote, with leftovers of every kind, holds after one `reset` the same marketplaces, plugins, and staged artifacts as a scope where the same declarations were installed fresh (RST-05, RST-06).
-**Plans**: 8/8 plans executed
+**Plans**: 8/8 plans complete
 **Wave 1**
 - [x] 02-01-PLAN.md — reset's tolerant `state.json` reader under `orchestrators/reset/legacy/`: any earlier schema version, fail closed with the reset remedy, and the config projection with MIG-01's entry rules (RST-06). Wave 1, autonomous.
 - [x] 02-02-PLAN.md — reset's legacy `mcp.json` read and the removal of its marked entries, keeping the user's entries, deleting an emptied file, and the dropped-comments notice (RST-05). Wave 1, autonomous.
@@ -340,7 +340,7 @@ after Phase 4.
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Reset Command | 8/8 | Complete    | 2026-12-05 |
-| 2. Reset for Earlier Releases | 8/8 | In Progress | - |
+| 2. Reset for Earlier Releases | 8/8 | Complete    | 2026-12-06 |
 | 3. Generation Stamp | 0/TBD | Not started | - |
 | 4. Load Without Migrations | 0/TBD | Not started | - |
 | 5. Complete Records | 0/TBD | Not started | - |
