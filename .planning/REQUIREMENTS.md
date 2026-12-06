@@ -15,14 +15,14 @@
 
 ### Reset command (RST)
 
-- [ ] **RST-01**: User can run `/claude:plugin reset [--scope user|project] [--keep-data]`. With no `--scope`, it resets both scopes, project first, as `apply` does. The help text and the completions list the command and its flags.
-- [ ] **RST-02**: `reset` removes every artifact the extension created in the scope: the state, the clones, the staged resources, and the caches under the extension root; the generated agent files; the marked entries in `mcp-adapter.json`; the saved workflow files it wrote; and its registrations with Pi's built-in MCP. It leaves the user's own agents, MCP servers, and workflows as they are.
-- [ ] **RST-03**: After the removal, `reset` adds every marketplace and installs every plugin that the scope's effective configuration declares, through the code `apply` uses. A plugin installs at the catalog's current version unless its declaration pins it, stays disabled when declared `enabled: false`, and brings its dependencies.
-- [ ] **RST-04**: `reset` deletes each plugin's data by default, and `--keep-data` keeps it, as for `uninstall`. Whether the flag also covers a user's typed option values is per discuss.
+- [x] **RST-01**: User can run `/claude:plugin reset [--scope user|project] [--keep-data]`. With no `--scope`, it resets both scopes, project first, as `apply` does. The help text and the completions list the command and its flags.
+- [x] **RST-02**: `reset` removes every artifact the extension created in the scope: the state, the clones, the staged resources, and the caches under the extension root; the generated agent files; the marked entries in `mcp-adapter.json`; the saved workflow files it wrote; and its registrations with Pi's built-in MCP. It leaves the user's own agents, MCP servers, and workflows as they are.
+- [x] **RST-03**: After the removal, `reset` adds every marketplace and installs every plugin that the scope's effective configuration declares, through the code `apply` uses. A plugin installs at the catalog's current version unless its declaration pins it, stays disabled when declared `enabled: false`, and brings its dependencies.
+- [x] **RST-04**: `reset` deletes each plugin's data by default, and `--keep-data` keeps it, as for `uninstall`. Whether the flag also covers a user's typed option values is per discuss.
 - [ ] **RST-05**: `reset` also removes what earlier releases left: the marked entries in `mcp.json`, the agent files that carry the pre-0.10 marker, and the workflow files in the former saved directory.
 - [ ] **RST-06**: In a scope that has a `state.json` and no `claude-plugins.json`, `reset` reads the marketplace names, the source text, the plugin names, and the disabled flag from the state, writes the config, and then rebuilds. When it cannot read that state, it refuses and changes nothing.
-- [ ] **RST-07**: `reset` never changes a config that exists. A failure partway leaves the config as it was, and a second `reset` or an `apply` converges. The command reports one cascade with a row for each marketplace and plugin, then the `/reload` hint.
-- [ ] **RST-08**: A `reset` that finds the scope's lock held by another Pi process fails and changes nothing.
+- [x] **RST-07**: `reset` never changes a config that exists. A failure partway leaves the config as it was, and a second `reset` or an `apply` converges. The command reports one cascade with a row for each marketplace and plugin, then the `/reload` hint.
+- [x] **RST-08**: A `reset` that finds the scope's lock held by another Pi process fails and changes nothing.
 
 ### Generation stamp (GEN)
 
@@ -66,14 +66,14 @@ None.
 
 | Requirement | Phase | Status |
 | ----------- | ----- | ------ |
-| RST-01 | Phase 1 | Pending |
-| RST-02 | Phase 1 | Pending |
-| RST-03 | Phase 1 | Pending |
-| RST-04 | Phase 1 | Pending |
+| RST-01 | Phase 1 | Complete |
+| RST-02 | Phase 1 | Complete |
+| RST-03 | Phase 1 | Complete |
+| RST-04 | Phase 1 | Complete |
 | RST-05 | Phase 2 | Pending |
 | RST-06 | Phase 2 | Pending |
-| RST-07 | Phase 1 | Pending |
-| RST-08 | Phase 1 | Pending |
+| RST-07 | Phase 1 | Complete |
+| RST-08 | Phase 1 | Complete |
 | GEN-01 | Phase 3 | Pending |
 | GEN-02 | Phase 3 | Pending |
 | GEN-03 | Phase 3 | Pending |

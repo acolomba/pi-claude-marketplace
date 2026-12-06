@@ -93,7 +93,7 @@ after Phase 4.
 - **Release.** The version bump offer belongs to the pull request step, not
   to a phase.
 
-- [ ] **Phase 1: Reset Command** - A user runs `/claude:plugin reset` to delete everything the extension created in a scope and rebuild the scope from its `claude-plugins.json`
+- [x] **Phase 1: Reset Command** - A user runs `/claude:plugin reset` to delete everything the extension created in a scope and rebuild the scope from its `claude-plugins.json` (completed 2026-12-05)
 - [ ] **Phase 2: Reset for Earlier Releases** - `reset` also removes what earlier releases left, and writes `claude-plugins.json` from the old state when a scope has none
 - [ ] **Phase 3: Generation Stamp** - A scope of another generation gets one warning that names `reset` and is never changed, and no code converts an older `state.json`
 - [ ] **Phase 4: Load Without Migrations** - A load, `apply`, `pending`, and `autoapply` migrate nothing: no config written from state, no `mcp.json` move, and no command reads `mcp.json`
@@ -217,7 +217,7 @@ after Phase 4.
   3. `reset` then adds every declared marketplace and installs every declared plugin with its dependencies, each at the catalog's current version unless the declaration pins it, and a plugin declared `enabled: false` is installed disabled; the output is one cascade with a row for each marketplace and plugin, then the `/reload` hint (RST-03, RST-07).
   4. Plugin data is deleted by default and kept with `--keep-data`, as `uninstall` does, and typed option values follow the discuss decision on RST-04 (RST-04).
   5. `claude-plugins.json` and `claude-plugins.local.json` are byte-identical after any `reset`; a `reset` that fails partway leaves them so, and a second `reset` or an `apply` converges; a `reset` that finds the scope's lock held by another Pi process fails and changes nothing (RST-07, RST-08).
-**Plans**: 8/8 plans executed
+**Plans**: 8/8 plans complete
 **Wave 1**
 - [x] 01-01-PLAN.md — record D-NBC-01..05 in PROJECT.md Key Decisions (the divergence from Claude Code, the RST-04 answer, the NFR-5 amendment, the rebuild-as-declared rule, fail-closed validation and removal order) and amend the NFR-5 text. Wave 1, autonomous.
 - [x] 01-02-PLAN.md — apply's rebuild seam: `createRebuildScopePass` and `reportApplyPasses` in `reconcile/apply.ts`, the `honorDeclaredDisabled` install option on the DFEN-04 arm, no config write (RST-03, RST-07). Wave 1, autonomous.
@@ -326,7 +326,7 @@ after Phase 4.
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. Reset Command | 8/8 | In Progress | - |
+| 1. Reset Command | 8/8 | Complete    | 2026-12-05 |
 | 2. Reset for Earlier Releases | 0/TBD | Not started | - |
 | 3. Generation Stamp | 0/TBD | Not started | - |
 | 4. Load Without Migrations | 0/TBD | Not started | - |
