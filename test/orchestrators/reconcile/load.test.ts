@@ -1114,3 +1114,124 @@ test('MGRT-02 / AAP-02: PI_SUBAGENT_CHILD "0" leaves autoapply running the apply
   assert.deepStrictEqual(notifications, []);
   verifyBoundary();
 });
+
+/** The files of each scope in `scopes`, read in order. */
+function filesOf(cwd: string, scopes: readonly Scope[]): Promise<readonly unknown[]> {
+  return Promise.all(scopes.map((scope) => scopeFiles(locationsFor(scope, cwd))));
+}
+
+for (const { title, skipped, projectTrusted, appliedScopes, emitted } of [
+  {
+    title:
+      "in a trusted project, a project scope of another generation leaves the apply step the user scope",
+    skipped: ["project"],
+    projectTrusted: true,
+    appliedScopes: ["user"],
+    emitted: [generationWarning("project")],
+  },
+  {
+    title:
+      "in a trusted project, a user scope of another generation leaves the apply step the project scope",
+    skipped: ["user"],
+    projectTrusted: true,
+    appliedScopes: ["project"],
+    emitted: [generationWarning("user")],
+  },
+  {
+    title: "in a trusted project, two scopes of another generation leave no apply step",
+    skipped: ["project", "user"],
+    projectTrusted: true,
+    appliedScopes: [],
+    emitted: [generationWarning("project"), generationWarning("user")],
+  },
+  {
+    title:
+      "in a project Pi does not trust, a user scope of another generation leaves no apply step and the project's pending block",
+    skipped: ["user"],
+    projectTrusted: false,
+    appliedScopes: [],
+    emitted: [generationWarning("user"), pendingHello("project")],
+  },
+] satisfies ReadonlyArray<{
+  readonly title: string;
+  readonly skipped: readonly Scope[];
+  readonly projectTrusted: boolean;
+  readonly appliedScopes: readonly Scope[];
+  readonly emitted: readonly { message: string; severity?: "warning" }[];
+}>) {
+  test(`GEN-02 / AAP-02 / D-LOC-01: ${title}`, async (t) => {
+    // arrange
+    const scope = await createSkippedScope(t, `autoapply-${skipped.join("-")}`, skipped, true);
+    const before = await filesOf(scope.cwd, skipped);
+    const { loadReconcile: autoLoad, applied } = recordingLoad();
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(emitted.length);
+
+    // act
+    await autoLoad({ ...trustedLoadOptions(ctx, scope.cwd), projectTrusted });
+
+    // assert
+    assert.deepStrictEqual(
+      applied.map((opts) => opts.scope),
+      appliedScopes,
+    );
+    assert.deepStrictEqual(notifications, emitted);
+    assert.deepStrictEqual(await filesOf(scope.cwd, skipped), before);
+    verifyBoundary();
+  });
+}
+
+test("GEN-02 / AAP-03: an apply step that throws leaves the read-only pass every scope but the one of another generation", async (t) => {
+  // arrange
+  const scope = await createSkippedScope(t, "autoapply-throws-generation", ["project"], true);
+  const before = await scopeFiles(scope.project);
+  const throwingLoad = createLoadReconcile({ loadState }, () =>
+    Promise.reject(new Error("the pass ended")),
+  );
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(3);
+
+  // act
+  await throwingLoad(trustedLoadOptions(ctx, scope.cwd));
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    generationWarning("project"),
+    { message: "reconcile aborted: the pass ended", severity: "error" },
+    pendingHello("user"),
+  ]);
+  assert.deepStrictEqual(await scopeFiles(scope.project), before);
+  verifyBoundary();
+});
+
+test("GEN-02 / MGRT-02: a pi-subagents background child warns for a scope of another generation and reads only the other scope", async (t) => {
+  // arrange
+  const scope = await createSkippedScope(t, "child-generation", ["project"], true);
+  const before = await scopeFiles(scope.project);
+  const { migrateMcpEntries, moved } = recordingMove();
+  const { loadReconcile: childLoad, applied } = recordingLoad({ PI_SUBAGENT_CHILD: "1" });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+
+  // act
+  await childLoad(trustedLoadOptions(ctx, scope.cwd, migrateMcpEntries));
+
+  // assert
+  assert.deepStrictEqual(applied, []);
+  assert.deepStrictEqual(moved, []);
+  assert.deepStrictEqual(notifications, [generationWarning("project"), pendingHello("user")]);
+  assert.deepStrictEqual(await scopeFiles(scope.project), before);
+  verifyBoundary();
+});
+
+test("GEN-02: two scopes of another generation are two warnings, project first, and no pending block", async (t) => {
+  // arrange
+  const scope = await createSkippedScope(t, "both-generations", ["project", "user"]);
+  const before = await filesOf(scope.cwd, ["project", "user"]);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+
+  // act
+  await load({ ctx, cwd: scope.cwd });
+
+  // assert
+  assert.deepStrictEqual(notifications, [generationWarning("project"), generationWarning("user")]);
+  assert.deepStrictEqual(await filesOf(scope.cwd, ["project", "user"]), before);
+  verifyBoundary();
+});

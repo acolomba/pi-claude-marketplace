@@ -61,9 +61,13 @@
 // generation. The probe reads through the load's own reader with no migration
 // write, so it writes and locks nothing. Each such scope gets one
 // `state-generation-skipped` warning, project first, before any other row of
-// the load, and then no read pass, MCP move, pending block, warning row or
-// hook routing rebuild: every file under it stays as it was. A failed warning
-// is debug-logged and the load goes on (NFR-2).
+// the load, and then no apply step, read pass, MCP move, pending block,
+// warning row or hook routing rebuild: every file under it stays as it was,
+// with autoapply on or off and in a pi-subagents child. The other scope loads
+// as before. An autoapply load applies the scopes it would apply less the
+// skipped ones: with one left, the apply step gets that `scope`; with none, no
+// apply step runs. A failed warning is debug-logged and the load goes on
+// (NFR-2).
 //
 // NFR-5: this module is outside `NETWORK_SEAMS` in eslint.config.js. It names
 // no git surface. Its read-only pass calls no operation that clones; only the
@@ -152,7 +156,7 @@ const NO_MCP_MOVE: McpMigrationStep = () => Promise.resolve();
  * turn on an apply of the user scope. Returns the scopes the read-only pass
  * still covers: none after an apply step of both scopes, the project scope
  * after one of the user scope, and both scopes when autoapply is off or the
- * apply step threw (AAP-03).
+ * apply step threw (AAP-03). GEN-02: neither step covers a `skipped` scope.
  */
 async function autoapplyScopes(
   applyReconcile: (opts: ApplyReconcileOptions) => Promise<void>,
@@ -168,17 +172,28 @@ async function autoapplyScopes(
   );
   const enabled = autoapply.status === "valid" && autoapply.enabled;
   if (enabled) {
-    return applyLoadScopes(applyReconcile, opts);
+    return applyLoadScopes(applyReconcile, opts, skipped);
   }
 
   return without(SCOPES, skipped);
 }
 
-/** D-LOC-01: the apply step of an autoapply load, and the scopes the read-only pass still covers. */
+/**
+ * D-LOC-01 / GEN-02: the apply step of an autoapply load, and the scopes the
+ * read-only pass still covers. The step covers the scopes D-LOC-01 gives it
+ * less the `skipped` ones: none left runs no step, one left is passed as its
+ * `scope`, and both pass no `scope`.
+ */
 async function applyLoadScopes(
   applyReconcile: (opts: ApplyReconcileOptions) => Promise<void>,
   opts: LoadReconcileOptions,
+  skipped: readonly Scope[],
 ): Promise<readonly Scope[]> {
+  const [first, ...rest] = without(opts.projectTrusted ? SCOPES : ["user"], skipped);
+  if (first === undefined) {
+    return without(SCOPES, skipped);
+  }
+
   try {
     await applyReconcile({
       ctx: opts.ctx,
@@ -186,10 +201,10 @@ async function applyLoadScopes(
       cwd: opts.cwd,
       hooksRouting: opts.hooksRouting,
       completionCache: opts.completionCache,
-      ...(!opts.projectTrusted && { scope: "user" }),
+      ...(rest.length === 0 && { scope: first }),
       ...(opts.migrateMcpEntries !== undefined && { migrateMcpEntries: opts.migrateMcpEntries }),
     });
-    return opts.projectTrusted ? [] : ["project"];
+    return without(SCOPES, [first, ...rest, ...skipped]);
   } catch (err) {
     // A failed notify must not skip the read-only pass and its routing rebuild.
     try {
@@ -198,7 +213,7 @@ async function applyLoadScopes(
       hookDebugLog(`reconcile-abort notify failed: ${errorMessage(notifyErr)}`, "env");
     }
 
-    return SCOPES;
+    return without(SCOPES, skipped);
   }
 }
 
@@ -208,23 +223,23 @@ async function loadReconcileWithReader(
   opts: LoadReconcileOptions,
   skipped: readonly Scope[],
 ): Promise<void> {
-  const scopes = await autoapplyScopes(applyReconcile, opts, skipped);
-  if (scopes.length === 0) {
-    return;
-  }
-
-  await readOnlyPass(reader, scopes, opts);
+  await readOnlyPass(reader, await autoapplyScopes(applyReconcile, opts, skipped), opts);
 }
 
 /**
  * The read-only pass over `scopes`, project first, then the migration notice,
  * pending's block and the warnings. The MCP move is `opts.migrateMcpEntries`.
+ * No scope prints nothing.
  */
 async function readOnlyPass(
   reader: ReconcileStateReader,
   scopes: readonly Scope[],
   opts: LoadReconcileOptions,
 ): Promise<void> {
+  if (scopes.length === 0) {
+    return;
+  }
+
   const accumulators: ScopePassAccumulators = {
     outcomes: [],
     migration: { rows: [], notices: [] },
@@ -285,7 +300,10 @@ export function createLoadReconcile(
   return async function loadReconcile(opts: LoadReconcileOptions): Promise<void> {
     const skipped = await warnOtherGenerations(reader, opts);
     if (isSubagentChild(env)) {
-      await readOnlyPass(reader, SCOPES, { ...opts, migrateMcpEntries: NO_MCP_MOVE });
+      await readOnlyPass(reader, without(SCOPES, skipped), {
+        ...opts,
+        migrateMcpEntries: NO_MCP_MOVE,
+      });
       return;
     }
 
