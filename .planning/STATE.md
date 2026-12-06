@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: new-backwards-compatibility
 milestone_name: New Backwards Compatibility
-current_phase: 03
-current_phase_name: Generation Stamp
-status: executing
-stopped_at: Phase 2 complete, ready to execute Phase 03
-last_updated: "2026-12-06T07:32:35.082Z"
+current_phase: 04
+current_phase_name: Load Without Migrations
+status: planning
+stopped_at: Phase 3 complete, ready to plan Phase 04
+last_updated: "2026-12-06T13:29:27.975Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 2 complete, transitioned to Phase 03
-state_head: fd4d5259f1a310090344a69fab121317172aa91d
+last_activity_desc: Phase 3 complete, transitioned to Phase 04
+state_head: d5f8c70665bb23db8c80556fcf4dcc6858b5056b
 progress:
   total_phases: 7
-  completed_phases: 2
-  total_plans: 25
-  completed_plans: 16
-  percent: 29
+  completed_phases: 3
+  total_plans: 27
+  completed_plans: 27
+  percent: 43
 ---
 
 # Project State
@@ -31,10 +31,10 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 03 — Generation Stamp
+Phase: 04 — Load Without Migrations
 Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-06 — Phase 2 complete, transitioned to Phase 03
+Status: Ready to plan
+Last activity: 2026-12-06 — Phase 3 complete, transitioned to Phase 04
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -1425,7 +1425,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-05T20:30:00.000Z
-Stopped at: Phase 2 complete, ready to execute Phase 03
+Stopped at: Phase 3 complete, ready to plan Phase 04
 Resume file: None
 
 ### Phase 2 completion-helper notes

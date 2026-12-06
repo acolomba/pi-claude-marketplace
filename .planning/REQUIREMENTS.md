@@ -26,15 +26,15 @@
 
 ### Generation stamp (GEN)
 
-- [ ] **GEN-01**: `schemaVersion` in `state.json` names the generation of every derived format, not only the schema of `state.json`. This build writes one value and reads only that value. Whether `agents-index.json` keeps its own `schemaVersion` is per discuss.
-- [ ] **GEN-02**: A load that finds another generation in a scope prints one warning that names `/claude:plugin reset`, changes nothing in that scope, and never throws, with or without `autoapply`. Whether that scope still gives its staged skills and commands to the load is per discuss.
-- [ ] **GEN-03**: In a scope of another generation, every command except `reset` and `help` refuses with the same remedy and changes nothing.
-- [ ] **GEN-04**: A scope with no `state.json` is of the current generation, so a fresh install prints no warning.
+- [x] **GEN-01**: `schemaVersion` in `state.json` names the generation of every derived format, not only the schema of `state.json`. This build writes one value and reads only that value. Whether `agents-index.json` keeps its own `schemaVersion` is per discuss.
+- [x] **GEN-02**: A load that finds another generation in a scope prints one warning that names `/claude:plugin reset`, changes nothing in that scope, and never throws, with or without `autoapply`. Whether that scope still gives its staged skills and commands to the load is per discuss.
+- [x] **GEN-03**: In a scope of another generation, every command except `reset` and `help` refuses with the same remedy and changes nothing.
+- [x] **GEN-04**: A scope with no `state.json` is of the current generation, so a fresh install prints no warning.
 - [ ] **GEN-05**: Every install writes every field that a current record can carry, so no reader treats a missing field as a record that predates the field.
 
 ### Removal (RMV)
 
-- [ ] **RMV-01**: No code converts an older `state.json`. The legacy fills, the background rewrite, its `console.warn`, and the rule-pack exemption for it are gone.
+- [x] **RMV-01**: No code converts an older `state.json`. The legacy fills, the background rewrite, its `console.warn`, and the rule-pack exemption for it are gone.
 - [ ] **RMV-02**: No code outside `reset` writes `claude-plugins.json` from state. The first-run migration leaves the load, `apply`, `pending`, and `autoapply`.
 - [ ] **RMV-03**: The load-time move from `mcp.json` to `mcp-adapter.json` and its notice are gone, and install, update, and uninstall no longer read `mcp.json`.
 - [ ] **RMV-04**: Every reader takes a record's MCP servers, hook entries, options, and skill names from the record alone, and re-resolves none of them from plugin files.
@@ -74,12 +74,12 @@ None.
 | RST-06 | Phase 2 | Complete |
 | RST-07 | Phase 1 | Complete |
 | RST-08 | Phase 1 | Complete |
-| GEN-01 | Phase 3 | Pending |
-| GEN-02 | Phase 3 | Pending |
-| GEN-03 | Phase 3 | Pending |
-| GEN-04 | Phase 3 | Pending |
+| GEN-01 | Phase 3 | Complete |
+| GEN-02 | Phase 3 | Complete |
+| GEN-03 | Phase 3 | Complete |
+| GEN-04 | Phase 3 | Complete |
 | GEN-05 | Phase 5 | Pending |
-| RMV-01 | Phase 3 | Pending |
+| RMV-01 | Phase 3 | Complete |
 | RMV-02 | Phase 4 | Pending |
 | RMV-03 | Phase 4 | Pending |
 | RMV-04 | Phase 5 | Pending |

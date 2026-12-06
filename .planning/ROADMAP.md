@@ -95,7 +95,7 @@ after Phase 4.
 
 - [x] **Phase 1: Reset Command** - A user runs `/claude:plugin reset` to delete everything the extension created in a scope and rebuild the scope from its `claude-plugins.json` (completed 2026-12-05)
 - [x] **Phase 2: Reset for Earlier Releases** - `reset` also removes what earlier releases left, and writes `claude-plugins.json` from the old state when a scope has none (completed 2026-12-06)
-- [ ] **Phase 3: Generation Stamp** - A scope of another generation gets one warning that names `reset` and is never changed, and no code converts an older `state.json`
+- [x] **Phase 3: Generation Stamp** - A scope of another generation gets one warning that names `reset` and is never changed, and no code converts an older `state.json` (completed 2026-12-06)
 - [ ] **Phase 4: Load Without Migrations** - A load, `apply`, `pending`, and `autoapply` migrate nothing: no config written from state, no `mcp.json` move, and no command reads `mcp.json`
 - [ ] **Phase 5: Complete Records** - Every install writes every record field, and every reader takes MCP servers, hook entries, options, skill names, and agent grants from the record alone
 - [ ] **Phase 6: Legacy Fence** - The small legacy branches are gone, and a lint rule keeps every legacy name and path inside `reset`
@@ -273,7 +273,7 @@ after Phase 4.
   2. A load that finds a `state.json` of another generation, such as one 0.23.0 wrote, prints one warning that names `/claude:plugin reset`, leaves every file of that scope byte-identical, and does not throw, with `autoapply` on and off (GEN-02).
   3. In that scope, every command except `reset` and `help` refuses with the same remedy and changes nothing, and after a `reset` the warning and the refusals are gone (GEN-03).
   4. No code converts an older `state.json`: `persistence/migrate.ts`, the `persistMigration` option, the background rewrite with its `console.warn`, and its rule-pack exemption are gone with their tests, and `npm run check` passes (RMV-01).
-**Plans**: 11/11 plans executed
+**Plans**: 11/11 plans complete
 **Wave 1**
 - [x] 03-01-PLAN.md — `StateGenerationError` with the reset remedy, the `otherGenerationScopes` probe with the agent grants step as its first consumer, and the one `STATE_SCHEMA_VERSION` constant in the reader, reset's tolerant reader, the harness writers, and the shared test seeds (GEN-01, GEN-02, GEN-03). Wave 1, autonomous.
 - [x] 03-02-PLAN.md — the `state-generation-skipped` and `state-generation-refused` notification kinds end to end, with the shared refusal text, the docs, the wire schema, and a temporary fallow bridge for the waiting exports (GEN-02, GEN-03). Wave 1, autonomous.
@@ -359,7 +359,7 @@ after Phase 4.
 | --- | --- | --- | --- |
 | 1. Reset Command | 8/8 | Complete    | 2026-12-05 |
 | 2. Reset for Earlier Releases | 8/8 | Complete    | 2026-12-06 |
-| 3. Generation Stamp | 11/11 | In Progress | - |
+| 3. Generation Stamp | 11/11 | Complete    | 2026-12-06 |
 | 4. Load Without Migrations | 0/TBD | Not started | - |
 | 5. Complete Records | 0/TBD | Not started | - |
 | 6. Legacy Fence | 0/TBD | Not started | - |
