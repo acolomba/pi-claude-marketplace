@@ -49,6 +49,11 @@
 // `loadFailure`'s error result, because Pi relays a thrown error's message to
 // the model unredacted. D-BG-1001: every error either tool reports is such a
 // returned result with `isError: true`, never a throw.
+//
+// GEN-03: before it loads anything, each execute checks both scopes, whatever
+// scope it was asked for, as the commands do. A scope of another generation
+// makes the result an error whose lines are the command's refusal text, one
+// per such scope, project first, and the tool reads nothing else.
 
 import Type from "typebox";
 
@@ -61,7 +66,10 @@ import {
 } from "../../orchestrators/marketplace/shared.ts";
 import { loadPluginListPayload } from "../../orchestrators/plugin/list-flow.ts";
 import { LIST_CONTEXT as PLUGIN_LIST_CONTEXT } from "../../orchestrators/plugin/list.messaging.ts";
+import { otherGenerationScopes } from "../../orchestrators/state-generation.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
+import { stateGenerationRefusalText } from "../../shared/notification-grammar.ts";
 import { toWireMarketplaces } from "../../shared/notification-json.ts";
 import { presentCascade } from "../../shared/notification-present.ts";
 import { openNotificationSnapshot } from "../../shared/notification-run.ts";
@@ -70,6 +78,7 @@ import { redactCredentials } from "../../shared/redact-credentials.ts";
 import { marketplaceDescription, offeredPluginCount } from "../marketplace-counts.ts";
 
 import type { ParsedSource } from "../../domain/source.ts";
+import type { OtherGeneration } from "../../orchestrators/state-generation.ts";
 import type {
   ActiveMcpImplementation,
   ExtensionAPI,
@@ -149,6 +158,36 @@ function loadFailure(subject: string, error: unknown): ListToolResult {
   };
 }
 
+/**
+ * GEN-03: the error result for the scopes of another generation, or nothing
+ * when neither scope is one. A probe that throws leaves the tool to its load,
+ * as before (NFR-2).
+ */
+async function stateGenerationRefusal(
+  cwd: string,
+  probe: typeof otherGenerationScopes,
+): Promise<ListToolResult | undefined> {
+  let others: readonly OtherGeneration[];
+  try {
+    others = await probe(cwd);
+  } catch (error: unknown) {
+    hookDebugLog(`state generation check skipped: ${errorMessage(error)}`, "state");
+    return undefined;
+  }
+
+  if (others.length === 0) {
+    return undefined;
+  }
+
+  return {
+    content: textContent(
+      others.map(({ scope, found }) => stateGenerationRefusalText(scope, found)).join("\n"),
+    ),
+    isError: true,
+    details: { marketplaces: [] },
+  };
+}
+
 // ─── Tool 1: pi_claude_marketplace_list ──────────────────────────────────────
 
 /**
@@ -211,7 +250,10 @@ async function buildMarketplaceListResult(
   };
 }
 
-export function registerListMarketplacesTool(pi: ExtensionAPI): void {
+export function registerListMarketplacesTool(
+  pi: ExtensionAPI,
+  probe: typeof otherGenerationScopes = otherGenerationScopes,
+): void {
   pi.registerTool({
     name: "pi_claude_marketplace_list",
     label: "Claude Marketplace List",
@@ -221,7 +263,10 @@ export function registerListMarketplacesTool(pi: ExtensionAPI): void {
     parameters: LIST_MARKETPLACES_PARAMS,
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       try {
-        return await buildMarketplaceListResult(pi, params, ctx);
+        return (
+          (await stateGenerationRefusal(ctx.cwd, probe)) ??
+          (await buildMarketplaceListResult(pi, params, ctx))
+        );
       } catch (error: unknown) {
         return loadFailure("marketplace list", error);
       }
@@ -592,7 +637,10 @@ async function buildPluginListResult(
   };
 }
 
-export function registerListPluginsTool(pi: ExtensionAPI): void {
+export function registerListPluginsTool(
+  pi: ExtensionAPI,
+  probe: typeof otherGenerationScopes = otherGenerationScopes,
+): void {
   pi.registerTool({
     name: "pi_claude_marketplace_plugin_list",
     label: "Marketplace Plugin List",
@@ -601,7 +649,10 @@ export function registerListPluginsTool(pi: ExtensionAPI): void {
     parameters: LIST_PLUGINS_PARAMS,
     async execute(_id, params, _signal, _onUpdate, ctx) {
       try {
-        return await buildPluginListResult(pi, params, ctx);
+        return (
+          (await stateGenerationRefusal(ctx.cwd, probe)) ??
+          (await buildPluginListResult(pi, params, ctx))
+        );
       } catch (error: unknown) {
         return loadFailure("plugin list", error);
       }
