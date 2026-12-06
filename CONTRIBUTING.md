@@ -70,6 +70,8 @@ Each tape runs Pi in a new temporary sandbox with its own home and working direc
 
 The tapes need network access. They add real marketplaces from GitHub, and the context7 demo calls the Context7 server.
 
+The Context7 server needs a sign-in, which the sandbox cannot see by default. On macOS, the script can give the sandbox your Keychain, and it can start Pi in a sandbox so that you sign in once. `scripts/record-demos.sh --help` gives the two commands.
+
 `--keep` keeps the sandboxes so you can look at them. For all options, run `scripts/record-demos.sh --help`. If you run a tape with `vhs` alone, it stops at once: the tape requires the `demo-pi` launcher, and only `npm run demos` provides it.
 
 The GIFs are stored with Git LFS, so install `git-lfs` before you commit a new recording. Look at the GIF before you commit it.

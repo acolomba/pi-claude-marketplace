@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/record-demos.sh [--keep] [--] [tape...]
+Usage: scripts/record-demos.sh [--keep] [--keychain] [--interactive] [--] [tape...]
 
 Records the VHS tapes in demos/ and writes each GIF next to its tape. With
 no tape named, it records every tape. Name a tape as `browse`,
@@ -25,8 +25,24 @@ Needs vhs (https://github.com/charmbracelet/vhs) with ttyd and ffmpeg, and
 node and git, on PATH. A tape run with vhs alone stops at its
 `Require demo-pi` line, because only this script provides demo-pi.
 
+A demo whose MCP server needs a sign-in uses --keychain, because the sandbox
+has its own HOME and so cannot see your macOS Keychain, where pi-mcp-adapter
+keeps a sign-in. Sign in once from a sandbox, then record:
+
+  scripts/record-demos.sh --keychain --interactive <tape>
+  scripts/record-demos.sh --keychain <tape>
+
+In the interactive Pi, install the plugin as the tape does, run /reload, then
+/mcp-auth <server>, and quit. The sign-in stays in your Keychain for later
+recordings.
+
 Options:
-  --keep       Keep the sandboxes and print where they are.
+  --keep         Keep the sandboxes and print where they are.
+  --keychain     macOS only. Link your Keychains folder into each sandbox, so
+                 the sandboxed Pi reads and writes your login Keychain. Every
+                 other part of the sandbox stays the same.
+  --interactive  Record nothing. Start Pi in the sandbox of the one tape you
+                 name, in this terminal, for you to use.
   -h, --help   Show this help.
 USAGE
 }
@@ -36,12 +52,22 @@ say() {
 }
 
 keep=0
+keychain=0
+interactive=0
 names=()
 
 while (($# > 0)); do
   case "$1" in
     --keep)
       keep=1
+      shift
+      ;;
+    --keychain)
+      keychain=1
+      shift
+      ;;
+    --interactive)
+      interactive=1
       shift
       ;;
     -h|--help)
@@ -96,7 +122,24 @@ else
   done
 fi
 
-for tool in vhs ttyd ffmpeg node git; do
+if ((interactive)) && ((${#tapes[@]} != 1)); then
+  say "--interactive needs exactly one tape; the tapes are: $(all_tapes)"
+  exit 2
+fi
+
+# Read before any launcher replaces HOME.
+keychains="$HOME/Library/Keychains"
+if ((keychain)) && [[ "$(uname -s)" != Darwin || ! -d "$keychains" ]]; then
+  say "--keychain needs macOS and the folder $keychains"
+  exit 2
+fi
+
+tools=(vhs ttyd ffmpeg node git)
+if ((interactive)); then
+  tools=(node git)
+fi
+
+for tool in "${tools[@]}"; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     say "$tool is not on PATH"
     if [[ "$tool" == vhs ]]; then
@@ -173,6 +216,12 @@ for name in "${tapes[@]}"; do
   if [[ -f "$repo_root/demos/$name.model.json" ]]; then
     cp "$repo_root/demos/$name.model.json" "$root/home/harness/model-script.json"
   fi
+  if ((keychain)); then
+    # macOS finds the login Keychain under HOME. Removing the sandbox removes
+    # this link and never the folder it names.
+    mkdir -p "$root/home/Library"
+    ln -s "$keychains" "$root/home/Library/Keychains"
+  fi
   write_launcher "$root"
 
   # The first start makes one-time writes, such as pi-mcp-adapter's edit of
@@ -181,6 +230,12 @@ for name in "${tapes[@]}"; do
     cat "$root/warm-up.log" >&2
     say "the sandboxed Pi did not start for demos/$name.tape"
     exit 1
+  fi
+
+  if ((interactive)); then
+    say "starting Pi in the sandbox of demos/$name.tape; quit Pi to end"
+    "$root/bin/demo-pi" || say "Pi exited with status $?"
+    continue
   fi
 
   # Only vhs's PATH changes: vhs, ttyd and the browser keep your HOME.

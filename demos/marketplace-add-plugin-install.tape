@@ -79,6 +79,8 @@ Sleep 1400ms
 Type "/reload"
 Sleep 1800ms
 Enter
+# Pi drops keys while it reloads, and the status line returns when it is done.
+Wait+Screen@60s /MCP: 1 server enabled/
 
 Sleep 1400ms
 
