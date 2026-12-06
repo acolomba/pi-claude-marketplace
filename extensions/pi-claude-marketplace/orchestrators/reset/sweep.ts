@@ -6,8 +6,9 @@
 // `state.json` with reset's own tolerant reader, so it also reads what an
 // earlier release wrote (RST-06). When the base config is absent and the
 // records name something to declare, it writes `claude-plugins.json` from
-// them once, before its first removal. It never runs the MIG-01 read pass. It
-// removes `state.json` last, so a sweep that stops leaves the records, and the
+// them once, before its first removal. It never runs the reconcile read pass,
+// and it reads the config only through the merged loader. It removes
+// `state.json` last, so a sweep that stops leaves the records, and the
 // next `reset` sweeps again.
 
 import { rm } from "node:fs/promises";
@@ -145,7 +146,7 @@ async function sweepLocked(
   // reports it before anything is written or removed.
   const view = (await readEarlierState(locations.stateJsonPath)) ?? EMPTY_VIEW;
   // RST-07: the config is read only through the merged loader, never through
-  // the read pass, whose MIG-01 first-run write is not the sweep's.
+  // the reconcile read pass.
   const config = await loadMergedScopeConfig(locations);
   const projection = projectedConfig(config, view);
   // An invalid layer or a layer gap stops the rebuild's read pass, which

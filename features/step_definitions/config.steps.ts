@@ -9,7 +9,7 @@
  * the whole text, which can leave the file broken. A fourth delays that edit
  * until an npm response, so an install sees a config edit between dependency
  * transactions. One more deletes both configs of a scope, as a user can under
- * a current release, so the next load runs the first-run migration (MIG-01).
+ * a current release, so the next load finds no base config (D-NBC-06).
  * Every other step only reads, so this module writes nothing else and deletes
  * nothing else. `holds this text` compares the raw text of a
  * config, while the byte snapshot steps prove a no-op leaves both the base
@@ -28,8 +28,8 @@
  * absent map as no declarations (CFG-01). `declares no plugins` is how a
  * scenario shows that a refused command wrote no plugin declaration to either
  * config (FIX-03). `does not exist` is the step that asserts a file is absent:
- * after a load, a missing `claude-plugins.json` means the first-run migration
- * declined to write it (FIX-02, MIG-01).
+ * after a load, a missing `claude-plugins.json` means no command wrote it
+ * (FIX-02, D-NBC-06).
  */
 
 import assert from "node:assert/strict";

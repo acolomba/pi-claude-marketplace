@@ -51,6 +51,7 @@ import { ownValue } from "../../shared/own-key.ts";
 
 import { emptyReconcilePlan } from "./types.ts";
 
+import type { ConfigLoadResult } from "../../persistence/config-io.ts";
 import type { MergedConfig } from "../../persistence/config-merge.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -1069,4 +1070,22 @@ export function planReconcile(
     pluginsToDependencyInstall: pluginDiff.dependencyInstall,
     sourceMismatches: [...marketplaceDiff.mismatches, ...pluginDiff.dangling],
   };
+}
+
+/**
+ * D-NBC-06 / CFG-03: whether `plan` would uninstall a plugin or remove a
+ * marketplace while the scope's base config (`claude-plugins.json`) is absent.
+ * Without that file the plan reads the local config alone, so every record the
+ * local config does not declare would be removed. The read pass, `pending`, and
+ * the `autoapply` base write stop the scope on this answer, as CFG-03 stops one
+ * whose config is invalid. A plan that removes nothing runs as before.
+ */
+export function plansRemovalWithoutBaseConfig(
+  base: ConfigLoadResult,
+  plan: ReconcilePlan,
+): boolean {
+  return (
+    base.status === "absent" &&
+    (plan.pluginsToUninstall.length > 0 || plan.marketplacesToRemove.length > 0)
+  );
 }

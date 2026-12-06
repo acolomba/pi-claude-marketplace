@@ -8,10 +8,12 @@
 //   - The read pass is WRITE-FREE for state.json. A pristine scope (no
 //     state.json, no config) returns before the lock and creates nothing.
 //     Otherwise it runs, under one `withLockedStateTransaction` with NO
-//     `tx.save()`: the MIG-01 first-run config migration, the merged config
-//     load, the CFG-03 invalid-arm check, the LAYER-06 layer-gap check, the
-//     LOAD-01 satisfaction verdict, and `planReconcile`. state.json bytes and
-//     mtime stay untouched.
+//     `tx.save()`: the merged config load, the CFG-03 invalid-arm check, the
+//     LAYER-06 layer-gap check, the LOAD-01 satisfaction verdict,
+//     `planReconcile`, and the D-NBC-06 check that stops a scope whose base
+//     config is absent while its plan would remove something. It writes no
+//     file: state.json bytes and mtime stay untouched, and no config is
+//     written from state.json.
 //   - WR-01: every per-scope step is isolated, so one scope's throw becomes
 //     one structured row and the other scope still runs.
 //   - Per scope, `openScopePass` runs the read pass, then the AMIG-01 MCP
@@ -30,7 +32,6 @@ import path from "node:path";
 
 import { findLayerMarketplaceGaps, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { migrateFirstRunConfig } from "../../persistence/migrate-config.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { notifyMcpMigration } from "../../shared/notification-dispatch.ts";
@@ -39,7 +40,7 @@ import { ownValue } from "../../shared/own-key.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
 
-import { classifyReadPassThrow, MigrateConfigSaveError } from "./apply-outcomes.ts";
+import { classifyReadPassThrow } from "./apply-outcomes.ts";
 import { settleMoveCascade, withPlannedInstallsLanded } from "./convergence.ts";
 import {
   reportDelistedPlugins,
@@ -51,8 +52,12 @@ import { buildScopeSatisfactionVerdict, verdictAfterToggles } from "./dependency
 import { migrateLegacyMcpEntries } from "./mcp-migration.ts";
 import { buildReconcileAppliedCascade } from "./notify.ts";
 import { withholdUnreadableOptionServers } from "./option-withhold.ts";
-import { planReconcile } from "./plan.ts";
-import { composeLayerMarketplaceCause, RECONCILE_APPLIED_CONTEXT } from "./reconcile.messaging.ts";
+import { planReconcile, plansRemovalWithoutBaseConfig } from "./plan.ts";
+import {
+  composeLayerMarketplaceCause,
+  composeMissingBaseConfigCause,
+  RECONCILE_APPLIED_CONTEXT,
+} from "./reconcile.messaging.ts";
 
 import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
 import type { ConfigLoadResult, ScopeConfig } from "../../persistence/config-io.ts";
@@ -158,26 +163,25 @@ function layerMarketplaceGapOutcomes(
 }
 
 /**
- * Per-scope read pass under the scope lock. Migrate-then-load-then-plan
- * inside ONE lock so the deferred ordering rail is wired. The catalog moves
- * are settled under `mcpImplementation`, the run's active MCP implementation
- * (D-P3-03).
+ * Per-scope read pass under the scope lock. Load-then-plan inside ONE lock,
+ * so the plan reads the config and the state snapshot together. The catalog
+ * moves are settled under `mcpImplementation`, the run's active MCP
+ * implementation (D-P3-03).
  *
  * WR-05: the read pass is WRITE-FREE.
  *
  *   - Pristine-scope gate: a scope with NO state.json and NO config file
  *     has never been used by the extension -- the read pass returns before
- *     taking the lock (no mkdir, no lock file, no generated config). The
- *     pre-reconcile handler was read-only; starting Pi in an arbitrary
- *     repository must not create `.pi/claude-plugins.json` +
- *     `.pi/pi-claude-marketplace/state.json` there. The MIG-01 contract is
- *     "generate the config from EXISTING state.json on first load" -- an
- *     absent state.json means nothing to migrate.
- *   - No state save: the closure mutates nothing on state (migrate writes
- *     the CONFIG via saveConfig; load + plan are pure), so the guard is
- *     `withLockedStateTransaction` WITHOUT `tx.save()` -- a no-op reconcile
- *     leaves state.json bytes AND mtime untouched (mirrors the RECON-05
- *     invariant the tests assert for the config file).
+ *     taking the lock (no mkdir, no lock file). Starting Pi in an arbitrary
+ *     repository must not create `.pi/pi-claude-marketplace/state.json` there.
+ *   - No write: the closure mutates nothing on state and writes no config
+ *     (load + plan are pure), so the guard is `withLockedStateTransaction`
+ *     WITHOUT `tx.save()` -- a no-op reconcile leaves state.json bytes AND
+ *     mtime untouched (mirrors the RECON-05 invariant the tests assert for
+ *     the config file).
+ *   - D-NBC-06: a scope whose base config is absent while its plan would
+ *     uninstall or remove something stops on one `{not found}` row naming
+ *     `claude-plugins.json`, with no plan.
  */
 export async function readPassForScope(
   reader: ReconcileStateReader,
@@ -298,31 +302,14 @@ async function readScopeLocked(
   return withLockedStateTransaction(
     loc,
     async (tx) => {
+      // WR-05: `tx.save()` is deliberately NEVER called -- the read pass
+      // mutates nothing on state, so state.json stays byte-untouched.
       const state = tx.state;
-      // (1) Migrate FIRST -- generates a fresh `claude-plugins.json` from the
-      // current `state.json` on first run (MIG-01). Idempotent: short-circuits
-      // when config already exists (valid OR invalid). The surrounding lock
-      // covers the cross-process concurrent-first-load race. A record of the
-      // current generation carries no `autoupdate`, so nothing is scrubbed.
-      // WR-05: `tx.save()` is
-      // deliberately NEVER called -- the read pass mutates nothing on state,
-      // so state.json stays byte-untouched.
-      //
-      // S3 / PR #51: when saveConfig inside migrateFirstRunConfig throws
-      // (e.g. EACCES on the scope dir), the failing file is
-      // `claude-plugins.json`, NOT state.json. Wrap the call so the throw
-      // carries an attribution sentinel; `readPassFailureOutcome` reads it to
-      // name the row's subject correctly.
-      try {
-        await migrateFirstRunConfig(loc, state);
-      } catch (err) {
-        throw new MigrateConfigSaveError(loc.baseConfigJsonPath, err);
-      }
 
-      // (2) Load the merged scope config (base + local).
+      // (1) Load the merged scope config (base + local).
       const outcome = await loadMergedScopeConfig(loc);
 
-      // (3) CFG-03 abort: surface invalid arm(s) as structured (failed) rows
+      // (2) CFG-03 abort: surface invalid arm(s) as structured (failed) rows
       // with the file BASENAME (T-55-02-01 / T-53-02-02 information-disclosure
       // mitigation). DO NOT call planReconcile -- coercing an invalid config
       // to an empty desired state would emit a mass-uninstall plan.
@@ -359,7 +346,7 @@ async function readScopeLocked(
         return { plan: undefined, invalidOutcomes };
       }
 
-      // (4) LOAD-01 / D-06-04: decide which recorded plugin has a declaration
+      // (3) LOAD-01 / D-06-04: decide which recorded plugin has a declaration
       // this scope does not satisfy. It runs HERE, not in index.ts, because the
       // snapshot and the `ScopedLocations` bundle it walks are both produced
       // inside this locked closure: computing it outside would mean a second
@@ -379,7 +366,7 @@ async function readScopeLocked(
       // there are none.
       const firstVerdict = await buildScopeSatisfactionVerdict({ state, locations: loc });
 
-      // (5) Plan against the merged config + current state + the verdict.
+      // (4) Plan against the merged config + current state + the verdict.
       // Pure -- no I/O. D-08 / D-21: when the plan enables or disables a
       // record, the verdict is taken again over the scope as those toggles
       // leave it, so a dependent of a record the config disables is held down
@@ -389,6 +376,28 @@ async function readScopeLocked(
         state,
         planReconcile(outcome.merged, state, scope, firstVerdict),
       );
+
+      // (5) D-NBC-06: with the base config absent, a plan that uninstalls or
+      // removes something stops the scope, as an invalid config does (CFG-03):
+      // the local config alone would remove every record it does not declare.
+      // The first plan decides it, because neither the uninstall bucket nor
+      // the removal bucket reads the verdict, so the toggled plan holds the
+      // same two buckets.
+      if (plansRemovalWithoutBaseConfig(outcome.base, firstPlan)) {
+        return {
+          plan: undefined,
+          invalidOutcomes: [
+            {
+              kind: "invalid-block",
+              scope,
+              basename: path.basename(loc.baseConfigJsonPath),
+              reason: "not found",
+              cause: new Error(composeMissingBaseConfigCause(scope)),
+            },
+          ],
+        };
+      }
+
       const verdict = await verdictAfterToggles({ state, locations: loc }, firstVerdict, {
         enable: firstPlan.pluginsToEnable,
         disable: firstPlan.pluginsToDisable,
@@ -411,25 +420,17 @@ async function readScopeLocked(
  * WR-01: the row one scope's read-pass throw becomes (a corrupt or unparseable
  * state.json, a `StateLockHeldError` from a concurrent process, an EACCES on
  * the lock file), so the throw never discards the sibling scope's outcomes or
- * skips its reconcile -- the scopes lock independently.
- *
- * S3 / PR #51: a throw from `migrateFirstRunConfig`'s inner saveConfig (EACCES
- * on the scope dir blocking the atomic tmp+rename) names `claude-plugins.json`,
- * the file the pass was trying to WRITE; every other throw names state.json.
- * The closed-set reason comes from the unwrapped cause, so it reflects the
- * underlying error rather than the sentinel, and the cause text is redacted
+ * skips its reconcile -- the scopes lock independently. The pass writes no
+ * file, so every throw names state.json. The cause text is redacted
  * (T-55-02-01).
  */
 function readPassFailureOutcome(scope: Scope, err: unknown): PerEntryOutcome {
-  const isMigrateSave = err instanceof MigrateConfigSaveError;
-  const basename = isMigrateSave ? path.basename(err.configFilePath) : "state.json";
-  const classifiable = isMigrateSave ? err.cause : err;
   return {
     kind: "invalid-block",
     scope,
-    basename,
-    reason: classifyReadPassThrow(classifiable),
-    cause: new Error(redactAbsolutePaths(errorMessage(classifiable))),
+    basename: "state.json",
+    reason: classifyReadPassThrow(err),
+    cause: new Error(redactAbsolutePaths(errorMessage(err))),
   };
 }
 
@@ -489,13 +490,7 @@ export async function runScopeIsolated(
   try {
     await op();
   } catch (err) {
-    outcomes.push({
-      kind: "invalid-block",
-      scope,
-      basename: "state.json",
-      reason: classifyReadPassThrow(err),
-      cause: new Error(redactAbsolutePaths(errorMessage(err))),
-    });
+    outcomes.push(readPassFailureOutcome(scope, err));
   }
 }
 
@@ -563,8 +558,9 @@ export interface ScopePassInput extends ScopePassAccumulators {
   /** AMIG-01: the injected MCP move; `migrateLegacyMcpEntries` when absent. */
   readonly migrateMcpEntries?: McpMigrationStep | undefined;
   /**
-   * D-06: where the invalid-config and layer-gap rows go; `outcomes` when
-   * absent. The load collects them apart, because pending's block reports them.
+   * D-06: where the invalid-config, layer-gap, and missing-base-config rows go;
+   * `outcomes` when absent. The load collects them apart, because pending's
+   * block reports them.
    */
   readonly configOutcomes?: PerEntryOutcome[] | undefined;
 }
@@ -574,8 +570,9 @@ export interface ScopePassInput extends ScopePassAccumulators {
  * the MCP move with the read pass's plan -- also when the config is invalid,
  * never after a read pass that threw. Returns the readable scope's result, or
  * `undefined` once it has pushed the rows that stop the scope: the read-pass
- * throw's row, or the invalid-config and layer-gap rows the read pass
- * returned. An invalid config is never coerced to an empty desired state.
+ * throw's row, or the invalid-config, layer-gap, and missing-base-config rows
+ * the read pass returned. An invalid or absent config is never coerced to an
+ * empty desired state that removes records (CFG-03, D-NBC-06).
  */
 export async function openScopePass(input: ScopePassInput): Promise<ScopeReadResult | undefined> {
   let readResult: ScopeReadResult;

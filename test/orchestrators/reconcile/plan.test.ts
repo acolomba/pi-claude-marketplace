@@ -13,6 +13,7 @@ import {
 import {
   marketplaceSourceClaims,
   planReconcile,
+  plansRemovalWithoutBaseConfig,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/plan.ts";
 import { emptyReconcilePlan } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import { mergeScopeConfigs } from "../../../extensions/pi-claude-marketplace/persistence/config-merge.ts";
@@ -20,6 +21,7 @@ import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/
 
 import type { ScopeSatisfactionVerdict } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/dependency-verdict.ts";
 import type {
+  ConfigLoadResult,
   MarketplaceConfigEntry,
   PluginConfigEntry,
   ScopeConfig,
@@ -2287,5 +2289,87 @@ describe("marketplaceSourceClaims", () => {
 
     // assert
     assert.deepStrictEqual(claims, new Map());
+  });
+});
+
+describe("plansRemovalWithoutBaseConfig", () => {
+  const absent: ConfigLoadResult = { status: "absent" };
+  const valid: ConfigLoadResult = {
+    status: "valid",
+    filePath: "/workspace/.pi/claude-plugins.json",
+    config: { schemaVersion: 1 },
+  };
+  const invalid: ConfigLoadResult = {
+    status: "invalid",
+    filePath: "/workspace/.pi/claude-plugins.json",
+    error: "JSON parse failed",
+  };
+  const uninstall = { scope: "project", plugin: "orphan", marketplace: "keep" } as const;
+  const removal = { scope: "project", marketplace: "gone", plugins: [] } as const;
+  const both = { pluginsToUninstall: [uninstall], marketplacesToRemove: [removal] };
+
+  for (const { name, base, fields, expected } of [
+    {
+      name: "an absent base with an uninstall",
+      base: absent,
+      fields: { pluginsToUninstall: [uninstall] },
+      expected: true,
+    },
+    {
+      name: "an absent base with a removal",
+      base: absent,
+      fields: { marketplacesToRemove: [removal] },
+      expected: true,
+    },
+    { name: "an absent base with neither", base: absent, fields: {}, expected: false },
+    { name: "a valid base with both", base: valid, fields: both, expected: false },
+    { name: "an invalid base with both", base: invalid, fields: both, expected: false },
+  ]) {
+    test(`D-NBC-06: answers ${String(expected)} for ${name}`, () => {
+      // arrange
+      const plan = { ...emptyReconcilePlan("project"), ...fields };
+
+      // act
+      const stops = plansRemovalWithoutBaseConfig(base, plan);
+
+      // assert
+      assert.equal(stops, expected);
+    });
+  }
+
+  test("D-NBC-06: a held-down declarer changes neither the uninstall nor the removal bucket, so the first plan decides", () => {
+    // arrange
+    const merged = mergedConfig({ keep: { source: "acme/keep" } }, { "deploy-kit@keep": {} });
+    const state = stateWith({
+      keep: marketplaceRecord("keep", githubSource("acme/keep"), {
+        "deploy-kit": pluginRecord(true),
+        orphan: pluginRecord(true),
+      }),
+      gone: marketplaceRecord("gone", githubSource("acme/gone")),
+    });
+    const holding: ScopeSatisfactionVerdict = {
+      ok: true,
+      unsatisfied: [
+        { dependent: "deploy-kit@keep", dependency: "secrets-vault@keep", kind: "missing" },
+      ],
+    };
+
+    // act
+    const free = planReconcile(merged, state, "project");
+    const held = planReconcile(merged, state, "project", holding);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        free: [free.pluginsToUninstall, free.marketplacesToRemove],
+        held: [held.pluginsToUninstall, held.marketplacesToRemove],
+        heldDisables: held.pluginsToDependencyDisable.map((op) => op.plugin),
+      },
+      {
+        free: [[uninstall], [removal]],
+        held: [[uninstall], [removal]],
+        heldDisables: ["deploy-kit"],
+      },
+    );
   });
 });

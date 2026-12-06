@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   composeLayerMarketplaceCause,
+  composeMissingBaseConfigCause,
   PENDING_CONTEXT,
   RECONCILE_APPLIED_CONTEXT,
   type PendingMsg,
@@ -498,3 +499,16 @@ test("the cause counts a plugin key that could forge the sentence", () => {
     "The local config (claude-plugins.local.json) declares 1 other plugin, but only the base config (claude-plugins.json) declares its marketplace. Run /claude:plugin marketplace add <source> --local --scope project with the source the base config declares, or remove the plugin from the local config.",
   );
 });
+
+for (const scope of ["project", "user"] as const) {
+  test(`D-NBC-06: the missing base config cause names the reset remedy in the ${scope} scope`, () => {
+    // act
+    const cause = composeMissingBaseConfigCause(scope);
+
+    // assert
+    assert.equal(
+      cause,
+      `The base config (claude-plugins.json) is missing, so applying the configs would remove plugins or marketplaces that state.json records. Nothing was changed. Restore claude-plugins.json, or run /claude:plugin reset --scope ${scope} --keep-data to write it from state.json.`,
+    );
+  });
+}

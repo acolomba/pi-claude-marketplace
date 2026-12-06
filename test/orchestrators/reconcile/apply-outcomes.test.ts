@@ -11,7 +11,6 @@ import {
   cascadeDisabledOutcome,
   dependencyDisabledOutcome,
   installFailedOutcomes,
-  MigrateConfigSaveError,
   sourceMismatchOutcomeSubject,
   sourceMismatchOutcomes,
   stagingDiagnosticsOf,
@@ -969,39 +968,6 @@ describe("classifyOrchestratorThrow", () => {
 
     // assert
     assert.strictEqual(reason, "unreadable");
-  });
-});
-
-describe("MigrateConfigSaveError", () => {
-  test("preserves the failing config path and errno cause while naming only the basename", () => {
-    // arrange
-    const cause = Object.assign(new Error("permission denied"), { code: "EACCES" });
-    const configFilePath = "/work/project/.pi/claude-plugins.json";
-
-    // act
-    const error = new MigrateConfigSaveError(configFilePath, cause);
-
-    // assert
-    assert.deepStrictEqual(
-      {
-        isError: error instanceof Error,
-        isMigrateConfigSaveError: error instanceof MigrateConfigSaveError,
-        name: error.name,
-        message: error.message,
-        configFilePath: error.configFilePath,
-        cause: error.cause,
-        causeCode: (error.cause as NodeJS.ErrnoException).code,
-      },
-      {
-        isError: true,
-        isMigrateConfigSaveError: true,
-        name: "MigrateConfigSaveError",
-        message: 'migrateFirstRunConfig saveConfig failed for "claude-plugins.json"',
-        configFilePath: "/work/project/.pi/claude-plugins.json",
-        cause,
-        causeCode: "EACCES",
-      },
-    );
   });
 });
 
