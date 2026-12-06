@@ -9,6 +9,7 @@ import { probeDependencyTags } from "../../../extensions/pi-claude-marketplace/o
 import { probeMarketplaceTags } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/marketplace-tag-probe.ts";
 import { evaluateUpdateConstraint } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-constraint-gate.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   DependencyDeclarationsUnreadableError,
   StateLockHeldError,
@@ -61,7 +62,7 @@ function stateOf(marketplaces: Record<string, Record<string, PluginStateRecord>>
     };
   }
 
-  return { schemaVersion: 2, marketplaces: built };
+  return { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: built };
 }
 
 function dependency(
@@ -214,7 +215,7 @@ describe("evaluateUpdateConstraint", () => {
     const root = await mkdtemp(path.join(tmpdir(), "update-constraint-empty-"));
     t.after(() => rm(root, { recursive: true, force: true }));
     const locations = locationsFor("project", root);
-    const state: ExtensionState = { schemaVersion: 2, marketplaces: {} };
+    const state: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 
     // act
     const verdict = await evaluateUpdateConstraint(options({ state, locations }));
@@ -923,7 +924,7 @@ describe("evaluateUpdateConstraint", () => {
       JSON.stringify({ name: "app", dependencies: ["target@^1.0.0"] }),
     );
     const state: ExtensionState = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           ...stateOf({ mp: {} }).marketplaces.mp!,

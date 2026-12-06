@@ -39,6 +39,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
@@ -284,7 +285,7 @@ async function seedMarketplace(opts: {
   const state = await loadState(locations.extensionRoot);
   const previousMarketplace = state.marketplaces[marketplaceName];
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       ...state.marketplaces,
       [marketplaceName]: {
@@ -3187,7 +3188,7 @@ test("GAP-14 / UPR-04: a reinstall whose record was removed from state fails as 
       });
       // Clear the plugins map so the plugin appears 'not installed'.
       await saveState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -4781,7 +4782,7 @@ async function seedInstalledGitSourcePlugin(opts: {
   const locations = locationsFor("project", opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.marketplaceName]: {
         name: opts.marketplaceName,
@@ -5394,7 +5395,7 @@ async function seedUnpinnedGitRecord(opts: {
   const locations = locationsFor("project", opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -7421,7 +7422,7 @@ test(
         await mkdir(locations.extensionRoot, { recursive: true });
 
         const presentState = await serializedStateBytes({
-          schemaVersion: 2,
+          schemaVersion: STATE_SCHEMA_VERSION,
           marketplaces: {
             mp: {
               name: "mp",
@@ -7434,7 +7435,10 @@ test(
             },
           },
         });
-        const removedState = await serializedStateBytes({ schemaVersion: 2, marketplaces: {} });
+        const removedState = await serializedStateBytes({
+          schemaVersion: STATE_SCHEMA_VERSION,
+          marketplaces: {},
+        });
 
         const userLocations = locationsFor("user", cwd);
         await mkdir(userLocations.extensionRoot, { recursive: true });

@@ -52,6 +52,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { atomicWriteJson } from "../../../extensions/pi-claude-marketplace/shared/atomic-json.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
@@ -353,7 +354,7 @@ async function seedFullPlugin(
 
   // Seed state record referencing each resource.
   await seedState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [marketplace]: {
         name: marketplace,
@@ -652,7 +653,7 @@ for (const scope of ["user", "project"] as const) {
             Buffer.from([31, 65, 0]),
           );
           assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-            schemaVersion: 3,
+            schemaVersion: STATE_SCHEMA_VERSION,
             marketplaces: {
               mp: {
                 name: "mp",
@@ -1023,7 +1024,7 @@ test("PU-3 + PU-7: foreign agent content -> V2 PluginFailedMessage + state recor
 
       // Seed state record listing the agent.
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -1106,7 +1107,7 @@ test("PU-5 / D-01: standalone uninstall of an already-gone plugin -> error row (
       // arrange
       const locations = locationsFor("project", cwd);
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -1194,7 +1195,7 @@ test("D-08-07: uninstall of a plugin named constructor reports it as not install
       // arrange
       const locations = locationsFor("project", cwd);
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -1243,7 +1244,7 @@ test("SCOPE-01: explicit-scope uninstall of an other-scope-only target names the
       // The plugin is installed in USER scope; the operator asks PROJECT.
       const userLocations = locationsFor("user", cwd);
       await seedState(userLocations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -1376,7 +1377,7 @@ test("PU-8 (a): uninstalled variant -> reload-hint always emitted by notify() pe
       await writeFile(path.join(skillDir, "SKILL.md"), "---\nname: lonely-skill\n---\nbody\n");
 
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -1421,7 +1422,7 @@ test("PU-8 (b): V2 per-variant reload-hint -- emitted on uninstalled even with z
       // arrange
       const locations = locationsFor("project", cwd);
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -1603,7 +1604,7 @@ test("cache-drop EISDIR swallowed: success notification still emitted, plugin re
       // arrange
       const locations = locationsFor("project", cwd);
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -1702,7 +1703,7 @@ test("TR-03 (non-AG-5 partial): resources.* filtered by outcome.dropped.*; sReco
       const locations = locationsFor("project", cwd);
       // Seed a record with TWO of each resource so the filter is visible.
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -1845,7 +1846,7 @@ test("WLIF-06: a partial uninstall cascade that took an envelope off disk names 
       // no workflow, is the negative control that keeps the token gated.
       const locations = locationsFor("project", cwd);
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -1923,7 +1924,7 @@ test("TR-03 (AG-5 cause): full row preserved intact when cause instanceof Agents
       // Seed a record with TWO of each resource so the AG-5 preservation
       // is unambiguously visible (any filter would shrink the row).
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -2360,7 +2361,7 @@ test("WR-06 uninstall orchestrated mode -- PU-5 silent converge (record already 
       // `converged` variant so applyReconcile can drop the row instead of
       // reporting an uninstall this process did not perform.
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -2420,10 +2421,13 @@ test(
         const locations = locationsFor("project", cwd);
         await mkdir(locations.extensionRoot, { recursive: true });
         const userLocations = locationsFor("user", cwd);
-        await seedState(userLocations.extensionRoot, { schemaVersion: 2, marketplaces: {} });
+        await seedState(userLocations.extensionRoot, {
+          schemaVersion: STATE_SCHEMA_VERSION,
+          marketplaces: {},
+        });
 
         const presentState = await serializedStateBytes({
-          schemaVersion: 2,
+          schemaVersion: STATE_SCHEMA_VERSION,
           marketplaces: {
             mp: {
               name: "mp",
@@ -2436,7 +2440,10 @@ test(
             },
           },
         });
-        const removedState = await serializedStateBytes({ schemaVersion: 2, marketplaces: {} });
+        const removedState = await serializedStateBytes({
+          schemaVersion: STATE_SCHEMA_VERSION,
+          marketplaces: {},
+        });
 
         createStateFifo(locations.stateJsonPath);
         stateServer = startFifoStateServer({
@@ -2649,7 +2656,7 @@ test("WB-01: ALREADY-GONE uninstall leaves config byte-unchanged", async () => {
       // Seed marketplace but NOT the plugin record -- triggers PU-5 silent converge.
       await mkdir(locations.extensionRoot, { recursive: true });
       await saveState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -3157,7 +3164,7 @@ test("WR-03: uninstallPlugin clears the plugin's routing-table entries without /
       // a hooks resource. The slug `"p1"` mirrors the install-arm convention
       // (pluginId as the per-plugin hooks-container-dir slug).
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -3257,7 +3264,7 @@ test("WR-03: a post-save routing failure cannot roll back committed uninstall", 
       // arrange
       const locations = locationsFor("project", cwd);
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -3352,7 +3359,7 @@ async function seedGitPlugin(
   );
 
   await seedState(locations.extensionRoot, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [marketplace]: {
         name: marketplace,
@@ -3424,7 +3431,7 @@ test("preservation bypasses the data path while retiring routes, caches and the 
       assert.strictEqual(outcome, undefined);
       assert.deepStrictEqual(repeatedOutcome, { status: "converged", name: "solo" });
       assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -3707,7 +3714,7 @@ test("cross-layer cascade: a --local uninstall clears the key only the local lay
       const locations = locationsFor("project", cwd);
       // State records marketplace `m` with one installable plugin `p`.
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           m: {
             name: "m",
@@ -4053,7 +4060,7 @@ test("LIFE-04: manifest-absent uninstall of a record with no resources still con
       // unguarded loop. Seeded directly because seedFullPlugin pre-stages
       // artifacts; every real cascade arm therefore runs against empty input.
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -4875,7 +4882,7 @@ test("retry proof: uninstall: a refused config write-back keeps the record and t
         JSON.stringify({ hooks: {} }),
       );
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             addedFromCwd: cwd,
@@ -5023,7 +5030,7 @@ test("retry proof: uninstall: a refused state save leaves the swept config diver
         JSON.stringify({ hooks: {} }),
       );
       await seedState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             addedFromCwd: cwd,
@@ -5482,7 +5489,7 @@ test("retry proof: uninstall: a hooks refusal on a shared clone retries without 
       );
 
       await seedState(locations.extensionRoot, {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             addedFromCwd: cwd,
@@ -5937,7 +5944,7 @@ async function seedDeclaringScope(
   marketplaces: Readonly<Record<string, Readonly<Record<string, DeclaringSeed>>>>,
   cwd: string,
 ): Promise<void> {
-  const state: ExtensionState = { schemaVersion: 3, marketplaces: {} };
+  const state: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
   for (const [marketplace, plugins] of Object.entries(marketplaces)) {
     const marketplaceRoot = path.join(cwd, marketplace);
     const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");

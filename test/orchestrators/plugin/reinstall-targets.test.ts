@@ -9,6 +9,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
@@ -39,7 +40,7 @@ async function seedScope(
   const locations = locationsFor(scope, cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(
       Object.entries(marketplaces).map(([marketplace, plugins]) => [
         marketplace,
@@ -450,7 +451,7 @@ test("reports a marketplace removed after scope resolution", async (testContext)
     if (extensionRoot === projectRoot) {
       projectLoads.push(extensionRoot);
       if (projectLoads.length > 1) {
-        return { schemaVersion: 2, marketplaces: {} };
+        return { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
       }
     }
 

@@ -18,6 +18,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
@@ -66,7 +67,7 @@ async function seedScope(
   readonly data: Readonly<Record<string, string>>;
 }> {
   const locations = locationsFor(scope, cwd);
-  const state: ExtensionState = { schemaVersion: 3, marketplaces: {} };
+  const state: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
   const skills: Record<string, string> = {};
   const data: Record<string, string> = {};
   for (const [marketplace, plugins] of Object.entries(marketplaces)) {
@@ -158,7 +159,7 @@ async function seedRecord(scope: Scope, cwd: string, manifestText: string): Prom
   await mkdir(path.dirname(manifestPath), { recursive: true });
   await writeFile(manifestPath, manifestText);
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -374,7 +375,10 @@ test("reports an empty project sweep without saving state", async () => {
   await withHermeticEnvironment("prune-owner-empty-", async ({ cwd }) => {
     // arrange
     const locations = locationsFor("project", cwd);
-    await saveState(locations.extensionRoot, { schemaVersion: 3, marketplaces: {} });
+    await saveState(locations.extensionRoot, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {},
+    });
     const before = await readFile(locations.stateJsonPath);
     const { ctx, notifications } = makeCtx(cwd);
 
@@ -661,7 +665,10 @@ test("actual prune reports a held lock without changing state", async () => {
   await withHermeticEnvironment("prune-owner-held-lock-", async ({ cwd }) => {
     // arrange
     const locations = locationsFor("user", cwd);
-    await saveState(locations.extensionRoot, { schemaVersion: 3, marketplaces: {} });
+    await saveState(locations.extensionRoot, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {},
+    });
     const stateBefore = await readFile(locations.stateJsonPath);
     const release = await lockfile.lock(locations.extensionRoot, {
       lockfilePath: locations.stateLockFile,

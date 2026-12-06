@@ -46,6 +46,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { AgentTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
@@ -161,7 +162,7 @@ async function seedGithubMarketplaceForSync(
   const cloneDir = await locations.sourceCloneDir("official");
   await cp(fixtureMarketplaceDir("valid-marketplace"), cloneDir, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       official: {
         name: "official",
@@ -468,7 +469,7 @@ async function seedGitUpdateMarketplace(opts: {
   await cp(fixtureRepoDir, oldCloneRoot, { recursive: true });
 
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -730,7 +731,7 @@ export async function seedPathMarketplace(opts: {
   }
 
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [marketplaceName]: {
         name: marketplaceName,
@@ -1469,7 +1470,7 @@ test("PUP-2 / D-SG-10: two plugins in SAME github marketplace -> syncCloneOnce c
       await cp(fixtureMarketplaceDir("valid-marketplace"), cloneDir, { recursive: true });
 
       await saveState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           official: {
             name: "official",
@@ -3255,7 +3256,7 @@ test("a marketplace removed after intent marking is not recreated during finaliz
         () => {
           writeFileSync(
             locations.stateJsonPath,
-            JSON.stringify({ schemaVersion: 1, marketplaces: {} }),
+            JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
           );
         },
       );
@@ -4643,7 +4644,7 @@ test("syncClone-fail: sync and re-clone throw -> notifyError fired, updatePlugin
       await cp(fixtureMarketplaceDir("valid-marketplace"), cloneDir, { recursive: true });
 
       await saveState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           official: {
             name: "official",
@@ -5252,7 +5253,7 @@ test("bare-form both-scopes: changed plugins render marketplace groups in presen
       );
 
       await saveState(userLocations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           "mp-user": {
             name: "mp-user",
@@ -5481,7 +5482,7 @@ test("CR-01: a later marketplace removed during an earlier refresh aborts before
         plugins: { hello: makePluginRecord("1.0.0") },
       });
       await saveState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           aaa: marketplaceRecord("aaa", aaaClone),
           zzz: marketplaceRecord("zzz", zzzClone),
@@ -5561,7 +5562,7 @@ test("swapState-mp-gone: marketplace removed in the sync's ls-remote -> graceful
       await cp(fixtureMarketplaceDir("valid-marketplace"), cloneDir, { recursive: true });
 
       await saveState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           official: {
             name: "official",
@@ -5591,7 +5592,10 @@ test("swapState-mp-gone: marketplace removed in the sync's ls-remote -> graceful
           const advertised = await originalCheck(opts);
           // Synchronously remove the marketplace from state.json so that
           // subsequent loadState calls (preflightUpdate) find no marketplace.
-          writeFileSync(stateJsonPath, JSON.stringify({ schemaVersion: 1, marketplaces: {} }));
+          writeFileSync(
+            stateJsonPath,
+            JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
+          );
           return advertised;
         },
       };
@@ -5644,7 +5648,7 @@ test("swapState-plugin-gone: plugin removed from state between enumerateTargets 
       await cp(fixtureMarketplaceDir("valid-marketplace"), cloneDir, { recursive: true });
 
       await saveState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           official: {
             name: "official",
@@ -5676,7 +5680,7 @@ test("swapState-plugin-gone: plugin removed from state between enumerateTargets 
           writeFileSync(
             stateJsonPath,
             JSON.stringify({
-              schemaVersion: 1,
+              schemaVersion: STATE_SCHEMA_VERSION,
               marketplaces: {
                 official: {
                   name: "official",
@@ -5743,7 +5747,7 @@ test("swapState-version-advanced: version advanced in ls-remote -> update runs a
       await mkdir(path.join(cloneDir, "plugins", "hello"), { recursive: true });
 
       await saveState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           official: {
             name: "official",
@@ -5775,7 +5779,7 @@ test("swapState-version-advanced: version advanced in ls-remote -> update runs a
           writeFileSync(
             stateJsonPath,
             JSON.stringify({
-              schemaVersion: 1,
+              schemaVersion: STATE_SCHEMA_VERSION,
               marketplaces: {
                 official: {
                   name: "official",
@@ -9326,7 +9330,7 @@ async function seedGitPluginMarketplace(opts: {
   }
 
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -9801,7 +9805,7 @@ async function seedConstrainedGitSiblings(
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -9923,7 +9927,7 @@ test("D-10-18: one bulk run resolves two path-source siblings from the same mark
       const locations = locationsFor("project", cwd);
       await mkdir(locations.extensionRoot, { recursive: true });
       await saveState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -10097,7 +10101,7 @@ async function seedConstrainedPathTarget(
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -10553,7 +10557,7 @@ async function seedGitSubdirMarketplace(opts: {
 
   const record = makePluginRecord(`sha-${opts.recordedSha.slice(0, 12)}`);
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
