@@ -40,8 +40,7 @@ export interface EarlierStateView {
 
 // D-NBC-05: every refusal names the file and how to get past it. Each message
 // keeps one of the frames `redactAbsolutePaths` reduces to `state.json`.
-const REMEDY =
-  "write claude-plugins.json by hand, or move state.json aside, then run /claude:plugin reset again";
+const REMEDY = "move state.json aside, then run /claude:plugin reset again";
 
 // The versions an earlier release wrote; the earliest files have none.
 const EARLIER_SCHEMA_VERSIONS: ReadonlySet<unknown> = new Set([undefined, 1, 2, 3]);

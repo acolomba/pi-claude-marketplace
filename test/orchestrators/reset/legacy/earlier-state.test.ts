@@ -36,8 +36,7 @@ async function stateFile(t: TestContext, text: string): Promise<string> {
   return stateJsonPath;
 }
 
-const REMEDY =
-  "write claude-plugins.json by hand, or move state.json aside, then run /claude:plugin reset again";
+const REMEDY = "move state.json aside, then run /claude:plugin reset again";
 
 function schemaRefusal(stateJsonPath: string, detail: string): string {
   return `state.json at ${stateJsonPath} failed schema validation: ${detail}; ${REMEDY}`;
