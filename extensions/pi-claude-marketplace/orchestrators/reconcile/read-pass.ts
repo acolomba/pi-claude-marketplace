@@ -18,14 +18,16 @@
 //     one structured row and the other scope still runs. A throw out of the
 //     MCP load step becomes a failed `mcp-adapter.json` row in the scope's
 //     cascade, and the scope's pass goes on (NFR-2).
-//   - Per scope, `openScopePass` runs the read pass, then the D-PG10-25
-//     hold-back of option-naming entries; the load moves nothing out of
-//     `mcp.json` (RMV-03). `closeScopePass` reports the unreadable declarer, the plugins of a
-//     marketplace Claude Code refuses, the delisted plugins, and the plugins
-//     whose recorded options do not parse, and rebuilds the hook routing
-//     table. A caller's own steps run between the two.
-//   - IL-2 / RECON-04: `notifyScopePasses` sends the one migration notice and
-//     at most one cascade for both scopes (`notifyScopeOutcomes`).
+//   - Per scope, `openScopePass` runs the read pass, then the MCP load step,
+//     the D-PG10-25 hold-back of option-naming entries; the load moves nothing
+//     out of `mcp.json` (RMV-03). `closeScopePass` reports the unreadable
+//     declarer, the plugins of a marketplace Claude Code refuses, the delisted
+//     plugins, and the plugins whose recorded options do not parse, and
+//     rebuilds the hook routing table. A caller's own steps run between the
+//     two.
+//   - IL-2 / RECON-04: `notifyScopePasses` sends the MCP load step's notices
+//     through `notifyMcpConfigNotices`, then at most one cascade for both
+//     scopes (`notifyScopeOutcomes`).
 //
 // NFR-5: this module is outside `NETWORK_SEAMS` in eslint.config.js. It names
 // no git surface; BLOCK F rejects any `platform/git` import here.
@@ -36,7 +38,7 @@ import { findLayerMarketplaceGaps, loadMergedScopeConfig } from "../../persisten
 import { locationsFor } from "../../persistence/locations.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
-import { notifyMcpMigration } from "../../shared/notification-dispatch.ts";
+import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
 import { notifyReconcileAppliedWithContext } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
@@ -67,18 +69,13 @@ import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, loadState } from "../../persistence/state-io.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { McpConfigNotice, McpMigrationRow } from "../../shared/notification-types.ts";
+import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { CommandContext } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { InstallHooksRouting } from "../plugin/install-disable-cascade.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
 import type { ScopeSatisfactionVerdict } from "./dependency-verdict.ts";
-import type {
-  McpMigrationInput,
-  McpMigrationStep,
-  ReconcilePlan,
-  ScopeReadResult,
-} from "./types.ts";
+import type { McpLoadStep, McpLoadStepInput, ReconcilePlan, ScopeReadResult } from "./types.ts";
 
 /** Reads the one state snapshot selected by the reconcile read pass. */
 export interface ReconcileStateReader {
@@ -449,11 +446,11 @@ function readPassFailureOutcome(
  * nor the other scope's.
  */
 async function runMcpLoadStep(
-  input: McpMigrationInput & { readonly migrateMcpEntries?: McpMigrationStep | undefined },
+  input: McpLoadStepInput & { readonly mcpLoadStep?: McpLoadStep | undefined },
   outcomes: PerEntryOutcome[],
 ): Promise<void> {
-  const { migrateMcpEntries, ...stepInput } = input;
-  const step = migrateMcpEntries ?? withholdUnreadableOptionServers;
+  const { mcpLoadStep, ...stepInput } = input;
+  const step = mcpLoadStep ?? withholdUnreadableOptionServers;
   await runScopeIsolated(stepInput.scope, outcomes, () => step(stepInput), "mcp-adapter.json");
 }
 
@@ -528,11 +525,11 @@ async function rebuildScopeRoutingTableIsolated(
 /** The accumulators one reconcile pass collects across both scopes. */
 export interface ScopePassAccumulators {
   readonly outcomes: PerEntryOutcome[];
-  /** AMIG-03: the MCP step's rows and notices for the one migration notice. */
-  readonly migration: { readonly rows: McpMigrationRow[]; readonly notices: McpConfigNotice[] };
+  /** IL-2: the MCP config notices of the files the MCP load step wrote. */
+  readonly mcpLoadStepNotices: McpConfigNotice[];
 }
 
-/** One scope's pass inputs; `migrateMcpEntries` is optional. */
+/** One scope's pass inputs; `mcpLoadStep` is optional. */
 export interface ScopePassInput extends ScopePassAccumulators {
   readonly reader: ReconcileStateReader;
   readonly scope: Scope;
@@ -540,11 +537,11 @@ export interface ScopePassInput extends ScopePassAccumulators {
   /** D-P3-03: the run's active MCP implementation, which the read pass plans under. */
   readonly mcpImplementation: ActiveMcpImplementation;
   /**
-   * D-PG10-25: the injected MCP step; the option hold-back when absent. A
-   * throw out of it becomes a failed `mcp-adapter.json` row in `outcomes`
-   * (NFR-2).
+   * D-PG10-25: the injected MCP load step; the option hold-back when absent,
+   * and a no-op in a pi-subagents child (D-MB-12). A throw out of it becomes
+   * a failed `mcp-adapter.json` row in `outcomes` (NFR-2).
    */
-  readonly migrateMcpEntries?: McpMigrationStep | undefined;
+  readonly mcpLoadStep?: McpLoadStep | undefined;
   /**
    * D-06: where the invalid-config, layer-gap, and missing-base-config rows go;
    * `outcomes` when absent. The load collects them apart, because pending's
@@ -555,8 +552,8 @@ export interface ScopePassInput extends ScopePassAccumulators {
 
 /**
  * WR-01 / D-PG10-25 / CFG-03: opens one scope's pass. Runs the read pass, then
- * the MCP step with the read pass's plan -- also when the config is invalid,
- * never after a read pass that threw. A throw out of the MCP step becomes a
+ * the MCP load step -- also when the config is invalid, never after a read
+ * pass that threw. A throw out of the MCP load step becomes a
  * failed `mcp-adapter.json` row in `outcomes`, never among the config rows,
  * and the scope stays readable (NFR-2). Returns the readable scope's result,
  * or `undefined` once it has pushed the rows that stop the scope: the
@@ -580,12 +577,10 @@ export async function openScopePass(input: ScopePassInput): Promise<ScopeReadRes
 
   await runMcpLoadStep(
     {
-      migrateMcpEntries: input.migrateMcpEntries,
+      mcpLoadStep: input.mcpLoadStep,
       scope: input.scope,
       cwd: input.cwd,
-      plan: readResult.plan,
-      rows: input.migration.rows,
-      notices: input.migration.notices,
+      notices: input.mcpLoadStepNotices,
     },
     input.outcomes,
   );
@@ -648,10 +643,10 @@ export function notifyScopeOutcomes(
 }
 
 /**
- * AMIG-03 / IL-2: sends the one migration notice for both scopes, which speaks
- * even when the pass has no other row, then the outcomes' cascade
- * (`notifyScopeOutcomes`) under `context`. Returns whether the cascade was
- * sent.
+ * IL-2: sends the MCP load step's notices for both scopes through
+ * `notifyMcpConfigNotices`, which speak even when the pass has no other row,
+ * then the outcomes' cascade (`notifyScopeOutcomes`) under `context`. Returns
+ * whether the cascade was sent.
  */
 export function notifyScopePasses(
   ctx: NotificationContext,
@@ -661,6 +656,6 @@ export function notifyScopePasses(
     keyof (typeof RECONCILE_APPLIED_CONTEXT)["rowPolicies"]
   > = RECONCILE_APPLIED_CONTEXT,
 ): boolean {
-  notifyMcpMigration(ctx, run, accumulators.migration);
+  notifyMcpConfigNotices(ctx, run, accumulators.mcpLoadStepNotices);
   return notifyScopeOutcomes(ctx, run, accumulators.outcomes, context);
 }

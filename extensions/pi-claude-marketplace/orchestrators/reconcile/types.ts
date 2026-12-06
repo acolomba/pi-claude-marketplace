@@ -52,7 +52,7 @@ import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { McpConfigNotice, McpMigrationRow } from "../../shared/notification-types.ts";
+import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { GitOps } from "../marketplace/shared.ts";
 import type { InstallHooksRouting } from "../plugin/install-disable-cascade.ts";
@@ -391,36 +391,34 @@ export interface ApplyReconcileOptions {
    */
   readonly stampDependencyDisabled?: DependencyDisableStamp;
   /**
-   * Injection seam for the per-scope MCP step. Production callers (index.ts)
-   * omit it and the D-PG10-25 option hold-back applies; the step moves
-   * nothing out of `mcp.json` (RMV-03). The seam exists because the step's call position is a contract
-   * no file layout distinguishes: it runs once per scope after the read pass
-   * and before the plan is applied, also when the scope's config is invalid,
-   * and never after a read pass that threw. Its NFR-2 isolation is the other
-   * contract: a throwing step becomes a failed `mcp-adapter.json` row in the
-   * scope's cascade and never escapes `applyReconcile`.
+   * D-PG10-25: injection seam for the MCP load step. Production callers
+   * (index.ts) omit it and the option hold-back runs; a pi-subagents child's
+   * load passes a step that does nothing (D-MB-12). The seam exists because
+   * the step's call position is a contract no file layout distinguishes: it
+   * runs once per scope after the read pass and before the plan is applied,
+   * also when the scope's config is invalid, and never after a read pass that
+   * threw. Its NFR-2 isolation is the other contract: a throwing step becomes
+   * a failed `mcp-adapter.json` row in the scope's cascade and never escapes
+   * `applyReconcile`.
    */
-  readonly migrateMcpEntries?: McpMigrationStep;
+  readonly mcpLoadStep?: McpLoadStep;
 }
 
 /**
- * AMIG-03: one scope's input to the per-scope MCP step. `plan` is the scope's
- * reconcile plan, undefined when the config is invalid. The step appends its
- * rows and the MCP config facts of the files it wrote to the two accumulators,
- * which collect both scopes for the one migration notice. The types live
- * here, beside the options that inject the step, so the step's modules and
+ * D-PG10-25: one scope's input to the MCP load step. The step appends the MCP
+ * config facts of the files it wrote to `notices`, which collect both scopes
+ * and go out through `notifyMcpConfigNotices` (IL-2). The types live here,
+ * beside the options that inject the step, so the step's modules and
  * `apply.ts` share them without an import back (FLOW-09).
  */
-export interface McpMigrationInput {
+export interface McpLoadStepInput {
   readonly scope: Scope;
   readonly cwd: string;
-  readonly plan: ReconcilePlan | undefined;
-  readonly rows: McpMigrationRow[];
   readonly notices: McpConfigNotice[];
 }
 
-/** The per-scope MCP step of a reconcile pass. */
-export type McpMigrationStep = (input: McpMigrationInput) => Promise<void>;
+/** D-PG10-25: the MCP load step of a scope's reconcile pass. */
+export type McpLoadStep = (input: McpLoadStepInput) => Promise<void>;
 
 /**
  * Per-scope read-pass result. `plan` is undefined when CFG-03 aborted the

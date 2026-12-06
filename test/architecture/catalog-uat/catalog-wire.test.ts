@@ -38,7 +38,6 @@ import {
   notifyDiagnostic,
   notifyHookNotice,
   notifyMcpConfigNotices,
-  notifyMcpMigration,
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
@@ -177,7 +176,6 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
     commandId: "plugin install",
     invocationId: "raw-mcp-config-notices",
   },
-  "mcp-migration": { kind: "load" },
   "background-update": { kind: "load" },
   "hook-notice": { kind: "hook" },
   "reload-started": {
@@ -245,20 +243,6 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
         names: ["DD_SITE"],
       },
     ],
-  },
-  "mcp-migration": {
-    kind: "mcp-migration",
-    rows: [
-      {
-        kind: "moved",
-        scope: "user",
-        plugin: "acme",
-        marketplace: "official",
-        from: "slack",
-        to: "plugin_acme_slack_",
-      },
-    ],
-    notices: [],
   },
   "background-update": {
     kind: "background-update",
@@ -352,9 +336,6 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       return;
     case "mcp-config-notices":
       notifyMcpConfigNotices(ctx, run, surface.notices);
-      return;
-    case "mcp-migration":
-      notifyMcpMigration(ctx, run, { rows: surface.rows, notices: surface.notices });
       return;
     case "background-update":
       notifyBackgroundUpdate(ctx, run, surface.plugins);
@@ -537,7 +518,6 @@ test("WIRE-02: the retained inventory and separate command error cover all 26 ki
     "marketplace-info-cascade",
     "marketplace-not-added",
     "mcp-config-notices",
-    "mcp-migration",
     "plugin-info",
     "plugin-info-cascade",
     "plugin-path-skipped",
@@ -553,7 +533,7 @@ test("WIRE-02: the retained inventory and separate command error cover all 26 ki
     "usage-error",
     "usage-info",
   ]);
-  assert.strictEqual(PRESENTED.length, 351);
+  assert.strictEqual(PRESENTED.length, 350);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));

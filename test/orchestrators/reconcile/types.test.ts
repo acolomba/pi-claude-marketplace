@@ -14,8 +14,8 @@ import {
   type ApplyReconcileOptions,
   type DeferredPinRestore,
   type DependencyDisableStamp,
-  type McpMigrationInput,
-  type McpMigrationStep,
+  type McpLoadStep,
+  type McpLoadStepInput,
   type PlannedDependencyDisable,
   type PlannedDependencyInstall,
   type PlannedMarketplaceAdd,
@@ -54,7 +54,7 @@ const uninstallPlugin = mock<UninstallPluginOperation>({
 });
 const dependencyDisableStamp: DependencyDisableStamp = () => Promise.resolve();
 const deferredPinRestore: DeferredPinRestore = () => Promise.resolve();
-const migrateMcpEntries: McpMigrationStep = () => Promise.resolve();
+const mcpLoadStep: McpLoadStep = () => Promise.resolve();
 
 const plannedMarketplaceAdd = {
   scope: "project",
@@ -194,15 +194,13 @@ void ({
   cwd: "/work/project",
   completionCache,
   hooksRouting,
-  migrateMcpEntries,
+  mcpLoadStep,
 } satisfies ApplyReconcileOptions);
 void ({
   scope: "project",
   cwd: "/work/project",
-  plan: undefined,
-  rows: [],
   notices: [],
-} satisfies McpMigrationInput);
+} satisfies McpLoadStepInput);
 
 const extensionState = {
   schemaVersion: STATE_SCHEMA_VERSION,

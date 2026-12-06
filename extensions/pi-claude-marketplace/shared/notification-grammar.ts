@@ -1,6 +1,6 @@
 import { appendHooksBlock } from "./concerns/hooks.ts";
 import { formatCauseChain } from "./errors.ts";
-import { composeMcpConfigNoticesText, composeMcpMigrationText } from "./notification-mcp.ts";
+import { composeMcpConfigNoticesText } from "./notification-mcp.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { tallyCategory } from "./notification-summary.ts";
 import { stateGenerationRemedy } from "./state-generation-remedy.ts";
@@ -10,7 +10,6 @@ import type {
   ResolvedEnvelope,
   ResolvedFailure,
   ResolvedMarketplace,
-  ResolvedMcpMigration,
   ResolvedRawSurface,
   ResolvedRow,
   ResolvedTally,
@@ -1433,19 +1432,6 @@ function composeBackgroundUpdateText(
 }
 
 /**
- * AMIG-03: the migration notice, whose reload hint is its last line when the
- * host has a reload command to name (RELOADCMD-D1).
- */
-function mcpMigrationArguments(
-  surface: ResolvedMcpMigration,
-  reload: ReloadCommand | undefined,
-): NotifyArguments {
-  const text = composeMcpMigrationText(surface.rows, surface.notices, reload);
-  const trailer = reloadHintTrailer(surface.needsReload, reload);
-  return [trailer === "" ? text : `${text}\n${trailer}`, surface.severity];
-}
-
-/**
  * GEN-03: the one text of a refusal over a `state.json` this build does not
  * read, so the command and the LLM tools say the same words.
  */
@@ -1455,16 +1441,15 @@ export function stateGenerationRefusalText(scope: Scope, found: string): string 
 
 /**
  * D-15: formats one resolved raw surface as its notify arguments. Every raw kind
- * passes its severity explicitly, read from `RAW_SURFACE_SEVERITY` (PMOD-01) or,
- * for the migration notice, from its resolved severity, so each emitting arm
- * yields two arguments.
+ * passes its severity explicitly, read from `RAW_SURFACE_SEVERITY` (PMOD-01),
+ * so each emitting arm yields two arguments.
  * `undefined` means nothing is emitted. The diagnostic arm reads the line count
  * and the async-rewake arm reads the summary length, so only a zero-length line
  * list or summary is a no-op (D-05, D-08); the hook-notice arm reads its text
  * length the same way (D-CF5-14). `reload-started` emits nothing too
  * (RELOADCMD-D1). Producer strings pass through verbatim. `reload` is the
- * host's reload command, which the migration notice and the background update
- * name, and which a one-shot run lacks (RELOADCMD-D1).
+ * host's reload command, which the background update names, and which a
+ * one-shot run lacks (RELOADCMD-D1).
  */
 export function formatRawSurface(
   surface: ResolvedRawSurface,
@@ -1518,8 +1503,6 @@ export function formatRawSurface(
         composeMcpConfigNoticesText(surface.section, surface.notices),
         RAW_SURFACE_SEVERITY[surface.kind],
       ];
-    case "mcp-migration":
-      return mcpMigrationArguments(surface, reload);
     case "background-update":
       return [
         composeBackgroundUpdateText(surface.plugins, reload),

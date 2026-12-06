@@ -1554,183 +1554,6 @@ export type McpConfigNotice =
   | McpCaFileRemovedNotice
   | McpOptionBlockedNotice;
 
-/** AMIG-01 / AMIG-03: a server the reload moved from `mcp.json` to `mcp-adapter.json`. */
-export interface McpMigrationMovedRow {
-  readonly kind: "moved";
-  readonly scope: Scope;
-  readonly plugin: string;
-  readonly marketplace: string;
-  /** The server's key in `mcp.json`, its declared name. */
-  readonly from: string;
-  /** The server's key in `mcp-adapter.json` (ANAME-01). */
-  readonly to: string;
-}
-
-/** AMIG-01 / AMIG-03: a scope or plugin whose move stopped, with a path-free detail. */
-export interface McpMigrationStoppedRow {
-  readonly kind: "stopped";
-  readonly scope: Scope;
-  readonly detail: string;
-}
-
-/**
- * AMIG-04: a plugin's marked `mcp.json` entries that no install record in
- * this scope owns. `servers` holds the old names in file order.
- */
-export interface McpMigrationUnownedRow {
-  readonly kind: "unowned";
-  readonly scope: Scope;
-  readonly plugin: string;
-  readonly marketplace: string;
-  readonly servers: readonly string[];
-}
-
-/**
- * AMIG-01: an installed git-source plugin whose clone is not in the cache, so
- * its entries stay under their old names until a reinstall fetches it.
- */
-export interface McpMigrationSourceUnreadableRow {
-  readonly kind: "source-unreadable";
-  readonly scope: Scope;
-  readonly plugin: string;
-  readonly marketplace: string;
-  readonly servers: readonly string[];
-}
-
-/**
- * AMIG-01: an installed plugin that its marketplace manifest no longer lists,
- * or lists in a form that is not valid. A reinstall reads the same manifest,
- * so the remedy is a marketplace update or an uninstall.
- */
-export interface McpMigrationNotListedRow {
-  readonly kind: "not-listed";
-  readonly scope: Scope;
-  readonly plugin: string;
-  readonly marketplace: string;
-  readonly servers: readonly string[];
-}
-
-/**
- * AMIG-01: an installed plugin whose source the cached marketplace copy
- * cannot give: a missing or unparseable manifest, a source the copy lacks, or
- * a declared git-subdir path that leaves the plugin's repository. A reinstall
- * reads the same copy. An uninstall clears every cause, so it comes first; a
- * marketplace update refreshes an out-of-date copy but cannot restore a
- * missing checkout.
- */
-export interface McpMigrationMarketplaceUnreadableRow {
-  readonly kind: "marketplace-unreadable";
-  readonly scope: Scope;
-  readonly plugin: string;
-  readonly marketplace: string;
-  readonly servers: readonly string[];
-}
-
-/**
- * D-08-05 / AMIG-01: an installed git-source plugin whose cached source, the
- * warm mirror of an unpinned source or the clone of the recorded commit, has
- * no plugin at the path the marketplace declares. An update installs the
- * source the marketplace now declares, so the remedy is an update.
- */
-export interface McpMigrationSourceOutdatedRow {
-  readonly kind: "source-outdated";
-  readonly scope: Scope;
-  readonly plugin: string;
-  readonly marketplace: string;
-  readonly servers: readonly string[];
-}
-
-/**
- * AMIG-01: an installed plugin whose new key another config source already
- * defines in full, so none of its servers moved. `key` is that source's key
- * and `source` names it as the row reads it: a scope file with its article
- * (`the user-scope mcp-adapter.json`) or a home-relative path
- * (`~/.config/mcp/mcp.json`), never an absolute path.
- */
-export interface McpMigrationCollisionRow {
-  readonly kind: "collision";
-  readonly scope: Scope;
-  readonly plugin: string;
-  readonly marketplace: string;
-  readonly servers: readonly string[];
-  readonly key: string;
-  readonly source: string;
-}
-
-/** AMIG-01: a scope config file that does not parse, so nothing in the scope moved. */
-export interface McpMigrationFileUnreadableRow {
-  readonly kind: "file-unreadable";
-  readonly scope: Scope;
-  readonly file: "mcp.json" | "mcp-adapter.json";
-}
-
-/**
- * AMIG-01: why the reload removed a server's `mcp.json` entry without moving
- * it: the plugin no longer declares it, the plugin is disabled, the server
- * needs a feature pi-mcp-adapter cannot run, or the plugin's MCP config is
- * not valid.
- */
-export type McpMigrationRemovalCause =
-  "not-declared" | "disabled" | "unsupported-feature" | "malformed";
-
-/**
- * AMIG-01 / AMIG-03: a server whose `mcp.json` entry the reload removed and
- * did not write to `mcp-adapter.json`. `server` is its old name; `feature`
- * names the blocking feature, set only for an `unsupported-feature` cause.
- */
-export interface McpMigrationRemovedRow {
-  readonly kind: "removed";
-  readonly scope: Scope;
-  readonly plugin: string;
-  readonly marketplace: string;
-  readonly server: string;
-  readonly cause: McpMigrationRemovalCause;
-  readonly feature?: string;
-}
-
-/**
- * AMIG-02: a plugin whose servers the reload wrote to `mcp-adapter.json` but
- * could not remove from `mcp.json`, so both files hold them until the next
- * reload. `detail` carries no absolute path.
- */
-export interface McpMigrationUnfinishedRow {
-  readonly kind: "unfinished";
-  readonly scope: Scope;
-  readonly plugin: string;
-  readonly marketplace: string;
-  readonly servers: readonly string[];
-  /** The file whose write failed after the new entries were written. */
-  readonly file: "mcp.json" | "project-scope mcp-adapter.json";
-  readonly detail: string;
-}
-
-/** AMIG-03: one row of the reload migration notice. */
-export type McpMigrationRow =
-  | McpMigrationMovedRow
-  | McpMigrationRemovedRow
-  | McpMigrationStoppedRow
-  | McpMigrationUnownedRow
-  | McpMigrationNotListedRow
-  | McpMigrationSourceUnreadableRow
-  | McpMigrationSourceOutdatedRow
-  | McpMigrationMarketplaceUnreadableRow
-  | McpMigrationCollisionRow
-  | McpMigrationFileUnreadableRow
-  | McpMigrationUnfinishedRow;
-
-/** AMIG-03: a row whose servers stay in `mcp.json`. */
-export type McpMigrationLeftRow = Exclude<
-  McpMigrationRow,
-  McpMigrationMovedRow | McpMigrationRemovedRow
->;
-
-/** AMIG-03: everything one reload's migration reports, across both scopes. */
-export interface McpMigrationReport {
-  readonly rows: readonly McpMigrationRow[];
-  /** The MCP config facts of the files the migration wrote. */
-  readonly notices: readonly McpConfigNotice[];
-}
-
 /**
  * AFILE-04: a notice that renders a line. An `override-restored` notice only
  * cancels an earlier `override-kept` notice, so it never reaches a strategy.
@@ -1749,16 +1572,6 @@ export interface McpConfigNoticesSurface {
   readonly kind: "mcp-config-notices";
   readonly section: McpConfigNoticeSection;
   readonly notices: readonly RenderedMcpConfigNotice[];
-}
-
-/**
- * AMIG-03 / D-14: the reload migration notice, a load-origin surface. `rows`
- * is non-empty: a report without rows goes out as config notice sections.
- */
-export interface McpMigrationSurface {
-  readonly kind: "mcp-migration";
-  readonly rows: readonly McpMigrationRow[];
-  readonly notices: readonly McpConfigNotice[];
 }
 
 /** RAWS-04 / D-13: the load-time reconcile aborted; `cause` is the live thrown value. */
@@ -1811,7 +1624,6 @@ export type LoadSurface =
   | ReconcileAbortedSurface
   | PluginPathSkippedSurface
   | StateGenerationSkippedSurface
-  | McpMigrationSurface
   | BackgroundUpdateSurface;
 
 /** RAWS-01 / D-06: an argv-validation error with the verb's usage block. */

@@ -4,23 +4,16 @@ import type {
   McpConfigNoticeSection,
   McpCredentialsBlankedNotice,
   McpLeftoverRemovedNotice,
-  McpMigrationFileUnreadableRow,
-  McpMigrationLeftRow,
-  McpMigrationMovedRow,
-  McpMigrationRemovedRow,
-  McpMigrationRow,
-  McpMigrationStoppedRow,
   McpOptionBlockedNotice,
   McpOverrideKeptNotice,
   McpToolRulesUnenforcedNotice,
   McpVariablesMissingNotice,
   RenderedMcpConfigNotice,
 } from "./notification-types.ts";
-import type { ReloadCommand } from "./session-host.ts";
 
 /**
- * shared/notification-mcp.ts -- the text of the MCP config notices and the
- * reload migration notice (AFILE-04, AMIG-03). Resolve hands it folded,
+ * shared/notification-mcp.ts -- the text of the MCP config notices
+ * (AFILE-04). Resolve hands it folded,
  * deduplicated, sorted, and redacted values; the text strategy in
  * notification-grammar.ts returns what it composes. It imports neither the
  * dispatcher nor resolve.
@@ -28,7 +21,7 @@ import type { ReloadCommand } from "./session-host.ts";
  * A line names the scope, the file basename, the plugin, the server, and
  * override field names, environment variable names, or tool permission field
  * names only, so it carries no absolute path and no value (AVAR-05). Plugin,
- * server, and marketplace names and migration details come from plugin or
+ * server, and marketplace names come from plugin or
  * config files, so `printable` escapes their control and format characters
  * and their line and paragraph separators.
  */
@@ -44,12 +37,6 @@ const MCP_CONFIG_NOTICE_SUMMARIES = {
   "ca-file-removed": "MCP server caFile removed.",
   "option-blocked": "MCP server left out.",
 } as const satisfies Record<McpConfigNoticeSection, string>;
-
-const MCP_MIGRATION_MOVED_SUMMARY = "Plugin MCP servers moved from mcp.json to mcp-adapter.json.";
-const MCP_MIGRATION_REMOVED_SUMMARY = "Plugin MCP servers removed from mcp.json.";
-const MCP_MIGRATION_STOPPED_SUMMARY = "Plugin MCP servers in mcp.json need attention.";
-const MCP_MIGRATION_COST_LINE =
-  "The new names reset what pi-mcp-adapter keeps for each server name: sign in again to servers that use OAuth, and approve project servers again. Until you reload, pi-mcp-adapter can still show the old names.";
 
 /** A control, a format character such as a bidi control, or a line or paragraph separator. */
 const ESCAPED_CODE_POINT = /^[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]$/u;
@@ -170,137 +157,4 @@ export function composeMcpConfigNoticesText(
   notices: readonly RenderedMcpConfigNotice[],
 ): string {
   return `${MCP_CONFIG_NOTICE_SUMMARIES[section]}\n\n${notices.map((notice) => mcpConfigNoticeLine(notice)).join("\n")}`;
-}
-
-function movedRowLine(row: McpMigrationMovedRow): string {
-  return `  ${printable(row.from)} -> ${row.to} (${printable(row.plugin)}) [${row.scope}]`;
-}
-
-function removalReason(row: McpMigrationRemovedRow): string {
-  const plugin = printable(row.plugin);
-  switch (row.cause) {
-    case "not-declared":
-      return `${plugin} no longer declares it.`;
-    case "disabled":
-      return `${plugin} is disabled.`;
-    case "unsupported-feature": {
-      const feature = row.feature === undefined ? "" : ` ${printable(row.feature)}`;
-      return `{unsupported mcp}${feature}: pi-mcp-adapter cannot run it.`;
-    }
-
-    case "malformed":
-      return `{malformed mcp}: ${plugin}'s MCP config is not valid, so none of its servers are installed.`;
-  }
-}
-
-function removedRowLine(row: McpMigrationRemovedRow): string {
-  return `  ${printable(row.server)} (${printable(row.plugin)}) [${row.scope}] ${removalReason(row)}`;
-}
-
-/** An owner row's prefix: its old names, plugin and scope. */
-function ownerRowPrefix(
-  row: Exclude<McpMigrationLeftRow, McpMigrationStoppedRow | McpMigrationFileUnreadableRow>,
-): string {
-  return `  ${row.servers.map(printable).join(", ")} (${printable(row.plugin)}) [${row.scope}]`;
-}
-
-/** A printable detail without its own final period, which the row adds. */
-function sentenceBody(detail: string): string {
-  return printable(detail).replace(/\.$/u, "");
-}
-
-/** RELOADCMD-D1: ` The next <reload> <does>.`, or nothing in a one-shot run. */
-function nextReload(reload: ReloadCommand | undefined, does: string): string {
-  return reload === undefined ? "" : ` The next ${reload} ${does}.`;
-}
-
-/** RELOADCMD-D1: `, then run <reload>.`, or a full stop in a one-shot run. */
-function thenRunReload(reload: ReloadCommand | undefined): string {
-  return reload === undefined ? "." : `, then run ${reload}.`;
-}
-
-/**
- * A row left in `mcp.json`. A row that tells the user to reload names `reload`,
- * the host's reload command, and drops that sentence in a one-shot run, whose
- * next run tries again (RELOADCMD-D1).
- */
-function leftRowLine(row: McpMigrationLeftRow, reload: ReloadCommand | undefined): string {
-  switch (row.kind) {
-    case "stopped":
-      return `  The ${row.scope}-scope move stopped: ${sentenceBody(row.detail)}.${nextReload(reload, "tries again")}`;
-    case "file-unreadable":
-      return `  The ${row.scope}-scope ${row.file} is not a valid MCP config, so nothing in this scope moved. Fix it${thenRunReload(reload)}`;
-    case "unowned":
-      return `${ownerRowPrefix(row)} No plugin installed in the ${row.scope} scope owns it. Install ${printable(row.plugin)}@${printable(row.marketplace)} or remove it from mcp.json.`;
-    case "not-listed":
-      return `${ownerRowPrefix(row)} The ${printable(row.marketplace)} marketplace no longer lists ${printable(row.plugin)} in a valid form. Run /claude:plugin marketplace update ${printable(row.marketplace)}, or /claude:plugin uninstall ${printable(row.plugin)}@${printable(row.marketplace)} to remove it.`;
-    case "source-unreadable":
-      return `${ownerRowPrefix(row)} The plugin source is not available offline. Run /claude:plugin reinstall ${printable(row.plugin)}@${printable(row.marketplace)} to move it.`;
-    case "source-outdated":
-      return `${ownerRowPrefix(row)} The cached source of ${printable(row.plugin)} has no plugin at its declared path. Run /claude:plugin update ${printable(row.plugin)}@${printable(row.marketplace)} to move it.`;
-    case "marketplace-unreadable":
-      return `${ownerRowPrefix(row)} The ${printable(row.marketplace)} marketplace copy cannot give the source of ${printable(row.plugin)}. Run /claude:plugin uninstall ${printable(row.plugin)}@${printable(row.marketplace)} to remove it, or /claude:plugin marketplace update ${printable(row.marketplace)} when the copy is out of date.`;
-    case "collision":
-      return `${ownerRowPrefix(row)} ${printable(row.key)} is already defined in ${printable(row.source)}, so no server of ${printable(row.plugin)} moved. Remove or rename that server${thenRunReload(reload)}`;
-    case "unfinished":
-      return `${ownerRowPrefix(row)} The new entries are written, but ${row.file} could not be updated: ${sentenceBody(row.detail)}.${nextReload(reload, "finishes the move")}`;
-  }
-}
-
-/** AMIG-03: whether a migration row is a moved server. */
-export function isMovedRow(row: McpMigrationRow): row is McpMigrationMovedRow {
-  return row.kind === "moved";
-}
-
-/** AMIG-03: whether a migration row is a server removed without a move. */
-export function isRemovedRow(row: McpMigrationRow): row is McpMigrationRemovedRow {
-  return row.kind === "removed";
-}
-
-/** AMIG-03: whether a migration row leaves its servers in `mcp.json`. */
-export function isLeftRow(row: McpMigrationRow): row is McpMigrationLeftRow {
-  return row.kind !== "moved" && row.kind !== "removed";
-}
-
-/** A titled section, or nothing when it has no line. */
-function titledSection<T>(title: string, rows: readonly T[], line: (row: T) => string): string[] {
-  return rows.length > 0 ? [title, ...rows.map(line)] : [];
-}
-
-/** The summary line: attention when a row stays, else what changed. */
-function mcpMigrationSummary(moved: number, left: number): string {
-  if (left > 0) {
-    return MCP_MIGRATION_STOPPED_SUMMARY;
-  }
-
-  return moved > 0 ? MCP_MIGRATION_MOVED_SUMMARY : MCP_MIGRATION_REMOVED_SUMMARY;
-}
-
-/**
- * AMIG-01 / AMIG-03 / AMIG-04: the migration notice as text, without the
- * reload hint, which the text strategy appends when resolve sets
- * `needsReload`. A summary line, a blank line, then the moved rows, the
- * removed rows with their reason, the rows left in `mcp.json`, the cost line
- * when a row moved, and every notice line. `rows` arrive sorted moved, then
- * removed, then left, and `notices` in section order.
- * `test/architecture/mcp-migration-notice.test.ts` locks the bytes against
- * the catalog blocks in `docs/output-catalog.md`. `reload` is the host's
- * reload command, which the left rows name, and none in a one-shot run
- * (RELOADCMD-D1).
- */
-export function composeMcpMigrationText(
-  rows: readonly McpMigrationRow[],
-  notices: readonly RenderedMcpConfigNotice[],
-  reload: ReloadCommand | undefined,
-): string {
-  const moved = rows.filter(isMovedRow);
-  const left = rows.filter(isLeftRow);
-  const lines = [
-    ...titledSection("Moved to mcp-adapter.json:", moved, movedRowLine),
-    ...titledSection("Removed from mcp.json:", rows.filter(isRemovedRow), removedRowLine),
-    ...titledSection("Left in mcp.json:", left, (row) => leftRowLine(row, reload)),
-    ...(moved.length > 0 ? [MCP_MIGRATION_COST_LINE] : []),
-    ...notices.map((notice) => mcpConfigNoticeLine(notice)),
-  ];
-  return `${mcpMigrationSummary(moved.length, left.length)}\n\n${lines.join("\n")}`;
 }

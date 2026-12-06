@@ -17,7 +17,6 @@ import {
   renderReconcilePendingEmpty,
   stateGenerationRefusalText,
 } from "../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
-import { composeMcpMigrationText } from "../../extensions/pi-claude-marketplace/shared/notification-mcp.ts";
 import { shouldEmitReloadHint } from "../../extensions/pi-claude-marketplace/shared/notification-summary.ts";
 
 import type { NotifyArguments } from "../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
@@ -2148,54 +2147,6 @@ for (const { reload, expectedText } of [
   });
 }
 
-for (const { reload, expectedTail } of [
-  { reload: "/reload", expectedTail: "\n/reload to pick up changes" },
-  { reload: "/claude:plugin reload", expectedTail: "\n/claude:plugin reload to pick up changes" },
-  { reload: undefined, expectedTail: "" },
-] as const) {
-  test(`formatRawSurface ends a migration notice that needs a reload for ${String(reload)} (RELOADCMD-D1)`, () => {
-    // act
-    const notifyArguments = formatRawSurface(
-      {
-        kind: "mcp-migration",
-        rows: [
-          {
-            kind: "moved",
-            scope: "user",
-            plugin: "acme",
-            marketplace: "mp",
-            from: "srv",
-            to: "plugin_acme_srv_",
-          },
-        ],
-        notices: [],
-        severity: "info",
-        needsReload: true,
-      },
-      reload,
-    );
-
-    // assert
-    assert.deepStrictEqual(notifyArguments, [
-      `${composeMcpMigrationText(
-        [
-          {
-            kind: "moved",
-            scope: "user",
-            plugin: "acme",
-            marketplace: "mp",
-            from: "srv",
-            to: "plugin_acme_srv_",
-          },
-        ],
-        [],
-        reload,
-      )}${expectedTail}`,
-      "info",
-    ]);
-  });
-}
-
 test("formatEnvelopeArguments returns an info body byte for byte as its only argument", () => {
   // arrange
   const body = "● official [user]\n  alpha (installed)";
@@ -2492,28 +2443,6 @@ const RAW_SURFACE_ROWS: {
       "warning",
     ],
   },
-  "mcp-migration": {
-    surface: {
-      kind: "mcp-migration",
-      rows: [
-        {
-          kind: "removed",
-          scope: "project",
-          plugin: "hello",
-          marketplace: "mp",
-          server: "gone",
-          cause: "not-declared",
-        },
-      ],
-      notices: [],
-      severity: "info",
-      needsReload: true,
-    },
-    expectedArguments: [
-      "Plugin MCP servers removed from mcp.json.\n\nRemoved from mcp.json:\n  gone (hello) [project] hello no longer declares it.\n/reload to pick up changes",
-      "info",
-    ],
-  },
   "background-update": {
     surface: {
       kind: "background-update",
@@ -2712,21 +2641,6 @@ for (const { title, surface, expectedArguments } of [
     surface: { kind: "stop-override-cap", pluginId: "official:guard", cap: 3 },
     expectedArguments: [
       "Stop hook override cap reached.\n\n`official:guard`'s Stop hook blocked 3 times in a row; the turn ended despite its active block.",
-      "warning",
-    ],
-  },
-  {
-    title:
-      "ends a migration notice that needs no reload without the hint, at its resolved severity",
-    surface: {
-      kind: "mcp-migration",
-      rows: [{ kind: "stopped", scope: "user", detail: "state.json is locked" }],
-      notices: [],
-      severity: "warning",
-      needsReload: false,
-    },
-    expectedArguments: [
-      "Plugin MCP servers in mcp.json need attention.\n\nLeft in mcp.json:\n  The user-scope move stopped: state.json is locked. The next /reload tries again.",
       "warning",
     ],
   },

@@ -325,7 +325,7 @@ export function createResetScopes(composition: {
     const run: ResetRun = {
       composition,
       opts,
-      accumulators: { outcomes: [], migration: { rows: [], notices: [] } },
+      accumulators: { outcomes: [], mcpLoadStepNotices: [] },
       mcpConfigNotices: [],
       // D-SG-18: one transport context, shared by every rebuild of the run.
       transportContext: composition.newTransportContext(),

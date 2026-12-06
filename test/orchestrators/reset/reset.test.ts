@@ -247,7 +247,7 @@ test("one scope runs the sweep, the resync, the rebuild, a final resync, then on
     "report",
   ]);
   const accumulators = harness.reports[0]!.accumulators;
-  assert.deepStrictEqual(accumulators, { outcomes: [], migration: { rows: [], notices: [] } });
+  assert.deepStrictEqual(accumulators, { outcomes: [], mcpLoadStepNotices: [] });
   assert.strictEqual(harness.sweeps[0]!.outcomes, accumulators.outcomes);
   assert.strictEqual(
     harness.sweeps[0]!.mcpConfigNotices,

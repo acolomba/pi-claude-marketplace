@@ -44,8 +44,8 @@ import type {
   ScopePassAccumulators,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/read-pass.ts";
 import type {
-  McpMigrationInput,
-  McpMigrationStep,
+  McpLoadStep,
+  McpLoadStepInput,
   ReconcilePlan,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -762,11 +762,11 @@ describe("readPlainPlanForScope", () => {
 
 /** Fresh accumulators for one pass over both scopes. */
 function accumulators(): ScopePassAccumulators {
-  return { outcomes: [], migration: { rows: [], notices: [] } };
+  return { outcomes: [], mcpLoadStepNotices: [] };
 }
 
-/** An MCP move step that records the input it is handed and does nothing. */
-function recordingMove(inputs: McpMigrationInput[]): McpMigrationStep {
+/** An MCP load step that records the input it is handed and does nothing. */
+function recordingStep(inputs: McpLoadStepInput[]): McpLoadStep {
   return (input) => {
     inputs.push(input);
     return Promise.resolve();
@@ -793,7 +793,7 @@ async function holdScopeLock(t: TestContext, locations: ScopedLocations): Promis
 }
 
 describe("openScopePass", () => {
-  test("AMIG-01: a readable scope returns its read pass after the MCP move ran with its plan", async (t) => {
+  test("D-PG10-25: a readable scope returns its read pass after the MCP load step ran", async (t) => {
     // arrange
     const scope = await createProjectScope(t, "open-readable");
     await seedRecordedState(scope);
@@ -802,7 +802,7 @@ describe("openScopePass", () => {
       declaring({ mp: scope.marketplaceRoot }, { "hello@mp": {} }),
     );
     const pass = accumulators();
-    const moves: McpMigrationInput[] = [];
+    const inputs: McpLoadStepInput[] = [];
     const expectedPlan = planOf({
       pluginsToInstall: [
         { scope: "project", plugin: "hello", marketplace: "mp", configSource: "base" },
@@ -816,30 +816,24 @@ describe("openScopePass", () => {
       scope: "project",
       cwd: scope.cwd,
       mcpImplementation: "adapter",
-      migrateMcpEntries: recordingMove(moves),
+      mcpLoadStep: recordingStep(inputs),
     });
 
     // assert
     assert.deepStrictEqual(readResult?.plan, expectedPlan);
-    assert.deepStrictEqual(moves, [
-      {
-        scope: "project",
-        cwd: scope.cwd,
-        plan: expectedPlan,
-        rows: pass.migration.rows,
-        notices: pass.migration.notices,
-      },
+    assert.deepStrictEqual(inputs, [
+      { scope: "project", cwd: scope.cwd, notices: pass.mcpLoadStepNotices },
     ]);
     assert.deepStrictEqual(pass.outcomes, []);
   });
 
-  test("CFG-03 / AMIG-01: an invalid config stops the scope with its rows after the MCP move ran with no plan", async (t) => {
+  test("CFG-03 / D-PG10-25: an invalid config stops the scope with its rows after the MCP load step ran", async (t) => {
     // arrange
     const scope = await createProjectScope(t, "open-invalid");
     await seedRecordedState(scope);
     await writeUnder(scope.project.baseConfigJsonPath, "{");
     const pass = accumulators();
-    const moves: McpMigrationInput[] = [];
+    const inputs: McpLoadStepInput[] = [];
 
     // act
     const readResult = await openScopePass({
@@ -848,7 +842,7 @@ describe("openScopePass", () => {
       scope: "project",
       cwd: scope.cwd,
       mcpImplementation: "adapter",
-      migrateMcpEntries: recordingMove(moves),
+      mcpLoadStep: recordingStep(inputs),
     });
 
     // assert
@@ -865,8 +859,8 @@ describe("openScopePass", () => {
       },
     ]);
     assert.deepStrictEqual(
-      moves.map((move) => move.plan),
-      [undefined],
+      inputs.map((input) => input.scope),
+      ["project"],
     );
   });
 
@@ -885,7 +879,7 @@ describe("openScopePass", () => {
       scope: "project",
       cwd: scope.cwd,
       mcpImplementation: "adapter",
-      migrateMcpEntries: recordingMove([]),
+      mcpLoadStep: recordingStep([]),
       configOutcomes,
     });
 
@@ -898,12 +892,12 @@ describe("openScopePass", () => {
     );
   });
 
-  test("WR-01: an unparseable state file stops the scope with a state.json row and runs no MCP move", async (t) => {
+  test("WR-01: an unparseable state file stops the scope with a state.json row and runs no MCP load step", async (t) => {
     // arrange
     const scope = await createProjectScope(t, "open-unparseable");
     await writeUnder(scope.project.stateJsonPath, "{ not json");
     const pass = accumulators();
-    const moves: McpMigrationInput[] = [];
+    const inputs: McpLoadStepInput[] = [];
 
     // act
     const readResult = await openScopePass({
@@ -912,7 +906,7 @@ describe("openScopePass", () => {
       scope: "project",
       cwd: scope.cwd,
       mcpImplementation: "adapter",
-      migrateMcpEntries: recordingMove(moves),
+      mcpLoadStep: recordingStep(inputs),
     });
 
     // assert
@@ -928,7 +922,7 @@ describe("openScopePass", () => {
         ),
       },
     ]);
-    assert.deepStrictEqual(moves, []);
+    assert.deepStrictEqual(inputs, []);
   });
 
   test("WR-01: a scope lock another process holds stops the scope with a lock-held row", async (t) => {
@@ -952,7 +946,7 @@ describe("openScopePass", () => {
     assert.deepStrictEqual(pass.outcomes, [LOCK_HELD_ROW]);
   });
 
-  test("NFR-2 / D-PG10-25: a throwing MCP step becomes a failed mcp-adapter.json row and the scope still opens", async (t) => {
+  test("NFR-2 / D-PG10-25: a throwing MCP load step becomes a failed mcp-adapter.json row and the scope still opens", async (t) => {
     // arrange
     const scope = await createProjectScope(t, "open-step-throws");
     await seedRecordedState(scope);
@@ -970,7 +964,7 @@ describe("openScopePass", () => {
       scope: "project",
       cwd: scope.cwd,
       mcpImplementation: "adapter",
-      migrateMcpEntries: () => Promise.reject(refused),
+      mcpLoadStep: () => Promise.reject(refused),
     });
 
     // assert
@@ -984,7 +978,7 @@ describe("openScopePass", () => {
         cause: new Error("EACCES: permission denied, open 'mcp-adapter.json'"),
       },
     ]);
-    assert.deepStrictEqual(pass.migration.rows, []);
+    assert.deepStrictEqual(pass.mcpLoadStepNotices, []);
   });
 
   test("RMV-03: with no injected step the production step leaves a release 0.19.2 mcp.json and mcp-adapter.json as they are", async (t) => {
@@ -1350,7 +1344,7 @@ describe("notifyScopeOutcomes", () => {
 });
 
 describe("notifyScopePasses", () => {
-  test("RECON-05: a pass with no outcome and no migration row stays silent", () => {
+  test("RECON-05: a pass with no outcome and no MCP load step notice stays silent", () => {
     // arrange
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
 
@@ -1363,17 +1357,14 @@ describe("notifyScopePasses", () => {
     verifyBoundary();
   });
 
-  test("AMIG-03: a migration row with no outcome sends the migration notice alone", () => {
+  test("IL-2 / D-PG10-25: an MCP load step notice with no outcome goes out alone", () => {
     // arrange
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
     const pass = accumulators();
-    pass.migration.rows.push({
-      kind: "moved",
+    pass.mcpLoadStepNotices.push({
+      kind: "comments-dropped",
       scope: "project",
-      plugin: "hello",
-      marketplace: "mp",
-      from: "srv",
-      to: "plugin_hello_srv_",
+      file: "mcp-adapter.json",
     });
 
     // act
@@ -1384,13 +1375,10 @@ describe("notifyScopePasses", () => {
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "Plugin MCP servers moved from mcp.json to mcp-adapter.json.\n" +
+          "MCP config comments removed.\n" +
           "\n" +
-          "Moved to mcp-adapter.json:\n" +
-          "  srv -> plugin_hello_srv_ (hello) [project]\n" +
-          "The new names reset what pi-mcp-adapter keeps for each server name: sign in again to servers that use OAuth, and approve project servers again. Until you reload, pi-mcp-adapter can still show the old names.\n" +
-          "/reload to pick up changes",
-        severity: "info",
+          "The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
+        severity: "warning",
       },
     ]);
     verifyBoundary();
