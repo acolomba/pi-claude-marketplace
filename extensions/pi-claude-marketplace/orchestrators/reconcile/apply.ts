@@ -71,8 +71,8 @@
 //     read pass and before the apply pass, also when the config is invalid
 //     and never after a read pass that threw (`option-withhold.ts`). It moves
 //     nothing out of `mcp.json` (RMV-03). It takes its own scope lock; a throw
-//     out of it becomes a failed `mcp-adapter.json` row in the cascade
-//     (NFR-2). Its notices for both scopes go out through
+//     out of it becomes a failed row in the cascade, naming `mcp-adapter.json`
+//     or the `state.json` it read (NFR-2). Its notices for both scopes go out through
 //     `notifyMcpConfigNotices` before the cascade, also when reconcile has no
 //     outcome (IL-2).
 //   - SINGLE notify() emission per applyReconcile invocation (IL-2 /

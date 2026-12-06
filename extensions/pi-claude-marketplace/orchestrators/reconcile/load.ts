@@ -36,7 +36,8 @@
 //     the LOAD-01 verdict and the plan. It writes nothing to state.json (WR-05);
 //   - the MCP load step, the D-PG10-25 option hold-back; the load moves
 //     nothing out of `mcp.json` (RMV-03). A throw out of it becomes a failed
-//     `mcp-adapter.json` row among the warnings (NFR-2);
+//     row among the warnings, naming `mcp-adapter.json` or the `state.json`
+//     it read (NFR-2);
 //   - the per-session warnings: the unreadable declarer and the
 //     `{not in manifest}` warning (D-18);
 //   - the hook routing rebuild (DISP-02).
