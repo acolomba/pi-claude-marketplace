@@ -13,8 +13,6 @@
 // writes back (AFILE-06, AFILE-01), and `withheld`: the user's own `disabled`
 // field, if any, of an entry the load disabled because its record's options do
 // not parse (D-PG10-25).
-// The load-time move reads only the owner a legacy `mcp.json` entry's marker
-// names (AMIG-01).
 //
 // The marker key string is USER CONTRACT -- it must stay byte-stable so
 // existing `mcp.json` documents remain readable.

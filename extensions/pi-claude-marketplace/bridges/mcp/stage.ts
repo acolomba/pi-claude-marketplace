@@ -21,15 +21,13 @@
 // AMIG-01 / AMIG-02: prepare also reads the plugin's marked entries in the
 // scope's legacy `mcp.json` and drops the leftovers pi-mcp-adapter wrote under
 // their old names in the scope's `mcp-adapter.json`. A stage writes no file of
-// the other scope: it holds only its own scope's lock, so the project
-// `mcp-adapter.json` disable stubs of a user-scope plugin are left to the
-// reload move, which takes the project-scope lock for them
-// (`removeProjectDisableStubs`). The replace writes the scope's
-// `mcp-adapter.json` and only then removes the marked legacy entries, so a
-// server is never in neither file. A replace that fails part way restores
-// what it wrote, in reverse order. The rollback restores `mcp.json` first;
-// when that restore fails it leaves the adapter file as written, so the
-// server stays in one of them.
+// the other scope: it holds only its own scope's lock, and nothing removes the
+// project `mcp-adapter.json` disable stubs of a user-scope plugin (RMV-03).
+// The replace writes the scope's `mcp-adapter.json` and only then removes the
+// marked legacy entries, so a server is never in neither file. A replace that
+// fails part way restores what it wrote, in reverse order. The rollback
+// restores `mcp.json` first; when that restore fails it leaves the adapter
+// file as written, so the server stays in one of them.
 //
 // The collision throw is a typed `McpServerCollisionError` so callers can
 // `instanceof`-discriminate the refusal category.

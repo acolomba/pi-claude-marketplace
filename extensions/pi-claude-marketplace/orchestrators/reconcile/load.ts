@@ -9,7 +9,7 @@
 // effective value (`config-merge.ts::effectiveAutoapply`, the most specific config
 // file that sets it) is true, the load runs the injected apply step instead of
 // the read-only pass below, and returns. The apply step runs the same read
-// pass, MCP move, warnings and routing rebuild, and its report replaces the
+// pass, MCP step, warnings and routing rebuild, and its report replaces the
 // pending block. When the apply step throws (AAP-03), the read-only pass runs
 // for both scopes instead.
 //
@@ -27,15 +27,15 @@
 // MGRT-02 / D-MB-12: a pi-subagents background child (`isSubagentChild`, read
 // from the environment when the load runs, since the marker may be set after
 // this extension's factory) runs only the read-only pass below, for both
-// scopes. It never runs the autoapply apply step, and its AMIG-01 MCP move is a
-// no-op, so a child that loads this extension changes no installation state.
+// scopes. It never runs the autoapply apply step, and its MCP step is a no-op,
+// so a child that loads this extension changes no installation state.
 // The child still prints pending's block.
 //
 // What still runs, per scope, project first (MSG-GR-3):
 //   - the shared locked read pass (`read-pass.ts`): the merged config load,
 //     the LOAD-01 verdict and the plan. It writes nothing to state.json (WR-05);
-//   - the AMIG-01 MCP move (D-22), which skips the owners the plan names
-//     because `apply` installs or rewrites them (AMIG-04);
+//   - the MCP step, the D-PG10-25 option hold-back; the load moves nothing
+//     out of `mcp.json` (RMV-03);
 //   - the per-session warnings: the unreadable declarer and the
 //     `{not in manifest}` warning (D-18);
 //   - the hook routing rebuild (DISP-02).
@@ -58,7 +58,7 @@
 // generation. The probe reads through the load's own reader, which writes
 // nothing, so it writes and locks nothing. Each such scope gets one
 // `state-generation-skipped` warning, project first, before any other row of
-// the load, and then no apply step, read pass, MCP move, pending block,
+// the load, and then no apply step, read pass, MCP step, pending block,
 // warning row or hook routing rebuild: every file under it stays as it was,
 // with autoapply on or off and in a pi-subagents child. The other scope loads
 // as before. An autoapply load applies the scopes it would apply less the
@@ -109,8 +109,9 @@ export interface LoadReconcileOptions {
   /** AAP-02: the completion cache an autoapply load hands the apply step. */
   readonly completionCache: CompletionCache;
   /**
-   * AMIG-01 injection seam for the MCP move. Production callers (index.ts)
-   * omit it and `mcp-migration.ts::migrateLegacyMcpEntries` applies.
+   * Injection seam for the per-scope MCP step. Production callers (index.ts)
+   * omit it and the D-PG10-25 option hold-back applies; the load moves
+   * nothing out of `mcp.json` (RMV-03).
    */
   readonly migrateMcpEntries?: McpMigrationStep;
 }
@@ -143,7 +144,7 @@ async function warnOtherGenerations(
   return others.map(({ scope }) => scope);
 }
 
-/** MGRT-02 / AMIG-01: the MCP move of a pi-subagents background child, which moves nothing. */
+/** MGRT-02 / D-MB-12: the MCP step of a pi-subagents background child, which writes nothing. */
 const NO_MCP_MOVE: McpMigrationStep = () => Promise.resolve();
 
 /**
@@ -225,7 +226,7 @@ async function loadReconcileWithReader(
 
 /**
  * The read-only pass over `scopes`, project first, then the migration notice,
- * pending's block and the warnings. The MCP move is `opts.migrateMcpEntries`.
+ * pending's block and the warnings. The MCP step is `opts.migrateMcpEntries`.
  * No scope prints nothing.
  */
 async function readOnlyPass(

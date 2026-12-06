@@ -5,18 +5,13 @@ import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
 import {
-  checkMcpAdapterConfig,
   leftoverNames,
   namesWithNoLiveServer,
-  projectDisableStubNames,
   readLegacyMcpNames,
-  readLegacyMcpOwners,
   removeLegacyMcpEntries,
-  removeProjectDisableStubs,
   withoutServers,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/legacy.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { McpConfigFileError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
 import type { McpConfigDoc } from "../../../extensions/pi-claude-marketplace/bridges/mcp/adapter-doc.ts";
@@ -53,20 +48,6 @@ async function writeConfig(filePath: string, servers: Record<string, unknown>): 
   await mkdir(path.dirname(filePath), { recursive: true });
   await writeFile(filePath, JSON.stringify({ mcpServers: servers }));
 }
-
-/** A commented project file: stubs under `srv`, `b` and `x`, a direct-tools copy under `tool`. */
-const PROJECT_STUBS_TEXT = `{
-  // project
-  "mcpServers": {
-    "srv": { "disabled": true },
-    "tool": { "command": "t", "directTools": true },
-    "b": { "disabled": true },
-    "x": { "disabled": true }
-  }
-}
-`;
-
-const ACME_OWNER = { pluginName: "acme", marketplaceName: "mp", names: ["srv", "tool"] } as const;
 
 describe("namesWithNoLiveServer", () => {
   test("AMIG-01: keeps out an old name that a project .mcp.json still defines in full", async (t) => {
@@ -126,281 +107,22 @@ describe("namesWithNoLiveServer", () => {
     // assert
     assert.deepStrictEqual(names, ["github", "tool"]);
   });
-});
 
-describe("projectDisableStubNames", () => {
-  test("AMIG-01: gives the old names that hold an override stub in the project file", async (t) => {
+  test("AMIG-01: with no name it returns the given list without walking the sources", async (t) => {
     // arrange
-    const { cwd, adapterPath } = await createProject(t, "mcp-legacy-stub-names-");
-    await writeFile(adapterPath, PROJECT_STUBS_TEXT);
+    const { cwd, adapterPath } = await createProject(t, "mcp-legacy-live-none-");
+    const none: readonly string[] = [];
 
     // act
-    const names = await projectDisableStubNames(cwd, ACME_OWNER);
-
-    // assert
-    assert.deepStrictEqual(names, ["srv"]);
-  });
-
-  for (const { file, write } of [
-    { file: "a missing project file", write: async (): Promise<void> => {} },
-    {
-      file: "a project file that is not a valid MCP config",
-      write: async (adapterPath: string): Promise<void> => {
-        await writeFile(adapterPath, '{ "mcpServers": \n');
-      },
-    },
-  ]) {
-    test(`AMIG-01: ${file} gives no name`, async (t) => {
-      // arrange
-      const { cwd, adapterPath } = await createProject(t, "mcp-legacy-stub-names-none-");
-      await write(adapterPath);
-
-      // act
-      const names = await projectDisableStubNames(cwd, ACME_OWNER);
-
-      // assert
-      assert.deepStrictEqual(names, []);
+    const names = await namesWithNoLiveServer(cwd, none, {
+      leftoverPath: adapterPath,
+      legacyPath: locationsFor("user", cwd).mcpJsonPath,
+      pluginName: "acme",
+      marketplaceName: "mp",
     });
-  }
-
-  test("AMIG-01: a project file it cannot read rejects", async (t) => {
-    // arrange
-    const { cwd, adapterPath } = await createProject(t, "mcp-legacy-stub-names-dir-");
-    await mkdir(adapterPath);
-
-    // act & assert
-    await assert.rejects(projectDisableStubNames(cwd, ACME_OWNER), { code: "EISDIR" });
-  });
-});
-
-describe("removeProjectDisableStubs", () => {
-  test("AMIG-01: removes only the owners' old-name stubs and reports them in owner order", async (t) => {
-    // arrange
-    const { cwd, adapterPath } = await createProject(t, "mcp-legacy-stub-remove-");
-    await writeFile(adapterPath, PROJECT_STUBS_TEXT);
-
-    // act
-    const notices = await removeProjectDisableStubs(cwd, [
-      ACME_OWNER,
-      { pluginName: "beta", marketplaceName: "mp", names: ["b"] },
-    ]);
 
     // assert
-    assert.deepStrictEqual(notices, [
-      { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
-      {
-        kind: "leftover-removed",
-        scope: "project",
-        file: "mcp-adapter.json",
-        plugin: "acme",
-        server: "srv",
-      },
-      {
-        kind: "leftover-removed",
-        scope: "project",
-        file: "mcp-adapter.json",
-        plugin: "beta",
-        server: "b",
-      },
-    ]);
-    assert.strictEqual(
-      await readFile(adapterPath, "utf8"),
-      '{\n  "mcpServers": {\n    "tool": {\n      "command": "t",\n      "directTools": true\n    },\n    "x": {\n      "disabled": true\n    }\n  }\n}\n',
-    );
-  });
-
-  test("AMIG-01: an uncommented project file loses its stub with no comments notice", async (t) => {
-    // arrange
-    const { cwd, adapterPath } = await createProject(t, "mcp-legacy-stub-plain-");
-    await writeFile(adapterPath, '{"mcpServers":{"srv":{"disabled":true}}}\n');
-
-    // act
-    const notices = await removeProjectDisableStubs(cwd, [ACME_OWNER]);
-
-    // assert
-    assert.deepStrictEqual(notices, [
-      {
-        kind: "leftover-removed",
-        scope: "project",
-        file: "mcp-adapter.json",
-        plugin: "acme",
-        server: "srv",
-      },
-    ]);
-    assert.strictEqual(await readFile(adapterPath, "utf8"), '{\n  "mcpServers": {}\n}\n');
-  });
-
-  test("AMIG-01: keeps a stub whose old name a project .mcp.json still defines", async (t) => {
-    // arrange
-    const { cwd, adapterPath } = await createProject(t, "mcp-legacy-stub-live-");
-    const bytes = '{"mcpServers":{"github":{"disabled":true}}}\n';
-    await writeFile(adapterPath, bytes);
-    await writeConfig(path.join(cwd, ".mcp.json"), { github: { command: "gh" } });
-
-    // act
-    const notices = await removeProjectDisableStubs(cwd, [
-      { pluginName: "acme", marketplaceName: "mp", names: ["github"] },
-    ]);
-
-    // assert
-    assert.deepStrictEqual(notices, []);
-    assert.strictEqual(await readFile(adapterPath, "utf8"), bytes);
-  });
-
-  for (const { file, bytes } of [
-    { file: "with no stub under an old name", bytes: '{"mcpServers":{"x":{"disabled":true}}}\n' },
-    { file: "that is not a valid MCP config", bytes: '{ "mcpServers": \n' },
-  ]) {
-    test(`AMIG-01: a project file ${file} is not written and gives no notice`, async (t) => {
-      // arrange
-      const { cwd, adapterPath } = await createProject(t, "mcp-legacy-stub-keep-");
-      await writeFile(adapterPath, bytes);
-      const before = await fileIdentity(adapterPath);
-
-      // act
-      const notices = await removeProjectDisableStubs(cwd, [ACME_OWNER]);
-
-      // assert
-      assert.deepStrictEqual(notices, []);
-      assert.deepStrictEqual(await fileIdentity(adapterPath), before);
-      assert.strictEqual(await readFile(adapterPath, "utf8"), bytes);
-    });
-  }
-});
-
-describe("checkMcpAdapterConfig", () => {
-  test("AMIG-01: a missing mcp-adapter.json passes", async (t) => {
-    // arrange
-    const locations = await createScope(t, "mcp-legacy-adapter-missing-");
-
-    // act & assert
-    await assert.doesNotReject(checkMcpAdapterConfig(locations.mcpAdapterJsonPath));
-  });
-
-  test("AMIG-01: a valid mcp-adapter.json passes and stays byte-identical", async (t) => {
-    // arrange
-    const locations = await createScope(t, "mcp-legacy-adapter-valid-");
-    const bytes = '{\n  // mine\n  "mcp-servers": { "srv": { "command": "x" } },\n}\n';
-    await writeFile(locations.mcpAdapterJsonPath, bytes);
-
-    // act
-    await assert.doesNotReject(checkMcpAdapterConfig(locations.mcpAdapterJsonPath));
-
-    // assert
-    assert.strictEqual(await readFile(locations.mcpAdapterJsonPath, "utf8"), bytes);
-  });
-
-  for (const { defect, bytes } of [
-    { defect: "invalid-jsonc", bytes: "{ broken" },
-    { defect: "top-level-not-object", bytes: '["srv"]\n' },
-    { defect: "mcpServers-not-object", bytes: '{ "mcpServers": ["srv"] }\n' },
-  ] as const) {
-    test(`AMIG-01: an mcp-adapter.json with defect ${defect} rejects with McpConfigFileError`, async (t) => {
-      // arrange
-      const locations = await createScope(t, "mcp-legacy-adapter-invalid-");
-      await writeFile(locations.mcpAdapterJsonPath, bytes);
-
-      // act & assert
-      await assert.rejects(
-        checkMcpAdapterConfig(locations.mcpAdapterJsonPath),
-        (error: unknown) => {
-          assert.ok(error instanceof McpConfigFileError);
-          assert.strictEqual(error.defect, defect);
-          assert.strictEqual(error.filePath, locations.mcpAdapterJsonPath);
-          return true;
-        },
-      );
-    });
-  }
-});
-
-describe("readLegacyMcpOwners", () => {
-  test("AMIG-01: a missing file has no owner", async (t) => {
-    // arrange
-    const locations = await createScope(t, "mcp-legacy-owners-missing-");
-
-    // act
-    const owners = await readLegacyMcpOwners(locations.mcpJsonPath);
-
-    // assert
-    assert.deepStrictEqual(owners, []);
-  });
-
-  for (const { shape, bytes } of [
-    { shape: "a blank file", bytes: "  \n" },
-    { shape: "a non-object top level", bytes: '["srv"]\n' },
-    { shape: "a document with no mcpServers", bytes: '{ "servers": {} }\n' },
-  ]) {
-    test(`AMIG-01: ${shape} has no owner`, async (t) => {
-      // arrange
-      const locations = await createScope(t, "mcp-legacy-owners-empty-");
-      await writeFile(locations.mcpJsonPath, bytes);
-
-      // act
-      const owners = await readLegacyMcpOwners(locations.mcpJsonPath);
-
-      // assert
-      assert.deepStrictEqual(owners, []);
-    });
-  }
-
-  test("AMIG-01: groups marked entries by owner, sorted by marketplace then plugin in code-unit order", async (t) => {
-    // arrange
-    const locations = await createScope(t, "mcp-legacy-owners-grouped-");
-    await writeFile(
-      locations.mcpJsonPath,
-      `{
-  "mcpServers": {
-    "first": { "command": "a", "_piClaudeMarketplace": { "plugin": "acme", "marketplace": "official" } },
-    "mine": { "command": "my-server" },
-    "zeta-one": { "command": "z", "_piClaudeMarketplace": { "plugin": "tools", "marketplace": "Zeta" } },
-    "broken": { "command": "b", "_piClaudeMarketplace": { "plugin": "acme" } },
-    "second": { "command": "c", "_piClaudeMarketplace": { "plugin": "acme", "marketplace": "official" } },
-    "beta-one": { "command": "d", "_piClaudeMarketplace": { "plugin": "beta", "marketplace": "official" } },
-    "Acme-one": { "command": "e", "_piClaudeMarketplace": { "plugin": "Acme", "marketplace": "official" } }
-  }
-}
-`,
-    );
-
-    // act
-    const owners = await readLegacyMcpOwners(locations.mcpJsonPath);
-
-    // assert
-    assert.deepStrictEqual(owners, [
-      { plugin: "tools", marketplace: "Zeta", names: ["zeta-one"] },
-      { plugin: "Acme", marketplace: "official", names: ["Acme-one"] },
-      { plugin: "acme", marketplace: "official", names: ["first", "second"] },
-      { plugin: "beta", marketplace: "official", names: ["beta-one"] },
-    ]);
-  });
-
-  for (const { defect, bytes } of [
-    { defect: "invalid-jsonc", bytes: '{ "mcpServers": \n' },
-    { defect: "mcpServers-not-object", bytes: '{ "mcpServers": ["srv"] }\n' },
-  ] as const) {
-    test(`AFILE-02: a file with defect ${defect} rejects with McpConfigFileError`, async (t) => {
-      // arrange
-      const locations = await createScope(t, "mcp-legacy-owners-invalid-");
-      await writeFile(locations.mcpJsonPath, bytes);
-
-      // act & assert
-      await assert.rejects(readLegacyMcpOwners(locations.mcpJsonPath), (error: unknown) => {
-        assert.ok(error instanceof McpConfigFileError);
-        assert.strictEqual(error.defect, defect);
-        assert.strictEqual(error.filePath, locations.mcpJsonPath);
-        return true;
-      });
-    });
-  }
-
-  test("AMIG-01: a read failure other than a config defect propagates", async (t) => {
-    // arrange
-    const locations = await createScope(t, "mcp-legacy-owners-unreadable-");
-    await mkdir(locations.mcpJsonPath);
-
-    // act & assert
-    await assert.rejects(readLegacyMcpOwners(locations.mcpJsonPath), { code: "EISDIR" });
+    assert.strictEqual(names, none);
   });
 });
 

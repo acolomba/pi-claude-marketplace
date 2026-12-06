@@ -3,9 +3,7 @@
 // The scope's legacy `mcp.json` holds the plugin servers that released builds
 // wrote before the bridge moved to `mcp-adapter.json` (AMIG-01, AMIG-02). It is
 // Pi's format, so it is read with `PI_MCP_SERVER_KEYS`. An entry belongs to a
-// plugin only through its `_piClaudeMarketplace` marker. The presence of
-// marked entries is what triggers the move, so no migration flag is stored
-// (COMPAT-01).
+// plugin only through its `_piClaudeMarketplace` marker.
 //
 // pi-mcp-adapter writes two shapes under a legacy entry's name, and both are
 // leftovers once that entry is gone (AMIG-01). Its `/mcp-adapter disable`
@@ -17,17 +15,14 @@
 // leftover whose name another config source still defines in full applies to
 // that live server, so it is the user's setting and is never removed either.
 //
-// A stage removes the leftovers in its own scope's file only. The project
-// file's disable stubs of a user-scope plugin are removed by the reload move
-// through `removeProjectDisableStubs`, under the project-scope lock that every
-// project-scope writer of that file holds.
+// A stage removes the leftovers in its own scope's file only. It writes no file
+// of the other scope, so nothing removes the project file's disable stubs of a
+// user-scope plugin (RMV-03).
 
-import { locationsFor } from "../../persistence/locations.ts";
 import { atomicWriteJson } from "../../shared/atomic-json.ts";
 import { McpConfigFileError } from "../../shared/errors-bridges.ts";
 
 import {
-  ADAPTER_SERVER_KEYS,
   isFullDefinition,
   PI_MCP_SERVER_KEYS,
   partitionServers,
@@ -37,19 +32,11 @@ import {
   type McpServerKey,
 } from "./adapter-doc.ts";
 import { walkMcpSources, type McpSourceDeclaration } from "./collision-slots.ts";
-import {
-  CLAUDE_MARKETPLACE_MARKER_KEY,
-  isOwnedBy,
-  isPlainObject,
-  markerOwnerOf,
-} from "./marker.ts";
+import { CLAUDE_MARKETPLACE_MARKER_KEY, isOwnedBy, isPlainObject } from "./marker.ts";
 import { safeSet } from "./safe-set.ts";
 
-import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type {
-  LegacyMcpOwner,
   McpLeftoverPlace,
-  ProjectDisableStubOwner,
   RawMcpDoc,
   RemoveLegacyMcpInput,
   RemoveLegacyMcpResult,
@@ -69,53 +56,6 @@ async function readLegacyDoc(filePath: string): Promise<McpConfigDoc | undefined
 
     throw err;
   }
-}
-
-/** Plain code-unit order: no locale, no normalization. */
-function codeUnitOrder(left: string, right: string): number {
-  return left < right ? -1 : Number(left > right);
-}
-
-function compareOwners(left: LegacyMcpOwner, right: LegacyMcpOwner): number {
-  return left.marketplace === right.marketplace
-    ? codeUnitOrder(left.plugin, right.plugin)
-    : codeUnitOrder(left.marketplace, right.marketplace);
-}
-
-/**
- * AMIG-01: the owners of the marked entries in a scope's legacy `mcp.json`,
- * sorted by marketplace, then plugin, in code-unit order. Each owner's names
- * keep their file order. A missing or blank file, a non-object top level and
- * an absent `mcpServers` give no owner. Invalid JSONC and a non-object
- * `mcpServers` reject with `McpConfigFileError`.
- */
-export async function readLegacyMcpOwners(filePath: string): Promise<readonly LegacyMcpOwner[]> {
-  const config = await readLegacyDoc(filePath);
-  const servers = config?.serverMaps.get(config.serverKey) ?? {};
-  const owners = new Map<string, { plugin: string; marketplace: string; names: string[] }>();
-  for (const [name, entry] of Object.entries(servers)) {
-    const owner = markerOwnerOf(entry);
-    if (owner === undefined) {
-      continue;
-    }
-
-    const key = JSON.stringify([owner.marketplace, owner.plugin]);
-    const group = owners.get(key) ?? { ...owner, names: [] };
-    group.names.push(name);
-    owners.set(key, group);
-  }
-
-  return [...owners.values()].sort(compareOwners);
-}
-
-/**
- * AMIG-01: resolves when the scope's `mcp-adapter.json` is missing or a valid
- * adapter config, and rejects with `McpConfigFileError` for invalid JSONC, a
- * non-object top level or a non-object server map, so the reload move can
- * leave a scope alone before it writes anything there.
- */
-export async function checkMcpAdapterConfig(filePath: string): Promise<void> {
-  await readMcpConfigDoc(filePath, ADAPTER_SERVER_KEYS);
 }
 
 function ownedNames(
@@ -249,113 +189,6 @@ export async function namesWithNoLiveServer(
     (name) =>
       !(walk.declarations.get(name) ?? []).some((declaration) => staysLive(declaration, place)),
   );
-}
-
-/** The project `mcp-adapter.json`, or undefined when it is not a valid MCP config. */
-async function readProjectAdapter(filePath: string): Promise<McpConfigDoc | undefined> {
-  try {
-    return await readMcpConfigDoc(filePath, ADAPTER_SERVER_KEYS);
-  } catch (err) {
-    if (err instanceof McpConfigFileError) {
-      return undefined;
-    }
-
-    throw err;
-  }
-}
-
-/**
- * The owner's old names whose project-file entry is an override stub that
- * applies to no live server once the owner's user-scope legacy entries go.
- */
-function projectStubNames(
-  cwd: string,
-  config: McpConfigDoc,
-  owner: ProjectDisableStubOwner,
-): Promise<readonly string[]> {
-  return namesWithNoLiveServer(
-    cwd,
-    leftoverNames(config, owner.names, { newKeys: [], panelCopies: false }),
-    {
-      leftoverPath: locationsFor("project", cwd).mcpAdapterJsonPath,
-      legacyPath: locationsFor("user", cwd).mcpJsonPath,
-      pluginName: owner.pluginName,
-      marketplaceName: owner.marketplaceName,
-    },
-  );
-}
-
-/**
- * AMIG-01: the owner's old names that hold an override stub in the project
- * `mcp-adapter.json` and name no live server, read without writing. A
- * missing file, or one that is not a valid MCP config, gives none. Any other
- * read error rejects.
- */
-export async function projectDisableStubNames(
-  cwd: string,
-  owner: ProjectDisableStubOwner,
-): Promise<readonly string[]> {
-  const config = await readProjectAdapter(locationsFor("project", cwd).mcpAdapterJsonPath);
-  return config === undefined ? [] : projectStubNames(cwd, config, owner);
-}
-
-/**
- * AMIG-01: removes the override stubs under the owners' old names from the
- * project `mcp-adapter.json`, where `/mcp-adapter disable` writes them
- * whatever the server's scope, unless another source still defines the name
- * (`namesWithNoLiveServer`). Every other entry, top-level key and key order
- * is kept, and a file with no such stub, or not a valid MCP config, is not
- * written. The caller holds the project-scope lock, under which
- * project-scope commands rewrite this file. Returns a `comments-dropped`
- * notice when the rewritten bytes held comments (AFILE-04), then one
- * `leftover-removed` notice per removed stub, in owner order.
- */
-export async function removeProjectDisableStubs(
-  cwd: string,
-  owners: readonly ProjectDisableStubOwner[],
-): Promise<readonly McpConfigNotice[]> {
-  const filePath = locationsFor("project", cwd).mcpAdapterJsonPath;
-  const config = await readProjectAdapter(filePath);
-  if (config === undefined) {
-    return [];
-  }
-
-  const perOwner = await Promise.all(
-    owners.map(async (owner) =>
-      (await projectStubNames(cwd, config, owner)).map((server) => ({
-        plugin: owner.pluginName,
-        server,
-      })),
-    ),
-  );
-  const removed = perOwner.flat();
-  if (removed.length === 0) {
-    return [];
-  }
-
-  await atomicWriteJson(
-    filePath,
-    withoutServers(
-      config.doc,
-      config.serverKey,
-      removed.map(({ server }) => server),
-    ),
-  );
-  return [
-    ...(config.hadComments
-      ? [{ kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" } as const]
-      : []),
-    ...removed.map(
-      ({ plugin, server }) =>
-        ({
-          kind: "leftover-removed",
-          scope: "project",
-          file: "mcp-adapter.json",
-          plugin,
-          server,
-        }) as const,
-    ),
-  ];
 }
 
 const NOTHING_REMOVED: RemoveLegacyMcpResult = Object.freeze({

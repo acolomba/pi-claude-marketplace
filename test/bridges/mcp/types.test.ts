@@ -1,5 +1,4 @@
 import type {
-  LegacyMcpOwner,
   McpReplacement,
   McpReplacementNoop,
   McpReplacementReplaced,
@@ -138,12 +137,6 @@ const unstageMcpResult: UnstageMcpResult = {
   written: [{ path: "/scope/mcp.json", bytes: Buffer.from("{}\n") }],
 } satisfies UnstageMcpResult;
 void unstageMcpResult;
-
-void ({
-  plugin: "acme",
-  marketplace: "official",
-  names: ["search", "deploy"],
-} satisfies LegacyMcpOwner);
 
 void ({
   locations: undefined!,
@@ -291,7 +284,5 @@ void (true satisfies IsMutableArray<UnstageMcpResult["removedNames"]>);
 void (true satisfies IsMutableArray<UnstageMcpResult["warnings"]>);
 // @ts-expect-error unstage result written files are a readonly array
 void (true satisfies IsMutableArray<UnstageMcpResult["written"]>);
-// @ts-expect-error a legacy owner's names are a readonly array
-void (true satisfies IsMutableArray<LegacyMcpOwner["names"]>);
 // @ts-expect-error legacy removal results always expose the files they wrote
 void ({ removedNames: [], notices: [] } satisfies RemoveLegacyMcpResult);

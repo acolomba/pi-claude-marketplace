@@ -193,16 +193,6 @@ export interface UnstageMcpResult {
 }
 
 /**
- * AMIG-01: one plugin that owns marked entries in a scope's legacy
- * `mcp.json`. `names` lists its server keys in file order.
- */
-export interface LegacyMcpOwner {
-  readonly plugin: string;
-  readonly marketplace: string;
-  readonly names: readonly string[];
-}
-
-/**
  * AMIG-01: where an old-name leftover sits and whose legacy entries the move
  * removes: the leftover's file, the scope's legacy `mcp.json`, and the
  * plugin that owns the marked entries there.
@@ -212,17 +202,6 @@ export interface McpLeftoverPlace {
   readonly legacyPath: string;
   readonly pluginName: string;
   readonly marketplaceName: string;
-}
-
-/**
- * AMIG-01: a user-scope plugin the reload move stages, and the old names of
- * its marked `mcp.json` entries, whose disable stubs in the project
- * `mcp-adapter.json` `removeProjectDisableStubs` drops.
- */
-export interface ProjectDisableStubOwner {
-  readonly pluginName: string;
-  readonly marketplaceName: string;
-  readonly names: readonly string[];
 }
 
 /** AMIG-01: input record for `removeLegacyMcpEntries`. */

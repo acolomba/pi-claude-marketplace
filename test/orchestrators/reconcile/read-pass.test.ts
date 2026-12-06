@@ -2,8 +2,8 @@
 //
 // The read pass reads the real merged config and the real state off a
 // case-owned temporary tree, so every case shapes its inputs on disk. The only
-// doubles are the injected MCP move step and the hook routing owner, whose one
-// call is the routing rebuild's promise.
+// doubles are the injected MCP step and the hook routing owner, whose one call
+// is the routing rebuild's promise.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -978,11 +978,50 @@ describe("openScopePass", () => {
     assert.deepStrictEqual(pass.outcomes, []);
   });
 
-  test("AMIG-01: with no injected step the production move runs and finds nothing to move", async (t) => {
+  test("RMV-03: with no injected step the production step leaves a release 0.19.2 mcp.json and mcp-adapter.json as they are", async (t) => {
     // arrange
-    const scope = await createProjectScope(t, "open-production-move");
-    await seedRecordedState(scope);
-    await writeUnder(scope.project.baseConfigJsonPath, declaring({ mp: scope.marketplaceRoot }));
+    const scope = await createProjectScope(t, "open-production-step");
+    const state = recordedState(scope);
+    const recorded = state.marketplaces["mp"];
+    assert.ok(recorded !== undefined);
+    const pluginRoot = path.join(scope.marketplaceRoot, "plugins", "hello");
+    await writeUnder(
+      recorded.manifestPath,
+      JSON.stringify({ name: "mp", plugins: [{ name: "hello", source: "./plugins/hello" }] }),
+    );
+    await writeUnder(
+      path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "hello", version: "1.0.0" }),
+    );
+    await writeUnder(
+      path.join(pluginRoot, ".mcp.json"),
+      JSON.stringify({ mcpServers: { srv: { command: "node", args: ["server.js"] } } }),
+    );
+    await mkdir(scope.project.extensionRoot, { recursive: true });
+    await saveState(
+      scope.project.extensionRoot,
+      withEnabledPlugin(state, recorded, scope.marketplaceRoot, "hello"),
+    );
+    await writeUnder(
+      scope.project.baseConfigJsonPath,
+      declaring({ mp: scope.marketplaceRoot }, { "hello@mp": {} }),
+    );
+    const legacyText = `${JSON.stringify(
+      {
+        mcpServers: {
+          srv: {
+            command: "node",
+            args: ["server.js"],
+            _piClaudeMarketplace: { plugin: "hello", marketplace: "mp" },
+          },
+        },
+      },
+      null,
+      2,
+    )}\n`;
+    const adapterText = '{\n  "mcpServers": {}\n}\n';
+    await writeUnder(scope.project.mcpJsonPath, legacyText);
+    await writeUnder(scope.project.mcpAdapterJsonPath, adapterText);
     const pass = accumulators();
 
     // act
@@ -996,7 +1035,8 @@ describe("openScopePass", () => {
 
     // assert
     assert.deepStrictEqual(pass, accumulators());
-    assert.deepStrictEqual(await loadState(scope.project.extensionRoot), recordedState(scope));
+    assert.equal(await readFile(scope.project.mcpJsonPath, "utf8"), legacyText);
+    assert.equal(await readFile(scope.project.mcpAdapterJsonPath, "utf8"), adapterText);
   });
 });
 

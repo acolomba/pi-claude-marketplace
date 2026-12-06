@@ -67,9 +67,10 @@
 //     or declines is reported with the row `pending` lists and is not run
 //     (D-12); a move that fails reports `(failed)` and the next move still
 //     runs (D-13).
-//   - AMIG-01 MCP MOVE per scope, after the read pass and before the apply
-//     pass, also when the config is invalid and never after a read pass that
-//     threw (`mcp-migration.ts`). It takes its own scope lock; a throw out of
+//   - MCP STEP per scope, the D-PG10-25 option hold-back, after the read pass
+//     and before the apply pass, also when the config is invalid and never
+//     after a read pass that threw (`option-withhold.ts`). It moves nothing
+//     out of `mcp.json` (RMV-03). It takes its own scope lock; a throw out of
 //     it becomes a stopped row (NFR-2). One migration notice for both scopes
 //     (`notifyMcpMigration`) precedes the cascade and is sent even when
 //     reconcile has no outcome (AMIG-03).
@@ -2403,7 +2404,7 @@ async function applyScopes(
   const outcomes = accumulators.outcomes;
   for (const scope of scopes) {
     // WR-01 / AMIG-01 / CFG-03: a read-pass throw or an invalid config stops
-    // this scope with its rows and never the sibling scope; the MCP move runs
+    // this scope with its rows and never the sibling scope; the MCP step runs
     // before the plan is applied (`openScopePass`).
     // eslint-disable-next-line no-await-in-loop -- each scope's pass edits shared hooks routing
     const readResult = await openScopePass({
