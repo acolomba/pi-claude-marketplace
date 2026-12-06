@@ -49,7 +49,10 @@ import {
   type CrossScopePluginResolution,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/shared.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   CrossPluginConflictError,
   DependencyDeclarationsUnreadableError,
@@ -131,7 +134,7 @@ function makeState(
   >,
 ): ExtensionState {
   return {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(
       Object.entries(marketplaces).map(([name, marketplace]) => [
         name,
@@ -145,7 +148,7 @@ function makeState(
 function unknownSourceState(): ExtensionState {
   const record = makeMarketplaceRecord("mp", "project", {});
   return {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: { ...record, source: { kind: "unknown", reason: "a future source kind" } },
     },
@@ -212,7 +215,7 @@ async function saveToolsScope(args: {
     ]),
   );
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       tools: {
         ...makeMarketplaceRecord("tools", "project", plugins),
@@ -231,7 +234,7 @@ async function saveScopedState(
   const locations = locationsFor(scope, cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(
       Object.entries(marketplaces).map(([name, plugins]) => [
         name,
@@ -829,7 +832,10 @@ describe("resolveInstallMarketplaceSource", () => {
     // arrange
     await withTempScopes(async ({ cwd }) => {
       const sourceRecord = makeMarketplaceRecord("mp", "project", {});
-      const targetState: ExtensionState = { schemaVersion: 1, marketplaces: { mp: sourceRecord } };
+      const targetState: ExtensionState = {
+        schemaVersion: STATE_SCHEMA_VERSION,
+        marketplaces: { mp: sourceRecord },
+      };
 
       // act
       const source = await resolveInstallMarketplaceSource({
@@ -847,7 +853,7 @@ describe("resolveInstallMarketplaceSource", () => {
   test("does not fall back across scopes for a user-target install", async () => {
     // arrange
     await withTempScopes(async ({ cwd }) => {
-      const targetState: ExtensionState = { schemaVersion: 1, marketplaces: {} };
+      const targetState: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 
       // act
       const source = await resolveInstallMarketplaceSource({
@@ -867,7 +873,7 @@ describe("resolveInstallMarketplaceSource", () => {
     await withTempScopes(async ({ cwd }) => {
       await saveScopedState(cwd, "user", { mp: {} });
       const sourceRecord = makeMarketplaceRecord("mp", "user", {});
-      const targetState: ExtensionState = { schemaVersion: 1, marketplaces: {} };
+      const targetState: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 
       // act
       const source = await resolveInstallMarketplaceSource({
@@ -885,7 +891,7 @@ describe("resolveInstallMarketplaceSource", () => {
   test("returns undefined when neither scope has the marketplace", async () => {
     // arrange
     await withTempScopes(async ({ cwd }) => {
-      const targetState: ExtensionState = { schemaVersion: 1, marketplaces: {} };
+      const targetState: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 
       // act
       const source = await resolveInstallMarketplaceSource({
@@ -907,7 +913,7 @@ describe("collectInstallReachableMarketplaces", () => {
     await withTempScopes(async ({ cwd }) => {
       await saveScopedState(cwd, "user", { "user-only": {}, shared: {} });
       const targetState: ExtensionState = {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           "project-only": makeMarketplaceRecord("project-only", "project", {}),
           shared: makeMarketplaceRecord("shared", "project", {}),
@@ -935,7 +941,7 @@ describe("collectInstallReachableMarketplaces", () => {
     await withTempScopes(async ({ cwd }) => {
       await saveScopedState(cwd, "project", { "project-only": {} });
       const targetState: ExtensionState = {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: { "user-only": makeMarketplaceRecord("user-only", "user", {}) },
       };
 
@@ -1903,7 +1909,7 @@ describe("writeAdoptingConfigEntries", () => {
       };
       const record = makeMarketplaceRecord("mp", "project", {});
       const state: ExtensionState = {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: { mp: { ...record, source: githubSource("acme/mp") } },
       };
 

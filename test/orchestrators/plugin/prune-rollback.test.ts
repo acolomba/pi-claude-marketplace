@@ -22,7 +22,10 @@ import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/sou
 import { preparePruneRollback } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/prune-rollback.ts";
 import { saveAgentsIndex } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { PathContainmentError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -82,7 +85,7 @@ async function seed(locations: ScopedLocations): Promise<{
 }> {
   const orphan = member(locations);
   await saveState(locations.extensionRoot, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: { mp: orphan.marketplace },
   });
   const skill = path.join(locations.skillsTargetDir, "orphan-skill", "SKILL.md");
@@ -1835,7 +1838,7 @@ test("NFR-3: a refused snapshot with an absent backup root rethrows the refusal"
     const locations = locationsFor("project", cwd);
     const orphan = member(locations);
     await saveState(locations.extensionRoot, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: { mp: orphan.marketplace },
     });
     const outside = await saveOutsideAgentIndex(locations, cwd);
