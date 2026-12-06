@@ -21,7 +21,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 /** AG-5 user contract: basename prefix every staged agent file MUST start with. */
-const GENERATED_AGENT_PREFIX = "pi-claude-marketplace-";
+export const GENERATED_AGENT_PREFIX = "pi-claude-marketplace-";
 
 /**
  * AG-5 user contract: substring every current-format staged agent MUST
