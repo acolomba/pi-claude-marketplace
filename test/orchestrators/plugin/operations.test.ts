@@ -31,6 +31,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { StateLockHeldError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -134,7 +135,7 @@ function marketplaceOnlyState(opts: {
   readonly marketplaceRoot: string;
 }): ExtensionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.marketplace]: {
         name: opts.marketplace,
@@ -262,7 +263,7 @@ async function seedOrphanForPrune(scope: Scope, cwd: string): Promise<ExtensionS
   await mkdir(path.dirname(skillPath), { recursive: true });
   await writeFile(skillPath, "---\nname: orphan-skill\n---\nbody\n");
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",

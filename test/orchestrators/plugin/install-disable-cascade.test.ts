@@ -5,6 +5,7 @@ import { mock, verify, when } from "strong-mock";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import type { UnstageOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type {
@@ -31,7 +32,7 @@ async function loadOwner(): Promise<OwnerModule> {
 
 function installedState(): ExtensionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       marketplace: {
         name: "marketplace",

@@ -11,7 +11,10 @@ import {
   reusingCarriedAdds,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/carried-marketplace-adds.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
@@ -39,7 +42,7 @@ function marketplaceRecord(name: string): MarketplaceRecord {
 }
 
 function emptyState(): ExtensionState {
-  return { schemaVersion: 2, marketplaces: {} };
+  return { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 }
 
 function carried(name: string, cloneDir: string | undefined): CarriedAdd {
@@ -182,7 +185,7 @@ describe("carryUnsavedAdds", () => {
       { marketplace: "gone", rawSource: "./gone", cloneDir: "/clones/gone" },
     ];
     const state: ExtensionState = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: { tools: marketplaceRecord("tools"), up: marketplaceRecord("up") },
     };
     const kept: CarriedAdd[] = [];
@@ -203,7 +206,7 @@ describe("discardCarriedAdds", () => {
     // arrange
     const { locations, cloneDirs } = await locationsWithClone(t, ["up", "recorded"]);
     await saveState(locations.extensionRoot, {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: { recorded: marketplaceRecord("recorded") },
     });
     const kept = [carried("up", cloneDirs[0]), carried("recorded", cloneDirs[1])];

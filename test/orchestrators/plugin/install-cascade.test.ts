@@ -21,6 +21,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { listLocalTags } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
 import {
@@ -170,7 +171,7 @@ async function seedMarketplace(
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [MARKETPLACE]: {
         name: MARKETPLACE,
@@ -726,7 +727,7 @@ test("a member whose marketplace is absent reports the marketplace, not a plugin
   // marketplace. The closure exempts the root from the marketplace guard, which
   // is what routes the miss here rather than into a closure failure.
   const environment = await createHermeticEnvironment(t, "install-cascade-mp-absent-");
-  const state: ExtensionState = { schemaVersion: 2, marketplaces: {} };
+  const state: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
   const locations = locationsFor("project", environment.cwd);
 
   // act
@@ -743,7 +744,7 @@ test("a member whose marketplace is absent reports the marketplace, not a plugin
 
   // assert
   assert.deepStrictEqual(cascade, { kind: "marketplace-absent" });
-  assert.deepStrictEqual(state, { schemaVersion: 2, marketplaces: {} });
+  assert.deepStrictEqual(state, { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
 });
 
 test("RESV-06 / D-03-07 a failing member restores the whole two-scope footprint", async (t) => {
@@ -2207,7 +2208,7 @@ test("TAGS-02 / D-07-07 a path-source member whose marketplace root is not a git
   const locations = locationsFor("project", environment.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [MARKETPLACE]: {
         name: MARKETPLACE,
