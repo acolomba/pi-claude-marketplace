@@ -1050,7 +1050,7 @@ Feature: Plugin import
       | cascade    | info     | false        |                               |                                                                                                                                                                    |
       | diagnostic | warning  | false        | 1 import diagnostic surfaced. | Skipping Claude marketplace "remote" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable). |
 
-  Scenario: Importing with an unsupported state version hides the state file path
+  Scenario: Importing refuses while the user scope's installation record is of another generation and shows no state file path (GEN-03)
     Given the claude code settings file of the user scope holds this text:
       """
       {
@@ -1064,9 +1064,8 @@ Feature: Plugin import
     Given the import state of the user scope has an unsupported schema version
     When the user runs "/claude:plugin import --scope user"
     Then the command reports these results:
-      | kind       | severity | needs reload | header                        | lines                                                                                                                                   |
-      | cascade    | info     | false        |                               |                                                                                                                                         |
-      | diagnostic | warning  | false        | 1 import diagnostic surfaced. | Cannot read user scope state: state.json at state.json has an unsupported schema version; run /claude:plugin reset to rebuild its scope |
+      | kind                     | severity | needs reload | scope | found |
+      | state-generation-refused | error    | false        | user  | 999   |
     Then the command result contains no absolute sandbox path
 
   @mcp
