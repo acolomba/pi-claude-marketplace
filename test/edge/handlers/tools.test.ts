@@ -328,7 +328,10 @@ async function seedScope(
 
   const locations = locationsFor(scope, cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
-  await saveState(locations.extensionRoot, { schemaVersion: 2, marketplaces: records });
+  await saveState(locations.extensionRoot, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: records,
+  });
 }
 
 const FTP_SOURCE_WITH_TOKEN = "ftp://user:ghp_abcdefghijklmnopqrstuv@git.example.com/o/r.git";
@@ -342,7 +345,7 @@ async function seedUrlSourceMarketplace(cwd: string, name: string, raw: string):
   const { extensionRoot } = locationsFor("project", cwd);
   await mkdir(extensionRoot, { recursive: true });
   await saveState(extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [name]: {
         name,

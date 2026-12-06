@@ -872,7 +872,7 @@ async function seedBlockingHookPlugin(cwd: string): Promise<void> {
   await writeFile(
     path.join(extensionRoot, "state.json"),
     JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         hooks: {
           name: "hooks",
@@ -892,6 +892,7 @@ async function seedBlockingHookPlugin(cwd: string): Promise<void> {
                 agents: [],
                 mcpServers: [],
                 hooks: ["hook-owner"],
+                workflows: [],
               },
               enabled: true,
               provenance: "explicit",
@@ -968,7 +969,7 @@ async function seedEnabledPlugin(
   await writeFile(
     path.join(extensionRoot, "state.json"),
     JSON.stringify({
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -1061,7 +1062,7 @@ async function seedEnabledPluginWithMissingDependency(
   await writeFile(
     path.join(extensionRoot, "state.json"),
     JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -1075,7 +1076,14 @@ async function seedEnabledPluginWithMissingDependency(
               version: "1.0.0",
               resolvedSource: plugRoot,
               compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
-              resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [] },
+              resources: {
+                skills: [],
+                prompts: [],
+                agents: [],
+                mcpServers: [],
+                hooks: [],
+                workflows: [],
+              },
               enabled: true,
               provenance: "explicit",
               installedAt: "2026-08-03T00:00:00.000Z",
@@ -2047,7 +2055,7 @@ test(
     const statePath = path.join(scope.cwd, ".pi", "pi-claude-marketplace", "state.json");
     const configPath = path.join(scope.cwd, ".pi", "claude-plugins.json");
     const expectedState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -2418,7 +2426,7 @@ test("attempts every skipped-scope PATH warning when every host notification thr
   );
   const invalidStateBytes = unreadableStateBytes();
   const validStateBytes = JSON.stringify({
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   const staleUserBin = path.join(scope.home, "stale-user", "bin");
@@ -2587,7 +2595,7 @@ async function seedUserOptionPlugin(agentDir: string): Promise<void> {
   await writeFile(
     path.join(extensionRoot, "state.json"),
     JSON.stringify({
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",

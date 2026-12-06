@@ -67,6 +67,7 @@ import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { NODE_GIT_PROCESS } from "../../extensions/pi-claude-marketplace/platform/git-process.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
@@ -329,7 +330,7 @@ async function seedProjectMarketplaces(
   const extensionRoot = path.join(root, ".pi", "pi-claude-marketplace");
   await mkdir(extensionRoot, { recursive: true });
   await saveState(extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(
       marketplaceNames.map((name) => [name, marketplaceRecordIn(root, name)]),
     ),
@@ -388,7 +389,7 @@ async function seedPrunableScope(scope: Scope, cwd: string): Promise<ExtensionSt
   await mkdir(path.dirname(skillPath), { recursive: true });
   await writeFile(skillPath, "---\nname: orphan-skill\n---\nbody\n");
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -707,7 +708,7 @@ for (const mode of ["json", "rpc"]) {
         );
 
         await saveState(locations.extensionRoot, {
-          schemaVersion: 2,
+          schemaVersion: STATE_SCHEMA_VERSION,
           marketplaces: { demo: record },
         });
       }
@@ -2515,7 +2516,7 @@ describe("registerClaudePluginCommand", () => {
       },
     ]);
     assert.deepStrictEqual(await loadState(userLocations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "claude-plugins-official": {
           addedFromCwd: cwd,
@@ -2559,7 +2560,7 @@ describe("registerClaudePluginCommand", () => {
     ]);
     assert.deepStrictEqual(projectTree, []);
     assert.deepStrictEqual(await loadState(projectLocations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     assert.deepStrictEqual(ownerRows, [{ name: "owner-fresh", status: "available" }]);
@@ -2922,7 +2923,7 @@ test("D-PL2-10: the registered marketplace update runs the supplied missing-depe
   const record = marketplaceRecordIn(cwd, marketplace);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [marketplace]: {
         ...record,
