@@ -2054,7 +2054,7 @@ describe("registerListPluginsTool", () => {
 const OTHER_GENERATION = STATE_SCHEMA_VERSION + 1;
 
 function refusalLine(scope: Scope): string {
-  return `${scope} scope refused: this release does not read its state.json (schema version ${OTHER_GENERATION}), so nothing was changed. Run /claude:plugin reset --scope ${scope} to rebuild it.`;
+  return `${scope} scope refused: this release does not read its state.json (schema version ${OTHER_GENERATION}), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope ${scope} to rebuild it.`;
 }
 
 async function writeOtherGeneration(cwd: string, scope: Scope): Promise<void> {

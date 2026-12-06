@@ -369,22 +369,53 @@ test("GEN-01: loads a document of the current generation without changing its by
   assert.strictEqual(retainedBytes, storedBytes);
 });
 
-for (const { name, storedBytes, found } of [
-  { name: "3", storedBytes: '{"schemaVersion":3,"marketplaces":{}}\n', found: "3" },
-  { name: "2", storedBytes: '{"schemaVersion":2,"marketplaces":{}}\n', found: "2" },
-  { name: "1", storedBytes: '{"schemaVersion":1,"marketplaces":{}}\n', found: "1" },
-  { name: "an absent value", storedBytes: '{"marketplaces":{}}\n', found: "none" },
+const RESET_REMEDY = "Run /claude:plugin reset to rebuild it.";
+const MOVE_ASIDE_REMEDY =
+  "A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset to rebuild it.";
+
+for (const { name, storedBytes, found, remedy } of [
+  {
+    name: "3",
+    storedBytes: '{"schemaVersion":3,"marketplaces":{}}\n',
+    found: "3",
+    remedy: RESET_REMEDY,
+  },
+  {
+    name: "2",
+    storedBytes: '{"schemaVersion":2,"marketplaces":{}}\n',
+    found: "2",
+    remedy: RESET_REMEDY,
+  },
+  {
+    name: "1",
+    storedBytes: '{"schemaVersion":1,"marketplaces":{}}\n',
+    found: "1",
+    remedy: RESET_REMEDY,
+  },
+  {
+    name: "an absent value",
+    storedBytes: '{"marketplaces":{}}\n',
+    found: "none",
+    remedy: RESET_REMEDY,
+  },
   {
     name: "the next generation",
     storedBytes: `{"schemaVersion":${STATE_SCHEMA_VERSION + 1},"marketplaces":{},"futureField":"keep"}\n`,
     found: "5",
+    remedy: MOVE_ASIDE_REMEDY,
   },
   {
     name: 'the string "4"',
     storedBytes: '{"schemaVersion":"4","marketplaces":{}}\n',
     found: "unknown",
+    remedy: MOVE_ASIDE_REMEDY,
   },
-  { name: "null", storedBytes: '{"schemaVersion":null,"marketplaces":{}}\n', found: "unknown" },
+  {
+    name: "null",
+    storedBytes: '{"schemaVersion":null,"marketplaces":{}}\n',
+    found: "unknown",
+    remedy: MOVE_ASIDE_REMEDY,
+  },
 ]) {
   test(`GEN-01 / GEN-03: refuses a schema version of ${name} as another generation without changing its bytes`, async (t) => {
     // arrange
@@ -411,7 +442,7 @@ for (const { name, storedBytes, found } of [
       },
       {
         name: "StateGenerationError",
-        message: `state.json at ${stateJsonPath} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
+        message: `state.json at ${stateJsonPath} has an unsupported schema version. ${remedy}`,
         stateJsonPath,
         found,
         cause: undefined,

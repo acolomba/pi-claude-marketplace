@@ -570,9 +570,9 @@ function normalizeStoredSource(mpName: string, mp: Record<string, unknown>): voi
  * GEN-03: the generation a parsed `state.json` names, from a closed set: the
  * decimal text of a finite number, `none` when the root has no
  * `schemaVersion`, or `unknown` for any other value, so no text from the file
- * reaches a message.
+ * reaches a message. Reset's reader renders a value the same way (D-NBC-05).
  */
-function storedGeneration(root: Record<string, unknown>): string {
+export function storedGeneration(root: Readonly<Record<string, unknown>>): string {
   if (!Object.hasOwn(root, "schemaVersion")) {
     return "none";
   }
