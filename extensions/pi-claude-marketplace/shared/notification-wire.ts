@@ -731,7 +731,7 @@ const MCP_NOTICE_SUBJECT_FIELDS = {
 };
 
 /**
- * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / AMIG-01 / D-PG10-21: one MCP config
+ * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG10-21: one MCP config
  * notice. It names fields, variables, and option keys, never their values
  * (AVAR-05).
  */
@@ -754,10 +754,6 @@ const MCP_CONFIG_NOTICE = Type.Union([
   ),
   Type.Object(
     { kind: Type.Literal("tool-rules-unenforced"), ...MCP_NOTICE_SUBJECT_FIELDS, fields: STRINGS },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    { kind: Type.Literal("leftover-removed"), ...MCP_NOTICE_SUBJECT_FIELDS },
     { additionalProperties: false },
   ),
   Type.Object(

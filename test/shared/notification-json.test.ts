@@ -3091,7 +3091,6 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
     { kind: "variables-missing", ...subject, names: ["A"] },
     { kind: "credentials-blanked", ...subject, names: ["B"] },
     { kind: "tool-rules-unenforced", ...subject, fields: ["toolPermissions"] },
-    { kind: "leftover-removed", ...subject },
     { kind: "ca-file-removed", ...subject, reason: "origin-changed" },
     { kind: "option-blocked", ...subject, names: ["token"], reason: "unset" },
   ] as const;
@@ -3116,7 +3115,6 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
       { kind: "variables-missing", ...subject, names: ["A"] },
       { kind: "credentials-blanked", ...subject, names: ["B"] },
       { kind: "tool-rules-unenforced", ...subject, fields: ["toolPermissions"] },
-      { kind: "leftover-removed", ...subject },
       { kind: "ca-file-removed", ...subject, reason: "origin-changed" },
       { kind: "option-blocked", ...subject, names: ["token"], reason: "unset" },
     ],
