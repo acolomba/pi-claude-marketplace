@@ -217,7 +217,7 @@ after Phase 4.
   3. `reset` then adds every declared marketplace and installs every declared plugin with its dependencies, each at the catalog's current version unless the declaration pins it, and a plugin declared `enabled: false` is installed disabled; the output is one cascade with a row for each marketplace and plugin, then the `/reload` hint (RST-03, RST-07).
   4. Plugin data is deleted by default and kept with `--keep-data`, as `uninstall` does, and typed option values follow the discuss decision on RST-04 (RST-04).
   5. `claude-plugins.json` and `claude-plugins.local.json` are byte-identical after any `reset`; a `reset` that fails partway leaves them so, and a second `reset` or an `apply` converges; a `reset` that finds the scope's lock held by another Pi process fails and changes nothing (RST-07, RST-08).
-**Plans**: 4/8 plans executed
+**Plans**: 5/8 plans executed
 **Wave 1**
 - [x] 01-01-PLAN.md — record D-NBC-01..05 in PROJECT.md Key Decisions (the divergence from Claude Code, the RST-04 answer, the NFR-5 amendment, the rebuild-as-declared rule, fail-closed validation and removal order) and amend the NFR-5 text. Wave 1, autonomous.
 - [x] 01-02-PLAN.md — apply's rebuild seam: `createRebuildScopePass` and `reportApplyPasses` in `reconcile/apply.ts`, the `honorDeclaredDisabled` install option on the DFEN-04 arm, no config write (RST-03, RST-07). Wave 1, autonomous.
@@ -225,7 +225,7 @@ after Phase 4.
 - [x] 01-04-PLAN.md — the reset orchestrator and its messaging: both scopes project first, refusals that continue, removed rows, one `Reset` cascade with the `/reload` hint, `Reset: nothing to change.` (RST-01, RST-03, RST-07, RST-08). Wave 1, autonomous.
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 01-05-PLAN.md — the `/claude:plugin reset` command surface (flag catalog, handler, router, help, completions) and its `index.ts` composition, plus the config-byte cucumber steps (RST-01, RST-03). Wave 2, autonomous.
+- [x] 01-05-PLAN.md — the `/claude:plugin reset` command surface (flag catalog, handler, router, help, completions) and its `index.ts` composition, plus the config-byte cucumber steps (RST-01, RST-03). Wave 2, autonomous.
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-06-PLAN.md — rebuild and run-shape scenarios in `reset.feature`: current and pinned versions, dependencies, declared enabled state, both scopes, json mode, nothing to change (RST-01, RST-03, RST-07). Wave 3, autonomous.
@@ -326,7 +326,7 @@ after Phase 4.
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. Reset Command | 4/8 | In Progress | - |
+| 1. Reset Command | 5/8 | In Progress | - |
 | 2. Reset for Earlier Releases | 0/TBD | Not started | - |
 | 3. Generation Stamp | 0/TBD | Not started | - |
 | 4. Load Without Migrations | 0/TBD | Not started | - |
