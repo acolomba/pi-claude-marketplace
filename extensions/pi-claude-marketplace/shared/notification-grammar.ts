@@ -1445,6 +1445,14 @@ function mcpMigrationArguments(
 }
 
 /**
+ * GEN-03: the one text of a refusal over a `state.json` this build does not
+ * read, so the command and the LLM tools say the same words.
+ */
+export function stateGenerationRefusalText(scope: Scope, found: string): string {
+  return `${scope} scope refused: this release does not read its state.json (schema version ${found}), so nothing was changed. Run /claude:plugin reset --scope ${scope} to rebuild it.`;
+}
+
+/**
  * D-15: formats one resolved raw surface as its notify arguments. Every raw kind
  * passes its severity explicitly, read from `RAW_SURFACE_SEVERITY` (PMOD-01) or,
  * for the migration notice, from its resolved severity, so each emitting arm
@@ -1497,6 +1505,11 @@ export function formatRawSurface(
       // GEN-02: the warning names the reset; it needs no reload.
       return [
         `${surface.scope} scope skipped: this release does not read its state.json (schema version ${surface.found}). Run /claude:plugin reset --scope ${surface.scope} to rebuild it.`,
+        RAW_SURFACE_SEVERITY[surface.kind],
+      ];
+    case "state-generation-refused":
+      return [
+        stateGenerationRefusalText(surface.scope, surface.found),
         RAW_SURFACE_SEVERITY[surface.kind],
       ];
     case "mcp-config-notices":

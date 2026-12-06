@@ -22,6 +22,7 @@ import {
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
+  notifyStateGenerationRefused,
   notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
   notifyUsageError,
@@ -537,6 +538,13 @@ for (const { kind, outcome, emit } of [
     outcome: true,
     emit: (ctx, run) => {
       notifyUsageInfo(ctx, run, "Help.");
+    },
+  },
+  {
+    kind: "state-generation-refused",
+    outcome: true,
+    emit: (ctx, run) => {
+      notifyStateGenerationRefused(ctx, run, "project", "3");
     },
   },
   {
@@ -7712,6 +7720,64 @@ test("RELOADCMD-D1: reload-started appends the command's outcome over rpc", () =
         kind: "reload-started",
         severity: "info",
         needsReload: false,
+      },
+    },
+  ]);
+  capture.assertValid();
+  assert.deepStrictEqual(run.commandState, {
+    hasOutcome: true,
+    needsReload: false,
+    settled: false,
+    delivery: "open",
+  });
+});
+
+test("GEN-03: notifyStateGenerationRefused emits one error naming the scope and its reset", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyStateGenerationRefused(ctx, runWithNothingLoaded(), "user", "none");
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "user scope refused: this release does not read its state.json (schema version none), so nothing was changed. Run /claude:plugin reset --scope user to rebuild it.",
+        "error",
+      ],
+    ],
+  );
+});
+
+test("GEN-03: a state-generation refusal is the command's outcome in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+
+  // act
+  notifyStateGenerationRefused(ctx, run, "project", "unknown");
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        kind: "state-generation-refused",
+        severity: "error",
+        needsReload: false,
+        scope: "project",
+        found: "unknown",
       },
     },
   ]);

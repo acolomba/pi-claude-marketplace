@@ -36,7 +36,7 @@ jq -c -e -s --arg invocation "$invocation_id" '
        "plugin-info-cascade", "marketplace-not-added", "reconcile-pending-empty",
        "reconcile-applied-cascade", "prune-empty", "prune-committed-warning",
        "usage-error", "usage-info", "autoapply-status", "reload-started",
-       "internal-error"] | index($kind) != null;
+       "state-generation-refused", "internal-error"] | index($kind) != null;
   [.[] | select(.type == "entry_appended")
    | .entry | select(.type == "custom" and .customType == "claude-plugin")
    | .data | select(.origin.kind == "command" and .origin.invocationId == $invocation)]
@@ -84,7 +84,7 @@ command_entries=$(jq -c -s --arg invocation "$invocation_id" '
        "plugin-info-cascade", "marketplace-not-added", "reconcile-pending-empty",
        "reconcile-applied-cascade", "prune-empty", "prune-committed-warning",
        "usage-error", "usage-info", "autoapply-status", "reload-started",
-       "internal-error"] | index($kind) != null;
+       "state-generation-refused", "internal-error"] | index($kind) != null;
   [.[] | select(.type == "entry_appended")
    | .entry | select(.type == "custom" and .customType == "claude-plugin")
    | .data | select(.origin.kind == "command" and .origin.invocationId == $invocation)]
@@ -100,7 +100,7 @@ command_entries=$(jq -c -s --arg invocation "$invocation_id" '
 ' "$input_file") || exit $?
 ```
 
-An outcome reports a command result. The fifteen kinds in `outcome` above match the extension's command-outcome classifier. An empty `cascade` counts as an outcome. `diagnostic` and lifecycle-only kinds do not. Silence, unrelated events, or only diagnostics fail with exactly `No command outcome received`.
+An outcome reports a command result. The sixteen kinds in `outcome` above match the extension's command-outcome classifier. An empty `cascade` counts as an outcome. `diagnostic` and lifecycle-only kinds do not. Silence, unrelated events, or only diagnostics fail with exactly `No command outcome received`.
 
 Unknown kinds remain in the selected data but cannot establish an outcome. Additional fields are preserved. An unfamiliar severity, a nonboolean `needsReload`, or an unsupported schema version fails with `Unsupported command envelope`. These checks cover the fields used here. They do not replace validation of the full payload against the schema.
 
@@ -178,7 +178,7 @@ Every kind includes these fields. The `internal-error` kind narrows origin and s
 | Field path      | Type              | Presence | Meaning                                                                                                                                           |
 | --------------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemaVersion` | integer `1`       | required | Payload compatibility version.                                                                                                                    |
-| `kind`          | string            | required | Payload kind from the twenty-six kind sections below.                                                                                             |
+| `kind`          | string            | required | Payload kind from the twenty-seven kind sections below.                                                                                           |
 | `origin`        | [Origin](#origin) | required | Source of this notification.                                                                                                                      |
 | `severity`      | string            | required | `info`, `warning`, or `error`, in increasing order.                                                                                               |
 | `needsReload`   | boolean           | required | Whether completed changes need a reload: `/reload` in Pi's terminal, `/claude:plugin reload` over RPC. A one-shot run loads them at its next run. |
@@ -602,6 +602,21 @@ What `/claude:plugin reload` reports right before Pi reloads (RELOADCMD-D1). Pi 
 <!-- fields: kind:reload-started -->
 
 <!-- use: common-fields -->
+
+<!-- /fields -->
+
+#### state-generation-refused
+
+A command refused because this release does not read one scope's `state.json`. The command changed nothing. The text names `/claude:plugin reset --scope <scope>`, which rebuilds it. Its origin is always `command`, severity is always `error`, and `needsReload` is always `false`. It is the command's outcome.
+
+<!-- fields: kind:state-generation-refused -->
+
+<!-- use: common-fields -->
+
+| Field path | Type   | Presence | Meaning                                                                                                                              |
+| ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `scope`    | Scope  | required | Scope whose `state.json` this release does not read.                                                                                 |
+| `found`    | string | required | The `schemaVersion` the file holds, as decimal text: `none` when the file has no `schemaVersion`, `unknown` when it is not a number. |
 
 <!-- /fields -->
 

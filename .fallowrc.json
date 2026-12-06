@@ -5,7 +5,11 @@
   "ignoreExports": [
     {
       "file": "extensions/pi-claude-marketplace/shared/notification-dispatch.ts",
-      "exports": ["notifyStateGenerationSkipped"]
+      "exports": ["notifyStateGenerationSkipped", "notifyStateGenerationRefused"]
+    },
+    {
+      "file": "extensions/pi-claude-marketplace/shared/notification-grammar.ts",
+      "exports": ["stateGenerationRefusalText"]
     }
   ],
   "production": {

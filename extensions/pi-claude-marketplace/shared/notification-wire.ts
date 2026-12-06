@@ -966,6 +966,21 @@ const STATE_GENERATION_SKIPPED_PAYLOAD = Type.Object(
 );
 
 /**
+ * GEN-03: a command refused, and changed nothing, because a scope's
+ * `state.json` holds a generation this build does not read. It is the
+ * command's outcome.
+ */
+const STATE_GENERATION_REFUSED_PAYLOAD = Type.Object(
+  {
+    ...RAW_ENVELOPE_FIELDS,
+    kind: Type.Literal("state-generation-refused"),
+    scope: SCOPE,
+    found: Type.String({ minLength: 1 }),
+  },
+  { additionalProperties: false },
+);
+
+/**
  * WIRE-01 / D-01..D-03: the one payload union, keyed by `kind`. Kinds appear
  * in their declared order. D-12: production reads only its static type.
  */
@@ -994,6 +1009,7 @@ export const NOTIFICATION_PAYLOAD_SCHEMA = Type.Union([
   HOOK_NOTICE_PAYLOAD,
   RELOAD_STARTED_PAYLOAD,
   STATE_GENERATION_SKIPPED_PAYLOAD,
+  STATE_GENERATION_REFUSED_PAYLOAD,
   Type.Object(
     {
       schemaVersion: Type.Literal(1),

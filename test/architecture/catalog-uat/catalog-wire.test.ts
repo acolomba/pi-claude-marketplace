@@ -42,6 +42,7 @@ import {
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
+  notifyStateGenerationRefused,
   notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
   notifyUsageError,
@@ -184,6 +185,11 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
     commandId: "plugin reload",
     invocationId: "raw-reload-started",
   },
+  "state-generation-refused": {
+    kind: "command",
+    commandId: "plugin install",
+    invocationId: "raw-state-generation-refused",
+  },
 };
 
 /**
@@ -268,6 +274,7 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
   },
   "hook-notice": { kind: "hook-notice", text: "UserPromptSubmit says: remember the tests" },
   "reload-started": { kind: "reload-started" },
+  "state-generation-refused": { kind: "state-generation-refused", scope: "user", found: "none" },
 };
 
 /** The message the byte contract notifies for `fixture`, with the list label it injects. */
@@ -357,6 +364,9 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       return;
     case "reload-started":
       notifyReloadStarted(ctx, run);
+      return;
+    case "state-generation-refused":
+      notifyStateGenerationRefused(ctx, run, surface.scope, surface.found);
       return;
   }
 }
@@ -502,7 +512,7 @@ function realPayloads(): {
   }));
 }
 
-test("WIRE-02: the retained inventory and separate command error cover all 25 kinds", () => {
+test("WIRE-02: the retained inventory and separate command error cover all 26 kinds", () => {
   // arrange
   const error = resolveCommandError(new Error("operation failed"), false);
   const origin = {
@@ -537,12 +547,13 @@ test("WIRE-02: the retained inventory and separate command error cover all 25 ki
     "reconcile-applied-cascade",
     "reconcile-pending-empty",
     "reload-started",
+    "state-generation-refused",
     "state-generation-skipped",
     "stop-override-cap",
     "usage-error",
     "usage-info",
   ]);
-  assert.strictEqual(PRESENTED.length, 350);
+  assert.strictEqual(PRESENTED.length, 351);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));

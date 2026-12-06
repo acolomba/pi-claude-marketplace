@@ -35,12 +35,14 @@ import {
   type PluginUpdatedMessage,
   type PluginUpdateSkippedMessage,
   type PluginStatus,
+  type RawSurface,
   type Reason,
   type ReconcileAbortedSurface,
   type ReconcilePendingEmptyMessage,
   type ReloadStartedSurface,
   type RetainedWorkflowStaging,
   type Severity,
+  type StateGenerationRefusedSurface,
   type StateGenerationSkippedSurface,
   type StatusToken,
   type StopOverrideCapSurface,
@@ -543,6 +545,22 @@ void ({
   // @ts-expect-error GEN-02: the warning carries no text read from the file
   reason: "unreadable",
 } satisfies StateGenerationSkippedSurface);
+// GEN-03: the refusal is a command outcome, not a load surface.
+void ({
+  kind: "state-generation-refused",
+  scope: "project",
+  found: "unknown",
+} satisfies StateGenerationRefusedSurface);
+void ({ kind: "state-generation-refused", scope: "user", found: "3" } satisfies RawSurface);
+// @ts-expect-error GEN-03: a refusal is not a load surface
+void ({ kind: "state-generation-refused", scope: "user", found: "3" } satisfies LoadSurface);
+void ({
+  kind: "state-generation-refused",
+  scope: "user",
+  found: "3",
+  // @ts-expect-error GEN-03: the refusal carries no text read from the file
+  reason: "unreadable",
+} satisfies StateGenerationRefusedSurface);
 void ({
   kind: "stop-override-cap",
   pluginId: "official:guard",

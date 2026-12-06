@@ -122,6 +122,7 @@ function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentatio
     case "usage-info":
     case "autoapply-status":
     case "reload-started":
+    case "state-generation-refused":
     case "internal-error":
       return true;
     case "diagnostic":
@@ -355,6 +356,19 @@ export function notifyAutoapplyStatus(
  */
 export function notifyReloadStarted(ctx: NotificationContext, run: NotificationRun): void {
   emitPresentation(ctx, run, resolveRawSurface({ kind: "reload-started" }));
+}
+
+/**
+ * GEN-03: sends the outcome of a command that refused, and changed nothing,
+ * because `scope`'s `state.json` holds a generation this build does not read.
+ */
+export function notifyStateGenerationRefused(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  scope: Scope,
+  found: string,
+): void {
+  emitPresentation(ctx, run, resolveRawSurface({ kind: "state-generation-refused", scope, found }));
 }
 
 /**
