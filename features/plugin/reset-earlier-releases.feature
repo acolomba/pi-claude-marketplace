@@ -1,0 +1,65 @@
+Feature: Plugin reset earlier releases
+
+  Reset rebuilds a scope that an earlier release wrote: it writes the missing claude-plugins.json
+  from the old installation record, and it removes the mcp.json entries and agent files that only
+  earlier releases created (RST-05, RST-06). Records and files in each release's own shape stand
+  in for the upgrade, and a local marketplace for a published one.
+
+  Background:
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | alpha | 1.0.0   |
+
+  @mcp
+  Scenario: Reset removes the marked mcp.json entries of a plugin the config does not declare and keeps the user's own server
+    Given the published plugin "alpha" of the marketplace "fixtures" declares the mcp server "srv"
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the mcp.json file of the project scope holds this text, as release 0.19.2 wrote it:
+      """
+      {
+        "mcpServers": {
+          "mine": {
+            "command": "pi-features-users-own-mcp-server"
+          },
+          "srv": {
+            "command": "pi-features-absent-mcp-server",
+            "args": [],
+            "env": {
+              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/alpha",
+              "CLAUDE_PLUGIN_DATA": "{project dir}/.pi/pi-claude-marketplace/data/fixtures/alpha"
+            },
+            "_piClaudeMarketplace": {
+              "plugin": "alpha",
+              "marketplace": "fixtures"
+            }
+          }
+        }
+      }
+
+      """
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | added              | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the mcp configuration file "mcp.json" of the project scope holds this text:
+      """
+      {
+        "mcpServers": {
+          "mine": {
+            "command": "pi-features-users-own-mcp-server"
+          }
+        }
+      }
+
+      """
