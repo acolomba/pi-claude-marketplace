@@ -2611,7 +2611,7 @@ describe("mcpConfigNoticeSurfaces", () => {
     ]);
   });
 
-  test("AFILE-06: a restore for another server, scope or file leaves the override-kept notice standing", () => {
+  test("AFILE-06: a restore for another server or scope leaves the override-kept notice standing", () => {
     // arrange
     const overrideKept = {
       kind: "override-kept",
@@ -2627,7 +2627,6 @@ describe("mcpConfigNoticeSurfaces", () => {
       overrideKept,
       { kind: "override-restored", scope: "project", file: "mcp-adapter.json", server: "other" },
       { kind: "override-restored", scope: "user", file: "mcp-adapter.json", server: "srv" },
-      { kind: "override-restored", scope: "project", file: "mcp.json", server: "srv" },
     ]);
 
     // assert

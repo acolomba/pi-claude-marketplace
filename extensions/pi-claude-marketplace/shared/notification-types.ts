@@ -1430,7 +1430,7 @@ export interface McpOverrideKeptNotice {
 export interface McpOverrideRestoredNotice {
   readonly kind: "override-restored";
   readonly scope: Scope;
-  readonly file: "mcp-adapter.json" | "mcp.json";
+  readonly file: "mcp-adapter.json";
   readonly server: string;
 }
 

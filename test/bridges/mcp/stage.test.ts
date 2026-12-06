@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
@@ -17,6 +17,8 @@ import {
   McpServerCollisionError,
   McpServerKeyCollisionError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
+import { ManualRecoveryError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
 import type { PreparedMcpStaging } from "../../../extensions/pi-claude-marketplace/bridges/mcp/types.ts";
@@ -3810,6 +3812,42 @@ describe("replacePreparedMcp", () => {
     );
   });
 
+  test("removes the mcp-adapter.json it failed to create and rethrows the write failure", async (t) => {
+    // arrange
+    if (!(await chmodDeniesThisProcess())) {
+      throw new Error(`the write failure cannot be provoked. ${CHMOD_DENIAL_HINT}`);
+    }
+
+    const { cwd, locations } = await createProjectScope(t, "mcp-replace-write-failure-");
+    const prepared = await prepareStageMcpServers({
+      locations,
+      cwd,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      pluginRoot: path.join(cwd, "plugins", "acme"),
+      pluginData: path.join(cwd, "data", "acme"),
+      env: {},
+      options: undefined,
+      servers: { server: { command: "node" } },
+    });
+    const parentDirectory = path.dirname(locations.mcpAdapterJsonPath);
+    await mkdir(parentDirectory, { recursive: true });
+    await chmod(parentDirectory, 0o555);
+
+    // act
+    const failure = await replacePreparedMcp(prepared).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    await chmod(parentDirectory, 0o755);
+
+    // assert
+    assert.ok(failure instanceof Error);
+    assert.equal(failure instanceof ManualRecoveryError, false);
+    assert.equal((failure as NodeJS.ErrnoException).code, "EACCES");
+    assert.strictEqual(await pathExists(locations.mcpAdapterJsonPath), false);
+  });
+
   test("RMV-03: replaces the target and leaves the scope's mcp.json byte for byte", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "mcp-replace-legacy-");
@@ -3850,6 +3888,33 @@ describe("rollbackMcpReplacement", () => {
     // assert
     assert.deepStrictEqual(leaks, []);
     assert.strictEqual(Object.isFrozen(leaks), true);
+  });
+
+  test("leaves mcp-adapter.json in place when the replacement found its bytes already there", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-rollback-unchanged-");
+    const prepared = await prepareStageMcpServers({
+      locations,
+      cwd,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      pluginRoot: path.join(cwd, "plugins", "acme"),
+      pluginData: path.join(cwd, "data", "acme"),
+      env: {},
+      options: undefined,
+      servers: { server: { command: "node" } },
+    });
+    await replacePreparedMcp(prepared);
+    const stagedBytes = await readFile(locations.mcpAdapterJsonPath, "utf8");
+    const replacement = await replacePreparedMcp(prepared);
+
+    // act
+    const leaks = await rollbackMcpReplacement(replacement);
+
+    // assert
+    assert.deepStrictEqual(leaks, []);
+    assert.strictEqual(Object.isFrozen(leaks), true);
+    assert.strictEqual(await readFile(locations.mcpAdapterJsonPath, "utf8"), stagedBytes);
   });
 
   test("removes mcp-adapter.json when replacement created the document", async (t) => {
