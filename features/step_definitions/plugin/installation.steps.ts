@@ -563,6 +563,14 @@ Then(
 );
 
 Then(
+  "the installation record of the {word} scope has schema version {int}",
+  async function (this: ScenarioWorld, scope: string, schemaVersion: number) {
+    const state = await readRecordFile(this, scope);
+    assert.strictEqual(Reflect.get(state, "schemaVersion"), schemaVersion);
+  },
+);
+
+Then(
   "the data directory of {string} in the {word} scope holds these files:",
   async function (this: ScenarioWorld, id: string, scope: string, table: DataTable) {
     assert.deepStrictEqual(await fileRows(pluginDataDirectory(this, scope, id)), table.raw());
