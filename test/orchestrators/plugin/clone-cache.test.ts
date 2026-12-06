@@ -45,7 +45,10 @@ import {
   seedSameRepoPluginMirrors,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/clone-cache.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   GitCommandError,
   GitHubTransportsFailedError,
@@ -1881,7 +1884,7 @@ void test("D-SG-10: a second refresh right after a replacing one is current, che
 /** Saves a record whose plugin root is `resolvedSource` into the scope's state. */
 async function saveRecordAt(locations: ScopedLocations, resolvedSource: string): Promise<void> {
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: marketplaceRecord("mp", "project", locations.extensionRoot, {
         legacy: pluginRecord(resolvedSource, true),
@@ -2559,7 +2562,7 @@ async function saveMarketplace(
   source: unknown,
 ): Promise<void> {
   const state: ExtensionState = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       marketplace: {
         addedFromCwd: "/workspace",

@@ -21,6 +21,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { GitCommandError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -185,7 +186,7 @@ async function seedAddedMarketplace(
   // D-PL5-17: a re-add repairs a recorded marketplace whose checkout is gone.
   await mkdir(marketplaceRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: { "claude-plugins-official": addedMarketplaceRecord(cwd, marketplaceRoot) },
   });
   await writeFile(
@@ -291,7 +292,7 @@ test("D-PL8-19: adds the canonical marketplace, whose autoupdate is on by defaul
   // assert
   assert.deepStrictEqual(notifications, [{ message: BOOTSTRAP_ADDED }]);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       "claude-plugins-official": {
         ...addedMarketplaceRecord(cwd, marketplaceRoot),
@@ -556,7 +557,7 @@ test("writes into the user scope only and leaves the project scope absent", asyn
   // assert
   assert.deepStrictEqual(await retryTree(projectLocations.scopeRoot), []);
   assert.deepStrictEqual(await loadState(projectLocations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   assert.deepStrictEqual(await retryTree(locations.scopeRoot), bootstrappedScopeTree());
@@ -588,7 +589,7 @@ test("propagates a clone failure silently", async (t) => {
   );
   assert.deepStrictEqual(notifications, []);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   assert.deepStrictEqual(await retryTree(locations.scopeRoot), failedAddScopeTree());
@@ -631,7 +632,7 @@ test("D-SG-22: renders a failed add as marketplace add does, naming its clone, a
     },
   ]);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   assert.deepStrictEqual(await retryTree(locations.scopeRoot), failedAddScopeTree());
@@ -645,7 +646,7 @@ test("MPA-01 / D-SG-22: refuses a different source under the official name as a 
   await mkdir(locations.extensionRoot, { recursive: true });
   const marketplaceRoot = await locations.sourceCloneDir("claude-plugins-official");
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       "claude-plugins-official": {
         ...addedMarketplaceRecord(cwd, marketplaceRoot),

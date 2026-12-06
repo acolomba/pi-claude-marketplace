@@ -27,6 +27,7 @@ import {
   writeReEnabledCascadeMemberConfigEntries,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-results.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
   InvalidGitHubBaseUrlError,
@@ -83,7 +84,7 @@ function pluginRecord(overrides: Partial<PluginInstallRecord> = {}): PluginInsta
 
 function stateWith(record: PluginInstallRecord, sourceRoot = "/market"): ExtensionState {
   return {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -480,7 +481,7 @@ describe("promotion", () => {
     const outcomes = await Promise.all([
       promoteDependencyRecord({
         ...baseArgs,
-        state: { schemaVersion: 3, marketplaces: {} },
+        state: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
       }),
       promoteDependencyRecord({ ...baseArgs, state: stateWith(records[1]) }),
       promoteDependencyRecord({
@@ -624,7 +625,7 @@ describe("promotion", () => {
       JSON.stringify({ name: "app", version: "1.2.3", userConfig }),
     );
     const state: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: { mp: { ...marketplace, name: "mp" } },
     };
     const sink: CascadeFailureSink = { mcpConfigNotices: [] };
@@ -683,7 +684,7 @@ describe("promotion", () => {
       JSON.stringify({ mcpServers: { events: { type: "sse", url: "http://127.0.0.1:9/sse" } } }),
     );
     const state: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: { mp: { ...marketplace, name: "mp" } },
     };
 
@@ -898,7 +899,7 @@ describe("declaration policy", () => {
       unknownSource,
     );
     const allowed = standaloneMarketplaceRefusal({ marketplace: "mp" }, neither, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
 
@@ -1008,7 +1009,7 @@ describe("declaration policy", () => {
       }),
       declareInstalledPlugin({
         ...base,
-        state: { schemaVersion: 3, marketplaces: {} },
+        state: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
         orchestrated: false,
       }),
     ]);

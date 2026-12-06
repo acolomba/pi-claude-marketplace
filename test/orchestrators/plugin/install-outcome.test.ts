@@ -18,6 +18,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   AgentTargetOccupiedError,
@@ -211,7 +212,7 @@ async function seedPlugin(
   }
 
   const state: ExtensionState = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [marketplaceName]: {
         name: marketplaceName,
@@ -255,7 +256,7 @@ async function seedPlugin(
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, { ...state, marketplaces: { ...state.marketplaces } });
   if (scope === "user") {
-    return { pluginRoot, state: { marketplaces: {}, schemaVersion: 2 } };
+    return { pluginRoot, state: { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION } };
   }
 
   return { pluginRoot, state: await loadState(locations.extensionRoot) };
@@ -265,7 +266,7 @@ test("returns the marketplace-absent discriminant without mutating state", async
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-absent-");
   const locations = locationsFor("project", environment.cwd);
-  const state: ExtensionState = { marketplaces: {}, schemaVersion: 2 };
+  const state: ExtensionState = { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION };
 
   // act
   const ledgerOutcome = await runInstallLedger(state, locations, {
@@ -282,7 +283,7 @@ test("returns the marketplace-absent discriminant without mutating state", async
 
   // assert
   assert.deepStrictEqual(ledgerOutcome, { kind: "marketplace-absent" });
-  assert.deepStrictEqual(state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("projects the complete empty-plugin summary and preserves a caller pin", async (t) => {
@@ -1562,7 +1563,7 @@ test("CMP-3 / LAYER-07: an add that throws propagates its error and writes no pr
 
   // assert
   await assert.rejects(operation, (error: unknown) => error === addError);
-  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
   assert.deepStrictEqual(addedMarketplaces, []);
   assert.equal(transaction.runPhases.mock.callCount(), 0);
 });
@@ -1591,7 +1592,7 @@ test("CMP-3 / WR-04: an add failure the add classifies carries its reason and a 
     );
     return true;
   });
-  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("CMP-3 / D-SG-31: an add that meets an authentication challenge carries its reason, remedy, and git's output", async (t) => {
@@ -1642,7 +1643,7 @@ test("CMP-3 / D-SG-31: an add that meets an authentication challenge carries its
     );
     return true;
   });
-  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("CMP-3 / LAYER-07: a user record whose source the add refuses fails as an unsupported source", async (t) => {
@@ -1671,7 +1672,7 @@ test("CMP-3 / LAYER-07: a user record whose source the add refuses fails as an u
     );
     return true;
   });
-  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("CMP-3 / LAYER-07: a plugin the user record's manifest does not list fails before the add", async (t) => {
@@ -1699,7 +1700,7 @@ test("CMP-3 / LAYER-07: a plugin the user record's manifest does not list fails 
     });
     return true;
   });
-  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("CMP-3 / LAYER-07: an install with no list of added marketplaces still installs through the add", async (t) => {
@@ -4151,21 +4152,21 @@ test("UPD-DEP-D1: previewInstall reads a marketplace only the user scope records
     previewInstall(seeded.state, locations, projectInstallOptions(environment.cwd)),
     PluginShapeError,
   );
-  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("UPD-DEP-D1: previewInstall leaves a marketplace neither scope records to the ledger", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-preview-absent-");
   const locations = locationsFor("project", environment.cwd);
-  const state: ExtensionState = { marketplaces: {}, schemaVersion: 2 };
+  const state: ExtensionState = { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION };
 
   // act
   const commit = await previewInstall(state, locations, projectInstallOptions(environment.cwd));
 
   // assert
   assert.strictEqual(commit, undefined);
-  assert.deepStrictEqual(state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("D-PL4-01: previewInstall answers the commit a git source's preflight resolved", async (t) => {

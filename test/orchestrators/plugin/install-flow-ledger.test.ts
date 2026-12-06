@@ -40,6 +40,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { McpServerCollisionError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
@@ -824,7 +825,7 @@ async function seedPathMarketplaceWithPlugin(opts: {
   await mkdir(locations.extensionRoot, { recursive: true });
 
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [marketplaceName]: {
         name: marketplaceName,
@@ -9088,7 +9089,7 @@ test("D-04-01: a cascade records its root as explicit and its dependency as a de
 
       // assert
       assert.deepStrictEqual(await readPersistedProvenance(locations.stateJsonPath, "mp"), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         provenance: { hello: "explicit", "some-other-plugin": "dependency" },
       });
     } finally {
@@ -9124,7 +9125,7 @@ test("D-04-01: a plugin declaring no dependencies records its single member as e
 
       // assert
       assert.deepStrictEqual(await readPersistedProvenance(locations.stateJsonPath, "mp"), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         provenance: { hello: "explicit" },
       });
     } finally {
@@ -12260,7 +12261,7 @@ async function seedGitSourceMarketplace(opts: {
   const locations = locationsFor(scope, opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   const state: ExtensionState = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.marketplaceName]: {
         name: opts.marketplaceName,
@@ -17203,7 +17204,7 @@ test("MISS-01 / D-09-05: the entry point installs the missing dependency and its
         ["some-other-plugin@mp", "secrets-vault@mp"],
       );
       assert.deepStrictEqual(await readPersistedProvenance(locations.stateJsonPath, "mp"), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         provenance: { "secrets-vault": "dependency", "some-other-plugin": "dependency" },
       });
       const after = await loadState(locations.extensionRoot);

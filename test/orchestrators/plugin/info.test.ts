@@ -64,7 +64,10 @@ import {
   locationsFor,
   type ScopedLocations,
 } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { softDepStatus } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import {
   GitCommandError,
@@ -1718,7 +1721,7 @@ test("WR-03: marketplace.json missing on disk surfaces `{source missing}` failur
     await mkdir(path.dirname(manifestPath), { recursive: true });
 
     await saveState(locations.extensionRoot, {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -1767,7 +1770,7 @@ test("BOUND-01: a manifest READ FAILURE with an installed record present still r
     await mkdir(path.dirname(manifestPath), { recursive: true });
 
     await saveState(locations.extensionRoot, {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -2797,7 +2800,7 @@ test("NFR-5 end-to-end: github-source marketplace record resolves plugin info fr
     await mkdir(path.join(mpRoot, "local-plug", "skills", "s1"), { recursive: true });
 
     await saveState(locations.extensionRoot, {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "gh-mp": {
           name: "gh-mp",
