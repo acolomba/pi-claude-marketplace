@@ -107,3 +107,47 @@ Feature: Plugin state generation
       | command           | description            |
       | /skill:demo-skill | A skill of demo 1.0.0. |
     Then the files of the project scope are unchanged
+
+  Scenario: A fresh install writes the current generation, and the next load reports nothing (GEN-01, GEN-04)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user reloads pi
+    Then the session reports no results
+    Then the installation record of the project scope has schema version 4
+
+  Scenario: After a reset, a scope that release 0.23.0 left loads with no warning at the current generation (GEN-01, D-NBC-05)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    Given the user has run "/claude:plugin reset --scope project"
+    When the user reloads pi
+    Then the session reports no results
+    Then the installation record of the project scope has schema version 4
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
+
+  Scenario: With autoapply on, a load skips a project scope that release 0.23.0 left and applies nothing there (GEN-02, AAP-02)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given a config in scope project and layer base, with this text:
+      """
+      { "autoapply": true }
+      """
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    Given the files of the project scope are remembered
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                     | severity | needs reload | scope   | found |
+      | state-generation-skipped | warning  | false        | project | 3     |
+    Then the files of the project scope are unchanged
+
+  Scenario: Reloading over rpc reports that the reload started, then the warning for a project scope that release 0.23.0 left (GEN-02)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    When the user runs "/claude:plugin reload"
+    Then the command reports these results:
+      | kind                     | severity | needs reload | scope   | found |
+      | reload-started           | info     | false        |         |       |
+      | state-generation-skipped | warning  | false        | project | 3     |
