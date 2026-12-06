@@ -2918,6 +2918,18 @@ const RAW_CASES: {
       reason: "EACCES",
     },
   },
+  "state-generation-skipped": {
+    surface: { kind: "state-generation-skipped", scope: "user", found: "unknown" },
+    expected: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "state-generation-skipped",
+      severity: "warning",
+      needsReload: false,
+      scope: "user",
+      found: "unknown",
+    },
+  },
   "mcp-config-notices": {
     surface: {
       kind: "mcp-config-notices",

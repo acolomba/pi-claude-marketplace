@@ -567,6 +567,46 @@ test("RELOADCMD-D1: rejects a reload-started payload that carries a field beyond
   assert.strictEqual(valid, false);
 });
 
+const STATE_GENERATION_SKIPPED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[23];
+
+function stateGenerationSkippedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "load" },
+    kind: "state-generation-skipped",
+    severity: "warning",
+    needsReload: false,
+    scope: "project",
+    found: "3",
+  };
+}
+
+test("GEN-02: accepts a load-origin state-generation-skipped payload", () => {
+  // arrange
+  const payload = stateGenerationSkippedPayload();
+
+  // act
+  const errors = leafErrors(STATE_GENERATION_SKIPPED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, []);
+  assert.strictEqual(valid, true);
+});
+
+test("GEN-02: rejects a state-generation-skipped payload with an empty found value", () => {
+  // arrange
+  const payload = { ...stateGenerationSkippedPayload(), found: "" };
+
+  // act
+  const errors = leafErrors(STATE_GENERATION_SKIPPED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, [{ keyword: "minLength", instancePath: "/found" }]);
+  assert.strictEqual(valid, false);
+});
+
 function mcpConfigNoticesPayload(notices: readonly unknown[]): Record<string, unknown> {
   return {
     schemaVersion: 1,

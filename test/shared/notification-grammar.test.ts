@@ -2424,6 +2424,13 @@ const RAW_SURFACE_ROWS: {
       "warning",
     ],
   },
+  "state-generation-skipped": {
+    surface: { kind: "state-generation-skipped", scope: "user", found: "3" },
+    expectedArguments: [
+      "user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user to rebuild it.",
+      "warning",
+    ],
+  },
   "usage-error": {
     surface: {
       kind: "usage-error",
@@ -2712,6 +2719,15 @@ for (const { title, surface, expectedArguments } of [
     },
     expectedArguments: [
       "Plugin MCP servers in mcp.json need attention.\n\nLeft in mcp.json:\n  The user-scope move stopped: state.json is locked. The next /reload tries again.",
+      "warning",
+    ],
+  },
+  {
+    title:
+      "names the project scope and its reset in a skipped-generation warning with no schema version (GEN-02)",
+    surface: { kind: "state-generation-skipped", scope: "project", found: "none" },
+    expectedArguments: [
+      "project scope skipped: this release does not read its state.json (schema version none). Run /claude:plugin reset --scope project to rebuild it.",
       "warning",
     ],
   },

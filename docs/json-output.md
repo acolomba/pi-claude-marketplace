@@ -178,7 +178,7 @@ Every kind includes these fields. The `internal-error` kind narrows origin and s
 | Field path      | Type              | Presence | Meaning                                                                                                                                           |
 | --------------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemaVersion` | integer `1`       | required | Payload compatibility version.                                                                                                                    |
-| `kind`          | string            | required | Payload kind from the twenty-five kind sections below.                                                                                            |
+| `kind`          | string            | required | Payload kind from the twenty-six kind sections below.                                                                                             |
 | `origin`        | [Origin](#origin) | required | Source of this notification.                                                                                                                      |
 | `severity`      | string            | required | `info`, `warning`, or `error`, in increasing order.                                                                                               |
 | `needsReload`   | boolean           | required | Whether completed changes need a reload: `/reload` in Pi's terminal, `/claude:plugin reload` over RPC. A one-shot run loads them at its next run. |
@@ -518,6 +518,21 @@ A load pass could not refresh one scope's plugin PATH.
 | ---------- | ------ | -------- | ------------------------------------------------ |
 | `scope`    | Scope  | required | Scope whose PATH refresh was skipped.            |
 | `reason`   | string | required | Free-text reason, outside the closed Reason set. |
+
+<!-- /fields -->
+
+#### state-generation-skipped
+
+A load skipped one scope, because this release does not read that scope's `state.json`. The text names `/claude:plugin reset --scope <scope>`, which rebuilds it. Its origin is `load`, severity is always `warning`, and `needsReload` is always `false`.
+
+<!-- fields: kind:state-generation-skipped -->
+
+<!-- use: common-fields -->
+
+| Field path | Type   | Presence | Meaning                                                                                                                              |
+| ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `scope`    | Scope  | required | Scope the load skipped.                                                                                                              |
+| `found`    | string | required | The `schemaVersion` the file holds, as decimal text: `none` when the file has no `schemaVersion`, `unknown` when it is not a number. |
 
 <!-- /fields -->
 

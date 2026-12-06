@@ -42,6 +42,7 @@ import {
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
+  notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
   notifyUsageError,
   notifyUsageInfo,
@@ -169,6 +170,7 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
   "stop-override-cap": { kind: "hook" },
   "reconcile-aborted": { kind: "load" },
   "plugin-path-skipped": { kind: "load" },
+  "state-generation-skipped": { kind: "load" },
   "mcp-config-notices": {
     kind: "command",
     commandId: "plugin install",
@@ -223,6 +225,7 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
     scope: "user",
     reason: "EACCES: permission denied, open '/home/user/.pi/agent/bin'",
   },
+  "state-generation-skipped": { kind: "state-generation-skipped", scope: "project", found: "3" },
   "mcp-config-notices": {
     kind: "mcp-config-notices",
     section: "variables-missing",
@@ -336,6 +339,9 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       return;
     case "plugin-path-skipped":
       notifyPluginPathSkipped(ctx, run, surface.scope, surface.reason);
+      return;
+    case "state-generation-skipped":
+      notifyStateGenerationSkipped(ctx, run, surface.scope, surface.found);
       return;
     case "mcp-config-notices":
       notifyMcpConfigNotices(ctx, run, surface.notices);
@@ -496,7 +502,7 @@ function realPayloads(): {
   }));
 }
 
-test("WIRE-02: the retained inventory and separate command error cover all 24 kinds", () => {
+test("WIRE-02: the retained inventory and separate command error cover all 25 kinds", () => {
   // arrange
   const error = resolveCommandError(new Error("operation failed"), false);
   const origin = {
@@ -531,11 +537,12 @@ test("WIRE-02: the retained inventory and separate command error cover all 24 ki
     "reconcile-applied-cascade",
     "reconcile-pending-empty",
     "reload-started",
+    "state-generation-skipped",
     "stop-override-cap",
     "usage-error",
     "usage-info",
   ]);
-  assert.strictEqual(PRESENTED.length, 349);
+  assert.strictEqual(PRESENTED.length, 350);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));

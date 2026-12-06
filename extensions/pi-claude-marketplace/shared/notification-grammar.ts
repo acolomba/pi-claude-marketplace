@@ -1493,6 +1493,12 @@ export function formatRawSurface(
         `plugin PATH not refreshed for ${surface.scope} scope (install state unreadable): ${surface.reason}`,
         RAW_SURFACE_SEVERITY[surface.kind],
       ];
+    case "state-generation-skipped":
+      // GEN-02: the warning names the reset; it needs no reload.
+      return [
+        `${surface.scope} scope skipped: this release does not read its state.json (schema version ${surface.found}). Run /claude:plugin reset --scope ${surface.scope} to rebuild it.`,
+        RAW_SURFACE_SEVERITY[surface.kind],
+      ];
     case "mcp-config-notices":
       return [
         composeMcpConfigNoticesText(surface.section, surface.notices),

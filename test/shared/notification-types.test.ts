@@ -41,6 +41,7 @@ import {
   type ReloadStartedSurface,
   type RetainedWorkflowStaging,
   type Severity,
+  type StateGenerationSkippedSurface,
   type StatusToken,
   type StopOverrideCapSurface,
   type UsageErrorSurface,
@@ -528,6 +529,20 @@ void ({ kind: "hook-notice", text: "UserPromptSubmit says: hi" } satisfies LoadS
 void ({ kind: "reload-started" } satisfies ReloadStartedSurface);
 // @ts-expect-error RELOADCMD-D1: the reload outcome reports no counts
 void ({ kind: "reload-started", plugins: 1 } satisfies ReloadStartedSurface);
+// GEN-02: the load warning names the skipped scope and the generation it found.
+void ({
+  kind: "state-generation-skipped",
+  scope: "user",
+  found: "3",
+} satisfies StateGenerationSkippedSurface);
+void ({ kind: "state-generation-skipped", scope: "project", found: "none" } satisfies LoadSurface);
+void ({
+  kind: "state-generation-skipped",
+  scope: "user",
+  found: "3",
+  // @ts-expect-error GEN-02: the warning carries no text read from the file
+  reason: "unreadable",
+} satisfies StateGenerationSkippedSurface);
 void ({
   kind: "stop-override-cap",
   pluginId: "official:guard",

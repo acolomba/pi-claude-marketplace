@@ -127,6 +127,7 @@ function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentatio
     case "diagnostic":
     case "reconcile-aborted":
     case "plugin-path-skipped":
+    case "state-generation-skipped":
     case "async-rewake-summary":
     case "stop-override-cap":
     case "mcp-config-notices":
@@ -271,6 +272,19 @@ export function notifyPluginPathSkipped(
   reason: string,
 ): void {
   emitLoadSurface(ctx, run, { kind: "plugin-path-skipped", scope, reason });
+}
+
+/**
+ * GEN-02: reports that the load skipped `scope`, because its `state.json`
+ * holds a generation this build does not read, and names the reset.
+ */
+export function notifyStateGenerationSkipped(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  scope: Scope,
+  found: string,
+): void {
+  emitLoadSurface(ctx, run, { kind: "state-generation-skipped", scope, found });
 }
 
 /**
