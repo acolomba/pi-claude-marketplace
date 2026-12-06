@@ -306,7 +306,7 @@ after Phase 4.
   2. A load in a scope whose `mcp.json` holds an entry the extension marked moves nothing, prints no move notice, and leaves `mcp.json` and `mcp-adapter.json` byte-identical (RMV-03).
   3. Installing, updating, and uninstalling a plugin with MCP servers leave a marked entry in `mcp.json` byte-identical, and the servers still reach `mcp-adapter.json` or Pi's built-in MCP (RMV-03).
   4. `persistence/migrate-config.ts`, `orchestrators/reconcile/mcp-migration.ts`, `bridges/mcp/legacy.ts`, and the `notifyMcpMigration` message family are gone with their unit tests, integration tests, and feature scenarios, and `npm run check` passes (RMV-02, RMV-03).
-**Plans**: 3/5 plans executed
+**Plans**: 4/5 plans executed
 **Wave 1**
 - [x] 04-01-PLAN.md — the MIG-01 first-run config migration goes, and in the same commit the D-NBC-06 fail-safe stops a scope with no `claude-plugins.json` whose plan would uninstall or remove something on one failed row in the load, the autoapply load, `apply`, `pending`, and `autoapply`; then the comments, the module README, the cucumber rules, and PROJECT.md (RMV-02). Wave 1, autonomous.
 - [x] 04-02-PLAN.md — the unstage behind `uninstall`, `disable`, and `prune`, the update swap, and the prune rollback touch only `mcp-adapter.json`, with `McpUnstagePartialError` gone; `legacy-entries.feature` with the uninstall and update scenarios (RMV-03). Wave 1, autonomous.
@@ -315,7 +315,7 @@ after Phase 4.
 - [x] 04-03-PLAN.md — the load-time MCP move goes: `mcp-migration.ts`, the move-only legacy functions and barrel re-exports, the recorded-sha presence probe, their tests, `legacy-move.feature`, and the live pi-mcp-adapter canary; the load scenario of `legacy-entries.feature` and the rewritten background-child scenario (RMV-03). Wave 2, autonomous.
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 04-04-PLAN.md — a throw out of the MCP load step becomes a failed `mcp-adapter.json` row in the scope's cascade; the step's names say "MCP load step", its notices go through `notifyMcpConfigNotices`, and the `mcp-migration` kind leaves the code, the wire, the schema, and `docs/json-output.md` (RMV-03). Wave 3, autonomous.
+- [x] 04-04-PLAN.md — a throw out of the MCP load step becomes a failed `mcp-adapter.json` row in the scope's cascade; the step's names say "MCP load step", its notices go through `notifyMcpConfigNotices`, and the `mcp-migration` kind leaves the code, the wire, the schema, and `docs/json-output.md` (RMV-03). Wave 3, autonomous.
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 04-05-PLAN.md — the install family's MCP stage reads and writes only `mcp-adapter.json`, `bridges/mcp/legacy.ts` goes, the install scenario of `legacy-entries.feature`, and the `leftover-removed` kind leaves the code, the wire, the schema, and `docs/json-output.md` (RMV-03). Wave 4, autonomous.
@@ -372,7 +372,7 @@ after Phase 4.
 | 1. Reset Command | 8/8 | Complete    | 2026-12-05 |
 | 2. Reset for Earlier Releases | 8/8 | Complete    | 2026-12-06 |
 | 3. Generation Stamp | 11/11 | Complete    | 2026-12-06 |
-| 4. Load Without Migrations | 3/5 | In Progress | - |
+| 4. Load Without Migrations | 4/5 | In Progress | - |
 | 5. Complete Records | 0/TBD | Not started | - |
 | 6. Legacy Fence | 0/TBD | Not started | - |
 | 7. Documentation | 0/TBD | Not started | - |
