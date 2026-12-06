@@ -3,7 +3,10 @@
 // AG-2 / AG-4 / D-07: load + save for agents-index.json. ENOENT-on-missing
 // returns an empty index, file-level corruption throws, per-row corruption
 // drops the row + accumulates messages into corruptions[] for the
-// caller to surface (IL-3 sanctioned warn path).
+// caller to surface.
+//
+// GEN-01: the index keeps its constant `schemaVersion` 1. A change to its
+// format raises the state generation (`STATE_SCHEMA_VERSION`) instead.
 //
 // AG-4 discipline:
 //   File-level (parse fail / missing schemaVersion / schemaVersion ≠ 1

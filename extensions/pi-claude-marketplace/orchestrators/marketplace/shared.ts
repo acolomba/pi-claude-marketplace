@@ -902,13 +902,8 @@ export function fsErrnoReason(
  * than losing the failure row, so an unreadable other scope degrades to the
  * plain `{marketplace not added}` token.
  *
- * Read-only and network-free (NFR-5), but NOT side-effect-free: `loadState`
- * normalizes a legacy record in place and fires a fire-and-forget
- * `persistMigratedState` write (ST-4) when it does. Probing the sibling scope
- * can therefore rewrite that scope's `state.json` to the current schema. The
- * write is best-effort and never observed here -- a failure surfaces through
- * the IL-3 sanctioned warn inside `persistMigratedState`, not through this
- * function's `boolean`.
+ * Read-only, network-free (NFR-5), and side-effect-free: `loadState` writes
+ * nothing (RMV-01).
  */
 export async function marketplaceInOtherScope(opts: {
   readonly cwd: string;

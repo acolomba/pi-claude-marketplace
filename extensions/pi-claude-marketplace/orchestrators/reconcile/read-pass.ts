@@ -302,10 +302,9 @@ async function readScopeLocked(
       // (1) Migrate FIRST -- generates a fresh `claude-plugins.json` from the
       // current `state.json` on first run (MIG-01). Idempotent: short-circuits
       // when config already exists (valid OR invalid). The surrounding lock
-      // covers the cross-process concurrent-first-load race; the D-13
-      // existsSync gate is observed at the transaction's internal loadState
-      // BEFORE this closure runs, preserving legacy-autoupdate capture (the
-      // field still lives on state at this point). WR-05: `tx.save()` is
+      // covers the cross-process concurrent-first-load race. A record of the
+      // current generation carries no `autoupdate`, so nothing is scrubbed.
+      // WR-05: `tx.save()` is
       // deliberately NEVER called -- the read pass mutates nothing on state,
       // so state.json stays byte-untouched.
       //

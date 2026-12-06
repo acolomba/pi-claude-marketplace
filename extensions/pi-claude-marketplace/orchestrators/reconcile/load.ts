@@ -29,14 +29,12 @@
 // this extension's factory) runs only the read-only pass below, for both
 // scopes. It never runs the autoapply apply step, and its AMIG-01 MCP move is a
 // no-op, so a child that loads this extension changes no installation state.
-// The MIG-01 config migration and `loadState`'s legacy migration still run:
-// both are idempotent, and the parent's load runs them before any child
-// exists. The child still prints pending's block.
+// The MIG-01 config migration still runs: it is idempotent, and the parent's
+// load runs it before any child exists. The child still prints pending's block.
 //
 // What still runs, per scope, project first (MSG-GR-3):
 //   - the shared locked read pass (`read-pass.ts`): the MIG-01 first-run
-//     config migration, the legacy state migration inside `loadState`, the
-//     LOAD-01 verdict and the plan. It writes nothing to state.json (WR-05);
+//     config migration, the LOAD-01 verdict and the plan. It writes nothing to state.json (WR-05);
 //   - the AMIG-01 MCP move (D-22), which skips the owners the plan names
 //     because `apply` installs or rewrites them (AMIG-04);
 //   - the per-session warnings: the unreadable declarer and the
