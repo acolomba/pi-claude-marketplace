@@ -64,7 +64,7 @@ List plugins available for installation:
 Install a plugin:
 
 ```text
-/claude:plugin install pr-review-toolkit@claude-plugins-official
+/claude:plugin install feature-dev@claude-plugins-official
 ```
 
 Add another marketplace:
@@ -82,7 +82,7 @@ List its plugins:
 Install another plugin:
 
 ```text
-/claude:plugin install context7-plugin@context7-marketplace
+/claude:plugin install context7@context7-marketplace
 ```
 
 Reload so that Pi picks up the new plugins:
@@ -94,7 +94,7 @@ Reload so that Pi picks up the new plugins:
 Run a plugin:
 
 ```text
-/pr-review-toolkit:review-pr
+/feature-dev:feature-dev Create a hello world program in TypeScript
 ```
 
 ### Name mapping
@@ -230,8 +230,8 @@ For example:
     }
   },
   "plugins": {
-    "pr-review-toolkit@claude-plugins-official": {},
-    "context7-plugin@context7-marketplace": {}
+    "feature-dev@claude-plugins-official": {},
+    "context7@context7-marketplace": {}
   }
 }
 ```
@@ -288,7 +288,7 @@ Commands write the base config of the user scope by default. To write the projec
 
 ```text
 /claude:plugin marketplace add upstash/context7 --local
-/claude:plugin install context7-plugin@context7-marketplace --local
+/claude:plugin install context7@context7-marketplace --local
 ```
 
 The `pending` and `apply` commands work on both scopes. To limit them to one scope, add `--scope user` or `--scope project`.
@@ -311,7 +311,7 @@ A plugin entry can disable its plugin. The plugin stays installed, but its compo
 {
   ...
   "plugins": {
-    "context7-plugin@context7-marketplace": { "enabled": false }
+    "context7@context7-marketplace": { "enabled": false }
   }
 }
 ```
@@ -319,8 +319,8 @@ A plugin entry can disable its plugin. The plugin stays installed, but its compo
 The `disable` and `enable` commands change a plugin and write its `enabled` key to the config.
 
 ```text
-/claude:plugin disable context7-plugin@context7-marketplace
-/claude:plugin enable context7-plugin@context7-marketplace
+/claude:plugin disable context7@context7-marketplace
+/claude:plugin enable context7@context7-marketplace
 ```
 
 For more information, see [Plugin enablement](docs/plugin-enablement.md).
@@ -343,13 +343,13 @@ Add a marketplace from a GitHub repository `owner/repo` shorthand.
 Add the same marketplace from a GitHub URL.
 
 ```text
-/claude:plugin marketplace add https://github.com/upstash/context7-marketplace
+/claude:plugin marketplace add https://github.com/upstash/context7
 ```
 
 Pin a GitHub marketplace to a branch, tag, or commit with a `#ref` suffix.
 
 ```text
-/claude:plugin marketplace add https://github.com/upstash/context7-marketplace#v1.0.30
+/claude:plugin marketplace add https://github.com/upstash/context7#master
 ```
 
 Add a marketplace from another `https://` git host, such as GitLab.
@@ -368,7 +368,7 @@ Add a marketplace from the local filesystem. The path can be a directory with `.
 Add a marketplace local to the current project with `--scope project`. The default scope is `user`.
 
 ```text
-/claude:plugin marketplace add upstash/context7-marketplace --scope project
+/claude:plugin marketplace add upstash/context7 --scope project
 ```
 
 List configured marketplaces.
@@ -445,19 +445,19 @@ Filter the list by plugin status, installed, available for installation, partial
 Show details for one plugin.
 
 ```text
-/claude:plugin info context7-plugin@context7-marketplace
+/claude:plugin info context7@context7-marketplace
 ```
 
 Install a plugin with the `<plugin>@<marketplace>` format.
 
 ```text
-/claude:plugin install context7-plugin@context7-marketplace
+/claude:plugin install context7@context7-marketplace
 ```
 
 Install in the project scope instead of the user scope.
 
 ```text
-/claude:plugin install context7-plugin@context7-marketplace --scope project
+/claude:plugin install context7@context7-marketplace --scope project
 ```
 
 A plugin can declare the other plugins it needs. The install adds them too, into the same scope. For more information, see [Dependency resolution](docs/dependency-resolution.md).
@@ -465,7 +465,7 @@ A plugin can declare the other plugins it needs. The install adds them too, into
 Update one installed plugin, every installed plugin from one marketplace, or all installed plugins.
 
 ```text
-/claude:plugin update context7-plugin@context7-marketplace
+/claude:plugin update context7@context7-marketplace
 /claude:plugin update @context7-marketplace
 /claude:plugin update
 ```
@@ -476,7 +476,7 @@ Update one installed plugin, every installed plugin from one marketplace, or all
 Reinstall one installed plugin, every installed plugin from one marketplace, or all installed plugins.
 
 ```text
-/claude:plugin reinstall context7-plugin@context7-marketplace
+/claude:plugin reinstall context7@context7-marketplace
 /claude:plugin reinstall @context7-marketplace
 /claude:plugin reinstall
 ```
@@ -491,19 +491,19 @@ Limit reinstall to one scope with `--scope user` or `--scope project`. The flag 
 Uninstall a plugin.
 
 ```text
-/claude:plugin uninstall context7-plugin@context7-marketplace
+/claude:plugin uninstall context7@context7-marketplace
 ```
 
 Keep the plugin's data directory with `--keep-data`.
 
 ```text
-/claude:plugin uninstall context7-plugin@context7-marketplace --keep-data
+/claude:plugin uninstall context7@context7-marketplace --keep-data
 ```
 
 Also remove the dependencies that no remaining plugin needs with `--prune`.
 
 ```text
-/claude:plugin uninstall context7-plugin@context7-marketplace --prune
+/claude:plugin uninstall context7@context7-marketplace --prune
 ```
 
 You can uninstall a plugin that another installed plugin needs. Its row names the enabled dependents as `{dependents unsatisfied}`. The next `/claude:plugin apply` installs the plugin again as a dependency, because the dependents still declare it. If that install fails, `apply` disables those dependents. For more information, see [Dependency resolution](docs/dependency-resolution.md).

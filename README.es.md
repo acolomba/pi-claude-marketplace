@@ -64,7 +64,7 @@ Lista los complementos disponibles para instalar:
 Instala un complemento:
 
 ```text
-/claude:plugin install pr-review-toolkit@claude-plugins-official
+/claude:plugin install feature-dev@claude-plugins-official
 ```
 
 Agrega otro mercado:
@@ -82,7 +82,7 @@ Lista sus complementos:
 Instala otro complemento:
 
 ```text
-/claude:plugin install context7-plugin@context7-marketplace
+/claude:plugin install context7@context7-marketplace
 ```
 
 Recarga para que Pi cargue los complementos nuevos:
@@ -94,7 +94,7 @@ Recarga para que Pi cargue los complementos nuevos:
 Ejecuta un complemento:
 
 ```text
-/pr-review-toolkit:review-pr
+/feature-dev:feature-dev Create a hello world program in TypeScript
 ```
 
 ### Mapeo de nombres
@@ -230,8 +230,8 @@ Por ejemplo:
     }
   },
   "plugins": {
-    "pr-review-toolkit@claude-plugins-official": {},
-    "context7-plugin@context7-marketplace": {}
+    "feature-dev@claude-plugins-official": {},
+    "context7@context7-marketplace": {}
   }
 }
 ```
@@ -288,7 +288,7 @@ De forma predeterminada, los comandos escriben la configuración base del ámbit
 
 ```text
 /claude:plugin marketplace add upstash/context7 --local
-/claude:plugin install context7-plugin@context7-marketplace --local
+/claude:plugin install context7@context7-marketplace --local
 ```
 
 Los comandos `pending` y `apply` actúan sobre los dos ámbitos. Para limitarlos a un ámbito, agrega `--scope user` o `--scope project`.
@@ -311,7 +311,7 @@ La entrada de un complemento puede desactivarlo. El complemento sigue instalado,
 {
   ...
   "plugins": {
-    "context7-plugin@context7-marketplace": { "enabled": false }
+    "context7@context7-marketplace": { "enabled": false }
   }
 }
 ```
@@ -319,8 +319,8 @@ La entrada de un complemento puede desactivarlo. El complemento sigue instalado,
 Los comandos `disable` y `enable` cambian un complemento y escriben su clave `enabled` en la configuración.
 
 ```text
-/claude:plugin disable context7-plugin@context7-marketplace
-/claude:plugin enable context7-plugin@context7-marketplace
+/claude:plugin disable context7@context7-marketplace
+/claude:plugin enable context7@context7-marketplace
 ```
 
 Para más información, consulta [Activación de complementos](docs/plugin-enablement.md).
@@ -343,13 +343,13 @@ Agrega un mercado desde la abreviatura de repositorio de GitHub `owner/repo`.
 Agrega el mismo mercado desde una URL de GitHub.
 
 ```text
-/claude:plugin marketplace add https://github.com/upstash/context7-marketplace
+/claude:plugin marketplace add https://github.com/upstash/context7
 ```
 
 Fija un mercado de GitHub a una rama, etiqueta o confirmación con un sufijo `#ref`.
 
 ```text
-/claude:plugin marketplace add https://github.com/upstash/context7-marketplace#v1.0.30
+/claude:plugin marketplace add https://github.com/upstash/context7#master
 ```
 
 Agrega un mercado desde otro host git `https://`, como GitLab.
@@ -368,7 +368,7 @@ Agrega un mercado desde el sistema de archivos local. La ruta puede ser un direc
 Agrega un mercado local al proyecto actual con `--scope project`. El ámbito predeterminado es `user`.
 
 ```text
-/claude:plugin marketplace add upstash/context7-marketplace --scope project
+/claude:plugin marketplace add upstash/context7 --scope project
 ```
 
 Lista los mercados configurados.
@@ -445,19 +445,19 @@ Filtra la lista por estado del complemento: instalado, disponible para instalaci
 Muestra detalles de un complemento.
 
 ```text
-/claude:plugin info context7-plugin@context7-marketplace
+/claude:plugin info context7@context7-marketplace
 ```
 
 Instala un complemento con el formato `<plugin>@<marketplace>`.
 
 ```text
-/claude:plugin install context7-plugin@context7-marketplace
+/claude:plugin install context7@context7-marketplace
 ```
 
 Instala en el ámbito del proyecto en lugar del ámbito de usuario.
 
 ```text
-/claude:plugin install context7-plugin@context7-marketplace --scope project
+/claude:plugin install context7@context7-marketplace --scope project
 ```
 
 Un complemento puede declarar los otros complementos que necesita. La instalación también los agrega, en el mismo ámbito. Para más información, consulta [Resolución de dependencias](docs/dependency-resolution.md).
@@ -465,7 +465,7 @@ Un complemento puede declarar los otros complementos que necesita. La instalaci�
 Actualiza un complemento instalado, todos los complementos instalados de un mercado, o todos los complementos instalados.
 
 ```text
-/claude:plugin update context7-plugin@context7-marketplace
+/claude:plugin update context7@context7-marketplace
 /claude:plugin update @context7-marketplace
 /claude:plugin update
 ```
@@ -476,7 +476,7 @@ Actualiza un complemento instalado, todos los complementos instalados de un merc
 Reinstala un complemento instalado, todos los complementos instalados de un mercado, o todos los complementos instalados.
 
 ```text
-/claude:plugin reinstall context7-plugin@context7-marketplace
+/claude:plugin reinstall context7@context7-marketplace
 /claude:plugin reinstall @context7-marketplace
 /claude:plugin reinstall
 ```
@@ -491,19 +491,19 @@ Limita la reinstalación a un ámbito con `--scope user` o `--scope project`. La
 Desinstala un complemento.
 
 ```text
-/claude:plugin uninstall context7-plugin@context7-marketplace
+/claude:plugin uninstall context7@context7-marketplace
 ```
 
 Conserva la carpeta de datos del complemento con `--keep-data`.
 
 ```text
-/claude:plugin uninstall context7-plugin@context7-marketplace --keep-data
+/claude:plugin uninstall context7@context7-marketplace --keep-data
 ```
 
 Elimina también las dependencias que ya no necesita ningún complemento restante con `--prune`.
 
 ```text
-/claude:plugin uninstall context7-plugin@context7-marketplace --prune
+/claude:plugin uninstall context7@context7-marketplace --prune
 ```
 
 Puedes desinstalar un complemento que otro complemento instalado necesita. Su fila nombra a los dependientes activados como `{dependents unsatisfied}`. El siguiente `/claude:plugin apply` vuelve a instalar el complemento como dependencia, porque los dependientes todavía lo declaran. Si esa instalación falla, `apply` desactiva esos dependientes. Para más información, consulta [Resolución de dependencias](docs/dependency-resolution.md).
