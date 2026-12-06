@@ -11,6 +11,8 @@ import { isOwnedAgentFile } from "../../bridges/agents/marker.ts";
 import { unstagePluginWorkflows } from "../../bridges/workflows/index.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 
+import { isPreTenAgentFile } from "./legacy/agent-marker.ts";
+
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { Dirent } from "node:fs";
 
@@ -55,9 +57,9 @@ export async function removeRecordedWorkflows(
 }
 
 /**
- * AG-5: removes each regular file of the agents directory that carries the
- * generated basename prefix and a marker. Any other file is the user's and
- * keeps its bytes.
+ * AG-5 / RST-05: removes each regular file of the agents directory that
+ * carries the generated basename prefix and the current marker or the pre-0.10
+ * marker. Any other file is the user's and keeps its bytes.
  */
 export async function removeOwnedAgents(agentsDir: string): Promise<RemovalFailure | undefined> {
   return removeListed({
@@ -112,7 +114,7 @@ function workflowFailure(
 }
 
 async function removeIfOwnedAgent(target: string): Promise<void> {
-  if ((await isOwnedAgentFile(target)).ok) {
+  if ((await isOwnedAgentFile(target)).ok || (await isPreTenAgentFile(target))) {
     await rm(target, { force: true });
   }
 }

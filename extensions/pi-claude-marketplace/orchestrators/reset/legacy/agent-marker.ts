@@ -1,4 +1,3 @@
-// fallow-ignore-file unused-file -- consumed once the reset sweep calls it (RST-05)
 // orchestrators/reset/legacy/agent-marker.ts
 //
 // RST-05: reset's own check for the agent files that releases before 0.10
