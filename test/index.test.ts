@@ -872,7 +872,7 @@ async function seedBlockingHookPlugin(cwd: string): Promise<void> {
   await writeFile(
     path.join(extensionRoot, "state.json"),
     JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         hooks: {
           name: "hooks",
@@ -892,6 +892,7 @@ async function seedBlockingHookPlugin(cwd: string): Promise<void> {
                 agents: [],
                 mcpServers: [],
                 hooks: ["hook-owner"],
+                workflows: [],
               },
               enabled: true,
               provenance: "explicit",
@@ -968,7 +969,7 @@ async function seedEnabledPlugin(
   await writeFile(
     path.join(extensionRoot, "state.json"),
     JSON.stringify({
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -1061,7 +1062,7 @@ async function seedEnabledPluginWithMissingDependency(
   await writeFile(
     path.join(extensionRoot, "state.json"),
     JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -1075,7 +1076,14 @@ async function seedEnabledPluginWithMissingDependency(
               version: "1.0.0",
               resolvedSource: plugRoot,
               compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
-              resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [] },
+              resources: {
+                skills: [],
+                prompts: [],
+                agents: [],
+                mcpServers: [],
+                hooks: [],
+                workflows: [],
+              },
               enabled: true,
               provenance: "explicit",
               installedAt: "2026-08-03T00:00:00.000Z",
@@ -1761,8 +1769,10 @@ test("ASTAT-01: /claude:plugin info shows the status pi-mcp-adapter last publish
   // arrange
   const scope = await createHermeticScope(t, "mcp-status");
   await seedRecordedMcpPlugin(scope.cwd);
-  // Each info command asks Pi once whether it trusts the project (BLT-05).
-  const first = await loadExtension(2, 2, { value: scope.cwd, reads: 2 }, 6, undefined, 2);
+  // Each info command asks Pi once whether it trusts the project (BLT-05), and
+  // reads the working directory twice: once for the GEN-03 generation check,
+  // once for the handler.
+  const first = await loadExtension(2, 2, { value: scope.cwd, reads: 4 }, 6, undefined, 2);
 
   // act
   await first.command.handler("info hello@mp --scope project", first.ctx);
@@ -1771,7 +1781,7 @@ test("ASTAT-01: /claude:plugin info shows the status pi-mcp-adapter last publish
     servers: [{ name: "plugin_hello_srv_", status: "connected" }],
   });
   await first.command.handler("info hello@mp --scope project", first.ctx);
-  const reloaded = await loadExtension(1, 1, { value: scope.cwd, reads: 1 }, 3, undefined, 1);
+  const reloaded = await loadExtension(1, 1, { value: scope.cwd, reads: 2 }, 3, undefined, 1);
   await reloaded.command.handler("info hello@mp --scope project", reloaded.ctx);
 
   // assert
@@ -1814,11 +1824,12 @@ test("keeps hook routing and command completion state inside each extension-load
   const ownerMarketplace = await seedMarketplaceSource(ownerCwd, "owned-rows", "hello");
   process.chdir(ownerCwd);
   // One probe for the command's notification run, which the add notification
-  // renders from (D-05), and one for the completion lookup.
+  // renders from (D-05), and one for the completion lookup. The add reads the
+  // working directory for the GEN-03 generation check and for its handler.
   const owner = await loadExtension(
     1,
     1 + PROBES_PER_COMPLETION,
-    { value: ownerCwd, reads: 1 },
+    { value: ownerCwd, reads: 2 },
     3,
     undefined,
     0,
@@ -2044,7 +2055,7 @@ test(
     const statePath = path.join(scope.cwd, ".pi", "pi-claude-marketplace", "state.json");
     const configPath = path.join(scope.cwd, ".pi", "claude-plugins.json");
     const expectedState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -2415,7 +2426,7 @@ test("attempts every skipped-scope PATH warning when every host notification thr
   );
   const invalidStateBytes = unreadableStateBytes();
   const validStateBytes = JSON.stringify({
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   const staleUserBin = path.join(scope.home, "stale-user", "bin");
@@ -2584,7 +2595,7 @@ async function seedUserOptionPlugin(agentDir: string): Promise<void> {
   await writeFile(
     path.join(extensionRoot, "state.json"),
     JSON.stringify({
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",

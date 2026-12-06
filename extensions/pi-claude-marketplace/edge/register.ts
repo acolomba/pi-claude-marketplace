@@ -89,6 +89,7 @@ import { makeUninstallHandler } from "./handlers/plugin/uninstall.ts";
 import { makeUpdateHandler } from "./handlers/plugin/update.ts";
 import { registerListMarketplacesTool, registerListPluginsTool } from "./handlers/tools.ts";
 import { routeClaudePlugin, selectClaudePluginRoute } from "./router.ts";
+import { runThroughStateGenerationGate } from "./state-generation-gate.ts";
 
 import type { InstallHooksRouting } from "../orchestrators/plugin/install-disable-cascade.ts";
 import type { UpdatePluginsFn } from "../orchestrators/plugin/update-flow.ts";
@@ -197,7 +198,9 @@ export function registerClaudePluginCommand(
     description: COMMAND_DESCRIPTION,
     // D-05 / D-07: one notification run per command invocation, opened
     // before routing, so every emission of the command reads one snapshot.
-    // A usage error opens its run too.
+    // A usage error opens its run too. GEN-03: the route runs through the
+    // state generation gate inside that run, so a refusal is the command's
+    // outcome.
     handler: (args, ctx) => {
       requireNotificationMode(ctx.mode);
       const route = selectClaudePluginRoute(args, handlers, ctx);
@@ -206,7 +209,10 @@ export function registerClaudePluginCommand(
           pi,
           ctx,
           route.commandId,
-          (run) => routeClaudePlugin(route, handlers, ctx, run),
+          (run) =>
+            runThroughStateGenerationGate(route, ctx, run, () =>
+              routeClaudePlugin(route, handlers, ctx, run),
+            ),
           { createInvocationId, createRecoveryId, openRun: openNotificationRun },
         ),
       ).then(() => reloadWhenRequested(reloadRequests, ctx));

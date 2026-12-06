@@ -67,6 +67,7 @@ import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { NODE_GIT_PROCESS } from "../../extensions/pi-claude-marketplace/platform/git-process.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
@@ -329,7 +330,7 @@ async function seedProjectMarketplaces(
   const extensionRoot = path.join(root, ".pi", "pi-claude-marketplace");
   await mkdir(extensionRoot, { recursive: true });
   await saveState(extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(
       marketplaceNames.map((name) => [name, marketplaceRecordIn(root, name)]),
     ),
@@ -388,7 +389,7 @@ async function seedPrunableScope(scope: Scope, cwd: string): Promise<ExtensionSt
   await mkdir(path.dirname(skillPath), { recursive: true });
   await writeFile(skillPath, "---\nname: orphan-skill\n---\nbody\n");
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -543,6 +544,12 @@ for (const mode of ["json", "rpc"]) {
         release = resolve;
       });
       let late!: () => void;
+      // GEN-03: the update starts after the asynchronous generation check, so
+      // the act waits for its first output.
+      let markStarted!: () => void;
+      const started = new Promise<void>((resolve) => {
+        markStarted = resolve;
+      });
       const origin = { kind: "command", commandId: "plugin update", invocationId: "run-list-1" };
       const progress = {
         customType: "claude-plugin",
@@ -609,6 +616,7 @@ for (const mode of ["json", "rpc"]) {
           };
 
           notifyDiagnostic(ctx, run, "Waiting.", ["Pending."]);
+          markStarted();
           await pending;
           if (ending === "success" || ending === "throw") {
             notify(ctx, run, {
@@ -642,7 +650,7 @@ for (const mode of ["json", "rpc"]) {
       ).then(() => {
         events.push("settled");
       });
-      await Promise.resolve();
+      await started;
       const beforeRelease = [...events];
       release();
       await command;
@@ -700,7 +708,7 @@ for (const mode of ["json", "rpc"]) {
         );
 
         await saveState(locations.extensionRoot, {
-          schemaVersion: 2,
+          schemaVersion: STATE_SCHEMA_VERSION,
           marketplaces: { demo: record },
         });
       }
@@ -1441,9 +1449,11 @@ for (const mode of ["json", "rpc"]) {
 
 for (const mode of ["json", "rpc"] as const) {
   for (const args of ["browse", "", " \t "]) {
-    test(`registered ${JSON.stringify(args)} refuses each browse invocation in ${mode} without state or UI access`, async () => {
+    test(`registered ${JSON.stringify(args)} refuses each browse invocation in ${mode} without UI access, reading state only for the generation check`, async (t) => {
       // arrange
+      const { cwd } = await createHermeticScope(t, "browse-refusal");
       const capture = createJsonCapture();
+      let cwdReads = 0;
       let invocation = 0;
       const { registration, verifyRegistrar } = registerCommandUnderTest({
         runs: 2,
@@ -1454,8 +1464,10 @@ for (const mode of ["json", "rpc"] as const) {
       const ctx = {
         mode,
         hasUI: mode === "rpc",
+        // GEN-03: the generation check is the one reader of the working directory.
         get cwd(): string {
-          throw new Error("Browse refusal must not load marketplace state");
+          cwdReads += 1;
+          return cwd;
         },
         get ui() {
           return capture.ui;
@@ -1482,6 +1494,8 @@ for (const mode of ["json", "rpc"] as const) {
           },
         })),
       );
+      assert.strictEqual(cwdReads, 2);
+      assert.deepStrictEqual(await retryTree(cwd), []);
       capture.assertValid();
       verifyRegistrar();
     });
@@ -1563,11 +1577,21 @@ for (const mode of ["json", "rpc"] as const) {
       finishSecond = resolve;
     });
     const completions = [first, second];
+    // GEN-03: each command reaches its import after the asynchronous
+    // generation check, so the act waits for each import to start.
+    const starts: (() => void)[] = [];
+    const started = [0, 1].map(
+      () =>
+        new Promise<void>((resolve) => {
+          starts.push(resolve);
+        }),
+    );
     const invocationIds = ["run-a", "run-b"];
     const importClaudeSettings: ImportDelegate = async ({ ctx, run }) => {
       const completion = completions.shift()!;
       notifyUsageInfo(ctx, run, "same");
       notifyUsageInfo(ctx, run, "same");
+      starts.shift()!();
       await completion;
       notifyUsageInfo(ctx, run, "same");
       return {
@@ -1605,11 +1629,13 @@ for (const mode of ["json", "rpc"] as const) {
       "import --scope project",
       ctx,
     ]);
+    await started[0];
     notifyUsageInfo(ctx, openNotificationRun(independentRoot, { kind: "hook" }), "same");
     const secondCommand: unknown = Reflect.apply(registration.handler, undefined, [
       "import --scope project",
       ctx,
     ]);
+    await started[1];
     notifyUsageInfo(ctx, openNotificationRun(independentRoot, { kind: "load" }), "same");
     finishSecond();
     await secondCommand;
@@ -2118,11 +2144,12 @@ describe("registerClaudePluginCommand", () => {
       const untouchedState = await readFile(untouched.stateJsonPath, "utf8");
       const untouchedTree = await retryTree(untouched.scopeRoot);
       const lockSpy = t.mock.method(lockfile, "lock");
+      // GEN-03: the generation check reads the working directory, then the handler.
       const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
         1,
         {
           value: cwd,
-          reads: 1,
+          reads: 2,
         },
         3,
       );
@@ -2183,7 +2210,12 @@ describe("registerClaudePluginCommand", () => {
       const userTree = await retryTree(user.scopeRoot);
       const projectTree = await retryTree(project.scopeRoot);
       const lockSpy = t.mock.method(lockfile, "lock");
-      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, undefined, 3);
+      // GEN-03: only the generation check reads the working directory.
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+        1,
+        { value: cwd, reads: 1 },
+        3,
+      );
       // One run per invocation, usage errors included; the usage error probes nothing.
       const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 1 });
 
@@ -2210,11 +2242,12 @@ describe("registerClaudePluginCommand", () => {
   test("shares the supplied lifecycle routing owner with registered import execution", async (t) => {
     // arrange
     const { cwd } = await createHermeticScope(t, "import-routing-owner");
+    // GEN-03: the generation check reads the working directory, then the handler.
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
       0,
       {
         value: cwd,
-        reads: 1,
+        reads: 2,
       },
       2,
     );
@@ -2438,9 +2471,10 @@ describe("registerClaudePluginCommand", () => {
     const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
     const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
     const notifications: Notification[] = [];
+    // GEN-03: the generation check reads the working directory, then the handler.
     when(() => ctx.cwd)
       .thenReturn(cwd)
-      .times(1);
+      .times(2);
     when(() => ctx.mode)
       .thenReturn("tui")
       .times(3);
@@ -2482,7 +2516,7 @@ describe("registerClaudePluginCommand", () => {
       },
     ]);
     assert.deepStrictEqual(await loadState(userLocations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "claude-plugins-official": {
           addedFromCwd: cwd,
@@ -2526,7 +2560,7 @@ describe("registerClaudePluginCommand", () => {
     ]);
     assert.deepStrictEqual(projectTree, []);
     assert.deepStrictEqual(await loadState(projectLocations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     assert.deepStrictEqual(ownerRows, [{ name: "owner-fresh", status: "available" }]);
@@ -2584,9 +2618,10 @@ test("rebuilds completion rows through the cache that owns a successful register
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
+  // GEN-03: the generation check reads the working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(1);
+    .times(2);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -2695,9 +2730,10 @@ test("rebuilds completion rows through the cache that owns a successful register
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
+  // GEN-03: the generation check reads the working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(1);
+    .times(2);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -2815,9 +2851,10 @@ test("rebuilds completion rows through the cache that owns a successful register
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
+  // GEN-03: the generation check reads the working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(1);
+    .times(2);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -2886,7 +2923,7 @@ test("D-PL2-10: the registered marketplace update runs the supplied missing-depe
   const record = marketplaceRecordIn(cwd, marketplace);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [marketplace]: {
         ...record,
@@ -2945,9 +2982,10 @@ test("D-PL2-10: the registered marketplace update runs the supplied missing-depe
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
+  // GEN-03: the generation check reads the working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(1);
+    .times(2);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -3048,9 +3086,10 @@ test("rebuilds completion rows through the cache that owns a successful register
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
+  // GEN-03: the generation check reads the working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(1);
+    .times(2);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -3183,9 +3222,10 @@ test("one soft-dep snapshot drives both the severity stamp and the markers of a 
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
+  // GEN-03: the generation check reads the working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(1);
+    .times(2);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -3286,9 +3326,10 @@ test("rebuilds completion rows through the cache that owns a successful register
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
+  // GEN-03: the generation check reads the working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(1);
+    .times(2);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -3407,9 +3448,10 @@ test("rebuilds completion rows through the cache that owns a successful register
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
+  // GEN-03: the generation check reads the working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(1);
+    .times(2);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -3729,6 +3771,14 @@ describe("registerClaudeMarketplaceTools", () => {
  */
 const SCOPELESS_VERBS = new Set(["bootstrap", "browse", "reload", "help", "marketplace help"]);
 
+// GEN-03: the way out runs with no generation check, so it reads no working
+// directory; every other verb's check reads it once before the handler runs.
+const GENERATION_EXEMPT_VERBS = new Set(["reset", "reload", "help", "marketplace help"]);
+
+function generationCheckCwd(verb: string, cwd: string): { value: string; reads: number } {
+  return { value: cwd, reads: GENERATION_EXEMPT_VERBS.has(verb) ? 0 : 1 };
+}
+
 /** Complete public spellings with independently stated argument and error contracts. */
 const COMMAND_ARGUMENT_CASES = [
   {
@@ -3935,10 +3985,14 @@ for (const {
         diagnostic: surplus ?? "Too many arguments.",
       },
     ]) {
-      test(`registered ${spelling} rejects ${kind} before reading runtime context`, async (t) => {
+      test(`registered ${spelling} rejects ${kind} before its handler reads runtime context`, async (t) => {
         // arrange
         const { cwd } = await createHermeticScope(t, "reject-arguments");
-        const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, undefined, 3);
+        const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+          1,
+          generationCheckCwd(verb, cwd),
+          3,
+        );
         if (hostReads > 0) {
           when(() => ctx.hasUI)
             .thenReturn(true)
@@ -3974,7 +4028,11 @@ for (const { verb, aliases = [], operand, usage } of COMMAND_ARGUMENT_CASES.filt
       test(`registered ${spelling} rejects the empty scope ${emptyValue} before a valid-looking token`, async (t) => {
         // arrange
         const { cwd } = await createHermeticScope(t, "reject-empty-scope");
-        const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, undefined, 3);
+        const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+          1,
+          generationCheckCwd(verb, cwd),
+          3,
+        );
         // One run per invocation, usage errors included; the usage error probes nothing.
         const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 1 });
 
