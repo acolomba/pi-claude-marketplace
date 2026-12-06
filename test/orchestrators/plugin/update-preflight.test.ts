@@ -17,6 +17,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   CleanupLeakError,
@@ -157,7 +158,7 @@ async function seedUpdate(options: SeedOptions = {}): Promise<{
   const installed =
     typeof options.installed === "function" ? options.installed(pluginRoot) : options.installed;
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [marketplaceName]: {
         name: marketplaceName,
