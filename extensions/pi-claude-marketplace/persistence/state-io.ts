@@ -34,7 +34,7 @@ import { parseUserConfig, resolveOptions, type ResolvedOptions } from "../domain
 import { withoutTagCommit } from "../domain/version.ts";
 import { atomicWriteJson } from "../shared/atomic-json.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
-import { errorMessage } from "../shared/errors.ts";
+import { errorMessage, StateGenerationError } from "../shared/errors.ts";
 
 import { migrateLegacyMarketplaceRecords, persistMigratedState } from "./migrate.ts";
 
@@ -577,6 +577,24 @@ function normalizeStoredSource(mpName: string, mp: Record<string, unknown>): voi
 }
 
 /**
+ * GEN-03: the generation a parsed `state.json` names, from a closed set: the
+ * decimal text of a finite number, `none` when the root has no
+ * `schemaVersion`, or `unknown` for any other value, so no text from the file
+ * reaches a message.
+ */
+function storedGeneration(root: Record<string, unknown> | undefined): string {
+  if (root === undefined || !Object.hasOwn(root, "schemaVersion")) {
+    return "none";
+  }
+
+  const value = root.schemaVersion;
+  return typeof value === "number" && Number.isFinite(value) ? String(value) : "unknown";
+}
+
+/** The generations a read accepts, `none` included, and migrates. */
+const READ_GENERATIONS: ReadonlySet<string> = new Set(["none", "1", "2", "3"]);
+
+/**
  * ST-1, ST-4, ST-5, ST-6: load + migrate + revalidate state.json.
  *
  * Returns DEFAULT_STATE on ENOENT. Throws on any other I/O
@@ -619,14 +637,9 @@ export async function loadState(
     typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : undefined;
-  if (
-    parsedRecord !== undefined &&
-    Object.hasOwn(parsedRecord, "schemaVersion") &&
-    parsedRecord.schemaVersion !== 1 &&
-    parsedRecord.schemaVersion !== 2 &&
-    parsedRecord.schemaVersion !== 3
-  ) {
-    throw new Error(`state.json at ${stateJsonPath} has an unsupported schema version`);
+  const found = storedGeneration(parsedRecord);
+  if (!READ_GENERATIONS.has(found)) {
+    throw new StateGenerationError(stateJsonPath, found);
   }
 
   // ST-4 / ST-5 / D-13: normalize legacy records. The third argument is the

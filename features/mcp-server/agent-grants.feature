@@ -606,6 +606,32 @@ Feature: MCP server agent grants
       | 3    | tool result | subagent returned: agent demo:helper\npath {agent dir}/agents/pi-claude-marketplace-demo-helper.md\ndescription Reads the files it is given.\naliases pi-claude-marketplace-demo-helper\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nRead the files the task names.                                     |
 
   @own-implementation
+  Scenario: A new session after a switch to Pi's built-in MCP leaves the agents of a project scope of another generation as they are (GEN-02)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "stub"
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" granted the mcp tool "mcp__plugin_demo_stub__echo"
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user's pi settings turn off pi's built-in mcp
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    Given the files of the project scope are remembered
+    When the user restarts pi with pi's built-in mcp turned on
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                      | tally label | tally failures | tally warnings | reason                                                                                              | scope   |
+      | reconcile-applied-cascade | error    | false        | Some operations have failed. | Reconcile   | 2              | 0              |                                                                                                     |         |
+      | plugin-path-skipped       | warning  | false        |                              |             |                |                | state.json at {project dir}/.pi/pi-claude-marketplace/state.json has an unsupported schema version | project |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons    | scope   | cause chain                                                | cause truncated | leaks | rollback partial |
+      | state.json       | project           | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | project | state.json at state.json has an unsupported schema version | false           |       |                  |
+    Then the files of the project scope are unchanged
+
+  @own-implementation
   Scenario: A session with no mcp implementation keeps the grant an agent holds (MGRT-01)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

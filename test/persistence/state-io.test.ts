@@ -25,6 +25,7 @@ import {
   unreadableUserConfigOf,
   userConfigFieldsOf,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { StateGenerationError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 
 interface HooksOnlyResources {
@@ -415,17 +416,50 @@ test("rejects an unsupported stored schema version without replacing future byte
   const retainedBytes = await readFile(stateJsonPath, "utf8");
 
   // assert
-  assert.ok(error instanceof Error);
+  assert.ok(error instanceof StateGenerationError);
   assert.deepStrictEqual(
-    { name: error.name, message: error.message, cause: error.cause },
     {
-      name: "Error",
+      name: error.name,
+      message: error.message,
+      stateJsonPath: error.stateJsonPath,
+      found: error.found,
+      cause: error.cause,
+    },
+    {
+      name: "StateGenerationError",
       message: `state.json at ${stateJsonPath} has an unsupported schema version`,
+      stateJsonPath,
+      found: "4",
       cause: undefined,
     },
   );
   assert.strictEqual(retainedBytes, storedBytes);
 });
+
+for (const { storedVersion, found } of [
+  { storedVersion: '"4"', found: "unknown" },
+  { storedVersion: "null", found: "unknown" },
+]) {
+  test(`names an unsupported schema version of ${storedVersion} as ${found} (GEN-03)`, async (t) => {
+    // arrange
+    const extensionRoot = await createExtensionRoot(t, "state-io-unknown-version-");
+    const stateJsonPath = path.join(extensionRoot, "state.json");
+    await writeFile(stateJsonPath, `{"schemaVersion":${storedVersion},"marketplaces":{}}\n`);
+
+    // act & assert
+    await assert.rejects(
+      loadState(extensionRoot, { persistMigration: false }),
+      (error: unknown) => {
+        assert.ok(error instanceof StateGenerationError);
+        assert.deepStrictEqual(
+          { stateJsonPath: error.stateJsonPath, found: error.found },
+          { stateJsonPath, found },
+        );
+        return true;
+      },
+    );
+  });
+}
 
 test("loads a null legacy root as empty state without replacing the stored bytes", async (t) => {
   // arrange

@@ -54,6 +54,7 @@ import {
   rethrowInvalidGitHubBaseUrl,
   serializeCauseChain,
   StaleSourceCloneError,
+  StateGenerationError,
   StateLockCompromisedError,
   StateLockHeldError,
   StoredCredentialRejectedError,
@@ -2465,6 +2466,32 @@ describe("ConcurrentInstallError", () => {
         plugin: "acme",
         marketplace: "official",
         cause: undefined,
+      },
+    );
+  });
+});
+
+describe("StateGenerationError", () => {
+  test("exposes the state file and the generation it found", () => {
+    // act
+    const error = new StateGenerationError("/scope/pi-claude-marketplace/state.json", "4");
+
+    // assert
+    assert.ok(error instanceof StateGenerationError);
+    assert.ok(error instanceof Error);
+    assert.deepStrictEqual(
+      {
+        name: error.name,
+        message: error.message,
+        stateJsonPath: error.stateJsonPath,
+        found: error.found,
+      },
+      {
+        name: "StateGenerationError",
+        message:
+          "state.json at /scope/pi-claude-marketplace/state.json has an unsupported schema version",
+        stateJsonPath: "/scope/pi-claude-marketplace/state.json",
+        found: "4",
       },
     );
   });
