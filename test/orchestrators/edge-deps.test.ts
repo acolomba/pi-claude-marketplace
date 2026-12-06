@@ -23,7 +23,10 @@ import {
   makeLocationsResolver,
   type MarketplaceStateRecordLike,
 } from "../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
-import { saveState } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { ManifestSoftFailError } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { InvalidMarketplaceManifestError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
@@ -164,7 +167,7 @@ async function writeStateFile(cwd: string, records: readonly MarketplaceRecord[]
   const extensionRoot = path.join(cwd, ".pi", "pi-claude-marketplace");
   await mkdir(extensionRoot, { recursive: true });
   await saveState(extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(records.map((record) => [record.name, record])),
   });
 }

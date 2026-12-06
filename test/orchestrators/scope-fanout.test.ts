@@ -9,7 +9,10 @@ import {
   locationsFor,
   type ScopedLocations,
 } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import type { ScopeConfig } from "../../extensions/pi-claude-marketplace/persistence/config-io.ts";
@@ -59,7 +62,7 @@ async function seedState(
   locations: ScopedLocations,
   marketplaces: ExtensionState["marketplaces"],
 ): Promise<void> {
-  await saveState(locations.extensionRoot, { schemaVersion: 2, marketplaces });
+  await saveState(locations.extensionRoot, { schemaVersion: STATE_SCHEMA_VERSION, marketplaces });
 }
 
 async function seedConfig(

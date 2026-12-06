@@ -9,7 +9,10 @@ import {
   withholdUserOptionServersAtStartup,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/option-withhold.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
@@ -44,7 +47,7 @@ function pluginRecord(userConfig: unknown): PluginInstallRecord {
 
 function stateWith(cwd: string, plugins: Record<string, PluginInstallRecord>): ExtensionState {
   return {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",

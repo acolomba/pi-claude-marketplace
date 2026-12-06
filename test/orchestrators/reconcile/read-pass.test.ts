@@ -30,6 +30,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
@@ -108,7 +109,7 @@ async function writeUnder(filePath: string, bytes: string): Promise<void> {
 /** A canonical state recording the path marketplace `mp` with no plugin. */
 function recordedState(scope: ProjectScope): ExtensionState {
   return {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -629,7 +630,7 @@ describe("readPlainPlanForScope", () => {
     assert.ok(mp !== undefined);
     await mkdir(scope.project.extensionRoot, { recursive: true });
     await saveState(scope.project.extensionRoot, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "claude-plugins-official": {
           ...mp,

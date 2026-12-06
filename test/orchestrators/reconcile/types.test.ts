@@ -32,6 +32,7 @@ import {
   type ReconcilePlan,
   type ScopeReadResult,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
@@ -204,7 +205,7 @@ void ({
 } satisfies McpMigrationInput);
 
 const extensionState = {
-  schemaVersion: 2,
+  schemaVersion: STATE_SCHEMA_VERSION,
   marketplaces: {},
 } satisfies ExtensionState;
 void ({

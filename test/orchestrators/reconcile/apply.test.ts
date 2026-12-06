@@ -86,6 +86,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
@@ -643,7 +644,7 @@ async function seedLayerScope(
   await writeUnder(project.baseConfigJsonPath, layers.base(marketplaceRoot));
   await writeUnder(project.localConfigJsonPath, layers.local(marketplaceRoot));
   await seedState(project, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: marketplaceRecord({
         cwd,
@@ -811,7 +812,7 @@ async function seedCommentedAdapterScope(
     ]),
   );
   await seedState(project, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: marketplaceRecord({
         cwd,
@@ -921,7 +922,7 @@ describe("applyReconcile", () => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "invalid-base");
     const seeded: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "should-stay": marketplaceRecord({
           cwd,
@@ -1017,7 +1018,7 @@ describe("applyReconcile", () => {
     );
     await writeUnder(user.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await seedState(user, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "user-mp": marketplaceRecord({
           cwd,
@@ -1081,7 +1082,7 @@ describe("applyReconcile", () => {
         }),
       );
       await seedState(project, {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {},
       });
       const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
@@ -1128,9 +1129,9 @@ describe("applyReconcile", () => {
       project.baseConfigJsonPath,
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } } }),
     );
-    await seedState(project, { schemaVersion: 3, marketplaces: {} });
+    await seedState(project, { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     const competingState: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1170,7 +1171,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     const unreachable = new GitCommandError(
@@ -1225,7 +1226,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1290,7 +1291,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { "remote-mp": { source: "acme/remote" } } }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1371,7 +1372,7 @@ describe("applyReconcile", () => {
       project.baseConfigJsonPath,
       configBytes({ marketplaces: { "remote-mp": { source: "acme/remote" } } }),
     );
-    await seedState(project, { schemaVersion: 3, marketplaces: {} });
+    await seedState(project, { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     const invalid = new InvalidGitHubBaseUrlError(
       "PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL",
       "scheme",
@@ -1406,7 +1407,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1485,7 +1486,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1549,7 +1550,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1634,7 +1635,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1702,7 +1703,7 @@ describe("applyReconcile", () => {
       pluginRoot: path.join(marketplaceRoot, "plugins", "keeper"),
     });
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1720,7 +1721,7 @@ describe("applyReconcile", () => {
       },
     });
     const competingState: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1801,7 +1802,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1861,7 +1862,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1923,7 +1924,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2086,7 +2087,7 @@ describe("applyReconcile", () => {
       skills: ["kept-tool"],
     });
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2205,7 +2206,7 @@ describe("applyReconcile", () => {
         configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
       );
       await seedState(project, {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: marketplaceRecord({
             cwd,
@@ -2280,7 +2281,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2345,7 +2346,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2397,7 +2398,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2471,7 +2472,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2539,7 +2540,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2601,7 +2602,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2666,7 +2667,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2742,7 +2743,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2795,7 +2796,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "canonical-name": marketplaceRecord({
           cwd,
@@ -2846,8 +2847,8 @@ describe("applyReconcile", () => {
       marketplaces: { "declared-name": { source: source.marketplaceRoot } },
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
-    const initialState = {
-      schemaVersion: 3 as const,
+    const initialState: ExtensionState = {
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         zeta: marketplaceRecord({
           cwd,
@@ -2906,7 +2907,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2970,7 +2971,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3032,7 +3033,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3084,7 +3085,7 @@ describe("applyReconcile", () => {
         }),
       );
       await seedState(project, {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: marketplaceRecord({
             cwd,
@@ -3201,7 +3202,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3295,7 +3296,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3351,7 +3352,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3420,7 +3421,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3497,7 +3498,7 @@ describe("applyReconcile", () => {
         }),
       );
       await seedState(project, {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: marketplaceRecord({
             cwd,
@@ -3553,7 +3554,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3650,7 +3651,7 @@ describe("applyReconcile", () => {
         }),
       );
       await seedState(project, {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: marketplaceRecord({
             cwd,
@@ -3701,7 +3702,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3774,7 +3775,7 @@ describe("applyReconcile", () => {
       supported: ["skills"],
     });
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3894,7 +3895,7 @@ describe("applyReconcile", () => {
       }),
     );
     const seeded: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3952,7 +3953,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4030,7 +4031,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4100,7 +4101,7 @@ describe("applyReconcile", () => {
     await writeUnder(project.baseConfigJsonPath, baseBytes);
     await writeUnder(project.localConfigJsonPath, localBytes);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         tools: marketplaceRecord({
           cwd,
@@ -4160,7 +4161,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         tools: marketplaceRecord({
           cwd,
@@ -4217,7 +4218,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "claude-plugins-official": marketplaceRecord({
           cwd,
@@ -4259,12 +4260,12 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, projectConfig);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(user.baseConfigJsonPath, userConfig);
     await seedState(user, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(path.join(project.scopeRoot, "unrelated.txt"), "project bytes\n");
@@ -4296,7 +4297,7 @@ describe("applyReconcile", () => {
     assert.equal(projectUpdatedAt >= startedAt && projectUpdatedAt <= completedAt, true);
     assert.equal(userUpdatedAt >= startedAt && userUpdatedAt <= completedAt, true);
     assert.deepStrictEqual(projectState, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "p-mp": {
           ...marketplaceRecord({
@@ -4313,7 +4314,7 @@ describe("applyReconcile", () => {
       },
     });
     assert.deepStrictEqual(userState, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "u-mp": {
           ...marketplaceRecord({
@@ -4364,7 +4365,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { "remote-mp": { source: "acme/proj" } } }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(
@@ -4372,7 +4373,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { "remote-mp": { source: "acme/user" } } }),
     );
     await seedState(user, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     const { gitOps, clonedUrls } = createRemoteGitOps({
@@ -4424,7 +4425,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
@@ -4462,7 +4463,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { "p-mp": { source: projectSource.marketplaceRoot } } }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(
@@ -4470,7 +4471,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { "u-mp": { source: userSource.marketplaceRoot } } }),
     );
     const userState: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     };
     await seedState(user, userState);
@@ -4504,7 +4505,7 @@ describe("applyReconcile", () => {
     const declaration = configBytes({ marketplaces: {}, plugins: {} });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     const stateBytes = await readFile(project.stateJsonPath, "utf8");
@@ -4547,7 +4548,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       // D-13: an old stamp gates nothing and stays as written.
       lastReconciledExtensionVersion: "0.0.0",
       marketplaces: {
@@ -4650,7 +4651,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4699,7 +4700,7 @@ describe("applyReconcile", () => {
     const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {});
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4749,7 +4750,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4824,7 +4825,7 @@ describe("applyReconcile", () => {
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await writeUnder(user.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     const projectRecorded: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4837,7 +4838,7 @@ describe("applyReconcile", () => {
       },
     };
     const userRecorded: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4961,7 +4962,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
     );
     const competingState: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5017,7 +5018,7 @@ describe("applyReconcile", () => {
     );
     const declaration = await readFile(project.baseConfigJsonPath, "utf8");
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5085,7 +5086,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5167,7 +5168,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5219,7 +5220,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5284,7 +5285,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5358,7 +5359,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         [directory]: marketplaceRecord({
           cwd,
@@ -5427,7 +5428,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5511,7 +5512,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5594,7 +5595,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5683,7 +5684,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5770,7 +5771,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5826,7 +5827,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5884,7 +5885,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5956,7 +5957,7 @@ describe("applyReconcile", () => {
     );
     const declaration = await readFile(project.baseConfigJsonPath, "utf8");
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6028,7 +6029,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6092,7 +6093,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6180,7 +6181,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6241,7 +6242,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6309,7 +6310,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6383,7 +6384,7 @@ describe("applyReconcile", () => {
       "---\nname: app-tool\ndescription: installed app\n---\n",
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6471,7 +6472,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6567,7 +6568,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6634,7 +6635,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6699,7 +6700,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6766,7 +6767,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6839,7 +6840,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6915,7 +6916,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6982,7 +6983,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7082,7 +7083,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7164,7 +7165,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7243,7 +7244,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7303,7 +7304,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7375,7 +7376,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7456,7 +7457,7 @@ describe("applyReconcile", () => {
         }),
       );
       await seedState(project, {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           alpha: marketplaceRecord({
             cwd,
@@ -7581,7 +7582,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         alpha: marketplaceRecord({
           cwd,
@@ -7600,7 +7601,7 @@ describe("applyReconcile", () => {
       },
     });
     await seedState(user, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         beta: marketplaceRecord({
           cwd,
@@ -7687,7 +7688,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7761,7 +7762,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7829,7 +7830,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -8403,7 +8404,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -8486,7 +8487,7 @@ describe("applyReconcile", () => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "mcp-move-invalid-config");
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(project.baseConfigJsonPath, "{");
@@ -8580,7 +8581,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -8644,7 +8645,7 @@ describe("applyReconcile", () => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "mcp-move-alone");
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
@@ -8769,7 +8770,7 @@ async function seedConvergenceScope(
     }),
   );
   await seedState(project, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: marketplaceRecord({
         cwd,
@@ -11506,7 +11507,7 @@ async function seedGitHubPluginScope(
     }),
   );
   await seedState(project, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: marketplaceRecord({
         cwd,
@@ -11700,7 +11701,7 @@ describe("D-SG-18 / D-SG-22: apply's plugin transport context", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -11844,7 +11845,7 @@ async function seedDeclaredScope(
   });
   await writeUnder(project.baseConfigJsonPath, baseBytes);
   await seedState(project, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: marketplaceRecord({
         cwd,

@@ -29,6 +29,7 @@ import {
   pendingReconcile,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/pending.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -98,7 +99,7 @@ function stateBytes(
 ): string {
   return JSON.stringify(
     {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         [marketplace]: {
           name: marketplace,
@@ -698,7 +699,7 @@ async function stagePlannedInstall(
   await writeUnder(
     locations.stateJsonPath,
     JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "mp-github": {
           name: "mp-github",
@@ -897,7 +898,7 @@ async function stageDependencyScope(
     locations.stateJsonPath,
     JSON.stringify(
       {
-        schemaVersion: 2,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           tools: {
             name: "tools",
