@@ -45,6 +45,7 @@ import {
   DEFAULT_STATE,
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { createGitOpsFake } from "../platform/git-ops-fake.ts";
@@ -312,7 +313,7 @@ test("WB-01 SC#4 (bare-form autoupdate flip, 2 marketplaces): BOTH config entrie
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp1: pathMarketplaceRecord("mp1", cwd),
       mp2: pathMarketplaceRecord("mp2", cwd),
@@ -374,7 +375,7 @@ test("WB-01 SC#4 (cross-scope CMP-3 install): project-scope install via user-sco
     JSON.stringify({ name: "mp", plugins: [{ name: "tool", source: "./plugins/tool" }] }),
   );
   await saveState(userLocations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",

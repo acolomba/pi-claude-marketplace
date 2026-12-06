@@ -30,6 +30,7 @@ import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { runWithNothingLoaded } from "../shared/notification-run-seeds.ts";
@@ -153,7 +154,7 @@ async function seedWorkflowPlugin(opts: {
 
   const state = await loadState(locations.extensionRoot);
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       ...state.marketplaces,
       [marketplaceName]: {
