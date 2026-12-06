@@ -27,6 +27,7 @@ import { recordedMcpServerNames } from "../../extensions/pi-claude-marketplace/o
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { withHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
@@ -55,7 +56,7 @@ function makeMockPi(): { pi: ExtensionAPI; registrations: CapturedRegistration[]
 
 function buildStateWithHooksPlugin(scope: "user" | "project", pluginId: string): ExtensionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       "claude-plugins-official": {
         name: "claude-plugins-official",

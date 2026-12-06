@@ -44,6 +44,8 @@
 
 import path from "node:path";
 
+import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+
 /** The values the tokens stand for in one scenario. */
 export interface RunTokens {
   /** The realpath of the sandbox HOME, which `{home}` stands for. */
@@ -75,6 +77,7 @@ const PROJECT_DIR_TOKEN = "{project dir}";
 const AGENT_DIR_TOKEN = "{agent dir}";
 const GIT_HOST_TOKEN = "{git host}";
 const SCENARIO_TIME_TOKEN = "{scenario time}";
+const NEWER_SCHEMA_VERSION_TOKEN = "{newer schema version}";
 const UUID_TOKEN = "{uuid}";
 // A lowercase RFC 4122 UUID, as a clone's staging folder is named.
 const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gu;
@@ -220,7 +223,10 @@ export function projectGitOutputLines(text: string): string {
 
 /**
  * Projects the result value `value` of the field `key` back to tokens. A
- * `lastUpdatedAt` inside the scenario's window becomes `{scenario time}`.
+ * `lastUpdatedAt` inside the scenario's window becomes `{scenario time}`. A
+ * `found` that is the generation after this build's becomes
+ * `{newer schema version}`, the value the newer-schema step writes, which
+ * moves whenever the generation is raised (GEN-02).
  * Otherwise a `causeChain` entry of git's output first reads that output as
  * `{git output}`. Then every occurrence of a recorded error message, then
  * of that message with its quoted paths cut, becomes its error token. For
@@ -240,6 +246,10 @@ export function projectGitOutputLines(text: string): string {
 export function projectTokens(key: string, value: string, tokens: RunTokens): string {
   if (key === "lastUpdatedAt" && isScenarioTime(value, tokens.scenarioStartedAt)) {
     return SCENARIO_TIME_TOKEN;
+  }
+
+  if (key === "found" && value === String(STATE_SCHEMA_VERSION + 1)) {
+    return NEWER_SCHEMA_VERSION_TOKEN;
   }
 
   let projected = key === "causeChain" ? gitOutputToken(value) : value;

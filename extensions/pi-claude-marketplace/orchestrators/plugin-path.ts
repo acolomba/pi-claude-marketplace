@@ -20,7 +20,7 @@ import { asAbsolutePluginRoot } from "../domain/plugin-root.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { isRecordedButDisabled, loadState } from "../persistence/state-io.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
-import { errorMessage, isErrnoException } from "../shared/errors.ts";
+import { errorMessage, isErrnoException, StateGenerationError } from "../shared/errors.ts";
 import { applyPathLedger, PATH_LEDGER_ENV } from "../shared/session-env.ts";
 
 import type { ExtensionState } from "../persistence/state-io.ts";
@@ -133,7 +133,9 @@ export interface SkippedPathScope {
  * other scope's PATH contribution. A failed scope contributes no bin dirs --
  * its previously-appended entries are removed by the ledger (fail-safe: an
  * entry that cannot be re-derived from state is not kept, WR-01 posture) --
- * and is reported in `skipped` so the caller can surface a warning.
+ * and is reported in `skipped` so the caller can surface a warning. GEN-02: a
+ * scope of another generation (`StateGenerationError`) is skipped the same way
+ * but left out of `skipped`, because the load already warned for it once.
  *
  * When there is nothing to append and nothing owned to remove, `process.env`
  * is left untouched, so a previously-unset PATH is never materialized as an
@@ -165,7 +167,9 @@ export async function recomputePluginPath(
       // eslint-disable-next-line no-await-in-loop -- two scopes, one state read each
       candidateBinDirs.push(...collectBinDirs(await loadState(extensionRoot)));
     } catch (err) {
-      skipped.push({ scope, reason: errorMessage(err) });
+      if (!(err instanceof StateGenerationError)) {
+        skipped.push({ scope, reason: errorMessage(err) });
+      }
     }
   }
 

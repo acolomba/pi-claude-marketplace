@@ -623,12 +623,8 @@ Feature: MCP server agent grants
     Given the files of the project scope are remembered
     When the user restarts pi with pi's built-in mcp turned on
     Then the session reports these results:
-      | kind                      | severity | needs reload | summary                      | tally label | tally failures | tally warnings | reason                                                                                                                                            | scope   |
-      | reconcile-applied-cascade | error    | false        | Some operations have failed. | Reconcile   | 2              | 0              |                                                                                                                                                   |         |
-      | plugin-path-skipped       | warning  | false        |                              |             |                |                | state.json at {project dir}/.pi/pi-claude-marketplace/state.json has an unsupported schema version; run /claude:plugin reset to rebuild its scope | project |
-    Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons    | scope   | cause chain                                                                                               | cause truncated | leaks | rollback partial |
-      | state.json       | project           | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | project | state.json at state.json has an unsupported schema version; run /claude:plugin reset to rebuild its scope | false           |       |                  |
+      | kind                     | severity | needs reload | scope   | found                  |
+      | state-generation-skipped | warning  | false        | project | {newer schema version} |
     Then the files of the project scope are unchanged
 
   @own-implementation

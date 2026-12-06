@@ -2,12 +2,14 @@
  * @fileoverview Pins the run-token projections of a cause chain entry: the
  * `{uuid}` and `{clone key}` tokens that stand for a clone's random staging
  * folder and a plugin mirror's key, the recorded error token of a dropped
- * connection, and the `{git output}` token that stands for git's own output.
+ * connection, and the `{git output}` token that stands for git's own output,
+ * and the `{newer schema version}` token of a `found` field.
  */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { projectGitOutputLines, projectTokens } from "../../features/lib/run-tokens.ts";
 
 import type { RunTokens } from "../../features/lib/run-tokens.ts";
@@ -25,6 +27,32 @@ function runTokens(overrides: Partial<RunTokens> = {}): RunTokens {
     ...overrides,
   };
 }
+
+test("GEN-02: projects a found generation one past this build's as the newer schema version", () => {
+  // arrange
+  const newer = String(STATE_SCHEMA_VERSION + 1);
+
+  // act
+  const projected = projectTokens("found", newer, runTokens());
+
+  // assert
+  assert.strictEqual(projected, "{newer schema version}");
+});
+
+test("GEN-02: keeps any other found generation, and the newer one under another key", () => {
+  // arrange
+  const newer = String(STATE_SCHEMA_VERSION + 1);
+
+  // act
+  const projected = [
+    projectTokens("found", String(STATE_SCHEMA_VERSION), runTokens()),
+    projectTokens("found", "999", runTokens()),
+    projectTokens("tallyFailures", newer, runTokens()),
+  ];
+
+  // assert
+  assert.deepStrictEqual(projected, [String(STATE_SCHEMA_VERSION), "999", newer]);
+});
 
 test("projects a lowercase UUID in a cause chain entry, one that starts with a digit included", () => {
   // arrange
