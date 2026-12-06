@@ -19,6 +19,10 @@
 // dropped comments (AFILE-04). The project scope waits for the load, as its
 // option variables do.
 //
+// GEN-02: a scope of another generation keeps its files. The step asks the
+// generation probe before it takes the scope's lock, as the agent grants step
+// does, so the release that wrote that scope can take the lock meanwhile.
+//
 // NFR-5: no network. This module stays outside `NETWORK_SEAMS`.
 
 import { syncWithheldOptionServers } from "../../bridges/mcp/index.ts";
@@ -30,6 +34,7 @@ import { errorMessage } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
+import { otherGenerationScopes } from "../state-generation.ts";
 
 import type { RecordedOptionsReading } from "../../bridges/mcp/index.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
@@ -61,6 +66,14 @@ export async function withholdUnreadableOptionServers(
     pathExists(locations.mcpAdapterJsonPath),
   ]);
   if (!hasState || !hasAdapterFile) {
+    return;
+  }
+
+  if ((await otherGenerationScopes(input.cwd, { scopes: [input.scope] })).length > 0) {
+    hookDebugLog(
+      `plugin options of the ${input.scope} scope skipped: its state.json is of another generation`,
+      "mcp",
+    );
     return;
   }
 
