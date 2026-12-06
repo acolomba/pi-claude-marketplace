@@ -1064,9 +1064,9 @@ Feature: Plugin import
     Given the import state of the user scope has an unsupported schema version
     When the user runs "/claude:plugin import --scope user"
     Then the command reports these results:
-      | kind       | severity | needs reload | header                        | lines                                                                                   |
-      | cascade    | info     | false        |                               |                                                                                         |
-      | diagnostic | warning  | false        | 1 import diagnostic surfaced. | Cannot read user scope state: state.json at state.json has an unsupported schema version |
+      | kind       | severity | needs reload | header                        | lines                                                                                                                                   |
+      | cascade    | info     | false        |                               |                                                                                                                                         |
+      | diagnostic | warning  | false        | 1 import diagnostic surfaced. | Cannot read user scope state: state.json at state.json has an unsupported schema version; run /claude:plugin reset to rebuild its scope |
     Then the command result contains no absolute sandbox path
 
   @mcp

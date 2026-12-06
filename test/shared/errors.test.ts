@@ -2489,7 +2489,7 @@ describe("StateGenerationError", () => {
       {
         name: "StateGenerationError",
         message:
-          "state.json at /scope/pi-claude-marketplace/state.json has an unsupported schema version",
+          "state.json at /scope/pi-claude-marketplace/state.json has an unsupported schema version; run /claude:plugin reset to rebuild its scope",
         stateJsonPath: "/scope/pi-claude-marketplace/state.json",
         found: "4",
       },

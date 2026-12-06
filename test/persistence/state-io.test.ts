@@ -427,7 +427,7 @@ test("rejects an unsupported stored schema version without replacing future byte
     },
     {
       name: "StateGenerationError",
-      message: `state.json at ${stateJsonPath} has an unsupported schema version`,
+      message: `state.json at ${stateJsonPath} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
       stateJsonPath,
       found: "4",
       cause: undefined,

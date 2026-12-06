@@ -234,7 +234,7 @@ const RECONCILE_CASCADE_FOR_UNREADABLE_STATE =
   "Some operations have failed.\n\n" +
   "⊘ state.json [project] (failed) {unreadable}\n" +
   "  ⊘ state.json (failed) {unreadable}\n" +
-  "    cause: state.json at state.json has an unsupported schema version\n\n" +
+  '    cause: state.json marketplace "mp" has missing or invalid source\n\n' +
   "Reconcile: 2 failures";
 
 /** The cascade for unreadable install state in both project-first reconcile scopes. */
@@ -242,10 +242,10 @@ const RECONCILE_CASCADE_FOR_TWO_UNREADABLE_STATES =
   "Some operations have failed.\n\n" +
   "⊘ state.json [project] (failed) {unreadable}\n" +
   "  ⊘ state.json (failed) {unreadable}\n" +
-  "    cause: state.json at state.json has an unsupported schema version\n\n" +
+  '    cause: state.json marketplace "mp" has missing or invalid source\n\n' +
   "⊘ state.json [user] (failed) {unreadable}\n" +
   "  ⊘ state.json (failed) {unreadable}\n" +
-  "    cause: state.json at state.json has an unsupported schema version\n\n" +
+  '    cause: state.json marketplace "mp" has missing or invalid source\n\n' +
   "Reconcile: 4 failures";
 
 /** D-06: the pending block the load prints for a project scope whose config is invalid. */
@@ -1097,21 +1097,26 @@ async function seedEnabledPluginWithMissingDependency(
 }
 
 /**
- * Record a project-scope install state the loader refuses to read. The refusal
- * is an unsupported schema version rather than a syntax error, so the reason it
- * carries into both messages is the loader's own sentence rather than the
- * runtime's JSON parser text, which is not part of any contract.
+ * Record a project-scope install state the loader refuses to read. The state is
+ * of the current generation, and its one marketplace has no source, so the
+ * reason it carries into both messages is the loader's own sentence rather than
+ * the runtime's JSON parser text, which is not part of any contract.
  */
 async function seedUnreadableState(cwd: string): Promise<string> {
   const extensionRoot = path.join(cwd, ".pi", "pi-claude-marketplace");
   return seedUnreadableStateAt(extensionRoot);
 }
 
+/** A current-generation state whose one marketplace has no source. */
+function unreadableStateBytes(): string {
+  return JSON.stringify({ schemaVersion: 3, marketplaces: { mp: {} } });
+}
+
 /** Record install state the loader refuses at the given extension root. */
 async function seedUnreadableStateAt(extensionRoot: string): Promise<string> {
   await mkdir(extensionRoot, { recursive: true });
   const statePath = path.join(extensionRoot, "state.json");
-  await writeFile(statePath, JSON.stringify({ schemaVersion: 99, marketplaces: {} }), "utf8");
+  await writeFile(statePath, unreadableStateBytes(), "utf8");
   return statePath;
 }
 
@@ -1188,10 +1193,8 @@ for (const mode of ["json", "rpc"]) {
     test(`load warnings share one ${mode} run and continue after append refusal ${refusesAppend}`, async (t) => {
       // arrange
       const scope = await createHermeticScope(t, "machine-warnings");
-      const projectState = await seedUnreadableState(scope.cwd);
-      const userState = await seedUnreadableStateAt(
-        path.join(scope.agentDir, "pi-claude-marketplace"),
-      );
+      await seedUnreadableState(scope.cwd);
+      await seedUnreadableStateAt(path.join(scope.agentDir, "pi-claude-marketplace"));
       await seedPrompt(scope.cwd, "withheld.md");
       const capture = createJsonCapture();
       const loaded = await loadExtension(
@@ -1254,7 +1257,7 @@ for (const mode of ["json", "rpc"]) {
             severity: "warning",
             needsReload: false,
             scope: "user",
-            reason: `state.json at ${userState} has an unsupported schema version`,
+            reason: 'state.json marketplace "mp" has missing or invalid source',
           },
         },
         {
@@ -1266,7 +1269,7 @@ for (const mode of ["json", "rpc"]) {
             severity: "warning",
             needsReload: false,
             scope: "project",
-            reason: `state.json at ${projectState} has an unsupported schema version`,
+            reason: 'state.json marketplace "mp" has missing or invalid source',
           },
         },
       ]);
@@ -2114,7 +2117,7 @@ test(
 test("reports the scope whose install state it cannot read once as a reconcile failure and once as a plugin PATH warning (PENV-01)", async (t) => {
   // arrange
   const scope = await createHermeticScope(t, "path-warning");
-  const statePath = await seedUnreadableState(scope.cwd);
+  await seedUnreadableState(scope.cwd);
   const { discover, ctx, notifications, verifyBoundary } = await loadExtension(
     2,
     PROBES_PER_DISCOVER,
@@ -2124,7 +2127,7 @@ test("reports the scope whose install state it cannot read once as a reconcile f
     {
       message:
         "plugin PATH not refreshed for project scope (install state unreadable): " +
-        `state.json at ${statePath} has an unsupported schema version`,
+        'state.json marketplace "mp" has missing or invalid source',
       severity: "warning",
     },
   ];
@@ -2371,7 +2374,7 @@ test("still answers when the last-ditch reconcile notification is also refused (
 test("still answers when the plugin PATH warning notification is refused (NFR-2)", async (t) => {
   // arrange
   const scope = await createHermeticScope(t, "warning-refused");
-  const statePath = await seedUnreadableState(scope.cwd);
+  await seedUnreadableState(scope.cwd);
   const { discover, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_DISCOVER,
@@ -2386,7 +2389,7 @@ test("still answers when the plugin PATH warning notification is refused (NFR-2)
     {
       message:
         "plugin PATH not refreshed for project scope (install state unreadable): " +
-        `state.json at ${statePath} has an unsupported schema version`,
+        'state.json marketplace "mp" has missing or invalid source',
       severity: "warning",
     },
   ];
@@ -2407,7 +2410,7 @@ test("attempts every skipped-scope PATH warning when every host notification thr
   const userStatePath = await seedUnreadableStateAt(
     path.join(scope.home, ".pi", "agent", "pi-claude-marketplace"),
   );
-  const invalidStateBytes = JSON.stringify({ schemaVersion: 99, marketplaces: {} });
+  const invalidStateBytes = unreadableStateBytes();
   const validStateBytes = JSON.stringify({
     schemaVersion: 2,
     marketplaces: {},
@@ -2430,13 +2433,13 @@ test("attempts every skipped-scope PATH warning when every host notification thr
     {
       message:
         "plugin PATH not refreshed for user scope (install state unreadable): " +
-        `state.json at ${userStatePath} has an unsupported schema version`,
+        'state.json marketplace "mp" has missing or invalid source',
       severity: "warning",
     },
     {
       message:
         "plugin PATH not refreshed for project scope (install state unreadable): " +
-        `state.json at ${projectStatePath} has an unsupported schema version`,
+        'state.json marketplace "mp" has missing or invalid source',
       severity: "warning",
     },
   ];

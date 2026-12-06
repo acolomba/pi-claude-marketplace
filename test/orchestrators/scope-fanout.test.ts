@@ -452,7 +452,7 @@ test("rejects a first-scope state failure before reading user scope", async (t) 
       assert.ok(error instanceof Error);
       assert.strictEqual(
         error.message,
-        `state.json at ${project.stateJsonPath} has an unsupported schema version`,
+        `state.json at ${project.stateJsonPath} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
       );
       return true;
     },
@@ -479,7 +479,7 @@ test("rejects a later user-scope state failure after reading project scope", asy
       assert.ok(error instanceof Error);
       assert.strictEqual(
         error.message,
-        `state.json at ${user.stateJsonPath} has an unsupported schema version`,
+        `state.json at ${user.stateJsonPath} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
       );
       return true;
     },

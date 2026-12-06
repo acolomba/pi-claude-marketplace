@@ -1897,7 +1897,7 @@ describe("registerListPluginsTool", () => {
       content: [
         {
           type: "text",
-          text: `Failed to load plugin list: state.json at ${locations.stateJsonPath} has an unsupported schema version`,
+          text: `Failed to load plugin list: state.json at ${locations.stateJsonPath} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
         },
       ],
       isError: true,

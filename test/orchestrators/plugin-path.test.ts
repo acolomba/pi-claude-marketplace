@@ -321,7 +321,7 @@ describe("recomputePluginPath", () => {
         skipped: [
           {
             scope: "user",
-            reason: `state.json at ${path.join(userExtensionRoot, "state.json")} has an unsupported schema version`,
+            reason: `state.json at ${path.join(userExtensionRoot, "state.json")} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
           },
         ],
       });
@@ -368,7 +368,7 @@ describe("recomputePluginPath", () => {
         skipped: [
           {
             scope: "project",
-            reason: `state.json at ${path.join(projectExtensionRoot, "state.json")} has an unsupported schema version`,
+            reason: `state.json at ${path.join(projectExtensionRoot, "state.json")} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
           },
         ],
       });
@@ -411,11 +411,11 @@ describe("recomputePluginPath", () => {
         skipped: [
           {
             scope: "user",
-            reason: `state.json at ${path.join(userExtensionRoot, "state.json")} has an unsupported schema version`,
+            reason: `state.json at ${path.join(userExtensionRoot, "state.json")} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
           },
           {
             scope: "project",
-            reason: `state.json at ${path.join(projectExtensionRoot, "state.json")} has an unsupported schema version`,
+            reason: `state.json at ${path.join(projectExtensionRoot, "state.json")} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
           },
         ],
       });

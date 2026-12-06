@@ -931,7 +931,9 @@ export class StateGenerationError extends Error {
   readonly stateJsonPath: string;
   readonly found: string;
   constructor(stateJsonPath: string, found: string) {
-    super(`state.json at ${stateJsonPath} has an unsupported schema version`);
+    super(
+      `state.json at ${stateJsonPath} has an unsupported schema version; run /claude:plugin reset to rebuild its scope`,
+    );
     this.name = "StateGenerationError";
     this.stateJsonPath = stateJsonPath;
     this.found = found;
