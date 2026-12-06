@@ -550,22 +550,6 @@ One section of facts about the MCP config files that a command or the load pass 
 
 <!-- /fields -->
 
-#### mcp-migration
-
-The one notice of a load pass that moved plugin MCP servers from `mcp.json` to `mcp-adapter.json`, for both scopes. Its origin is `load`. Severity is `warning` when a row stayed in `mcp.json`, a server was removed as unsupported or malformed, or a notice warns, and `info` otherwise. A load pass that has notices but no rows emits `mcp-config-notices` entries instead.
-
-<!-- fields: kind:mcp-migration -->
-
-<!-- use: common-fields -->
-
-| Field path    | Type                                      | Presence | Meaning                                                                                 |
-| ------------- | ----------------------------------------- | -------- | --------------------------------------------------------------------------------------- |
-| `needsReload` | boolean                                   | required | `true` exactly when a server moved or was removed.                                      |
-| `rows`        | [MCP migration row](#mcp-migration-row)[] | required | At least one row: moved rows, then removed rows, then rows left in `mcp.json`.          |
-| `notices`     | [MCP config notice](#mcp-config-notice)[] | required | Notices about the files the migration wrote, in section order. An empty array is valid. |
-
-<!-- /fields -->
-
 #### background-update
 
 The one notice of a background update, which runs after the first message of a session, when the update moved at least one plugin. Only a tui session runs the background update, so a json or rpc session never receives this entry; the kind stays in the schema (D-PL8-20). Its origin is `load`, severity is always `info`, and `needsReload` is always `true`. A background update that moved nothing emits nothing.
@@ -835,31 +819,6 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 
 <!-- /fields -->
 
-### MCP migration row
-
-`kind` selects the branch. Branch-specific fields are absent from the other branches.
-
-<!-- fields: mcp-migration-row -->
-
-| Field path    | Type            | Presence    | Meaning                                                                                                                              |
-| ------------- | --------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `kind`        | string          | required    | McpMigrationRowKind.                                                                                                                 |
-| `scope`       | Scope           | required    | Scope the row belongs to.                                                                                                            |
-| `plugin`      | string          | conditional | Required except for `stopped` and `file-unreadable`. Plugin that owns the servers.                                                   |
-| `marketplace` | string          | conditional | Required where `plugin` is. Marketplace of the plugin.                                                                               |
-| `from`        | string          | conditional | Required for `moved`. Server key in `mcp.json`.                                                                                      |
-| `to`          | string          | conditional | Required for `moved`. Server key in `mcp-adapter.json`.                                                                              |
-| `server`      | string          | conditional | Required for `removed`. Server key that was removed from `mcp.json`.                                                                 |
-| `cause`       | McpRemovalCause | conditional | Required for `removed`. Why the server was removed without a move.                                                                   |
-| `feature`     | string          | optional    | Only for `removed` with cause `unsupported-feature`. The Claude Code feature that blocks the server.                                 |
-| `detail`      | string          | conditional | Required for `stopped` and `unfinished`. Why the move stopped or did not finish. It has no absolute path.                            |
-| `servers`     | string[]        | conditional | Required for every kind except `moved`, `removed`, `stopped`, and `file-unreadable`. Server keys in `mcp.json`.                      |
-| `key`         | string          | conditional | Required for `collision`. Server key that another config source already defines.                                                     |
-| `source`      | string          | conditional | Required for `collision`. That config source, as a scope file or a home-relative path.                                               |
-| `file`        | string          | conditional | Required for `file-unreadable` (`mcp.json` or `mcp-adapter.json`) and `unfinished` (`mcp.json` or `project-scope mcp-adapter.json`). |
-
-<!-- /fields -->
-
 ### Background update plugin
 
 <!-- fields: background-update-plugin -->
@@ -1010,10 +969,6 @@ The `McpServerStatus` tokens depend on the MCP implementation that Pi runs. pi-m
 `McpCaFileRemovedReason`: `not-https`, `origin-changed`, `url-unresolved`, `entry-removed`.
 
 `McpOptionBlockedReason`: `unset`, `home-path`.
-
-`McpMigrationRowKind`: `moved`, `removed`, `stopped`, `unowned`, `not-listed`, `source-unreadable`, `source-outdated`, `marketplace-unreadable`, `collision`, `file-unreadable`, `unfinished`.
-
-`McpRemovalCause`: `not-declared`, `disabled`, `unsupported-feature`, `malformed`.
 
 ## Limitations
 

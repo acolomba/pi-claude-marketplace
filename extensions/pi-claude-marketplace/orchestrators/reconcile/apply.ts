@@ -67,13 +67,14 @@
 //     or declines is reported with the row `pending` lists and is not run
 //     (D-12); a move that fails reports `(failed)` and the next move still
 //     runs (D-13).
-//   - MCP STEP per scope, the D-PG10-25 option hold-back, after the read pass
-//     and before the apply pass, also when the config is invalid and never
-//     after a read pass that threw (`option-withhold.ts`). It moves nothing
-//     out of `mcp.json` (RMV-03). It takes its own scope lock; a throw out of
-//     it becomes a stopped row (NFR-2). One migration notice for both scopes
-//     (`notifyMcpMigration`) precedes the cascade and is sent even when
-//     reconcile has no outcome (AMIG-03).
+//   - MCP LOAD STEP per scope, the D-PG10-25 option hold-back, after the
+//     read pass and before the apply pass, also when the config is invalid
+//     and never after a read pass that threw (`option-withhold.ts`). It moves
+//     nothing out of `mcp.json` (RMV-03). It takes its own scope lock; a throw
+//     out of it becomes a failed `mcp-adapter.json` row in the cascade
+//     (NFR-2). Its notices for both scopes go out through
+//     `notifyMcpConfigNotices` before the cascade, also when reconcile has no
+//     outcome (IL-2).
 //   - SINGLE notify() emission per applyReconcile invocation (IL-2 /
 //     RECON-04). A pass that accumulated no outcome and no invalid-config row
 //     reports `Apply: nothing to change.` through the `reconcile-pending-empty`
@@ -2363,23 +2364,20 @@ async function applyReconcileWithReader(
   // Accumulate outcomes across both scopes; the projection sorts by
   // compareByNameThenScope (project-before-user per MSG-GR-3) so the final
   // cascade emits in canonical order regardless of which scope ran first.
-  const accumulators: ScopePassAccumulators = {
-    outcomes: [],
-    migration: { rows: [], notices: [] },
-  };
+  const accumulators: ScopePassAccumulators = { outcomes: [], mcpLoadStepNotices: [] };
 
   try {
     await applyScopes(reader, restoreDeferredPin, opts, scopes, accumulators);
   } catch (err) {
     // APPLYTHROW-01: a GHB-03 throw ends the pass after earlier steps have
-    // committed, so their rows, the migration notice, and the `/reload` hint
+    // committed, so their rows, the MCP load step's notices, and the `/reload` hint
     // go out before the throw reaches the caller.
     reportApplyPasses(opts, accumulators, APPLY_REPORT);
     throw err;
   }
 
-  // AMIG-03 / IL-2 / RECON-04: the one migration notice, then the single
-  // cascade through RECONCILE_APPLIED_CONTEXT. An empty-and-clean pass sends
+  // IL-2 / RECON-04: the MCP load step's notices, then the single cascade
+  // through RECONCILE_APPLIED_CONTEXT. An empty-and-clean pass sends
   // the apply-empty advisory instead (APL-01 / D-08).
   if (!reportApplyPasses(opts, accumulators, APPLY_REPORT)) {
     // AAP-02 / D-07: an autoapply load with nothing to change keeps the load's
@@ -2403,9 +2401,9 @@ async function applyScopes(
 ): Promise<void> {
   const outcomes = accumulators.outcomes;
   for (const scope of scopes) {
-    // WR-01 / AMIG-01 / CFG-03: a read-pass throw or an invalid config stops
-    // this scope with its rows and never the sibling scope; the MCP step runs
-    // before the plan is applied (`openScopePass`).
+    // WR-01 / D-PG10-25 / CFG-03: a read-pass throw or an invalid config stops
+    // this scope with its rows and never the sibling scope; the MCP load step
+    // runs before the plan is applied (`openScopePass`).
     // eslint-disable-next-line no-await-in-loop -- each scope's pass edits shared hooks routing
     const readResult = await openScopePass({
       ...accumulators,
@@ -2413,7 +2411,7 @@ async function applyScopes(
       scope,
       cwd: opts.cwd,
       mcpImplementation: opts.run.softDeps.mcpImplementation,
-      migrateMcpEntries: opts.migrateMcpEntries,
+      mcpLoadStep: opts.mcpLoadStep,
     });
     if (readResult === undefined) {
       continue;
@@ -2473,7 +2471,7 @@ async function applyAndConverge(
 }
 
 /**
- * Sends the migration notice and the cascade under `extras.context`, then the
+ * Sends the MCP load step's notices and the cascade under `extras.context`, then the
  * post-cascade warnings, the staging diagnostics, and the MCP config notices,
  * `extras.mcpConfigNotices` first. Returns whether the cascade was sent; with
  * no cascade it sends no warning or notice either. The `apply` command reports

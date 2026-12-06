@@ -1,15 +1,15 @@
 /**
  * @fileoverview Steps about MCP configuration: the MCP servers published
  * plugins declare, the `mcp-adapter.json` a user keeps in a scope, which a
- * step can also block with a directory of the same name, the user's approval
- * of project MCP servers, and a legacy `mcp.json` as release 0.19.2 wrote it,
- * either as a given text or holding an installed plugin's servers beside the
- * user's own. One step reads the whole text of a scope's `mcp.json` or
+ * step can also block with a directory of the same name or make read-only
+ * after an install wrote it, the user's approval of project MCP servers, and a
+ * legacy `mcp.json` as release 0.19.2 wrote it, either as a given text or
+ * holding an installed plugin's servers beside the user's own. One step reads the whole text of a scope's `mcp.json` or
  * `mcp-adapter.json`, and one shows that such a file does not exist.
  */
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, readFile, rm, stat } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Given, Then } from "@cucumber/cucumber";
@@ -23,7 +23,7 @@ import {
   writeCommentedMcpConfig,
   writeLegacyMcpConfig,
 } from "../lib/mcp-configuration.ts";
-import { expandTokens, projectTokens } from "../lib/run-tokens.ts";
+import { expandTokens, MCP_ADAPTER_WRITE_ERROR_TOKEN, projectTokens } from "../lib/run-tokens.ts";
 import { writeScenarioFile } from "../lib/scenario-file.ts";
 
 import type { ScenarioWorld } from "../support/world.ts";
@@ -162,6 +162,28 @@ Given(
     this.onRelease(() => chmod(root, 0o755));
     assert.strictEqual((await stat(root)).mode & 0o777, 0o555);
     assert.match(await readFile(file, "utf8"), /^\/\/ /u);
+  },
+);
+
+// D-PG10-25 / NFR-2: the hold-back writes mcp-adapter.json through a numbered
+// temporary file in the same directory, so a read-only directory fails the
+// write. The step makes the same open, which shows that the mode holds, so a
+// run as root fails here instead of passing for the wrong reason.
+Given(
+  "the {word} scope directory that holds the mcp-adapter.json the install wrote is read-only",
+  async function (this: ScenarioWorld, scope: string) {
+    const file = mcpAdapterFile(this, scope);
+    const root = path.dirname(file);
+    assert.ok((await stat(file)).isFile(), `${file} is not a regular file`);
+    await chmod(root, 0o555);
+    this.onRelease(() => chmod(root, 0o755));
+    assert.strictEqual((await stat(root)).mode & 0o777, 0o555);
+    const error = await writeFile(`${file}.1`, "").then(
+      () => assert.fail(`writing beside ${file} did not fail`),
+      (reason: unknown) => reason as NodeJS.ErrnoException,
+    );
+    assert.deepStrictEqual([error.code, error.syscall], ["EACCES", "open"]);
+    this.recordErrorMessage(MCP_ADAPTER_WRITE_ERROR_TOKEN, error.message);
   },
 );
 

@@ -83,7 +83,6 @@ import type {
   HookSurface,
   LoadSurface,
   McpConfigNotice,
-  McpMigrationReport,
   NotificationMessage,
   ReconcileAppliedCascadeMessage,
   RetainedWorkflowStaging,
@@ -132,7 +131,6 @@ function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentatio
     case "async-rewake-summary":
     case "stop-override-cap":
     case "mcp-config-notices":
-    case "mcp-migration":
     case "background-update":
     case "hook-notice":
       return false;
@@ -422,25 +420,6 @@ export function notifyMcpConfigNotices(
   for (const surface of mcpConfigNoticeSurfaces(notices)) {
     emitPresentation(ctx, run, resolveRawSurface(surface));
   }
-}
-
-/**
- * AMIG-01 / AMIG-03 / AMIG-04: the one migration notice per reload, covering
- * both scopes, as the load-origin `mcp-migration` kind (D-14). With no row it
- * emits the notices as `notifyMcpConfigNotices` does, so a written file's
- * facts still reach the user, and with neither it emits nothing.
- */
-export function notifyMcpMigration(
-  ctx: NotificationContext,
-  run: NotificationRun,
-  report: McpMigrationReport,
-): void {
-  if (report.rows.length === 0) {
-    notifyMcpConfigNotices(ctx, run, report.notices);
-    return;
-  }
-
-  emitLoadSurface(ctx, run, { kind: "mcp-migration", rows: report.rows, notices: report.notices });
 }
 
 /**

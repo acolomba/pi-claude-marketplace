@@ -39,7 +39,7 @@ import { retryTree } from "../plugin/scope-tree-inventory.ts";
 import type { LoadReconcileOptions } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/load.ts";
 import type {
   ApplyReconcileOptions,
-  McpMigrationStep,
+  McpLoadStep,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -626,38 +626,34 @@ test("GEN-02 / NFR-2: a refused generation warning still lets the load run", asy
   ]);
 });
 
-test("D-22 / AMIG-04: the MCP move runs for each readable scope with the plan its read pass computed", async (t) => {
+test("D-PG10-25: the MCP load step runs once for each readable scope", async (t) => {
   // arrange
-  const scope = await createLoadScope(t, "mcp-move");
+  const scope = await createLoadScope(t, "mcp-load-step");
   await seedInstalled(scope, scope.project, {}, ["hello"]);
   await writeUnder(
     scope.project.baseConfigJsonPath,
     declaring(scope.marketplaceRoot, { "hello@mp": {} }),
   );
-  const moves: unknown[] = [];
-  const migrateMcpEntries: McpMigrationStep = (input) => {
-    moves.push({
-      scope: input.scope,
-      cwd: input.cwd,
-      installs: input.plan?.pluginsToInstall.map((planned) => planned.plugin),
-    });
+  const inputs: unknown[] = [];
+  const mcpLoadStep: McpLoadStep = (input) => {
+    inputs.push({ scope: input.scope, cwd: input.cwd });
     return Promise.resolve();
   };
 
   const { ctx, verifyBoundary } = createNotificationBoundary(1);
 
   // act
-  await load({ ctx, cwd: scope.cwd, migrateMcpEntries });
+  await load({ ctx, cwd: scope.cwd, mcpLoadStep });
 
   // assert
-  assert.deepStrictEqual(moves, [
-    { scope: "project", cwd: scope.cwd, installs: ["hello"] },
-    { scope: "user", cwd: scope.cwd, installs: undefined },
+  assert.deepStrictEqual(inputs, [
+    { scope: "project", cwd: scope.cwd },
+    { scope: "user", cwd: scope.cwd },
   ]);
   verifyBoundary();
 });
 
-test("IL-2: the migration notice, the pending block and the warnings go out in that order", async (t) => {
+test("IL-2: the MCP step's notices, the pending block and the warnings go out in that order", async (t) => {
   // arrange
   const scope = await createLoadScope(t, "all-payloads");
   await seedInstalled(scope, scope.project, { gone: {} }, ["hello"]);
@@ -665,18 +661,22 @@ test("IL-2: the migration notice, the pending block and the warnings go out in t
     scope.project.baseConfigJsonPath,
     declaring(scope.marketplaceRoot, { "gone@mp": {}, "hello@mp": {} }),
   );
-  const migrateMcpEntries: McpMigrationStep = () => Promise.reject(new Error("cannot read"));
+  const mcpLoadStep: McpLoadStep = (input) => {
+    input.notices.push({ kind: "comments-dropped", scope: input.scope, file: "mcp-adapter.json" });
+    return Promise.resolve();
+  };
+
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(3);
 
   // act
-  await load({ ctx, cwd: scope.cwd, migrateMcpEntries });
+  await load({ ctx, cwd: scope.cwd, mcpLoadStep });
 
   // assert
-  // The notice names each scope's stopped move; the user scope's comes last.
+  // The notices name each scope's rewritten file; the user scope's comes last.
   assert.deepStrictEqual(
     notifications.map(({ message }) => message.split("\n").at(-1)),
     [
-      "  The user-scope move stopped: cannot read. The next /reload tries again.",
+      "The user-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
       "/claude:plugin apply to make these changes",
       "Reconcile: 1 warning",
     ],
@@ -825,11 +825,11 @@ test("D-LOC-01: in a project Pi does not trust, the project config's autoapply a
   verifyBoundary();
 });
 
-test("AAP-02 / D-22: an autoapply load hands the apply step its MCP move", async (t) => {
+test("AAP-02 / D-PG10-25: an autoapply load hands the apply step its MCP load step", async (t) => {
   // arrange
   const scope = await createLoadScope(t, "autoapply-mcp");
   await writeUnder(scope.user.baseConfigJsonPath, JSON.stringify({ autoapply: true }));
-  const migrateMcpEntries: McpMigrationStep = () => Promise.resolve();
+  const mcpLoadStep: McpLoadStep = () => Promise.resolve();
   const { loadReconcile: autoLoad, applied } = recordingLoad();
   const { ctx, verifyBoundary } = createNotificationBoundary(0);
 
@@ -841,12 +841,12 @@ test("AAP-02 / D-22: an autoapply load hands the apply step its MCP move", async
     projectTrusted: true,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
-    migrateMcpEntries,
+    mcpLoadStep,
   });
 
   // assert
   assert.equal(applied.length, 1);
-  assert.equal(applied[0]?.migrateMcpEntries, migrateMcpEntries);
+  assert.equal(applied[0]?.mcpLoadStep, mcpLoadStep);
   verifyBoundary();
 });
 
@@ -975,7 +975,7 @@ test("AAP-01 / D-03: a config that turns autoapply on beside an invalid config k
 function trustedLoadOptions(
   ctx: LoadReconcileOptions["ctx"],
   cwd: string,
-  migrateMcpEntries?: McpMigrationStep,
+  mcpLoadStep?: McpLoadStep,
 ): LoadReconcileOptions {
   return {
     ctx,
@@ -984,7 +984,7 @@ function trustedLoadOptions(
     projectTrusted: true,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
-    ...(migrateMcpEntries !== undefined && { migrateMcpEntries }),
+    ...(mcpLoadStep !== undefined && { mcpLoadStep }),
   };
 }
 
@@ -1006,18 +1006,18 @@ async function createHelloScope(
   return scope;
 }
 
-/** AMIG-01: an MCP move step that records the scope of each call and moves nothing. */
-function recordingMove(): {
-  readonly migrateMcpEntries: McpMigrationStep;
-  readonly moved: Scope[];
+/** D-PG10-25: an MCP load step that records the scope of each call and writes nothing. */
+function recordingStep(): {
+  readonly mcpLoadStep: McpLoadStep;
+  readonly ran: Scope[];
 } {
-  const moved: Scope[] = [];
+  const ran: Scope[] = [];
   return {
-    migrateMcpEntries: (input) => {
-      moved.push(input.scope);
+    mcpLoadStep: (input) => {
+      ran.push(input.scope);
       return Promise.resolve();
     },
-    moved,
+    ran,
   };
 }
 
@@ -1043,35 +1043,35 @@ test("MGRT-02 / D-MB-12: in a pi-subagents background child, autoapply runs no a
   verifyBoundary();
 });
 
-test("MGRT-02 / AMIG-01: in a pi-subagents background child, the load runs no MCP move", async (t) => {
+test("MGRT-02 / D-MB-12: in a pi-subagents background child, the load runs no injected MCP load step", async (t) => {
   // arrange
-  const scope = await createHelloScope(t, "child-mcp-move", undefined);
-  const { migrateMcpEntries, moved } = recordingMove();
+  const scope = await createHelloScope(t, "child-mcp-load-step", undefined);
+  const { mcpLoadStep, ran } = recordingStep();
   const { loadReconcile: childLoad, applied } = recordingLoad({ PI_SUBAGENT_CHILD: "1" });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
 
   // act
-  await childLoad(trustedLoadOptions(ctx, scope.cwd, migrateMcpEntries));
+  await childLoad(trustedLoadOptions(ctx, scope.cwd, mcpLoadStep));
 
   // assert
-  assert.deepStrictEqual(moved, []);
+  assert.deepStrictEqual(ran, []);
   assert.deepStrictEqual(applied, []);
   assert.deepStrictEqual(notifications, [PENDING_HELLO]);
   verifyBoundary();
 });
 
-test("MGRT-02 / AMIG-01: outside a pi-subagents background child, the load runs the MCP move for each readable scope", async (t) => {
+test("MGRT-02 / D-MB-12: outside a pi-subagents background child, the load runs the MCP load step for each readable scope", async (t) => {
   // arrange
-  const scope = await createHelloScope(t, "parent-mcp-move", undefined);
-  const { migrateMcpEntries, moved } = recordingMove();
+  const scope = await createHelloScope(t, "parent-mcp-load-step", undefined);
+  const { mcpLoadStep, ran } = recordingStep();
   const { loadReconcile: parentLoad } = recordingLoad({});
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
 
   // act
-  await parentLoad(trustedLoadOptions(ctx, scope.cwd, migrateMcpEntries));
+  await parentLoad(trustedLoadOptions(ctx, scope.cwd, mcpLoadStep));
 
   // assert
-  assert.deepStrictEqual(moved, ["project", "user"]);
+  assert.deepStrictEqual(ran, ["project", "user"]);
   assert.deepStrictEqual(notifications, [PENDING_HELLO]);
   verifyBoundary();
 });
@@ -1202,16 +1202,16 @@ test("GEN-02 / MGRT-02: a pi-subagents background child warns for a scope of ano
   // arrange
   const scope = await createSkippedScope(t, "child-generation", ["project"], true);
   const before = await scopeFiles(scope.project);
-  const { migrateMcpEntries, moved } = recordingMove();
+  const { mcpLoadStep, ran } = recordingStep();
   const { loadReconcile: childLoad, applied } = recordingLoad({ PI_SUBAGENT_CHILD: "1" });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
 
   // act
-  await childLoad(trustedLoadOptions(ctx, scope.cwd, migrateMcpEntries));
+  await childLoad(trustedLoadOptions(ctx, scope.cwd, mcpLoadStep));
 
   // assert
   assert.deepStrictEqual(applied, []);
-  assert.deepStrictEqual(moved, []);
+  assert.deepStrictEqual(ran, []);
   assert.deepStrictEqual(notifications, [generationWarning("project"), pendingHello("user")]);
   assert.deepStrictEqual(await scopeFiles(scope.project), before);
   verifyBoundary();

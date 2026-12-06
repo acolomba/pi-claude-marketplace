@@ -6,10 +6,6 @@ import type {
   CloneNoteKind,
   MarketplaceStatus,
   McpConfigFileNotice,
-  McpMigrationFileUnreadableRow,
-  McpMigrationLeftRow,
-  McpMigrationRemovalCause,
-  McpMigrationUnfinishedRow,
   McpServerStatus,
   PluginInfoRow,
   PluginStatus,
@@ -224,35 +220,11 @@ const MCP_CONFIG_FILE_NOTICE_KINDS = {
   "left-unchanged": true,
 } as const satisfies Record<McpConfigFileNotice["kind"], true>;
 
-/** The scope config files a file notice or a file-unreadable row names; the two sets are one. */
+/** The scope config files a file notice names. */
 const MCP_CONFIG_FILES = {
   "mcp-adapter.json": true,
   "mcp.json": true,
-} as const satisfies Record<McpMigrationFileUnreadableRow["file"], true>;
-
-/** The left-in-place rows that carry only an owner and its old names. */
-const MCP_MIGRATION_OWNER_ROW_KINDS = {
-  unowned: true,
-  "not-listed": true,
-  "source-unreadable": true,
-  "source-outdated": true,
-  "marketplace-unreadable": true,
-} as const satisfies Record<
-  Exclude<McpMigrationLeftRow["kind"], "stopped" | "file-unreadable" | "collision" | "unfinished">,
-  true
->;
-
-const MCP_MIGRATION_REMOVAL_CAUSES = {
-  "not-declared": true,
-  disabled: true,
-  "unsupported-feature": true,
-  malformed: true,
-} as const satisfies Record<McpMigrationRemovalCause, true>;
-
-const MCP_MIGRATION_UNFINISHED_FILES = {
-  "mcp.json": true,
-  "project-scope mcp-adapter.json": true,
-} as const satisfies Record<McpMigrationUnfinishedRow["file"], true>;
+} as const satisfies Record<McpConfigFileNotice["file"], true>;
 
 /** The keys of an enrollment map, in declaration order. */
 function enrolledKeys<K extends string>(map: Record<K, true>): K[] {
@@ -280,9 +252,6 @@ const MCP_SERVER_STATUS = literalEnum(MCP_SERVER_STATUSES);
 const COMPANION = literalEnum(COMPANIONS);
 const MCP_CONFIG_FILE_NOTICE_KIND = literalEnum(MCP_CONFIG_FILE_NOTICE_KINDS);
 const MCP_CONFIG_FILE = literalEnum(MCP_CONFIG_FILES);
-const MCP_MIGRATION_OWNER_ROW_KIND = literalEnum(MCP_MIGRATION_OWNER_ROW_KINDS);
-const MCP_MIGRATION_REMOVAL_CAUSE = literalEnum(MCP_MIGRATION_REMOVAL_CAUSES);
-const MCP_MIGRATION_UNFINISHED_FILE = literalEnum(MCP_MIGRATION_UNFINISHED_FILES);
 
 const COUNT = Type.Integer({ minimum: 0 });
 
@@ -815,92 +784,12 @@ const MCP_CONFIG_NOTICE = Type.Union([
   ),
 ]);
 
-const MCP_ROW_OWNER_FIELDS = {
-  scope: SCOPE,
-  plugin: Type.String(),
-  marketplace: Type.String(),
-  servers: STRINGS,
-};
-
-/** AMIG-01 / AMIG-03 / AMIG-04: one row of the reload migration notice. */
-const MCP_MIGRATION_ROW = Type.Union([
-  Type.Object(
-    {
-      kind: Type.Literal("moved"),
-      scope: SCOPE,
-      plugin: Type.String(),
-      marketplace: Type.String(),
-      from: Type.String(),
-      to: Type.String(),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      kind: Type.Literal("removed"),
-      scope: SCOPE,
-      plugin: Type.String(),
-      marketplace: Type.String(),
-      server: Type.String(),
-      cause: MCP_MIGRATION_REMOVAL_CAUSE,
-      feature: Type.Optional(Type.String()),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    { kind: Type.Literal("stopped"), scope: SCOPE, detail: Type.String() },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    { kind: MCP_MIGRATION_OWNER_ROW_KIND, ...MCP_ROW_OWNER_FIELDS },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      kind: Type.Literal("collision"),
-      ...MCP_ROW_OWNER_FIELDS,
-      key: Type.String(),
-      source: Type.String(),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    { kind: Type.Literal("file-unreadable"), scope: SCOPE, file: MCP_CONFIG_FILE },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      kind: Type.Literal("unfinished"),
-      ...MCP_ROW_OWNER_FIELDS,
-      file: MCP_MIGRATION_UNFINISHED_FILE,
-      detail: Type.String(),
-    },
-    { additionalProperties: false },
-  ),
-]);
-
 /** AFILE-04: one non-empty section of MCP config notices, all of one kind. */
 const MCP_CONFIG_NOTICES_PAYLOAD = Type.Object(
   {
     ...RAW_ENVELOPE_FIELDS,
     kind: Type.Literal("mcp-config-notices"),
     notices: Type.Array(MCP_CONFIG_NOTICE, { minItems: 1 }),
-  },
-  { additionalProperties: false },
-);
-
-/**
- * AMIG-03 / D-14: the reload migration notice. `rows` hold the moved, then
- * the removed, then the left-in-place rows; `notices` the config notices in
- * section order. `needsReload` is true exactly when a row moved or was
- * removed.
- */
-const MCP_MIGRATION_PAYLOAD = Type.Object(
-  {
-    ...RAW_ENVELOPE_FIELDS,
-    kind: Type.Literal("mcp-migration"),
-    rows: Type.Array(MCP_MIGRATION_ROW, { minItems: 1 }),
-    notices: Type.Array(MCP_CONFIG_NOTICE),
   },
   { additionalProperties: false },
 );
@@ -1004,7 +893,6 @@ export const NOTIFICATION_PAYLOAD_SCHEMA = Type.Union([
   RECONCILE_ABORTED_PAYLOAD,
   PLUGIN_PATH_SKIPPED_PAYLOAD,
   MCP_CONFIG_NOTICES_PAYLOAD,
-  MCP_MIGRATION_PAYLOAD,
   BACKGROUND_UPDATE_PAYLOAD,
   HOOK_NOTICE_PAYLOAD,
   RELOAD_STARTED_PAYLOAD,

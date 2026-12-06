@@ -9,7 +9,7 @@
 // effective value (`config-merge.ts::effectiveAutoapply`, the most specific config
 // file that sets it) is true, the load runs the injected apply step instead of
 // the read-only pass below, and returns. The apply step runs the same read
-// pass, MCP step, warnings and routing rebuild, and its report replaces the
+// pass, MCP load step, warnings and routing rebuild, and its report replaces the
 // pending block. When the apply step throws (AAP-03), the read-only pass runs
 // for both scopes instead.
 //
@@ -27,15 +27,16 @@
 // MGRT-02 / D-MB-12: a pi-subagents background child (`isSubagentChild`, read
 // from the environment when the load runs, since the marker may be set after
 // this extension's factory) runs only the read-only pass below, for both
-// scopes. It never runs the autoapply apply step, and its MCP step is a no-op,
+// scopes. It never runs the autoapply apply step, and its MCP load step is a no-op,
 // so a child that loads this extension changes no installation state.
 // The child still prints pending's block.
 //
 // What still runs, per scope, project first (MSG-GR-3):
 //   - the shared locked read pass (`read-pass.ts`): the merged config load,
 //     the LOAD-01 verdict and the plan. It writes nothing to state.json (WR-05);
-//   - the MCP step, the D-PG10-25 option hold-back; the load moves nothing
-//     out of `mcp.json` (RMV-03);
+//   - the MCP load step, the D-PG10-25 option hold-back; the load moves
+//     nothing out of `mcp.json` (RMV-03). A throw out of it becomes a failed
+//     `mcp-adapter.json` row among the warnings (NFR-2);
 //   - the per-session warnings: the unreadable declarer and the
 //     `{not in manifest}` warning (D-18);
 //   - the hook routing rebuild (DISP-02).
@@ -50,15 +51,16 @@
 // among the warnings and stays out of the block, so it is reported once.
 //
 // WR-01: one scope's failure becomes one row and the other scope still runs.
-// IL-2: one migration notice, then the pending block, then the warnings; a load
-// with nothing to report is silent (RECON-05).
+// IL-2: the MCP load step's notices, through `notifyMcpConfigNotices`, then
+// the pending block, then the warnings; a load with nothing to report is
+// silent (RECON-05).
 //
 // GEN-02: before anything else, the load asks the generation probe
 // (`state-generation.ts`) which scopes hold a `state.json` of another
 // generation. The probe reads through the load's own reader, which writes
 // nothing, so it writes and locks nothing. Each such scope gets one
 // `state-generation-skipped` warning, project first, before any other row of
-// the load, and then no apply step, read pass, MCP step, pending block,
+// the load, and then no apply step, read pass, MCP load step, pending block,
 // warning row or hook routing rebuild: every file under it stays as it was,
 // with autoapply on or off and in a pi-subagents child. The other scope loads
 // as before. An autoapply load applies the scopes it would apply less the
@@ -77,7 +79,7 @@ import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import {
-  notifyMcpMigration,
+  notifyMcpConfigNotices,
   notifyReconcileAborted,
   notifyStateGenerationSkipped,
 } from "../../shared/notification-dispatch.ts";
@@ -94,7 +96,7 @@ import type { Scope } from "../../shared/types.ts";
 import type { InstallHooksRouting } from "../plugin/install-disable-cascade.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
 import type { ReconcileStateReader, ScopePassAccumulators } from "./read-pass.ts";
-import type { ApplyReconcileOptions, McpMigrationStep } from "./types.ts";
+import type { ApplyReconcileOptions, McpLoadStep } from "./types.ts";
 
 export interface LoadReconcileOptions {
   readonly ctx: NotificationContext;
@@ -109,11 +111,11 @@ export interface LoadReconcileOptions {
   /** AAP-02: the completion cache an autoapply load hands the apply step. */
   readonly completionCache: CompletionCache;
   /**
-   * Injection seam for the per-scope MCP step. Production callers (index.ts)
-   * omit it and the D-PG10-25 option hold-back applies; the load moves
-   * nothing out of `mcp.json` (RMV-03).
+   * D-PG10-25: injection seam for the MCP load step. Production callers
+   * (index.ts) omit it and the option hold-back runs; a pi-subagents child
+   * runs `NO_MCP_LOAD_STEP` (D-MB-12).
    */
-  readonly migrateMcpEntries?: McpMigrationStep;
+  readonly mcpLoadStep?: McpLoadStep;
 }
 
 const SCOPES: readonly Scope[] = ["project", "user"];
@@ -144,8 +146,8 @@ async function warnOtherGenerations(
   return others.map(({ scope }) => scope);
 }
 
-/** MGRT-02 / D-MB-12: the MCP step of a pi-subagents background child, which writes nothing. */
-const NO_MCP_MOVE: McpMigrationStep = () => Promise.resolve();
+/** MGRT-02 / D-MB-12: the MCP load step of a pi-subagents background child, which writes nothing. */
+const NO_MCP_LOAD_STEP: McpLoadStep = () => Promise.resolve();
 
 /**
  * AAP-02 / D-LOC-01: runs the apply step when the configs turn autoapply on,
@@ -200,7 +202,7 @@ async function applyLoadScopes(
       hooksRouting: opts.hooksRouting,
       completionCache: opts.completionCache,
       ...(rest.length === 0 && { scope: first }),
-      ...(opts.migrateMcpEntries !== undefined && { migrateMcpEntries: opts.migrateMcpEntries }),
+      ...(opts.mcpLoadStep !== undefined && { mcpLoadStep: opts.mcpLoadStep }),
     });
     return without(SCOPES, [first, ...rest, ...skipped]);
   } catch (err) {
@@ -225,9 +227,9 @@ async function loadReconcileWithReader(
 }
 
 /**
- * The read-only pass over `scopes`, project first, then the migration notice,
- * pending's block and the warnings. The MCP step is `opts.migrateMcpEntries`.
- * No scope prints nothing.
+ * The read-only pass over `scopes`, project first, then the MCP load step's
+ * notices, pending's block and the warnings. The MCP load step is
+ * `opts.mcpLoadStep`. No scope prints nothing.
  */
 async function readOnlyPass(
   reader: ReconcileStateReader,
@@ -238,10 +240,7 @@ async function readOnlyPass(
     return;
   }
 
-  const accumulators: ScopePassAccumulators = {
-    outcomes: [],
-    migration: { rows: [], notices: [] },
-  };
+  const accumulators: ScopePassAccumulators = { outcomes: [], mcpLoadStepNotices: [] };
   const readableScopes: Scope[] = [];
 
   for (const scope of scopes) {
@@ -254,7 +253,7 @@ async function readOnlyPass(
       scope,
       cwd: opts.cwd,
       mcpImplementation: opts.run.softDeps.mcpImplementation,
-      migrateMcpEntries: opts.migrateMcpEntries,
+      mcpLoadStep: opts.mcpLoadStep,
       configOutcomes,
     });
     if (readResult !== undefined || configOutcomes.length > 0) {
@@ -272,7 +271,7 @@ async function readOnlyPass(
     scopes: readableScopes,
     mcpImplementation: opts.run.softDeps.mcpImplementation,
   });
-  notifyMcpMigration(opts.ctx, opts.run, accumulators.migration);
+  notifyMcpConfigNotices(opts.ctx, opts.run, accumulators.mcpLoadStepNotices);
   if (report.marketplaces.length > 0) {
     notifyPendingReport(opts.ctx, opts.run, report);
   }
@@ -300,7 +299,7 @@ export function createLoadReconcile(
     if (isSubagentChild(env)) {
       await readOnlyPass(reader, without(SCOPES, skipped), {
         ...opts,
-        migrateMcpEntries: NO_MCP_MOVE,
+        mcpLoadStep: NO_MCP_LOAD_STEP,
       });
       return;
     }

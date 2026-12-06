@@ -121,7 +121,7 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/read-pass.ts";
 import type {
   ApplyReconcileOptions,
-  McpMigrationStep,
+  McpLoadStep,
   ReconcilePlan,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import type {
@@ -1278,10 +1278,10 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
-  test("APPLYTHROW-01: an invalid GitHub base address stops the pass after a removal and an MCP move, and both are reported before the throw", async (t) => {
+  test("APPLYTHROW-01 / IL-2: an invalid GitHub base address stops the pass after a removal, and the MCP load step's notice and the removal are reported before the throw", async (t) => {
     // arrange: the removal of `mp` runs before the add of `remote-mp`, whose
-    // clone fails on the variable, so the pass throws after the removal and
-    // the MCP move have committed.
+    // clone fails on the variable, so the pass throws after the MCP load step
+    // and the removal have committed.
     const { cwd, project } = await createHermeticScopes(t, "apply-throw");
     const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
       hello: { skill: "clean" },
@@ -1306,14 +1306,11 @@ describe("applyReconcile", () => {
         }),
       },
     });
-    const migrateMcpEntries: McpMigrationStep = async (input) => {
-      input.rows.push({
-        kind: "moved",
+    const mcpLoadStep: McpLoadStep = async (input) => {
+      input.notices.push({
+        kind: "comments-dropped",
         scope: input.scope,
-        plugin: "hello",
-        marketplace: "mp",
-        from: "srv",
-        to: "plugin_hello_srv_",
+        file: "mcp-adapter.json",
       });
       await Promise.resolve();
     };
@@ -1335,22 +1332,13 @@ describe("applyReconcile", () => {
       cwd,
       scope: "project",
       gitOps,
-      migrateMcpEntries,
+      mcpLoadStep,
     });
 
     // assert
     await assert.rejects(pass, (err: unknown) => err === invalid);
     assert.deepStrictEqual(notifications, [
-      {
-        message:
-          "Plugin MCP servers moved from mcp.json to mcp-adapter.json.\n" +
-          "\n" +
-          "Moved to mcp-adapter.json:\n" +
-          "  srv -> plugin_hello_srv_ (hello) [project]\n" +
-          "The new names reset what pi-mcp-adapter keeps for each server name: sign in again to servers that use OAuth, and approve project servers again. Until you reload, pi-mcp-adapter can still show the old names.\n" +
-          "/reload to pick up changes",
-        severity: "info",
-      },
+      COMMENTS_REMOVED_NOTICE,
       {
         message:
           "● mp [project] (removed)\n" +
@@ -8393,9 +8381,9 @@ describe("applyReconcile", () => {
     ]);
     verifyBoundary();
   });
-  test("AMIG-01: the MCP move runs once per scope after the read pass and before the plan is applied", async (t) => {
+  test("D-PG10-25: the MCP load step runs once per scope after the read pass and before the plan is applied", async (t) => {
     // arrange
-    const { cwd, project } = await createHermeticScopes(t, "mcp-move-position");
+    const { cwd, project } = await createHermeticScopes(t, "mcp-step-position");
     const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
       gone: { skill: "clean" },
     });
@@ -8423,11 +8411,10 @@ describe("applyReconcile", () => {
     const completionCache = createCompletionCache();
     const uninstallPlugin = t.mock.fn(createUninstallOperation(hooksRouting, completionCache));
     const calls: unknown[] = [];
-    const migrateMcpEntries: McpMigrationStep = async (input) => {
+    const mcpLoadStep: McpLoadStep = async (input) => {
       const state = await loadState(locationsFor(input.scope, cwd).extensionRoot);
       calls.push({
         scope: input.scope,
-        plannedUninstalls: input.plan?.pluginsToUninstall.map((planned) => planned.plugin),
         recorded: Object.keys(state.marketplaces["mp"]?.plugins ?? {}),
         uninstallsBefore: uninstallPlugin.mock.callCount(),
       });
@@ -8445,7 +8432,7 @@ describe("applyReconcile", () => {
       hooksRouting,
       completionCache,
       uninstallPlugin,
-      migrateMcpEntries,
+      mcpLoadStep,
     });
 
     // assert
@@ -8461,18 +8448,8 @@ describe("applyReconcile", () => {
       },
     ]);
     assert.deepStrictEqual(calls, [
-      {
-        scope: "project",
-        plannedUninstalls: ["gone"],
-        recorded: ["gone"],
-        uninstallsBefore: 0,
-      },
-      {
-        scope: "user",
-        plannedUninstalls: undefined,
-        recorded: [],
-        uninstallsBefore: 1,
-      },
+      { scope: "project", recorded: ["gone"], uninstallsBefore: 0 },
+      { scope: "user", recorded: [], uninstallsBefore: 1 },
     ]);
     assert.deepStrictEqual(
       uninstallPlugin.mock.calls.map(
@@ -8483,17 +8460,17 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
-  test("AMIG-01: the MCP move runs with no plan when the scope's configuration is invalid", async (t) => {
+  test("CFG-03 / D-PG10-25: the MCP load step runs when the scope's configuration is invalid", async (t) => {
     // arrange
-    const { cwd, project } = await createHermeticScopes(t, "mcp-move-invalid-config");
+    const { cwd, project } = await createHermeticScopes(t, "mcp-step-invalid-config");
     await seedState(project, {
       schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(project.baseConfigJsonPath, "{");
     const calls: unknown[] = [];
-    const migrateMcpEntries: McpMigrationStep = async (input) => {
-      calls.push({ scope: input.scope, plan: input.plan });
+    const mcpLoadStep: McpLoadStep = async (input) => {
+      calls.push(input.scope);
       await Promise.resolve();
     };
 
@@ -8507,7 +8484,7 @@ describe("applyReconcile", () => {
       cwd,
       scope: "project",
       gitOps,
-      migrateMcpEntries,
+      mcpLoadStep,
     });
 
     // assert
@@ -8524,17 +8501,17 @@ describe("applyReconcile", () => {
         severity: "error",
       },
     ]);
-    assert.deepStrictEqual(calls, [{ scope: "project", plan: undefined }]);
+    assert.deepStrictEqual(calls, ["project"]);
     verifyBoundary();
   });
 
-  test("AMIG-01: the MCP move does not run for a scope whose read pass threw", async (t) => {
+  test("WR-01 / D-PG10-25: the MCP load step does not run for a scope whose read pass threw", async (t) => {
     // arrange
-    const { cwd, project } = await createHermeticScopes(t, "mcp-move-read-pass-threw");
+    const { cwd, project } = await createHermeticScopes(t, "mcp-step-read-pass-threw");
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await writeUnder(project.stateJsonPath, "{ not json");
     const calls: unknown[] = [];
-    const migrateMcpEntries: McpMigrationStep = async (input) => {
+    const mcpLoadStep: McpLoadStep = async (input) => {
       calls.push(input.scope);
       await Promise.resolve();
     };
@@ -8549,7 +8526,7 @@ describe("applyReconcile", () => {
       cwd,
       scope: "project",
       gitOps,
-      migrateMcpEntries,
+      mcpLoadStep,
     });
 
     // assert
@@ -8570,9 +8547,9 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
-  test("NFR-2: a throwing MCP move becomes one warning notice before the cascade, which still follows", async (t) => {
+  test("NFR-2 / D-PG10-25: a throwing MCP step becomes a failed mcp-adapter.json block in the cascade, and the apply goes on", async (t) => {
     // arrange
-    const { cwd, project } = await createHermeticScopes(t, "mcp-move-throws");
+    const { cwd, project } = await createHermeticScopes(t, "mcp-step-throws");
     const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
       gone: { skill: "clean" },
     });
@@ -8596,12 +8573,15 @@ describe("applyReconcile", () => {
         }),
       },
     });
-    const migrateMcpEntries: McpMigrationStep = async () => {
+    const mcpLoadStep: McpLoadStep = async () => {
       await Promise.resolve();
-      throw new Error(`cannot read ${path.join(cwd, ".pi", "mcp.json")}`);
+      throw Object.assign(
+        new Error(`EACCES: permission denied, open '${project.mcpAdapterJsonPath}'`),
+        { code: "EACCES" },
+      );
     };
 
-    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
     const { gitOps } = createOfflineGitOps();
 
     // act
@@ -8611,27 +8591,26 @@ describe("applyReconcile", () => {
       cwd,
       scope: "project",
       gitOps,
-      migrateMcpEntries,
+      mcpLoadStep,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "Plugin MCP servers in mcp.json need attention.\n" +
+          "Some operations have failed.\n" +
           "\n" +
-          "Left in mcp.json:\n" +
-          "  The project-scope move stopped: cannot read mcp.json. The next /reload tries again.",
-        severity: "warning",
-      },
-      {
-        message:
+          "⊘ mcp-adapter.json [project] (failed) {permission denied}\n" +
+          "  ⊘ mcp-adapter.json (failed) {permission denied}\n" +
+          "    cause: EACCES: permission denied, open 'mcp-adapter.json'\n" +
+          "\n" +
           "● mp [project]\n" +
           "  ○ gone v1.0.0 (uninstalled)\n" +
           "\n" +
-          "Reconcile: 1 success\n" +
+          "Reconcile: 2 failures, 1 success\n" +
           "\n" +
           "/reload to pick up changes",
+        severity: "error",
       },
     ]);
     assert.deepStrictEqual(
@@ -8641,22 +8620,19 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
-  test("AMIG-03 / D-08: the migration notice precedes the apply-empty advisory when reconcile has no outcome", async (t) => {
+  test("D-08 / D-PG10-25: the MCP load step's notices precede the apply-empty advisory", async (t) => {
     // arrange
-    const { cwd, project } = await createHermeticScopes(t, "mcp-move-alone");
+    const { cwd, project } = await createHermeticScopes(t, "mcp-step-alone");
     await seedState(project, {
       schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
-    const migrateMcpEntries: McpMigrationStep = async (input) => {
-      input.rows.push({
-        kind: "moved",
+    const mcpLoadStep: McpLoadStep = async (input) => {
+      input.notices.push({
+        kind: "comments-dropped",
         scope: input.scope,
-        plugin: "hello",
-        marketplace: "mp",
-        from: "srv",
-        to: "plugin_hello_srv_",
+        file: "mcp-adapter.json",
       });
       await Promise.resolve();
     };
@@ -8671,23 +8647,11 @@ describe("applyReconcile", () => {
       cwd,
       scope: "project",
       gitOps,
-      migrateMcpEntries,
+      mcpLoadStep,
     });
 
     // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message:
-          "Plugin MCP servers moved from mcp.json to mcp-adapter.json.\n" +
-          "\n" +
-          "Moved to mcp-adapter.json:\n" +
-          "  srv -> plugin_hello_srv_ (hello) [project]\n" +
-          "The new names reset what pi-mcp-adapter keeps for each server name: sign in again to servers that use OAuth, and approve project servers again. Until you reload, pi-mcp-adapter can still show the old names.\n" +
-          "/reload to pick up changes",
-        severity: "info",
-      },
-      APPLY_EMPTY_NOTICE,
-    ]);
+    assert.deepStrictEqual(notifications, [COMMENTS_REMOVED_NOTICE, APPLY_EMPTY_NOTICE]);
     verifyBoundary();
   });
 });
@@ -11868,7 +11832,7 @@ async function seedDeclaredScope(
 
 /** Empty accumulators, as the reset command opens them for its rebuild. */
 function rebuildAccumulators(): ScopePassAccumulators {
-  return { outcomes: [], migration: { rows: [], notices: [] } };
+  return { outcomes: [], mcpLoadStepNotices: [] };
 }
 
 /**
@@ -11930,7 +11894,7 @@ describe("createRebuildScopePass", () => {
           dependencies: [],
         },
       ],
-      migration: { rows: [], notices: [] },
+      mcpLoadStepNotices: [],
     });
     assert.equal((await recordFor(project, "mp", "quiet"))?.enabled, true);
     assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), baseBytes);
