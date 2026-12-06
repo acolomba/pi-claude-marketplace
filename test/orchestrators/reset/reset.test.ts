@@ -582,6 +582,39 @@ test("a throwing rebuild reports the rows gathered so far, then rethrows the sam
   );
 });
 
+test("a throwing rebuild still runs the closing resync after the report, then rethrows (APPLYTHROW-01, D-MB-10)", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "reset-");
+  const rebuildError = new Error("user rebuild failed");
+  const harness = createResetHarness(environment.cwd, {
+    rebuild: (scope) => (scope === "user" ? Promise.reject(rebuildError) : Promise.resolve()),
+  });
+  const resetScopes = createResetScopes(harness.composition);
+  const project = projectRoot(environment.cwd);
+  const user = path.join(environment.agentDir, "pi-claude-marketplace");
+
+  // act & assert
+  await assert.rejects(resetScopes(harness.opts), (error: unknown) => {
+    assert.strictEqual(error, rebuildError);
+    return true;
+  });
+  assert.deepStrictEqual(harness.log, [
+    `sweep project ${project} keepData=false`,
+    "routes rebuild",
+    namesDrop(project, "project"),
+    "resync",
+    "rebuild project",
+    `load ${project} persistMigration=false`,
+    `sweep user ${user} keepData=false`,
+    "routes rebuild",
+    namesDrop(user, "user"),
+    "resync",
+    "rebuild user",
+    "report",
+    "resync",
+  ]);
+});
+
 test("a failed built-in resync is logged and stops nothing (NFR-2)", async (t) => {
   // arrange
   const cwd = await hermeticCwd(t);
