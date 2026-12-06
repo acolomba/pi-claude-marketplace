@@ -8,6 +8,9 @@
 // `_piClaudeMarketplace` marker that names a plugin and a marketplace
 // (AMIG-01); every other entry and every other top-level member is the user's.
 
+import { rm } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
+
 import {
   PI_MCP_SERVER_KEYS,
   readMcpConfigDoc,
@@ -62,13 +65,22 @@ function withoutMarkedEntries(config: McpConfigDoc): Record<string, unknown> {
 /**
  * RST-05: removes every marked entry from the scope's `mcp.json`, whatever
  * plugin it names, and keeps every other entry and top-level member in its
- * place. The file is written back atomically (NFR-1).
+ * place. When no server and no other member remains, the file is deleted;
+ * otherwise it is written back atomically (NFR-1). Either way the user's
+ * comments are gone, so a read that held one gives a `comments-dropped`
+ * notice for the scope (AFILE-04). A write or delete error propagates.
  */
 export async function removeLegacyMcpJsonEntries(
   filePath: string,
   config: McpConfigDoc,
-  _scope: Scope,
+  scope: Scope,
 ): Promise<readonly McpConfigNotice[]> {
-  await atomicWriteJson(filePath, withoutMarkedEntries(config));
-  return [];
+  const kept = withoutMarkedEntries(config);
+  if (isDeepStrictEqual(kept, { mcpServers: {} })) {
+    await rm(filePath, { force: true });
+  } else {
+    await atomicWriteJson(filePath, kept);
+  }
+
+  return config.hadComments ? [{ kind: "comments-dropped", scope, file: "mcp.json" }] : [];
 }

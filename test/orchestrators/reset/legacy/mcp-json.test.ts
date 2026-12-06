@@ -4,7 +4,7 @@
 // directory, as release 0.19.2 wrote it, and reads or rewrites it there.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
@@ -14,6 +14,7 @@ import {
   removeLegacyMcpJsonEntries,
 } from "../../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/mcp-json.ts";
 import { McpConfigFileError } from "../../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
+import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../../chmod-denial.ts";
 
 const mine = { command: "mine-server", args: ["--port", "1"] };
 const srv = {
@@ -31,10 +32,16 @@ function releaseText(doc: unknown): string {
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
 
-/** A new `mcp.json` path in a directory of its own, removed after the case. */
+/**
+ * A new `mcp.json` path in a directory of its own. After the case, the
+ * directory is made writable again, in case it was made read-only, and removed.
+ */
 async function mcpJsonPath(t: TestContext): Promise<string> {
   const directory = await mkdtemp(path.join(tmpdir(), "reset-legacy-mcp-json-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(async () => {
+    await chmod(directory, 0o700);
+    await rm(directory, { recursive: true, force: true });
+  });
   return path.join(directory, "mcp.json");
 }
 
@@ -42,6 +49,19 @@ async function seededMcpJson(t: TestContext, text: string): Promise<string> {
   const filePath = await mcpJsonPath(t);
   await writeFile(filePath, text);
   return filePath;
+}
+
+/**
+ * Makes `directory` read-only; `mcpJsonPath` restores its mode after the case.
+ * A 0o555 directory stays writable for uid 0 with its default capabilities,
+ * so the case is refused up front with the environment named.
+ */
+async function makeReadOnly(directory: string): Promise<void> {
+  if (!(await chmodDeniesThisProcess())) {
+    throw new Error(`A read-only directory cannot deny this process. ${CHMOD_DENIAL_HINT}`);
+  }
+
+  await chmod(directory, 0o555);
 }
 
 describe("readLegacyMcpJson", () => {
@@ -219,5 +239,135 @@ describe("removeLegacyMcpJsonEntries", () => {
     assert.deepStrictEqual(JSON.parse(await readFile(filePath, "utf8")), {
       mcpServers: { noPlugin, stringMarker },
     });
+  });
+
+  test("deletes an mcp.json left with no server and no other member", async (t) => {
+    // arrange
+    const filePath = await seededMcpJson(t, releaseText({ mcpServers: { srv, other } }));
+    const config = await readLegacyMcpJson(filePath);
+    assert.ok(config !== undefined);
+
+    // act
+    const notices = await removeLegacyMcpJsonEntries(filePath, config, "project");
+
+    // assert
+    assert.deepStrictEqual(notices, []);
+    await assert.rejects(readFile(filePath), { code: "ENOENT" });
+  });
+
+  test("writes back an emptied server map when another member remains", async (t) => {
+    // arrange
+    const filePath = await seededMcpJson(
+      t,
+      releaseText({ settings: { timeout: 30 }, mcpServers: { srv, other } }),
+    );
+    const config = await readLegacyMcpJson(filePath);
+    assert.ok(config !== undefined);
+
+    // act
+    const notices = await removeLegacyMcpJsonEntries(filePath, config, "project");
+
+    // assert
+    assert.deepStrictEqual(notices, []);
+    assert.strictEqual(
+      await readFile(filePath, "utf8"),
+      '{\n  "settings": {\n    "timeout": 30\n  },\n  "mcpServers": {}\n}\n',
+    );
+  });
+
+  test("reports dropped comments when it rewrites the file (AFILE-04)", async (t) => {
+    // arrange
+    const filePath = await seededMcpJson(
+      t,
+      '{\n  // my server stays\n  "mcpServers": { "mine": { "command": "mine-server" }, "srv": ' +
+        '{ "command": "node", "_piClaudeMarketplace": { "plugin": "alpha", "marketplace": "fixtures" } } }\n}\n',
+    );
+    const config = await readLegacyMcpJson(filePath);
+    assert.ok(config !== undefined);
+
+    // act
+    const notices = await removeLegacyMcpJsonEntries(filePath, config, "project");
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      { kind: "comments-dropped", scope: "project", file: "mcp.json" },
+    ]);
+    assert.strictEqual(
+      await readFile(filePath, "utf8"),
+      '{\n  "mcpServers": {\n    "mine": {\n      "command": "mine-server"\n    }\n  }\n}\n',
+    );
+  });
+
+  test("reports dropped comments when it deletes the file (AFILE-04)", async (t) => {
+    // arrange
+    const filePath = await seededMcpJson(
+      t,
+      '{\n  "mcpServers": {\n    /* plugin server */ "srv": { "command": "node", ' +
+        '"_piClaudeMarketplace": { "plugin": "alpha", "marketplace": "fixtures" } }\n  }\n}\n',
+    );
+    const config = await readLegacyMcpJson(filePath);
+    assert.ok(config !== undefined);
+
+    // act
+    const notices = await removeLegacyMcpJsonEntries(filePath, config, "project");
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      { kind: "comments-dropped", scope: "project", file: "mcp.json" },
+    ]);
+    await assert.rejects(readFile(filePath), { code: "ENOENT" });
+  });
+
+  test("reports no dropped comments for a file with only trailing commas", async (t) => {
+    // arrange
+    const filePath = await seededMcpJson(
+      t,
+      '{\n  "mcpServers": {\n    "mine": { "command": "mine-server", },\n    "srv": { "command": "node", ' +
+        '"_piClaudeMarketplace": { "plugin": "alpha", "marketplace": "fixtures", }, },\n  },\n}\n',
+    );
+    const config = await readLegacyMcpJson(filePath);
+    assert.ok(config !== undefined);
+
+    // act
+    const notices = await removeLegacyMcpJsonEntries(filePath, config, "project");
+
+    // assert
+    assert.deepStrictEqual(notices, []);
+    assert.deepStrictEqual(JSON.parse(await readFile(filePath, "utf8")), {
+      mcpServers: { mine: { command: "mine-server" } },
+    });
+  });
+
+  test("names the scope it was given in the comment notice", async (t) => {
+    // arrange
+    const filePath = await seededMcpJson(
+      t,
+      `// written by an earlier release\n${releaseText({ mcpServers: { mine, srv } })}`,
+    );
+    const config = await readLegacyMcpJson(filePath);
+    assert.ok(config !== undefined);
+
+    // act
+    const notices = await removeLegacyMcpJsonEntries(filePath, config, "user");
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      { kind: "comments-dropped", scope: "user", file: "mcp.json" },
+    ]);
+  });
+
+  test("rejects with the write error and keeps the file's bytes", async (t) => {
+    // arrange
+    const text = releaseText({ mcpServers: { mine, srv } });
+    const filePath = await seededMcpJson(t, text);
+    const config = await readLegacyMcpJson(filePath);
+    assert.ok(config !== undefined);
+    await makeReadOnly(path.dirname(filePath));
+
+    // act & assert
+    await assert.rejects(removeLegacyMcpJsonEntries(filePath, config, "project"), {
+      code: "EACCES",
+    });
+    assert.strictEqual(await readFile(filePath, "utf8"), text);
   });
 });
