@@ -76,10 +76,8 @@ export async function sweepScope(
     // root, or a project `.pi`, that is a symbolic link refuses the scope
     // before anything follows it.
     await assertPathInside(sweepBoundary(locations), locations.extensionRoot, SWEEP_LABEL);
-    // A scope with no extension root holds no records, and the lock helper
-    // creates nothing, so the sweep takes no lock and creates no root.
     if (!(await pathExists(locations.extensionRoot))) {
-      return { kind: "swept", state: emptyState() };
+      return await sweepWithoutRoot(locations, options);
     }
 
     return await withExistingScopeLock(locations, (assertLockHeld) =>
@@ -96,6 +94,27 @@ export async function sweepScope(
 /** Where the scope's path check starts: the project's working directory, or the Pi agent directory. */
 function sweepBoundary(locations: ScopedLocations): string {
   return locations.scope === "project" ? path.dirname(locations.scopeRoot) : locations.scopeRoot;
+}
+
+/**
+ * RST-02: a scope with no extension root holds no records, but the agent files
+ * and the `mcp-adapter.json` entries this extension wrote carry its markers, so
+ * the sweep still removes them. The lock file lives in the root, and the lock
+ * helper creates nothing; creating the root to lock it would leave a root the
+ * scope did not have, so these two marker-checked removals run unlocked.
+ */
+async function sweepWithoutRoot(
+  locations: ScopedLocations,
+  options: SweepOptions,
+): Promise<SweepResult | undefined> {
+  if (configStopsReadPass(await loadMergedScopeConfig(locations))) {
+    return UNTOUCHED;
+  }
+
+  return runSteps(options.outcomes, locations.scope, emptyState(), [
+    () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
+    () => removeOwnedAgents(locations.agentsDir),
+  ]);
 }
 
 async function sweepLocked(

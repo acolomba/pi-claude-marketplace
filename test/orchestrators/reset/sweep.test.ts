@@ -228,6 +228,61 @@ test("a scope with no extension root returns an empty state and creates no root"
   assert.deepStrictEqual(options.outcomes, []);
 });
 
+const OWNED_AGENT = "---\nprovenance:\n  generatedBy: pi-claude-marketplace\n---\n";
+
+/** A marked server entry of plugin `p` beside the user's own `mine`. */
+const ADAPTER_WITH_OWNED_ENTRY =
+  '{"mcpServers":{"srv":{"command":"srv","_piClaudeMarketplace":{"plugin":"p","marketplace":"mp"}},"mine":{"command":"mine"}}}\n';
+
+test("RST-02: a scope whose extension root was deleted still loses its marked agent files and mcp-adapter.json entries", async (t) => {
+  // arrange
+  const locations = await createScope(t, "root-deleted");
+  await seedPopulatedScope(locations);
+  await writeUnder(locations.agentsDir, {
+    "pi-claude-marketplace-a.md": OWNED_AGENT,
+    "mine.md": "---\nname: mine\n---\n",
+  });
+  await writeFile(locations.mcpAdapterJsonPath, ADAPTER_WITH_OWNED_ENTRY, "utf8");
+  await rm(locations.extensionRoot, { recursive: true });
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, {
+    kind: "swept",
+    state: { schemaVersion: 3, marketplaces: {} },
+  });
+  assert.deepStrictEqual(await treeOf(locations.agentsDir), {
+    "mine.md": Buffer.from("---\nname: mine\n---\n"),
+  });
+  assert.strictEqual(
+    await readFile(locations.mcpAdapterJsonPath, "utf8"),
+    '{\n  "mcpServers": {\n    "mine": {\n      "command": "mine"\n    }\n  }\n}\n',
+  );
+  assert.strictEqual(await pathExists(locations.extensionRoot), false);
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
+test("a scope with no extension root and an unparseable claude-plugins.json removes nothing", async (t) => {
+  // arrange
+  const locations = await createScope(t, "root-deleted-config-stops");
+  await writeUnder(locations.agentsDir, { "pi-claude-marketplace-a.md": OWNED_AGENT });
+  await writeFile(locations.mcpAdapterJsonPath, ADAPTER_WITH_OWNED_ENTRY, "utf8");
+  await writeFile(locations.baseConfigJsonPath, "{not json", "utf8");
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions();
+
+  // act
+  const sweptState = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(sweptState, { kind: "untouched" });
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
 /** A folder beside the scope that a link points at, holding a file and a `.git` folder. */
 async function seedLinkTarget(target: string): Promise<Tree> {
   await writeUnder(target, { "important.txt": "keep me", ".git/HEAD": "ref: refs/heads/main\n" });
