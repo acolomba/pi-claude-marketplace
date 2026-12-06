@@ -13,17 +13,26 @@ import { rm } from "node:fs/promises";
 import type { ScopedLocations } from "../../../persistence/locations.ts";
 import type { RemovalFailure } from "../sweep-removals.ts";
 
-/** Removes each named envelope from the former saved directory, in order. */
+/**
+ * Removes each named envelope from the former saved directory, in order, and
+ * stops at the first name it cannot remove (D-NBC-05). NFR-10: an unsafe name
+ * or a symbolic link fails the path call, and `rm` without `recursive` refuses
+ * a directory.
+ */
 export async function removeFormerWorkflows(
   locations: ScopedLocations,
   names: readonly string[],
 ): Promise<RemovalFailure | undefined> {
   for (const name of names) {
-    // eslint-disable-next-line no-await-in-loop -- D-NBC-05: the sweep stops at the first failure
-    const target = await locations.formerWorkflowArtifactPath(name);
-    if (target !== undefined) {
+    try {
       // eslint-disable-next-line no-await-in-loop -- D-NBC-05: the sweep stops at the first failure
-      await rm(target, { force: true });
+      const target = await locations.formerWorkflowArtifactPath(name);
+      if (target !== undefined) {
+        // eslint-disable-next-line no-await-in-loop -- D-NBC-05: the sweep stops at the first failure
+        await rm(target, { force: true });
+      }
+    } catch (error: unknown) {
+      return { basename: name, error };
     }
   }
 

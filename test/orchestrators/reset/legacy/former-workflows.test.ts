@@ -4,12 +4,13 @@
 // the former saved directory lies under the case's own workflow home.
 
 import assert from "node:assert/strict";
-import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { removeFormerWorkflows } from "../../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/former-workflows.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { SymlinkRefusedError } from "../../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 
 import type { ScopedLocations } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -130,4 +131,79 @@ test("RST-05: in the user scope, keeps the project's former envelope of the same
   // assert
   assert.strictEqual(failure, undefined);
   assert.deepStrictEqual(await filesIn(formerDirectory), { "fixtures-demo-hello.json": "{}\n" });
+});
+
+test("NFR-10: refuses a symbolic link at a name and keeps the link and its target", async (t) => {
+  // arrange
+  const { formerDirectory, locations } = await createFormerScope(t, "link");
+  const outsidePath = path.join(path.dirname(formerDirectory), "outside.json");
+  await seedFiles(path.dirname(formerDirectory), { "outside.json": "outside bytes\n" });
+  const linkPath = path.join(formerDirectory, "fixtures-demo-hello.json");
+  await mkdir(formerDirectory, { recursive: true });
+  await symlink(outsidePath, linkPath, "file");
+
+  // act
+  const failure = await removeFormerWorkflows(locations, ["fixtures-demo-hello"]);
+
+  // assert
+  assert.strictEqual(failure?.basename, "fixtures-demo-hello");
+  assert.ok(failure.error instanceof SymlinkRefusedError);
+  assert.strictEqual(failure.error.linkPath, linkPath);
+  assert.strictEqual((await lstat(linkPath)).isSymbolicLink(), true);
+  assert.strictEqual(await readFile(outsidePath, "utf8"), "outside bytes\n");
+});
+
+test("NFR-10: refuses an unsafe name before it reaches the filesystem", async (t) => {
+  // arrange
+  const { formerDirectory, locations } = await createFormerScope(t, "unsafe");
+  const parentDirectory = path.dirname(formerDirectory);
+  await seedFiles(formerDirectory, { "...json": "{}\n" });
+  await seedFiles(parentDirectory, { "..json": "{}\n" });
+
+  // act
+  const failure = await removeFormerWorkflows(locations, [".."]);
+
+  // assert
+  assert.deepStrictEqual(failure, {
+    basename: "..",
+    error: new Error('formerWorkflowArtifactPath workflow name ".." must not be "." or "..".'),
+  });
+  assert.deepStrictEqual(await filesIn(formerDirectory), { "...json": "{}\n" });
+  assert.strictEqual(await readFile(path.join(parentDirectory, "..json"), "utf8"), "{}\n");
+});
+
+test("RST-05: fails on a directory at a name and keeps the directory", async (t) => {
+  // arrange
+  const { formerDirectory, locations } = await createFormerScope(t, "directory");
+  const directoryPath = path.join(formerDirectory, "fixtures-demo-hello.json");
+  await mkdir(directoryPath, { recursive: true });
+
+  // act
+  const failure = await removeFormerWorkflows(locations, ["fixtures-demo-hello"]);
+
+  // assert
+  assert.strictEqual(failure?.basename, "fixtures-demo-hello");
+  assert.ok(failure.error instanceof Error);
+  assert.strictEqual((failure.error as NodeJS.ErrnoException).code, "ERR_FS_EISDIR");
+  assert.strictEqual((await lstat(directoryPath)).isDirectory(), true);
+});
+
+test("D-NBC-05: stops at the first failure and leaves the later names", async (t) => {
+  // arrange
+  const { formerDirectory, locations } = await createFormerScope(t, "sequence");
+  await mkdir(path.join(formerDirectory, "fixtures-demo-hello.json"), { recursive: true });
+  await seedFiles(formerDirectory, { "fixtures-demo-bye.json": '{"name":"fixtures-demo-bye"}\n' });
+
+  // act
+  const failure = await removeFormerWorkflows(locations, [
+    "fixtures-demo-hello",
+    "fixtures-demo-bye",
+  ]);
+
+  // assert
+  assert.strictEqual(failure?.basename, "fixtures-demo-hello");
+  assert.strictEqual(
+    await readFile(path.join(formerDirectory, "fixtures-demo-bye.json"), "utf8"),
+    '{"name":"fixtures-demo-bye"}\n',
+  );
 });
