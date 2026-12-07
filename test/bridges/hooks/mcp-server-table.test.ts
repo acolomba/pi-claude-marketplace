@@ -25,6 +25,11 @@ function storedPlugin(servers: readonly string[] | undefined, enabled = true): S
     provenance: "explicit",
     installedAt: "2026-11-14T10:00:00.000Z",
     updatedAt: "2026-11-14T10:00:00.000Z",
+    hookEntries: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     ...(servers === undefined
       ? {}
       : { mcpServerConfigs: servers.map((name) => ({ name, config: { command: "stub" } })) }),

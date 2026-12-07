@@ -245,6 +245,12 @@ test(
               provenance: "explicit",
               installedAt: "2026-08-31T10:00:00.000Z",
               updatedAt: "2026-08-31T10:00:00.000Z",
+              hookEntries: [{ event: "SessionStart" }, { event: "Stop" }],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
             },
           },
         },
@@ -281,6 +287,12 @@ test(
               provenance: "explicit",
               installedAt: "2026-08-31T10:00:00.000Z",
               updatedAt: "2026-08-31T10:00:00.000Z",
+              hookEntries: [{ event: "PreToolUse", matcher: "" }],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
             },
           },
         },
@@ -695,6 +707,7 @@ test(
 );
 
 type StoredPlugin = ExtensionState["marketplaces"][string]["plugins"][string];
+type StoredHookEntry = NonNullable<StoredPlugin["hookEntries"]>[number];
 
 interface RecordedRegistration {
   readonly event: string;
@@ -718,9 +731,18 @@ function makeConfig(
   return config;
 }
 
+/**
+ * The record entry of one staged hook group: a tool event carries its matcher,
+ * `""` when the group names none, and any other event carries no matcher.
+ */
+function hookEntry(event: "PreToolUse" | "SessionStart", matcher = ""): StoredHookEntry {
+  return event === "PreToolUse" ? { event, matcher } : { event };
+}
+
 function makeStoredPlugin(input: {
   readonly root: string;
   readonly hooks: readonly string[];
+  readonly hookEntries?: readonly StoredHookEntry[];
   readonly enabled?: boolean;
 }): StoredPlugin {
   return {
@@ -739,6 +761,12 @@ function makeStoredPlugin(input: {
     provenance: "explicit",
     installedAt: "2026-08-31T10:00:00.000Z",
     updatedAt: "2026-08-31T10:00:00.000Z",
+    hookEntries: [...(input.hookEntries ?? [])],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -825,6 +853,7 @@ async function makeProjectHookFixture(
         owner: makeStoredPlugin({
           root: path.join(root, "plugins", "owner"),
           hooks: ["owner-hooks"],
+          hookEntries: [hookEntry(event)],
         }),
       },
     }),
@@ -896,7 +925,11 @@ async function makeSessionStartFixture(t: TestContext): Promise<{
         scope,
         cwd: projectRoot,
         plugins: {
-          session: makeStoredPlugin({ root: path.join(root, scope), hooks: ["session-hooks"] }),
+          session: makeStoredPlugin({
+            root: path.join(root, scope),
+            hooks: ["session-hooks"],
+            hookEntries: [hookEntry("SessionStart")],
+          }),
         },
       }),
     );
@@ -2539,6 +2572,7 @@ test(
         disabled: makeStoredPlugin({
           root: path.join(root, "plugins", "disabled"),
           hooks: ["disabled-hooks"],
+          hookEntries: [hookEntry("PreToolUse")],
           enabled: false,
         }),
         empty: makeStoredPlugin({
@@ -2561,6 +2595,11 @@ test(
         valid: makeStoredPlugin({
           root: path.join(root, "plugins", "valid"),
           hooks: ["valid-hooks-a", "valid-hooks-b"],
+          hookEntries: [
+            hookEntry("PreToolUse"),
+            hookEntry("PreToolUse"),
+            hookEntry("SessionStart"),
+          ],
         }),
       },
     });
@@ -2572,6 +2611,7 @@ test(
         foreign: makeStoredPlugin({
           root: path.join(root, "plugins", "foreign"),
           hooks: ["foreign-hooks"],
+          hookEntries: [hookEntry("PreToolUse")],
         }),
       },
     });
@@ -2897,6 +2937,12 @@ test(
               provenance: "explicit",
               installedAt: "2026-09-08T00:00:00.000Z",
               updatedAt: "2026-09-08T00:00:00.000Z",
+              hookEntries: [{ event: "PreToolUse", matcher: "" }],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
             },
           },
         },
@@ -3135,6 +3181,7 @@ test("D-PG10-23 project hydration caches the options its record holds", async (t
         ...makeStoredPlugin({
           root: path.join(fixture.root, "plugins", "owner"),
           hooks: ["owner-hooks"],
+          hookEntries: [hookEntry("PreToolUse")],
         }),
         userConfig,
       },
@@ -4710,10 +4757,12 @@ test(
         beta: makeStoredPlugin({
           root: path.join(root, "plugins", "beta"),
           hooks: ["beta-hooks"],
+          hookEntries: [hookEntry("SessionStart")],
         }),
         alpha: makeStoredPlugin({
           root: path.join(root, "plugins", "alpha"),
           hooks: ["alpha-hooks"],
+          hookEntries: [hookEntry("SessionStart")],
         }),
       },
     });
@@ -4835,6 +4884,7 @@ test("D-LOC-01 session_start in a project Pi does not trust runs no project Sess
         alpha: makeStoredPlugin({
           root: path.join(root, "plugins", "alpha"),
           hooks: ["alpha-hooks"],
+          hookEntries: [hookEntry("SessionStart")],
         }),
       },
     }),
@@ -6193,7 +6243,11 @@ test(
           scope,
           cwd: root,
           plugins: {
-            [scope]: makeStoredPlugin({ root: path.join(root, scope), hooks: [`${scope}-hooks`] }),
+            [scope]: makeStoredPlugin({
+              root: path.join(root, scope),
+              hooks: [`${scope}-hooks`],
+              hookEntries: [hookEntry("PreToolUse", "Bash")],
+            }),
           },
         }),
       );

@@ -202,9 +202,14 @@ for (const scenario of oneRowInvocationCases) {
       const locations = locationsFor("project", cwd);
       const disabledPlugin: PluginInstallRecord = {
         compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
+        compatibilityBasis: "neutral",
+        dependencyDisabled: false,
         enabled: false,
+        hookEntries: [],
         provenance: "explicit",
         installedAt: "2026-01-01T00:00:00.000Z",
+        mcpBundle: false,
+        mcpServerConfigs: [],
         resolvedSource: "/fixture/plugins/example",
         resources: {
           agents: [],
@@ -215,6 +220,7 @@ for (const scenario of oneRowInvocationCases) {
           workflows: [],
         },
         updatedAt: "2026-01-01T00:00:00.000Z",
+        userConfig: null,
         version: "1.0.0",
       };
       await saveMarketplaces(locations, [
