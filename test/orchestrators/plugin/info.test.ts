@@ -457,7 +457,8 @@ async function seedPathMarketplace(opts: SeedPathMarketplaceOpts): Promise<strin
   await mkdir(path.join(mpRoot, ".claude-plugin"), { recursive: true });
 
   const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(manifestPath, JSON.stringify(manifest), "utf8");
+  const manifestText = JSON.stringify(manifest);
+  await writeFile(manifestPath, manifestText, "utf8");
 
   await materializeMarketplaceTree(mpRoot, opts);
 
@@ -484,6 +485,7 @@ async function seedPathMarketplace(opts: SeedPathMarketplaceOpts): Promise<strin
     addedFromCwd: cwd,
     manifestPath,
     marketplaceRoot: mpRoot,
+    lastSuccessfulManifest: manifestText,
     plugins,
   };
   if (opts.autoupdate !== undefined) {
@@ -1698,6 +1700,7 @@ test("WR-03: marketplace.json missing on disk surfaces `{source missing}` failur
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot: mpRoot,
+          lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
           plugins: {},
         },
       },
@@ -1747,6 +1750,7 @@ test("BOUND-01: a manifest READ FAILURE with an installed record present still r
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot: mpRoot,
+          lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
           plugins: {
             alpha: {
               version: "1.0.0",
@@ -2815,20 +2819,18 @@ test("NFR-5 end-to-end: github-source marketplace record resolves plugin info fr
     const mpRoot = path.join(userRoot, "marketplaces", "gh-mp");
     await mkdir(path.join(mpRoot, ".claude-plugin"), { recursive: true });
     const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
-    await writeFile(
-      manifestPath,
-      JSON.stringify({
-        name: "gh-mp",
-        plugins: [
-          {
-            name: "local-plug",
-            source: "./local-plug",
-            version: "1.0.0",
-            skills: "skills",
-          },
-        ],
-      }),
-    );
+    const manifestText = JSON.stringify({
+      name: "gh-mp",
+      plugins: [
+        {
+          name: "local-plug",
+          source: "./local-plug",
+          version: "1.0.0",
+          skills: "skills",
+        },
+      ],
+    });
+    await writeFile(manifestPath, manifestText);
     await mkdir(path.join(mpRoot, "local-plug", "skills", "s1"), { recursive: true });
 
     await saveState(locations.extensionRoot, {
@@ -2841,6 +2843,7 @@ test("NFR-5 end-to-end: github-source marketplace record resolves plugin info fr
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot: mpRoot,
+          lastSuccessfulManifest: manifestText,
           plugins: {
             "local-plug": {
               version: "1.0.0",

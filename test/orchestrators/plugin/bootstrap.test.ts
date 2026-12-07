@@ -171,6 +171,7 @@ function addedMarketplaceRecord(cwd: string, marketplaceRoot: string): Marketpla
     addedFromCwd: cwd,
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
+    lastSuccessfulManifest: JSON.stringify({ name: "claude-plugins-official", plugins: [] }),
     plugins: {},
   };
 }

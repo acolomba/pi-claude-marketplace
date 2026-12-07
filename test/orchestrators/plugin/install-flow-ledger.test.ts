@@ -819,7 +819,8 @@ async function seedPathMarketplaceWithPlugin(opts: {
     ],
   };
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(manifestPath, JSON.stringify(manifest));
+  const catalog = JSON.stringify(manifest);
+  await writeFile(manifestPath, catalog);
 
   // Seed state with the marketplace record.
   const locations = locationsFor(scope, cwd);
@@ -840,6 +841,7 @@ async function seedPathMarketplaceWithPlugin(opts: {
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins:
           opts.preInstall === true
             ? {
@@ -6412,6 +6414,7 @@ function stubMarketplaceAdd(options: {
         addedFromCwd: args.cwd,
         manifestPath,
         marketplaceRoot: options.cloneDir,
+        lastSuccessfulManifest: await readFile(manifestPath, "utf8"),
         plugins: {},
       };
       options.afterRecord?.(args.state);
@@ -12276,20 +12279,18 @@ async function seedGitSourceMarketplace(opts: {
     );
   }
 
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: opts.marketplaceName,
-      plugins: [
-        { name: opts.pluginName, source: opts.source },
-        ...dependents.map((dependent) => ({
-          name: dependent.name,
-          source: `./plugins/${dependent.name}`,
-          dependencies: [{ name: opts.pluginName, version: dependent.range }],
-        })),
-      ],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: opts.marketplaceName,
+    plugins: [
+      { name: opts.pluginName, source: opts.source },
+      ...dependents.map((dependent) => ({
+        name: dependent.name,
+        source: `./plugins/${dependent.name}`,
+        dependencies: [{ name: opts.pluginName, version: dependent.range }],
+      })),
+    ],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor(scope, opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
@@ -12303,6 +12304,7 @@ async function seedGitSourceMarketplace(opts: {
         addedFromCwd: opts.cwd,
         manifestPath,
         marketplaceRoot: opts.marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {},
       },
     },

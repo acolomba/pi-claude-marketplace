@@ -294,9 +294,11 @@ async function marketplaceRecord(options: {
   const marketplaceRoot = path.join(options.cwd, `${options.scope}-${options.name}-source`);
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(manifestPath, JSON.stringify({ name: options.name, plugins: options.entries }));
+  const manifestText = JSON.stringify({ name: options.name, plugins: options.entries });
+  await writeFile(manifestPath, manifestText);
   return {
     addedFromCwd: options.cwd,
+    lastSuccessfulManifest: manifestText,
     manifestPath,
     marketplaceRoot,
     name: options.name,

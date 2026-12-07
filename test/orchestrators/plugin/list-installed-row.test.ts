@@ -118,6 +118,7 @@ async function installedEnvironment(testContext: TestContext): Promise<Installed
       addedFromCwd: environment.cwd,
       manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
       marketplaceRoot,
+      lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
       plugins: { [plugin]: record },
     }),
     mcpImplementation: "adapter",

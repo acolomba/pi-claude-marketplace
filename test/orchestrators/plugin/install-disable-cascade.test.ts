@@ -41,6 +41,7 @@ function installedState(): ExtensionState {
         addedFromCwd: "/workspace",
         manifestPath: "/workspace/marketplace/.claude-plugin/marketplace.json",
         marketplaceRoot: "/workspace/marketplace",
+        lastSuccessfulManifest: JSON.stringify({ name: "marketplace", plugins: [] }),
         plugins: {
           plugin: {
             version: "1.2.3",

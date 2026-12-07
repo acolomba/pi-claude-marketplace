@@ -91,8 +91,9 @@ async function seedCatalogRecord(
   catalog: Record<string, unknown>,
 ): Promise<MarketplaceRecord> {
   const record = await seedMarketplaceRecord({ cwd, marketplace, plugins: {}, scope: "project" });
-  await writeFile(record.manifestPath, JSON.stringify({ name: marketplace, ...catalog }));
-  return record;
+  const manifestText = JSON.stringify({ name: marketplace, ...catalog });
+  await writeFile(record.manifestPath, manifestText);
+  return { ...record, lastSuccessfulManifest: manifestText };
 }
 
 function emptyCapture(): InstallFailureCapture {
@@ -407,6 +408,7 @@ test("collects each installed plugin key", () => {
         addedFromCwd: "/project",
         manifestPath: "/project/mp/.claude-plugin/marketplace.json",
         marketplaceRoot: "/project/mp",
+        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
         plugins: {
           app: {
             version: "1.0.0",

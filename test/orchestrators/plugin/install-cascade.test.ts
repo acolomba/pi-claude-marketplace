@@ -145,18 +145,16 @@ async function seedMarketplace(
     );
   }
 
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: MARKETPLACE,
-      plugins: pluginNames.map((name) => ({
-        name,
-        // The ENTRY decides where a constrained member's tags are read from; a
-        // dependency declaration can name a version and never a source.
-        source: gitSourced.includes(name) ? GIT_SOURCE_URL : `./plugins/${name}`,
-      })),
-    }),
-  );
+  const manifestText = JSON.stringify({
+    name: MARKETPLACE,
+    plugins: pluginNames.map((name) => ({
+      name,
+      // The ENTRY decides where a constrained member's tags are read from; a
+      // dependency declaration can name a version and never a source.
+      source: gitSourced.includes(name) ? GIT_SOURCE_URL : `./plugins/${name}`,
+    })),
+  });
+  await writeFile(manifestPath, manifestText);
 
   // TAGS-01: a path-source member's constraint resolves against its
   // marketplace clone's own local tags, so the fixture marketplace is a real
@@ -180,6 +178,7 @@ async function seedMarketplace(
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: manifestText,
         plugins: Object.fromEntries(
           preinstalled.map((name) => [
             name,
@@ -2201,16 +2200,14 @@ test("TAGS-02 / D-07-07 a path-source member whose marketplace root is not a git
   }
 
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: MARKETPLACE,
-      plugins: [
-        { name: "bar", source: "./plugins/bar" },
-        { name: "foo", source: "./plugins/foo" },
-      ],
-    }),
-  );
+  const manifestText = JSON.stringify({
+    name: MARKETPLACE,
+    plugins: [
+      { name: "bar", source: "./plugins/bar" },
+      { name: "foo", source: "./plugins/foo" },
+    ],
+  });
+  await writeFile(manifestPath, manifestText);
   const locations = locationsFor("project", environment.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
@@ -2223,6 +2220,7 @@ test("TAGS-02 / D-07-07 a path-source member whose marketplace root is not a git
         addedFromCwd: environment.cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: manifestText,
         plugins: {},
       },
     },
