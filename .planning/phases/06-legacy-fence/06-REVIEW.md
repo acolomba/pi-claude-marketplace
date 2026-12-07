@@ -183,3 +183,19 @@ In both cases, extend the `git-source-update.feature` scenario with `list` (not 
 _Reviewed: 2026-12-07T18:06:35Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+## Fixes
+
+Fixed on 2026-12-07. `npm run check` passed on the combined tree in the worktree after the last fix: static checks, unpaired tests, integration tests, cucumber under both profiles (2577 adapter and 249 builtin scenarios), and direct coverage.
+
+| Finding | Result | Commit | Notes |
+| ------- | ------ | ------ | ----- |
+| CR-01 | fixed (logic; needs human verification) | `4aa5033b` | One predicate, `holdsListedDirectoryPin` in `domain/version.ts`, now serves `update` (`unchangedDirectoryPin`), the list row (`upgradeCandidate`), and the convergence plan (`gitOffer`, cold and cached). The removed one-time move stays removed. A held pin still lets a grown supported set move the plugin, through the re-materialization that skips no revision. Two new scenarios in `features/plugin/git-source-update.feature` check that `list` shows the plugin installed at `1.0.0` and that `pending` reports `reconcile-pending-empty`. Both fail without the fix. Unit tests cover the predicate and the list and convergence sites. The update-preflight test "unchanged whatever its version string" already covers the update site. `listedDirectoryPin` is no longer exported, and its tests now test the predicate. |
+| CR-02 | fixed | `9365bfc9` | Reverts `9102faa0` with no conflicts. The fence no longer lists `PARTIAL_MARKER_TAIL`; the reason is in the `eslint.config.js` list comment. The restored doc sentence at `docs/mcp-compatibility.md:601` now says that reset removes those entries, not the removed move on `/reload`. The restored adapter-only outline now has rows `$`, `$en`, `{`, `{env` and checks that the server does not get the directory (`mcp returned: echo:ping`, as the run showed). It fails without the guard. The old title described the reverse, and its only row was `q`. |
+| WR-01 | fixed | `ae20b9c2` | Removed the three exemptions. `npm run lint` passes. |
+| WR-02 | partially fixed; rest deferred to the documentation phase | `fccbeb01` | Line 151 now ends at "A load writes no entry.", and the reinstall advice is gone. The other stale sections and the AMIG notices in the output catalog are left for the documentation phase. |
+| WR-03 | fixed | `5414cef5` | The comment on `killOrphanGroup` now gives the real trade-off and cites D-62-05. |
+| IN-01 | fixed | `1fe0af2f` | Dropped the RMV-06 citations at `clone-swap.ts` (two sites) and `state-io.ts`. The text around each one already states the current behavior. The `registry.ts` site was reworded in `5414cef5`. |
+| IN-02 | skipped | n/a | Accepted limit. The lists are closed. A future current name that collides with an entry is resolved by renaming it. A removed module that is re-added in an index form is a possible bypass, not a regression in this tree. It does not justify widening the rule now. |
+| IN-03 | skipped | n/a | The `.then` form behaves the same and is already committed. Restoring the `async`/`await` form would be style-only churn in a separate change. |
+| IN-04 | fixed | `55ded1cd` | The step is now "the installation record of the {word} scope holds the marketplace {string} from its local directory". The helper is now `recordLocalMarketplace`, its doc says it writes a current-generation record, and the `refused-name.feature` titles and description match. The `apply.feature` scenario uses the new step. |
