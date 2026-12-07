@@ -196,7 +196,10 @@ test("swaps the offered version in and records it in cascade mode", async (t) =>
   assert.deepStrictEqual(state.marketplaces.mp?.plugins.hello, {
     ...recordedPlugin("1.1.0", pluginRoot),
     compatibilityBasis: "neutral",
+    hookEntries: [],
     mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
     updatedAt: "2026-01-02T00:00:00.001Z",
   });
 });
@@ -239,7 +242,10 @@ test("REI-01: a policy that does not skip the recorded revision restores its del
   assert.deepStrictEqual(state.marketplaces.mp?.plugins.hello, {
     ...recordedPlugin("1.0.0", pluginRoot),
     compatibilityBasis: "neutral",
+    hookEntries: [],
     mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
     updatedAt: "2026-01-02T00:00:00.001Z",
   });
 });

@@ -895,7 +895,7 @@ interface DependencyDisabledLiftExclusions {
  * lifts nothing, D-05-07).
  *
  * The apply side needs no change: the enable step re-runs the ledger's state
- * phase, which rebuilds the record without the marker.
+ * phase, which rebuilds the record with the marker written as `false`.
  */
 function buildDependencyDisabledLift(
   state: ExtensionState,

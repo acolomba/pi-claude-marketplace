@@ -191,7 +191,7 @@ test("MREC-01 / D-MB-04: an install records every declared server in merge order
     assert.deepStrictEqual(
       {
         mcpServerConfigs: record.mcpServerConfigs,
-        hasBundleFlag: Object.hasOwn(record, "mcpBundle"),
+        mcpBundle: record.mcpBundle,
         hasCompatibilityBasis: Object.hasOwn(record, "compatibilityBasis"),
         unsupported: (record.compatibility as { unsupported: unknown }).unsupported,
         holdsPluginRoot: recordedText.includes(pluginRoot),
@@ -205,7 +205,7 @@ test("MREC-01 / D-MB-04: an install records every declared server in merge order
           { name: "live", config: LIVE },
           { name: "extra", config: EXTRA },
         ],
-        hasBundleFlag: false,
+        mcpBundle: false,
         hasCompatibilityBasis: true,
         unsupported: ["mcpServers"],
         holdsPluginRoot: false,

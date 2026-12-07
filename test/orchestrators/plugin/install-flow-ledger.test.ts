@@ -14955,10 +14955,13 @@ test("install forwards explicit map-model and version-pin entrypoint options", a
         {
           compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
           compatibilityBasis: "neutral",
+          dependencyDisabled: false,
           enabled: true,
+          hookEntries: [],
           provenance: "explicit",
           installedAt: (await loadState(locationsFor("project", cwd).extensionRoot)).marketplaces.mp
             ?.plugins.plain?.installedAt,
+          mcpBundle: false,
           mcpServerConfigs: [],
           resolvedSource: pluginRoot,
           resources: {
@@ -14971,6 +14974,7 @@ test("install forwards explicit map-model and version-pin entrypoint options", a
           },
           updatedAt: (await loadState(locationsFor("project", cwd).extensionRoot)).marketplaces.mp
             ?.plugins.plain?.updatedAt,
+          userConfig: null,
           version: "pinned-by-entrypoint",
         },
       );

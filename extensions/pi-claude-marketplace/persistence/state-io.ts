@@ -151,18 +151,19 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // additive -- NO schemaVersion bump (the resolvedSha precedent), so a legacy
   // record without it loads unchanged and absence needs no migrate fill.
   //
-  // ABSENCE MEANS the plugin declares no options, or the record predates the
-  // key; either reads as no options until a restage writes it (D-PG10-15). A
+  // A writer writes `null` when the plugin declares no options (GEN-05), and
+  // `null` reads as no options. ABSENCE MEANS the record predates the key,
+  // which also reads as no options until a restage writes it (D-PG10-15). A
   // present empty object means the plugin declares `userConfig: {}`. The value
   // stays unknown here because a project record is a file a repository can
   // commit: its reader validates it again.
   userConfig: Type.Optional(Type.Unknown()),
-  // MREC-01: the plugin references a `.mcpb` or `.dxt` bundle, a block that
-  // no recorded server represents and that no MCP implementation runs.
-  // OPTIONAL and additive -- NO schemaVersion bump (the resolvedSha
-  // precedent). Absence means no bundle was read, or the record predates the
-  // key.
-  mcpBundle: Type.Optional(Type.Literal(true)),
+  // MREC-01: whether the plugin references a `.mcpb` or `.dxt` bundle, a
+  // block that no recorded server represents and that no MCP implementation
+  // runs. A writer writes `false` when no bundle was read (GEN-05). OPTIONAL
+  // and additive -- NO schemaVersion bump (the resolvedSha precedent).
+  // Absence means the record predates the key.
+  mcpBundle: Type.Optional(Type.Boolean()),
   // MREC-01: `"neutral"` marks a `compatibility` whose
   // `mcpServers` kind stands only for an implementation-independent block (a
   // bundle). OPTIONAL and additive -- NO schemaVersion bump (the resolvedSha
@@ -311,15 +312,16 @@ export function mcpServerConfigsOf(
 /**
  * D-PG10-23: the `userConfig` field to write for a resolver's declared
  * options: a deep copy, so no later in-memory change reaches the saved
- * record, and no field when the plugin declares none. `Object.entries` and
+ * record, and `null` when the plugin declares none (D-PG10-14, GEN-05), which
+ * stays distinct from a declared `userConfig: {}`. `Object.entries` and
  * `Object.fromEntries` read and define own keys, so an option named
  * `__proto__` stays an option.
  */
 export function userConfigFieldsOf(
   declared: UserConfigSchema | undefined,
-): Pick<PluginInstallRecord, "userConfig"> {
+): Required<Pick<PluginInstallRecord, "userConfig">> {
   if (declared === undefined) {
-    return {};
+    return { userConfig: null };
   }
 
   return {
@@ -331,14 +333,14 @@ export function userConfigFieldsOf(
 
 /**
  * D-PG10-25: why a record's stored `userConfig` does not parse, or `undefined`
- * for a record whose options read (none stored included). It parses the value
- * again with the manifest parser, because a project record is a file a
- * repository can commit.
+ * for a record whose options read (`null`, or none stored, included). It
+ * parses the value again with the manifest parser, because a project record
+ * is a file a repository can commit.
  */
 export function unreadableUserConfigOf(
   record: Pick<PluginInstallRecord, "userConfig">,
 ): string | undefined {
-  if (record.userConfig === undefined) {
+  if (record.userConfig === undefined || record.userConfig === null) {
     return undefined;
   }
 
@@ -347,7 +349,8 @@ export function unreadableUserConfigOf(
 }
 
 /**
- * D-PG10-23: the one reader of a record's `userConfig`. D-PG10-25: a stored
+ * D-PG10-23: the one reader of a record's `userConfig`; `null`, like no
+ * stored value, reads as no options (D-PG10-14). D-PG10-25: a stored
  * value that does not parse is logged and reads as declared options with no
  * values, marked `unreadable`, so every option-dependent part fails closed:
  * the built-in MCP leaves out each server that names an option, no option
@@ -358,7 +361,7 @@ export function unreadableUserConfigOf(
 export function recordedOptionsOf(
   record: Pick<PluginInstallRecord, "userConfig">,
 ): ResolvedOptions {
-  if (record.userConfig === undefined) {
+  if (record.userConfig === undefined || record.userConfig === null) {
     return resolveOptions(undefined);
   }
 
@@ -374,14 +377,13 @@ export function recordedOptionsOf(
 /**
  * D-PG10-15 / D-PG10-23: replaces a record's `userConfig` with `fields`, which
  * `userConfigFieldsOf` gives, so a restage to a version that declares no
- * options removes it.
+ * options records `null` (GEN-05).
  */
 export function replaceUserConfig(
   record: Pick<PluginInstallRecord, "userConfig">,
-  fields: Pick<PluginInstallRecord, "userConfig">,
+  fields: Required<Pick<PluginInstallRecord, "userConfig">>,
 ): void {
-  delete record.userConfig;
-  Object.assign(record, fields);
+  record.userConfig = fields.userConfig;
 }
 
 /**

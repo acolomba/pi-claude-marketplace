@@ -7641,7 +7641,7 @@ test("EDEP-01 / LOAD-02: enabling a consequence-disabled member clears its depen
       };
     };
     assert.equal(state.marketplaces.official.plugins.b!.enabled, true);
-    assert.equal(state.marketplaces.official.plugins.b!.dependencyDisabled, undefined);
+    assert.equal(state.marketplaces.official.plugins.b!.dependencyDisabled, false);
   });
 });
 
