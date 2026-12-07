@@ -317,3 +317,5 @@ Feature: Plugin reset recovery
       | mcpBundle          |
       | hookEntries        |
       | compatibilityBasis |
+      | dependencyDisabled |
+      | userConfig         |

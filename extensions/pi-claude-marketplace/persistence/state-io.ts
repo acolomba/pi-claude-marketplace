@@ -117,15 +117,15 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   hookEntries: Type.Array(PERSISTED_HOOK_ENTRY_SCHEMA),
   // LOAD-02 / D-06-01: the record is disabled as a CONSEQUENCE of a
   // declaration the load-time check found unsatisfied, not by a user choice.
-  // OPTIONAL and additive -- NO schemaVersion bump (the resolvedSha /
-  // hookEntries precedent), so a record without it loads unchanged.
+  // REQUIRED (GEN-05): every install writes it, and a record without it fails
+  // validation (fail closed).
   //
-  // ABSENCE MEANS "not currently held down by the check". It is never a claim
+  // `false` means "not currently held down by the check". It is never a claim
   // that the check ran and found nothing: the verdict is re-derived live on
   // every reconcile pass, and this boolean only answers whether the record is
   // held down right now. A widening into a reason enum would make it a durable
   // claim about WHY, which nothing keeps honest.
-  dependencyDisabled: Type.Optional(Type.Boolean()),
+  dependencyDisabled: Type.Boolean(),
   // MREC-01 / D-MB-04: every declared, non-malformed MCP server of the
   // version this record names, in D-CF6-01 merge order, each as the plugin
   // declared it, before plugin-variable substitution, the servers the adapter
@@ -137,17 +137,15 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   mcpServerConfigs: Type.Array(Type.Object({ name: Type.String(), config: Type.Unknown() })),
   // D-PG10-23 / D-PG10-14: the plugin's `userConfig` as it declared it, after
   // the resolver parsed it, so a reader of options needs no manifest read. It
-  // holds the declared schema only, never a value a user typed. OPTIONAL and
-  // additive -- NO schemaVersion bump (the resolvedSha precedent), so a legacy
-  // record without it loads unchanged and absence needs no migrate fill.
+  // holds the declared schema only, never a value a user typed. REQUIRED
+  // (GEN-05): every install writes it, and a record without it fails
+  // validation (fail closed).
   //
-  // A writer writes `null` when the plugin declares no options (GEN-05), and
-  // `null` reads as no options. ABSENCE MEANS the record predates the key,
-  // which also reads as no options until a restage writes it (D-PG10-15). A
-  // present empty object means the plugin declares `userConfig: {}`. The value
-  // stays unknown here because a project record is a file a repository can
-  // commit: its reader validates it again.
-  userConfig: Type.Optional(Type.Unknown()),
+  // `null` means the plugin declares no options, and a present empty object
+  // that it declares `userConfig: {}`. The value stays unknown here because a
+  // project record is a file a repository can commit: its reader validates it
+  // again (D-PG10-25).
+  userConfig: Type.Unknown(),
   // MREC-01: whether the plugin references a `.mcpb` or `.dxt` bundle, a
   // block that no recorded server represents and that no MCP implementation
   // runs. REQUIRED (GEN-05): every install writes it, `false` when no bundle
@@ -318,14 +316,14 @@ export function userConfigFieldsOf(
 
 /**
  * D-PG10-25: why a record's stored `userConfig` does not parse, or `undefined`
- * for a record whose options read (`null`, or none stored, included). It
- * parses the value again with the manifest parser, because a project record
- * is a file a repository can commit.
+ * for a record whose options read (`null` included). It parses the value
+ * again with the manifest parser, because a project record is a file a
+ * repository can commit.
  */
 export function unreadableUserConfigOf(
   record: Pick<PluginInstallRecord, "userConfig">,
 ): string | undefined {
-  if (record.userConfig === undefined || record.userConfig === null) {
+  if (record.userConfig === null) {
     return undefined;
   }
 
@@ -334,8 +332,8 @@ export function unreadableUserConfigOf(
 }
 
 /**
- * D-PG10-23: the one reader of a record's `userConfig`; `null`, like no
- * stored value, reads as no options (D-PG10-14). D-PG10-25: a stored
+ * D-PG10-23: the one reader of a record's `userConfig`; `null` reads as no
+ * options (D-PG10-14). D-PG10-25: a stored
  * value that does not parse is logged and reads as declared options with no
  * values, marked `unreadable`, so every option-dependent part fails closed:
  * the built-in MCP leaves out each server that names an option, no option
@@ -346,7 +344,7 @@ export function unreadableUserConfigOf(
 export function recordedOptionsOf(
   record: Pick<PluginInstallRecord, "userConfig">,
 ): ResolvedOptions {
-  if (record.userConfig === undefined || record.userConfig === null) {
+  if (record.userConfig === null) {
     return resolveOptions(undefined);
   }
 

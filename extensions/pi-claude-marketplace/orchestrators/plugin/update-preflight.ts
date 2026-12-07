@@ -834,7 +834,7 @@ function disabledPinProjection(pin: DisabledPin): string {
     pin.compatibilityBasis,
     pin.mcpServerConfigs,
     pin.mcpBundle,
-    pin.userConfig ?? null,
+    pin.userConfig,
   ]);
 }
 

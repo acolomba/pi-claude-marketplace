@@ -163,7 +163,7 @@ function enabledRecords(state: ExtensionState): RecordSource[] {
   const sources: RecordSource[] = [];
   for (const [marketplaceName, marketplace] of Object.entries(state.marketplaces)) {
     for (const [pluginName, record] of Object.entries(marketplace.plugins)) {
-      if (!isRecordedButDisabled(record) && record.dependencyDisabled !== true) {
+      if (!isRecordedButDisabled(record) && !record.dependencyDisabled) {
         sources.push({ marketplaceName, marketplace, pluginName, record });
       }
     }

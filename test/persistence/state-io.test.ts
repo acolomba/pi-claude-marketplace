@@ -569,9 +569,9 @@ for (const { name, extra, accepted } of [
     accepted: true,
   },
   {
-    name: "a legacy record with no consequence-disable marker",
+    name: "GEN-05 a record with no consequence-disable marker",
     extra: { dependencyDisabled: undefined },
-    accepted: true,
+    accepted: false,
   },
   {
     name: "a non-boolean consequence-disable marker",
@@ -885,18 +885,6 @@ test("D-PG10-23: reads a record's stored options as the resolved options of its 
   assert.deepStrictEqual(debugLines, []);
 });
 
-test("D-PG10-15: reads a record with no stored options as a plugin that declares none", (t) => {
-  // arrange
-  const debugLines = captureDebugLog(t);
-
-  // act
-  const options = recordedOptionsOf({});
-
-  // assert
-  assert.deepStrictEqual(options, resolveOptions(undefined));
-  assert.deepStrictEqual(debugLines, []);
-});
-
 test("D-PG10-14: reads a record with null options as a plugin that declares none", (t) => {
   // arrange
   const debugLines = captureDebugLog(t);
@@ -937,14 +925,6 @@ for (const { label, stored, logged } of [
     assert.strictEqual(detail, logged);
   });
 }
-
-test("D-PG10-25: reads a record with no stored options as readable", () => {
-  // act
-  const detail = unreadableUserConfigOf({});
-
-  // assert
-  assert.strictEqual(detail, undefined);
-});
 
 test("D-PG10-25: reads a record with null options as readable", () => {
   // act
