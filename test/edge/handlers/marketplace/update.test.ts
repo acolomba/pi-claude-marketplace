@@ -337,6 +337,7 @@ async function seedMarketplace(opts: {
     addedFromCwd: opts.cwd,
     manifestPath,
     marketplaceRoot: cloneDir,
+    lastSuccessfulManifest: JSON.stringify(JSON.parse(MARKETPLACE_MANIFEST)),
     plugins,
   });
   if (opts.cascades !== undefined) {
