@@ -244,6 +244,15 @@ export interface PiProfile {
    * before Pi starts, and the scenario's release removes it.
    */
   readonly reasoningModel?: true;
+  /**
+   * A directory under the sandbox project that the profile Pi runs in, so its
+   * working directory has a name the scenario chooses. It is one path
+   * segment, which keeps it inside the sandbox; `usePiWithProfile()` creates
+   * it, fails when it already exists, and the scenario's release removes it.
+   * The harness directory, the trust decision, and the built-in MCP setting
+   * stay those of the sandbox project.
+   */
+  readonly workingSubdirectory?: string;
 }
 
 /**
@@ -1026,6 +1035,10 @@ export class ScenarioWorld extends World {
       this.onRelease(() => rm(marker, { force: true }));
     }
 
+    if (profile.workingSubdirectory !== undefined) {
+      await this.createWorkingSubdirectory(profile.workingSubdirectory);
+    }
+
     this.profileHarnessDirectory = harness;
     const { session, ...launch } = profile;
     if (session === undefined) {
@@ -1359,6 +1372,19 @@ export class ScenarioWorld extends World {
     assert.strictEqual(await readFile(file, "utf8"), text);
   }
 
+  // Creates the profile's working subdirectory under the sandbox project. A
+  // name of one path segment cannot leave the sandbox, and the non-recursive
+  // mkdir fails on a directory an earlier scenario left behind.
+  private async createWorkingSubdirectory(name: string): Promise<void> {
+    if (name === "" || name === "." || name === ".." || /[/\\]/.test(name)) {
+      throw new Error(`the working subdirectory ${JSON.stringify(name)} is not one path segment`);
+    }
+
+    const directory = path.join(currentRun().sandbox.cwd, name);
+    await mkdir(directory);
+    this.onRelease(() => rm(directory, { recursive: true, force: true }));
+  }
+
   // What a TUI adds to run the scripted model: the model's extension, its
   // selection, the readiness text Pi then prints, and the temporary directory
   // of the profile Pi, whose harness the model reads.
@@ -1490,7 +1516,11 @@ export class ScenarioWorld extends World {
       inLoadOrder(launch.companions).map((name) => resolveCompanion(name)),
     );
     const hookGate = await openHookGate(harness);
-    const pi = await PiProcess.start(sandbox, profileGitEnvironment(launch), {
+    const piSandbox =
+      launch.workingSubdirectory === undefined
+        ? sandbox
+        : { ...sandbox, cwd: path.join(sandbox.cwd, launch.workingSubdirectory) };
+    const pi = await PiProcess.start(piSandbox, profileGitEnvironment(launch), {
       extensions: [
         SCRIPTED_MODEL_EXTENSION,
         REGISTRY_PROBE_EXTENSION,

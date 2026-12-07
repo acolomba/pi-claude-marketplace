@@ -448,6 +448,38 @@ Feature: MCP server configuration
       | ${CLAUDE_PROJECT_DIR}              | {project dir}:echo:ping                                        |
       | !echo pwned                        | !echo pwned:echo:ping                                          |
 
+  @adapter-only
+  Scenario Outline: A project directory whose name ends in the start of a pi-mcp-adapter marker reaches the server as CLAUDE_PROJECT_DIR (AVAR-01, AVAR-03)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tag": {"stub": {"env": {"STUB_TAG": "${CLAUDE_PROJECT_DIR}"}}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs in the project subdirectory "p<tail>" with the scripted model and these companions:
+      | companion      |
+      | pi-mcp-adapter |
+    Given pi-mcp-adapter has listed the tools of the stub mcp server "tag" of the plugin "demo"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                        |
+      |       | mcp  | {"tool": "mcp__plugin_demo_tag__echo", "args": {"text": "ping"}} |
+      | Done. |      |                                                                  |
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                       |
+      | 1    | user        | call the stub                                                              |
+      | 2    | user        | call the stub                                                              |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tag__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: {project dir}/p<tail>:echo:ping                              |
+
+    Examples:
+      | tail |
+      | q    |
+
   @builtin-only
   Scenario Outline: A server's env value reaches it as Claude Code expands it, with nothing Pi reinterprets (BLT-02)
     Given the marketplace "fixtures" is published as a dir source
