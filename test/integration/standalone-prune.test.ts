@@ -70,16 +70,14 @@ async function seedScope(scope: Scope, cwd: string): Promise<ExtensionState> {
   const marketplaceRoot = path.join(locations.extensionRoot, "sources", "mp");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: "mp",
-      plugins: [
-        { name: "app", version: "1.0.0", source: "./plugins/app" },
-        { name: "orphan", version: "1.0.0", source: "./plugins/orphan" },
-      ],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [
+      { name: "app", version: "1.0.0", source: "./plugins/app" },
+      { name: "orphan", version: "1.0.0", source: "./plugins/orphan" },
+    ],
+  });
+  await writeFile(manifestPath, catalog);
   for (const name of ["app", "orphan"]) {
     const pluginManifest = path.join(
       marketplaceRoot,
@@ -105,6 +103,7 @@ async function seedScope(scope: Scope, cwd: string): Promise<ExtensionState> {
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {
           app: pluginRecord("explicit", "app-skill"),
           orphan: pluginRecord("dependency", "orphan-skill"),

@@ -141,13 +141,11 @@ async function seedWorkflowPlugin(opts: {
 
   await mkdir(path.join(opts.marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(opts.marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: marketplaceName,
-      plugins: [{ name: pluginName, source: `./plugins/${pluginName}`, version }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: marketplaceName,
+    plugins: [{ name: pluginName, source: `./plugins/${pluginName}`, version }],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
@@ -164,6 +162,7 @@ async function seedWorkflowPlugin(opts: {
         addedFromCwd: opts.cwd,
         manifestPath,
         marketplaceRoot: opts.marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {},
       },
     },

@@ -318,6 +318,7 @@ function recordedMarketplace(recorded: {
     addedFromCwd: "/work",
     manifestPath: `/marketplaces/${recorded.name}/.claude-plugin/marketplace.json`,
     marketplaceRoot: `/marketplaces/${recorded.name}`,
+    lastSuccessfulManifest: JSON.stringify({ name: recorded.name, plugins: [] }),
     name: recorded.name,
     plugins: Object.fromEntries(
       (recorded.plugins ?? []).map((plugin) => [plugin, recordedPlugin(plugin)]),

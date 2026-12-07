@@ -38,6 +38,10 @@ async function makeTestScopes(t: TestContext, prefix: string): Promise<TestScope
   };
 }
 
+function emptyCatalogBaseline(marketplace: string): string {
+  return JSON.stringify({ name: marketplace, plugins: [] });
+}
+
 function marketplaceRecord(
   scope: Scope,
   marketplace: string,
@@ -54,6 +58,7 @@ function marketplaceRecord(
     addedFromCwd: path.join(root, `${scope}-added-from`),
     manifestPath: path.join(root, `${scope}-${marketplace}.json`),
     marketplaceRoot: path.join(root, `${scope}-${marketplace}`),
+    lastSuccessfulManifest: emptyCatalogBaseline(marketplace),
     plugins: {},
   };
 }
@@ -122,6 +127,7 @@ test("reads only an explicit project scope and applies missing-config defaults",
         addedFromCwd: path.join(root, "project-added-from"),
         manifestPath: path.join(root, "project-alpha.json"),
         marketplaceRoot: path.join(root, "project-alpha"),
+        lastSuccessfulManifest: emptyCatalogBaseline("alpha"),
         plugins: {},
       },
       autoupdate: false,
@@ -161,6 +167,7 @@ for (const { marketplace, autoupdate } of [
           addedFromCwd: path.join(root, "project-added-from"),
           manifestPath: path.join(root, `project-${marketplace}.json`),
           marketplaceRoot: path.join(root, `project-${marketplace}`),
+          lastSuccessfulManifest: emptyCatalogBaseline(marketplace),
           plugins: {},
         },
         autoupdate,
@@ -235,6 +242,7 @@ test("preserves same-name project-before-user rows and explicit config values", 
         addedFromCwd: path.join(root, "project-added-from"),
         manifestPath: path.join(root, "project-shared.json"),
         marketplaceRoot: path.join(root, "project-shared"),
+        lastSuccessfulManifest: emptyCatalogBaseline("shared"),
         plugins: {},
       },
       autoupdate: true,
@@ -253,6 +261,7 @@ test("preserves same-name project-before-user rows and explicit config values", 
         addedFromCwd: path.join(root, "user-added-from"),
         manifestPath: path.join(root, "user-shared.json"),
         marketplaceRoot: path.join(root, "user-shared"),
+        lastSuccessfulManifest: emptyCatalogBaseline("shared"),
         plugins: {},
       },
       autoupdate: false,
@@ -300,6 +309,7 @@ test("returns undefined declaration state for absent and omitted enabled values"
         addedFromCwd: path.join(root, "project-added-from"),
         manifestPath: path.join(root, "project-alpha.json"),
         marketplaceRoot: path.join(root, "project-alpha"),
+        lastSuccessfulManifest: emptyCatalogBaseline("alpha"),
         plugins: {},
       },
       autoupdate: false,
@@ -320,6 +330,7 @@ test("returns undefined declaration state for absent and omitted enabled values"
         addedFromCwd: path.join(root, "project-added-from"),
         manifestPath: path.join(root, "project-alpha.json"),
         marketplaceRoot: path.join(root, "project-alpha"),
+        lastSuccessfulManifest: emptyCatalogBaseline("alpha"),
         plugins: {},
       },
       autoupdate: false,
@@ -385,6 +396,7 @@ test("uses valid local declarations after a malformed base config, with autoupda
         addedFromCwd: path.join(root, "project-added-from"),
         manifestPath: path.join(root, "project-alpha.json"),
         marketplaceRoot: path.join(root, "project-alpha"),
+        lastSuccessfulManifest: emptyCatalogBaseline("alpha"),
         plugins: {},
       },
       autoupdate: false,
@@ -427,6 +439,7 @@ test("uses valid base declarations when the local config is malformed, with auto
         addedFromCwd: path.join(root, "project-added-from"),
         manifestPath: path.join(root, "project-alpha.json"),
         marketplaceRoot: path.join(root, "project-alpha"),
+        lastSuccessfulManifest: emptyCatalogBaseline("alpha"),
         plugins: {},
       },
       autoupdate: false,
