@@ -105,6 +105,7 @@ async function writePlugin(cwd: string, declaration: PluginDeclaration): Promise
 /** Seeds `hello` at `declaration` and records marketplace `mp` at project scope. */
 async function seedProject(cwd: string, declaration: PluginDeclaration): Promise<string> {
   const pluginRoot = await writePlugin(cwd, declaration);
+  const manifestPath = path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json");
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
@@ -115,8 +116,9 @@ async function seedProject(cwd: string, declaration: PluginDeclaration): Promise
         scope: "project",
         source: pathSource("./mp-src"),
         addedFromCwd: cwd,
-        manifestPath: path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
+        manifestPath,
         marketplaceRoot: path.join(cwd, "mp-src"),
+        lastSuccessfulManifest: await readFile(manifestPath, "utf8"),
         plugins: {},
       },
     },
