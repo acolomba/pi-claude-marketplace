@@ -177,3 +177,13 @@ Feature: Plugin state generation
 
       Reloaded keybindings, extensions, skills, prompts, themes, and context files
       """
+
+  Scenario: Completion offers the marketplaces of the user scope while the project scope holds what release 0.23.0 wrote, and none of the project scope (NFR-2)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    When the user requests plugin completions for "list "
+    Then the plugin completion set for "list " contains these suggestions:
+      | label    | value            | description |
+      | fixtures | "list fixtures " |             |

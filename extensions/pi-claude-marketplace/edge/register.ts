@@ -96,10 +96,27 @@ import type { UpdatePluginsFn } from "../orchestrators/plugin/update-flow.ts";
 import type { ExtensionAPI, ExtensionCommandContext } from "../platform/pi-api.ts";
 import type { SubcommandHandlers } from "./router.ts";
 import type { EdgeDeps } from "./types.ts";
+import type { AutocompleteItem } from "@earendil-works/pi-tui";
 
 const COMMAND_DESCRIPTION =
   "Manage Claude plugin marketplaces and plugins. Bootstrap, install, " +
   "uninstall, prune, reset, list, import, update, and reinstall plugins from configured marketplaces.";
+
+/**
+ * NFR-2: Pi starts each argument completion lookup without awaiting it, so a
+ * lookup that rejects is an uncaught error that ends the Pi process. A lookup
+ * that fails offers no completion, and the debug log keeps its cause.
+ */
+async function completionsOrNone(
+  lookup: () => Promise<AutocompleteItem[] | null>,
+): Promise<AutocompleteItem[] | null> {
+  try {
+    return await lookup();
+  } catch (err) {
+    hookDebugLog(`argument completion skipped: ${errorMessage(err)}`, "completions");
+    return null;
+  }
+}
 
 /**
  * RELOADCMD-D1: runs Pi's reload for a command that asked for one, as the last
@@ -228,13 +245,15 @@ export function registerClaudePluginCommand(
     // inventory snapshot, so the rows follow a switch with no reload, and
     // registration reads no inventory (MSEL-01, D-P6-22).
     getArgumentCompletions: (prefix) =>
-      getArgumentCompletions(
-        prefix,
-        makeLocationsResolver(
-          process.cwd(),
-          openNotificationSnapshot(pi).softDeps.mcpImplementation,
+      completionsOrNone(() =>
+        getArgumentCompletions(
+          prefix,
+          makeLocationsResolver(
+            process.cwd(),
+            openNotificationSnapshot(pi).softDeps.mcpImplementation,
+          ),
+          deps.completionCache,
         ),
-        deps.completionCache,
       ),
   });
 

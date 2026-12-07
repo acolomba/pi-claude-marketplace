@@ -2318,6 +2318,30 @@ describe("registerClaudePluginCommand", () => {
     verifyRegistrar();
   });
 
+  test("a failed argument completion lookup offers no completion instead of rejecting (NFR-2)", async (t) => {
+    // arrange
+    const scope = await createHermeticScope(t, "completion-failure");
+    await seedProjectMarketplace(scope.cwd, "failing-mp");
+    const completionCache: CompletionCache = {
+      ...createCompletionCache(),
+      getPluginIndex: () => Promise.reject(new Error("cache read failed")),
+    };
+    // MSEL-01: the lookup takes one inventory snapshot.
+    const { registration, verifyRegistrar } = registerCommandWithCache(
+      completionCache,
+      undefined,
+      undefined,
+      { runs: 1 },
+    );
+
+    // act
+    const candidates = await registration.getArgumentCompletions?.("uninstall ");
+
+    // assert
+    assert.strictEqual(candidates, null);
+    verifyRegistrar();
+  });
+
   test("classifies install completions for the MCP implementation each lookup reads (D-P6-22, MSEL-01)", async (t) => {
     // arrange
     const scope = await createHermeticScope(t, "completion-implementation");
