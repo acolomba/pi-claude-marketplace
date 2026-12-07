@@ -45,9 +45,9 @@
 
 ### Documentation (DOC)
 
-- [ ] **DOC-01**: `README.md` and its translations document `reset` and the upgrade step: run `reset` in the first session after an upgrade.
-- [ ] **DOC-02**: `CHANGELOG.md` records the command and the breaking change.
-- [ ] **DOC-03**: Recorded decisions cover `reset` as a divergence from Claude Code and the amended wording of NFR-2 and NFR-10, and `AGENTS.md` and `.planning/codebase/` describe the result.
+- [x] **DOC-01**: `README.md` and its translations document `reset` and the upgrade step: run `reset` in the first session after an upgrade.
+- [x] **DOC-02**: `CHANGELOG.md` records the command and the breaking change.
+- [x] **DOC-03**: Recorded decisions cover `reset` as a divergence from Claude Code and the amended wording of NFR-2 and NFR-10, and `AGENTS.md` and `.planning/codebase/` describe the result.
 
 ## Future Requirements
 
@@ -87,9 +87,9 @@ None.
 | RMV-06 | Phase 6 | Complete |
 | RMV-07 | Phase 6 | Complete |
 | RMV-08 | Phase 6 | Complete |
-| DOC-01 | Phase 7 | Pending |
-| DOC-02 | Phase 7 | Pending |
-| DOC-03 | Phase 7 | Pending |
+| DOC-01 | Phase 7 | Complete |
+| DOC-02 | Phase 7 | Complete |
+| DOC-03 | Phase 7 | Complete |
 
 **Coverage:**
 

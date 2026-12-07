@@ -99,7 +99,7 @@ after Phase 4.
 - [x] **Phase 4: Load Without Migrations** - A load, `apply`, `pending`, and `autoapply` migrate nothing: no config written from state, no `mcp.json` move, and no command reads `mcp.json` (completed 2026-12-06)
 - [x] **Phase 5: Complete Records** - Every install writes every record field, and every reader takes MCP servers, hook entries, options, skill names, and agent grants from the record alone (completed 2026-12-07)
 - [x] **Phase 6: Legacy Fence** - The small legacy branches are gone, and a lint rule keeps every legacy name and path inside `reset` (completed 2026-12-07)
-- [ ] **Phase 7: Documentation** - The READMEs, the CHANGELOG, the recorded decisions, `AGENTS.md`, and the codebase map describe `reset` and the upgrade step
+- [x] **Phase 7: Documentation** - The READMEs, the CHANGELOG, the recorded decisions, `AGENTS.md`, and the codebase map describe `reset` and the upgrade step (completed 2026-12-07)
 
 <details>
 <summary>✅ system-git — System Git — SHIPPED 2026-12-01</summary>
@@ -402,7 +402,7 @@ after Phase 4.
   2. `CHANGELOG.md` records the `reset` command and the breaking change: a scope that an earlier release wrote must be reset before any other command works in it (DOC-02).
   3. PROJECT.md records `reset` as a divergence from Claude Code under its decision ID, and the amended NFR-2 and NFR-10 wording, and `AGENTS.md` carries the same wording (DOC-03).
   4. `AGENTS.md` and `.planning/codebase/` name no removed module, rule, or exemption, and describe the reset module and the legacy fence (DOC-03).
-**Plans**: 10/10 plans executed
+**Plans**: 10/10 plans complete
 - [x] 07-01-PLAN.md
 - [x] 07-02-PLAN.md
 - [x] 07-03-PLAN.md
@@ -424,7 +424,7 @@ after Phase 4.
 | 4. Load Without Migrations | 5/5 | Complete    | 2026-12-06 |
 | 5. Complete Records | 12/12 | Complete    | 2026-12-07 |
 | 6. Legacy Fence | 20/20 | Complete    | 2026-12-07 |
-| 7. Documentation | 10/10 | In Progress | - |
+| 7. Documentation | 10/10 | Complete    | 2026-12-07 |
 
 ## Carried Forward
 
