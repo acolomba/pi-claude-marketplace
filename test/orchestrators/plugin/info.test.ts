@@ -1762,6 +1762,12 @@ test("BOUND-01: a manifest READ FAILURE with an installed record present still r
             alpha: {
               version: "1.0.0",
               resolvedSource: "./placeholder",
+              hookEntries: [],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
               compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
               resources: {
                 skills: ["alpha-skill"],
@@ -2799,6 +2805,12 @@ test("NFR-5 end-to-end: github-source marketplace record resolves plugin info fr
             "local-plug": {
               version: "1.0.0",
               resolvedSource: "./local-plug",
+              hookEntries: [],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
               compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
               // Populated resources: an ENABLED installed record (empty
               // resources + installable:true would read as disabled per
