@@ -334,11 +334,11 @@ after Phase 4.
   3. The legacy reader of `orchestrators/mcp/recorded-servers.ts` and its `LegacyServersSource` type are gone from every caller (RMV-04).
   4. The session-start agent grants step switches each generated agent between the adapter and built-in grants from its agents-index row alone, and the legacy grant translation and the pre-0.10 marker appear in no module but `reset` (RMV-05).
   5. The tests and feature scenarios of the removed fallbacks are gone, and `npm run check` passes (GEN-05, RMV-04, RMV-05).
-**Plans**: 12 plans
+**Plans**: 3/12 plans executed
 **Wave 1**
-- [ ] 05-01-PLAN.md — every record writer (the install state phase, the update swap, the disabled-update refresh, and the convergence placeholder) fills `hookEntries`, `mcpServerConfigs`, `mcpBundle`, `dependencyDisabled`, `userConfig`, and `compatibilityBasis` with `[]`, `[]`, `false`, `false`, `null`, and `"neutral"` when the plugin declares nothing, proven by load round-trip tests, while the schema still accepts their absence; the shared test seeds build complete records (GEN-05). Wave 1, autonomous.
-- [ ] 05-02-PLAN.md — a staged skill whose file holds no stored names gets no alias: `legacyAliases` and `skillSuffix` go, with the scenario in `aliases.feature` (RMV-04). Wave 1, autonomous.
-- [ ] 05-03-PLAN.md — the agents bridge owns only files with the current `generatedBy` line, so an update refuses to replace an agent file only a release before 0.10 marked (AG-5) and only `reset` claims it; the scenario in `features/agent/lifecycle.feature` (RMV-05). Wave 1, autonomous.
+- [x] 05-01-PLAN.md — every record writer (the install state phase, the update swap, the disabled-update refresh, and the convergence placeholder) fills `hookEntries`, `mcpServerConfigs`, `mcpBundle`, `dependencyDisabled`, `userConfig`, and `compatibilityBasis` with `[]`, `[]`, `false`, `false`, `null`, and `"neutral"` when the plugin declares nothing, proven by load round-trip tests, while the schema still accepts their absence; the shared test seeds build complete records (GEN-05). Wave 1, autonomous.
+- [x] 05-02-PLAN.md — a staged skill whose file holds no stored names gets no alias: `legacyAliases` and `skillSuffix` go, with the scenario in `aliases.feature` (RMV-04). Wave 1, autonomous.
+- [x] 05-03-PLAN.md — the agents bridge owns only files with the current `generatedBy` line, so an update refuses to replace an agent file only a release before 0.10 marked (AG-5) and only `reset` claims it; the scenario in `features/agent/lifecycle.feature` (RMV-05). Wave 1, autonomous.
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 05-04-PLAN.md — the session-start agent grants step reads each agent's index row alone: `legacy-grant-form.ts` and the legacy-only warning exports go, every staged row stores `mcpImplementation` and `mcpForms`, and the index schema requires them, so a row without them stays an AG-4 corruption and is not rewritten; the scenario in `agent-grants.feature` and complete records in the seven orchestrator test files the plan edits (RMV-05). Wave 2, autonomous.
@@ -392,7 +392,7 @@ after Phase 4.
 | 2. Reset for Earlier Releases | 8/8 | Complete    | 2026-12-06 |
 | 3. Generation Stamp | 11/11 | Complete    | 2026-12-06 |
 | 4. Load Without Migrations | 5/5 | Complete    | 2026-12-06 |
-| 5. Complete Records | 0/TBD | Not started | - |
+| 5. Complete Records | 3/12 | In Progress | - |
 | 6. Legacy Fence | 0/TBD | Not started | - |
 | 7. Documentation | 0/TBD | Not started | - |
 
