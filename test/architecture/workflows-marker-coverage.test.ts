@@ -140,6 +140,13 @@ async function writeUnder(filePath: string, bytes: string): Promise<void> {
   await writeFile(filePath, bytes, "utf8");
 }
 
+/** The catalog `seedWorkflowPlugin` writes, also the record's saved baseline (RMV-06). */
+const MARKETPLACE_CATALOG = JSON.stringify({
+  name: "mp",
+  owner: { name: "marker coverage gate" },
+  plugins: [{ name: "hello", source: "./plugins/hello", version: "1.0.0" }],
+});
+
 /**
  * Seed a path-source marketplace whose single plugin ships one workflow script.
  *
@@ -160,14 +167,7 @@ async function seedWorkflowPlugin(cwd: string): Promise<string> {
     'export const meta = { name: "greet", description: "greets" };\n',
   );
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeUnder(
-    manifestPath,
-    JSON.stringify({
-      name: "mp",
-      owner: { name: "marker coverage gate" },
-      plugins: [{ name: "hello", source: "./plugins/hello", version: "1.0.0" }],
-    }),
-  );
+  await writeUnder(manifestPath, MARKETPLACE_CATALOG);
   return marketplaceRoot;
 }
 
@@ -185,6 +185,7 @@ async function recordMarketplace(cwd: string, marketplaceRoot: string): Promise<
         addedFromCwd: cwd,
         manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot,
+        lastSuccessfulManifest: MARKETPLACE_CATALOG,
         plugins: {},
       },
     },

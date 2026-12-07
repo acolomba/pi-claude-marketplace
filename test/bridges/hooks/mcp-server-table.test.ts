@@ -45,6 +45,7 @@ function scopeState(
     addedFromCwd: "/workspace",
     manifestPath: "/catalog/.claude-plugin/marketplace.json",
     marketplaceRoot: "/catalog",
+    lastSuccessfulManifest: JSON.stringify({ name: `${scope}-catalog`, plugins: [] }),
     plugins,
   };
 }
