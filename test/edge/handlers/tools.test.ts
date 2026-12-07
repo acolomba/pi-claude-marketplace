@@ -259,22 +259,19 @@ async function layoutMarketplace(
   const marketplaceRoot = marketplaceRootIn(cwd, marketplace.name);
   const manifestPath = manifestPathIn(cwd, marketplace.name);
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: marketplace.name,
-      plugins: marketplace.plugins
-        .filter((plugin) => plugin.inManifest !== false)
-        .map((plugin) => ({
-          name: plugin.name,
-          source: plugin.source ?? `./plugins/${plugin.name}`,
-          ...(plugin.manifestVersion === undefined ? {} : { version: plugin.manifestVersion }),
-          ...(plugin.declaresUnsupported === true ? { lspServers: { ls: {} } } : {}),
-          ...(plugin.installDisabled === true ? { defaultEnabled: false } : {}),
-        })),
-    }),
-    "utf8",
-  );
+  const catalog = JSON.stringify({
+    name: marketplace.name,
+    plugins: marketplace.plugins
+      .filter((plugin) => plugin.inManifest !== false)
+      .map((plugin) => ({
+        name: plugin.name,
+        source: plugin.source ?? `./plugins/${plugin.name}`,
+        ...(plugin.manifestVersion === undefined ? {} : { version: plugin.manifestVersion }),
+        ...(plugin.declaresUnsupported === true ? { lspServers: { ls: {} } } : {}),
+        ...(plugin.installDisabled === true ? { defaultEnabled: false } : {}),
+      })),
+  });
+  await writeFile(manifestPath, catalog, "utf8");
 
   const records: Record<string, PluginRecord> = {};
   for (const plugin of marketplace.plugins) {
@@ -310,6 +307,7 @@ async function layoutMarketplace(
     addedFromCwd: cwd,
     manifestPath,
     marketplaceRoot,
+    lastSuccessfulManifest: catalog,
     plugins: records,
     ...(marketplace.lastUpdatedAt === undefined
       ? {}
@@ -360,6 +358,7 @@ async function seedUrlSourceMarketplace(cwd: string, name: string, raw: string):
         addedFromCwd: cwd,
         manifestPath: manifestPathIn(cwd, name),
         marketplaceRoot: marketplaceRootIn(cwd, name),
+        lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
         plugins: {},
       },
     },

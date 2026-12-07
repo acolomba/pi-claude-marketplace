@@ -228,6 +228,7 @@ test(
           addedFromCwd: projectRoot,
           manifestPath: path.join(userMarketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: userMarketplaceRoot,
+          lastSuccessfulManifest: JSON.stringify({ name: "user-catalog", plugins: [] }),
           plugins: {
             "user-plugin": {
               version: "1.0.0",
@@ -270,6 +271,7 @@ test(
           addedFromCwd: projectRoot,
           manifestPath: path.join(projectMarketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: projectMarketplaceRoot,
+          lastSuccessfulManifest: JSON.stringify({ name: "project-catalog", plugins: [] }),
           plugins: {
             "project-plugin": {
               version: "1.0.0",
@@ -789,6 +791,7 @@ function makeScopeState(input: {
         addedFromCwd: input.cwd,
         manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot,
+        lastSuccessfulManifest: JSON.stringify({ name: marketplace, plugins: [] }),
         plugins: input.plugins,
       },
     },
@@ -2921,6 +2924,7 @@ test(
           addedFromCwd: projectRoot,
           manifestPath: path.join(root, "marketplace", ".claude-plugin", "marketplace.json"),
           marketplaceRoot: path.join(root, "marketplace"),
+          lastSuccessfulManifest: JSON.stringify({ name: "stale", plugins: [] }),
           plugins: {
             "stale-owner": {
               version: "1.0.0",

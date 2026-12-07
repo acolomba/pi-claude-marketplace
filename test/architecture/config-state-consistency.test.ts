@@ -106,6 +106,7 @@ function pathMarketplaceRecord(name: string, cwd: string): ExtensionState["marke
     addedFromCwd: cwd,
     manifestPath: path.join(cwd, `${name}-src`, ".claude-plugin", "marketplace.json"),
     marketplaceRoot: path.join(cwd, `${name}-src`),
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
     plugins: {},
   };
 }
@@ -370,10 +371,11 @@ test("WB-01 SC#4 (cross-scope CMP-3 install): project-scope install via user-sco
     JSON.stringify({ name: "tool", version: "0.0.1" }),
   );
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "tool", source: "./plugins/tool" }] }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [{ name: "tool", source: "./plugins/tool" }],
+  });
+  await writeFile(manifestPath, catalog);
   await saveState(userLocations.extensionRoot, {
     schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
@@ -384,6 +386,7 @@ test("WB-01 SC#4 (cross-scope CMP-3 install): project-scope install via user-sco
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {},
       },
     },

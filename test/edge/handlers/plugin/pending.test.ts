@@ -258,17 +258,15 @@ test("previews a planned install of a cold git source without opening a connecti
   const workspace = await createHermeticWorkspace(t, "cold-git-source");
   const marketplaceRoot = path.join(workspace.cwd, "mp-src");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeUnder(
-    manifestPath,
-    JSON.stringify({
-      name: "mp",
-      owner: { name: "seed-owner" },
-      plugins: [
-        { name: "far", source: "https://127.0.0.1:9/far.git" },
-        { name: "near", source: "./near" },
-      ],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    owner: { name: "seed-owner" },
+    plugins: [
+      { name: "far", source: "https://127.0.0.1:9/far.git" },
+      { name: "near", source: "./near" },
+    ],
+  });
+  await writeUnder(manifestPath, catalog);
   await writeUnder(
     path.join(marketplaceRoot, "near", ".claude-plugin", "plugin.json"),
     JSON.stringify({ name: "near", version: "1.0.0" }),
@@ -286,6 +284,7 @@ test("previews a planned install of a cold git source without opening a connecti
           addedFromCwd: workspace.cwd,
           manifestPath,
           marketplaceRoot,
+          lastSuccessfulManifest: catalog,
           plugins: {},
         },
       },
