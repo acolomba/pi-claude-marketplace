@@ -174,7 +174,7 @@ The built-in stand-in is a harness Pi extension under `features/lib/builtin-mcp-
 
 ### Reset and CI
 
-- The reset removes each sandbox entry with retries (`RESET_REMOVAL` in `features/support/pi-process.ts`). A load that reads the state file of an older release saves the migrated state without waiting for the save, so a save of the last scenario can still write into a directory that the reset removes. On macOS under load the save lasts long enough to meet the removal.
+- The reset removes each sandbox entry with retries (`RESET_REMOVAL` in `features/support/pi-process.ts`). A write that the last scenario's Pi started without waiting for it can still land in a directory that the reset removes. `rm` then fails with ENOTEMPTY and tries again, up to 10 times, 50 ms later each time. On macOS under load such a write lasts long enough to meet the removal.
 - The reset asserts a clean baseline. After the profile Pi stops, every pid that a stand-in recorded is dead within the same 10-second wait as a restart, and the script has no unused step. The `Before()` of the next scenario empties the sandbox.
 - Under the builtin profile the shared Pi can start real stub processes. The reset asserts that no stand-in or stub process that the shared Pi started outlives its scenario.
 - `npm run test:cucumber` installs the companions, then runs the adapter profile, then the builtin profile. `npm run test:cucumber:profile -- --profile <profile> <paths>` runs one profile on the paths given. Give paths to `test:cucumber:profile` only, because npm adds the arguments after `--` to the last command of a chain.
