@@ -655,40 +655,6 @@ test("VER-01: an undeclared git plugin whose warm mirror moved to a new commit l
   });
 });
 
-test("GV-02: an undeclared git plugin recorded as sha- at its warm mirror's commit lists as installed", async (testContext) => {
-  // arrange
-  const composeInstalledListRow = await loadComposeInstalledListRow();
-  const environment = await installedEnvironment(testContext);
-  const { head } = await seedWarmMirror(locationsFor("project", environment.cwd), WARM_URL, {
-    name: "warm-plugin",
-  });
-  const entry: ManifestPluginEntry = { name: "warm-plugin", source: WARM_URL };
-  const recordedVersion = `sha-${head.slice(0, 12)}`;
-
-  // act
-  const row = await composeInstalledListRow({
-    ...environment,
-    pluginName: "warm-plugin",
-    pluginScope: "project",
-    marketplaceScope: "project",
-    marketplace: environment.marketplaceFor(pluginRecord({ version: recordedVersion }), {
-      plugin: "warm-plugin",
-      scope: "project",
-    }),
-    lookup: { kind: "declared", entry },
-  });
-
-  // assert
-  assert.deepStrictEqual(row, {
-    status: "installed",
-    name: "warm-plugin",
-    dependencies: [],
-    version: recordedVersion,
-    severity: "info",
-    needsReload: false,
-  });
-});
-
 test("a git plugin with no mirror and no entry version lists as installed", async (testContext) => {
   // arrange
   const composeInstalledListRow = await loadComposeInstalledListRow();

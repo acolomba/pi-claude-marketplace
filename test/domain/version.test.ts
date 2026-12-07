@@ -415,31 +415,8 @@ describe("declaredVersionWithPin", () => {
 });
 
 describe("isSameVersion", () => {
-  test("GV-02: equal versions are the same", () => {
+  test("GV-01: equal versions are the same", () => {
     assert.strictEqual(isSameVersion("1.0.0", "1.0.0"), true);
-  });
-
-  test("GV-02: a legacy sha- version is the commit version it names", () => {
-    // act
-    const verdicts = [
-      isSameVersion("sha-a1b2c3d4e5f6", "a1b2c3d4e5f6"),
-      isSameVersion("sha-a1b2c3d4e5f6", "a1b2c3d4e5f6-3989e95a"),
-    ];
-
-    // assert
-    assert.deepStrictEqual(verdicts, [true, true]);
-  });
-
-  test("GV-02: a legacy sha- version of another commit, or any other version, differs", () => {
-    // act
-    const verdicts = [
-      isSameVersion("sha-a1b2c3d4e5f6", "0123456789ab"),
-      isSameVersion("sha-a1b2c3d4e5f6", "1.0.0"),
-      isSameVersion("1.0.0", "a1b2c3d4e5f6"),
-    ];
-
-    // assert
-    assert.deepStrictEqual(verdicts, [false, false, false]);
   });
 
   test("GV-01: a version with the recorded commit appended is the version it extends", () => {

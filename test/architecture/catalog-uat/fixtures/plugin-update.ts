@@ -295,11 +295,11 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
       },
     },
 
-    // D-78-06 / PURL-06: a git-source update from `sha-<12hex>OLD` to
-    // `sha-<12hex>NEW` renders the version arrow as `v#<7hex> → v#<7hex>` through
-    // the SAME composeVersionArrow -> renderVersion -> formatShaVersionForDisplay
-    // path the hash-version arrow uses (`sha-a1b2c3d4e5f6` -> `v#a1b2c3d`,
-    // `sha-2222333344455` -> `v#2222333`). Verify-only: no render code changes.
+    // D-78-06 / PURL-06: a git-source update from `<12hex>OLD` to `<12hex>NEW`
+    // renders the version arrow as `v#<7hex> → v#<7hex>` through the SAME
+    // composeVersionArrow -> renderVersion -> formatShaVersionForDisplay path the
+    // hash-version arrow uses (`a1b2c3d4e5f6` -> `v#a1b2c3d`,
+    // `222233334445` -> `v#2222333`). Verify-only: no render code changes.
     "sha-version-arrow": {
       pi: piWithBothLoaded(),
       message: {
@@ -316,8 +316,8 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
                 severity: "info",
                 needsReload: true,
                 name: "git-plugin",
-                from: "sha-a1b2c3d4e5f6",
-                to: "sha-222233334445",
+                from: "a1b2c3d4e5f6",
+                to: "222233334445",
                 dependencies: [],
               },
             ],
