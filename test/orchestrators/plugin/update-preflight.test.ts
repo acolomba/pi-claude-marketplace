@@ -86,12 +86,7 @@ const ADMITTING_GATE: PreparePluginUpdateOptions["constraintGate"] = () =>
 /** A record written before GEN-05 completed it: the legacy fallback cases seed it. */
 type LegacyPluginRecord = Omit<
   PluginRecord,
-  | "hookEntries"
-  | "mcpServerConfigs"
-  | "mcpBundle"
-  | "dependencyDisabled"
-  | "userConfig"
-  | "compatibilityBasis"
+  "hookEntries" | "dependencyDisabled" | "userConfig" | "compatibilityBasis"
 >;
 
 function pluginRecord(version: string, enabled = true): LegacyPluginRecord {
@@ -111,6 +106,8 @@ function pluginRecord(version: string, enabled = true): LegacyPluginRecord {
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    mcpServerConfigs: [],
+    mcpBundle: false,
   };
 }
 
@@ -118,8 +115,6 @@ function installedRecord(version: string, enabled = true): PluginRecord {
   return {
     ...pluginRecord(version, enabled),
     hookEntries: [],
-    mcpServerConfigs: [],
-    mcpBundle: false,
     dependencyDisabled: false,
     userConfig: null,
     compatibilityBasis: "neutral",
@@ -996,7 +991,6 @@ test("D-P3-02: a disabled update rewrites a legacy pin whose only change is the 
   const record = state.marketplaces.mp?.plugins.hello;
   assert.ok(record !== undefined);
   record.resolvedSource = seed.pluginRoot;
-  record.mcpServerConfigs = [];
   await saveState(seed.locations.extensionRoot, state);
 
   // act
@@ -1012,37 +1006,6 @@ test("D-P3-02: a disabled update rewrites a legacy pin whose only change is the 
         ...pluginRecord("2.0.0", false),
         resolvedSource: seed.pluginRoot,
         compatibilityBasis: "neutral",
-        mcpServerConfigs: [],
-        mcpBundle: false,
-        userConfig: null,
-        updatedAt: refreshed?.updatedAt,
-      },
-    },
-  );
-});
-
-test("MREC-01: a disabled legacy record without recorded MCP servers gains them on its next update", async (t) => {
-  // arrange
-  const seed = await seedUpdate({
-    installed: (pluginRoot) => ({ ...pluginRecord("2.0.0", false), resolvedSource: pluginRoot }),
-  });
-  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
-
-  // act
-  const outcome = await prepare(seed);
-
-  // assert
-  const refreshed = (await loadState(seed.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
-  assert.deepStrictEqual(
-    { partition: "partition" in outcome ? outcome.partition : undefined, refreshed },
-    {
-      partition: "unchanged",
-      refreshed: {
-        ...pluginRecord("2.0.0", false),
-        resolvedSource: seed.pluginRoot,
-        compatibilityBasis: "neutral",
-        mcpServerConfigs: [],
-        mcpBundle: false,
         userConfig: null,
         updatedAt: refreshed?.updatedAt,
       },

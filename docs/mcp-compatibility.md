@@ -25,8 +25,6 @@ Each install writes the `mcp-adapter.json` entries and records the servers of th
 
 This extension never edits your Pi settings (D-MB-01). If you remove pi-mcp-adapter but keep its `-builtin:mcp` entry, Pi runs no MCP. No plugin server runs, and this extension registers nothing, so Pi reports no error (MSEL-03, `features/mcp-server/implementation-switch.feature`). While pi-mcp-adapter runs, this extension also registers nothing with Pi's built-in MCP (MSEL-03, `features/mcp-server/listing.feature`).
 
-A plugin that an earlier release of this extension installed runs under Pi's built-in MCP too, with no reinstall. Its record holds no copy of its servers, so this extension reads them from the plugin source that the record names (MREC-02, `features/mcp-server/implementation-switch.feature`). `/claude:plugin info` shows the state of each of those servers (`features/mcp-server/builtin-status.feature`).
-
 ### Markers in list and install
 
 When no active MCP implementation can run every server of a plugin, the plugin's row in `/claude:plugin list` and in the install result shows a marker:

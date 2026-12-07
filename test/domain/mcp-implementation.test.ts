@@ -412,13 +412,6 @@ function recordedServers(
   return { kind: "recorded", servers, bundle };
 }
 
-function reResolvedServers(
-  servers: readonly RecordedMcpServer[],
-  bundle = false,
-): RecordedMcpServers {
-  return { kind: "re-resolved", servers, bundle };
-}
-
 interface EffectiveRow {
   readonly title: string;
   readonly stored: StoredMcpCompatibility;
@@ -431,7 +424,7 @@ const EFFECTIVE_ROWS: readonly EffectiveRow[] = [
   ...IMPLEMENTATIONS.map((active): EffectiveRow => ({
     title: `MREC-01: unreadable recorded servers keep the stored verdict under ${active}`,
     stored: storedVerdict(false, ["hooks", "mcpServers"], { neutral: true }),
-    recorded: { kind: "unreadable", reason: "read-failed" },
+    recorded: { kind: "unreadable" },
     active,
     effective: { installable: false, unsupported: ["hooks", "mcpServers"], blocked: [] },
   })),
@@ -501,7 +494,7 @@ const EFFECTIVE_ROWS: readonly EffectiveRow[] = [
   ...IMPLEMENTATIONS.map((active): EffectiveRow => ({
     title: `MSEL-01: a bundle keeps mcpServers and installable false under ${active}`,
     stored: storedVerdict(false, ["mcpServers"]),
-    recorded: reResolvedServers([stdioServer()], true),
+    recorded: recordedServers([stdioServer()], true),
     active,
     effective: { installable: false, unsupported: ["mcpServers"], blocked: [] },
   })),
@@ -552,7 +545,7 @@ const EFFECTIVE_ROWS: readonly EffectiveRow[] = [
   {
     title: "MSEL-01: mcpServers keeps its stored position among the unsupported kinds",
     stored: storedVerdict(false, ["skills", "mcpServers", "hooks"]),
-    recorded: reResolvedServers([sseServer()]),
+    recorded: recordedServers([sseServer()]),
     active: "builtin",
     effective: {
       installable: false,
@@ -563,7 +556,7 @@ const EFFECTIVE_ROWS: readonly EffectiveRow[] = [
   {
     title: "MSEL-01: removing mcpServers keeps the stored order of the other kinds",
     stored: storedVerdict(false, ["skills", "mcpServers", "hooks"]),
-    recorded: reResolvedServers([elicitingServer()]),
+    recorded: recordedServers([elicitingServer()]),
     active: "builtin",
     effective: { installable: false, unsupported: ["skills", "hooks"], blocked: [] },
   },
@@ -600,13 +593,13 @@ const LEGACY_ROWS: readonly LegacyRow[] = [
   {
     title: "a partial install with a dropped hook and a bareElicitationCapability server",
     stored: storedVerdict(false, ["hooks", "mcpServers"]),
-    recorded: reResolvedServers([elicitingServer()]),
+    recorded: recordedServers([elicitingServer()]),
     blocked: [{ server: "asker", feature: "bareElicitationCapability" }],
   },
   {
     title: "a partial install with a bundle",
     stored: storedVerdict(false, ["mcpServers"]),
-    recorded: reResolvedServers([], true),
+    recorded: recordedServers([], true),
     blocked: [],
   },
   {

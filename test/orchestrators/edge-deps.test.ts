@@ -52,12 +52,8 @@ interface InstalledFixture {
   readonly unsupported?: readonly string[];
   /** MREC-01: the servers the record holds, as an install writes them. */
   readonly mcpServerConfigs?: PluginRecord["mcpServerConfigs"];
-  /**
-   * MREC-02: the members a record written before them lacks, for the cases
-   * that pin the reader fallback RMV-04 removes. The flip that makes the
-   * members required deletes those cases and this option together.
-   */
-  readonly earlierRecordOmits?: readonly "mcpServerConfigs"[];
+  /** UF-1: the record's plugin root, when it is not the plugin's own tree. */
+  readonly resolvedSource?: string;
 }
 
 interface FixturePlugin {
@@ -133,11 +129,9 @@ function pluginRecord(resolvedSource: string, installed: InstalledFixture): Plug
   const unsupported = installed.unsupported ?? [];
   return {
     version: installed.version,
-    resolvedSource,
+    resolvedSource: installed.resolvedSource ?? resolvedSource,
     ...(installed.resolvedSha !== undefined && { resolvedSha: installed.resolvedSha }),
-    ...(installed.earlierRecordOmits?.includes("mcpServerConfigs") !== true && {
-      mcpServerConfigs: installed.mcpServerConfigs ?? [],
-    }),
+    mcpServerConfigs: installed.mcpServerConfigs ?? [],
     mcpBundle: false,
     dependencyDisabled: false,
     userConfig: null,
@@ -638,15 +632,15 @@ describe("loadManifestForMarketplace", () => {
     });
   });
 
-  // The servers of a legacy record that names `mcpServers` and that the
-  // manifest no longer declares cannot be re-resolved, so a verdict read of it
-  // logs one `mcp` debug line. `list` reads no verdict of a disabled record.
-  const legacyCases = [
+  // The servers of a record whose plugin root is outside its sources cannot
+  // be read (UF-1), so a verdict read of it keeps the stored verdict and logs
+  // one `mcp` debug line. `list` reads no verdict of a disabled record.
+  const uncontainedCases = [
     {
       enabled: true,
       status: "partially-installed",
       logged: [
-        "[mcp] recorded MCP servers unreadable: cannot read the MCP servers of events@legacy-mp: not-in-manifest",
+        "[mcp] recorded MCP servers unreadable: cannot read the MCP servers of events@uncontained-mp: uncontained",
       ],
     },
     { enabled: false, status: "installed", logged: [] },
@@ -656,12 +650,12 @@ describe("loadManifestForMarketplace", () => {
     readonly logged: readonly string[];
   }[];
 
-  for (const { enabled, status, logged } of legacyCases) {
+  for (const { enabled, status, logged } of uncontainedCases) {
     const recordLabel = enabled ? "an enabled" : "a disabled";
-    test(`classifies ${recordLabel} legacy record as ${status} with ${logged.length} verdict read(s)`, async (t) => {
+    test(`classifies ${recordLabel} uncontained record as ${status} with ${logged.length} verdict read(s)`, async (t) => {
       // arrange
-      const scope = await createHermeticScope(t, `legacy-${String(enabled)}`);
-      await layoutMarketplace(scope.cwd, "legacy-mp", [
+      const scope = await createHermeticScope(t, `uncontained-${String(enabled)}`);
+      await layoutMarketplace(scope.cwd, "uncontained-mp", [
         {
           name: "events",
           inManifest: false,
@@ -669,7 +663,7 @@ describe("loadManifestForMarketplace", () => {
             version: "1.0.0",
             enabled,
             unsupported: ["mcpServers"],
-            earlierRecordOmits: ["mcpServerConfigs"],
+            resolvedSource: path.join(scope.cwd, "outside", "events"),
           },
         },
       ]);
@@ -678,7 +672,7 @@ describe("loadManifestForMarketplace", () => {
       const expectedRows = [{ name: "events", status, version: "1.0.0" }];
 
       // act
-      const indexRows = await resolver.loadManifestForMarketplace("project", "legacy-mp");
+      const indexRows = await resolver.loadManifestForMarketplace("project", "uncontained-mp");
 
       // assert
       assert.deepStrictEqual(indexRows, expectedRows);

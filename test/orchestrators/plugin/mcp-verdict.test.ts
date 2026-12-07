@@ -107,20 +107,20 @@ const RECORD_ROWS: readonly RecordRow[] = [
     expectedDependency: { kind: "mcp", runEvery: "builtin" },
   },
   {
-    title: "D-P3-10: a re-resolved read gives the dependency of its configs",
-    recorded: { kind: "re-resolved", servers: [{ name: "tool", config: STDIO }], bundle: false },
+    title: "D-P3-10: a recorded read of a staged stdio server gives a dependency either runs",
+    recorded: { kind: "recorded", servers: [{ name: "tool", config: STDIO }], bundle: false },
     staged: ["tool"],
     expectedDependency: { kind: "mcp", runEvery: "both" },
   },
   {
     title: "P3-DC-24: an unreadable read of a record that staged a server keeps the adapter",
-    recorded: { kind: "unreadable", reason: "read-failed" },
+    recorded: { kind: "unreadable" },
     staged: ["events"],
     expectedDependency: { kind: "mcp", runEvery: "adapter" },
   },
   {
     title: "P3-DC-24: an unreadable read of a record that staged no server gives no dependency",
-    recorded: { kind: "unreadable", reason: "uncontained" },
+    recorded: { kind: "unreadable" },
     staged: [],
     expectedDependency: false,
   },
@@ -148,7 +148,7 @@ const NEUTRAL: Pick<PluginInstallRecord, "compatibilityBasis"> = { compatibility
 
 const BASELINE_ROWS: readonly BaselineRow[] = [
   { kind: "recorded", basis: "neutral", record: NEUTRAL, active: "builtin", readable: true },
-  { kind: "re-resolved", basis: "no", record: {}, active: "builtin", readable: true },
+  { kind: "recorded", basis: "no", record: {}, active: "builtin", readable: true },
   { kind: "unreadable", basis: "no", record: {}, active: "builtin", readable: false },
   { kind: "unreadable", basis: "no", record: {}, active: "none", readable: false },
   { kind: "unreadable", basis: "neutral", record: NEUTRAL, active: "adapter", readable: false },

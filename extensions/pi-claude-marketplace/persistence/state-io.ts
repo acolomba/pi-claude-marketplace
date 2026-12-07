@@ -134,17 +134,12 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // MREC-01 / D-MB-04: every declared, non-malformed MCP server of the
   // version this record names, in D-CF6-01 merge order, each as the plugin
   // declared it, before plugin-variable substitution, the servers the adapter
-  // blocks included. OPTIONAL and additive -- NO schemaVersion bump (the
-  // resolvedSha precedent), so a legacy record without it loads unchanged and
-  // absence needs no migrate fill.
-  //
-  // ABSENCE MEANS "this record predates the key", never "no servers": the
-  // reader re-resolves the declaration read-only. A present empty array means
-  // the plugin declares no non-malformed server. A value never holds a
-  // substituted variable, an environment value, or an absolute host path.
-  mcpServerConfigs: Type.Optional(
-    Type.Array(Type.Object({ name: Type.String(), config: Type.Unknown() })),
-  ),
+  // blocks included. REQUIRED (GEN-05): every install writes it, `[]` for a
+  // plugin that declares no non-malformed server, and a record without it
+  // fails validation (fail closed), never a record to re-resolve. A value
+  // never holds a substituted variable, an environment value, or an absolute
+  // host path.
+  mcpServerConfigs: Type.Array(Type.Object({ name: Type.String(), config: Type.Unknown() })),
   // D-PG10-23 / D-PG10-14: the plugin's `userConfig` as it declared it, after
   // the resolver parsed it, so a reader of options needs no manifest read. It
   // holds the declared schema only, never a value a user typed. OPTIONAL and
@@ -160,10 +155,9 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   userConfig: Type.Optional(Type.Unknown()),
   // MREC-01: whether the plugin references a `.mcpb` or `.dxt` bundle, a
   // block that no recorded server represents and that no MCP implementation
-  // runs. A writer writes `false` when no bundle was read (GEN-05). OPTIONAL
-  // and additive -- NO schemaVersion bump (the resolvedSha precedent).
-  // Absence means the record predates the key.
-  mcpBundle: Type.Optional(Type.Boolean()),
+  // runs. REQUIRED (GEN-05): every install writes it, `false` when no bundle
+  // was read, and a record without it fails validation (fail closed).
+  mcpBundle: Type.Boolean(),
   // MREC-01: `"neutral"` marks a `compatibility` whose
   // `mcpServers` kind stands only for an implementation-independent block (a
   // bundle). OPTIONAL and additive -- NO schemaVersion bump (the resolvedSha
@@ -302,7 +296,7 @@ export function rangeVersionOf(record: {
  */
 export function mcpServerConfigsOf(
   declared: Readonly<Record<string, unknown>>,
-): NonNullable<PluginInstallRecord["mcpServerConfigs"]> {
+): PluginInstallRecord["mcpServerConfigs"] {
   return Object.entries(declared).map(([name, config]) => ({
     name,
     config: structuredClone(config),

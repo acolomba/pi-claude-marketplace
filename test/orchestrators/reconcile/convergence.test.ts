@@ -121,7 +121,7 @@ async function stageMarketplace(
  * RMV-04 removes. The flip deletes those cases and this option together.
  */
 type RecordOverrides = Partial<PluginRecord> & {
-  readonly earlierRecordOmits?: readonly ("compatibilityBasis" | "mcpServerConfigs")[];
+  readonly earlierRecordOmits?: readonly "compatibilityBasis"[];
 };
 
 function pluginRecord(resolvedSource: string, overrides: RecordOverrides = {}): PluginRecord {
@@ -1633,29 +1633,45 @@ test("D-12 / D-P3-13: a record partial for a component Pi cannot load moves with
   assert.deepStrictEqual(plan, { moves: [demoMove({ partial: true })], holds: [], declines: [] });
 });
 
-/**
- * A record a released build wrote for a plugin that staged `servers`: no
- * basis and no server configs, so its servers are read by re-resolving the
- * catalog, which refuses once the catalog version moved (MREC-02).
- */
-function legacyMcpRecord(servers: readonly string[]): RecordOverrides {
+/** A record that staged and recorded `servers`. */
+function recordedMcpRecord(servers: Record<string, unknown>): RecordOverrides {
   return {
     resources: {
       skills: [],
       prompts: [],
       agents: [],
-      mcpServers: [...servers],
+      mcpServers: Object.keys(servers),
       hooks: [],
       workflows: [],
     },
-    earlierRecordOmits: ["compatibilityBasis", "mcpServerConfigs"],
+    mcpServerConfigs: Object.entries(servers).map(([name, config]) => ({ name, config })),
   };
 }
 
-test("D-MB-06 / D-P3-13: an unreadable legacy sse record moves partial without consent under Pi's built-in MCP", async (t) => {
+/**
+ * The state `stageDemo` stages, with the marketplace record `tools` naming
+ * the user scope. The project scope's locations then own none of its plugin
+ * roots, so each record's servers read as unreadable and its stored verdict
+ * stands (UF-1, NFR-10).
+ */
+async function stageUncontainedDemo(
+  fixture: Fixture,
+  offered: string,
+  record: RecordOverrides,
+): Promise<ExtensionState> {
+  const tools = (await stageDemo(fixture, offered, record)).marketplaces.tools;
+  assert.ok(tools !== undefined);
+  return stateOf({ ...tools, scope: "user" });
+}
+
+test("UF-1 / D-MB-06 / D-P3-13: an uncontained sse record moves partial without consent under Pi's built-in MCP", async (t) => {
   // arrange
-  const fixture = await createFixture(t, "legacy-sse-builtin");
-  const state = await stageDemo(fixture, "1.1.0", legacyMcpRecord(["events"]));
+  const fixture = await createFixture(t, "uncontained-sse-builtin");
+  const state = await stageUncontainedDemo(
+    fixture,
+    "1.1.0",
+    recordedMcpRecord({ events: SSE_SERVER }),
+  );
   await stageMcpServers(path.join(marketplaceRootOf(fixture, "tools"), "demo"), {
     events: SSE_SERVER,
   });
@@ -1676,10 +1692,14 @@ test("D-MB-06 / D-P3-13: an unreadable legacy sse record moves partial without c
   });
 });
 
-test("D-MB-06 / D-P3-13: an unreadable legacy record still needs consent for a server no implementation runs", async (t) => {
+test("UF-1 / D-MB-06 / D-P3-13: an uncontained record still needs consent for a server no implementation runs", async (t) => {
   // arrange
-  const fixture = await createFixture(t, "legacy-ws-builtin");
-  const state = await stageDemo(fixture, "1.1.0", legacyMcpRecord(["tools"]));
+  const fixture = await createFixture(t, "uncontained-ws-builtin");
+  const state = await stageUncontainedDemo(
+    fixture,
+    "1.1.0",
+    recordedMcpRecord({ tools: STDIO_SERVER }),
+  );
   await stageMcpServers(path.join(marketplaceRootOf(fixture, "tools"), "demo"), {
     tools: STDIO_SERVER,
     live: { type: "ws", url: "ws://127.0.0.1:9/ws" },
@@ -1709,10 +1729,13 @@ test("D-MB-06 / D-P3-13: an unreadable legacy record still needs consent for a s
   });
 });
 
-test("D-MB-06 / D-P3-13: under pi-mcp-adapter, an unreadable legacy record needs consent for a server only the adapter blocks", async (t) => {
+test("UF-1 / D-MB-06 / D-P3-13: under pi-mcp-adapter, an uncontained record without a basis needs consent for a server only the adapter blocks", async (t) => {
   // arrange
-  const fixture = await createFixture(t, "legacy-asker-adapter");
-  const state = await stageDemo(fixture, "1.1.0", legacyMcpRecord(["tools"]));
+  const fixture = await createFixture(t, "uncontained-asker-adapter");
+  const state = await stageUncontainedDemo(fixture, "1.1.0", {
+    ...recordedMcpRecord({ tools: STDIO_SERVER }),
+    earlierRecordOmits: ["compatibilityBasis"],
+  });
   await stageMcpServers(path.join(marketplaceRootOf(fixture, "tools"), "demo"), {
     tools: STDIO_SERVER,
     asker: { command: "node", bareElicitationCapability: true },
@@ -1832,24 +1855,28 @@ for (const { title, mcpImplementation, servers, expectedPlan } of [
 
 for (const { title, servers, expectedPlan } of [
   {
-    // The stored verdict is not the neutral one, but the neutral view drops
+    // The stored verdict stands, but the view with no implementation drops
     // nothing, so the move is not partial.
     title:
-      "D-MB-06 / D-P3-13: with no MCP implementation, an unreadable legacy record moves without consent for a server only pi-mcp-adapter blocks",
+      "UF-1 / D-MB-06 / D-P3-13: with no MCP implementation, an uncontained record moves without consent for a server only pi-mcp-adapter blocks",
     servers: { asker: ELICITATION_SERVER },
     expectedPlan: { moves: [demoMove()], holds: [], declines: [] },
   },
   {
     title:
-      "D-MB-06 / D-P3-13: with no MCP implementation, an unreadable legacy record still needs consent for a server neither implementation runs",
+      "UF-1 / D-MB-06 / D-P3-13: with no MCP implementation, an uncontained record still needs consent for a server neither implementation runs",
     servers: { live: WS_SERVER },
     expectedPlan: DEMO_MCP_DECLINE,
   },
 ] as const) {
   test(title, async (t) => {
     // arrange
-    const fixture = await createFixture(t, "legacy-none");
-    const state = await stageDemo(fixture, "1.1.0", legacyMcpRecord(["tools"]));
+    const fixture = await createFixture(t, "uncontained-none");
+    const state = await stageUncontainedDemo(
+      fixture,
+      "1.1.0",
+      recordedMcpRecord({ tools: STDIO_SERVER }),
+    );
     await stageMcpServers(path.join(marketplaceRootOf(fixture, "tools"), "demo"), {
       tools: STDIO_SERVER,
       ...servers,

@@ -54,11 +54,11 @@ export interface SeededRecordInput {
    */
   readonly provenance?: "explicit" | "dependency";
   /**
-   * MREC-02 / D-100-03: the members a record written before them lacks, for
-   * the cases that pin a reader fallback RMV-04 removes. The flip that makes
-   * the members required deletes those cases and this option together.
+   * D-100-03: the members a record written before them lacks, for the cases
+   * that pin a reader fallback RMV-04 removes. The flip that makes the
+   * members required deletes those cases and this option together.
    */
-  readonly earlierRecordOmits?: readonly ("hookEntries" | "mcpServerConfigs")[];
+  readonly earlierRecordOmits?: readonly "hookEntries"[];
 }
 
 /**
@@ -79,9 +79,7 @@ export function buildInstalledPluginRecord(
     ...(!omits.has("hookEntries") && {
       hookEntries: (info.hookEntries ?? []).map((e) => ({ ...e })),
     }),
-    ...(!omits.has("mcpServerConfigs") && {
-      mcpServerConfigs: (info.mcpServerConfigs ?? []).map((c) => ({ ...c })),
-    }),
+    mcpServerConfigs: (info.mcpServerConfigs ?? []).map((c) => ({ ...c })),
     mcpBundle: false,
     dependencyDisabled: false,
     userConfig: null,

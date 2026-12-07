@@ -123,11 +123,7 @@ import {
   defaultPluginTransportContext,
   marketplaceNotAddedMessage,
 } from "../marketplace/shared.ts";
-import {
-  legacyServersSourceFor,
-  readLegacyServers,
-  recordedMcpServers,
-} from "../mcp/recorded-servers.ts";
+import { recordedServersSourceFor, recordedMcpServers } from "../mcp/recorded-servers.ts";
 import { collectMarketplaceRecordsByScope, type ScopedMarketplaceRecord } from "../scope-fanout.ts";
 
 import {
@@ -1704,7 +1700,7 @@ async function readInstalledRecord(args: {
   }
 
   const verdict = await readRecordMcpVerdict(
-    legacyServersSourceFor(locations, mpRecord, pluginName),
+    recordedServersSourceFor(locations, mpRecord, pluginName),
     mcpImplementation,
   );
   const view = { record, verdict, mcpImplementation };
@@ -2209,8 +2205,9 @@ async function composeRecordComponents(
  * MREC-04 / D-P3-04: the record arm's `mcp:` entries for the run's MCP
  * implementation. The recorded servers the effective verdict does not block
  * are written, and the blocked ones are left out with their feature. When the
- * recorded servers cannot be read, the stored verdict stands (MREC-02): the
- * arm shows the servers install staged and leaves none out.
+ * recorded servers cannot be read, because the record's plugin root is
+ * outside its sources, the stored verdict stands (UF-1): the arm shows the
+ * servers install staged and leaves none out.
  *
  * AVAR-04 / AVAR-05: each written server's stored config is scanned against
  * `env` for its unset and withheld variable names, as the resolved arm scans
@@ -3731,10 +3728,10 @@ function withCompanionRequirements(built: InfoBlock, softDeps: SoftDepStatus): I
  * under `builtin`; under `adapter` and `none` pi-mcp-adapter's, so with no
  * adapter loaded every row reads `status unknown`. Only the built-in lookup
  * carries the project's trust and cwd, for the built-in statuses (BLT-05).
- * MREC-02: under `builtin` the servers come from the record as the
- * registration step reads them, through `recordedMcpServers` and the legacy
- * reader, with a source built from the block's own marketplace record and
- * scope, so info stamps the same recorded servers the step reads.
+ * MREC-01: under `builtin` the servers come from the record as the
+ * registration step reads them, through `recordedMcpServers`, with a source
+ * built from the block's own marketplace record and scope, so info stamps
+ * the same recorded servers the step reads.
  */
 async function withServerStatus(
   built: InfoBlock,
@@ -3755,8 +3752,7 @@ async function withServerStatus(
     projectRecord,
     () =>
       recordedMcpServers(
-        legacyServersSourceFor(locationsFor(scoped.scope, opts.cwd), scoped.record, opts.plugin),
-        readLegacyServers,
+        recordedServersSourceFor(locationsFor(scoped.scope, opts.cwd), scoped.record, opts.plugin),
       ),
   );
   return { ...built, block };

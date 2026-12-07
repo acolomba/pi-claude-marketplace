@@ -15,7 +15,7 @@ import {
 import { notifyWithContext, type MarketplaceRows } from "../../shared/notify-context.ts";
 import { skipSeverity } from "../../shared/notify-reasons.ts";
 import { ownValue } from "../../shared/own-key.ts";
-import { legacyServersSourceFor } from "../mcp/recorded-servers.ts";
+import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 
 import { supersedePinRefreshes } from "./dependency-move.ts";
 import { movedFromRow } from "./dependency-settle.ts";
@@ -384,7 +384,7 @@ export async function promoteDependencyRecord(
       version: record.version,
       declaresAgents: record.resources.agents.length > 0,
       declaresMcp: await readRecordMcpDependency(
-        legacyServersSourceFor(args.locations, marketplaceRecord, plugin),
+        recordedServersSourceFor(args.locations, marketplaceRecord, plugin),
       ),
       declaresWorkflows: record.resources.workflows.length > 0,
       materialized: [],
@@ -1024,7 +1024,7 @@ export async function declareInstalledPlugin(args: {
     kind: "declared",
     record,
     mcpDependency: await readRecordMcpDependency(
-      legacyServersSourceFor(args.locations, marketplaceRecord, plugin),
+      recordedServersSourceFor(args.locations, marketplaceRecord, plugin),
     ),
     reason: selection.targetIsLocal
       ? "already installed in base layer"

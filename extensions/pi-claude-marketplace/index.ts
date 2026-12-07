@@ -137,8 +137,8 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
     builtin: createBuiltinMcpStatusReader(pi),
   };
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
-  // D-PG6-07 / MREC-02: the hooks bridge names a record's MCP servers through
-  // the one reader of them, so a record that predates the field is re-resolved.
+  // D-PG6-07 / MREC-01: the hooks bridge names a record's MCP servers through
+  // the one reader of its stored servers.
   const hooksHydration = createHooksHydration(hooksRuntime, {
     loadState,
     readHooksJson,
