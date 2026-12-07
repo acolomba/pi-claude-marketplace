@@ -1412,11 +1412,11 @@ test("prepares pinned and unpinned URL clones with their exact resolved sha", as
   const pinnedSha = "1111111111111111111111111111111111111111";
   const unpinnedSha = "2222222222222222222222222222222222222222";
   const pinned = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: { source: "url", url: "https://example.com/pinned", sha: pinnedSha },
   });
   const unpinned = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: { source: "url", url: "https://example.com/unpinned" },
   });
   t.after(() =>
@@ -2192,7 +2192,7 @@ test("sends the unpinned mirror the identity url and the typed wire url", async 
   // identity `cloneUrl` and the wire url its transport plans differ.
   const mirrorSha = "3333333333333333333333333333333333333333";
   const seed = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: { source: "url", url: "https://example.com/mirror.git" },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -2228,7 +2228,7 @@ async function seedRecordedMirrorRefresh(t: TestContext): Promise<{
   readonly refreshFlags: (boolean | undefined)[];
 }> {
   const seed = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: { source: "url", url: "https://example.com/mirror" },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -2478,7 +2478,7 @@ for (const { title, error, reasons, cause } of [
   test(`SRC-01: a clone the git host refuses -- ${title} at the installed version`, async (t) => {
     // arrange
     const seed = await seedUpdate({
-      installed: installedRecord("sha-000000000000"),
+      installed: installedRecord("000000000000"),
       source: { source: "url", url: "https://example.com/private" },
     });
     t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -2496,7 +2496,7 @@ for (const { title, error, reasons, cause } of [
     assert.deepStrictEqual(outcome, {
       partition: "failed",
       name: "hello",
-      fromVersion: "sha-000000000000",
+      fromVersion: "000000000000",
       notes: [error.message],
       reasons,
       ...(cause !== undefined && { cause }),
@@ -2511,7 +2511,7 @@ test("SRC-01: a non-Error clone rejection fails with no reason and the rejection
   // arrange
   const sha = "6666666666666666666666666666666666666666";
   const seed = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: { source: "url", url: "https://example.com/private", sha },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -2530,7 +2530,7 @@ test("SRC-01: a non-Error clone rejection fails with no reason and the rejection
   assert.deepStrictEqual(outcome, {
     partition: "failed",
     name: "hello",
-    fromVersion: "sha-000000000000",
+    fromVersion: "000000000000",
     notes: ["mirror gone"],
     reasons: [],
     cause: new Error("mirror gone"),
@@ -2543,7 +2543,7 @@ test("SRC-01: a non-Error clone rejection fails with no reason and the rejection
 test("GHB-03: an invalid base rethrows from candidate resolution instead of skipping as no longer installable", async (t) => {
   // arrange
   const seed = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: { source: "url", url: "https://example.com/private" },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -2571,7 +2571,7 @@ test("GHB-03: an invalid base rethrows from candidate resolution instead of skip
 test("swallows disabled clone cleanup failure after persisting the new pin", async (t) => {
   // arrange
   const sha = "3333333333333333333333333333333333333333";
-  const record = { ...installedRecord("sha-000000000000", false), resolvedSha: "0".repeat(40) };
+  const record = { ...installedRecord("000000000000", false), resolvedSha: "0".repeat(40) };
   const seed = await seedUpdate({
     installed: record,
     source: { source: "url", url: "https://example.com/disabled", sha },
@@ -2602,7 +2602,7 @@ test("swallows disabled clone cleanup failure after persisting the new pin", asy
 test("cleans obsolete clones after persisting a disabled git pin", async (t) => {
   // arrange
   const sha = "3434343434343434343434343434343434343434";
-  const record = { ...installedRecord("sha-000000000000", false), resolvedSha: "0".repeat(40) };
+  const record = { ...installedRecord("000000000000", false), resolvedSha: "0".repeat(40) };
   const seed = await seedUpdate({
     installed: record,
     source: { source: "url", url: "https://example.com/disabled-cleanup", sha },
@@ -2661,11 +2661,11 @@ test("D-3-04: passes the address's auth bundle and refs through both clone arms"
   // arrange
   const sha = "4444444444444444444444444444444444444444";
   const pinned = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: { source: "github", repo: "org/repo", ref: "stable", sha },
   });
   const unpinned = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: { source: "github", repo: "org/repo", ref: "next" },
   });
   t.after(() =>
@@ -2713,7 +2713,7 @@ test("resolves pinned and unpinned git-subdir roots", async (t) => {
   const pinnedSha = "5555555555555555555555555555555555555555";
   const unpinnedSha = "6666666666666666666666666666666666666666";
   const pinned = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: {
       source: "git-subdir",
       url: "https://example.com/pinned-subdir",
@@ -2722,7 +2722,7 @@ test("resolves pinned and unpinned git-subdir roots", async (t) => {
     },
   });
   const unpinned = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: {
       source: "git-subdir",
       url: "https://example.com/unpinned-subdir",
@@ -2780,7 +2780,7 @@ test("classifies missing pinned and unpinned git-subdir roots", async (t) => {
   // arrange
   const sha = "7777777777777777777777777777777777777777";
   const pinned = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: {
       source: "git-subdir",
       url: "https://example.com/pinned-missing",
@@ -2789,7 +2789,7 @@ test("classifies missing pinned and unpinned git-subdir roots", async (t) => {
     },
   });
   const unpinned = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: {
       source: "git-subdir",
       url: "https://example.com/unpinned-missing",
@@ -2833,7 +2833,7 @@ test("keeps a concurrent disabled-plugin removal absent", async (t) => {
   // arrange
   const sha = "8888888888888888888888888888888888888888";
   const seed = await seedUpdate({
-    installed: installedRecord("sha-000000000000", false),
+    installed: installedRecord("000000000000", false),
     source: { source: "url", url: "https://example.com/removed", sha },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -2876,7 +2876,7 @@ test("does not rewrite a concurrently converged disabled pin", async (t) => {
   // arrange
   const sha = "9999999999999999999999999999999999999999";
   const seed = await seedUpdate({
-    installed: installedRecord("sha-000000000000", false),
+    installed: installedRecord("000000000000", false),
     source: { source: "url", url: "https://example.com/converged", sha },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -3064,7 +3064,7 @@ test("D-SG-19: an unpinned github update source refreshes its mirror and copies 
   setGitHubBaseUrl(t, undefined);
   const sha = "5555555555555555555555555555555555555555";
   const seed = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: { source: "github", repo: "org/repo" },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -3107,7 +3107,7 @@ test("D-SG-19: a pinned github update source clones over one transport of the co
   setGitHubBaseUrl(t, undefined);
   const sha = "6666666666666666666666666666666666666666";
   const seed = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: { source: "github", repo: "org/repo", sha },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -3149,11 +3149,11 @@ test("D-SG-19: an update source with no transport context plans every clone step
   setGitHubBaseUrl(t, undefined);
   const sha = "7777777777777777777777777777777777777777";
   const pinned = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: { source: "github", repo: "org/repo", sha },
   });
   const unpinned = await seedUpdate({
-    installed: installedRecord("sha-000000000000"),
+    installed: installedRecord("000000000000"),
     source: { source: "github", repo: "org/repo" },
   });
   t.after(() =>

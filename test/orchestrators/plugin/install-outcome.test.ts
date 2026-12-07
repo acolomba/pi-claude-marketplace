@@ -3675,7 +3675,7 @@ test("ANAME-03: an install whose two servers share one key refuses before any wr
   assert.equal(seeded.state.marketplaces.marketplace?.plugins.empty, undefined);
 });
 
-/** A full 40-hex commit id, so the `sha-<12hex>` derivation has real bytes to cut. */
+/** A full 40-hex commit id, so the 12-hex commit version (GV-01) has real bytes to cut. */
 const RESOLVED_SHA = "0123456789abcdef0123456789abcdef01234567";
 
 test("PURL-09 / VER-01 / D-77-02: a git-source install takes its root from the clone probe and its declared version", async (t) => {

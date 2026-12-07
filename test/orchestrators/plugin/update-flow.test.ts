@@ -10595,7 +10595,7 @@ async function seedGitSubdirMarketplace(opts: {
   await mkdir(path.dirname(oldCloneRoot), { recursive: true });
   await cp(opts.fixtureRepoDir, oldCloneRoot, { recursive: true });
 
-  const record = makePluginRecord(`sha-${opts.recordedSha.slice(0, 12)}`);
+  const record = makePluginRecord(opts.recordedSha.slice(0, 12));
   await saveState(locations.extensionRoot, {
     schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
@@ -11865,7 +11865,7 @@ test("ST-9: a version that advanced under an in-flight update aborts on the inte
           assert.ok(mp !== undefined, "the racing writer needs the marketplace to be present");
           const racing = mp.plugins["gp"];
           assert.ok(racing !== undefined, "the racing writer needs a record to advance");
-          mp.plugins["gp"] = { ...racing, version: "sha-cccccccccccc" };
+          mp.plugins["gp"] = { ...racing, version: "cccccccccccc" };
           await saveState(locations.extensionRoot, mid);
         }),
       });
@@ -11884,7 +11884,7 @@ test("ST-9: a version that advanced under an in-flight update aborts on the inte
       const after = await loadState(locations.extensionRoot);
       const record = after.marketplaces["mp"]?.plugins["gp"];
       assert.ok(record !== undefined);
-      assert.equal(record.version, "sha-cccccccccccc", "the racing write is not overwritten");
+      assert.equal(record.version, "cccccccccccc", "the racing write is not overwritten");
       assert.equal(record.resolvedSha, SHA_OLD, "no swap landed");
       assert.deepEqual(
         record.compatibility.notes,
