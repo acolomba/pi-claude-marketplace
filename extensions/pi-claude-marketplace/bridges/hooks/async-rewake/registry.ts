@@ -961,16 +961,13 @@ async function reapOrphan(tableEntry: PidTableEntry, probes: OrphanProbes): Prom
 
 /**
  * SIGKILLs the process group an orphan leads, so the kill also reaches what
- * the hook's shell started (../process-group.ts). A process that leads no
- * group, such as one an earlier release spawned in Pi's group, gets the kill
- * alone.
+ * the hook's shell started (../process-group.ts). Every async hook is spawned
+ * `detached`, so it leads its own group. A pid that leads no group is not one
+ * this extension started and is not killed, since it may name a process that
+ * reused the pid (RMV-06).
  */
 function killOrphanGroup(pid: number, probes: OrphanProbes): void {
-  try {
-    probes.killProbe(-pid, "SIGKILL");
-  } catch {
-    probes.killProbe(pid, "SIGKILL");
-  }
+  probes.killProbe(-pid, "SIGKILL");
 }
 
 // ──────────────────────────────────────────────────────────────────────────
