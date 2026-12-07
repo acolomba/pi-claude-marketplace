@@ -64,6 +64,7 @@ function stateOf(marketplaces: Record<string, Record<string, PluginStateRecord>>
       addedFromCwd: "/cwd",
       manifestPath: "/cwd/mp/.claude-plugin/marketplace.json",
       marketplaceRoot: "/cwd/mp",
+      lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
       plugins,
     };
   }
@@ -912,17 +913,15 @@ describe("evaluateUpdateConstraint", () => {
     const marketplaceRoot = path.join(root, "mp");
     const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
     await mkdir(path.dirname(manifestPath), { recursive: true });
-    await writeFile(
-      manifestPath,
-      JSON.stringify({
-        name: "mp",
-        plugins: [
-          { name: "app", source: "./plugins/app" },
-          { name: "kit", source: "./plugins/kit", dependencies: ["target@^2.0.0"] },
-          { name: "target", source: "./plugins/target", version: "2.0.0" },
-        ],
-      }),
-    );
+    const catalog = JSON.stringify({
+      name: "mp",
+      plugins: [
+        { name: "app", source: "./plugins/app" },
+        { name: "kit", source: "./plugins/kit", dependencies: ["target@^2.0.0"] },
+        { name: "target", source: "./plugins/target", version: "2.0.0" },
+      ],
+    });
+    await writeFile(manifestPath, catalog);
     const appClone = path.join(locations.pluginClonesDir, "acme-app", "0123456");
     await mkdir(path.join(appClone, ".claude-plugin"), { recursive: true });
     await writeFile(
@@ -936,6 +935,7 @@ describe("evaluateUpdateConstraint", () => {
           ...stateOf({ mp: {} }).marketplaces.mp!,
           manifestPath,
           marketplaceRoot,
+          lastSuccessfulManifest: catalog,
           plugins: {
             app: pluginRecord({
               resolvedSource: appClone,

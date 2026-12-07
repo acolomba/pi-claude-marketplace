@@ -133,6 +133,7 @@ function marketplaceOnlyState(opts: {
   readonly marketplace: string;
   readonly manifestPath: string;
   readonly marketplaceRoot: string;
+  readonly catalog: string;
 }): ExtensionState {
   return {
     schemaVersion: STATE_SCHEMA_VERSION,
@@ -144,6 +145,7 @@ function marketplaceOnlyState(opts: {
         addedFromCwd: opts.cwd,
         manifestPath: opts.manifestPath,
         marketplaceRoot: opts.marketplaceRoot,
+        lastSuccessfulManifest: opts.catalog,
         plugins: {},
       },
     },
@@ -183,19 +185,17 @@ async function seedHooksDeclaringPlugin(opts: {
   }
 
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: marketplace,
-      plugins: [{ name: plugin, source: `./plugins/${plugin}` }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: marketplace,
+    plugins: [{ name: plugin, source: `./plugins/${plugin}` }],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(
     locations.extensionRoot,
-    marketplaceOnlyState({ cwd, marketplace, manifestPath, marketplaceRoot }),
+    marketplaceOnlyState({ cwd, marketplace, manifestPath, marketplaceRoot, catalog }),
   );
 }
 
@@ -221,19 +221,17 @@ async function seedWarmPinnedPlugin(opts: {
   const marketplaceRoot = path.join(cwd, "mp-src");
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: marketplace,
-      plugins: [{ name: plugin, source: { source: "url", url: cloneUrl, sha } }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: marketplace,
+    plugins: [{ name: plugin, source: { source: "url", url: cloneUrl, sha } }],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(
     locations.extensionRoot,
-    marketplaceOnlyState({ cwd, marketplace, manifestPath, marketplaceRoot }),
+    marketplaceOnlyState({ cwd, marketplace, manifestPath, marketplaceRoot, catalog }),
   );
 
   const cloneDir = await locations.pluginCloneDir(pluginCloneKey(cloneUrl, sha));
@@ -250,10 +248,11 @@ async function seedOrphanForPrune(scope: Scope, cwd: string): Promise<ExtensionS
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const pluginRoot = path.join(marketplaceRoot, "plugins", "orphan");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "orphan", source: "./plugins/orphan" }] }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [{ name: "orphan", source: "./plugins/orphan" }],
+  });
+  await writeFile(manifestPath, catalog);
   await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
   await writeFile(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
@@ -272,6 +271,7 @@ async function seedOrphanForPrune(scope: Scope, cwd: string): Promise<ExtensionS
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {
           orphan: {
             version: "1.0.0",

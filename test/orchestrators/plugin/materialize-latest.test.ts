@@ -103,10 +103,11 @@ async function seedRecordedPlugin(
   await writeFile(path.join(pluginRoot, "skills", "tool", "SKILL.md"), "---\nname: tool\n---\n");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "hello", source: "./plugins/hello" }] }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [{ name: "hello", source: "./plugins/hello" }],
+  });
+  await writeFile(manifestPath, catalog);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
     schemaVersion: STATE_SCHEMA_VERSION,
@@ -118,6 +119,7 @@ async function seedRecordedPlugin(
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: { hello: recordedPlugin(versions.recorded, pluginRoot) },
       },
     },
