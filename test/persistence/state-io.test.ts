@@ -714,6 +714,17 @@ test("MREC-01: records a declared server named __proto__ as a server", () => {
   assert.deepStrictEqual(mcpServerConfigs, [{ name: "__proto__", config: { command: "node" } }]);
 });
 
+test("GEN-05: records a server config that holds undefined as null", () => {
+  // arrange
+  const declared = { srv: undefined };
+
+  // act
+  const mcpServerConfigs = mcpServerConfigsOf(declared);
+
+  // assert
+  assert.deepStrictEqual(mcpServerConfigs, [{ name: "srv", config: null }]);
+});
+
 test("MREC-01: records no entry for a plugin declaring no MCP server", () => {
   // arrange
   const declared = {};
@@ -946,9 +957,9 @@ test("D-PG10-25: reads a record whose stored options parse as readable", () => {
 
 test("D-PG10-23: reads a stored option named __proto__ as an option", () => {
   // arrange
-  const stored: unknown = JSON.parse(
-    '{"__proto__":{"type":"string","title":"Proto","description":"The proto.","default":"x"}}',
-  );
+  const stored = Object.fromEntries([
+    ["__proto__", { type: "string", title: "Proto", description: "The proto.", default: "x" }],
+  ]);
 
   // act
   const options = recordedOptionsOf({ userConfig: stored });
@@ -1765,6 +1776,90 @@ for (const { name, plugin, expectedError } of [
       },
     );
     assert.strictEqual(await readFile(stateJsonPath, "utf8"), "retain existing state");
+  });
+}
+
+function stateWithPlugin(plugin: PluginInstallRecord): ExtensionState {
+  return {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      catalog: {
+        name: "catalog",
+        scope: "user",
+        source: { kind: "path", raw: "./catalog", logical: "./catalog" },
+        addedFromCwd: "/work",
+        manifestPath: "/catalog/.claude-plugin/marketplace.json",
+        marketplaceRoot: "/catalog",
+        plugins: { plugin },
+      },
+    },
+  };
+}
+
+function storedPlugin(
+  fields: Pick<PluginInstallRecord, "mcpServerConfigs" | "userConfig">,
+): PluginInstallRecord {
+  return {
+    version: "1.0.0",
+    resolvedSource: "/catalog/plugin",
+    compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
+    resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
+    enabled: true,
+    provenance: "explicit",
+    installedAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    compatibilityBasis: "neutral",
+    ...fields,
+  };
+}
+
+for (const { name, plugin, expectedError } of [
+  {
+    name: "a userConfig that holds undefined",
+    plugin: storedPlugin({
+      mcpServerConfigs: [],
+      // @ts-expect-error GEN-05: the stored type leaves out undefined
+      userConfig: undefined,
+    }),
+    expectedError:
+      "saveState refused: in-memory state failed schema validation: /marketplaces/catalog/plugins/plugin: must have required properties userConfig",
+  },
+  {
+    name: "a server config that holds undefined",
+    plugin: storedPlugin({
+      // @ts-expect-error GEN-05: the stored type leaves out undefined
+      mcpServerConfigs: [{ name: "srv", config: undefined }],
+      userConfig: null,
+    }),
+    expectedError:
+      "saveState refused: in-memory state failed schema validation: /marketplaces/catalog/plugins/plugin/mcpServerConfigs/0: must have required properties config",
+  },
+]) {
+  test(`GEN-05: rejects ${name}, which the write would drop, before saving state`, async (t) => {
+    // arrange
+    const extensionRoot = await createExtensionRoot(t, "state-io-undefined-value-");
+    const stateJsonPath = path.join(extensionRoot, "state.json");
+    await writeFile(stateJsonPath, "retain existing state");
+
+    // act
+    const error = await saveState(extensionRoot, stateWithPlugin(plugin)).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.deepStrictEqual(
+      {
+        name: error.name,
+        message: error.message,
+        retained: await readFile(stateJsonPath, "utf8"),
+      },
+      { name: "Error", message: expectedError, retained: "retain existing state" },
+    );
   });
 }
 
