@@ -292,7 +292,7 @@ for (const { title, contained, active, baseline } of [
     const readBaseline = recordDegradeBaselineReader(active, marketplace.locations);
 
     // act
-    const degradeBaseline = await readBaseline(record, marketplace.marketplaceFor(record), "p1");
+    const degradeBaseline = await readBaseline(marketplace.marketplaceFor(record), "p1");
 
     // assert
     assert.deepStrictEqual(degradeBaseline, baseline);
@@ -322,7 +322,6 @@ test("UF-1: the degrade baseline reader reads a git record from the clone its lo
 
   // act
   const degradeBaseline = await readBaseline(
-    record,
     {
       name: "mp",
       scope: "project",

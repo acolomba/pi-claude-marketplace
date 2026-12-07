@@ -425,14 +425,12 @@ interface SeedPathMarketplaceOpts {
         hooks?: readonly string[];
         workflows?: readonly string[];
       };
-      /** Persisted hook entries; omission exercises the legacy file fallback. */
+      /** Persisted hook entries; defaults to none. */
       hookEntries?: readonly { event: string; matcher?: string }[];
       /** The stored server configs (`SeededRecordInput`). */
       mcpServerConfigs?: NonNullable<SeededRecordInput["mcpServerConfigs"]>;
       /** D-PG10-25: the stored `userConfig`, as a hand edit may leave it. */
       userConfig?: unknown;
-      /** The members an earlier record lacks (`SeededRecordInput`). */
-      earlierRecordOmits?: NonNullable<SeededRecordInput["earlierRecordOmits"]>;
     }
   >;
   readonly autoupdate?: boolean;
@@ -3106,14 +3104,12 @@ test("plugin info manifest absent: INFO-11: a manifest-absent record with all-em
 });
 
 // ---------------------------------------------------------------------------
-// INFO-11 hooks kind: the installation record holds only the hooks container
-// slug, so the entries are reconstructed from the MATERIALIZED configuration
-// the install ledger wrote at `<hooksDir>/<slug>/hooks.json` (D-57-03). The
-// block lands between the `commands` and `mcp` lines, which is the renderer's
-// fixed kind order.
+// INFO-11 ordering: hook entries keep the record's order, which is the order
+// the author declared them. The record holds them in an order a sort would
+// change -- the four name-list kinds are sorted, the hooks kind is not.
 // ---------------------------------------------------------------------------
 
-test("plugin info manifest absent: INFO-11: a recorded hooks slug renders the materialized config's entries as a `hooks:` block", async () => {
+test("plugin info manifest absent: INFO-11: hook entries follow the record's order, never a sort", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -3126,74 +3122,11 @@ test("plugin info manifest absent: INFO-11: a recorded hooks slug renders the ma
       installed: {
         alpha: {
           version: "1.0.0",
-          earlierRecordOmits: ["hookEntries"],
           resources: { hooks: ["alpha"] },
+          hookEntries: [{ event: "PreToolUse", matcher: "Bash" }, { event: "Stop" }],
         },
       },
     });
-    await seedMaterializedHooks(
-      "user",
-      cwd,
-      "alpha",
-      JSON.stringify({
-        Stop: [{ hooks: [{ type: "command", command: "echo hi" }] }],
-        PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo b" }] }],
-      }),
-    );
-
-    const { ctx, run, notifications } = makeCtx();
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed) {not in manifest}",
-          "    hooks:",
-          "      Stop",
-          "      PreToolUse(Bash)",
-          "    skills: alpha-skill",
-        ].join("\n"),
-      },
-    ]);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// INFO-11 ordering: hook entries keep the materialized file's DECLARATION
-// order. Seeding the same two events in the reverse order must swap the two
-// rendered lines -- the four name-list kinds are sorted, the hooks kind is not.
-// ---------------------------------------------------------------------------
-
-test("plugin info manifest absent: INFO-11: hook entries follow the materialized file's declaration order, never a sort", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      installed: {
-        alpha: {
-          version: "1.0.0",
-          earlierRecordOmits: ["hookEntries"],
-          resources: { hooks: ["alpha"] },
-        },
-      },
-    });
-    await seedMaterializedHooks(
-      "user",
-      cwd,
-      "alpha",
-      JSON.stringify({
-        PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo b" }] }],
-        Stop: [{ hooks: [{ type: "command", command: "echo hi" }] }],
-      }),
-    );
 
     const { ctx, run, notifications } = makeCtx();
     // act
@@ -3216,17 +3149,15 @@ test("plugin info manifest absent: INFO-11: hook entries follow the materialized
 });
 
 // ---------------------------------------------------------------------------
-// D-100-03 / ENBL-12 read ladder: the record wins when it carries `hookEntries`,
-// the materialized file answers when it does not, and a present-but-empty key
-// is a completed answer of zero entries rather than a fall-through.
+// D-100-03 / ENBL-12 / RMV-04: the record's `hookEntries` is the one source of
+// the hooks block, and a present-but-empty key is an answer of zero entries.
 //
-// Every case below seeds a materialized configuration whose entries DIFFER
-// from the record's, so "the record won" and "the file won" produce different
-// bytes. A test that seeded the same entries on both sides would pass whichever
-// source the code actually read.
+// Every case below also stages a hooks configuration whose entries DIFFER
+// from the record's, so a reader that opened the staged file would render
+// different bytes.
 // ---------------------------------------------------------------------------
 
-test("plugin info manifest absent: D-100-03 / ENBL-12: a record carrying hookEntries renders them, not the materialized file's", async () => {
+test("plugin info manifest absent: D-100-03 / ENBL-12: a record carrying hookEntries renders them", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -3276,87 +3207,6 @@ test("plugin info manifest absent: D-100-03 / ENBL-12: a record carrying hookEnt
   });
 });
 
-test("plugin info manifest absent: D-100-03 / ENBL-12: a legacy record with no hookEntries key still reports its hooks from the materialized file", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      // No `hookEntries`: the shape every record written before the key
-      // existed has. The fallback is what keeps these records reporting
-      // truthfully until the next install, update, reinstall or enable.
-      installed: {
-        alpha: {
-          version: "1.0.0",
-          earlierRecordOmits: ["hookEntries"],
-          resources: { hooks: ["alpha"] },
-        },
-      },
-    });
-    await seedMaterializedHooks(
-      "user",
-      cwd,
-      "alpha",
-      JSON.stringify({
-        Stop: [{ hooks: [{ type: "command", command: "echo hi" }] }],
-        PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo b" }] }],
-      }),
-    );
-
-    const { ctx, run, notifications } = makeCtx();
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed) {not in manifest}",
-          "    hooks:",
-          "      Stop",
-          "      PreToolUse(Bash)",
-          "    skills: alpha-skill",
-        ].join("\n"),
-      },
-    ]);
-  });
-});
-
-test("plugin info manifest absent: D-100-03: a legacy record with no hookEntries key and no hooks slug renders no `hooks:` line and no reason", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      installed: { alpha: { version: "1.0.0", earlierRecordOmits: ["hookEntries"] } },
-    });
-
-    const { ctx, run, notifications } = makeCtx();
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed) {not in manifest}",
-          "    skills: alpha-skill",
-        ].join("\n"),
-      },
-    ]);
-  });
-});
-
 test("plugin info manifest absent: D-100-03 / ENBL-12: a present-but-empty hookEntries renders no `hooks:` line and no reason", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
@@ -3371,8 +3221,8 @@ test("plugin info manifest absent: D-100-03 / ENBL-12: a present-but-empty hookE
         alpha: { version: "1.0.0", resources: { hooks: ["alpha"] }, hookEntries: [] },
       },
     });
-    // A readable file with real entries: if the empty key fell through to the
-    // file, these two lines would appear.
+    // A staged file with real entries: a reader that opened it would render
+    // these two lines.
     await seedMaterializedHooks(
       "user",
       cwd,
@@ -3435,300 +3285,9 @@ test("plugin info manifest absent: D-96-03: a record with no recorded hooks omit
   });
 });
 
-// ---------------------------------------------------------------------------
-// INFO-11 empty edge / D-96-03: a materialized file that parses to an EMPTY
-// event map is a successful read of nothing. Zero entries means no header line
-// and, because nothing failed, no reason either -- byte-identical to the
-// INFO-09 row.
-// ---------------------------------------------------------------------------
-
-test("plugin info manifest absent: INFO-11: a materialized hooks config that parses to an empty map renders no `hooks:` line and no reason", async () => {
+test("OPIC-F27 / RMV-04: the info reader opens no file for a record-only row", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      installed: { alpha: { version: "1.0.0", resources: { hooks: ["alpha"] } } },
-    });
-    await seedMaterializedHooks("user", cwd, "alpha", "{}");
-
-    const { ctx, run, notifications } = makeCtx();
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed) {not in manifest}",
-          "    skills: alpha-skill",
-        ].join("\n"),
-      },
-    ]);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// D-96-03 degradation matrix. Every case below records hook slugs the arm
-// cannot list. The contract is the same each time: the `hooks:` line is
-// OMITTED and the row carries a read reason LAST in the brace, so the operator
-// can tell "this plugin has no hooks" from "this plugin has hooks I could not
-// read". The rest of the block always renders -- no read failure takes the
-// plugin's remaining truth off the screen.
-//
-// The reasons are the `narrowProbeError` ladder's own output, not a
-// hooks-specific vocabulary. They are attributable to hooks because the
-// materialized hooks configuration is the ONLY file this arm opens.
-// ---------------------------------------------------------------------------
-
-test("plugin info manifest absent: D-96-03: a recorded hooks slug with no materialized file omits the block and reports `source missing`", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      installed: {
-        alpha: {
-          version: "1.0.0",
-          earlierRecordOmits: ["hookEntries"],
-          resources: { hooks: ["alpha"] },
-        },
-      },
-    });
-    // Deliberately no `seedMaterializedHooks` call: the record names a slug
-    // whose file the install ledger wrote and something later removed.
-
-    const { ctx, run, notifications } = makeCtx();
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed) {not in manifest, source missing}",
-          "    skills: alpha-skill",
-        ].join("\n"),
-      },
-    ]);
-  });
-});
-
-// Both structural parse arms collapse to the same token: `parseHooksConfig`
-// returns `{ok:false}` for malformed JSON and for a schema-invalid payload
-// alike, and the reader maps that single verdict to `unparseable`. One case
-// therefore covers the whole arm.
-test("plugin info manifest absent: D-96-03: a malformed materialized hooks config omits the block and reports `unparseable`", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      installed: {
-        alpha: {
-          version: "1.0.0",
-          earlierRecordOmits: ["hookEntries"],
-          resources: { hooks: ["alpha"] },
-        },
-      },
-    });
-    await seedMaterializedHooks("user", cwd, "alpha", "{ not json");
-
-    const { ctx, run, notifications } = makeCtx();
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed) {not in manifest, unparseable}",
-          "    skills: alpha-skill",
-        ].join("\n"),
-      },
-    ]);
-  });
-});
-
-// NFR-10: the slug is state-supplied data used as a path component, so
-// `assertPathInside` refuses a traversal slug BEFORE any `readFile`. No file
-// outside `hooksDir` is opened even if one exists at the composed path. The
-// containment error carries no errno, so it classifies as `unreadable`, and
-// the four name-list kinds still render in full.
-test("plugin info manifest absent: NFR-10: a traversal hooks slug is refused before any read and the block still renders", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      installed: {
-        alpha: {
-          version: "1.0.0",
-          earlierRecordOmits: ["hookEntries"],
-          resources: {
-            skills: ["alpha-skill"],
-            prompts: ["alpha:build"],
-            agents: ["pi-claude-marketplace-alpha-review"],
-            mcpServers: ["alpha-srv"],
-            hooks: ["../../etc"],
-          },
-        },
-      },
-    });
-
-    const { ctx, run, notifications } = makeCtx();
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed) {not in manifest, unreadable}",
-          "    agents: pi-claude-marketplace-alpha-review",
-          "    commands: alpha:build",
-          "    mcp: plugin:alpha:alpha-srv (status unknown)",
-          "    skills: alpha-skill",
-          "    requires: pi-mcp-adapter (missing), pi-subagents (missing)",
-        ].join("\n"),
-      },
-    ]);
-  });
-});
-
-// NFR-10 observability: `{unreadable}` is a cosmetic degradation marker shared
-// with transient disk failures, so a REFUSED traversal slug must also be named
-// in the debug log -- otherwise a tampering attempt is indistinguishable from an
-// EIO in both the UI and the log. Mirrors the hooks hydrate read site, which
-// logs its containment violation before returning.
-test("plugin info manifest absent: NFR-10: a refused traversal hooks slug is named in the debug log, not just folded to `{unreadable}`", async (t) => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      installed: {
-        alpha: {
-          version: "1.0.0",
-          earlierRecordOmits: ["hookEntries"],
-          resources: { hooks: ["../../etc"] },
-        },
-      },
-    });
-
-    const originalDebug = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
-    t.after(() => {
-      if (originalDebug === undefined) {
-        delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
-      } else {
-        process.env.PI_CLAUDE_MARKETPLACE_DEBUG = originalDebug;
-      }
-    });
-    process.env.PI_CLAUDE_MARKETPLACE_DEBUG = "1";
-    const consoleErrorSpy = t.mock.method(console, "error", () => undefined);
-    const { ctx, run, notifications } = makeCtx();
-
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
-
-    // The rendered outcome is unchanged -- the token stays the closed-set
-    // `{unreadable}` the catalog pins.
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed) {not in manifest, unreadable}",
-          "    skills: alpha-skill",
-        ].join("\n"),
-      },
-    ]);
-    const logged = consoleErrorSpy.mock.calls.map((call) =>
-      call.arguments.map((argument) => String(argument)).join(" "),
-    );
-    const violation = logged.find((l) => l.includes("containment violation"));
-    assert.ok(
-      violation !== undefined,
-      `expected a containment-violation debug line, got: ${JSON.stringify(logged)}`,
-    );
-    assert.ok(violation.startsWith("[hooks] info: containment violation"), violation);
-    assert.ok(violation.includes('"../../etc"'), violation);
-  });
-});
-
-test("plugin info manifest absent: D-96-03: an unreadable materialized hooks config reports `permission denied`", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      installed: {
-        alpha: {
-          version: "1.0.0",
-          earlierRecordOmits: ["hookEntries"],
-          resources: { hooks: ["alpha"] },
-        },
-      },
-    });
-    const file = await seedMaterializedHooks(
-      "user",
-      cwd,
-      "alpha",
-      JSON.stringify({ Stop: [{ hooks: [{ type: "command", command: "echo hi" }] }] }),
-    );
-    const permissionError = Object.assign(new Error("case-owned read failure"), {
-      code: "EACCES",
-    });
-    const { ctx, run, notifications } = makeCtx();
-
-    // act
-    await withFsPromiseFault("readFile", file, permissionError, async (getInfo) => {
-      await getInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
-    });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed) {not in manifest, permission denied}",
-          "    skills: alpha-skill",
-        ].join("\n"),
-      },
-    ]);
-  });
-});
-
-test("OPIC-F27: required reader preserves a state-only file failure and reason order", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
     const userRoot = path.join(home, ".pi", "agent");
     const mpRoot = await seedPathMarketplace({
       scope: "user",
@@ -3739,35 +3298,28 @@ test("OPIC-F27: required reader preserves a state-only file failure and reason o
       installed: {
         alpha: {
           version: "1.0.0",
-          earlierRecordOmits: ["hookEntries"],
           resources: { hooks: ["alpha"] },
+          hookEntries: [{ event: "Stop" }],
         },
       },
     });
-    const file = await seedMaterializedHooks(
+    await seedMaterializedHooks(
       "user",
       cwd,
       "alpha",
-      JSON.stringify({ Stop: [{ hooks: [{ type: "command", command: "echo hi" }] }] }),
+      JSON.stringify({
+        PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo b" }] }],
+      }),
     );
-    const permissionError = Object.assign(new Error("case-owned reader failure"), {
-      code: "EACCES",
-    });
     const reads: string[] = [];
     const lists: string[] = [];
-    let raised: unknown;
     const reader: PluginInfoReader = {
       isRegularFile: async (filePath) => (await stat(filePath)).isFile(),
-      readTextFile: async (filePath) => {
+      readTextFile: (filePath) => {
         reads.push(filePath);
-        if (filePath === file) {
-          raised = permissionError;
-          throw permissionError;
-        }
-
         return readFile(filePath, "utf8");
       },
-      listDirectory: async (directoryPath) => {
+      listDirectory: (directoryPath) => {
         lists.push(directoryPath);
         return readdir(directoryPath, { withFileTypes: true });
       },
@@ -3786,55 +3338,16 @@ test("OPIC-F27: required reader preserves a state-only file failure and reason o
     });
 
     // assert
-    assert.equal(raised, permissionError);
-    assert.deepEqual(reads, [file]);
+    assert.deepEqual(reads, []);
     assert.deepEqual(lists, []);
     assert.deepEqual(await readdir(mpRoot, { recursive: true }), before);
     assert.deepStrictEqual(notifications, [
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed) {not in manifest, permission denied}",
-          "    skills: alpha-skill",
-        ].join("\n"),
-      },
-    ]);
-  });
-});
-
-// INFO-10 / D-96-03 composition: absence FIRST, the unsupported-kind tokens
-// NEXT, the read marker LAST. Three reasons in one brace prove the order rule
-// holds when both reason families are present.
-test("plugin info manifest absent: INFO-10 / D-96-03: a partial record with an unreadable hooks config orders the three reasons absence, kind, read", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      installed: {
-        alpha: {
-          version: "1.0.0",
-          earlierRecordOmits: ["hookEntries"],
-          unsupported: ["lspServers"],
-          resources: { hooks: ["alpha"] },
-        },
-      },
-    });
-
-    const { ctx, run, notifications } = makeCtx();
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ◉ alpha v1.0.0 (partially-installed) {not in manifest, lsp, source missing}",
+          "  ● alpha v1.0.0 (installed) {not in manifest}",
+          "    hooks:",
+          "      Stop",
           "    skills: alpha-skill",
         ].join("\n"),
       },
@@ -3972,9 +3485,8 @@ test("plugin info manifest absent: D-100-08 / ENBL-16 / ENBL-17: a manifest-abse
 // ENBL-17 / D-100-03: the population the retained inventory exists for. A
 // disabled plugin's materialized hook configuration is DELETED by the disable
 // (ENBL-02), so the record is the only thing left that can answer "which hooks
-// did this plugin register". The fixture writes no materialized configuration
-// at all: the `hooks:` block below can only have come from `hookEntries`, and a
-// reader that fell back to the file would render no block instead.
+// did this plugin register". The fixture writes no staged configuration at
+// all: the `hooks:` block below can only have come from `hookEntries`.
 //
 // Every other kind is populated too, which is what makes the two negatives
 // below say something: a record with agents and mcpServers is exactly the shape
@@ -4031,52 +3543,6 @@ test("plugin info manifest absent: ENBL-16 / ENBL-17: a disabled, manifest-absen
     const row = notifications[0]!.message.split("\n")[1]!;
     assert.equal(row.includes("lsp"), false, row);
     assert.equal(row.includes("requires"), false, row);
-  });
-});
-
-// ENBL-16 / D-100-07 / D-96-03: the failure class SURVIVES the disabled row's
-// reason narrowing. The suppression rule is "hide the runtime the disable
-// suspended", and a container the command could not read is not that: it is a
-// fact about disk, and the enabled twin of this fixture
-// (`state-only-installed-hooks-degraded`) reports it. The record names a hooks
-// container, carries no `hookEntries`, and no materialized configuration exists
-// -- so the read fails and the row must say so. Without the reason the row
-// renders bare, and silence there reads as verified absence of hooks, which is
-// exactly the conflation the discriminated read result exists to prevent.
-test("plugin info manifest absent: ENBL-16 / D-96-03: a DISABLED record whose recorded hooks container cannot be listed keeps the read reason", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      installed: {
-        alpha: {
-          version: "1.0.0",
-          earlierRecordOmits: ["hookEntries"],
-          disabled: true,
-          resources: { hooks: ["alpha"] },
-        },
-      },
-    });
-
-    const { ctx, run, notifications } = makeCtx();
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ◍ alpha v1.0.0 (disabled) {not in manifest, source missing}",
-          "    skills: alpha-skill",
-        ].join("\n"),
-      },
-    ]);
   });
 });
 
@@ -4941,54 +4407,6 @@ test("plugin info manifest absent: D-96-04: a `--fetch` run on a name in NEITHER
       notifications[0]!.message,
     );
     assert.ok(!notifications[0]!.message.includes("(skipped)"), notifications[0]!.message);
-  });
-});
-
-test("plugin info manifest absent: D-96-04: a hooks-degraded state-only record under `--fetch` still emits the skip note", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    // A recorded hooks slug with no materialized file: the info row carries the
-    // read marker, the skip row does not. The note is keyed on the arm that
-    // fired, not on the row being clean.
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      installed: {
-        alpha: {
-          version: "1.0.0",
-          earlierRecordOmits: ["hookEntries"],
-          resources: { hooks: ["alpha"] },
-        },
-      },
-    });
-
-    const { ctx, run, notifications } = makeCtx(2);
-    // act
-    await getPluginInfo({
-      ctx,
-      run,
-      marketplace: "mp",
-      plugin: "alpha",
-      scope: "user",
-      cwd,
-      fetch: true,
-    });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed) {not in manifest, source missing}",
-          "    skills: alpha-skill",
-        ].join("\n"),
-      },
-      { message: SKIP_NOTE, severity: "warning" },
-    ]);
   });
 });
 

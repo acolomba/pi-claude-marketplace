@@ -523,12 +523,6 @@ interface RecordSeed {
   readonly agents?: readonly string[];
   readonly mcpServers?: readonly string[];
   readonly hooks?: readonly string[];
-  /**
-   * The fields a record written before GEN-05 lacks, for the cases that pin a
-   * reader fallback RMV-04 removes. The flip deletes those cases and this
-   * option together.
-   */
-  readonly earlierRecordOmits?: readonly "userConfig"[];
 }
 
 /**
@@ -545,7 +539,7 @@ function impliedSupported(seed: RecordSeed): string[] {
 }
 
 function pluginRecord(seed: RecordSeed): PluginRecord {
-  const record: PluginRecord = {
+  return {
     version: "1.0.0",
     resolvedSource: seed.pluginRoot,
     compatibility: {
@@ -573,12 +567,6 @@ function pluginRecord(seed: RecordSeed): PluginRecord {
     userConfig: null,
     compatibilityBasis: "neutral",
   };
-  const omits = new Set<string>(seed.earlierRecordOmits);
-  return omits.size === 0
-    ? record
-    : (Object.fromEntries(
-        Object.entries(record).filter(([field]) => !omits.has(field)),
-      ) as PluginRecord);
 }
 
 /** Populate one lifecycle owner with an observable project-scope route. */
@@ -9936,9 +9924,9 @@ describe("applyReconcile catalog convergence", () => {
     },
     {
       title:
-        "D-PG10-15: a legacy held-down record whose enable fails after its pin refresh stays without recorded options",
-      label: "deferred-options-legacy",
-      recorded: undefined,
+        "D-PG10-15: a held-down record whose enable fails after its pin refresh gets back its null options",
+      label: "deferred-options-null",
+      recorded: null,
     },
   ]) {
     test(title, async (t) => {
@@ -9946,11 +9934,7 @@ describe("applyReconcile catalog convergence", () => {
       const { cwd, project, marketplaceRoot } = await seedConvergenceScope(
         t,
         label,
-        coShippedSeed({
-          enabled: false,
-          dependencyDisabled: true,
-          ...(recorded === undefined && { earlierRecordOmits: ["userConfig"] }),
-        }),
+        coShippedSeed({ enabled: false, dependencyDisabled: true }),
       );
       await declareEnabled(project, cwd, ["widget", "zcore"]);
       const manifestFile = path.join(
@@ -9970,13 +9954,11 @@ describe("applyReconcile catalog convergence", () => {
           },
         }),
       );
-      if (recorded !== undefined) {
-        const seeded = await loadState(project.extensionRoot);
-        const seededWidget = seeded.marketplaces.mp?.plugins.widget;
-        assert.ok(seededWidget !== undefined);
-        seededWidget.userConfig = recorded;
-        await saveState(project.extensionRoot, seeded);
-      }
+      const seeded = await loadState(project.extensionRoot);
+      const seededWidget = seeded.marketplaces.mp?.plugins.widget;
+      assert.ok(seededWidget !== undefined);
+      seededWidget.userConfig = recorded;
+      await saveState(project.extensionRoot, seeded);
 
       await unreadableSkill(marketplaceRoot, "widget");
       const before = await recordFor(project, "mp", "widget");

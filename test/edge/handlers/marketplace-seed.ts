@@ -53,12 +53,6 @@ export interface SeededRecordInput {
    * case about a cascade-installed dependency asks for `"dependency"`.
    */
   readonly provenance?: "explicit" | "dependency";
-  /**
-   * D-100-03: the members a record written before them lacks, for the cases
-   * that pin a reader fallback RMV-04 removes. The flip that makes the
-   * members required deletes those cases and this option together.
-   */
-  readonly earlierRecordOmits?: readonly "hookEntries"[];
 }
 
 /**
@@ -72,13 +66,10 @@ export function buildInstalledPluginRecord(
   resources: SeededResources,
 ): Record<string, unknown> {
   const unsupported = info.unsupported ?? [];
-  const omits = new Set(info.earlierRecordOmits);
   return {
     version: info.version,
     resolvedSource: info.resolvedSource ?? "./placeholder",
-    ...(!omits.has("hookEntries") && {
-      hookEntries: (info.hookEntries ?? []).map((e) => ({ ...e })),
-    }),
+    hookEntries: (info.hookEntries ?? []).map((e) => ({ ...e })),
     mcpServerConfigs: (info.mcpServerConfigs ?? []).map((c) => ({ ...c })),
     mcpBundle: false,
     dependencyDisabled: false,

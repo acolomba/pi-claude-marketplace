@@ -499,7 +499,7 @@ async function recordMove(
     input.mcpImplementation,
   );
   const { consent, excused } = candidateDrops(
-    degradeBaselineOf(effective, recorded, record, input.mcpImplementation),
+    degradeBaselineOf(effective, recorded),
     resolved,
     input.mcpImplementation,
   );
@@ -947,7 +947,7 @@ function independentlyDisabledKeys(state: ExtensionState): ReadonlySet<string> {
   const keys = new Set<string>();
   for (const marketplace of Object.values(state.marketplaces)) {
     for (const [name, record] of Object.entries(marketplace.plugins)) {
-      if (isRecordedButDisabled(record) && record.dependencyDisabled !== true) {
+      if (isRecordedButDisabled(record) && !record.dependencyDisabled) {
         keys.add(`${name}@${marketplace.name}`);
       }
     }

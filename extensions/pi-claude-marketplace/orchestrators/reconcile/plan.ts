@@ -661,11 +661,11 @@ function claimedPluginKeys(
  * disable, and never to decide whether the hold continues.
  *
  * A record disabled WITHOUT the marker is not in this state: it is the user's
- * own disable, or a disable from before the marker existed, and it stays in the
- * bucket so the apply step reaches its ordinary already-disabled no-op.
+ * own disable, and it stays in the bucket so the apply step reaches its
+ * ordinary already-disabled no-op.
  */
 function isAlreadyDependencyDisabled(record: PluginInstallRecord): boolean {
-  return record.dependencyDisabled === true && isRecordedButDisabled(record);
+  return record.dependencyDisabled && isRecordedButDisabled(record);
 }
 
 /**
@@ -768,7 +768,7 @@ function isEligibleDependencyInstallDependent(
 
   return (
     !isRecordedButDisabled(record) ||
-    record.dependencyDisabled === true ||
+    record.dependencyDisabled ||
     exclusions.declaredEnabledKeys.has(dependentKey)
   );
 }

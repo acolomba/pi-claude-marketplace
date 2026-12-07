@@ -1038,49 +1038,6 @@ for (const { mcpImplementation, expectedRow } of [
   });
 }
 
-test("D-P3-10: an installed row over a record whose staged server is a ws server carries no MCP dependency", async (testContext) => {
-  // arrange
-  const composeInstalledListRow = await loadComposeInstalledListRow();
-  const environment = await installedEnvironment(testContext);
-  // A record with no basis, whose stored verdict is the adapter's.
-  const { compatibilityBasis: _neutralBasis, ...adapterBasisRecord } = pluginRecord({
-    resources: {
-      agents: [],
-      hooks: [],
-      mcpServers: ["live"],
-      prompts: [],
-      skills: [],
-      workflows: [],
-    },
-  });
-  const record: PluginInstallRecord = {
-    ...adapterBasisRecord,
-    resolvedSource: path.join(environment.marketplaceRoot, "alpha"),
-    mcpServerConfigs: [{ name: "live", config: { type: "ws", url: "wss://mcp.example.com/ws" } }],
-  };
-
-  // act
-  const row = await composeInstalledListRow({
-    ...environment,
-    pluginName: "alpha",
-    pluginScope: "user",
-    marketplaceScope: "user",
-    marketplace: environment.marketplaceFor(record),
-    lookup: { kind: "declared", entry: manifestEntry() },
-  });
-
-  // assert
-  assert.deepStrictEqual(row, {
-    status: "installed",
-    name: "alpha",
-    dependencies: [],
-    version: "1.0.0",
-    description: "Alpha plugin.",
-    severity: "info",
-    needsReload: false,
-  });
-});
-
 test("D-P3-10 / D-MB-07: an installed row under Pi's built-in MCP carries the server the adapter did not stage", async (testContext) => {
   // arrange
   const composeInstalledListRow = await loadComposeInstalledListRow();

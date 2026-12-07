@@ -49,19 +49,18 @@ export async function readRecordMcpVerdict(
  * D-P3-13: the degrade baseline reader for `active`, which reads a record's
  * MCP verdict as `readRecordMcpVerdict` does. `locations` are those of the
  * scope whose state file holds the records it reads (UF-1). The source is
- * built from the marketplace record and plugin name the port receives; the
- * port's record gives only the verdict's basis.
+ * built from the marketplace record and plugin name the port receives.
  */
 export function recordDegradeBaselineReader(
   active: ActiveMcpImplementation,
   locations: ScopedLocations,
 ): RecordDegradeBaselineReader {
-  return async (record, marketplace, plugin) => {
+  return async (marketplace, plugin) => {
     const { effective, recorded } = await readRecordMcpVerdict(
       recordedServersSourceFor(locations, marketplace, plugin),
       active,
     );
-    return degradeBaselineOf(effective, recorded, record, active);
+    return degradeBaselineOf(effective, recorded);
   };
 }
 

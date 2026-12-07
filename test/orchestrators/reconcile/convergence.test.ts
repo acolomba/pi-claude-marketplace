@@ -115,18 +115,10 @@ async function stageMarketplace(
   };
 }
 
-/**
- * The fields of a record and, in `earlierRecordOmits`, the fields a record
- * written before GEN-05 lacks, for the cases that pin a reader fallback
- * RMV-04 removes. The flip deletes those cases and this option together.
- */
-type RecordOverrides = Partial<PluginRecord> & {
-  readonly earlierRecordOmits?: readonly "compatibilityBasis"[];
-};
+type RecordOverrides = Partial<PluginRecord>;
 
 function pluginRecord(resolvedSource: string, overrides: RecordOverrides = {}): PluginRecord {
-  const { earlierRecordOmits, ...fields } = overrides;
-  const record: PluginRecord = {
+  return {
     version: "1.0.0",
     resolvedSource,
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
@@ -141,14 +133,8 @@ function pluginRecord(resolvedSource: string, overrides: RecordOverrides = {}): 
     dependencyDisabled: false,
     userConfig: null,
     compatibilityBasis: "neutral",
-    ...fields,
+    ...overrides,
   };
-  const omits = new Set<string>(earlierRecordOmits);
-  return omits.size === 0
-    ? record
-    : (Object.fromEntries(
-        Object.entries(record).filter(([field]) => !omits.has(field)),
-      ) as PluginRecord);
 }
 
 function stateOf(...marketplaces: readonly MarketplaceRecord[]): ExtensionState {
@@ -1711,42 +1697,6 @@ test("UF-1 / D-MB-06 / D-P3-13: an uncontained record still needs consent for a 
     state,
     locations: fixture.locations,
     mcpImplementation: "builtin",
-  });
-
-  // assert
-  assert.deepStrictEqual(plan, {
-    moves: [],
-    holds: [],
-    declines: [
-      {
-        scope: "project",
-        marketplace: "tools",
-        plugin: "demo",
-        version: "1.0.0",
-        unsupported: ["mcpServers"],
-      },
-    ],
-  });
-});
-
-test("UF-1 / D-MB-06 / D-P3-13: under pi-mcp-adapter, an uncontained record without a basis needs consent for a server only the adapter blocks", async (t) => {
-  // arrange
-  const fixture = await createFixture(t, "uncontained-asker-adapter");
-  const state = await stageUncontainedDemo(fixture, "1.1.0", {
-    ...recordedMcpRecord({ tools: STDIO_SERVER }),
-    earlierRecordOmits: ["compatibilityBasis"],
-  });
-  await stageMcpServers(path.join(marketplaceRootOf(fixture, "tools"), "demo"), {
-    tools: STDIO_SERVER,
-    asker: { command: "node", bareElicitationCapability: true },
-  });
-
-  // act
-  const plan = await plannedMoves({
-    scope: "project",
-    state,
-    locations: fixture.locations,
-    mcpImplementation: "adapter",
   });
 
   // assert

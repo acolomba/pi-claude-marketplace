@@ -494,7 +494,6 @@ async function dropsNothingNew(
   marketplace: ExtensionState["marketplaces"][string],
   gate: {
     readonly plugin: string;
-    readonly record: PluginStateRecord;
     readonly readRecordDegradeBaseline: RecordDegradeBaselineReader | undefined;
   },
 ): Promise<boolean> {
@@ -509,7 +508,7 @@ async function dropsNothingNew(
     return false;
   }
 
-  const baseline = await gate.readRecordDegradeBaseline(gate.record, marketplace, gate.plugin);
+  const baseline = await gate.readRecordDegradeBaseline(marketplace, gate.plugin);
   return newlyDroppedKinds(view, neutral, baseline).length === 0;
 }
 
@@ -832,10 +831,10 @@ function disabledPinProjection(pin: DisabledPin): string {
     [...pin.compatibility.notes],
     [...pin.compatibility.supported],
     [...pin.compatibility.unsupported],
-    pin.compatibilityBasis ?? null,
+    pin.compatibilityBasis,
     pin.mcpServerConfigs,
     pin.mcpBundle,
-    pin.userConfig ?? null,
+    pin.userConfig,
   ]);
 }
 
@@ -874,8 +873,6 @@ function nextDisabledPin(preflight: PreparedPluginUpdate): {
         resolvedVersion: preflight.resolvedVersion,
       }),
       compatibility,
-      // D-P3-02: the refresh writes the neutral basis, so a record that
-      // already holds it projects the same and is not rewritten.
       compatibilityBasis: "neutral",
       mcpServerConfigs,
       mcpBundle,
@@ -942,7 +939,7 @@ async function refreshDisabledRecord(
       }
 
       // MREC-01 / D-P3-02: the refresh writes the neutral verdict.
-      replaceCompatibility(record, next.compatibility, "neutral");
+      replaceCompatibility(record, next.compatibility);
       // MREC-01: the declared MCP servers of the version the record now names.
       record.mcpServerConfigs = next.mcpServerConfigs;
       record.mcpBundle = next.mcpBundle;
