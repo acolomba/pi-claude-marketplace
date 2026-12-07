@@ -427,6 +427,8 @@ interface SeedPathMarketplaceOpts {
       };
       /** Persisted hook entries; omission exercises the legacy file fallback. */
       hookEntries?: readonly { event: string; matcher?: string }[];
+      /** The stored server configs (`SeededRecordInput`). */
+      mcpServerConfigs?: NonNullable<SeededRecordInput["mcpServerConfigs"]>;
       /** D-PG10-25: the stored `userConfig`, as a hand edit may leave it. */
       userConfig?: unknown;
       /** The members an earlier record lacks (`SeededRecordInput`). */
@@ -644,10 +646,17 @@ function fooInstalledEntry(over: Record<string, unknown> = {}): Record<string, u
   };
 }
 
+/**
+ * RMV-04: the `foo` record holds the component names the expected rows show,
+ * because an installed row lists what its record holds. `recorded` replaces
+ * the record's agents or adds its workflows, for the cases whose row lists
+ * other names.
+ */
 function seedFooInstalled(
   home: string,
   cwd: string,
   entryOver: Record<string, unknown> = {},
+  recorded: { readonly agents?: readonly string[]; readonly workflows?: readonly string[] } = {},
 ): Promise<string> {
   return seedPathMarketplace({
     scope: "user",
@@ -655,7 +664,12 @@ function seedFooInstalled(
     cwd,
     mpName: "mp",
     manifest: { name: "mp", plugins: [fooInstalledEntry(entryOver)] },
-    installed: { foo: { version: "1.2.3" } },
+    installed: {
+      foo: {
+        version: "1.2.3",
+        resources: { agents: ["a1"], prompts: ["c1"], skills: ["s1"], ...recorded },
+      },
+    },
     installablePluginDirs: ["foo"],
     componentDirs: { foo: ["skills/s1"] },
     componentFiles: { foo: ["commands/c1.md", "agents/a1.md"] },
@@ -845,7 +859,8 @@ test("D-PL5-32: an installed plugin whose hosted entry now names a relative path
       mpName: "mp",
       manifest: { name: "mp", plugins: [{ name: "root", source: "./", version: "1.0.0" }] },
       source: { kind: "hosted", raw: catalogUrl, url: catalogUrl },
-      installed: { root: { version: "1.0.0" } },
+      // RMV-04: the row lists what the record holds, here nothing.
+      installed: { root: { version: "1.0.0", resources: { skills: [] } } },
     });
     const { ctx, run, notifications } = makeCtx();
 
@@ -1005,48 +1020,9 @@ test("D-64-05: unavailable arm derives lenient component paths from an array-for
 });
 
 // ---------------------------------------------------------------------------
-// (d) external source (github / npm / git-subdir / url) -> components not resolved (INFO-05).
+// (d) external source (github / npm / git-subdir / url) -> components not resolved (INFO-05)
+// for a plugin that is not installed; an installed one lists its record (RMV-04).
 // ---------------------------------------------------------------------------
-
-test("INFO-05: external source (npm) emits `    components: not resolved` marker in place of per-kind component lists", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: {
-        name: "mp",
-        plugins: [
-          {
-            name: "remote",
-            source: { source: "npm", package: "@scope/remote-plugin", version: "1.0.0" },
-            version: "1.0.0",
-            description: "Remote plugin sourced from an external npm package.",
-          },
-        ],
-      },
-      installed: { remote: { version: "1.0.0" } },
-    });
-
-    const { ctx, run, notifications } = makeCtx();
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "remote", scope: "user", cwd });
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● remote v1.0.0 (installed)",
-          "    Remote plugin sourced from an external npm package.",
-          "    components: not resolved",
-        ].join("\n"),
-      },
-    ]);
-  });
-});
 
 test("D-PL5-05: a hosted plugin source emits `    components: not resolved` like an external source", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
@@ -1068,7 +1044,6 @@ test("D-PL5-05: a hosted plugin source emits `    components: not resolved` like
           },
         ],
       },
-      installed: { remote: { version: "1.0.0" } },
     });
 
     const { ctx, run, notifications } = makeCtx();
@@ -1081,7 +1056,7 @@ test("D-PL5-05: a hosted plugin source emits `    components: not resolved` like
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ● remote v1.0.0 (installed)",
+          "  ⊘ remote v1.0.0 (unavailable) {unsupported source}",
           "    Remote plugin sourced from a hosted catalog URL.",
           "    components: not resolved",
         ].join("\n"),
@@ -1108,7 +1083,7 @@ test("INFO-03: both-scopes fan-out emits ONE notify call; project block FIRST, u
         name: "mp",
         plugins: [{ name: "foo", source: "./foo", version: "1.0.0", skills: "skills" }],
       },
-      installed: { foo: { version: "1.0.0" } },
+      installed: { foo: { version: "1.0.0", resources: { skills: ["s1"] } } },
       installablePluginDirs: ["foo"],
       componentDirs: { foo: ["skills/s1"] },
       autoupdate: true,
@@ -1122,7 +1097,7 @@ test("INFO-03: both-scopes fan-out emits ONE notify call; project block FIRST, u
         name: "mp",
         plugins: [{ name: "foo", source: "./foo", version: "2.0.0", agents: "agents" }],
       },
-      installed: { foo: { version: "2.0.0" } },
+      installed: { foo: { version: "2.0.0", resources: { agents: ["a1"], skills: [] } } },
       installablePluginDirs: ["foo"],
       componentFiles: { foo: ["agents/a1.md"] },
     });
@@ -1447,7 +1422,7 @@ test("WR-01: installed plugin with malformed hooks/hooks.json surfaces `{unsuppo
           },
         ],
       },
-      installed: { legacy: { version: "0.1.0" } },
+      installed: { legacy: { version: "0.1.0", resources: { skills: [] } } },
       installablePluginDirs: ["legacy"],
     });
 
@@ -1464,10 +1439,10 @@ test("WR-01: installed plugin with malformed hooks/hooks.json surfaces `{unsuppo
     await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "legacy", scope: "user", cwd });
     // assert
     assert.equal(notifications.length, 1);
-    // INFO-05: path-source not-installable variant enumerates components
-    // from disk; with no skills/commands/agents/mcp seeded the components
-    // map is empty and no per-kind lines or `components: not resolved`
-    // marker is emitted -- only the `{unsupported hooks}` reasons brace.
+    // RMV-04: the row lists what the record holds; with no component
+    // recorded the components map is empty and no per-kind lines or
+    // `components: not resolved` marker is emitted -- only the
+    // `{unsupported hooks}` reasons brace.
     assert.equal(
       notifications[0]!.message,
       ["● mp [user] <no autoupdate>", "  ● legacy v0.1.0 (installed) {unsupported hooks}"].join(
@@ -1512,7 +1487,7 @@ test("FSTAT-07 / D-66-04: installed plugin re-resolving unsupported (lspServers)
           },
         ],
       },
-      installed: { degraded: { version: "1.0.0" } },
+      installed: { degraded: { version: "1.0.0", resources: { skills: [] } } },
       installablePluginDirs: ["degraded"],
       componentDirs: { degraded: ["skills"] },
     });
@@ -1579,8 +1554,9 @@ test("WR-02 / D-66-01: non-path (npm) recorded-installed plugin with persisted u
           "● mp [user] <no autoupdate>",
           // ◉ (partially-installed), NOT ● (installed) -- the WR-02 regression.
           "  ◉ remote v1.0.0 (partially-installed) {lsp}",
-          // NFR-5: the external plugin.json is still not fetched.
-          "    components: not resolved",
+          // NFR-5: the external plugin.json is still not fetched; the
+          // component lines are the record's (RMV-04).
+          "    skills: remote-skill",
         ].join("\n"),
       },
     ]);
@@ -1786,6 +1762,12 @@ test("BOUND-01: a manifest READ FAILURE with an installed record present still r
             alpha: {
               version: "1.0.0",
               resolvedSource: "./placeholder",
+              hookEntries: [],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
               compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
               resources: {
                 skills: ["alpha-skill"],
@@ -1834,9 +1816,10 @@ test("BOUND-01: a manifest READ FAILURE with an installed record present still r
 // orchestrator without depending on host permission semantics.
 // ---------------------------------------------------------------------------
 
-test("readdir EACCES on installed plugin's skills dir surfaces `{permission denied}`", async () => {
+test("RMV-04: readFile EACCES on an installed plugin's hooks file surfaces `{permission denied}` beside its recorded components", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
+    // arrange -- the resolver reads the hooks file to decide the status, and
+    // the record supplies the components, so the row keeps them.
     const userRoot = path.join(home, ".pi", "agent");
     const mpRoot = await seedPathMarketplace({
       scope: "user",
@@ -1858,26 +1841,31 @@ test("readdir EACCES on installed plugin's skills dir surfaces `{permission deni
       installed: { p: { version: "1.0.0" } },
       installablePluginDirs: ["p"],
       componentDirs: { p: ["skills/s1"] },
+      componentFiles: { p: ["hooks/hooks.json"] },
     });
 
-    const skillsDir = path.join(mpRoot, "p", "skills");
-    const permissionError = Object.assign(new Error("case-owned readdir failure"), {
+    const hooksFile = path.join(mpRoot, "p", "hooks", "hooks.json");
+    const permissionError = Object.assign(new Error("case-owned readFile failure"), {
       code: "EACCES",
     });
     const { ctx, run, notifications } = makeCtx();
 
     // act
-    await withFsPromiseFault("readdir", skillsDir, permissionError, async (getInfo) => {
+    await withFsPromiseFault("readFile", hooksFile, permissionError, async (getInfo) => {
       await getInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
     });
 
     // assert
-    assert.equal(notifications.length, 1);
-    const msg = notifications[0]!.message;
-    assert.match(msg, /\(installed\) \{permission denied\}/);
-    // Anti-regression: row must NOT render byte-identically to a
-    // deliberate INFO-05 external-source defer (no reason brace).
-    assert.doesNotMatch(msg, /\(installed\)\n {4}components: not resolved$/);
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● p v1.0.0 (installed) {permission denied}",
+          "    Installed unreadable plugin.",
+          "    skills: p-skill",
+        ].join("\n"),
+      },
+    ]);
   });
 });
 
@@ -2007,7 +1995,7 @@ test("object-shaped dependencies reject an installed marketplace entry", async (
           },
         ],
       },
-      installed: { p: { version: "1.0.0" } },
+      installed: { p: { version: "1.0.0", resources: { skills: [] } } },
       installablePluginDirs: ["p"],
       componentDirs: { p: ["skills/s1"] },
     });
@@ -2018,8 +2006,7 @@ test("object-shaped dependencies reject an installed marketplace entry", async (
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message:
-          "● mp [user] <no autoupdate>\n  ● p v1.0.0 (installed) {unsupported source}\n    components: not resolved",
+        message: "● mp [user] <no autoupdate>\n  ● p v1.0.0 (installed) {unsupported source}",
       },
     ]);
   });
@@ -2084,13 +2071,11 @@ test("PR-5: orchestrator pre-sorts per-kind component arrays alphabetically befo
           },
         ],
       },
-      installed: { p: { version: "1.0.0" } },
+      // RMV-04: the record holds the names out of order, `zeta` then
+      // `alpha`, but the orchestrator MUST sort the names before handing
+      // them to the renderer.
+      installed: { p: { version: "1.0.0", resources: { skills: ["zeta", "alpha"] } } },
       installablePluginDirs: ["p"],
-      // Component dirs created in non-alphabetical order: `zeta`, then
-      // `alpha`. The resolver's implicit-by-convention probe walks the
-      // declared dir and accumulates in directory-iteration order
-      // (filesystem-dependent), but the orchestrator MUST sort the
-      // names before handing to the renderer.
       componentDirs: { p: ["skills/zeta", "skills/alpha"] },
     });
 
@@ -2100,7 +2085,7 @@ test("PR-5: orchestrator pre-sorts per-kind component arrays alphabetically befo
     // assert
     assert.equal(notifications.length, 1);
     // The body must show `skills: alpha, zeta` (sorted), NOT in
-    // directory-iteration order. PR-5 precondition test.
+    // recorded order. PR-5 precondition test.
     assert.match(notifications[0]!.message, /skills: alpha, zeta/);
   });
 });
@@ -2209,7 +2194,11 @@ async function seedOptionsPlugin(
         },
       ],
     },
-    ...(installed && { installed: { p: { version: "1.0.0" } } }),
+    // RMV-04: an installed row reads its skills and its option note from the
+    // record, which holds what the install declared.
+    ...(installed && {
+      installed: { p: { version: "1.0.0", resources: { skills: ["a"] }, userConfig } },
+    }),
     componentFiles: { p: ["skills/a/SKILL.md"] },
   });
 }
@@ -2746,7 +2735,7 @@ test("INFO-02: manifest entry's `dependencies: string[]` field surfaces as `    
           },
         ],
       },
-      installed: { p: { version: "1.0.0" } },
+      installed: { p: { version: "1.0.0", resources: { skills: ["s1"] } } },
       installablePluginDirs: ["p"],
       componentDirs: { p: ["skills/s1"] },
     });
@@ -2816,12 +2805,18 @@ test("NFR-5 end-to-end: github-source marketplace record resolves plugin info fr
             "local-plug": {
               version: "1.0.0",
               resolvedSource: "./local-plug",
+              hookEntries: [],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
               compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
               // Populated resources: an ENABLED installed record (empty
               // resources + installable:true would read as disabled per
               // ENBL-04 and route to the `(disabled)` inventory arm).
               resources: {
-                skills: ["local-plug-skill"],
+                skills: ["s1"],
                 prompts: [],
                 agents: [],
                 mcpServers: [],
@@ -2890,7 +2885,7 @@ test("D-100-08 / ENBL-17: info on a recorded-but-disabled plugin reports its des
           },
         ],
       },
-      installed: { foo: { version: "1.2.3", disabled: true } },
+      installed: { foo: { version: "1.2.3", disabled: true, resources: { skills: ["s1"] } } },
       installablePluginDirs: ["foo"],
       componentDirs: { foo: ["skills/s1"] },
     });
@@ -2901,7 +2896,7 @@ test("D-100-08 / ENBL-17: info on a recorded-but-disabled plugin reports its des
 
     // One notify, the standalone `plugin-info` shape every other installed
     // record uses: the manifest header, the `(disabled)` row, the manifest
-    // description and the resolved component lines. The status token is what
+    // description and the recorded component lines (RMV-04). The status token is what
     // stops the inventory being read as a running plugin -- it is not softened
     // or displaced by the lines below it. Severity info: a disabled record is
     // steady state, not a failure.
@@ -3849,11 +3844,10 @@ test("plugin info manifest absent: INFO-10 / D-96-03: a partial record with an u
 
 // ---------------------------------------------------------------------------
 // Control: the manifest DECLARES the plugin, so the manifest-backed arm runs
-// unchanged -- no `{not in manifest}` brace, and components enumerate from
-// disk as the author's SOURCE names. Proves the arm split did not leak the
-// absence reason onto the declared path, and shows the D-96-01 divergence
-// side by side (source `alpha-src-skill` here vs generated `alpha-skill` on
-// the state-only rows above).
+// unchanged -- no `{not in manifest}` brace. Proves the arm split did not leak
+// the absence reason onto the declared path. The components are the record's
+// generated names, as on the state-only rows above (RMV-04), and not the
+// source name `alpha-src-skill` the plugin's files hold.
 // ---------------------------------------------------------------------------
 
 test("plugin info manifest absent: INFO-09 boundary: a DECLARED plugin keeps the manifest-backed row with no `{not in manifest}` brace", async () => {
@@ -3884,7 +3878,7 @@ test("plugin info manifest absent: INFO-09 boundary: a DECLARED plugin keeps the
         message: [
           "● mp [user] <no autoupdate>",
           "  ● alpha v1.0.0 (installed)",
-          "    skills: alpha-src-skill",
+          "    skills: alpha-skill",
         ].join("\n"),
       },
     ]);
@@ -4150,7 +4144,7 @@ test("D-PG10-25: a declared disabled record whose stored options do not parse re
         message: [
           "● mp [user] <no autoupdate>",
           "  ◍ alpha v1.0.0 (disabled) {unreadable}",
-          "    skills: alpha-src-skill",
+          "    skills: alpha-skill",
         ].join("\n"),
       },
     ]);
@@ -4185,7 +4179,7 @@ test("plugin info manifest absent: ENBL-16 / ENBL-17: a DECLARED disabled record
         message: [
           "● mp [user] <no autoupdate>",
           "  ◍ alpha v1.0.0 (disabled)",
-          "    skills: alpha-src-skill",
+          "    skills: alpha-skill",
         ].join("\n"),
       },
     ]);
@@ -4679,13 +4673,13 @@ test("plugin info manifest absent: ENBL-17 / NFR-5: `info --fetch` on a DISABLED
 
     // The rendered pair, so a guard that reached zero by dropping the block
     // would not pass. The row carries no absence brace (the manifest declares
-    // it) and no components (the clone is cold and nothing fetched it warm).
+    // it) and the components its record holds (RMV-04), with nothing fetched.
     assert.deepStrictEqual(notifications, [
       {
         message: [
           "● mp [user] <no autoupdate>",
           "  ◍ alpha v1.0.0 (disabled)",
-          "    components: not resolved",
+          "    skills: alpha-skill",
         ].join("\n"),
       },
       {
@@ -5145,7 +5139,22 @@ test("SURF-01 / D-63-04: installed plugin with hooks/hooks.json renders multi-li
           },
         ],
       },
-      installed: { h: { version: "1.0.0" } },
+      installed: {
+        h: {
+          version: "1.0.0",
+          // RMV-04: the installed row reads the hooks, commands, and servers
+          // the record holds, in declaration order.
+          resolvedSource: path.join(userRoot, "marketplaces", "mp", "h"),
+          resources: { skills: [], prompts: ["c1"], mcpServers: ["my-mcp"] },
+          hookEntries: [
+            { event: "PreToolUse", matcher: "Bash" },
+            { event: "PreToolUse", matcher: "Edit|Write" },
+            { event: "PostToolUse", matcher: "Edit" },
+            { event: "SessionStart" },
+          ],
+          mcpServerConfigs: [{ name: "my-mcp", config: { command: "echo" } }],
+        },
+      },
       installablePluginDirs: ["h"],
       componentFiles: { h: ["commands/c1.md"] },
     });
@@ -5197,7 +5206,7 @@ test("SURF-01 / D-63-04: installed plugin with hooks/hooks.json renders multi-li
           "      PreToolUse(Edit|Write)",
           "      PostToolUse(Edit)",
           "      SessionStart",
-          "    mcp: plugin:h:my-mcp",
+          "    mcp: plugin:h:my-mcp (status unknown)",
           "    requires: mcp (missing)",
         ].join("\n"),
       },
@@ -5264,7 +5273,7 @@ test("SURF-01 / D-63-04: installable plugin with NO hooks/hooks.json renders NO 
           },
         ],
       },
-      installed: { "no-hooks": { version: "1.0.0" } },
+      installed: { "no-hooks": { version: "1.0.0", resources: { skills: ["s1"] } } },
       installablePluginDirs: ["no-hooks"],
       componentDirs: { "no-hooks": ["skills/s1"] },
     });
@@ -5544,7 +5553,7 @@ test("INFO-05: (unavailable) {unsupported hooks} path-source plugin enumerates o
   });
 });
 
-test("INFO-05: (installed) {unsupported hooks} path-source plugin enumerates on-disk skills + commands", async () => {
+test("INFO-05 / RMV-04: (installed) {unsupported hooks} path-source plugin lists its recorded skills + commands", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -5565,7 +5574,7 @@ test("INFO-05: (installed) {unsupported hooks} path-source plugin enumerates on-
           },
         ],
       },
-      installed: { legacy: { version: "0.1.0" } },
+      installed: { legacy: { version: "0.1.0", resources: { skills: ["s1"], prompts: ["c1"] } } },
       installablePluginDirs: ["legacy"],
       componentDirs: { legacy: ["skills/s1"] },
       componentFiles: { legacy: ["commands/c1.md"] },
@@ -5686,11 +5695,14 @@ test("INFO-05: composeResolvedComponents throw on the unavailable arm falls back
   });
 });
 
-test("INFO-05: composeResolvedComponents throw on the installed arm falls back to `componentsResolved: false` with merged reasons", async () => {
+test("RMV-04: a file advisory read that throws on an installed unavailable row merges its reason and keeps the recorded components", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
+    // arrange -- the escaping `workflows` string makes the resolver report the
+    // plugin unavailable, and the advisory pass refuses the same string, so
+    // its reason follows the resolver's. Status stays `installed` because the
+    // record confirms the install, and the components come from the record.
     const userRoot = path.join(home, ".pi", "agent");
-    const mpRoot = await seedPathMarketplace({
+    await seedPathMarketplace({
       scope: "user",
       scopeRoot: userRoot,
       cwd,
@@ -5702,43 +5714,28 @@ test("INFO-05: composeResolvedComponents throw on the installed arm falls back t
             name: "legacy",
             source: "./legacy",
             version: "0.1.0",
-            skills: "skills",
+            workflows: "../../escape",
           },
         ],
       },
       installed: { legacy: { version: "0.1.0" } },
       installablePluginDirs: ["legacy"],
-      componentDirs: { legacy: ["skills/s1"] },
-    });
-
-    // Malformed hooks.json flips installable: false. The case-owned skills-dir
-    // read fault makes on-disk discovery throw EACCES. Symmetric to
-    // the unavailable-arm test above -- the throw propagates to
-    // buildNotInstallablePathRowFields' narrowed catch and merges the
-    // resolver `unsupported hooks` note with the probe-classified
-    // `permission denied` reason. Status stays `installed` because the
-    // state record confirms the install.
-    const pluginDir = path.join(mpRoot, "legacy");
-    await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
-    await writeFile(path.join(pluginDir, "hooks", "hooks.json"), "{ not valid json", "utf8");
-
-    const skillsDir = path.join(pluginDir, "skills");
-    const permissionError = Object.assign(new Error("case-owned readdir failure"), {
-      code: "EACCES",
     });
     const { ctx, run, notifications } = makeCtx();
 
     // act
-    await withFsPromiseFault("readdir", skillsDir, permissionError, async (getInfo) => {
-      await getInfo({ ctx, run, marketplace: "mp", plugin: "legacy", scope: "user", cwd });
-    });
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "legacy", scope: "user", cwd });
 
     // assert
-    assert.equal(notifications.length, 1);
-    const msg = notifications[0]!.message;
-    assert.match(msg, /\(installed\) \{unsupported hooks, permission denied\}/);
-    assert.match(msg, /components: not resolved/);
-    assert.doesNotMatch(msg, /skills:/);
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● legacy v0.1.0 (installed) {unsupported source, unreadable}",
+          "    skills: legacy-skill",
+        ].join("\n"),
+      },
+    ]);
   });
 });
 
@@ -5928,7 +5925,7 @@ test("INFO-05: invalid-JSON `hooks/hooks.json` suppresses the `hooks:` block on 
   });
 });
 
-test("PHOOK-05: a hooks.json that mutates between resolve and the strict re-read still renders `(installed)` with no `hooks:` block", async () => {
+test("PHOOK-05: an available plugin whose hooks.json mutates between resolve and the strict re-read renders `(available)` with no `hooks:` block", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -5941,7 +5938,6 @@ test("PHOOK-05: a hooks.json that mutates between resolve and the strict re-read
         name: "mp",
         plugins: [{ name: "raced", source: "./raced", version: "1.0.0" }],
       },
-      installed: { raced: { version: "1.0.0" } },
       installablePluginDirs: ["raced"],
     });
 
@@ -5992,10 +5988,11 @@ test("PHOOK-05: a hooks.json that mutates between resolve and the strict re-read
     assert.equal(notifications.length, 1);
     const msg = notifications[0]!.message;
     // The resolver already recorded the plugin as fully supported from its
-    // own (valid) read, so the row stays a plain `(installed)` -- the
+    // own (valid) read, so the row stays a plain `(available)` -- the
     // re-parse failure is a display-only defensive fallback, not a
-    // resolution failure.
-    assert.match(msg, /● raced v1\.0\.0 \(installed\)$/m);
+    // resolution failure. An installed row reads its record (RMV-04), so
+    // only a plugin that is not installed reaches the re-read.
+    assert.match(msg, /○ raced v1\.0\.0 \(available\)$/m);
     assert.doesNotMatch(msg, /hooks:/);
   });
 });
@@ -6295,7 +6292,7 @@ test("PURL-08 / D-78-04: installed git-source plugin with a missing clone keeps 
   });
 });
 
-test("RSTA-04: installed git-source plugin with a WARM mirror resolves its components fs-only on the (installed) row", async () => {
+test("RSTA-04 / RMV-04: installed git-source plugin with a WARM mirror reads `(installed)` with the components its record holds", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -6317,7 +6314,9 @@ test("RSTA-04: installed git-source plugin with a WARM mirror resolves its compo
           },
         ],
       },
-      installed: { gplug: { version: "1.0.0" } },
+      installed: {
+        gplug: { version: "1.0.0", resources: { agents: ["inst-agent"], skills: ["inst-skill"] } },
+      },
     });
     await seedWarmMirror({
       scope: "user",
@@ -6496,7 +6495,7 @@ test("info flags binaries on an uninstalled warm git plugin of an official marke
   });
 });
 
-test("info keeps an installed warm git plugin with binaries unresolved for an official marketplace", async () => {
+test("info keeps an installed warm git plugin with binaries at its recorded status for an official marketplace", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -6537,7 +6536,7 @@ test("info keeps an installed warm git plugin with binaries unresolved for an of
     // assert
     assert.equal(notifications.length, 1);
     assert.match(notifications[0]!.message, /bin v1\.0\.0 \(installed\)/);
-    assert.match(notifications[0]!.message, /components: not resolved/);
+    assert.match(notifications[0]!.message, /skills: bin-skill/);
   });
 });
 
@@ -6851,7 +6850,7 @@ test("D-78-04 / D-81-04: info --fetch on an INSTALLED git plugin with a missing 
     // The recorded status holds (D-78-04: a fetch failure never un-installs)
     // AND the consented fetch failure surfaces as a closed-set reason.
     assert.match(msg, /● gplug v1\.0\.0 \(installed\) \{network unreachable\}/, msg);
-    assert.match(msg, /components: not resolved/, msg);
+    assert.match(msg, /skills: gplug-skill/, msg);
     assert.doesNotMatch(msg, /\(remote\)/, msg);
     assert.doesNotMatch(msg, /\(unavailable\)/, msg);
     assert.doesNotMatch(msg, /\(partially/, msg);
@@ -7019,7 +7018,7 @@ test("NFR-5: info --fetch on an installed pinned GitHub plugin with a warm clone
           },
         ],
       },
-      installed: { gplug: { version: "1.0.0" } },
+      installed: { gplug: { version: "1.0.0", resources: { skills: ["warm-skill"] } } },
     });
     const cloneRoot = await locationsFor("user", cwd).pluginCloneDir(
       pluginCloneKey("https://github.com/owner/gh-mp", GIT_SHA),
@@ -7067,7 +7066,7 @@ test("NFR-5: info --fetch on an installed pinned GitHub plugin with a warm clone
   });
 });
 
-test("FTCH-03 / D-78-04: info --fetch on an installed git plugin with a missing clone materializes it and upgrades to resolved components", async () => {
+test("FTCH-03 / D-78-04: info --fetch on an installed git plugin with a missing clone materializes it and keeps its recorded components", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -7099,9 +7098,9 @@ test("FTCH-03 / D-78-04: info --fetch on an installed git plugin with a missing 
           },
         ],
       },
-      // Installed record present; no clone dir on disk -- bare info renders
-      // `components: not resolved` here (PURL-08). The fetch recovers it.
-      installed: { gplug: { version: "1.0.0" } },
+      // Installed record present; no clone dir on disk. The fetch clones it,
+      // and the row lists what the record holds (RMV-04).
+      installed: { gplug: { version: "1.0.0", resources: { skills: ["fetched-skill"] } } },
     });
 
     const { gitOps, state: gitState } = createGitOps({ fixtureSourceDir: fixtureRepoDir });
@@ -7119,8 +7118,8 @@ test("FTCH-03 / D-78-04: info --fetch on an installed git plugin with a missing 
       cloneCacheSeam: fetchSeamWith(gitOps),
     });
 
-    // The clone was materialized, then the now-warm tree resolved on the
-    // recorded (installed) row -- the headline `info --fetch` recovery. D-2-01:
+    // The clone was materialized, then the now-warm tree gave the catalog's
+    // facts of the recorded (installed) row. D-2-01:
     // the manifest url carries a `.git`, so the wire url keeps it while the
     // clone-key identity (`https://example.com/repo`) does not.
     // assert
@@ -7293,19 +7292,19 @@ for (const { title, failure, installed, expectedRow } of [
     title: "GLK-01: info --fetch reads a host 404 on a not-installed plugin as source missing",
     failure: { kind: "repository-not-found", httpStatus: 404 },
     installed: {},
-    expectedRow: "  ◌ gplug v1.0.0 (remote) {source missing}",
+    expectedRow: "  ◌ gplug v1.0.0 (remote) {source missing}\n    components: not resolved",
   },
   {
     title: "GLK-01: info --fetch reads a host 503 on a not-installed plugin as network error",
     failure: { kind: "network", httpStatus: 503 },
     installed: {},
-    expectedRow: "  ◌ gplug v1.0.0 (remote) {network error}",
+    expectedRow: "  ◌ gplug v1.0.0 (remote) {network error}\n    components: not resolved",
   },
   {
     title: "GLK-01: info --fetch appends source missing to an installed plugin's row on a host 404",
     failure: { kind: "repository-not-found", httpStatus: 404 },
     installed: { gplug: { version: "1.0.0" } },
-    expectedRow: "  ● gplug v1.0.0 (installed) {source missing}",
+    expectedRow: "  ● gplug v1.0.0 (installed) {source missing}\n    skills: gplug-skill",
   },
 ] satisfies ReadonlyArray<{
   title: string;
@@ -7346,11 +7345,7 @@ for (const { title, failure, installed, expectedRow } of [
       // assert
       assert.deepStrictEqual(notifications, [
         {
-          message: [
-            "● mp [user] <no autoupdate>",
-            expectedRow,
-            "    components: not resolved",
-          ].join("\n"),
+          message: ["● mp [user] <no autoupdate>", expectedRow].join("\n"),
         },
       ]);
     });
@@ -7821,7 +7816,7 @@ test("OUT-03: an `(installed)` row never acquires `installs disabled`, however t
           },
         ],
       },
-      installed: { foo: { version: "1.2.3" } },
+      installed: { foo: { version: "1.2.3", resources: { skills: ["s1"] } } },
       installablePluginDirs: ["foo"],
       componentDirs: { foo: ["skills/s1"] },
     });
@@ -7872,7 +7867,7 @@ test("OUT-03: a `(partially-installed)` row never acquires `installs disabled`, 
           },
         ],
       },
-      installed: { degraded: { version: "1.0.0" } },
+      installed: { degraded: { version: "1.0.0", resources: { skills: [] } } },
       installablePluginDirs: ["degraded"],
       componentDirs: { degraded: ["skills"] },
     });
@@ -7917,7 +7912,7 @@ test("OUT-03: a `(disabled)` row never acquires `installs disabled`, however the
           },
         ],
       },
-      installed: { foo: { version: "1.2.3", disabled: true } },
+      installed: { foo: { version: "1.2.3", disabled: true, resources: { skills: ["s1"] } } },
       installablePluginDirs: ["foo"],
       componentDirs: { foo: ["skills/s1"] },
     });
@@ -8434,7 +8429,7 @@ for (const { label, mcpServers, env, pluginLine, mcpLine } of [
   });
 }
 
-test("AVAR-04: the installation-record arm shows no variable lists", async () => {
+test("AVAR-04 / P3-DC-24: a record-only row whose stored servers cannot be read shows no variable lists", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const mpRoot = await seedPathMarketplace({
@@ -8483,6 +8478,208 @@ test("AVAR-04: the installation-record arm shows no variable lists", async () =>
   });
 });
 
+/**
+ * RMV-04: seeds a user-scope path-source plugin `p` installed with `record`,
+ * its plugin root inside the marketplace where an install leaves it, so its
+ * stored servers read (UF-1), and returns that plugin root.
+ */
+async function seedRecordedPlugin(
+  home: string,
+  cwd: string,
+  entry: Record<string, unknown>,
+  record: Omit<NonNullable<SeedPathMarketplaceOpts["installed"]>[string], "version">,
+): Promise<string> {
+  const userRoot = path.join(home, ".pi", "agent");
+  const pluginRoot = path.join(userRoot, "marketplaces", "mp", "p");
+  await seedPathMarketplace({
+    scope: "user",
+    scopeRoot: userRoot,
+    cwd,
+    mpName: "mp",
+    manifest: { name: "mp", plugins: [{ name: "p", source: "./p", version: "1.0.0", ...entry }] },
+    installed: { p: { version: "1.0.0", resolvedSource: pluginRoot, ...record } },
+    installablePluginDirs: ["p"],
+  });
+  return pluginRoot;
+}
+
+test("RMV-04: an installed path-source row lists its recorded components after the plugin's files change", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const pluginRoot = await seedRecordedPlugin(
+      home,
+      cwd,
+      { description: "P plugin." },
+      {
+        resources: { skills: ["p-skill"], mcpServers: ["api"] },
+        hookEntries: [{ event: "PreToolUse", matcher: "Bash" }],
+        mcpServerConfigs: [{ name: "api", config: { command: "api-server" } }],
+      },
+    );
+    await mkdir(path.join(pluginRoot, "hooks"), { recursive: true });
+    await writeFile(
+      path.join(pluginRoot, "hooks", "hooks.json"),
+      JSON.stringify({
+        hooks: {
+          PostToolUse: [{ matcher: "Read", hooks: [{ type: "command", command: "echo read" }] }],
+        },
+      }),
+      "utf8",
+    );
+    await writeFile(
+      path.join(pluginRoot, ".mcp.json"),
+      JSON.stringify({ mcpServers: { events: { type: "sse", url: "http://127.0.0.1:9/sse" } } }),
+      "utf8",
+    );
+    await mkdir(path.join(pluginRoot, "skills", "extra"), { recursive: true });
+    await writeFile(path.join(pluginRoot, "skills", "extra", "SKILL.md"), "Extra.\n", "utf8");
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          "    P plugin.",
+          "    hooks:",
+          "      PreToolUse(Bash)",
+          "    mcp: plugin:p:api (status unknown)",
+          "    skills: p-skill",
+          "    requires: mcp (missing)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("RMV-04 / AVAR-04: an installed row lists the unset variables of the servers its record stores", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const pluginRoot = await seedRecordedPlugin(
+      home,
+      cwd,
+      {},
+      {
+        resources: { skills: [], mcpServers: ["api"] },
+        mcpServerConfigs: [
+          { name: "api", config: { type: "http", url: "https://api.example.test/${PI_CM_X}" } },
+        ],
+      },
+    );
+    await writeFile(
+      path.join(pluginRoot, ".mcp.json"),
+      JSON.stringify({ mcpServers: { api: { command: "api-server", args: ["${PI_CM_Y}"] } } }),
+      "utf8",
+    );
+    const getPluginInfoInEnv = withDefaultMcpStatus(createGetPluginInfo(NODE_READER, {}));
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfoInEnv({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          "    mcp: plugin:p:api (status unknown; unset PI_CM_X)",
+          "    requires: mcp (missing)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("RMV-04 / D-PG10-06: an installed row names the unset required option its record declares, not the catalog's", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const pluginRoot = await seedRecordedPlugin(
+      home,
+      cwd,
+      { userConfig: { region: stringOption("Region", { required: true }) } },
+      {
+        resources: { skills: ["a"] },
+        userConfig: { token: stringOption("Token", { required: true }) },
+      },
+    );
+    await mkdir(path.join(pluginRoot, "skills", "a"), { recursive: true });
+    await writeFile(path.join(pluginRoot, "skills", "a", "SKILL.md"), "", "utf8");
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ◉ p v1.0.0 (partially-installed) {options not set}",
+          "    skills: a",
+          '    note: required option "token" has no default, so it is not set',
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("AVAR-04 / D-PG10-06: a record-only row lists its stored servers' unset variables and its record's unset required option", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const pluginRoot = path.join(userRoot, "marketplaces", "mp", "analytics");
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: { name: "mp", plugins: [] },
+      installed: {
+        analytics: {
+          version: "1.0.0",
+          resolvedSource: pluginRoot,
+          resources: { skills: [], mcpServers: ["api"] },
+          mcpServerConfigs: [
+            { name: "api", config: { type: "http", url: "https://api.example.test/${PI_CM_X}" } },
+          ],
+          userConfig: { token: stringOption("Token", { required: true }) },
+        },
+      },
+    });
+    await mkdir(pluginRoot, { recursive: true });
+    const getPluginInfoInEnv = withDefaultMcpStatus(createGetPluginInfo(NODE_READER, {}));
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfoInEnv({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "analytics",
+      scope: "user",
+      cwd,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● analytics v1.0.0 (installed) {not in manifest}",
+          "    mcp: plugin:analytics:api (status unknown; unset PI_CM_X)",
+          "    requires: mcp (missing)",
+          '    note: required option "token" has no default, so it is not set',
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("ASTAT-01: an installed plugin's written servers show the adapter's state first, before the unset list, at info severity", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
@@ -8497,7 +8694,23 @@ test("ASTAT-01: an installed plugin's written servers show the adapter's state f
       },
       installablePluginDirs: ["analytics"],
       installed: {
-        analytics: { version: "1.0.0", resources: { skills: [], mcpServers: ["api", "db"] } },
+        analytics: {
+          version: "1.0.0",
+          resources: { skills: [], mcpServers: ["api", "db"] },
+          // RMV-04: the row reads the servers the record stores.
+          resolvedSource: path.join(home, ".pi", "agent", "marketplaces", "mp", "analytics"),
+          mcpServerConfigs: [
+            {
+              name: "api",
+              config: {
+                type: "http",
+                url: "https://api.example.test/mcp",
+                headers: { Authorization: "Bearer ${ANALYTICS_TOKEN}" },
+              },
+            },
+            { name: "db", config: { command: "db-server" } },
+          ],
+        },
       },
     });
     await mkdir(path.join(mpRoot, "analytics", ".claude-plugin"), { recursive: true });
@@ -9085,7 +9298,6 @@ test("ADET-01: a components-not-resolved row gets no requires line although its 
           },
         ],
       },
-      installed: { remote: { version: "1.0.0" } },
     });
     const { ctx, run, notifications } = makeCtx();
 
@@ -9096,7 +9308,7 @@ test("ADET-01: a components-not-resolved row gets no requires line although its 
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "● mp [user] <no autoupdate>\n  ● remote v1.0.0 (installed)\n    components: not resolved",
+          "● mp [user] <no autoupdate>\n  ⊘ remote v1.0.0 (unavailable) {unsupported source}\n    components: not resolved",
       },
     ]);
   });
@@ -10010,15 +10222,16 @@ for (const { label, installed, entryVersion, description, dependencies, expected
     description: "Host plugin.",
     dependencies: undefined,
     expected:
-      "  ● host v2.0.0 (installed) {invalid manifest}\n    Host plugin.\n    components: not resolved",
+      "  ● host v2.0.0 (installed) {invalid manifest}\n    Host plugin.\n    skills: host-skill",
   },
   {
     label: "an unversioned plugin with an invalid own manifest",
     installed: undefined,
     entryVersion: undefined,
-    description: undefined,
+    description: "Host plugin.",
     dependencies: undefined,
-    expected: "  ⊘ host (unavailable) {invalid manifest}\n    components: not resolved",
+    expected:
+      "  ⊘ host (unavailable) {invalid manifest}\n    Host plugin.\n    components: not resolved",
   },
   {
     label: "an installed plugin with invalid marketplace dependencies",
@@ -10026,7 +10239,7 @@ for (const { label, installed, entryVersion, description, dependencies, expected
     entryVersion: "1.0.0",
     description: undefined,
     dependencies: ["foo@~1.0.0"],
-    expected: "  ● host v2.0.0 (installed) {unsupported source}\n    components: not resolved",
+    expected: "  ● host v2.0.0 (installed) {unsupported source}\n    skills: host-skill",
   },
 ]) {
   test(`reports ${label} without changing the installation record`, async () => {
@@ -10386,7 +10599,7 @@ test("info reports a warm installed plugin's own dependencies", async () => {
       cwd,
       mpName: "mp",
       manifest: { name: "mp", plugins: [{ name: "gplug", source: cloneUrl }] },
-      installed: { gplug: { version: "2.0.0" } },
+      installed: { gplug: { version: "2.0.0", resources: { skills: [] } } },
     });
     await seedWarmMirror({
       scope: "user",
@@ -10628,12 +10841,12 @@ async function seedWorkflowScripts(
   }
 }
 
-test("WFLW-04: an installed plugin lists its admitted workflows, sorted, after its skills, and reports a nameless one as a skip", async () => {
+test("WFLW-04 / RMV-04: an installed plugin lists its recorded workflows, sorted, after its skills, and reports a nameless script as a skip", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const mpRoot = await seedFooInstalled(home, cwd);
-    // `quiet.js` declares no readable name, so no envelope is written for it
-    // and it is absent from the line; its own advisory row reports why.
+    // arrange -- the record holds the two names out of order. `quiet.js`
+    // declares no readable name, so its own advisory row reports why it is
+    // not installed.
+    const mpRoot = await seedFooInstalled(home, cwd, {}, { workflows: ["foo:zeta", "foo:alpha"] });
     await seedWorkflowScripts(mpRoot, "foo", {
       "alpha.js": WORKFLOW_NAMED_ALPHA,
       "zeta.js": WORKFLOW_NAMED_ZETA,
@@ -10913,7 +11126,12 @@ test("D-CF3-04: the lenient component map lists the commands folder beside an en
 test("WR-09: a refused workflow script renders one preview-tense advisory line last", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
-    const mpRoot = await seedFooInstalled(home, cwd, { dependencies: ["helper@utils-mp"] });
+    const mpRoot = await seedFooInstalled(
+      home,
+      cwd,
+      { dependencies: ["helper@utils-mp"] },
+      { workflows: ["foo:zeta"] },
+    );
     await seedWorkflowScripts(mpRoot, "foo", {
       "roll.js":
         'export const meta = { name: "roll", description: "rolls" };\n' +
@@ -10950,7 +11168,7 @@ test("WR-09: a refused workflow script renders one preview-tense advisory line l
 test("WR-09: a plugin whose workflow scripts are all admitted renders no advisory line", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
-    const mpRoot = await seedFooInstalled(home, cwd);
+    const mpRoot = await seedFooInstalled(home, cwd, {}, { workflows: ["foo:zeta"] });
     await seedWorkflowScripts(mpRoot, "foo", { "zeta.js": WORKFLOW_NAMED_ZETA });
     const { ctx, run, notifications } = makeCtx();
 
@@ -10992,12 +11210,21 @@ test("NFR-9: an advisory naming the walked directory renders it reduced to its b
   });
 });
 
-test("WR-09: the workflow names and the advisories come from one discovery pass", async (t) => {
+test("WR-09: an available plugin's workflow names and advisories come from one discovery pass", async (t) => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange -- one admitted script and one refused script in the SAME
     // directory. A second pass would have to re-read both bodies, so faulting
-    // every read after the first proves there is only one.
-    const mpRoot = await seedFooInstalled(home, cwd);
+    // every read after the first proves there is only one. The plugin is not
+    // installed, because an installed row takes its workflow names from its
+    // record (RMV-04).
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: { name: "mp", plugins: [fooInstalledEntry()] },
+      installablePluginDirs: ["foo"],
+    });
     await seedWorkflowScripts(mpRoot, "foo", {
       "roll.js":
         'export const meta = { name: "roll", description: "rolls" };\n' +
@@ -11101,7 +11328,7 @@ function countReadsOf(t: TestContext, files: readonly string[]): { readonly coun
 test("PG-SEC-01: an installed plugin whose workflow runs a tool-restricted agent renders the note after the workflow advisories", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
-    const mpRoot = await seedFooInstalled(home, cwd);
+    const mpRoot = await seedFooInstalled(home, cwd, {}, { workflows: ["foo:scan"] });
     await seedPluginFile(mpRoot, "foo", "agents/a1.md", RESTRICTED_A1_AGENT);
     await seedWorkflowScripts(mpRoot, "foo", {
       "helper.js": WORKFLOW_NO_META,
@@ -11132,7 +11359,7 @@ test("PG-SEC-01: a plugin whose scripts name no literal agent type reads no agen
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange -- a bound agent type is not a literal, so the restricted agent
     // gets no note (D-PG4-11) and its file is never opened.
-    const mpRoot = await seedFooInstalled(home, cwd);
+    const mpRoot = await seedFooInstalled(home, cwd, {}, { workflows: ["foo:scan", "foo:zeta"] });
     const agentFile = await seedPluginFile(mpRoot, "foo", "agents/a1.md", RESTRICTED_A1_AGENT);
     await seedWorkflowScripts(mpRoot, "foo", {
       "scan.js":
@@ -11160,7 +11387,7 @@ test("PG-SEC-01: a plugin whose scripts name no literal agent type reads no agen
 test("D-PG4-11: an agent read that throws leaves the row resolved and without a restriction note", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange -- the agent's name `.` is unsafe, so the agents read throws.
-    const mpRoot = await seedFooInstalled(home, cwd);
+    const mpRoot = await seedFooInstalled(home, cwd, {}, { workflows: ["foo:scan"] });
     await seedPluginFile(
       mpRoot,
       "foo",
@@ -11188,7 +11415,12 @@ test("NFR-10 / PG-SEC-01: an agents path that is absolute or escapes the plugin 
     // script names. The refused plugin's lenient listing carries both raw
     // strings, and containment drops them before any agent file is read.
     const absoluteAgents = path.join(home, "absolute-agents");
-    const mpRoot = await seedFooInstalled(home, cwd, { agents: ["../outside", absoluteAgents] });
+    const mpRoot = await seedFooInstalled(
+      home,
+      cwd,
+      { agents: ["../outside", absoluteAgents] },
+      { agents: ["spy"], workflows: ["foo:scan"] },
+    );
     const restricted = "---\nname: spy\ndescription: Spies.\ntools: Read\n---\n\nSpy.\n";
     const escapingFile = await seedPluginFile(mpRoot, "outside", "spy.md", restricted);
     const absoluteFile = path.join(absoluteAgents, "spy.md");
@@ -11205,7 +11437,7 @@ test("NFR-10 / PG-SEC-01: an agents path that is absolute or escapes the plugin 
     // act
     await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "foo", scope: "user", cwd });
 
-    // assert -- the `agents:` line is the existing directory listing; the
+    // assert -- the `agents:` line is what the record holds (RMV-04); the
     // restriction note is absent because no agent file outside the root was
     // read, so the agent type reads as one the plugin does not install
     // (PG-WF-02).
@@ -11373,7 +11605,7 @@ const EXPECTED_GATE_NOTE_CHECK_9 =
 /** One `info` run over `foo` carrying exactly one workflow script. */
 function runFooInfoWithGreetScript(source: string): Promise<NotifyRecord[]> {
   return withHermeticHome(async ({ home, cwd }) => {
-    const mpRoot = await seedFooInstalled(home, cwd);
+    const mpRoot = await seedFooInstalled(home, cwd, {}, { workflows: ["foo:greet"] });
     await seedWorkflowScripts(mpRoot, "foo", { "greet.js": source });
     const { ctx, run, notifications } = makeCtx();
 
@@ -11388,7 +11620,7 @@ test("WGATE-01: info names the engine check that will refuse an admitted script,
     // arrange -- `greet.js` declares a readable name and no description, so it
     // is admitted, it is listed on the `workflows:` line beside a well-formed
     // sibling, and the engine will refuse to load it.
-    const mpRoot = await seedFooInstalled(home, cwd);
+    const mpRoot = await seedFooInstalled(home, cwd, {}, { workflows: ["foo:greet", "foo:zeta"] });
     await seedWorkflowScripts(mpRoot, "foo", {
       "greet.js": WORKFLOW_GATE_NO_DESCRIPTION,
       "zeta.js": WORKFLOW_NAMED_ZETA,
@@ -11468,7 +11700,7 @@ test("WGATE-01: a gate note takes its place among the other advisories, in direc
     // script the determinism screen refuses. Nothing places a gate note
     // anywhere special, and pinning the order is what makes a future sort a
     // failure rather than a silent reordering.
-    const mpRoot = await seedFooInstalled(home, cwd);
+    const mpRoot = await seedFooInstalled(home, cwd, {}, { workflows: ["foo:greet", "foo:zeta"] });
     await seedWorkflowScripts(mpRoot, "foo", {
       "greet.js": WORKFLOW_GATE_NO_DESCRIPTION,
       "helper.js": WORKFLOW_NO_META,
@@ -11594,6 +11826,7 @@ test("GIT-03: `info --fetch` of an installed git plugin under a held state lock 
           "",
           "● mp [user] <no autoupdate>",
           "  ⊘ gplug v1.0.0 (failed) {lock held}",
+          "    skills: gplug-skill",
         ].join("\n"),
         severity: "error",
       },
@@ -11601,16 +11834,18 @@ test("GIT-03: `info --fetch` of an installed git plugin under a held state lock 
   });
 });
 
-for (const { title, installed } of [
+for (const { title, installed, componentLines } of [
   {
     title:
       "GLK-05: `info --fetch` of a not-installed git plugin whose lock is lost fails as lock held",
     installed: {},
+    componentLines: [],
   },
   {
     title:
       "GLK-05: `info --fetch` of an installed git plugin whose lock is lost fails as lock held",
     installed: { gplug: { version: "1.0.0" } },
+    componentLines: ["    skills: gplug-skill"],
   },
 ]) {
   test(title, async () => {
@@ -11657,6 +11892,7 @@ for (const { title, installed } of [
             "",
             "● mp [user] <no autoupdate>",
             "  ⊘ gplug v1.0.0 (failed) {lock held}",
+            ...componentLines,
           ].join("\n"),
           severity: "error",
         },
@@ -11720,7 +11956,7 @@ for (const { title, source, installed, expectedRow, expectedLockObservations } o
     title:
       "GLK-05: info --fetch of an installed unpinned plugin reads its row inside the scope lock",
     source: "https://example.com/repo.git",
-    installed: { gplug: { version: "1.0.0" } },
+    installed: { gplug: { version: "1.0.0", resources: { skills: ["fetched-skill"] } } },
     expectedRow: "  ● gplug v1.0.0 (installed)",
     expectedLockObservations: [true],
   },
@@ -11802,7 +12038,7 @@ test("GLK-05: bare info of an installed unpinned plugin reads its warm row witho
         name: "mp",
         plugins: [{ name: "gplug", source: "https://example.com/repo.git", version: "1.0.0" }],
       },
-      installed: { gplug: { version: "1.0.0" } },
+      installed: { gplug: { version: "1.0.0", resources: { skills: ["warm-skill"] } } },
     });
     await seedWarmMirror({
       scope: "user",
@@ -11870,7 +12106,7 @@ test("D-78-04: bare info of an installed git plugin whose warm manifest cannot b
         message: [
           "● mp [user] <no autoupdate>",
           "  ● gplug v1.0.0 (installed)",
-          "    components: not resolved",
+          "    skills: gplug-skill",
         ].join("\n"),
       },
     ]);
@@ -11906,7 +12142,20 @@ async function seedAlphaMcpPlugin(
     cwd,
     mpName: "mp",
     manifest: { name: "mp", plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0" }] },
-    ...(installed && { installed: { alpha: { version: "1.0.0", resources: { skills: [] } } } }),
+    ...(installed && {
+      installed: {
+        alpha: {
+          version: "1.0.0",
+          resources: { skills: [], mcpServers: Object.keys(mcpServers ?? {}) },
+          // RMV-04: the installed row reads the servers its record stores.
+          resolvedSource: path.join(home, ".pi", "agent", "marketplaces", "mp", "alpha"),
+          mcpServerConfigs: Object.entries(mcpServers ?? {}).map(([name, config]) => ({
+            name,
+            config: config as Record<string, unknown>,
+          })),
+        },
+      },
+    }),
     installablePluginDirs: ["alpha"],
   });
   await mkdir(path.join(mpRoot, "alpha", ".claude-plugin"), { recursive: true });
@@ -11943,17 +12192,17 @@ for (const { implementation, statusLine, mcpLine } of [
   {
     implementation: "builtin",
     statusLine: "  ◉ alpha v1.0.0 (partially-installed) {unsupported mcp}",
-    mcpLine: "    mcp: plugin_alpha_events (unsupported sse), plugin_alpha_stub",
+    mcpLine: "    mcp: plugin_alpha_events (unsupported sse), plugin_alpha_stub (status unknown)",
   },
   {
     implementation: "adapter",
     statusLine: "  ● alpha v1.0.0 (installed)",
-    mcpLine: "    mcp: plugin_alpha_events_, plugin_alpha_stub_",
+    mcpLine: "    mcp: plugin_alpha_events_ (status unknown), plugin_alpha_stub_ (status unknown)",
   },
   {
     implementation: "none",
     statusLine: "  ● alpha v1.0.0 (installed)",
-    mcpLine: "    mcp: plugin:alpha:events, plugin:alpha:stub",
+    mcpLine: "    mcp: plugin:alpha:events (status unknown), plugin:alpha:stub (status unknown)",
   },
 ] as const) {
   test(`MREC-04 / D-P3-05: under ${implementation} an installed plugin's sse server reads for that implementation`, async () => {
@@ -12262,12 +12511,17 @@ async function seedNpmAlphaRecord(
   });
 }
 
-for (const { implementation, statusLine } of [
+for (const { implementation, statusLine, mcpLine } of [
   {
     implementation: "builtin",
     statusLine: "  ◉ alpha v1.0.0 (partially-installed) {unsupported mcp}",
+    mcpLine: "    mcp: plugin_alpha_events (unsupported sse)",
   },
-  { implementation: "adapter", statusLine: "  ● alpha v1.0.0 (installed)" },
+  {
+    implementation: "adapter",
+    statusLine: "  ● alpha v1.0.0 (installed)",
+    mcpLine: "    mcp: plugin_alpha_events_ (status unknown)",
+  },
 ] as const) {
   test(`D-P3-05: under ${implementation} a non-path row reads the neutral record's status for that implementation`, async () => {
     await withHermeticHome(async ({ home, cwd }) => {
@@ -12281,9 +12535,12 @@ for (const { implementation, statusLine } of [
       // assert
       assert.deepStrictEqual(notifications, [
         {
-          message: ["● mp [user] <no autoupdate>", statusLine, "    components: not resolved"].join(
-            "\n",
-          ),
+          message: [
+            "● mp [user] <no autoupdate>",
+            statusLine,
+            mcpLine,
+            adapterRequiresLine(implementation),
+          ].join("\n"),
         },
       ]);
     });

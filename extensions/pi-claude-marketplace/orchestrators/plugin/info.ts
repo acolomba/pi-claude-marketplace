@@ -77,6 +77,7 @@ import { locationsFor, type ScopedLocations } from "../../persistence/locations.
 import {
   isRecordedButDisabled,
   loadState,
+  recordedOptionsOf,
   unreadableUserConfigOf,
   type ExtensionState,
   type PluginInstallRecord,
@@ -853,7 +854,7 @@ type StateOnlyHookRead =
  * record whose manifest entry is gone. The installation record carries only the
  * hooks container slug, so the entries survive nowhere but the MATERIALIZED
  * configuration the install ledger wrote at `<hooksDir>/<slug>/hooks.json`.
- * This is the only disk read the state-only arm performs, which is what makes a
+ * This is the only disk read the record arm performs, which is what makes a
  * row-level read reason attributable to hooks without a hooks-specific token.
  *
  * `resources.hooks[i]` is state-supplied data used as a path component, so
@@ -1057,23 +1058,8 @@ function parseLenientHooksJson(raw: string): unknown {
  * `env` for its unset and withheld variable names. The scan is read-only and
  * returns names only. A left-out server is not scanned.
  *
- * WFLW-04: `workflows` is the one kind whose names cannot be read off the
- * directory listing -- each command is named by its script's own `meta.name`,
- * so the discovery pass that reads the bodies is the only producer. It runs in
- * the `preview` tense here: nothing on this surface writes to disk.
- *
- * WR-09: that one pass yields the names AND the per-file advisories, returned
- * side by side as `notes` so no second discovery runs to produce them. `notes`
- * is free text, already reduced and already ordered, and the caller spreads it
- * onto the row only when non-empty.
- *
- * D-PG4-01: the listed skills paths of a root-source entry that do not load
- * come first, with their absolute paths reduced as install reduces them.
- *
- * PG-SEC-01 / D-PG4-12 / D-PG4-13 and PG-WF-02 / D-PG8-04: the workflow agent
- * notes follow the workflow advisories. They are added here, the one function every row
- * builder calls, so each row carries them once. They are recomputed at every
- * run and never stored.
+ * WFLW-04 / WR-09: the workflow names and the file advisories come from one
+ * pass, `previewFileAdvisories`.
  *
  * D-PG10-06: the line that names the unset required options comes last.
  *
@@ -1168,6 +1154,58 @@ async function composeResolvedComponents(
       ? await readLenientHookSummary(reader, pluginRoot)
       : await readHookSummaryEntries(reader, pluginRoot, resolved.hooksConfigPath);
 
+  const { workflows, notes } = await previewFileAdvisories(pluginName, pluginRoot, resolved);
+
+  return {
+    components: {
+      ...(agents.length > 0 && { agents }),
+      ...(commands.length > 0 && { commands }),
+      ...(hooks !== undefined && hooks.length > 0 && { hooks }),
+      ...(mcp.length > 0 && { mcp }),
+      ...(skills.length > 0 && { skills }),
+      ...(workflows.length > 0 && { workflows }),
+    },
+    notes: [
+      ...notes,
+      ...unsetOptionNotes(resolveOptions(resolved.declaredUserConfig).unsetRequired),
+    ],
+    mcpDependency: mcpDependencyOf(Object.values(resolved.declaredMcpServers)),
+  };
+}
+
+/**
+ * WR-09: the advisories of a plugin's current files, beside the names of its
+ * admitted workflows, from one discovery pass.
+ *
+ * WFLW-04: `workflows` is the one kind whose names cannot be read off the
+ * directory listing -- each command is named by its script's own `meta.name`,
+ * so the discovery pass that reads the bodies is the only producer. It runs in
+ * the `preview` tense here: nothing on this surface writes to disk. The same
+ * pass yields the names and the per-file advisories, so no second discovery
+ * runs. `notes` is free text, already reduced and already ordered, and the
+ * caller spreads it onto the row only when non-empty.
+ *
+ * D-PG4-01: the listed skills paths of a root-source entry that do not load
+ * come first, with their absolute paths reduced as install reduces them.
+ *
+ * PG-SEC-01 / D-PG4-12 / D-PG4-13 and PG-WF-02 / D-PG8-04: the workflow agent
+ * notes follow the workflow advisories. They are recomputed at every run and
+ * never stored.
+ *
+ * RMV-04: an installed row takes only `notes` from here, because its workflow
+ * names come from its record.
+ */
+async function previewFileAdvisories(
+  pluginName: string,
+  pluginRoot: string,
+  resolved: {
+    readonly componentPaths: {
+      readonly agents: readonly string[];
+      readonly workflows: readonly string[];
+    };
+    readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
+  },
+): Promise<{ readonly workflows: readonly string[]; readonly notes: readonly string[] }> {
   const workflows = await previewWorkflows(pluginRoot, resolved.componentPaths.workflows, {
     pluginName,
   });
@@ -1177,25 +1215,15 @@ async function composeResolvedComponents(
     resolved.componentPaths.agents,
     workflows.discovered,
   );
-
   return {
-    components: {
-      ...(agents.length > 0 && { agents }),
-      ...(commands.length > 0 && { commands }),
-      ...(hooks !== undefined && hooks.length > 0 && { hooks }),
-      ...(mcp.length > 0 && { mcp }),
-      ...(skills.length > 0 && { skills }),
-      ...(workflows.names.length > 0 && { workflows: workflows.names }),
-    },
+    workflows: workflows.names,
     notes: [
       ...refusedListedSkillPathMessages(resolved.refusedListedSkillPaths).map((message) =>
         redactAbsolutePaths(message),
       ),
       ...workflows.warnings,
       ...workflowNotes,
-      ...unsetOptionNotes(resolved.declaredUserConfig),
     ],
-    mcpDependency: mcpDependencyOf(Object.values(resolved.declaredMcpServers)),
   };
 }
 
@@ -1205,8 +1233,7 @@ async function composeResolvedComponents(
  * only, never a default or a value; a key passed the schema's identifier
  * pattern at resolution.
  */
-function unsetOptionNotes(schema: UserConfigSchema | undefined): readonly string[] {
-  const { unsetRequired } = resolveOptions(schema);
+function unsetOptionNotes(unsetRequired: readonly string[]): readonly string[] {
   if (unsetRequired.length === 0) {
     return [];
   }
@@ -1399,8 +1426,8 @@ function withoutMcpDependency(row: PluginInfoRow): ComposedRow {
  *   (b) Plugin name not in manifest -> installation record present:
  *       `(installed)` / `(partially-installed)` row built from the
  *       record; no record: `(failed) {not in manifest}`.
- *   (c) Installed -> `(installed)` row + (path source -> resolved
- *       components; other sources -> `components: not resolved`).
+ *   (c) Installed -> `(installed)` row + (path source -> the components
+ *       its record holds; other sources -> `components: not resolved`).
  *   (d) Available (resolveStrict installable) -> `(available)` row.
  *   (e) Unavailable (resolveStrict not installable OR threw) ->
  *       `(unavailable)` row with closed-set reasons.
@@ -1455,8 +1482,8 @@ async function buildBlock(args: {
   // `componentsResolved: true` arm with an EMPTY components map keeps
   // the renderer's switch quiet (no `components: not resolved` marker,
   // no per-kind lines) -- a failure row is its own structural signal;
-  // INFO-05's marker is reserved for external-source `(installed)` /
-  // `(available)` rows.
+  // INFO-05's marker is reserved for the external-source row of a plugin
+  // that is not installed.
   let manifest: MarketplaceManifest;
   try {
     manifest = await loadMarketplaceManifest(mpRecord.manifestPath);
@@ -1491,17 +1518,19 @@ async function buildBlock(args: {
   // rescue that block (BOUND-01) -- which is why `lookupDeclaredPlugin`
   // (D-99-02a) is reachable only on the successful-read path and answers
   // `declared` or `absent`, never "unknown".
-  const installed = await readInstalledRecord(locations, mpRecord, pluginName, mcpImplementation);
+  const installed = await readInstalledRecord({
+    reader,
+    env,
+    locations,
+    mpRecord,
+    pluginName,
+    mcpImplementation,
+    cwd,
+  });
   const lookup = lookupDeclaredPlugin(manifest, pluginName);
   if (lookup.kind === "absent") {
     if (installed !== undefined) {
-      const stateOnly = await buildStateOnlyInstalledRow(
-        reader,
-        pluginName,
-        installed,
-        locations,
-        cwd,
-      );
+      const stateOnly = buildStateOnlyInstalledRow(pluginName, installed);
       return wrapBlock(
         marketplace,
         scope,
@@ -1533,7 +1562,7 @@ async function buildBlock(args: {
   // INFO-05 source-kind gate. `parsedSource` is threaded into both row
   // builders so the not-installable arms can enumerate components from
   // disk against the resolver's not-installable variant when the source
-  // is path-resolvable; non-path sources still emit
+  // is path-resolvable; a non-path source that is not installed still emits
   // `componentsResolved: false`. Computed BEFORE the dependency value
   // because the D-01-32 read below is source-kind-dependent.
   const parsedSource = parsePluginSource((entry as Record<string, unknown>).source);
@@ -1593,14 +1622,13 @@ async function buildBlock(args: {
     const blockFetchCtx = isRecordedButDisabled(installed.record) ? undefined : fetchCtx;
     const composed = await buildInstalledRow({
       reader,
-      env,
       pluginName,
       version: installed.record.version,
       description,
       dependencies,
       entry,
       mpRecord,
-      installedUnsupported: installed.verdict.effective.unsupported,
+      installed,
       parsedSource,
       locations,
       mcpImplementation,
@@ -1651,32 +1679,36 @@ interface InstalledRecordView {
   readonly verdict: Awaited<ReturnType<typeof readRecordMcpVerdict>>;
   /** The run's MCP implementation, whose view `verdict` is. */
   readonly mcpImplementation: ActiveMcpImplementation;
+  /** RMV-04: the components the record holds, which every installed row lists. */
+  readonly inventory: RecordInventory;
 }
 
 /**
- * The block's installation record and its effective MCP verdict, when one
- * exists. `locations` are those of the scope whose state file holds
- * `mpRecord` (UF-1).
+ * The block's installation record, its effective MCP verdict, and the
+ * components it holds, when one exists. `locations` are those of the scope
+ * whose state file holds `mpRecord` (UF-1).
  */
-async function readInstalledRecord(
-  locations: ScopedLocations,
-  mpRecord: MarketplaceRecord,
-  pluginName: string,
-  active: ActiveMcpImplementation,
-): Promise<InstalledRecordView | undefined> {
+async function readInstalledRecord(args: {
+  readonly reader: PluginInfoReader;
+  readonly env: ClaudeEnv;
+  readonly locations: ScopedLocations;
+  readonly mpRecord: MarketplaceRecord;
+  readonly pluginName: string;
+  readonly mcpImplementation: ActiveMcpImplementation;
+  readonly cwd: string;
+}): Promise<InstalledRecordView | undefined> {
+  const { locations, mpRecord, pluginName, mcpImplementation } = args;
   const record = ownValue(mpRecord.plugins, pluginName);
   if (record === undefined) {
     return undefined;
   }
 
-  return {
-    record,
-    verdict: await readRecordMcpVerdict(
-      legacyServersSourceFor(locations, mpRecord, pluginName),
-      active,
-    ),
-    mcpImplementation: active,
-  };
+  const verdict = await readRecordMcpVerdict(
+    legacyServersSourceFor(locations, mpRecord, pluginName),
+    mcpImplementation,
+  );
+  const view = { record, verdict, mcpImplementation };
+  return { ...view, inventory: await composeRecordComponents(args, view) };
 }
 
 /** Recognizes the stub used for an invalid marketplace entry. */
@@ -1700,27 +1732,41 @@ function invalidManifestBlock(args: {
   installed: InstalledRecordView | undefined;
   reason: "invalid manifest" | "unsupported source";
 }): InfoBlock {
-  const { marketplace, scope, marketplaceDetails, entry } = args;
-  const installed = args.installed?.record;
-  const version = installed === undefined ? entry.version : installed.version;
-  const row: PluginInfoRow = {
-    status:
-      args.installed === undefined
-        ? "unavailable"
-        : derivePersistedInstalledStatus(args.installed.verdict.effective.unsupported),
-    name: entry.name,
-    ...(version !== undefined && { version }),
-    ...(entry.description !== undefined && { description: entry.description }),
-    reasons: [args.reason],
-    componentsResolved: false,
-  };
+  const { marketplace, scope, marketplaceDetails, entry, installed } = args;
+  if (installed === undefined) {
+    return wrapBlock(
+      marketplace,
+      scope,
+      marketplaceDetails,
+      {
+        status: "unavailable",
+        name: entry.name,
+        ...(entry.version !== undefined && { version: entry.version }),
+        ...(entry.description !== undefined && { description: entry.description }),
+        reasons: [args.reason],
+        componentsResolved: false,
+      },
+      false,
+    );
+  }
+
+  // RMV-04: an installed plugin lists what its record holds.
+  const composed = recordInstalledRow(
+    { pluginName: entry.name, version: installed.record.version, description: entry.description },
+    {
+      status: derivePersistedInstalledStatus(installed.verdict.effective.unsupported),
+      reasons: [args.reason],
+      notes: [],
+    },
+    installed.inventory,
+  );
   return wrapBlock(
     marketplace,
     scope,
     marketplaceDetails,
-    installed === undefined ? row : applyRecordRowShape(row, installed),
-    false,
-    installed === undefined ? undefined : skipReasonFor(installed, false),
+    applyRecordRowShape(composed.row, installed.record),
+    composed.mcpDependency,
+    skipReasonFor(installed.record, false),
   );
 }
 
@@ -1959,9 +2005,7 @@ function skipReasonFor(
  * `resources.*`.
  *
  * No `description` and no `dependencies`: both are manifest-only metadata and
- * are NOT reconstructed. `componentsResolved: true` is load-bearing -- `false`
- * emits the external-source `components: not resolved` marker, which would
- * deny components this arm actually knows.
+ * are NOT reconstructed.
  *
  * NFR-5 / INFO-12: the parameter list takes no `fetchCtx` and no manifest
  * entry, and the body constructs no probe, so the arm is network-free by
@@ -1975,39 +2019,76 @@ function skipReasonFor(
  * `--fetch` run and once for a bare `info` run -- an assertion that can fail,
  * not a reading of the control flow.
  */
-async function buildStateOnlyInstalledRow(
-  reader: PluginInfoReader,
+function buildStateOnlyInstalledRow(
   pluginName: string,
   installed: InstalledRecordView,
-  locations: ScopedLocations,
-  cwd: string,
-): Promise<ComposedRow> {
-  const { components, degraded, mcpDependency } = await composeStateOnlyComponents(
-    reader,
-    pluginName,
-    installed,
-    locations,
-    cwd,
-  );
+): ComposedRow {
   const { unsupported } = installed.verdict.effective;
-  const row: PluginInfoRow = {
-    status: derivePersistedInstalledStatus(unsupported),
-    name: pluginName,
-    version: installed.record.version,
-    // INFO-10 / D-96-03: absence FIRST, then the kind tokens, then the hooks
-    // read marker LAST. `composeReasons` joins in array order, and
-    // `narrowUnsupportedKinds` stays the sole producer of the kind tokens --
-    // this wraps its output rather than replacing it (the same ordering rule
-    // `list-installed-row.ts::composeInstalledListRow` implements).
-    reasons: [
-      "not in manifest",
-      ...narrowUnsupportedKinds(unsupported),
-      ...(degraded === undefined ? [] : [degraded]),
-    ],
-    componentsResolved: true,
-    components,
+  return recordInstalledRow(
+    { pluginName, version: installed.record.version, description: undefined },
+    {
+      status: derivePersistedInstalledStatus(unsupported),
+      // INFO-10 / D-96-03: absence FIRST, then the kind tokens, and
+      // `recordInstalledRow` puts the hooks read marker LAST. `composeReasons`
+      // joins in array order, and `narrowUnsupportedKinds` stays the sole
+      // producer of the kind tokens (the same ordering rule
+      // `list-installed-row.ts::composeInstalledListRow` implements).
+      reasons: ["not in manifest", ...narrowUnsupportedKinds(unsupported)],
+      notes: [],
+    },
+    installed.inventory,
+  );
+}
+
+/**
+ * RMV-04: what the catalog says of an installed plugin. The row's status,
+ * reasons, file advisories, and dependencies come from it; its components
+ * come from the record.
+ */
+interface InstalledCatalogFacts {
+  /** GIT-03: `failed` is the lock-held outcome of `info --fetch`. */
+  readonly status: "installed" | "partially-installed" | "failed";
+  readonly reasons: readonly ContentReason[];
+  /** WR-09: the advisories of the plugin's current files. */
+  readonly notes: readonly string[];
+  readonly dependencies?: readonly string[];
+}
+
+/**
+ * RMV-04 / INFO-11 / D-96-01: the row of an installed plugin. Its component
+ * lines, its option note, and the MCP dependency of its `requires:` line come
+ * from the record; the rest comes from `facts`. The record's hooks read
+ * marker follows the catalog's reasons, and the record's option note follows
+ * the catalog's advisories. `componentsResolved: true` is load-bearing --
+ * `false` emits the `components: not resolved` marker, which would deny
+ * components the record holds.
+ */
+function recordInstalledRow(
+  identity: {
+    readonly pluginName: string;
+    readonly version: string;
+    readonly description: string | undefined;
+  },
+  facts: InstalledCatalogFacts,
+  inventory: RecordInventory,
+): ComposedRow {
+  const { description } = identity;
+  const reasons =
+    inventory.degraded === undefined ? facts.reasons : [...facts.reasons, inventory.degraded];
+  return {
+    row: {
+      status: facts.status,
+      name: identity.pluginName,
+      version: identity.version,
+      ...(description !== undefined && { description }),
+      ...(reasons.length > 0 && { reasons }),
+      ...advisoryFields([...facts.notes, ...inventory.notes]),
+      componentsResolved: true,
+      components: inventory.components,
+      ...(facts.dependencies !== undefined && { dependencies: facts.dependencies }),
+    },
+    mcpDependency: inventory.mcpDependency,
   };
-  return { row, mcpDependency };
 }
 
 /**
@@ -2023,54 +2104,69 @@ function derivePersistedInstalledStatus(
   return unsupported.length > 0 ? "partially-installed" : "installed";
 }
 
-/**
- * INFO-11 / D-96-01: the component inventory for the state-only arm, read from
- * the five name-list `resources` arrays. The names render VERBATIM as the
- * Pi-generated installed names (`<plugin>-<skill>`, `<plugin>:<command>`,
- * `pi-claude-marketplace-<plugin>-<agent>`, `<plugin>:<workflow>`); MCP servers
- * are the sole exception by data shape, holding their raw source keys. There is
- * no reverse-mapping to the manifest-backed arm's source names -- the
- * divergence is documented in the output catalog, not engineered away.
- *
- * WFLW-04: `workflows` comes from the record for the same reason every other
- * name-list kind does, and it is the only inventory there is -- the saved
- * directory the envelopes live in is shared with the user's own workflows and
- * with every other plugin, so listing it would attribute foreign names to this
- * plugin. This arm runs NO discovery: it reads no plugin source and opens no
- * script, which is what keeps it network-free and manifest-free by signature.
- *
- * Sorting reuses `discoverComponentNames`' comparator so the two surfaces
- * order identically. Entries are copied, never de-duplicated: `resources.*` is
- * the record of what was materialized, and hiding a duplicate would hide a
- * real state defect.
- *
- * INFO-11 / D-96-03: the `hooks` kind is the one kind the record cannot supply
- * on its own -- it holds a container slug, so the entries are read back from
- * the materialized configuration. That read is the only disk access this arm
- * makes, and its failure surfaces as the `degraded` reason the caller appends to
- * the row rather than as a missing block the operator cannot see. The read
- * returns a discriminated result, so "no container recorded", "container listed
- * as empty" and "container unlistable" cannot be conflated here.
- */
-async function composeStateOnlyComponents(
-  reader: PluginInfoReader,
-  pluginName: string,
-  installed: InstalledRecordView,
-  locations: ScopedLocations,
-  cwd: string,
-): Promise<{
+/** RMV-04: the components an installation record holds, as an installed row lists them. */
+interface RecordInventory {
   readonly components: Extract<PluginInfoRow, { componentsResolved: true }>["components"];
+  /** D-96-03: the reason a record without `hookEntries` gets when its staged hooks cannot be read. */
   readonly degraded?: ContentReason;
   /**
    * D-P3-08 / P3-DC-24: the MCP dependency of the recorded servers, or the
    * adapter alone over the staged servers when they cannot be read.
    */
   readonly mcpDependency: McpDependency | false;
-}> {
+  /** D-PG10-06: the line that names the record's unset required options. */
+  readonly notes: readonly string[];
+}
+
+/**
+ * RMV-04 / INFO-11 / D-96-01: the one source of an installed plugin's
+ * components, whatever its source kind and whether or not the marketplace
+ * still lists it, read from the installation record and never from the
+ * plugin's files, as Claude Code lists an installed plugin's own copy. The
+ * five name-list `resources` arrays render VERBATIM as the Pi-generated
+ * installed names (`<plugin>-<skill>`, `<plugin>:<command>`,
+ * `pi-claude-marketplace-<plugin>-<agent>`, `<plugin>:<workflow>`); MCP servers
+ * are the sole exception by data shape, holding their raw source keys. A
+ * plugin that is not installed shows source names instead, which the output
+ * catalog documents.
+ *
+ * WFLW-04: `workflows` comes from the record for the same reason every other
+ * name-list kind does -- the saved directory the envelopes live in is shared
+ * with the user's own workflows and with every other plugin, so listing it
+ * would attribute foreign names to this plugin. No discovery runs here: it
+ * reads no plugin source and opens no script.
+ *
+ * Sorting reuses `discoverComponentNames`' comparator so the two surfaces
+ * order identically. Entries are copied, never de-duplicated: `resources.*` is
+ * the record of what was materialized, and hiding a duplicate would hide a
+ * real state defect.
+ *
+ * D-PG10-06: the option note names the required options the record declares
+ * with no default, from the record's stored `userConfig`.
+ *
+ * INFO-11 / D-96-03: hook entries come from `hookEntries`. A record without
+ * them is the one case read from disk: its container slug names the staged
+ * configuration, whose entries are read back. That read's failure surfaces as
+ * the `degraded` reason the row appends rather than as a missing block the
+ * operator cannot see. The read returns a discriminated result, so "no
+ * container recorded", "container listed as empty" and "container unlistable"
+ * cannot be conflated here.
+ */
+async function composeRecordComponents(
+  args: {
+    readonly reader: PluginInfoReader;
+    readonly env: ClaudeEnv;
+    readonly pluginName: string;
+    readonly locations: ScopedLocations;
+    readonly cwd: string;
+  },
+  installed: Omit<InstalledRecordView, "inventory">,
+): Promise<RecordInventory> {
+  const { reader, env, pluginName, locations, cwd } = args;
   const { record } = installed;
   const agents = sortComponentNames(record.resources.agents);
   const commands = sortComponentNames(record.resources.prompts);
-  const mcp = stateOnlyMcpEntries(pluginName, installed);
+  const mcp = recordMcpEntries(pluginName, installed, env);
   const skills = sortComponentNames(record.resources.skills);
   const workflows = sortComponentNames(record.resources.workflows);
   // D-100-03 / ENBL-12 read ladder: the record wins when it carries the key,
@@ -2105,6 +2201,7 @@ async function composeStateOnlyComponents(
     },
     ...(hooksRead.kind === "degraded" && { degraded: hooksRead.reason }),
     mcpDependency: recordMcpDependency(installed.verdict.recorded, record),
+    notes: unsetOptionNotes(recordedOptionsOf(record).unsetRequired),
   };
 }
 
@@ -2114,10 +2211,15 @@ async function composeStateOnlyComponents(
  * are written, and the blocked ones are left out with their feature. When the
  * recorded servers cannot be read, the stored verdict stands (MREC-02): the
  * arm shows the servers install staged and leaves none out.
+ *
+ * AVAR-04 / AVAR-05: each written server's stored config is scanned against
+ * `env` for its unset and withheld variable names, as the resolved arm scans
+ * a declared one. Servers that cannot be read have no config to scan.
  */
-function stateOnlyMcpEntries(
+function recordMcpEntries(
   pluginName: string,
-  installed: InstalledRecordView,
+  installed: Omit<InstalledRecordView, "inventory">,
+  env: ClaudeEnv,
 ): readonly McpServerSummaryEntry[] {
   const { mcpImplementation } = installed;
   const { recorded, effective } = installed.verdict;
@@ -2126,8 +2228,17 @@ function stateOnlyMcpEntries(
   }
 
   const leftOut = new Set(effective.blocked.map(({ server }) => server));
-  const written = recorded.servers.map(({ name }) => name).filter((name) => !leftOut.has(name));
-  return composeMcpEntries(pluginName, mcpImplementation, written, effective.blocked);
+  const written = recorded.servers.filter(({ name }) => !leftOut.has(name));
+  const scans = new Map(
+    written.map(({ name, config }) => [name, scanClaudeServerVariables(config, env)]),
+  );
+  return composeMcpEntries(
+    pluginName,
+    mcpImplementation,
+    written.map(({ name }) => name),
+    effective.blocked,
+    scans,
+  );
 }
 
 /** The `discoverComponentNames` ordering, applied to a persisted name list. */
@@ -2155,7 +2266,7 @@ function compareComponentNames(a: string, b: string): number {
  *
  * AVAR-04 / AVAR-05: `scans` holds each written server's unset and withheld
  * variable names, which the entry carries only when non-empty. The record arm
- * passes no scans, because the record holds no server configs.
+ * passes no scans only when the recorded servers cannot be read.
  */
 function composeMcpEntries(
   pluginName: string,
@@ -2231,14 +2342,9 @@ type NotInstallableRowFields =
  * back to `componentsResolved: false` with `narrowProbeError(err)`
  * appended to the resolver reasons.
  *
- * Called from two arms:
- *   - `buildInstalledRow` when the state record says installed but
- *     `resolveStrict` returned the not-installable variant
- *     (persistence-vs-disk disagreement -- the marketplace clone
- *     changed, or the manifest now declares an unsupported field).
- *   - `buildNotInstalledRow` when the plugin is not installed and
- *     `resolveStrict` returned the not-installable variant (path
- *     source with unsupported manifest fields / unsupported hooks).
+ * Called from `buildNotInstalledRow` when the plugin is not installed and
+ * `resolveStrict` returned the not-installable variant (path source with
+ * unsupported manifest fields / unsupported hooks).
  */
 async function buildNotInstallablePathRowFields(
   reader: PluginInfoReader,
@@ -2473,33 +2579,19 @@ function buildNonInstallableRowFields(
 }
 
 /**
- * WR-02 / D-66-01: build the `(installed)` / `(partially-installed)` row for a
- * NON-PATH source (github / npm / url / git-subdir). INFO-05 defers LIVE
- * component resolution for these sources to preserve NFR-5 (never fetch), so
- * `componentsResolved: false` is always emitted. The install-time
- * `compatibility.unsupported` record, however, was persisted AT INSTALL and is
- * read OFFLINE here -- the SAME single deriver `list` reads (list.ts
- * partially-installed branch). A recorded-installed non-path plugin whose install
- * dropped one or more components therefore reports `(partially-installed)` here too,
- * so `info` and `list` never diverge on the derived partial state for non-path
- * sources.
+ * FSTAT-01 / D-66-01: the facts of an installed plugin whose files info does
+ * not read -- a non-path source, which INFO-05 never fetches (NFR-5), or a git
+ * source whose clone is cold or no longer resolves installable (D-78-04). The
+ * `compatibility.unsupported` kinds the install recorded give the status,
+ * through the same single deriver `list` reads, so `info` and `list` never
+ * diverge on the derived partial state.
  */
-function buildNonPathInstalledRow(
-  pluginName: string,
-  version: string | undefined,
-  description: string | undefined,
-  installedUnsupported: readonly string[],
-): PluginInfoRow {
+function recordVerdictFacts(installedUnsupported: readonly string[]): InstalledCatalogFacts {
   const status = derivePersistedInstalledStatus(installedUnsupported);
   return {
     status,
-    name: pluginName,
-    ...(version !== undefined && { version }),
-    ...(description !== undefined && { description }),
-    ...(status === "partially-installed" && {
-      reasons: narrowUnsupportedKinds(installedUnsupported),
-    }),
-    componentsResolved: false,
+    reasons: status === "partially-installed" ? narrowUnsupportedKinds(installedUnsupported) : [],
+    notes: [],
   };
 }
 
@@ -2647,86 +2739,42 @@ function foldFetchOrProbeError(err: unknown): ContentReason {
 }
 
 /**
- * RSTA-04 / D-78-04 / INFO-05 / NFR-5: build the `(installed)` /
- * `(partially-installed)` row for an installed git source (url / git-subdir /
- * github) by resolving its WARM clone fs-only. `makePresenceProbe(locations)`
- * returns `materialized` for a WARM clone/mirror, whose `pluginRoot` is the
- * on-disk tree; `resolveStrict` (probe injected) then enumerates components:
- *   - `installable` -> `(installed)` with components resolved fs-only from the
- *     warm `pluginRoot`.
- *   - non-installable -> the recorded `buildNonPathInstalledRow` marker (the
- *     install itself succeeded; a live resolver defect does not un-install it).
- * A COLD/missing clone (`not-cached`) OR a `resolveStrict` /
- * `composeResolvedComponents` throw preserves the D-78-04 degrade -- the
- * recorded `(installed)` / `(partially-installed)` status holds, NEVER `(remote)`
- * (that derives only on the not-installed path) nor `(unavailable)`. No network
- * for bare info; on an unpinned `info --fetch` the lock covers the materialize
- * and the row read (GLK-05).
+ * RSTA-04 / D-78-04 / RMV-04 / NFR-5: build the row of an installed git source
+ * (url / git-subdir / github). Its component lines come from the record, as
+ * every installed row's do; its clone gives only the catalog's facts.
+ * `makePresenceProbe(locations)` returns `materialized` for a WARM
+ * clone/mirror, whose `pluginRoot` is the on-disk tree:
+ *   - `installable` -> `(installed)` with the WR-09 advisories of the warm tree.
+ *   - non-installable -> the record's status (the install itself succeeded; a
+ *     live resolver defect does not un-install it).
+ * A COLD/missing clone (`not-cached`) OR a resolve or read throw keeps the
+ * record's `(installed)` / `(partially-installed)` status, NEVER `(remote)`
+ * (that derives only on the not-installed path) nor `(unavailable)`. No
+ * network for bare info; on an unpinned `info --fetch` the lock covers the
+ * materialize and the row read (GLK-05).
  */
 async function buildInstalledGitRow(opts: {
   reader: PluginInfoReader;
-  readonly env: ClaudeEnv;
   pluginName: string;
-  version: string | undefined;
+  version: string;
   description: string | undefined;
   dependencies: readonly string[] | undefined;
   entry: MarketplaceManifest["plugins"][number];
   mpRecord: MarketplaceRecord;
-  /** D-P3-05: the record's effective `unsupported` kinds for the run's implementation. */
-  readonly installedUnsupported: readonly string[];
+  readonly installed: InstalledRecordView;
   gitSource: GitBackedSource;
   locations: ScopedLocations;
   readonly mcpImplementation: ActiveMcpImplementation;
   fetchCtx?: InfoFetchContext;
 }): Promise<ComposedRow> {
-  const {
-    reader,
-    env,
-    pluginName,
-    version,
-    description,
-    dependencies,
-    entry,
-    mpRecord,
-    installedUnsupported,
-    gitSource,
-    locations,
-    mcpImplementation,
-    fetchCtx,
-  } = opts;
-  // A fetch throw is caught below and preserves the recorded status (D-78-04).
+  const { pluginName, version, description, installed, gitSource, locations, fetchCtx } = opts;
+  // D-P3-05: the record's effective `unsupported` kinds for the run's implementation.
+  const recorded = recordVerdictFacts(installed.verdict.effective.unsupported);
+  let facts = recorded;
   try {
-    return await runFetchLocked(locations, fetchCtx, gitSource, async (presence) => {
-      if (presence.kind === "materialized") {
-        // MREC-04: the active implementation's view of the warm tree.
-        const resolved = resolutionFor(
-          await resolveStrict(entry, {
-            marketplaceRoot: mpRecord.marketplaceRoot,
-            marketplaceName: mpRecord.name,
-            marketplaceSource: mpRecord.source,
-            readFileText: (filePath) => reader.readTextFile(filePath),
-            // The tree the probe just materialized; probing again would fetch twice.
-            resolveGitPluginRoot: () => Promise.resolve(presence),
-          }),
-          mcpImplementation,
-        );
-        if (resolved.state === "installable") {
-          return buildResolvedInstalledRow(reader, env, presence.pluginRoot, resolved, {
-            pluginName,
-            version,
-            description,
-            dependencies,
-            mcpImplementation,
-          });
-        }
-      }
-
-      // COLD / missing clone or a non-installable warm resolve: preserve the
-      // recorded install status (D-78-04) with `components: not resolved`.
-      return withoutMcpDependency(
-        buildNonPathInstalledRow(pluginName, version, description, installedUnsupported),
-      );
-    });
+    facts = await runFetchLocked(locations, fetchCtx, gitSource, (presence) =>
+      installedGitFacts(opts, presence, recorded),
+    );
   } catch (err) {
     // GHB-03: an invalid GitHub base override fails the command. Bare info
     // never reads the variable, so this only fires for `info --fetch`.
@@ -2739,87 +2787,96 @@ async function buildInstalledGitRow(opts: {
     // not-installed arm) -- otherwise a failed `--fetch` would render
     // byte-identical to bare info.
     if (err instanceof StateLockHeldError || err instanceof StateLockCompromisedError) {
-      return withoutMcpDependency(lockHeldRow(pluginName, version));
+      return recordInstalledRow(
+        { pluginName, version, description: undefined },
+        { status: "failed", reasons: ["lock held"], notes: [] },
+        installed.inventory,
+      );
     }
 
     if (fetchCtx !== undefined) {
-      const base = buildNonPathInstalledRow(pluginName, version, description, installedUnsupported);
-      return withoutMcpDependency({
-        ...base,
-        reasons: [...(base.reasons ?? []), foldFetchOrProbeError(err)],
-      });
+      facts = { ...recorded, reasons: [...recorded.reasons, foldFetchOrProbeError(err)] };
     }
   }
 
-  // A bare-info probe/read throw: preserve the recorded install status (D-78-04).
-  return withoutMcpDependency(
-    buildNonPathInstalledRow(pluginName, version, description, installedUnsupported),
-  );
+  return recordInstalledRow({ pluginName, version, description }, facts, installed.inventory);
 }
 
 /**
- * Build the `(installed)` row of a plugin that resolved installable, with its
- * components read from `pluginRoot`.
+ * RSTA-04 / D-78-04: the catalog's facts of an installed git source, read from
+ * its warm clone. A cold clone, or a warm tree that no longer resolves
+ * installable, keeps the record's facts.
  */
-async function buildResolvedInstalledRow(
-  reader: PluginInfoReader,
-  env: ClaudeEnv,
-  pluginRoot: string,
-  resolved: ResolvedPluginInstallable,
-  row: {
+async function installedGitFacts(
+  opts: {
+    readonly reader: PluginInfoReader;
     readonly pluginName: string;
-    readonly version: string | undefined;
-    readonly description: string | undefined;
     readonly dependencies: readonly string[] | undefined;
+    readonly entry: MarketplaceManifest["plugins"][number];
+    readonly mpRecord: MarketplaceRecord;
     readonly mcpImplementation: ActiveMcpImplementation;
   },
-): Promise<ComposedRow> {
-  const { pluginName, version, description, dependencies, mcpImplementation } = row;
-  const composed = await composeResolvedComponents(
-    reader,
-    env,
-    pluginRoot,
-    resolved,
-    pluginName,
-    mcpImplementation,
+  presence: GitPluginRootResult,
+  recorded: InstalledCatalogFacts,
+): Promise<InstalledCatalogFacts> {
+  if (presence.kind !== "materialized") {
+    return recorded;
+  }
+
+  const { reader, mpRecord } = opts;
+  // MREC-04: the active implementation's view of the warm tree.
+  const resolved = resolutionFor(
+    await resolveStrict(opts.entry, {
+      marketplaceRoot: mpRecord.marketplaceRoot,
+      marketplaceName: mpRecord.name,
+      marketplaceSource: mpRecord.source,
+      readFileText: (filePath) => reader.readTextFile(filePath),
+      // The tree the probe just materialized; probing again would fetch twice.
+      resolveGitPluginRoot: () => Promise.resolve(presence),
+    }),
+    opts.mcpImplementation,
   );
+  return resolved.state === "installable"
+    ? installableFacts(opts.pluginName, presence.pluginRoot, resolved, opts.dependencies)
+    : recorded;
+}
+
+/**
+ * WR-09 / RMV-04: the catalog's facts of an installed plugin whose current
+ * files resolve installable: the `installed` status, the file advisories of
+ * those files, and the declared dependencies.
+ */
+async function installableFacts(
+  pluginName: string,
+  pluginRoot: string,
+  resolved: ResolvedPluginInstallable,
+  dependencies: readonly string[] | undefined,
+): Promise<InstalledCatalogFacts> {
+  const { notes } = await previewFileAdvisories(pluginName, pluginRoot, resolved);
   return {
-    row: {
-      status: "installed",
-      name: pluginName,
-      ...(version !== undefined && { version }),
-      ...(description !== undefined && { description }),
-      ...advisoryFields(composed.notes),
-      componentsResolved: true,
-      components: composed.components,
-      ...(dependencies !== undefined && { dependencies }),
-    },
-    mcpDependency: composed.mcpDependency,
+    status: "installed",
+    reasons: [],
+    notes,
+    ...(dependencies !== undefined && { dependencies }),
   };
 }
 
 /**
- * Build an `(installed)` row. When the source kind is `"path"` (the
- * only locally resolvable kind), run `resolveStrict` to compute the
- * per-kind component arrays + sort them. For all other source kinds,
- * emit `componentsResolved: false` (INFO-05 marker) via
- * `buildNonPathInstalledRow`. When `resolveStrict` returns the
- * not-installable variant for a path source,
- * `buildNotInstallablePathRowFields` still enumerates components from
- * disk so the row exposes the `{<reason>}` brace alongside the per-kind
- * component lines instead of `not resolved`.
+ * Build an `(installed)` row. RMV-04: every source kind lists the components
+ * its record holds. A path source's current files give the catalog's facts
+ * (`installedPathFacts`), a git source's warm clone gives them
+ * (`buildInstalledGitRow`), and any other source kind, which info never reads
+ * (INFO-05, NFR-5), takes the record's status (`recordVerdictFacts`).
  */
 async function buildInstalledRow(opts: {
   reader: PluginInfoReader;
-  readonly env: ClaudeEnv;
   pluginName: string;
-  version: string | undefined;
+  version: string;
   description: string | undefined;
   dependencies: readonly string[] | undefined;
   entry: MarketplaceManifest["plugins"][number];
   mpRecord: MarketplaceRecord;
-  /** D-P3-05: the record's effective `unsupported` kinds for the run's implementation. */
-  readonly installedUnsupported: readonly string[];
+  readonly installed: InstalledRecordView;
   parsedSource: ParsedSource;
   locations: ScopedLocations;
   readonly mcpImplementation: ActiveMcpImplementation;
@@ -2827,36 +2884,29 @@ async function buildInstalledRow(opts: {
 }): Promise<ComposedRow> {
   const {
     reader,
-    env,
     pluginName,
     version,
     description,
     dependencies,
     entry,
     mpRecord,
-    installedUnsupported,
+    installed,
     parsedSource,
     locations,
     mcpImplementation,
     fetchCtx,
   } = opts;
   if (!isLocallyResolvable(parsedSource)) {
-    // RSTA-04 / D-78-04: a git source with a WARM clone resolves its components
-    // fs-only (amends INFO-05); a COLD/missing clone keeps the recorded
-    // `(installed)` / `(partially-installed)` marker via `buildNonPathInstalledRow`
-    // -- it NEVER regresses to `(remote)` (that derives only on the not-installed
-    // path) nor to `(unavailable)`.
     if (isGitSource(parsedSource)) {
       return buildInstalledGitRow({
         reader,
-        env,
         pluginName,
         version,
         description,
         dependencies,
         entry,
         mpRecord,
-        installedUnsupported,
+        installed,
         gitSource: parsedSource,
         locations,
         mcpImplementation,
@@ -2864,11 +2914,46 @@ async function buildInstalledRow(opts: {
       });
     }
 
-    return withoutMcpDependency(
-      buildNonPathInstalledRow(pluginName, version, description, installedUnsupported),
+    // D-P3-05: the record's effective `unsupported` kinds for the run's implementation.
+    return recordInstalledRow(
+      { pluginName, version, description },
+      recordVerdictFacts(installed.verdict.effective.unsupported),
+      installed.inventory,
     );
   }
 
+  const facts = await installedPathFacts({
+    reader,
+    pluginName,
+    dependencies,
+    entry,
+    source: { marketplaceRoot: mpRecord.marketplaceRoot, parsedSource },
+    mpRecord,
+    mcpImplementation,
+  });
+  return recordInstalledRow({ pluginName, version, description }, facts, installed.inventory);
+}
+
+/**
+ * RMV-04: the catalog's facts of an installed path-source plugin, read from
+ * its current files: the status, the reasons, the WR-09 file advisories, and,
+ * for an installable plugin, the dependencies. Its components and option note
+ * come from the record instead.
+ *
+ * A failure to resolve or read the plugin -- an escaping plugin root
+ * (NFR-10) included -- keeps the status `installed`, because the record
+ * confirms the install, and names the failure through `narrowProbeError`.
+ */
+async function installedPathFacts(opts: {
+  readonly reader: PluginInfoReader;
+  readonly pluginName: string;
+  readonly dependencies: readonly string[] | undefined;
+  readonly entry: MarketplaceManifest["plugins"][number];
+  readonly source: PathSourceInMarketplace;
+  readonly mpRecord: MarketplaceRecord;
+  readonly mcpImplementation: ActiveMcpImplementation;
+}): Promise<InstalledCatalogFacts> {
+  const { reader, pluginName, dependencies, entry, mpRecord } = opts;
   try {
     // MREC-04 / D-P3-05: the active implementation's view decides the row.
     const resolved = resolutionFor(
@@ -2878,64 +2963,52 @@ async function buildInstalledRow(opts: {
         marketplaceSource: mpRecord.source,
         readFileText: (filePath) => reader.readTextFile(filePath),
       }),
-      mcpImplementation,
+      opts.mcpImplementation,
     );
     if (resolved.state === "installable") {
-      return await buildResolvedInstalledRow(reader, env, resolved.pluginRoot, resolved, {
-        pluginName,
-        version,
-        description,
-        dependencies,
-        mcpImplementation,
-      });
+      return await installableFacts(pluginName, resolved.pluginRoot, resolved, dependencies);
     }
 
-    // resolveStrict returned a non-installable arm but the state record says
-    // installed -- the marketplace clone changed, OR the manifest now
-    // declares an unsupported field (`lspServers`) or a structural defect
-    // (malformed hooks/manifest). FSTAT-07 / D-66-04: a `partially-available`
-    // re-resolve of a recorded-installed plugin is the derived
-    // `partially-installed` state -- the install was partially completed with one or
-    // more components dropped, so it reports `(partially-installed)` with the
-    // dropped-component detail. `unavailable` keeps `(installed)` (D-64-05:
-    // only `partially-available` maps to partially-installed); info never emits
-    // `partially-upgradable` (that is a list-inventory-only concept).
-    // `partially-available` reads its component payload directly; `unavailable`
-    // re-derives independently (D-64-05).
-    const { fields, mcpDependency } = await buildNonInstallableRowFields(
-      reader,
-      env,
-      pluginName,
-      resolved,
-      entry,
-      { marketplaceRoot: mpRecord.marketplaceRoot, parsedSource },
-      mcpImplementation,
-    );
-    return {
-      row: {
-        status: resolved.state === "partially-available" ? "partially-installed" : "installed",
-        name: pluginName,
-        ...(version !== undefined && { version }),
-        ...(description !== undefined && { description }),
-        ...fields,
-      },
-      mcpDependency,
-    };
+    return await nonInstallablePathFacts(pluginName, resolved, entry, opts.source);
   } catch (err) {
-    // Probe failure on disk -- classify the underlying failure via
-    // `narrowProbeError`. Status stays `installed` (state record
-    // confirms the install); the `{reason}` brace makes the
-    // persistence-vs-disk disagreement explicit and prevents byte-
-    // identical render with a deliberate external-source defer.
-    const reasons: readonly ContentReason[] = [narrowProbeError(err)];
-    return withoutMcpDependency({
-      status: "installed",
-      name: pluginName,
-      ...(version !== undefined && { version }),
-      ...(description !== undefined && { description }),
-      reasons,
-      componentsResolved: false,
-    });
+    return { status: "installed", reasons: [narrowProbeError(err)], notes: [] };
+  }
+}
+
+/**
+ * FSTAT-07 / D-66-04: the catalog's facts of an installed path-source plugin
+ * that no longer resolves installable -- the marketplace clone changed, or the
+ * manifest now declares an unsupported field (`lspServers`) or a structural
+ * defect (malformed hooks or manifest). A `partially-available` re-resolve is
+ * the derived `partially-installed` state, with the dropped kinds as reasons;
+ * `unavailable` keeps `installed` with the resolver's notes as reasons
+ * (D-64-05). Info never emits `partially-upgradable`, a list-only concept.
+ *
+ * The `unavailable` arm carries no component paths (NFR-7), so its advisories
+ * read the entry's declared agents and workflows paths (D-64-05). An advisory
+ * read failure appends its reason and keeps the row. NFR-10: an escaping
+ * plugin root throws to the caller.
+ */
+async function nonInstallablePathFacts(
+  pluginName: string,
+  resolved: ResolvedPluginPartiallyAvailable | ResolvedPluginUnavailable,
+  entry: MarketplaceManifest["plugins"][number],
+  source: PathSourceInMarketplace,
+): Promise<InstalledCatalogFacts> {
+  const partial = resolved.state === "partially-available";
+  const status = partial ? "partially-installed" : "installed";
+  const reasons = partial
+    ? narrowUnsupportedKinds(resolved.unsupported)
+    : narrowResolverNotes(resolved.notes);
+  const pluginRoot = await derivePluginRootForInfo(source.marketplaceRoot, source.parsedSource);
+  const paths = partial
+    ? resolved
+    : { componentPaths: deriveLenientComponentPaths(entry, undefined) };
+  try {
+    const { notes } = await previewFileAdvisories(pluginName, pluginRoot, paths);
+    return { status, reasons, notes };
+  } catch (err) {
+    return { status, reasons: [...reasons, narrowProbeError(err)], notes: [] };
   }
 }
 
@@ -3247,8 +3320,8 @@ async function buildWarmGitNonInstallableRow(
 /**
  * Build the row for a plugin that is NOT in the state's installed
  * bucket. `resolveStrict` decides between `(available)`, `(partially-available)`, and
- * `(unavailable)`; the per-kind component arrays follow the same
- * INFO-05 source-kind gate as the installed row.
+ * `(unavailable)`; the per-kind component arrays follow the INFO-05
+ * source-kind gate.
  */
 async function buildNotInstalledRow(opts: {
   reader: PluginInfoReader;

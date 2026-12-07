@@ -146,21 +146,21 @@ Feature: Hook matchers
       | Done. |      |                                |
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
-      | kind                           | plugin-info                                                                                                            |
-      | marketplace details autoupdate | false                                                                                                                  |
-      | marketplace name               | fixtures                                                                                                               |
-      | marketplace scope              | project                                                                                                                |
-      | needs reload                   | false                                                                                                                  |
-      | plugin components hooks        | [{"event":"PreToolUse","matcher":"^Ba.*"},{"kind":"lenient","event":"PreToolUse","supported":false,"matcher":"["}] |
-      | plugin components resolved     | true                                                                                                                   |
-      | plugin components skills       | demo-skill                                                                                                             |
-      | plugin id                      | demo@fixtures                                                                                                          |
-      | plugin name                    | demo                                                                                                                   |
-      | plugin reasons                 | unsupported hooks                                                                                                      |
-      | plugin scope                   | project                                                                                                                |
-      | plugin status                  | partially-installed                                                                                                    |
-      | plugin version                 | 1.0.0                                                                                                                  |
-      | severity                       | info                                                                                                                   |
+      | kind                           | plugin-info                                |
+      | marketplace details autoupdate | false                                      |
+      | marketplace name               | fixtures                                   |
+      | marketplace scope              | project                                    |
+      | needs reload                   | false                                      |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"^Ba.*"}] |
+      | plugin components resolved     | true                                       |
+      | plugin components skills       | demo-skill                                 |
+      | plugin id                      | demo@fixtures                              |
+      | plugin name                    | demo                                       |
+      | plugin reasons                 | unsupported hooks                          |
+      | plugin scope                   | project                                    |
+      | plugin status                  | partially-installed                        |
+      | plugin version                 | 1.0.0                                      |
+      | severity                       | info                                       |
     When the user prompts "run the echo"
     Then the hooks record these runs:
       | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |

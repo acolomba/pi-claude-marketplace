@@ -257,7 +257,13 @@ test("hands the status stamp the project's untrusted answer, so a project server
   const workspace = await createHermeticWorkspace(t, "untrusted");
   await seedScope(workspace, "project", workspace.projectRoot, "1.0.0", {
     alpha: buildInstalledPluginRecord(
-      { version: "1.0.0", resolvedSource: "./alpha" },
+      {
+        version: "1.0.0",
+        // UF-1: the stored servers are read only for a plugin root inside its
+        // marketplace, where an install leaves it.
+        resolvedSource: path.join(workspace.cwd, "mp-src-project", "alpha"),
+        mcpServerConfigs: [{ name: "api", config: { command: "node" } }],
+      },
       { skills: [], prompts: [], agents: [], mcpServers: ["api"], hooks: [], workflows: [] },
     ),
   });

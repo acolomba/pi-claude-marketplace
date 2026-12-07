@@ -759,7 +759,6 @@ test("constructs the converge operation without using its owners or starting asy
 async function installHooksDeclaringPlugin(
   t: TestContext,
   prefix: string,
-  commandName?: string,
 ): Promise<{
   readonly cwd: string;
   readonly runtime: ReturnType<typeof createHooksRuntime>;
@@ -778,7 +777,6 @@ async function installHooksDeclaringPlugin(
     hooksJson: {
       PreToolUse: [{ matcher: "", hooks: [{ type: "command", command: "echo hello" }] }],
     },
-    ...(commandName !== undefined && { commandName }),
   });
   const { ctx, run } = makeCtx();
   await createInstallOperation(
@@ -1157,14 +1155,24 @@ test("fetchPlugins answers a warm pinned source from the bound status capability
 
 // INFO-02 / D-100-01: the composed info command runs against the real
 // read-only filesystem capability this module binds. BOTH members are
-// exercised by one installed plugin that declares a command and a hooks
-// config: the hook summary comes from `readTextFile` over `hooks.json`, and
-// the command inventory from `listDirectory` over the plugin's `commands/`
-// directory, which is why the fixture declares one.
+// exercised by one plugin that is not installed and declares a command and a
+// hooks config: the hook summary comes from `readTextFile` over `hooks.json`,
+// and the command inventory from `listDirectory` over the plugin's
+// `commands/` directory, which is why the fixture declares one. An installed
+// plugin would list what its record holds instead (RMV-04).
 
-test("getPluginInfo reports the installed plugin through the bound reader capability", async (t) => {
+test("getPluginInfo reports an available plugin through the bound reader capability", async (t) => {
   // arrange
-  const { cwd } = await installHooksDeclaringPlugin(t, "info-operation-", "c1");
+  const { cwd } = await createHermeticEnvironment(t, "info-operation-");
+  await seedHooksDeclaringPlugin({
+    cwd,
+    marketplace: "mp",
+    plugin: "p1",
+    hooksJson: {
+      PreToolUse: [{ matcher: "", hooks: [{ type: "command", command: "echo hello" }] }],
+    },
+    commandName: "c1",
+  });
   const { ctx, run, notifications } = makeCtx();
 
   // act
@@ -1184,7 +1192,7 @@ test("getPluginInfo reports the installed plugin through the bound reader capabi
     {
       message: [
         "● mp [project] <no autoupdate>",
-        "  ● p1 v0.0.1 (installed)",
+        "  ○ p1 v0.0.1 (available)",
         "    commands: c1",
         "    hooks:",
         "      PreToolUse()",

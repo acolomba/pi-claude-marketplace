@@ -544,7 +544,7 @@ Marketplaces can declare remote plugins hosted in a different Git repository. Yo
 /claude:plugin list --remote
 ```
 
-This extension fetches remote plugin repositories only when needed. So `/claude:plugin info` does not resolve their components. To fetch the repository of one plugin, pass the `--fetch` option.
+This extension fetches remote plugin repositories only when needed. So `/claude:plugin info` does not resolve the components of a remote plugin that is not installed. To fetch the repository of one plugin, pass the `--fetch` option.
 
 ```text
 /claude:plugin info 2crunch-api-security-testing@claude-plugins-official --fetch
