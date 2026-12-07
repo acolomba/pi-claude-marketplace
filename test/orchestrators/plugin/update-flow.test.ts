@@ -496,6 +496,12 @@ async function seedGitUpdateMarketplace(opts: {
             },
             resolvedSource: oldCloneRoot,
             resolvedSha: opts.recordedSha,
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },
@@ -528,6 +534,12 @@ function makePluginRecord(
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -1294,6 +1306,7 @@ test("PROV-02/PROV-03: update never promotes a dependency record's provenance", 
       hookEntries: [],
       mcpServerConfigs: [],
       mcpBundle: false,
+      dependencyDisabled: false,
       userConfig: null,
     });
   });
