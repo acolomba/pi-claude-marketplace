@@ -53,10 +53,10 @@ function codeUnitEscapes(char: string): string {
 }
 
 /**
- * AMIG-03: escapes each control, format, line separator and paragraph
- * separator code point, so a file-derived name cannot move the cursor, end a
- * line, or reorder the text around it in the notice. The install cascade's
- * invalid-id cause uses it too (D-PL3-14).
+ * AFILE-06, AVAR-04, AVAR-05, ANAME-07: escapes each control, format, line
+ * separator and paragraph separator code point, so a file-derived name cannot
+ * move the cursor, end a line, or reorder the text around it in the notice.
+ * The install cascade's invalid-id cause uses it too (D-PL3-14).
  */
 export function printable(text: string): string {
   return Array.from(text, (char) =>
