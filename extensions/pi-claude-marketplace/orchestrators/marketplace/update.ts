@@ -513,7 +513,7 @@ async function refreshGitSource(
     liveDir,
     backupDir: await locations.sourceBackupDir(name),
     stagingDir: await locations.sourceSwapStagingDir(name),
-    ...marketplaceRefreshPlans(source, args.gitHubSsh, { liveDir, gitOps }),
+    ...marketplaceRefreshPlans(source, args.gitHubSsh),
     notes: args.cloneNotes,
     subject: name,
     surface: "marketplace",
