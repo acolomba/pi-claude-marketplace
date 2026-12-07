@@ -881,6 +881,7 @@ async function seedBlockingHookPlugin(cwd: string): Promise<void> {
           addedFromCwd: cwd,
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
+          lastSuccessfulManifest: JSON.stringify({ name: "hooks", plugins: [] }),
           plugins: {
             "hook-owner": {
               version: "1.0.0",
@@ -952,6 +953,12 @@ async function seedPluginBinDirectory(resolvedSource: string): Promise<string> {
   return binDir;
 }
 
+/** The catalog `seedEnabledPlugin` writes, also its record's saved baseline (RMV-06). */
+const ENABLED_PLUGIN_CATALOG = JSON.stringify({
+  name: "mp",
+  plugins: [{ name: "plug", source: "./plugins/plug" }],
+});
+
 async function seedEnabledPlugin(
   cwd: string,
   resolvedSource: string,
@@ -967,11 +974,7 @@ async function seedEnabledPlugin(
   // of the ordinary one every case here is about.
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "plug", source: "./plugins/plug" }] }),
-    "utf8",
-  );
+  await writeFile(manifestPath, ENABLED_PLUGIN_CATALOG, "utf8");
   await writeFile(
     path.join(extensionRoot, "state.json"),
     JSON.stringify({
@@ -984,6 +987,7 @@ async function seedEnabledPlugin(
           addedFromCwd: cwd,
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
+          lastSuccessfulManifest: ENABLED_PLUGIN_CATALOG,
           plugins: {
             plug: {
               version: "1.0.0",
@@ -1056,17 +1060,14 @@ async function seedEnabledPluginWithMissingDependency(
   const marketplaceRoot = path.join(cwd, "mp-src");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: "mp",
-      plugins: [
-        { name: "plug", source: "./plugins/plug", dependencies: ["helper"] },
-        { name: "helper", source: "./plugins/helper" },
-      ],
-    }),
-    "utf8",
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [
+      { name: "plug", source: "./plugins/plug", dependencies: ["helper"] },
+      { name: "helper", source: "./plugins/helper" },
+    ],
+  });
+  await writeFile(manifestPath, catalog, "utf8");
   const plugRoot = path.join(marketplaceRoot, "plugins", "plug");
   await mkdir(path.join(plugRoot, ".claude-plugin"), { recursive: true });
   await writeFile(
@@ -1094,6 +1095,7 @@ async function seedEnabledPluginWithMissingDependency(
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot,
+          lastSuccessfulManifest: catalog,
           plugins: {
             plug: {
               version: "1.0.0",
@@ -1778,7 +1780,8 @@ async function seedRecordedMcpPlugin(cwd: string): Promise<void> {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(extensionRoot, { recursive: true });
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(manifestPath, JSON.stringify({ name: "mp", plugins: [] }), "utf8");
+  const catalog = JSON.stringify({ name: "mp", plugins: [] });
+  await writeFile(manifestPath, catalog, "utf8");
   const hello = buildInstalledPluginRecord(
     { version: "1.0.0" },
     { skills: [], prompts: [], agents: [], mcpServers: ["srv"], hooks: [], workflows: [] },
@@ -1790,6 +1793,7 @@ async function seedRecordedMcpPlugin(cwd: string): Promise<void> {
     addedFromCwd: cwd,
     manifestPath,
     marketplaceRoot,
+    lastSuccessfulManifest: catalog,
     plugins: { hello },
   });
 }
@@ -2093,6 +2097,7 @@ test(
           addedFromCwd: scope.cwd,
           manifestPath: path.join(scope.cwd, "mp-src", ".claude-plugin", "marketplace.json"),
           marketplaceRoot: path.join(scope.cwd, "mp-src"),
+          lastSuccessfulManifest: ENABLED_PLUGIN_CATALOG,
           plugins: {
             plug: {
               version: "1.0.0",
@@ -2639,6 +2644,7 @@ async function seedUserOptionPlugin(agentDir: string): Promise<void> {
           addedFromCwd: agentDir,
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
+          lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
           plugins: {
             plug: {
               ...buildInstalledPluginRecord(
