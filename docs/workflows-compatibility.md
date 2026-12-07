@@ -302,7 +302,7 @@ A project-scope install saves envelopes in the project's `.pi/workflows/saved/`,
 
 The engine reads the in-project directory as a full source, but its own new saves go to `~/.pi/workflows/projects/<key>/saved/`, and its module header says so that projects do not collect `.pi/workflows` directories. **A later engine release that stops reading the in-project directory would hide the workflows of every project install until the engine reads it again.** This risk is tracked in `.planning/BACKLOG.md`.
 
-Earlier versions of this extension saved a project's envelopes in `~/.pi/workflows/projects/<key>/saved/`. Those installs keep working. Uninstall and disable remove a recorded name from that directory too, and an update or reinstall removes the earlier copies of its previous names once it has placed the new ones in the project, since the engine reads that directory first. Nothing new is written there.
+Earlier versions of this extension saved a project's envelopes in `~/.pi/workflows/projects/<key>/saved/`. A scope that those versions wrote needs `/claude:plugin reset` before any other command. `reset` removes the envelopes they recorded in that directory and keeps every other file there (RST-05). Nothing new is written there.
 
 ## Install-time disposition
 

@@ -1,7 +1,9 @@
 // Owner suite for orchestrators/reset/legacy/former-workflows.ts.
 //
 // RST-05 / D-LOC-01: each case builds its scope under a hermetic Pi home, so
-// the former saved directory lies under the case's own workflow home.
+// the former saved directory lies under the case's own workflow home. The
+// expected directory is composed here, from the hermetic home and the engine's
+// project key, so each case also pins where the module looks.
 
 import assert from "node:assert/strict";
 import { access, lstat, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
@@ -9,6 +11,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { removeFormerWorkflows } from "../../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/former-workflows.ts";
+import { workflowProjectKey } from "../../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/workflow-project-key.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { SymlinkRefusedError } from "../../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
@@ -21,12 +24,19 @@ interface FormerScope {
   readonly locations: ScopedLocations;
 }
 
+/** `<workflow home>/projects/<key>/saved` for the project directory `cwd`. */
+function formerDirectoryUnder(workflowHome: string, cwd: string): string {
+  return path.join(workflowHome, "projects", workflowProjectKey(cwd), "saved");
+}
+
+/**
+ * A project scope whose former directory lies under the hermetic agent
+ * directory, since the hermetic environment sets `PI_CODING_AGENT_DIR`.
+ */
 async function createFormerScope(t: TestContext, label: string): Promise<FormerScope> {
-  const { cwd } = await createHermeticEnvironment(t, `reset-former-workflows-${label}-`);
-  const locations = locationsFor("project", cwd);
-  const formerDirectory = locations.formerWorkflowsSavedDir;
-  assert.ok(formerDirectory !== undefined);
-  return { cwd, formerDirectory, locations };
+  const { agentDir, cwd } = await createHermeticEnvironment(t, `reset-former-workflows-${label}-`);
+  const formerDirectory = formerDirectoryUnder(path.join(agentDir, "workflows"), cwd);
+  return { cwd, formerDirectory, locations: locationsFor("project", cwd) };
 }
 
 /** Writes each file into the directory, creating it first. */
@@ -69,6 +79,26 @@ test("RST-05: removes the named envelopes and keeps the user's own workflow", as
   const failure = await removeFormerWorkflows(locations, [
     "fixtures-demo-hello",
     "fixtures-demo-bye",
+  ]);
+
+  // assert
+  assert.strictEqual(failure, undefined);
+  assert.deepStrictEqual(await filesIn(formerDirectory), { "mine.json": '{"name":"mine"}\n' });
+});
+
+test("RST-05: with PI_CODING_AGENT_DIR unset, removes the envelope from the former directory under the home", async (t) => {
+  // arrange
+  const { cwd, home } = await createHermeticEnvironment(t, "reset-former-workflows-home-");
+  delete process.env.PI_CODING_AGENT_DIR;
+  const formerDirectory = formerDirectoryUnder(path.join(home, ".pi", "workflows"), cwd);
+  await seedFiles(formerDirectory, {
+    "fixtures-demo-hello.json": "{}\n",
+    "mine.json": '{"name":"mine"}\n',
+  });
+
+  // act
+  const failure = await removeFormerWorkflows(locationsFor("project", cwd), [
+    "fixtures-demo-hello",
   ]);
 
   // assert

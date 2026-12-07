@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { workflowProjectKey } from "../../extensions/pi-claude-marketplace/domain/workflow-project-key.ts";
+import { workflowProjectKey } from "../../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/workflow-project-key.ts";
 
 /**
  * WPTH-03 -- byte parity with the host workflow engine's private per-project

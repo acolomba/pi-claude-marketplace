@@ -12,6 +12,7 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { workflowProjectKey } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/workflow-project-key.ts";
 import { sweepScope } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -1006,9 +1007,15 @@ test("D-NBC-05: an mcp.json that cannot be rewritten stops the sweep with one ro
 
 test("RST-05: removes the recorded envelopes from the former saved directory and keeps the user's file", async (t) => {
   // arrange
-  const locations = await createScope(t, "former-workflows");
-  const formerDirectory = locations.formerWorkflowsSavedDir;
-  assert.ok(formerDirectory !== undefined);
+  const { agentDir, cwd } = await createHermeticEnvironment(t, "reset-sweep-former-workflows-");
+  const locations = locationsFor("project", cwd);
+  const formerDirectory = path.join(
+    agentDir,
+    "workflows",
+    "projects",
+    workflowProjectKey(cwd),
+    "saved",
+  );
   await seedPopulatedScope(
     locations,
     recordedState(path.dirname(locations.scopeRoot), { p: ["mp-p-hello"] }),

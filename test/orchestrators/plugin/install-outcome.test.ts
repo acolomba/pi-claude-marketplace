@@ -868,14 +868,13 @@ test("a failed workflows removal during rollback surfaces as its own partial rat
   assert.match(partial.cause.message, /^empty:delta: /);
 });
 
-test("PI-14: a workflows undo that meets a symlink on the former path rethrows the containment refusal unwrapped", async (t) => {
+test("PI-14: a workflows undo that meets a symlink on the envelope path rethrows the containment refusal unwrapped", async (t) => {
   // arrange -- the state commit fails after the workflows phase placed its
-  // envelope, and a symlink then appears at the envelope's former path.
+  // envelope, and a symlink then takes the envelope's place.
   const environment = await createHermeticEnvironment(t, "install-outcome-workflows-undo-link-");
   const seeded = await seedPlugin(environment.cwd, { components: { workflows: ["delta"] } });
   const locations = locationsFor("project", environment.cwd);
-  const formerDirectory = locations.formerWorkflowsSavedDir ?? "";
-  const linkedFormerPath = path.join(formerDirectory, "empty:delta.json");
+  const linkedPath = await locations.workflowArtifactPath("empty:delta");
   const capture: InstallFailureCapture = { rollbackPartials: [], version: undefined };
   const transaction: InstallLedgerTransaction = {
     runPhases: <C>(phases: readonly Phase<C>[], ctx: C) =>
@@ -886,8 +885,8 @@ test("PI-14: a workflows undo that meets a symlink on the former path rethrows t
               ...phase,
               do: async (c) => {
                 await phase.do(c);
-                await mkdir(formerDirectory, { recursive: true });
-                await symlink("/nonexistent-decoy", linkedFormerPath);
+                await rm(linkedPath);
+                await symlink("/nonexistent-decoy", linkedPath);
               },
             };
           }
@@ -909,13 +908,13 @@ test("PI-14: a workflows undo that meets a symlink on the former path rethrows t
     transaction,
   );
 
-  // assert -- bare class, not the wrapper, and the current envelope is gone
+  // assert -- bare class, not the wrapper, and the refused link stays in place
   await assert.rejects(operation, (error: unknown) => {
     assert.ok(error instanceof SymlinkRefusedError);
-    assert.strictEqual(error.linkPath, linkedFormerPath);
+    assert.strictEqual(error.linkPath, linkedPath);
     return true;
   });
-  assert.deepStrictEqual(await readdir(locations.workflowsSavedDir), []);
+  assert.deepStrictEqual(await readdir(locations.workflowsSavedDir), ["empty:delta.json"]);
   assert.deepStrictEqual(capture.rollbackPartials, []);
 });
 
