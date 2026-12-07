@@ -518,16 +518,17 @@ test("cascadeUnstagePlugin removes every recorded workflow envelope", async (t) 
   await assert.rejects(() => stat(secondPath), { code: "ENOENT" });
 });
 
-test("PI-14: cascadeUnstagePlugin drops the removed envelopes and surfaces a refusal on the former path", async (t) => {
-  // arrange -- the current envelope is removed first, then the former path
-  // refuses; the plugin record must not keep naming the envelope that is gone.
+test("PI-14: cascadeUnstagePlugin drops the removed envelopes and surfaces a refusal on a linked envelope", async (t) => {
+  // arrange -- the first recorded name finds a symbolic link at its envelope
+  // path and refuses; the envelope recorded after it is still removed, and the
+  // plugin record must not keep naming that envelope.
   const { locations } = await createProjectScope(t, "cascade-workflows-refusal");
   const currentPath = await seedWorkflowEnvelope(locations, "sample:greet");
-  const formerDirectory = locations.formerWorkflowsSavedDir ?? "";
-  await mkdir(formerDirectory, { recursive: true });
-  const linkedFormerPath = path.join(formerDirectory, "sample:greet.json");
-  await symlink(currentPath, linkedFormerPath, "file");
-  const record = pluginRecord({ workflows: ["sample:greet"] });
+  const outsidePath = path.join(locations.workflowsSavedDir, "..", "outside.json");
+  await writeFile(outsidePath, "outside bytes\n");
+  const linkedPath = path.join(locations.workflowsSavedDir, "sample:linked.json");
+  await symlink(outsidePath, linkedPath, "file");
+  const record = pluginRecord({ workflows: ["sample:linked", "sample:greet"] });
 
   // act
   const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
@@ -536,8 +537,9 @@ test("PI-14: cascadeUnstagePlugin drops the removed envelopes and surfaces a ref
   assert.equal(outcome.ok, false);
   assert.deepStrictEqual(outcome.dropped.workflows, ["sample:greet"]);
   assert.ok(!outcome.ok && outcome.cause instanceof SymlinkRefusedError);
-  assert.equal(outcome.cause.linkPath, linkedFormerPath);
+  assert.equal(outcome.cause.linkPath, linkedPath);
   await assert.rejects(() => stat(currentPath), { code: "ENOENT" });
+  assert.equal(await readFile(outsidePath, "utf8"), "outside bytes\n");
 });
 
 test("cascadeUnstagePlugin reports an empty workflows axis for an empty inventory", async (t) => {
