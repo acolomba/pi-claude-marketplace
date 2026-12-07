@@ -4783,6 +4783,12 @@ const INSTALLED_HELLO: ExtensionState["marketplaces"][string]["plugins"][string]
   provenance: "explicit",
   installedAt: "2026-08-31T12:00:00.000Z",
   updatedAt: "2026-08-31T12:00:00.000Z",
+  hookEntries: [],
+  mcpServerConfigs: [],
+  mcpBundle: false,
+  dependencyDisabled: false,
+  userConfig: null,
+  compatibilityBasis: "neutral",
 };
 
 /**
@@ -5219,12 +5225,18 @@ type ReplacedPlugin = ReplacedRecord["plugins"][string];
 function replacedPlugin(name: string): ReplacedPlugin {
   return {
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
+    compatibilityBasis: "neutral",
+    dependencyDisabled: false,
     enabled: true,
+    hookEntries: [],
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
+    mcpBundle: false,
+    mcpServerConfigs: [],
     resolvedSource: `/marketplaces/plugins/${name}`,
     resources: { agents: [], hooks: [], mcpServers: [], prompts: [], skills: [], workflows: [] },
     updatedAt: "2026-01-01T00:00:00.000Z",
+    userConfig: null,
     version: "1.0.0",
   };
 }

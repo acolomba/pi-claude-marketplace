@@ -164,6 +164,12 @@ function pluginRecord(resources: Partial<PluginRecord["resources"]> = {}): Plugi
     provenance: "explicit",
     installedAt: "2026-08-01T00:00:00.000Z",
     updatedAt: "2026-08-02T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -1470,6 +1476,12 @@ test("keeps exact partial state and silent cleanup residue before retry converge
             provenance: "explicit",
             installedAt: "2026-08-01T00:00:00.000Z",
             updatedAt: "2026-08-02T00:00:00.000Z",
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },
