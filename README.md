@@ -108,9 +108,15 @@ After you upgrade the extension, run reset in the first session, then reload:
 
 Until you run reset, each load shows one warning for each scope that an earlier release wrote. A load is the start of a session or a `/reload`. Every `/claude:plugin` command except `reset`, `help`, and `reload` refuses and changes nothing. The skills and commands that the earlier release staged still load.
 
-Reset deletes the data directory of every plugin in the scope. Keep the plugin data with `--keep-data`.
+With no `--scope`, reset runs on the project scope and on the user scope. It deletes the data directory of every plugin in each scope that it runs on. Keep the plugin data with `--keep-data`.
 
-The project scope belongs to one project. Any other project shows its own warning until you run reset in that project.
+The project scope belongs to one project. Any other project shows its own warning until you reset its project scope. In each other project, run this command:
+
+```text
+/claude:plugin reset --scope project
+```
+
+A reset with no `--scope` runs on the user scope again. Unless you add `--keep-data`, it deletes the data of the user-scope plugins again.
 
 ### Name mapping
 
@@ -569,13 +575,13 @@ Reset removes these items from the scope:
 
 It also removes what an earlier release of the extension left in these places. Your own agents, MCP servers, and workflows stay.
 
-Then reset adds every marketplace and installs every plugin that `claude-plugins.json` and `claude-plugins.local.json` declare, as `apply` does. A plugin installs at the marketplace's current version, unless its config entry names a version. A plugin with `"enabled": false` installs disabled. A plugin's dependencies install with it. Reset never installs with `--partial`, so a plugin that needs it shows as failed in the result, and you install it after the reset with `/claude:plugin install --partial <plugin>@<marketplace>`.
+Then reset adds every marketplace and installs every plugin that `claude-plugins.json` and `claude-plugins.local.json` declare, as `apply` does. A plugin installs at the version that its marketplace lists now. If the plugin's entry in the marketplace pins a branch, tag, or commit, the plugin installs from that pin. A plugin with `"enabled": false` installs disabled. A plugin whose config entry has no `enabled` value installs enabled, even if its marketplace or the plugin itself sets `defaultEnabled: false`. Here reset differs from `apply`, which installs such a plugin disabled and writes `"enabled": false` to the config. A plugin's dependencies install with it. Reset never installs with `--partial`, so a plugin that needs it shows as failed in the result. After the reset, install it in the scope that the failed row names, with `/claude:plugin install --partial <plugin>@<marketplace> --scope <scope>`.
 
-Reset never changes a config file that exists. If the scope has installation records but no `claude-plugins.json`, reset first writes that file from the records. If reset cannot read the records, it changes nothing in the scope.
+Reset never changes a config file that exists. If the scope has installation records but no `claude-plugins.json`, reset first writes that file from the records. If reset cannot read the records, it changes nothing in the scope. If a config file of the scope is not valid, or a config file declares a plugin but not the plugin's marketplace, reset removes nothing in the scope. Its result reports the config error.
 
 With no `--scope`, reset runs on the project scope, then on the user scope.
 
-Reset deletes the data directory of every plugin in the scope, and it asks for no confirmation. Keep the plugin data with `--keep-data`.
+Reset deletes the data directory of every plugin in each scope that it runs on, and it asks for no confirmation. Keep the plugin data with `--keep-data`.
 
 Run `/reload` after reset, as after `apply`.
 

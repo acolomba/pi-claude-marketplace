@@ -202,3 +202,24 @@ It ends: "the extension itself still writes nothing outside these roots (D-SG-03
 _Reviewed: 2026-12-07T22:06:11Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+## Fixes
+
+Fixed: 13. Skipped: 1.
+
+| Finding | Status | Commit | Note |
+| ------- | ------ | ------ | ---- |
+| CR-01 | fixed | `95ac41b9` | Both READMEs: a plugin installs at the version that its marketplace lists now, or from the branch, tag, or commit that its marketplace entry pins. |
+| CR-02 | fixed | `95ac41b9`, `8f38b9ed` | Both READMEs: a bare reset runs on both scopes. Each other project runs `/claude:plugin reset --scope project`, because a bare reset runs on the user scope again and deletes its plugin data unless `--keep-data`. The CHANGELOG entry says the same. |
+| WR-01 | fixed | `95ac41b9`, `b3055b48` | Every `install --partial` step after a reset names `--scope <scope>`, the scope of the failed row: both READMEs, `docs/env-vars.md`, `docs/hooks-compatibility.md`. |
+| WR-02 | fixed | `f897658b` | PRD MC-10 and the AFILE-02 text of the output catalog: only `reset` writes `mcp.json`. The MCP collision check of staging reads it for the user's own servers and skips a file that is not valid. `info` reads it for the built-in MCP status. |
+| WR-03 | fixed | `7a4c609b` | PRD ST-1 lists `reset`, `help` (plugin and marketplace), and `reload` as exempt. |
+| WR-04 | skipped | | Adding catalog sections for reset and the state-generation texts needs contract tests; deferred. |
+| WR-05 | fixed | `c78d3349` | ARCHITECTURE.md and STACK.md describe the fence lists as legacy names that only reset's legacy readers and the listed tests may use, some of them live reset code. STRUCTURE.md names the exempt tests. |
+| WR-06 | fixed | `9db538ff` | AGENTS.md and PROJECT.md carry one identical Containment line that lists the config files and the workflow directories as write roots and names the RST-05 removal as the one removal outside them. |
+| IN-01 | fixed | `8f38b9ed` | The CHANGELOG quotes the warning with its `Warning: ` prefix, as the example for a user scope that release 0.23.0 wrote. |
+| IN-02 | fixed | `8f38b9ed` | One sentence per sub-bullet, the internal sub-bullet removed. The PR number waits for the PR step. |
+| IN-03 | fixed | `95ac41b9` | Both READMEs name the bare-entry `defaultEnabled: false` difference from `apply` and the invalid-config or layer-gap case. |
+| IN-04 | fixed | `c78d3349` | ARCHITECTURE.md: a scope with no extension root takes no lock and removes only the marked MCP entries and the agent files. |
+| IN-05 | fixed | `c78d3349` | STACK.md names the four trees, as CONVENTIONS.md does. |
+| IN-06 | fixed | `fc49fad3` | The cucumber rule says that each retry waits 50 ms longer. |
