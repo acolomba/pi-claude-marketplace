@@ -67,6 +67,7 @@ Feature: Plugin info
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name | event       | matcher |
       | post | PostToolUse | Read    |
+    Given the published plugin "demo" of the marketplace "fixtures" has an output style
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
       | kind                           | plugin-info                                |

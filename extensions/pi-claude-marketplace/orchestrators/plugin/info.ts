@@ -2604,10 +2604,12 @@ function foldFetchOrProbeError(err: unknown): ContentReason {
 /**
  * RSTA-04 / D-78-04 / RMV-04 / NFR-5: build the row of an installed git source
  * (url / git-subdir / github). Its component lines come from the record, as
- * every installed row's do; its clone gives only the catalog's facts.
+ * every installed row's do, and so do its status and reasons; its clone gives
+ * only the file advisories and the dependencies.
  * `makePresenceProbe(locations)` returns `materialized` for a WARM
  * clone/mirror, whose `pluginRoot` is the on-disk tree:
- *   - `installable` -> `(installed)` with the WR-09 advisories of the warm tree.
+ *   - `installable` -> the record's status with the WR-09 advisories and the
+ *     dependencies of the warm tree.
  *   - non-installable -> the record's status (the install itself succeeded; a
  *     live resolver defect does not un-install it).
  * A COLD/missing clone (`not-cached`) OR a resolve or read throw keeps the
@@ -2666,8 +2668,9 @@ async function buildInstalledGitRow(opts: {
 }
 
 /**
- * RSTA-04 / D-78-04: the catalog's facts of an installed git source, read from
- * its warm clone. A cold clone, or a warm tree that no longer resolves
+ * RSTA-04 / D-78-04: the facts of an installed git source. A warm clone that
+ * resolves installable adds its file advisories and dependencies to the
+ * record's facts; a cold clone, or a warm tree that no longer resolves
  * installable, keeps the record's facts.
  */
 async function installedGitFacts(
@@ -2700,36 +2703,42 @@ async function installedGitFacts(
     opts.mcpImplementation,
   );
   return resolved.state === "installable"
-    ? installableFacts(opts.pluginName, presence.pluginRoot, resolved, opts.dependencies)
+    ? installableFacts(opts.pluginName, presence.pluginRoot, resolved, {
+        recorded,
+        dependencies: opts.dependencies,
+      })
     : recorded;
 }
 
 /**
- * WR-09 / RMV-04: the catalog's facts of an installed plugin whose current
- * files resolve installable: the `installed` status, the file advisories of
- * those files, and the declared dependencies.
+ * WR-09 / RMV-04: the facts of an installed plugin whose current files
+ * resolve installable: the record's status and reasons, the file advisories
+ * of those files, and the declared dependencies.
  */
 async function installableFacts(
   pluginName: string,
   pluginRoot: string,
   resolved: ResolvedPluginInstallable,
-  dependencies: readonly string[] | undefined,
+  opts: {
+    readonly recorded: InstalledCatalogFacts;
+    readonly dependencies: readonly string[] | undefined;
+  },
 ): Promise<InstalledCatalogFacts> {
   const { notes } = await previewFileAdvisories(pluginName, pluginRoot, resolved);
   return {
-    status: "installed",
-    reasons: [],
+    ...opts.recorded,
     notes,
-    ...(dependencies !== undefined && { dependencies }),
+    ...(opts.dependencies !== undefined && { dependencies: opts.dependencies }),
   };
 }
 
 /**
  * Build an `(installed)` row. RMV-04: every source kind lists the components
- * its record holds. A path source's current files give the catalog's facts
- * (`installedPathFacts`), a git source's warm clone gives them
- * (`buildInstalledGitRow`), and any other source kind, which info never reads
- * (INFO-05, NFR-5), takes the record's status (`recordVerdictFacts`).
+ * its record holds and takes the record's status and reasons
+ * (`recordVerdictFacts`), as `list` does. A path source's current files add
+ * the file advisories (`installedPathFacts`), a git source's warm clone adds
+ * them (`buildInstalledGitRow`), and any other source kind, which info never
+ * reads (INFO-05, NFR-5), adds none.
  */
 async function buildInstalledRow(opts: {
   reader: PluginInfoReader;
@@ -2793,19 +2802,21 @@ async function buildInstalledRow(opts: {
     source: { marketplaceRoot: mpRecord.marketplaceRoot, parsedSource },
     mpRecord,
     mcpImplementation,
+    // D-P3-05: the record's effective `unsupported` kinds for the run's implementation.
+    recorded: recordVerdictFacts(installed.verdict.effective.unsupported),
   });
   return recordInstalledRow({ pluginName, version, description }, facts, installed.inventory);
 }
 
 /**
- * RMV-04: the catalog's facts of an installed path-source plugin, read from
- * its current files: the status, the reasons, the WR-09 file advisories, and,
- * for an installable plugin, the dependencies. Its components and option note
- * come from the record instead.
+ * RMV-04: the facts of an installed path-source plugin. The status and the
+ * reasons are the record's (`recorded`), as `list` shows them, so the row
+ * agrees with its own record-held components. The current files give the
+ * WR-09 file advisories and, for an installable plugin, the dependencies.
  *
  * A failure to resolve or read the plugin -- an escaping plugin root
- * (NFR-10) included -- keeps the status `installed`, because the record
- * confirms the install, and names the failure through `narrowProbeError`.
+ * (NFR-10) included -- keeps the record's status, because the record
+ * confirms the install, and adds the failure through `narrowProbeError`.
  */
 async function installedPathFacts(opts: {
   readonly reader: PluginInfoReader;
@@ -2815,8 +2826,9 @@ async function installedPathFacts(opts: {
   readonly source: PathSourceInMarketplace;
   readonly mpRecord: MarketplaceRecord;
   readonly mcpImplementation: ActiveMcpImplementation;
+  readonly recorded: InstalledCatalogFacts;
 }): Promise<InstalledCatalogFacts> {
-  const { reader, pluginName, dependencies, entry, mpRecord } = opts;
+  const { reader, pluginName, dependencies, entry, mpRecord, recorded } = opts;
   try {
     // MREC-04 / D-P3-05: the active implementation's view decides the row.
     const resolved = resolutionFor(
@@ -2829,23 +2841,34 @@ async function installedPathFacts(opts: {
       opts.mcpImplementation,
     );
     if (resolved.state === "installable") {
-      return await installableFacts(pluginName, resolved.pluginRoot, resolved, dependencies);
+      return await installableFacts(pluginName, resolved.pluginRoot, resolved, {
+        recorded,
+        dependencies,
+      });
     }
 
-    return await nonInstallablePathFacts(pluginName, resolved, entry, opts.source);
+    return await nonInstallablePathFacts(pluginName, resolved, entry, {
+      source: opts.source,
+      recorded,
+    });
   } catch (err) {
-    return { status: "installed", reasons: [narrowProbeError(err)], notes: [] };
+    return withProbeFailure(recorded, err);
   }
 }
 
+/** RMV-04: the record's facts with the failure to read the plugin's files added. */
+function withProbeFailure(recorded: InstalledCatalogFacts, err: unknown): InstalledCatalogFacts {
+  return { ...recorded, reasons: [...recorded.reasons, narrowProbeError(err)], notes: [] };
+}
+
 /**
- * FSTAT-07 / D-66-04: the catalog's facts of an installed path-source plugin
- * that no longer resolves installable -- the marketplace clone changed, or the
- * manifest now declares an unsupported field (`lspServers`) or a structural
- * defect (malformed hooks or manifest). A `partially-available` re-resolve is
- * the derived `partially-installed` state, with the dropped kinds as reasons;
- * `unavailable` keeps `installed` with the resolver's notes as reasons
- * (D-64-05). Info never emits `partially-upgradable`, a list-only concept.
+ * RMV-04: the facts of an installed path-source plugin whose current files no
+ * longer resolve installable -- the marketplace clone changed, or the manifest
+ * now declares an unsupported field (`lspServers`) or a structural defect
+ * (malformed hooks or manifest). The status and the reasons stay the record's
+ * (`recorded`): the install it describes is still in place, and `list` shows
+ * the same (FSTAT-07). Info never emits `partially-upgradable`, a list-only
+ * concept.
  *
  * The `unavailable` arm carries no component paths (NFR-7), so its advisories
  * read the entry's declared agents and workflows paths (D-64-05). An advisory
@@ -2856,22 +2879,19 @@ async function nonInstallablePathFacts(
   pluginName: string,
   resolved: ResolvedPluginPartiallyAvailable | ResolvedPluginUnavailable,
   entry: MarketplaceManifest["plugins"][number],
-  source: PathSourceInMarketplace,
+  opts: { readonly source: PathSourceInMarketplace; readonly recorded: InstalledCatalogFacts },
 ): Promise<InstalledCatalogFacts> {
-  const partial = resolved.state === "partially-available";
-  const status = partial ? "partially-installed" : "installed";
-  const reasons = partial
-    ? narrowUnsupportedKinds(resolved.unsupported)
-    : narrowResolverNotes(resolved.notes);
+  const { source, recorded } = opts;
   const pluginRoot = await derivePluginRootForInfo(source.marketplaceRoot, source.parsedSource);
-  const paths = partial
-    ? resolved
-    : { componentPaths: deriveLenientComponentPaths(entry, undefined) };
+  const paths =
+    resolved.state === "partially-available"
+      ? resolved
+      : { componentPaths: deriveLenientComponentPaths(entry, undefined) };
   try {
     const { notes } = await previewFileAdvisories(pluginName, pluginRoot, paths);
-    return { status, reasons, notes };
+    return { ...recorded, notes };
   } catch (err) {
-    return { status, reasons: [...reasons, narrowProbeError(err)], notes: [] };
+    return withProbeFailure(recorded, err);
   }
 }
 
