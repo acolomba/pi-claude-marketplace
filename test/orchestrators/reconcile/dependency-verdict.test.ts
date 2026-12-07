@@ -80,6 +80,7 @@ function marketplaceRecord(
     plugins: Object.fromEntries(
       Object.entries(plugins).map(([plugin, seed]) => [plugin, pluginRecord(seed)]),
     ),
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
   };
 }
 
