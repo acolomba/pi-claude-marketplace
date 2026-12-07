@@ -846,7 +846,7 @@ test("D-PL5-32: a hosted marketplace's relative entry reads unavailable with an 
   });
 });
 
-test("D-PL5-32: an installed plugin whose hosted entry now names a relative path reads installed with an unsupported source", async () => {
+test("D-PL5-32 / RMV-04: an installed plugin whose hosted entry now names a relative path keeps its record's status", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const catalogUrl = "https://h.example/acme/mp/marketplace.json";
@@ -868,10 +868,7 @@ test("D-PL5-32: an installed plugin whose hosted entry now names a relative path
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● root v1.0.0 (installed) {unsupported source}",
-        ].join("\n"),
+        message: ["● mp [user] <no autoupdate>", "  ● root v1.0.0 (installed)"].join("\n"),
       },
     ]);
   });
@@ -1395,13 +1392,12 @@ test("GRAM-04: both-scopes missing plugin emits per-scope `error` + summary, NOT
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// (h-WR-01b) WR-01: an INSTALLED plugin whose manifest declares
-// `hooks` (resolveStrict returns NotInstallable with notes) must
-// forward `narrowResolverNotes(notes)` as reasons on the `(installed)`
-// row instead of swallowing them silently.
+// RMV-04: an INSTALLED plugin whose current hooks file no longer resolves
+// keeps the status and reasons of its record, as `list` shows them; the
+// current files do not change the row's status.
 // ---------------------------------------------------------------------------
 
-test("WR-01: installed plugin with malformed hooks/hooks.json surfaces `{unsupported hooks}` on the (installed) row", async () => {
+test("RMV-04: an installed plugin whose hooks file is now malformed keeps its record's (installed) status", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -1439,28 +1435,23 @@ test("WR-01: installed plugin with malformed hooks/hooks.json surfaces `{unsuppo
     assert.equal(notifications.length, 1);
     // RMV-04: the row lists what the record holds; with no component
     // recorded the components map is empty and no per-kind lines or
-    // `components: not resolved` marker is emitted -- only the
-    // `{unsupported hooks}` reasons brace.
+    // `components: not resolved` marker is emitted.
     assert.equal(
       notifications[0]!.message,
-      ["● mp [user] <no autoupdate>", "  ● legacy v0.1.0 (installed) {unsupported hooks}"].join(
-        "\n",
-      ),
+      ["● mp [user] <no autoupdate>", "  ● legacy v0.1.0 (installed)"].join("\n"),
     );
   });
 });
 
 // ---------------------------------------------------------------------------
-// FSTAT-07 / D-66-04: an INSTALLED plugin that re-resolves
-// `partially-available` (manifest declares an unsupported component kind such
-// as `lspServers`) is reported as `(partially-installed)` with the
-// dropped-component detail from `narrowUnsupportedKinds` -- NOT `(installed)`.
-// The `unavailable` arm keeps `(installed)` (D-64-05, covered by WR-01 above)
-// and the `installable` arm keeps `(installed)` (INFO-02 above); info never
-// emits `partially-upgradable` (that is a list-inventory-only concept).
+// RMV-04 / FSTAT-07: an INSTALLED plugin whose entry now declares an
+// unsupported component kind such as `lspServers` keeps the status of its
+// record, because the install the record describes is still in place and
+// `list` shows the same; info never emits `partially-upgradable` (that is a
+// list-inventory-only concept).
 // ---------------------------------------------------------------------------
 
-test("FSTAT-07 / D-66-04: installed plugin re-resolving unsupported (lspServers) renders `◉ ... (partially-installed) {lsp}`", async () => {
+test("RMV-04 / FSTAT-07: an installed plugin whose entry now declares lspServers keeps its record's (installed) status", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -1498,7 +1489,7 @@ test("FSTAT-07 / D-66-04: installed plugin re-resolving unsupported (lspServers)
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ◉ degraded v1.0.0 (partially-installed) {lsp}",
+          "  ● degraded v1.0.0 (installed)",
           "    Degraded plugin.",
         ].join("\n"),
       },
@@ -1867,6 +1858,49 @@ test("RMV-04: readFile EACCES on an installed plugin's hooks file surfaces `{per
   });
 });
 
+test("RMV-04: a read fault on a partially installed plugin adds its reason to the record's status and reasons", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange -- the record left lspServers out; the resolver's hooks read fails.
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "p", source: "./p", version: "1.0.0", skills: "skills" }],
+      },
+      installed: { p: { version: "1.0.0", unsupported: ["lspServers"] } },
+      installablePluginDirs: ["p"],
+      componentDirs: { p: ["skills/s1"] },
+      componentFiles: { p: ["hooks/hooks.json"] },
+    });
+
+    const hooksFile = path.join(mpRoot, "p", "hooks", "hooks.json");
+    const permissionError = Object.assign(new Error("case-owned readFile failure"), {
+      code: "EACCES",
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await withFsPromiseFault("readFile", hooksFile, permissionError, async (getInfo) => {
+      await getInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ◉ p v1.0.0 (partially-installed) {lsp, permission denied}",
+          "    skills: p-skill",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("readdir EACCES on available plugin's skills dir surfaces `{permission denied}`", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
@@ -2194,8 +2228,16 @@ async function seedOptionsPlugin(
     },
     // RMV-04: an installed row reads its skills and its option note from the
     // record, which holds what the install declared.
+    // The install left the unset required options out (D-PG10-06).
     ...(installed && {
-      installed: { p: { version: "1.0.0", resources: { skills: ["a"] }, userConfig } },
+      installed: {
+        p: {
+          version: "1.0.0",
+          resources: { skills: ["a"] },
+          userConfig,
+          unsupported: ["userConfig"],
+        },
+      },
     }),
     componentFiles: { p: ["skills/a/SKILL.md"] },
   });
@@ -4971,7 +5013,7 @@ test("INFO-05: (unavailable) {unsupported hooks} path-source plugin enumerates o
   });
 });
 
-test("INFO-05 / RMV-04: (installed) {unsupported hooks} path-source plugin lists its recorded skills + commands", async () => {
+test("INFO-05 / RMV-04: an installed path-source plugin with a now-malformed hooks file lists its recorded skills + commands under its record's status", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -5010,7 +5052,7 @@ test("INFO-05 / RMV-04: (installed) {unsupported hooks} path-source plugin lists
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ● legacy v0.1.0 (installed) {unsupported hooks}",
+          "  ● legacy v0.1.0 (installed)",
           "    commands: c1",
           "    skills: s1",
         ].join("\n"),
@@ -5117,8 +5159,8 @@ test("RMV-04: a file advisory read that throws on an installed unavailable row m
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange -- the escaping `workflows` string makes the resolver report the
     // plugin unavailable, and the advisory pass refuses the same string, so
-    // its reason follows the resolver's. Status stays `installed` because the
-    // record confirms the install, and the components come from the record.
+    // its reason follows the record's. The status and the components come
+    // from the record, which confirms the install.
     const userRoot = path.join(home, ".pi", "agent");
     await seedPathMarketplace({
       scope: "user",
@@ -5149,7 +5191,7 @@ test("RMV-04: a file advisory read that throws on an installed unavailable row m
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ● legacy v0.1.0 (installed) {unsupported source, unreadable}",
+          "  ● legacy v0.1.0 (installed) {unreadable}",
           "    skills: legacy-skill",
         ].join("\n"),
       },
@@ -5836,7 +5878,8 @@ test("info flags binaries on an installed path plugin of an official marketplace
           },
         ],
       },
-      installed: { bin: { version: "1.0.0" } },
+      // RMV-04: the install left the binaries out, and its record says so.
+      installed: { bin: { version: "1.0.0", unsupported: ["binaries"] } },
       installablePluginDirs: ["bin"],
       componentDirs: { bin: ["skills"] },
     });
@@ -7285,7 +7328,10 @@ test("OUT-03: a `(partially-installed)` row never acquires `installs disabled`, 
           },
         ],
       },
-      installed: { degraded: { version: "1.0.0", resources: { skills: [] } } },
+      // RMV-04: the record gives the status; its install left lspServers out.
+      installed: {
+        degraded: { version: "1.0.0", resources: { skills: [] }, unsupported: ["lspServers"] },
+      },
       installablePluginDirs: ["degraded"],
       componentDirs: { degraded: ["skills"] },
     });
@@ -8023,6 +8069,7 @@ test("RMV-04 / D-PG10-06: an installed row names the unset required option its r
       {
         resources: { skills: ["a"] },
         userConfig: { token: stringOption("Token", { required: true }) },
+        unsupported: ["userConfig"],
       },
     );
     await mkdir(path.join(pluginRoot, "skills", "a"), { recursive: true });
@@ -10863,7 +10910,7 @@ test("NFR-10 / PG-SEC-01: an agents path that is absolute or escapes the plugin 
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ● foo v1.2.3 (installed) {unsupported source}",
+          "  ● foo v1.2.3 (installed)",
           "    Foo plugin",
           "    agents: spy",
           "    commands: c1",

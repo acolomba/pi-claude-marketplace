@@ -24,7 +24,7 @@ import type { McpConfigNotice } from "../../../extensions/pi-claude-marketplace/
 
 const OPTION = "${PI_CLAUDE_MARKETPLACE_OPTION_0123456789abcdef}";
 
-function pluginRecord(userConfig: unknown): PluginInstallRecord {
+function pluginRecord(userConfig: PluginInstallRecord["userConfig"]): PluginInstallRecord {
   return {
     version: "1.0.0",
     resolvedSource: "/plugins/x",

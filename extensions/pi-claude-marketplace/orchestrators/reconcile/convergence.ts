@@ -1114,7 +1114,7 @@ export interface MoveCascade {
 
 function isDependencyHeld(state: ExtensionState, op: PlannedPluginEnable): boolean {
   const record = ownValue(ownValue(state.marketplaces, op.marketplace)?.plugins, op.plugin);
-  return record?.dependencyDisabled === true && isRecordedButDisabled(record);
+  return record !== undefined && record.dependencyDisabled && isRecordedButDisabled(record);
 }
 
 /**

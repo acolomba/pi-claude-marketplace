@@ -846,23 +846,6 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
-    "components-not-resolved": {
-      pi: piWithBothLoaded(),
-      message: {
-        kind: "plugin-info",
-        marketplaceName: "remote-mp",
-        marketplaceScope: "user",
-        marketplaceDetails: { autoupdate: false },
-        plugin: {
-          status: "installed",
-          name: "remote-plugin",
-          version: "1.0.0",
-          description: "Remote plugin sourced from an external npm package.",
-          componentsResolved: false,
-        },
-      },
-    },
-
     // RSTA-01 / D-80-04: info-surface row for a not-installed git-source plugin
     // whose clone/mirror is not materialized. The status glyph is `◌`
     // (`pluginInfoStatusGlyph` remote arm) and the row reads `(remote)`. The

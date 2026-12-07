@@ -1503,7 +1503,7 @@ async function stageMcpServers(root: string, servers: Record<string, unknown>): 
 }
 
 /** A record that stored the neutral verdict of a plugin with `servers` (D-P3-02). */
-function neutralMcpRecord(servers: Record<string, unknown>): Partial<PluginRecord> {
+function neutralMcpRecord(servers: Record<string, object>): Partial<PluginRecord> {
   return {
     compatibilityBasis: "neutral",
     compatibility: { installable: true, notes: [], supported: ["mcpServers"], unsupported: [] },
@@ -1620,7 +1620,7 @@ test("D-12 / D-P3-13: a record partial for a component Pi cannot load moves with
 });
 
 /** A record that staged and recorded `servers`. */
-function recordedMcpRecord(servers: Record<string, unknown>): RecordOverrides {
+function recordedMcpRecord(servers: Record<string, object>): RecordOverrides {
   return {
     resources: {
       skills: [],

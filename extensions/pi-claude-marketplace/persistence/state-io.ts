@@ -44,6 +44,17 @@ import type {
 import type { UserConfigSchema } from "../domain/user-config.ts";
 
 /**
+ * GEN-05 / D-PG10-25: a stored JSON value that the schema checks loosely,
+ * because its reader validates it again. Its static type leaves out
+ * `undefined`: a JSON write drops a key that holds it, and the record would
+ * then fail the next load.
+ */
+const STORED_JSON_VALUE_SCHEMA = Type.Unsafe<
+  // eslint-disable-next-line @typescript-eslint/no-generated-empty-object-type -- every value but undefined
+  NonNullable<unknown> | null
+>(Type.Unknown());
+
+/**
  * D-100-01 / D-100-02 / ENBL-11: one persisted hook entry -- the event name
  * plus the optional matcher, and NOTHING else.
  *
@@ -134,7 +145,9 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // fails validation (fail closed), never a record to re-resolve. A value
   // never holds a substituted variable, an environment value, or an absolute
   // host path.
-  mcpServerConfigs: Type.Array(Type.Object({ name: Type.String(), config: Type.Unknown() })),
+  mcpServerConfigs: Type.Array(
+    Type.Object({ name: Type.String(), config: STORED_JSON_VALUE_SCHEMA }),
+  ),
   // D-PG10-23 / D-PG10-14: the plugin's `userConfig` as it declared it, after
   // the resolver parsed it, so a reader of options needs no manifest read. It
   // holds the declared schema only, never a value a user typed. REQUIRED
@@ -145,7 +158,7 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // that it declares `userConfig: {}`. The value stays unknown here because a
   // project record is a file a repository can commit: its reader validates it
   // again (D-PG10-25).
-  userConfig: Type.Unknown(),
+  userConfig: STORED_JSON_VALUE_SCHEMA,
   // MREC-01: whether the plugin references a `.mcpb` or `.dxt` bundle, a
   // block that no recorded server represents and that no MCP implementation
   // runs. REQUIRED (GEN-05): every install writes it, `false` when no bundle
@@ -288,7 +301,7 @@ export function mcpServerConfigsOf(
 ): PluginInstallRecord["mcpServerConfigs"] {
   return Object.entries(declared).map(([name, config]) => ({
     name,
-    config: structuredClone(config),
+    config: structuredClone(config) ?? null,
   }));
 }
 
@@ -657,10 +670,12 @@ export async function loadState(extensionRoot: string): Promise<ExtensionState> 
  *
  * Asserts the in-memory state matches the schema before writing -- a
  * caller bug (e.g. mutating a record into an invalid shape) surfaces
- * here instead of producing a corrupt state.json on disk.
+ * here instead of producing a corrupt state.json on disk. It checks the value
+ * after a JSON round trip, which is what the next load reads: a key that
+ * holds `undefined` is dropped by the write, so it fails here (GEN-05).
  */
 export async function saveState(extensionRoot: string, state: ExtensionState): Promise<void> {
-  const [validationError] = STATE_VALIDATOR.Errors(state);
+  const [validationError] = STATE_VALIDATOR.Errors(JSON.parse(JSON.stringify(state)));
   if (validationError !== undefined) {
     throw new Error(
       `saveState refused: in-memory state failed schema validation: ${firstValidationErrorDetail(validationError)}`,
