@@ -18,7 +18,7 @@ async function createScope(t: TestContext, prefix: string) {
   return locationsFor("project", directory);
 }
 
-test("removes owned current and legacy agents while preserving foreign and other-plugin entries", async (t) => {
+test("RMV-05 / AG-5: removes the plugin's current agents and keeps a pre-0.10 file as foreign content", async (t) => {
   // arrange
   const locations = await createScope(t, "agents-unstage-owned-");
   const currentTarget = path.join(locations.agentsDir, "pi-claude-marketplace-acme-current.md");
@@ -87,7 +87,7 @@ test("removes owned current and legacy agents while preserving foreign and other
   };
   const expectedIndex: AgentsIndex = {
     schemaVersion: 1,
-    agents: [otherEntry, foreignEntry],
+    agents: [otherEntry, legacyEntry, foreignEntry],
   };
   const expectedIndexBytes = `${JSON.stringify(expectedIndex, null, 2)}\n`;
   await mkdir(locations.agentsDir, { recursive: true });
@@ -105,14 +105,20 @@ test("removes owned current and legacy agents while preserving foreign and other
     pluginName: "acme",
   });
   const agentFiles = await readdir(locations.agentsDir);
+  const retainedLegacyBytes = await readFile(legacyTarget, "utf8");
   const retainedForeignBytes = await readFile(foreignTarget, "utf8");
   const retainedOtherBytes = await readFile(otherTarget, "utf8");
   const indexBytes = await readFile(locations.agentsIndexPath, "utf8");
 
   // assert
   assert.deepStrictEqual(unstagedAgents, {
-    removedNames: ["pi-claude-marketplace-acme-current", "pi-claude-marketplace-acme-legacy"],
+    removedNames: ["pi-claude-marketplace-acme-current"],
     failed: [
+      {
+        generatedName: "pi-claude-marketplace-acme-legacy",
+        targetPath: legacyTarget,
+        reason: `target ${legacyTarget} is missing the generated marker`,
+      },
       {
         generatedName: "pi-claude-marketplace-acme-foreign",
         targetPath: foreignTarget,
@@ -123,8 +129,10 @@ test("removes owned current and legacy agents while preserving foreign and other
   });
   assert.deepStrictEqual(agentFiles.sort(), [
     "pi-claude-marketplace-acme-foreign.md",
+    "pi-claude-marketplace-acme-legacy.md",
     "pi-claude-marketplace-other-agent.md",
   ]);
+  assert.strictEqual(retainedLegacyBytes, legacyBytes);
   assert.strictEqual(retainedForeignBytes, foreignBytes);
   assert.strictEqual(retainedOtherBytes, otherBytes);
   assert.strictEqual(indexBytes, expectedIndexBytes);
