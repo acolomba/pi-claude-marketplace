@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import {
   chmod,
   cp,
@@ -154,6 +154,17 @@ function fixtureMarketplaceDir(
   );
 }
 
+// RMV-06: the saved baseline of a record whose catalog is the copied
+// valid-marketplace fixture.
+const VALID_MARKETPLACE_BASELINE = JSON.stringify(
+  JSON.parse(
+    readFileSync(
+      path.join(fixtureMarketplaceDir("valid-marketplace"), ".claude-plugin", "marketplace.json"),
+      "utf8",
+    ),
+  ),
+);
+
 async function seedGithubMarketplaceForSync(
   cwd: string,
   spelling = "https://github.com/test/repo#main",
@@ -172,6 +183,7 @@ async function seedGithubMarketplaceForSync(
         addedFromCwd: cwd,
         manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: cloneDir,
+        lastSuccessfulManifest: VALID_MARKETPLACE_BASELINE,
         plugins: { hello: makePluginRecord("1.0.0") },
       },
     },
@@ -456,10 +468,11 @@ async function seedGitUpdateMarketplace(opts: {
 
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "gp", source: opts.entrySource }] }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [{ name: "gp", source: opts.entrySource }],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
@@ -479,6 +492,7 @@ async function seedGitUpdateMarketplace(opts: {
         addedFromCwd: opts.cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {
           gp: {
             version: opts.versionTag,
@@ -730,7 +744,8 @@ export async function seedPathMarketplace(opts: {
   }));
   const manifest = { name: marketplaceName, plugins: entries };
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(manifestPath, JSON.stringify(manifest));
+  const catalog = JSON.stringify(manifest);
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor(scope, cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
@@ -753,6 +768,7 @@ export async function seedPathMarketplace(opts: {
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: installedPlugins,
       },
     },
@@ -1342,13 +1358,11 @@ test("PDEF-01: update preview detects an agent conflict from a later resolved di
       // establishes it declares nothing and the update reaches the
       // agent-conflict path this test is about.
       await mkdir(path.join(cwd, "other-mp"), { recursive: true });
-      await writeFile(
-        path.join(cwd, "other-mp", "marketplace.json"),
-        JSON.stringify({
-          name: "other-mp",
-          plugins: [{ name: "world", source: "./plugins/world", version: "1.0.0" }],
-        }),
-      );
+      const otherCatalog = JSON.stringify({
+        name: "other-mp",
+        plugins: [{ name: "world", source: "./plugins/world", version: "1.0.0" }],
+      });
+      await writeFile(path.join(cwd, "other-mp", "marketplace.json"), otherCatalog);
 
       const state = await loadState(locations.extensionRoot);
       state.marketplaces["other-mp"] = {
@@ -1358,6 +1372,7 @@ test("PDEF-01: update preview detects an agent conflict from a later resolved di
         addedFromCwd: cwd,
         manifestPath: path.join(cwd, "other-mp", "marketplace.json"),
         marketplaceRoot: path.join(cwd, "other-mp"),
+        lastSuccessfulManifest: otherCatalog,
         plugins: {
           world: makePluginRecord("1.0.0", {
             skills: [],
@@ -1496,6 +1511,7 @@ test("PUP-2 / D-SG-10: two plugins in SAME github marketplace -> syncCloneOnce c
             addedFromCwd: cwd,
             manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
             marketplaceRoot: cloneDir,
+            lastSuccessfulManifest: VALID_MARKETPLACE_BASELINE,
             plugins: {
               a: makePluginRecord("0.0.1"),
               b: makePluginRecord("0.0.1"),
@@ -1922,6 +1938,7 @@ test("CR-01: an HTTP 401 on a later marketplace sync still reports the earlier t
             addedFromCwd: cwd,
             manifestPath: path.join(zzzClone, ".claude-plugin", "marketplace.json"),
             marketplaceRoot: zzzClone,
+            lastSuccessfulManifest: VALID_MARKETPLACE_BASELINE,
             plugins: { hello: makePluginRecord("1.0.0") },
           },
         },
@@ -4670,6 +4687,7 @@ test("syncClone-fail: sync and re-clone throw -> notifyError fired, updatePlugin
             addedFromCwd: cwd,
             manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
             marketplaceRoot: cloneDir,
+            lastSuccessfulManifest: VALID_MARKETPLACE_BASELINE,
             plugins: {
               hello: makePluginRecord("1.0.0"),
             },
@@ -5261,13 +5279,11 @@ test("bare-form both-scopes: changed plugins render marketplace groups in presen
       await writeFile(path.join(betaSkillDir, "SKILL.md"), "---\nname: tool\n---\nBody.\n");
 
       const userManifestPath = path.join(userMarketplaceRoot, ".claude-plugin", "marketplace.json");
-      await writeFile(
-        userManifestPath,
-        JSON.stringify({
-          name: "mp-user",
-          plugins: [{ name: "beta", source: "./plugins/beta", version: "1.0.1" }],
-        }),
-      );
+      const userCatalog = JSON.stringify({
+        name: "mp-user",
+        plugins: [{ name: "beta", source: "./plugins/beta", version: "1.0.1" }],
+      });
+      await writeFile(userManifestPath, userCatalog);
 
       await saveState(userLocations.extensionRoot, {
         schemaVersion: STATE_SCHEMA_VERSION,
@@ -5279,6 +5295,7 @@ test("bare-form both-scopes: changed plugins render marketplace groups in presen
             addedFromCwd: cwd,
             manifestPath: userManifestPath,
             marketplaceRoot: userMarketplaceRoot,
+            lastSuccessfulManifest: userCatalog,
             plugins: {
               beta: makePluginRecord("1.0.0"),
             },
@@ -5496,6 +5513,7 @@ test("CR-01: a later marketplace removed during an earlier refresh aborts before
         addedFromCwd: cwd,
         manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: cloneDir,
+        lastSuccessfulManifest: VALID_MARKETPLACE_BASELINE,
         plugins: { hello: makePluginRecord("1.0.0") },
       });
       await saveState(locations.extensionRoot, {
@@ -5588,6 +5606,7 @@ test("swapState-mp-gone: marketplace removed in the sync's ls-remote -> graceful
             addedFromCwd: cwd,
             manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
             marketplaceRoot: cloneDir,
+            lastSuccessfulManifest: VALID_MARKETPLACE_BASELINE,
             plugins: {
               hello: makePluginRecord("0.0.9"),
             },
@@ -5674,6 +5693,7 @@ test("swapState-plugin-gone: plugin removed from state between enumerateTargets 
             addedFromCwd: cwd,
             manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
             marketplaceRoot: cloneDir,
+            lastSuccessfulManifest: VALID_MARKETPLACE_BASELINE,
             plugins: {
               hello: makePluginRecord("0.0.9"),
             },
@@ -5706,6 +5726,7 @@ test("swapState-plugin-gone: plugin removed from state between enumerateTargets 
                   addedFromCwd: cwd,
                   manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
                   marketplaceRoot: cloneDir,
+                  lastSuccessfulManifest: VALID_MARKETPLACE_BASELINE,
                   plugins: {},
                 },
               },
@@ -5773,6 +5794,7 @@ test("swapState-version-advanced: version advanced in ls-remote -> update runs a
             addedFromCwd: cwd,
             manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
             marketplaceRoot: cloneDir,
+            lastSuccessfulManifest: VALID_MARKETPLACE_BASELINE,
             plugins: {
               hello: makePluginRecord("0.0.9"),
             },
@@ -5805,6 +5827,7 @@ test("swapState-version-advanced: version advanced in ls-remote -> update runs a
                   addedFromCwd: cwd,
                   manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
                   marketplaceRoot: cloneDir,
+                  lastSuccessfulManifest: VALID_MARKETPLACE_BASELINE,
                   plugins: { hello: makePluginRecord("0.0.10") },
                 },
               },
@@ -9309,7 +9332,8 @@ async function seedGitPluginMarketplace(opts: {
     entries.push({ name, source: spec.entrySource });
   }
 
-  await writeFile(manifestPath, JSON.stringify({ name: "mp", plugins: entries }));
+  const catalog = JSON.stringify({ name: "mp", plugins: entries });
+  await writeFile(manifestPath, catalog);
 
   const scope = opts.scope ?? "project";
   const locations = locationsFor(scope, opts.cwd);
@@ -9356,6 +9380,7 @@ async function seedGitPluginMarketplace(opts: {
         addedFromCwd: opts.cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins,
       },
     },
@@ -9807,17 +9832,15 @@ async function seedConstrainedGitSiblings(
 
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: "mp",
-      plugins: [
-        { name: "app", source: "./plugins/app" },
-        { name: "gitfoo", source: { source: "url", url: cloneUrl } },
-        { name: "gitbar", source: { source: "url", url: cloneUrl } },
-      ],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [
+      { name: "app", source: "./plugins/app" },
+      { name: "gitfoo", source: { source: "url", url: cloneUrl } },
+      { name: "gitbar", source: { source: "url", url: cloneUrl } },
+    ],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
@@ -9831,6 +9854,7 @@ async function seedConstrainedGitSiblings(
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {
           app: makePluginRecord("1.0.0"),
           gitfoo: makePluginRecord("0.9.0"),
@@ -9922,17 +9946,15 @@ test("D-10-18: one bulk run resolves two path-source siblings from the same mark
 
       const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
       await mkdir(path.dirname(manifestPath), { recursive: true });
-      await writeFile(
-        manifestPath,
-        JSON.stringify({
-          name: "mp",
-          plugins: [
-            { name: "app", source: "./plugins/app" },
-            { name: "pathfoo", source: "./plugins/pathfoo" },
-            { name: "pathbar", source: "./plugins/pathbar" },
-          ],
-        }),
-      );
+      const catalog = JSON.stringify({
+        name: "mp",
+        plugins: [
+          { name: "app", source: "./plugins/app" },
+          { name: "pathfoo", source: "./plugins/pathfoo" },
+          { name: "pathbar", source: "./plugins/pathbar" },
+        ],
+      });
+      await writeFile(manifestPath, catalog);
 
       // A real (initially tag-less) git repository, matching what a
       // marketplace root actually is in production.
@@ -9953,6 +9975,7 @@ test("D-10-18: one bulk run resolves two path-source siblings from the same mark
             addedFromCwd: cwd,
             manifestPath,
             marketplaceRoot,
+            lastSuccessfulManifest: catalog,
             plugins: {
               app: makePluginRecord("1.0.0"),
               pathfoo: makePluginRecord("0.9.0"),
@@ -10101,16 +10124,14 @@ async function seedConstrainedPathTarget(
 
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: "mp",
-      plugins: [
-        { name: "app", source: "./plugins/app" },
-        { name: "pathfoo", source: "./plugins/pathfoo" },
-      ],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [
+      { name: "app", source: "./plugins/app" },
+      { name: "pathfoo", source: "./plugins/pathfoo" },
+    ],
+  });
+  await writeFile(manifestPath, catalog);
 
   const checkout = await initGitTestCheckout(marketplaceRoot);
   const oid = await checkout.commitAll("seed marketplace");
@@ -10127,6 +10148,7 @@ async function seedConstrainedPathTarget(
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {
           app: makePluginRecord("1.0.0"),
           pathfoo: {
@@ -10557,10 +10579,11 @@ async function seedGitSubdirMarketplace(opts: {
 
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "gp", source: opts.entrySource }] }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [{ name: "gp", source: opts.entrySource }],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
@@ -10583,6 +10606,7 @@ async function seedGitSubdirMarketplace(opts: {
         addedFromCwd: opts.cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {
           gp: {
             ...record,
@@ -14764,6 +14788,7 @@ test("AFILE-04 / CR-01: a bulk update that aborts on a later marketplace sync st
         addedFromCwd: cwd,
         manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: cloneDir,
+        lastSuccessfulManifest: VALID_MARKETPLACE_BASELINE,
         plugins: { hello: makePluginRecord("1.0.0") },
       };
       await saveState(locations.extensionRoot, state);

@@ -144,22 +144,20 @@ async function seedUpdate(options: SeedOptions = {}): Promise<{
   await writeFile(path.join(pluginRoot, "skills", "tool", "SKILL.md"), "---\nname: tool\n---\n");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: marketplaceName,
-      plugins:
-        options.declared === false
-          ? []
-          : [
-              {
-                name: "hello",
-                source: options.source ?? "./plugins/hello",
-                version: options.version ?? "2.0.0",
-              },
-            ],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: marketplaceName,
+    plugins:
+      options.declared === false
+        ? []
+        : [
+            {
+              name: "hello",
+              source: options.source ?? "./plugins/hello",
+              version: options.version ?? "2.0.0",
+            },
+          ],
+  });
+  await writeFile(manifestPath, catalog);
   await mkdir(locations.extensionRoot, { recursive: true });
   const installed =
     typeof options.installed === "function" ? options.installed(pluginRoot) : options.installed;
@@ -173,6 +171,7 @@ async function seedUpdate(options: SeedOptions = {}): Promise<{
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: installed === undefined ? {} : { hello: installed },
       },
     },

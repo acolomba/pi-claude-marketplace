@@ -79,6 +79,7 @@ function marketplaceRecord(
     addedFromCwd: SCOPE_ROOT,
     manifestPath: path.join(root, ".claude-plugin", "marketplace.json"),
     marketplaceRoot: root,
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
     // A path record runs its marketplace tree's files, so its copy sits there.
     plugins: Object.fromEntries(
       Object.entries(plugins).map(([plugin, seed]) => [

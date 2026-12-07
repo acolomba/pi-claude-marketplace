@@ -129,6 +129,7 @@ function makeMarketplaceRecord(
     addedFromCwd: "/workspace",
     manifestPath: `/workspace/${name}/.claude-plugin/marketplace.json`,
     marketplaceRoot: `/workspace/${name}`,
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
     plugins,
   };
 }

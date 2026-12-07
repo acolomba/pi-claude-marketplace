@@ -100,10 +100,11 @@ async function seedDependency(
   await writeFile(path.join(pluginRoot, "skills", "tool", "SKILL.md"), "---\nname: tool\n---\n");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "zcore", source: "./plugins/zcore" }] }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [{ name: "zcore", source: "./plugins/zcore" }],
+  });
+  await writeFile(manifestPath, catalog);
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
@@ -116,6 +117,7 @@ async function seedDependency(
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {
           zcore: recordedPlugin(versions.recorded, pluginRoot, versions.enabled ?? true),
         },
