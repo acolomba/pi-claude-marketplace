@@ -242,6 +242,12 @@ function installedRecord(resolvedSource: string, installed: SeededInstall): Plug
     provenance: "explicit",
     installedAt: "2026-06-17T00:00:00.000Z",
     updatedAt: "2026-06-17T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 

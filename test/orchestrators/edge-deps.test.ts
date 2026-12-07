@@ -52,6 +52,12 @@ interface InstalledFixture {
   readonly unsupported?: readonly string[];
   /** MREC-01: the servers the record holds, as an install writes them. */
   readonly mcpServerConfigs?: PluginRecord["mcpServerConfigs"];
+  /**
+   * MREC-02: the members a record written before them lacks, for the cases
+   * that pin the reader fallback RMV-04 removes. The flip that makes the
+   * members required deletes those cases and this option together.
+   */
+  readonly earlierRecordOmits?: readonly "mcpServerConfigs"[];
 }
 
 interface FixturePlugin {
@@ -129,9 +135,14 @@ function pluginRecord(resolvedSource: string, installed: InstalledFixture): Plug
     version: installed.version,
     resolvedSource,
     ...(installed.resolvedSha !== undefined && { resolvedSha: installed.resolvedSha }),
-    ...(installed.mcpServerConfigs !== undefined && {
-      mcpServerConfigs: installed.mcpServerConfigs,
+    ...(installed.earlierRecordOmits?.includes("mcpServerConfigs") !== true && {
+      mcpServerConfigs: installed.mcpServerConfigs ?? [],
     }),
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
+    hookEntries: [],
     compatibility: {
       installable: unsupported.length === 0,
       notes: [],
@@ -654,7 +665,12 @@ describe("loadManifestForMarketplace", () => {
         {
           name: "events",
           inManifest: false,
-          installed: { version: "1.0.0", enabled, unsupported: ["mcpServers"] },
+          installed: {
+            version: "1.0.0",
+            enabled,
+            unsupported: ["mcpServers"],
+            earlierRecordOmits: ["mcpServerConfigs"],
+          },
         },
       ]);
       const resolver = makeLocationsResolver(scope.cwd, "builtin");
