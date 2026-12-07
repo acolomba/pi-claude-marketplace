@@ -118,15 +118,6 @@ export function withoutTagCommit(version: string, commit: string | undefined): s
 }
 
 /**
- * GV-01: whether a recorded version carries the first 12 characters of
- * `commit`, as every version Claude Code records at a pinned or tagged commit
- * does. A version recorded before GV-01 (GV-02) may not.
- */
-export function versionNamesCommit(version: string, commit: string): boolean {
-  return version.includes(commit.slice(0, HASH_TRUNC));
-}
-
-/**
  * GV-01: whether a marketplace is Claude Code's plugin directory,
  * whose plugins never install at a release tag a version range selects.
  */

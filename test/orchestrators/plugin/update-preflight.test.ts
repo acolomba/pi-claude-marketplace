@@ -1836,7 +1836,7 @@ test("GV-01: a pinned plugin directory plugin still listed at its recorded commi
   assert.deepStrictEqual(fetched, []);
 });
 
-test("GV-02: a pinned plugin directory record from before GV-01 at its listed commit reads no shortcut", async (t) => {
+test("GV-01: a plugin directory record at its listed commit is unchanged whatever its version string", async (t) => {
   // arrange
   const pinnedSha = "9999999999999999999999999999999999999999";
   const seed = await seedUpdate({
@@ -1859,17 +1859,22 @@ test("GV-02: a pinned plugin directory record from before GV-01 at its listed co
   };
 
   // act
-  const prepared = await prepare(seed, {
+  const outcome = await prepare(seed, {
     cloneCacheSeam,
     constraintGate: () => Promise.resolve({ kind: "unconstrained" }),
   });
 
   // assert
-  assert.ok(!("partition" in prepared));
-  assert.deepStrictEqual(
-    [prepared.fromVersion, prepared.toVersion],
-    ["1.0.0", "1.0.0-999999999999"],
-  );
+  assert.deepStrictEqual(outcome, {
+    partition: "unchanged",
+    name: "hello",
+    fromVersion: "1.0.0",
+    toVersion: "1.0.0",
+    declaresAgents: false,
+    declaresMcp: false,
+    declaresWorkflows: false,
+    constraint: undefined,
+  });
 });
 
 test("GV-01: reinstall re-materializes a pinned plugin directory plugin at its recorded commit", async (t) => {
