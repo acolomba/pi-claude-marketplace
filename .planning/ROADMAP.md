@@ -402,7 +402,17 @@ after Phase 4.
   2. `CHANGELOG.md` records the `reset` command and the breaking change: a scope that an earlier release wrote must be reset before any other command works in it (DOC-02).
   3. PROJECT.md records `reset` as a divergence from Claude Code under its decision ID, and the amended NFR-2 and NFR-10 wording, and `AGENTS.md` carries the same wording (DOC-03).
   4. `AGENTS.md` and `.planning/codebase/` name no removed module, rule, or exemption, and describe the reset module and the legacy fence (DOC-03).
-**Plans**: TBD
+**Plans**: 10/10 plans executed
+- [x] 07-01-PLAN.md
+- [x] 07-02-PLAN.md
+- [x] 07-03-PLAN.md
+- [x] 07-04-PLAN.md
+- [x] 07-05-PLAN.md
+- [x] 07-06-PLAN.md
+- [x] 07-07-PLAN.md
+- [x] 07-08-PLAN.md
+- [x] 07-09-PLAN.md
+- [x] 07-10-PLAN.md
 
 ## Progress
 
@@ -414,7 +424,7 @@ after Phase 4.
 | 4. Load Without Migrations | 5/5 | Complete    | 2026-12-06 |
 | 5. Complete Records | 12/12 | Complete    | 2026-12-07 |
 | 6. Legacy Fence | 20/20 | Complete    | 2026-12-07 |
-| 7. Documentation | 0/TBD | Not started | - |
+| 7. Documentation | 10/10 | In Progress | - |
 
 ## Carried Forward
 
