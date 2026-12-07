@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+- New `/claude:plugin reset [--scope user|project] [--keep-data]` deletes what the extension built for a scope and builds it again from the scope's config files. After you upgrade, run it in your first session, then `/reload`.
+
+  - This release does not read the `state.json` that an earlier release wrote. Until you run `reset`, each load shows one warning per scope. For the user scope, it reads `user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user to rebuild it.`
+  - Until you run `reset`, every `/claude:plugin` command except `reset`, `help`, and `reload` refuses and changes nothing. Plugin skills and commands that you already installed still load.
+  - `reset` removes the state, clones, caches, skills, commands, and agents that the extension wrote for the scope. Your own agents stay.
+  - It also removes the plugin entries that the extension wrote in `mcp-adapter.json` and `mcp.json`. Your own MCP servers stay.
+  - It removes the workflows that the extension saved for the scope, and the plugin servers that it registered with Pi's built-in MCP. Your own workflows stay.
+  - Without `--keep-data`, `reset` deletes the data of every plugin in the scope. It asks for no confirmation.
+  - `reset` installs what `claude-plugins.json` and `claude-plugins.local.json` declare, as `apply` does, and never changes either file.
+  - When a scope has installation records but no `claude-plugins.json`, `reset` first writes that file from the records.
+  - With no `--scope`, `reset` resets the project scope, then the user scope.
+  - A load no longer writes `claude-plugins.json` from `state.json`, and it no longer moves plugin MCP servers from `mcp.json` to `mcp-adapter.json`.
+  - Without `claude-plugins.json`, a load, `apply`, `pending`, or `autoapply` that plans to uninstall a plugin or remove a marketplace changes nothing in that scope. Its failed row names the fix.
+  - Internal: the code that converted files from earlier releases is gone, and a lint rule keeps legacy names and paths inside the `reset` module.
+
 - Internal: comments and reference pages now describe the current code, and they no longer hold dates, measurements, or copied counts. (#345)
 
 - A plugin skill now takes its Pi name from its frontmatter `name`, as Pi names a skill: `/skill:<plugin>-<name>`. An installed plugin gets the new names at its next update, or when you reinstall it. (#343)
