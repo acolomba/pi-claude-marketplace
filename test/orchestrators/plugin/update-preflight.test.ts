@@ -83,7 +83,18 @@ const CONVERGE_POLICY = {
 const ADMITTING_GATE: PreparePluginUpdateOptions["constraintGate"] = () =>
   Promise.resolve({ kind: "unconstrained" });
 
-function pluginRecord(version: string, enabled = true): PluginRecord {
+/** A record written before GEN-05 completed it: the legacy fallback cases seed it. */
+type LegacyPluginRecord = Omit<
+  PluginRecord,
+  | "hookEntries"
+  | "mcpServerConfigs"
+  | "mcpBundle"
+  | "dependencyDisabled"
+  | "userConfig"
+  | "compatibilityBasis"
+>;
+
+function pluginRecord(version: string, enabled = true): LegacyPluginRecord {
   return {
     version,
     resolvedSource: "/previous/plugin",
@@ -100,6 +111,18 @@ function pluginRecord(version: string, enabled = true): PluginRecord {
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+}
+
+function installedRecord(version: string, enabled = true): PluginRecord {
+  return {
+    ...pluginRecord(version, enabled),
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -301,7 +324,7 @@ test("UPR-04: a target with no install record fails as not installed before the 
 
 test("retains the recorded version when the refreshed manifest drops the plugin", async (t) => {
   // arrange
-  const seed = await seedUpdate({ declared: false, installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ declared: false, installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
 
   // act
@@ -323,7 +346,7 @@ test("retains the recorded version when the refreshed manifest drops the plugin"
 test("returns an exact unchanged outcome for an enabled current plugin", async (t) => {
   // arrange
   const seed = await seedUpdate({
-    installed: (pluginRoot) => ({ ...pluginRecord("2.0.0"), resolvedSource: pluginRoot }),
+    installed: (pluginRoot) => ({ ...installedRecord("2.0.0"), resolvedSource: pluginRoot }),
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const before = await readFile(seed.locations.stateJsonPath, "utf8");
@@ -347,7 +370,7 @@ test("returns an exact unchanged outcome for an enabled current plugin", async (
 
 test("returns the complete prepared candidate for a version transition", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
 
   // act
@@ -359,7 +382,7 @@ test("returns the complete prepared candidate for a version transition", async (
   assert.ok(!("partition" in prepared));
   assert.deepStrictEqual(prepared, {
     state: prepared.state,
-    record: pluginRecord("1.0.0"),
+    record: installedRecord("1.0.0"),
     entry: { name: "hello", source: "./plugins/hello", version: "2.0.0" },
     installable: prepared.installable,
     fromVersion: "1.0.0",
@@ -367,7 +390,7 @@ test("returns the complete prepared candidate for a version transition", async (
     constraint: undefined,
   });
   assert.strictEqual(prepared.installable.pluginRoot, seed.pluginRoot);
-  assert.deepStrictEqual(prepared.state.marketplaces.mp?.plugins.hello, pluginRecord("1.0.0"));
+  assert.deepStrictEqual(prepared.state.marketplaces.mp?.plugins.hello, installedRecord("1.0.0"));
 });
 
 test("D-10-15: the current-copy fallback reaches the prepared update's disclosure slot", async (t) => {
@@ -375,7 +398,7 @@ test("D-10-15: the current-copy fallback reaches the prepared update's disclosur
   // falling back to the marketplace's current copy. `update-row.ts` reads
   // `fellBackToCurrentCopy` off this slot to stamp `{dependency current
   // copy}`, and the prepared update is its only channel from here.
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const disclosure = 'constrained to the combined range (>=1.0.0) -- required by "alpha@mp"';
   const constraintGate: PreparePluginUpdateOptions["constraintGate"] = () =>
@@ -398,7 +421,7 @@ test("D-10-15: the current-copy fallback reaches the prepared update's disclosur
 
 test("D-10-03: the gate runs after triage and before candidate resolution", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const throwingCloneSeam: UpdateCloneCacheSeam = {
     resolvePluginPin: () => {
@@ -436,7 +459,7 @@ test("D-10-03: the gate runs after triage and before candidate resolution", asyn
 
 test("UPDT-02: a held update writes nothing and repeats byte-identically", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const heldCause = 'the declared ranges admit no version in common -- required by "other@mp"';
   const heldGate: PreparePluginUpdateOptions["constraintGate"] = () =>
@@ -457,7 +480,7 @@ test("UPDT-01: a pinned verdict skips the post-fetch guard entirely", async (t) 
   // arrange -- the pin's own version ("9.9.9") would fail the range if stage
   // two ran, but a pin was selected FROM the range by stage one, so the
   // check must not run at all.
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0"), version: "9.9.9" });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0"), version: "9.9.9" });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const pathPinProbe: PreparePluginUpdateOptions["pathPinProbe"] = () =>
     Promise.resolve({ kind: "materialized", pluginRoot: seed.pluginRoot, resolvedSha: "pin-oid" });
@@ -483,7 +506,7 @@ test("UPDT-01: a no-tag repository is still gated by the post-fetch guard", asyn
   // arrange -- the manifest and the plugin's own materialized version both
   // resolve to "5.0.0", outside the range a no-satisfying-tag `admits`
   // verdict (no `pin`) folds from its declared dependents.
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0"), version: "5.0.0" });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0"), version: "5.0.0" });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const constraintGate: PreparePluginUpdateOptions["constraintGate"] = () =>
     Promise.resolve({
@@ -517,7 +540,7 @@ test("UPDT-01: a no-tag repository proceeds when the fetched version satisfies t
   // arrange -- the manifest and the plugin's own materialized version both
   // resolve to "1.5.0", inside the range a no-satisfying-tag `admits`
   // verdict (no `pin`) folds from its declared dependents.
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0"), version: "1.5.0" });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0"), version: "1.5.0" });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const constraintGate: PreparePluginUpdateOptions["constraintGate"] = () =>
     Promise.resolve({
@@ -539,7 +562,7 @@ test("UPDT-01: a no-tag repository proceeds when the fetched version satisfies t
 
 test("UPDT-02: a stage-two hold writes nothing and repeats byte-identically", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0"), version: "5.0.0" });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0"), version: "5.0.0" });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const constraintGate: PreparePluginUpdateOptions["constraintGate"] = () =>
     Promise.resolve({
@@ -566,7 +589,7 @@ test("success criterion 3: an unconstrained plugin's outcome is identical with a
   // candidate resolution both times (this scenario resolves a fresh
   // `PreparedPluginUpdate`, not a persisted `unchanged` short-circuit), so
   // this is not a value compared to itself.
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
 
   // act -- the first run omits `constraintGate` entirely (production
@@ -585,7 +608,7 @@ test("success criterion 3: an unconstrained plugin's outcome is identical with a
 test("reads a partitioned preflight answer as a finished outcome", async (t) => {
   // arrange
   const seed = await seedUpdate({
-    installed: (pluginRoot) => ({ ...pluginRecord("2.0.0"), resolvedSource: pluginRoot }),
+    installed: (pluginRoot) => ({ ...installedRecord("2.0.0"), resolvedSource: pluginRoot }),
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const unchanged = await prepare(seed);
@@ -601,7 +624,7 @@ test("reads a partitioned preflight answer as a finished outcome", async (t) => 
 
 test("reads a prepared candidate as unfinished so the update flow swaps it", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const candidate = await prepare(seed);
 
@@ -619,8 +642,8 @@ test("reads a prepared candidate as unfinished so the update flow swaps it", asy
 test("keeps an unsupported candidate skipped with and without partial permission", async (t) => {
   // arrange
   const source = { source: "npm", package: "example" };
-  const strictSeed = await seedUpdate({ installed: pluginRecord("1.0.0"), source });
-  const partialSeed = await seedUpdate({ installed: pluginRecord("1.0.0"), source });
+  const strictSeed = await seedUpdate({ installed: installedRecord("1.0.0"), source });
+  const partialSeed = await seedUpdate({ installed: installedRecord("1.0.0"), source });
   t.after(() =>
     Promise.all(
       [strictSeed.cwd, partialSeed.cwd].map((cwd) =>
@@ -647,7 +670,7 @@ test("D-PL5-32: skips a relative entry of a hosted marketplace as no longer inst
   // arrange
   const catalogUrl = "https://h.example/acme/mp/marketplace.json";
   const seed = await seedUpdate({
-    installed: pluginRecord("1.0.0"),
+    installed: installedRecord("1.0.0"),
     source: "./",
     marketplaceSource: { kind: "hosted", raw: catalogUrl, url: catalogUrl },
   });
@@ -673,7 +696,7 @@ test("D-PL5-32: skips a relative entry of a hosted marketplace as no longer inst
 
 test("SRC-01: fails a path source whose directory is missing as source missing at the installed version", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0"), source: "./plugins/ghost" });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0"), source: "./plugins/ghost" });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const ghostRoot = path.join(seed.cwd, "marketplace", "plugins", "ghost");
 
@@ -695,7 +718,7 @@ test("SRC-01: fails a path source whose directory is missing as source missing a
 
 test("SRC-01: fails an unclassified resolve failure with no reason and the raw error as its cause", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   const manifestPath = path.join(seed.pluginRoot, ".claude-plugin", "plugin.json");
   t.after(async () => {
     await chmod(manifestPath, 0o644).catch(() => undefined);
@@ -732,7 +755,7 @@ test("SRC-01: fails an unclassified resolve failure with no reason and the raw e
 
 test("refreshes a disabled pin without materializing its recorded resources", async (t) => {
   // arrange
-  const record = pluginRecord("1.0.0", false);
+  const record = installedRecord("1.0.0", false);
   const seed = await seedUpdate({ installed: record });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
 
@@ -760,7 +783,7 @@ test("invalidates owned packages before saving a disabled revision change in the
   // arrange
   const seed = await seedUpdate({
     contained: true,
-    installed: (pluginRoot) => ({ ...pluginRecord("1.0.0", false), resolvedSource: pluginRoot }),
+    installed: (pluginRoot) => ({ ...installedRecord("1.0.0", false), resolvedSource: pluginRoot }),
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const modules = path.join(seed.pluginRoot, "node_modules");
@@ -791,7 +814,7 @@ test("keeps the old disabled revision when its packages cannot be invalidated an
   // arrange
   const seed = await seedUpdate({
     contained: true,
-    installed: (pluginRoot) => ({ ...pluginRecord("1.0.0", false), resolvedSource: pluginRoot }),
+    installed: (pluginRoot) => ({ ...installedRecord("1.0.0", false), resolvedSource: pluginRoot }),
   });
   t.after(async () => {
     await chmod(seed.pluginRoot, 0o755);
@@ -823,7 +846,7 @@ test("keeps owned packages when a disabled refresh changes only compatibility", 
   const seed = await seedUpdate({
     contained: true,
     installed: (pluginRoot) => ({
-      ...pluginRecord("2.0.0", false),
+      ...installedRecord("2.0.0", false),
       resolvedSource: pluginRoot,
       compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
     }),
@@ -842,7 +865,7 @@ test("keeps owned packages when a disabled refresh changes only compatibility", 
 
 test("D-18-05: reinstall's policy skips a disabled record as already disabled without writing its pin", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0", false) });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0", false) });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const before = await readFile(seed.locations.stateJsonPath, "utf8");
 
@@ -867,7 +890,10 @@ test("WR-01: refreshing a disabled path-source pin drops a stale resolvedSha the
   // could carry from a prior tag-pinned install/update. This refresh's
   // re-resolution goes through the plain `resolveStrict` path (no tag probe,
   // no pin), so it produces no sha of its own -- the old one must not survive.
-  const record = { ...pluginRecord("1.0.0", false), resolvedSha: "stale-sha-from-a-prior-tag-pin" };
+  const record = {
+    ...installedRecord("1.0.0", false),
+    resolvedSha: "stale-sha-from-a-prior-tag-pin",
+  };
   const seed = await seedUpdate({ installed: record });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
 
@@ -883,7 +909,7 @@ test("WR-01: refreshing a disabled path-source pin drops a stale resolvedSha the
 
 test("GV-01: refreshing a disabled pin at a release tag records the tag's commit and semver", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0", false), version: "1.2.0" });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0", false), version: "1.2.0" });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const pinOid = "path-tag-oid";
   const pathPinProbe: PreparePluginUpdateOptions["pathPinProbe"] = () =>
@@ -913,7 +939,7 @@ test("WR-02: clears a stale resolvedSha even when nothing else about the disable
   // arrange: version, resolvedSource and compatibility all already match what
   // this refresh would produce -- the stale sha is the ONLY thing that
   // differs, which is the one case the WR-01 clear must still catch.
-  const seed = await seedUpdate({ installed: pluginRecord("2.0.0", false) });
+  const seed = await seedUpdate({ installed: installedRecord("2.0.0", false) });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const state = await loadState(seed.locations.extensionRoot);
   const record = state.marketplaces.mp?.plugins.hello;
@@ -934,7 +960,7 @@ test("WR-02: clears a stale resolvedSha even when nothing else about the disable
 
 test("does not rewrite an unchanged disabled pin", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("2.0.0", false) });
+  const seed = await seedUpdate({ installed: installedRecord("2.0.0", false) });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const state = await loadState(seed.locations.extensionRoot);
   const record = state.marketplaces.mp?.plugins.hello;
@@ -1027,7 +1053,7 @@ test("MREC-01: a disabled legacy record without recorded MCP servers gains them 
 test("MREC-01: a disabled update writes a declaration-only MCP change at an unchanged version, then writes nothing", async (t) => {
   // arrange
   const seed = await seedUpdate({
-    installed: (pluginRoot) => ({ ...pluginRecord("2.0.0", false), resolvedSource: pluginRoot }),
+    installed: (pluginRoot) => ({ ...installedRecord("2.0.0", false), resolvedSource: pluginRoot }),
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const mcpJsonPath = path.join(seed.pluginRoot, ".mcp.json");
@@ -1088,7 +1114,7 @@ async function writeHelloOptions(
 test("D-PG10-15: a disabled update writes a change of the declared options alone, then writes nothing", async (t) => {
   // arrange
   const seed = await seedUpdate({
-    installed: (pluginRoot) => ({ ...pluginRecord("2.0.0", false), resolvedSource: pluginRoot }),
+    installed: (pluginRoot) => ({ ...installedRecord("2.0.0", false), resolvedSource: pluginRoot }),
     pluginJson: { userConfig: { mode: { ...MODE_OPTION, default: "fast" } } },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -1131,7 +1157,7 @@ test("D-PG10-15: a disabled update writes a change of the declared options alone
 test("D-PG10-15: a disabled update records null options when the plugin declares none", async (t) => {
   // arrange
   const seed = await seedUpdate({
-    installed: (pluginRoot) => ({ ...pluginRecord("2.0.0", false), resolvedSource: pluginRoot }),
+    installed: (pluginRoot) => ({ ...installedRecord("2.0.0", false), resolvedSource: pluginRoot }),
     pluginJson: { userConfig: { mode: { ...MODE_OPTION, default: "fast" } } },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -1150,7 +1176,7 @@ test("GEN-05: a disabled update to a version that declares nothing saves a recor
   // arrange
   const seed = await seedUpdate({
     installed: (pluginRoot) => ({
-      ...pluginRecord("1.0.0", false),
+      ...installedRecord("1.0.0", false),
       resolvedSource: pluginRoot,
       hookEntries: [],
       mcpServerConfigs: [{ name: "old", config: { command: "old-server" } }],
@@ -1201,7 +1227,7 @@ test("MREC-01: a disabled update records a bundle flag and records no bundle whe
   // arrange
   const seed = await seedUpdate({
     installed: (pluginRoot) => ({
-      ...pluginRecord("2.0.0", false),
+      ...installedRecord("2.0.0", false),
       resolvedSource: pluginRoot,
       compatibility: { installable: false, notes: [], supported: ["skills"], unsupported: [] },
     }),
@@ -1238,8 +1264,8 @@ test("MREC-01: a disabled update records a bundle flag and records no bundle whe
 
 test("admits a partial candidate only with explicit partial permission", async (t) => {
   // arrange
-  const strictSeed = await seedUpdate({ installed: pluginRecord("1.0.0") });
-  const partialSeed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const strictSeed = await seedUpdate({ installed: installedRecord("1.0.0") });
+  const partialSeed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() =>
     Promise.all(
       [strictSeed.cwd, partialSeed.cwd].map((cwd) => rm(cwd, { force: true, recursive: true })),
@@ -1271,7 +1297,7 @@ test("admits a partial candidate only with explicit partial permission", async (
 
 /** A seed whose 2.0.0 candidate declares one sse server, which only Pi's built-in MCP blocks. */
 async function seedSseCandidate(t: TestContext): Promise<Awaited<ReturnType<typeof seedUpdate>>> {
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   await writeFile(
     path.join(seed.pluginRoot, ".mcp.json"),
@@ -1442,7 +1468,7 @@ test("D-P3-13: reads no record baseline for a candidate the active implementatio
 test("flags binaries on a candidate of an official marketplace", async (t) => {
   // arrange
   const seed = await seedUpdate({
-    installed: pluginRecord("1.0.0"),
+    installed: installedRecord("1.0.0"),
     marketplaceName: "claude-plugins-official",
     pluginJson: { binaries: { tool: "https://example.com/tool" } },
   });
@@ -1466,11 +1492,11 @@ test("prepares pinned and unpinned URL clones with their exact resolved sha", as
   const pinnedSha = "1111111111111111111111111111111111111111";
   const unpinnedSha = "2222222222222222222222222222222222222222";
   const pinned = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: { source: "url", url: "https://example.com/pinned", sha: pinnedSha },
   });
   const unpinned = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: { source: "url", url: "https://example.com/unpinned" },
   });
   t.after(() =>
@@ -1532,7 +1558,7 @@ test("UPDT-01 / GV-01: a tag-pinned update records the declared version with the
   // distinct from an entry source that already carries its own `sha`.
   const pinnedSha = "5555555555555555555555555555555555555555";
   const seed = await seedUpdate({
-    installed: pluginRecord("1.0.0"),
+    installed: installedRecord("1.0.0"),
     source: { source: "url", url: "https://example.com/tagged" },
     version: "1.2.0",
   });
@@ -1574,7 +1600,7 @@ test("D-10-20: a constraint pin overrides the entry's own declared sha", async (
   const entrySha = "7777777777777777777777777777777777777777";
   const tagOid = "8888888888888888888888888888888888888888";
   const seed = await seedUpdate({
-    installed: pluginRecord("1.0.0"),
+    installed: installedRecord("1.0.0"),
     source: { source: "url", url: "https://example.com/tagged", sha: entrySha },
     version: "1.2.0",
   });
@@ -1622,7 +1648,7 @@ test("UPDT-01 / GV-01: a second update of a tag-pinned plugin is unchanged", asy
   const pinnedSha = "6666666666666666666666666666666666666666";
   const seed = await seedUpdate({
     installed: (pluginRoot) => ({
-      ...pluginRecord("1.2.0-666666666666"),
+      ...installedRecord("1.2.0-666666666666"),
       resolvedSource: pluginRoot,
       resolvedSha: pinnedSha,
       resolvedVersion: "1.2.0",
@@ -1679,7 +1705,7 @@ test("GV-02: a tag-pinned record written before GV-01 is unchanged at the same t
   const pinnedSha = "6666666666666666666666666666666666666666";
   const seed = await seedUpdate({
     installed: (pluginRoot) => ({
-      ...pluginRecord("1.2.0"),
+      ...installedRecord("1.2.0"),
       resolvedSource: pluginRoot,
       resolvedSha: pinnedSha,
     }),
@@ -1734,7 +1760,7 @@ async function seedAtTagCommit() {
   const pinnedSha = "6666666666666666666666666666666666666666";
   const seed = await seedUpdate({
     installed: (pluginRoot) => ({
-      ...pluginRecord("1.2.0-666666666666"),
+      ...installedRecord("1.2.0-666666666666"),
       resolvedSource: pluginRoot,
       resolvedSha: pinnedSha,
       resolvedVersion: "1.2.0",
@@ -1801,7 +1827,7 @@ test("GV-01: the post-fetch guard reads a pinned plugin directory candidate's de
   const pinnedSha = "7777777777777777777777777777777777777777";
   const seed = await seedUpdate({
     marketplaceName: "anthropic-plugin-directory",
-    installed: pluginRecord("0.9.0"),
+    installed: installedRecord("0.9.0"),
     source: { source: "url", url: "https://example.com/directory", sha: pinnedSha },
     version: "1.0.0",
   });
@@ -1839,7 +1865,7 @@ async function seedDirectoryAtListedCommit() {
   const seed = await seedUpdate({
     marketplaceName: "anthropic-plugin-directory",
     installed: (pluginRoot) => ({
-      ...pluginRecord("1.0.0-888888888888"),
+      ...installedRecord("1.0.0-888888888888"),
       resolvedSource: pluginRoot,
       resolvedSha: pinnedSha,
     }),
@@ -1898,7 +1924,7 @@ test("GV-02: a pinned plugin directory record from before GV-01 at its listed co
   const seed = await seedUpdate({
     marketplaceName: "anthropic-plugin-directory",
     installed: (pluginRoot) => ({
-      ...pluginRecord("1.0.0"),
+      ...installedRecord("1.0.0"),
       resolvedSource: pluginRoot,
       resolvedSha: pinnedSha,
     }),
@@ -1943,7 +1969,7 @@ test("GV-01: reinstall re-materializes a pinned plugin directory plugin at its r
 
 test("UPDT-01: a path-source pin materializes through the marketplace's own tag clone", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0"), version: "1.2.0" });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0"), version: "1.2.0" });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const pinOid = "path-tag-oid";
   const cloneCandidates = new Set<string>();
@@ -1994,7 +2020,7 @@ test("UPDT-01: without an injected pathPinProbe, a path-source pin uses the real
   // git repository, matching what a marketplace root actually is in
   // production (the same shape `install-cascade.test.ts`'s own equivalent
   // fixture uses).
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0"), version: "1.2.0" });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0"), version: "1.2.0" });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const marketplaceRoot = path.join(seed.cwd, "marketplace");
   const checkout = await initGitTestCheckout(marketplaceRoot);
@@ -2035,7 +2061,7 @@ const pathPinGate: PreparePluginUpdateOptions["constraintGate"] = () =>
 
 test("GLK-04: a tag-pinned path update copies the marketplace tag while it holds the scope lock", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0"), version: "1.2.0" });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0"), version: "1.2.0" });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const lockObservations: boolean[] = [];
   const pathPinProbe: PreparePluginUpdateOptions["pathPinProbe"] = async () => {
@@ -2066,7 +2092,7 @@ test("GLK-04: a tag-pinned path update copies the marketplace tag while it holds
 
 test("GLK-04: a tag-pinned path update fails as lock held and copies nothing while another holder has the scope lock", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0"), version: "1.2.0" });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0"), version: "1.2.0" });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const pathPinProbe: PreparePluginUpdateOptions["pathPinProbe"] = () =>
     assert.fail("the tag copy ran while another holder had the scope lock");
@@ -2096,7 +2122,7 @@ test("D-10-17: an unconstrained update supplies no path pin to the resolver", as
   // at all, and the path-pin arm can never be reached to call this double.
   // If a future change threaded a pin unconditionally, this case would fail
   // the instant the double fires, exactly as an `Object.hasOwn` check would.
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const pathPinProbe: PreparePluginUpdateOptions["pathPinProbe"] = () => {
     throw new Error("not expected: an unconstrained update supplies no pin to resolve");
@@ -2119,7 +2145,7 @@ test("D-10-18: the run-scoped tag memos reach the gate as the SAME objects the c
   // arrange -- proves the wiring `update-flow.ts` relies on: whatever memo
   // objects the caller threads in, the gate receives those SAME references,
   // never a copy or a freshly-allocated one.
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const constraintTagMemo = new Map<string, readonly []>();
   const constraintMarketplaceTagMemo = new Map<string, readonly []>();
@@ -2145,7 +2171,7 @@ test("the constraint gate call omits both tag memos when the caller supplies nei
   // arrange -- the conditional spread in `constraintGateOptions` must add
   // NOTHING when no memo was threaded, exactly like every other optional
   // field on this call.
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const received: unknown[] = [];
   const constraintGate: PreparePluginUpdateOptions["constraintGate"] = (gateOptions) => {
@@ -2164,7 +2190,7 @@ test("the constraint gate call omits both tag memos when the caller supplies nei
 
 test("UPD-DEP-D1: the requesters reach the constraint gate as the caller supplied them", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const requesters = [{ key: "app@mp", ranges: ["^2.0.0"] }];
   const received: unknown[] = [];
@@ -2182,7 +2208,7 @@ test("UPD-DEP-D1: the requesters reach the constraint gate as the caller supplie
 
 test("UPD-DEP-D1: judging a disabled record prepares its candidate and leaves its pin alone", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0", false) });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0", false) });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const before = await readFile(seed.locations.stateJsonPath, "utf8");
 
@@ -2200,7 +2226,7 @@ test("UPD-DEP-D1: judging a disabled record prepares its candidate and leaves it
 
 test("UPD-DEP-D1: a candidate at the version the dependency plan chose prepares as usual", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
 
   // act
@@ -2215,7 +2241,7 @@ test("UPD-DEP-D1: a candidate at the version the dependency plan chose prepares 
 
 test("UPD-DEP-D1: a candidate at another version than the dependency plan chose fails and keeps the record", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const before = await readFile(seed.locations.stateJsonPath, "utf8");
   const note = "version 2.0.0 is not version 3.0.0, which the dependency plan chose";
@@ -2244,7 +2270,7 @@ test("sends the unpinned mirror the identity url and the typed wire url", async 
   // identity `cloneUrl` and the wire url its transport plans differ.
   const mirrorSha = "3333333333333333333333333333333333333333";
   const seed = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: { source: "url", url: "https://example.com/mirror.git" },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -2280,7 +2306,7 @@ async function seedRecordedMirrorRefresh(t: TestContext): Promise<{
   readonly refreshFlags: (boolean | undefined)[];
 }> {
   const seed = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: { source: "url", url: "https://example.com/mirror" },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -2322,7 +2348,7 @@ test("D-18-04: a policy that does not refresh the source reads the mirror offlin
 test("D-18-04: a policy that does not skip the recorded revision prepares it", async (t) => {
   // arrange
   const seed = await seedUpdate({
-    installed: (pluginRoot) => ({ ...pluginRecord("2.0.0"), resolvedSource: pluginRoot }),
+    installed: (pluginRoot) => ({ ...installedRecord("2.0.0"), resolvedSource: pluginRoot }),
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
 
@@ -2333,7 +2359,7 @@ test("D-18-04: a policy that does not skip the recorded revision prepares it", a
   assert.ok(!("partition" in prepared));
   assert.deepStrictEqual(prepared, {
     state: prepared.state,
-    record: { ...pluginRecord("2.0.0"), resolvedSource: seed.pluginRoot },
+    record: { ...installedRecord("2.0.0"), resolvedSource: seed.pluginRoot },
     entry: { name: "hello", source: "./plugins/hello", version: "2.0.0" },
     installable: prepared.installable,
     fromVersion: "2.0.0",
@@ -2381,7 +2407,7 @@ async function seedRangeDependent(
         ...mp,
         plugins: {
           ...mp.plugins,
-          alpha: { ...pluginRecord("1.0.0"), resolvedSource: alphaRoot },
+          alpha: { ...installedRecord("1.0.0"), resolvedSource: alphaRoot },
         },
       },
     },
@@ -2390,7 +2416,7 @@ async function seedRangeDependent(
 
 test("D-23: update's policy lets a dependent's range fall back to the marketplace's current copy", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   await seedRangeDependent(seed, ">=1.0.0");
 
@@ -2408,7 +2434,7 @@ test("D-23: update's policy lets a dependent's range fall back to the marketplac
 
 test("D-23: a policy that lists no tag judges the range against the catalog version", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   await seedRangeDependent(seed, ">=1.0.0");
 
@@ -2427,7 +2453,7 @@ test("D-23: a policy that lists no tag judges the range against the catalog vers
 
 test("D-12 / D-23: a policy that lists no tag holds a catalog version the range does not admit", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("1.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   await seedRangeDependent(seed, "^1.0.0");
   const before = await readFile(seed.locations.stateJsonPath, "utf8");
@@ -2453,7 +2479,7 @@ test("D-12 / D-23: a policy that lists no tag holds a catalog version the range 
 
 test("D-18-11: an enabled record at the same version under another root is prepared", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("2.0.0") });
+  const seed = await seedUpdate({ installed: installedRecord("2.0.0") });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
 
   // act
@@ -2463,7 +2489,7 @@ test("D-18-11: an enabled record at the same version under another root is prepa
   assert.ok(!("partition" in prepared));
   assert.deepStrictEqual(prepared, {
     state: prepared.state,
-    record: pluginRecord("2.0.0"),
+    record: installedRecord("2.0.0"),
     entry: { name: "hello", source: "./plugins/hello", version: "2.0.0" },
     installable: prepared.installable,
     fromVersion: "2.0.0",
@@ -2530,7 +2556,7 @@ for (const { title, error, reasons, cause } of [
   test(`SRC-01: a clone the git host refuses -- ${title} at the installed version`, async (t) => {
     // arrange
     const seed = await seedUpdate({
-      installed: pluginRecord("sha-000000000000"),
+      installed: installedRecord("sha-000000000000"),
       source: { source: "url", url: "https://example.com/private" },
     });
     t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -2563,7 +2589,7 @@ test("SRC-01: a non-Error clone rejection fails with no reason and the rejection
   // arrange
   const sha = "6666666666666666666666666666666666666666";
   const seed = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: { source: "url", url: "https://example.com/private", sha },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -2595,7 +2621,7 @@ test("SRC-01: a non-Error clone rejection fails with no reason and the rejection
 test("GHB-03: an invalid base rethrows from candidate resolution instead of skipping as no longer installable", async (t) => {
   // arrange
   const seed = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: { source: "url", url: "https://example.com/private" },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -2623,7 +2649,7 @@ test("GHB-03: an invalid base rethrows from candidate resolution instead of skip
 test("swallows disabled clone cleanup failure after persisting the new pin", async (t) => {
   // arrange
   const sha = "3333333333333333333333333333333333333333";
-  const record = { ...pluginRecord("sha-000000000000", false), resolvedSha: "0".repeat(40) };
+  const record = { ...installedRecord("sha-000000000000", false), resolvedSha: "0".repeat(40) };
   const seed = await seedUpdate({
     installed: record,
     source: { source: "url", url: "https://example.com/disabled", sha },
@@ -2654,7 +2680,7 @@ test("swallows disabled clone cleanup failure after persisting the new pin", asy
 test("cleans obsolete clones after persisting a disabled git pin", async (t) => {
   // arrange
   const sha = "3434343434343434343434343434343434343434";
-  const record = { ...pluginRecord("sha-000000000000", false), resolvedSha: "0".repeat(40) };
+  const record = { ...installedRecord("sha-000000000000", false), resolvedSha: "0".repeat(40) };
   const seed = await seedUpdate({
     installed: record,
     source: { source: "url", url: "https://example.com/disabled-cleanup", sha },
@@ -2688,7 +2714,10 @@ test("WR-05: sweeps clones when a disabled refresh clears the record's resolvedS
   // `path`-source record whose re-resolution produces no sha of its own. The
   // old clone that sha protected is now orphaned, which is exactly the case
   // the sweep must not skip.
-  const record = { ...pluginRecord("1.0.0", false), resolvedSha: "stale-sha-from-a-prior-tag-pin" };
+  const record = {
+    ...installedRecord("1.0.0", false),
+    resolvedSha: "stale-sha-from-a-prior-tag-pin",
+  };
   const seed = await seedUpdate({ installed: record });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   let cleanupCalls = 0;
@@ -2710,11 +2739,11 @@ test("D-3-04: passes the address's auth bundle and refs through both clone arms"
   // arrange
   const sha = "4444444444444444444444444444444444444444";
   const pinned = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: { source: "github", repo: "org/repo", ref: "stable", sha },
   });
   const unpinned = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: { source: "github", repo: "org/repo", ref: "next" },
   });
   t.after(() =>
@@ -2762,7 +2791,7 @@ test("resolves pinned and unpinned git-subdir roots", async (t) => {
   const pinnedSha = "5555555555555555555555555555555555555555";
   const unpinnedSha = "6666666666666666666666666666666666666666";
   const pinned = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: {
       source: "git-subdir",
       url: "https://example.com/pinned-subdir",
@@ -2771,7 +2800,7 @@ test("resolves pinned and unpinned git-subdir roots", async (t) => {
     },
   });
   const unpinned = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: {
       source: "git-subdir",
       url: "https://example.com/unpinned-subdir",
@@ -2829,7 +2858,7 @@ test("classifies missing pinned and unpinned git-subdir roots", async (t) => {
   // arrange
   const sha = "7777777777777777777777777777777777777777";
   const pinned = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: {
       source: "git-subdir",
       url: "https://example.com/pinned-missing",
@@ -2838,7 +2867,7 @@ test("classifies missing pinned and unpinned git-subdir roots", async (t) => {
     },
   });
   const unpinned = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: {
       source: "git-subdir",
       url: "https://example.com/unpinned-missing",
@@ -2882,7 +2911,7 @@ test("keeps a concurrent disabled-plugin removal absent", async (t) => {
   // arrange
   const sha = "8888888888888888888888888888888888888888";
   const seed = await seedUpdate({
-    installed: pluginRecord("sha-000000000000", false),
+    installed: installedRecord("sha-000000000000", false),
     source: { source: "url", url: "https://example.com/removed", sha },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -2925,7 +2954,7 @@ test("does not rewrite a concurrently converged disabled pin", async (t) => {
   // arrange
   const sha = "9999999999999999999999999999999999999999";
   const seed = await seedUpdate({
-    installed: pluginRecord("sha-000000000000", false),
+    installed: installedRecord("sha-000000000000", false),
     source: { source: "url", url: "https://example.com/converged", sha },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -2986,7 +3015,7 @@ for (const { label, recordedSha, partition } of [
     const sha = "1".repeat(40);
     const seed = await seedUpdate({
       installed: (pluginRoot) => ({
-        ...pluginRecord("2.0.0"),
+        ...installedRecord("2.0.0"),
         resolvedSource: pluginRoot,
         resolvedSha: recordedSha,
       }),
@@ -3026,7 +3055,7 @@ for (const { label, recordedSha, source } of [
     // arrange
     const seed = await seedUpdate({
       installed: (pluginRoot) => ({
-        ...pluginRecord("2.0.0"),
+        ...installedRecord("2.0.0"),
         resolvedSource: pluginRoot,
         ...(recordedSha !== undefined && { resolvedSha: recordedSha }),
       }),
@@ -3054,7 +3083,7 @@ for (const { label, recordedSha, source } of [
 test("GIT-03 / UPR-03: an unpinned update under a held state lock throws lock held after reporting the installed version", async (t) => {
   // arrange
   const seed = await seedUpdate({
-    installed: pluginRecord("1.0.0"),
+    installed: installedRecord("1.0.0"),
     source: { source: "url", url: "https://example.com/unpinned" },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -3113,7 +3142,7 @@ test("D-SG-19: an unpinned github update source refreshes its mirror and copies 
   setGitHubBaseUrl(t, undefined);
   const sha = "5555555555555555555555555555555555555555";
   const seed = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: { source: "github", repo: "org/repo" },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -3156,7 +3185,7 @@ test("D-SG-19: a pinned github update source clones over one transport of the co
   setGitHubBaseUrl(t, undefined);
   const sha = "6666666666666666666666666666666666666666";
   const seed = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: { source: "github", repo: "org/repo", sha },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
@@ -3198,11 +3227,11 @@ test("D-SG-19: an update source with no transport context plans every clone step
   setGitHubBaseUrl(t, undefined);
   const sha = "7777777777777777777777777777777777777777";
   const pinned = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: { source: "github", repo: "org/repo", sha },
   });
   const unpinned = await seedUpdate({
-    installed: pluginRecord("sha-000000000000"),
+    installed: installedRecord("sha-000000000000"),
     source: { source: "github", repo: "org/repo" },
   });
   t.after(() =>
