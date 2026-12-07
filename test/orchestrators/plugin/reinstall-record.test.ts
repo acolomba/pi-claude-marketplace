@@ -65,6 +65,7 @@ function stateWith(record: PluginInstallRecord): ExtensionState {
         source: { kind: "path", path: "/market" },
         addedFromCwd: "/workspace",
         manifestPath: "/market/marketplace.json",
+        lastSuccessfulManifest: JSON.stringify({ name: "market", plugins: [] }),
         marketplaceRoot: "/market",
         plugins: { plugin: record },
       },
