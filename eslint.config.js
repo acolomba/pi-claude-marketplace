@@ -822,12 +822,6 @@ export default tseslint.config(
       "test/orchestrators/reset/sweep.test.ts",
       // RST-05: seeds pre-0.10 agent files whose header is the old marker.
       "test/orchestrators/reset/sweep-removals.test.ts",
-      // RST-05: writes the release-shaped states earlier releases left.
-      "features/lib/earlier-version-state.ts",
-      // RST-05: the steps of the reset scenarios over earlier releases and upgrades.
-      "features/step_definitions/plugin/reset.steps.ts",
-      // the steps that rewrite a record as an earlier release wrote it.
-      "features/step_definitions/plugin/installation.steps.ts",
     ],
     rules: {
       "local/no-legacy-name": "off",
