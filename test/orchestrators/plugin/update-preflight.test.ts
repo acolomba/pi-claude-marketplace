@@ -1620,9 +1620,9 @@ test("UPDT-01 / GV-01: a second update of a tag-pinned plugin is unchanged", asy
   assert.strictEqual(after, before);
 });
 
-test("GV-02: a tag-pinned record written before GV-01 is unchanged at the same tag and commit", async (t) => {
-  // arrange -- a record written before GV-01 holds the tag's semver as its
-  // version and no `resolvedVersion`.
+test("GV-01: a tag-pinned record holding only the tag's version moves to it with the tag's commit", async (t) => {
+  // arrange -- the record holds the tag's semver as its version and no
+  // `resolvedVersion`.
   const pinnedSha = "6666666666666666666666666666666666666666";
   const seed = await seedUpdate({
     installed: (pluginRoot) => ({
@@ -1650,30 +1650,27 @@ test("GV-02: a tag-pinned record written before GV-01 is unchanged at the same t
       fellBackToCurrentCopy: false,
       disclosure: "already the highest version the combined range admits",
     });
-  const before = await readFile(seed.locations.stateJsonPath, "utf8");
 
   // act
   const outcome = await prepare(seed, { cloneCacheSeam, constraintGate });
-  const after = await readFile(seed.locations.stateJsonPath, "utf8");
 
-  // assert -- the same tag is selected on the second run, `toVersion` equals
-  // the recorded version, and no record is written.
-  assert.deepStrictEqual(outcome, {
-    partition: "unchanged",
-    name: "hello",
-    fromVersion: "1.2.0",
-    toVersion: "1.2.0-666666666666",
-    declaresAgents: false,
-    declaresMcp: false,
-    declaresWorkflows: false,
-    // D-10-13: the pinned verdict's own disclosure, read from the SAME
-    // `verdict` local -- present even though nothing changed on disk.
-    constraint: {
-      disclosure: "already the highest version the combined range admits",
-      fellBackToCurrentCopy: false,
+  // assert -- the same tag and commit are selected, and the candidate moves
+  // the record to the tag's version with its commit.
+  assert.ok(!("partition" in outcome));
+  assert.deepStrictEqual(
+    {
+      fromVersion: outcome.fromVersion,
+      toVersion: outcome.toVersion,
+      resolvedSha: outcome.resolvedSha,
+      resolvedVersion: outcome.resolvedVersion,
     },
-  });
-  assert.strictEqual(after, before);
+    {
+      fromVersion: "1.2.0",
+      toVersion: "1.2.0-666666666666",
+      resolvedSha: pinnedSha,
+      resolvedVersion: "1.2.0",
+    },
+  );
 });
 
 /** A record at a release tag's commit, and a catalog entry pinned to that commit. */

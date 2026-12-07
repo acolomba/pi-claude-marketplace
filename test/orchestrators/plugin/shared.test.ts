@@ -3121,13 +3121,13 @@ describe("isSameRevision", () => {
     },
     {
       title:
-        "GV-02: at a release tag, a record holding the tag's semver as its version is the same revision",
+        "GV-01: at a release tag, a record holding only the tag's semver as its version is not the same revision",
       recordVersion: "1.2.3",
       recordSha: "a".repeat(40),
       toVersion: "1.2.3-aaaaaaaaaaaa",
       resolvedSha: "a".repeat(40),
       resolvedVersion: "1.2.3",
-      expected: true,
+      expected: false,
     },
     {
       title: "GV-01: at a release tag, another tag version at the same commit is a new revision",

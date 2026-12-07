@@ -37,7 +37,7 @@ import {
   writePluginConfigEntry,
 } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { isRecordedButDisabled, loadState, rangeVersionOf } from "../../persistence/state-io.ts";
+import { isRecordedButDisabled, loadState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
   CrossPluginConflictError,
@@ -1406,11 +1406,10 @@ export function isSameRevision(
     return false;
   }
 
-  // GV-01 / GV-02: at a release tag a range selected, the revision is the tag:
-  // Claude Code's check reads the record's tag version and commit. A record
-  // written before GV-01 holds the tag's semver as its version.
+  // GV-01: at a release tag a range selected, the revision is the tag: Claude
+  // Code's check reads the record's tag version and commit.
   if (tags.resolvedVersion !== undefined) {
-    return rangeVersionOf(record) === tags.resolvedVersion;
+    return record.resolvedVersion === tags.resolvedVersion;
   }
 
   // GV-01: with no tag, Claude Code's update compares the recorded string, so
