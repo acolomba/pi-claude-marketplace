@@ -59,6 +59,7 @@ function recordedState(
         addedFromCwd: cwd,
         manifestPath: path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
         marketplaceRoot: path.join(cwd, "mp-src"),
+        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
         plugins,
       },
     },

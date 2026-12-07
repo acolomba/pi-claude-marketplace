@@ -164,6 +164,7 @@ function marketplaceRecord(
     addedFromCwd: cwd,
     manifestPath: manifestPathIn(cwd, marketplaceName),
     marketplaceRoot,
+    lastSuccessfulManifest: JSON.stringify({ name: marketplaceName, plugins: [] }),
     plugins,
   };
 }

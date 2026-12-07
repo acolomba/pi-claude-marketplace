@@ -142,6 +142,7 @@ async function writeState(
         addedFromCwd: fixture.environment.cwd,
         manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot,
+        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
         plugins,
       },
     },

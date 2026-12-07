@@ -25,6 +25,7 @@ const RESOLVED_SHA = "a".repeat(40);
 const CLONE_KEY = "0123456789ab-0123456789ab";
 
 const GITHUB_MARKETPLACE = { kind: "github", raw: "owner/mp" } as const;
+const MP_BASELINE = JSON.stringify({ name: "mp", plugins: [] });
 
 function installRecord(resolvedSource = "/abs/plugin-root"): PluginInstallRecord {
   return {
@@ -88,6 +89,7 @@ async function marketplaceListing(
     addedFromCwd: environment.cwd,
     manifestPath,
     marketplaceRoot,
+    lastSuccessfulManifest: MP_BASELINE,
     source: cloned === undefined ? { kind: "path", raw: marketplaceRoot } : GITHUB_MARKETPLACE,
     plugins: { p1: record },
   });
@@ -111,6 +113,7 @@ function marketplaceRecord(
     addedFromCwd: "/abs/cwd",
     manifestPath: "/abs/mp/.claude-plugin/marketplace.json",
     marketplaceRoot: "/abs/mp",
+    lastSuccessfulManifest: MP_BASELINE,
     plugins,
   };
 }
