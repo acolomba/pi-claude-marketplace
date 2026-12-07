@@ -17,14 +17,15 @@
 // Wire field name `agents:`; see agents-index-schema.ts for the rationale
 // and AGENTS_INDEX_VALIDATOR rejection of `entries:`.
 //
-// AGENTIDXFORM-01: `loadAgentsIndex` parses each row's grant pair
-// (`mcpImplementation` and `mcpForms`) into an `AgentsIndexRow`, whose type
-// requires the stored form of the implementation the row records. Only a
-// hand edit writes a pair that breaks this. Such a row loads without both
-// fields and adds no corruption: a corruption drops the row, which would
-// orphan its agent file. One `mcp` debug line names the row, and nothing
-// reaches the user (RECON-05). `saveAgentsIndex` takes only `AgentsIndexRow`
-// rows and writes them as the schema's `AgentsIndex`, schemaVersion 1.
+// AGENTIDXFORM-01 / RMV-05: every row stores its grant pair
+// (`mcpImplementation` and `mcpForms`), and `loadAgentsIndex` returns each
+// row as an `AgentsIndexRow`, whose type requires the stored form of the
+// implementation the row records. A row without the pair fails the schema,
+// and a row whose `mcpForms` leaves out the form of its `mcpImplementation`
+// fails the pair check; only a hand edit or an earlier release writes either,
+// and both are AG-4 corruptions: the row is dropped and its message joins
+// `corruptions`. `saveAgentsIndex` takes only `AgentsIndexRow` rows and
+// writes them as the schema's `AgentsIndex`, schemaVersion 1.
 //
 // IMPLEMENTATION NOTE: this module derives the on-disk path from
 // `loc.extensionRoot` rather than `loc.agentsIndexPath`.
@@ -33,7 +34,6 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { atomicWriteJson } from "../shared/atomic-json.ts";
-import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
 import {
@@ -47,7 +47,7 @@ import type { McpImplementationId } from "../domain/mcp-implementation.ts";
 import type { ScopedLocations } from "./locations.ts";
 
 /** MGRT-01: one implementation's stored grant form of an agent. */
-export type AgentGrantForm = NonNullable<NonNullable<AgentsIndexEntry["mcpForms"]>["adapter"]>;
+export type AgentGrantForm = NonNullable<AgentsIndexEntry["mcpForms"]["adapter"]>;
 
 /**
  * AGENTIDXFORM-01: a stored grant pair. `mcpImplementation` names the form
@@ -65,10 +65,6 @@ export type StoredGrantForms =
       readonly mcpForms: { readonly builtin: AgentGrantForm; readonly adapter?: AgentGrantForm };
     };
 
-/** AGENTIDXFORM-01: a row's grant fields: no stored pair, or a stored pair. */
-export type AgentGrantFormFields =
-  { readonly mcpImplementation?: never; readonly mcpForms?: never } | StoredGrantForms;
-
 /**
  * AGENTIDXFORM-01: an agents-index row as the extension reads and writes it.
  * The type requires the stored form of the implementation a row records.
@@ -76,7 +72,7 @@ export type AgentGrantFormFields =
  * valid `AgentsIndexEntry`.
  */
 export type AgentsIndexRow = Omit<AgentsIndexEntry, "mcpImplementation" | "mcpForms"> &
-  AgentGrantFormFields;
+  StoredGrantForms;
 
 /**
  * AGENTIDXFORM-01: builds a stored pair. The file holds `heldForm`, the form
@@ -125,35 +121,14 @@ function agentsIndexPathFor(loc: ScopedLocations): string {
   return path.join(loc.extensionRoot, "agents-index.json");
 }
 
-/**
- * AGENTIDXFORM-01: whether a row has no stored pair, or records an
- * implementation whose form `mcpForms` stores.
- */
+/** AGENTIDXFORM-01: whether `mcpForms` stores the form of the row's `mcpImplementation`. */
 function hasMatchedGrantForms(row: AgentsIndexEntry): row is AgentsIndexRow {
-  if (row.mcpImplementation === undefined) {
-    return row.mcpForms === undefined;
-  }
-
-  return row.mcpForms?.[row.mcpImplementation] !== undefined;
+  return row.mcpForms[row.mcpImplementation] !== undefined;
 }
 
-/**
- * AGENTIDXFORM-01 / RECON-05: a schema-valid row as an `AgentsIndexRow`. A
- * row whose pair does not match loads without both fields and writes one
- * `mcp` debug line.
- */
-function parseAgentsIndexRow(row: AgentsIndexEntry): AgentsIndexRow {
-  if (hasMatchedGrantForms(row)) {
-    return row;
-  }
-
-  const { mcpImplementation, mcpForms, ...rest } = row;
-  const storedKeys = Object.keys(mcpForms ?? {}).join(",");
-  hookDebugLog(
-    `agent ${rest.generatedName}: stored grant forms ignored: mcpImplementation ${String(mcpImplementation)}, mcpForms [${storedKeys}]`,
-    "mcp",
-  );
-  return rest;
+/** AG-4: the corruption message of the dropped row `i`. */
+function droppedRow(indexPath: string, i: number, detail: string): string {
+  return `${indexPath}.agents[${String(i)}]: row failed schema validation (entry dropped) -- ${detail}`;
 }
 
 /** First validator error formatted as a single-line message. */
@@ -177,6 +152,8 @@ function firstEntryErrorDetail(value: unknown): string {
  *   schemaVersion missing/!= 1 -> throw (file-level corruption).
  *   `agents` missing or not an array -> throw (file-level corruption).
  *   Per-row TypeBox failure -> drop row, push corruption message.
+ *   Per-row unmatched grant pair (AGENTIDXFORM-01) -> drop row, push
+ *                                corruption message.
  *
  * Returned arrays are frozen so the caller cannot accidentally mutate
  * the loaded view (defense-in-depth around the AG-3 cross-owner
@@ -231,11 +208,13 @@ export async function loadAgentsIndex(loc: ScopedLocations): Promise<LoadedAgent
   const corruptions: string[] = [];
   for (let i = 0; i < obj.agents.length; i++) {
     const row: unknown = obj.agents[i];
-    if (AGENTS_INDEX_ENTRY_VALIDATOR.Check(row)) {
-      validAgents.push(parseAgentsIndexRow(row));
+    if (!AGENTS_INDEX_ENTRY_VALIDATOR.Check(row)) {
+      corruptions.push(droppedRow(indexPath, i, firstEntryErrorDetail(row)));
+    } else if (hasMatchedGrantForms(row)) {
+      validAgents.push(row);
     } else {
       corruptions.push(
-        `${indexPath}.agents[${String(i)}]: row failed schema validation (entry dropped) -- ${firstEntryErrorDetail(row)}`,
+        droppedRow(indexPath, i, `/mcpForms: holds no ${row.mcpImplementation} form`),
       );
     }
   }

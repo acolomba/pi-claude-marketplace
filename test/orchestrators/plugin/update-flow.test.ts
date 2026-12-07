@@ -69,6 +69,7 @@ import {
   StateLockHeldError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
@@ -15124,6 +15125,7 @@ for (const { rematerialize, offered } of [
                 droppedFields: [],
                 droppedTools: [],
                 warnings: [],
+                ...sameGrantForms(PLAIN_BLOCK),
               },
             ],
           }),

@@ -63,6 +63,7 @@ import {
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -223,6 +224,12 @@ function makePluginRecord(
     provenance,
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -318,6 +325,7 @@ async function seedFullPlugin(
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   };
@@ -1004,6 +1012,7 @@ test("PU-3 + PU-7: foreign agent content -> V2 PluginFailedMessage + state recor
             droppedFields: [],
             droppedTools: [],
             warnings: [],
+            ...sameGrantForms(PLAIN_BLOCK),
           },
         ],
       };

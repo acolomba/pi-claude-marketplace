@@ -42,6 +42,7 @@ import {
   PluginShapeError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
@@ -117,6 +118,12 @@ function pluginRecord(resources: Partial<PluginRecord["resources"]> = {}): Plugi
     provenance: "explicit",
     installedAt: "2026-08-31T12:00:00.000Z",
     updatedAt: "2026-08-31T12:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -233,6 +240,7 @@ async function seedAgent(
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   };

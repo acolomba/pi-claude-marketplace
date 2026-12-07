@@ -14,21 +14,20 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
 import {
-  ADAPTER_ASYNC,
   adapterBlock,
   agentBlock,
   agentPath,
   BODY,
-  BUILTIN_ASYNC,
   builtinBlock,
-  builtinForm,
   heldOnlyRow,
   indexPath,
   legacyRow,
   NAME,
   OTHER_NAME,
+  PLAIN_BLOCK,
   plainRow,
   readIndexRows,
+  sameGrantForms,
   storedRow,
   swappedRow,
   writeAgent,
@@ -44,10 +43,6 @@ const CORRECTED_ADAPTER =
   "tools include MCP tools, which require a pi-subagents background child -- " +
   "the agent runs in the background (`async: true`); " +
   "a launch before pi-mcp-adapter has cached the server's tools still fails";
-const CORRECTED_BUILTIN =
-  "tools include MCP tools, which require a pi-subagents background child -- " +
-  "the agent runs in the background (`async: true`); " +
-  "a launch before Pi's built-in MCP has listed the server's tools still fails";
 
 /** The caller's lock check while the state lock is held. */
 function lockHeld(): void {
@@ -225,95 +220,6 @@ describe("needsAgentGrantRewrite", () => {
 
     // act
     const needed = await needsAgentGrantRewrite(locations, "builtin");
-
-    // assert
-    assert.strictEqual(needed, false);
-  });
-
-  test("P4-DC-06: a legacy row holding the adapter async warning is a candidate under Pi's built-in MCP", async (t) => {
-    // arrange
-    const locations = await userScope(t);
-    await writeAgent(agentPath(locations), adapterBlock() + BODY);
-    await writeIndex(locations, [legacyRow(agentPath(locations), [ADAPTER_ASYNC])]);
-
-    // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
-
-    // assert
-    assert.strictEqual(needed, true);
-  });
-
-  test("an implementation-less row with the exact corrected adapter warning is a candidate", async (t) => {
-    // arrange
-    const locations = await userScope(t);
-    const target = agentPath(locations);
-    await writeAgent(
-      target,
-      agentBlock("tools: mcp:plugin_demo_stub_/echo", [CORRECTED_ADAPTER]) + BODY,
-    );
-    await writeIndex(locations, [legacyRow(target, [CORRECTED_ADAPTER])]);
-
-    // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
-
-    // assert
-    assert.strictEqual(needed, true);
-  });
-
-  for (const { label, warning } of [
-    { label: "truncated", warning: ADAPTER_ASYNC.slice(0, -1) },
-    { label: "prefixed", warning: `note: ${CORRECTED_ADAPTER}` },
-    { label: "suffixed", warning: `${CORRECTED_ADAPTER}!` },
-    { label: "case changed", warning: CORRECTED_ADAPTER.replace("MCP", "mcp") },
-  ]) {
-    test(`an implementation-less row with a ${label} warning is not a candidate`, async (t) => {
-      // arrange
-      const locations = await userScope(t);
-      const target = agentPath(locations);
-      await writeAgent(target, agentBlock("tools: mcp:plugin_demo_stub_/echo", [warning]) + BODY);
-      await writeIndex(locations, [legacyRow(target, [warning])]);
-
-      // act
-      const needed = await needsAgentGrantRewrite(locations, "builtin");
-
-      // assert
-      assert.strictEqual(needed, false);
-    });
-  }
-
-  test("P4-DC-06: a legacy row without the adapter async warning is never a candidate", async (t) => {
-    // arrange
-    const locations = await userScope(t);
-    await writeIndex(locations, [legacyRow(agentPath(locations), ["a warning that stays"])]);
-
-    // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
-
-    // assert
-    assert.strictEqual(needed, false);
-  });
-
-  test("P4-DC-06: a legacy row whose file is not a generated agent is not a candidate", async (t) => {
-    // arrange
-    const locations = await userScope(t);
-    const text = adapterBlock().replace("  generatedBy: pi-claude-marketplace\n", "") + BODY;
-    await writeAgent(agentPath(locations), text);
-    await writeIndex(locations, [legacyRow(agentPath(locations), [ADAPTER_ASYNC])]);
-
-    // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
-
-    // assert
-    assert.strictEqual(needed, false);
-  });
-
-  test("P4-DC-06: a legacy row is never a candidate under pi-mcp-adapter", async (t) => {
-    // arrange
-    const locations = await userScope(t);
-    await writeIndex(locations, [legacyRow(agentPath(locations), [ADAPTER_ASYNC])]);
-
-    // act
-    const needed = await needsAgentGrantRewrite(locations, "adapter");
 
     // assert
     assert.strictEqual(needed, false);
@@ -638,158 +544,40 @@ describe("rewriteAgentGrantForms", () => {
     assert.strictEqual(await readFile(indexPath(locations), "utf8"), indexBefore);
   });
 
-  test("P4-DC-06: a legacy agent gets the translated built-in block and its row stores both forms", async (t) => {
+  test("RMV-05: a row that stores no grant forms is not a candidate and its file and row stay as they are", async (t) => {
     // arrange
     const locations = await userScope(t);
     const target = agentPath(locations);
-    const row = legacyRow(target, [ADAPTER_ASYNC]);
-    await writeAgent(target, adapterBlock() + BODY);
-    await writeIndex(locations, [row]);
-
-    // act
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
-
-    // assert
-    assert.strictEqual(await readFile(target, "utf8"), builtinBlock() + BODY);
-    assert.deepStrictEqual(await readIndexRows(locations), [
-      {
-        ...row,
-        warnings: [BUILTIN_ASYNC],
-        mcpImplementation: "builtin",
-        mcpForms: {
-          adapter: { frontmatter: adapterBlock(), warnings: [ADAPTER_ASYNC], droppedTools: [] },
-          builtin: { frontmatter: builtinBlock(), warnings: [BUILTIN_ASYNC], droppedTools: [] },
-        },
-      },
-    ]);
-  });
-
-  test("an implementation-less corrected warning switches twice and retains exact provenance", async (t) => {
-    // arrange
-    const locations = await userScope(t);
-    const target = agentPath(locations);
-    const adapter = agentBlock("tools: mcp:plugin_demo_stub_/echo", [CORRECTED_ADAPTER]);
-    const builtin = agentBlock("tools: mcp:plugin_demo_stub/echo", [CORRECTED_BUILTIN]);
-    const row = legacyRow(target, [CORRECTED_ADAPTER]);
-    await writeAgent(target, adapter + BODY);
-    await writeIndex(locations, [row]);
-
-    // act
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
-    const builtinText = await readFile(target, "utf8");
-    const builtinRows = await readIndexRows(locations);
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
-    const repeatedRows = await readIndexRows(locations);
-    await rewriteAgentGrantForms(locations, "adapter", createRemovalOps(), lockHeld);
-
-    // assert
-    const forms = {
-      adapter: { frontmatter: adapter, warnings: [CORRECTED_ADAPTER], droppedTools: [] },
-      builtin: { frontmatter: builtin, warnings: [CORRECTED_BUILTIN], droppedTools: [] },
-    };
-    assert.strictEqual(builtinText, builtin + BODY);
-    assert.deepStrictEqual(builtinRows, [
-      { ...row, warnings: [CORRECTED_BUILTIN], mcpImplementation: "builtin", mcpForms: forms },
-    ]);
-    assert.deepStrictEqual(repeatedRows, builtinRows);
-    assert.strictEqual(await readFile(target, "utf8"), adapter + BODY);
-    assert.deepStrictEqual(await readIndexRows(locations), [
-      { ...row, mcpImplementation: "adapter", mcpForms: forms },
-    ]);
-  });
-
-  test("AGENTIDXFORM-01 / P4-DC-06: a row whose stored forms leave out its file's form is rewritten as a legacy row", async (t) => {
-    // arrange
-    const locations = await userScope(t);
-    const target = agentPath(locations);
-    const stored = storedRow(target, "adapter");
-    const row: AgentsIndexEntry = { ...stored, mcpForms: { builtin: builtinForm() } };
-    await writeAgent(target, adapterBlock() + BODY);
-    await writeIndex(locations, [row]);
-
-    // act
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
-
-    // assert
-    assert.strictEqual(await readFile(target, "utf8"), builtinBlock() + BODY);
-    assert.deepStrictEqual(await readIndexRows(locations), [
-      {
-        ...legacyRow(target, [ADAPTER_ASYNC]),
-        warnings: [BUILTIN_ASYNC],
-        mcpImplementation: "builtin",
-        mcpForms: {
-          adapter: { frontmatter: adapterBlock(), warnings: [ADAPTER_ASYNC], droppedTools: [] },
-          builtin: { frontmatter: builtinBlock(), warnings: [BUILTIN_ASYNC], droppedTools: [] },
-        },
-      },
-    ]);
-  });
-
-  test("P4-DC-06: a translated legacy agent swaps back exactly after a switch to pi-mcp-adapter", async (t) => {
-    // arrange
-    const locations = await userScope(t);
-    const target = agentPath(locations);
-    const row = legacyRow(target, [ADAPTER_ASYNC]);
-    await writeAgent(target, adapterBlock() + BODY);
-    await writeIndex(locations, [row]);
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
-
-    // act
-    await rewriteAgentGrantForms(locations, "adapter", createRemovalOps(), lockHeld);
-
-    // assert
-    assert.strictEqual(await readFile(target, "utf8"), adapterBlock() + BODY);
-    assert.deepStrictEqual(await readIndexRows(locations), [
-      {
-        ...row,
-        mcpImplementation: "adapter",
-        mcpForms: {
-          adapter: { frontmatter: adapterBlock(), warnings: [ADAPTER_ASYNC], droppedTools: [] },
-          builtin: { frontmatter: builtinBlock(), warnings: [BUILTIN_ASYNC], droppedTools: [] },
-        },
-      },
-    ]);
-  });
-
-  test("P4-DC-06: a legacy agent whose translation gives up keeps its file and is not a candidate again", async (t) => {
-    // arrange
-    const locations = await userScope(t);
-    const target = agentPath(locations);
-    const block = agentBlock(`excludeTools: mcp__plugin_demo_my-db__${"q".repeat(41)}`, [
-      ADAPTER_ASYNC,
-    ]);
-    const row = legacyRow(target, [ADAPTER_ASYNC]);
-    await writeAgent(target, block + BODY);
-    await writeIndex(locations, [row]);
-
-    // act
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
-
-    // assert
-    assert.strictEqual(await readFile(target, "utf8"), block + BODY);
-    assert.deepStrictEqual(await readIndexRows(locations), [
-      {
-        ...row,
-        mcpImplementation: "adapter",
-        mcpForms: { adapter: { frontmatter: block, warnings: [ADAPTER_ASYNC], droppedTools: [] } },
-      },
-    ]);
-    assert.strictEqual(await needsAgentGrantRewrite(locations, "builtin"), false);
-  });
-
-  test("P4-DC-06: a legacy file that is not a generated agent is left with its row", async (t) => {
-    // arrange
-    const locations = await userScope(t);
-    const target = agentPath(locations);
-    const text = adapterBlock().replace("  generatedBy: pi-claude-marketplace\n", "") + BODY;
+    const text = agentBlock("tools: mcp:plugin_demo_stub_/echo", [CORRECTED_ADAPTER]) + BODY;
     await writeAgent(target, text);
-    await writeIndex(locations, [legacyRow(target, [ADAPTER_ASYNC])]);
+    await writeIndex(locations, [legacyRow(target, [CORRECTED_ADAPTER])]);
     const indexBefore = await readFile(indexPath(locations), "utf8");
 
     // act
+    const needed = await needsAgentGrantRewrite(locations, "builtin");
     await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
 
     // assert
+    assert.strictEqual(needed, false);
+    assert.strictEqual(await readFile(target, "utf8"), text);
+    assert.strictEqual(await readFile(indexPath(locations), "utf8"), indexBefore);
+  });
+
+  test("MGRT-01 / RMV-05: a row whose two stored forms are the same is not a candidate and is never rewritten", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const text = PLAIN_BLOCK + BODY;
+    await writeAgent(target, text);
+    await writeIndex(locations, [{ ...legacyRow(target, []), ...sameGrantForms(PLAIN_BLOCK) }]);
+    const indexBefore = await readFile(indexPath(locations), "utf8");
+
+    // act
+    const needed = await needsAgentGrantRewrite(locations, "builtin");
+    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(needed, false);
     assert.strictEqual(await readFile(target, "utf8"), text);
     assert.strictEqual(await readFile(indexPath(locations), "utf8"), indexBefore);
   });

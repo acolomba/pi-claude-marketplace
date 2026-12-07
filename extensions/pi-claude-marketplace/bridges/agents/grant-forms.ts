@@ -2,8 +2,9 @@
 //
 // MGRT-01: the grant form of each MCP implementation for one generated agent.
 // The stage writes the active implementation's form and records both forms on
-// the agent's index row when they differ, so a load after a switch can swap
-// the file's frontmatter block without converting the agent again.
+// the agent's index row, even when they are the same, so a load after a switch
+// can swap the file's frontmatter block without converting the agent again,
+// and reads the row alone (RMV-05).
 //
 //   1. Each form maps the declared servers its implementation's profile
 //      supports, in declaration order. For the adapter form these are the
@@ -28,7 +29,7 @@ import { storedGrantForms } from "../../persistence/agents-index-io.ts";
 import { convertAgent, convertAgentForm } from "./convert.ts";
 
 import type { McpImplementationId } from "../../domain/mcp-implementation.ts";
-import type { AgentGrantForm, AgentGrantFormFields } from "../../persistence/agents-index-io.ts";
+import type { AgentGrantForm, StoredGrantForms } from "../../persistence/agents-index-io.ts";
 import type { ConvertAgentInput } from "./convert.ts";
 import type { ConvertedAgent, StageAgentsInput } from "./types.ts";
 
@@ -36,27 +37,21 @@ import type { ConvertedAgent, StageAgentsInput } from "./types.ts";
 export type GrantFormInput = Omit<ConvertAgentInput, "mcpServerNames" | "mcpImplementation">;
 
 /**
- * MGRT-01 / ANAME-02: converts one agent for the stage. Each form maps the
- * declared servers its implementation's profile supports; the adapter
- * form's servers are the ones the mcp phase writes. With no `grantForms`
- * the plugin declares no MCP server: the agent converts in the adapter form
- * over no server, and the row records nothing. Otherwise the file gets the
+ * MGRT-01 / ANAME-02 / AG-11: converts one agent for the stage. Each form
+ * maps the declared servers its implementation's profile supports; the
+ * adapter form's servers are the ones the mcp phase writes. The file gets the
  * built-in form when the active implementation is built-in and the adapter
- * form otherwise (`none` included), and `recorded` holds the row's
- * `mcpImplementation` and `mcpForms` when the two forms' frontmatter blocks
- * differ.
+ * form otherwise (`none` included). `recorded` always holds the row's
+ * `mcpImplementation` and `mcpForms`: the file's form, and the other form
+ * whenever it converts, even when its block is the same (RMV-05).
  */
 export function convertAgentGrantForms(
   input: GrantFormInput,
   grantForms: StageAgentsInput["mcpGrantForms"],
 ): {
   readonly agent: ConvertedAgent;
-  readonly recorded: AgentGrantFormFields;
+  readonly recorded: StoredGrantForms;
 } {
-  if (grantForms === undefined) {
-    return { agent: convertAgent(formInput(input, "adapter", {})), recorded: {} };
-  }
-
   // MGRT-01: with no active implementation the file gets the adapter form,
   // the form every earlier release wrote.
   const fileForm: McpImplementationId =
@@ -64,10 +59,6 @@ export function convertAgentGrantForms(
   const otherForm: McpImplementationId = fileForm === "builtin" ? "adapter" : "builtin";
   const agent = convertAgent(formInput(input, fileForm, grantForms.declaredMcpServers));
   const other = convertAgentForm(formInput(input, otherForm, grantForms.declaredMcpServers));
-  if (other?.frontmatter === agent.frontmatter) {
-    return { agent, recorded: {} };
-  }
-
   return {
     agent,
     recorded: storedGrantForms(

@@ -64,6 +64,7 @@ import {
   type Phase,
 } from "../../../extensions/pi-claude-marketplace/transaction/phase-ledger.ts";
 import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
@@ -863,6 +864,12 @@ async function seedPathMarketplaceWithPlugin(opts: {
                   provenance: "explicit",
                   installedAt: "2026-01-01T00:00:00.000Z",
                   updatedAt: "2026-01-01T00:00:00.000Z",
+                  hookEntries: [],
+                  mcpServerConfigs: [],
+                  mcpBundle: false,
+                  dependencyDisabled: false,
+                  userConfig: null,
+                  compatibilityBasis: "neutral",
                 },
               }
             : {},
@@ -893,6 +900,12 @@ async function seedPathMarketplaceWithPlugin(opts: {
           provenance: "explicit",
           installedAt: "2026-01-01T00:00:00.000Z",
           updatedAt: "2026-01-01T00:00:00.000Z",
+          hookEntries: [],
+          mcpServerConfigs: [],
+          mcpBundle: false,
+          dependencyDisabled: false,
+          userConfig: null,
+          compatibilityBasis: "neutral",
         },
       },
     });
@@ -1303,6 +1316,7 @@ test("AGENT-01: fresh install preserves prefixed and unprefixed agent identities
         const sourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
         const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
         const sourceBytes = `---\nname: ${agent.sourceName}\ndescription: ${agent.description}\ntools: Read,Grep\n---\n\n${agent.body}`;
+        const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
         expectedEntries.push({
           plugin: "hello",
           marketplace: "mp",
@@ -1314,11 +1328,9 @@ test("AGENT-01: fresh install preserves prefixed and unprefixed agent identities
           droppedFields: [],
           droppedTools: [],
           warnings: [],
+          ...sameGrantForms(frontmatter),
         });
-        assert.strictEqual(
-          await readFile(targetPath, "utf8"),
-          `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\n${agent.body}`,
-        );
+        assert.strictEqual(await readFile(targetPath, "utf8"), `${frontmatter}\n${agent.body}`);
       }
 
       assert.deepStrictEqual(JSON.parse(await readFile(locations.agentsIndexPath, "utf8")), {
@@ -3158,6 +3170,7 @@ test("D-102-02 / NFR-3: a disable cascade that throws reports failure and leaves
               droppedFields: [],
               droppedTools: [],
               warnings: [],
+              ...sameGrantForms(PLAIN_BLOCK),
             },
           ],
         }),
@@ -6254,6 +6267,7 @@ test("AS-7: retired foreign agent target is preserved while a distinct new agent
               droppedFields: [],
               droppedTools: [],
               warnings: [],
+              ...sameGrantForms(PLAIN_BLOCK),
             },
           ],
         }),
@@ -8595,6 +8609,7 @@ test("Orchestrated-agent-foreign: agentForeignFailures -> postCommitWarnings has
               droppedFields: [],
               droppedTools: [],
               warnings: [],
+              ...sameGrantForms(PLAIN_BLOCK),
             },
           ],
         }),
@@ -17717,6 +17732,12 @@ test("D-09-04: the entry point walks with disabled records as walls", async () =
         provenance: "dependency",
         installedAt: "2026-01-01T00:00:00.000Z",
         updatedAt: "2026-01-01T00:00:00.000Z",
+        hookEntries: [],
+        mcpServerConfigs: [],
+        mcpBundle: false,
+        dependencyDisabled: false,
+        userConfig: null,
+        compatibilityBasis: "neutral",
       };
       await saveState(locations.extensionRoot, seeded);
       const { ctx, run } = makeCtx();
@@ -17962,6 +17983,12 @@ function raceRecordAtStateCommit(
     resolvedSource: "/raced/plugin",
     resources: { agents: [], hooks: [], mcpServers: [], prompts: [], skills: [], workflows: [] },
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     version: "raced",
   };
   let reads = 0;

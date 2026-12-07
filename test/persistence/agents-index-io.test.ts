@@ -11,7 +11,7 @@ import {
 } from "../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
 import { AGENTS_INDEX_ENTRY_VALIDATOR } from "../../extensions/pi-claude-marketplace/persistence/agents-index-schema.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { captureDebugLog } from "../platform/debug-log-capture.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../bridges/agents/agent-grant-seeds.ts";
 
 import type {
   AgentsIndexDocument,
@@ -54,6 +54,8 @@ void ({
   mcpImplementation: "builtin",
   mcpForms: { builtin: mcpForms.builtin },
 } satisfies AgentsIndexRow);
+// @ts-expect-error RMV-05: every row stores its grant pair
+void (row satisfies AgentsIndexRow);
 // @ts-expect-error AGENTIDXFORM-01: a row that records an implementation must store its form
 void ({ ...row, mcpImplementation: "adapter" } satisfies AgentsIndexRow);
 // @ts-expect-error AGENTIDXFORM-01: a row that stores forms must record the file's implementation
@@ -131,6 +133,7 @@ describe("loadAgentsIndex", () => {
           droppedFields: ["permissionMode"],
           droppedTools: ["NotebookEdit"],
           warnings: ["permissionMode was dropped"],
+          ...sameGrantForms(PLAIN_BLOCK, ["permissionMode was dropped"], ["NotebookEdit"]),
         },
       ],
       corruptions: [],
@@ -153,6 +156,7 @@ describe("loadAgentsIndex", () => {
             droppedFields: ["permissionMode"],
             droppedTools: ["NotebookEdit"],
             warnings: ["permissionMode was dropped"],
+            ...sameGrantForms(PLAIN_BLOCK, ["permissionMode was dropped"], ["NotebookEdit"]),
           },
         ],
       }),
@@ -188,6 +192,7 @@ describe("loadAgentsIndex", () => {
           droppedFields: [],
           droppedTools: [],
           warnings: [],
+          ...sameGrantForms(PLAIN_BLOCK),
         },
         {
           plugin: "mail",
@@ -200,6 +205,7 @@ describe("loadAgentsIndex", () => {
           droppedFields: ["skills"],
           droppedTools: ["WebFetch"],
           warnings: ["skills were dropped"],
+          ...sameGrantForms(PLAIN_BLOCK, ["skills were dropped"], ["WebFetch"]),
         },
       ],
       corruptions: [],
@@ -221,6 +227,7 @@ describe("loadAgentsIndex", () => {
             droppedFields: [],
             droppedTools: [],
             warnings: [],
+            ...sameGrantForms(PLAIN_BLOCK),
           },
           {
             plugin: "mail",
@@ -233,6 +240,7 @@ describe("loadAgentsIndex", () => {
             droppedFields: ["skills"],
             droppedTools: ["WebFetch"],
             warnings: ["skills were dropped"],
+            ...sameGrantForms(PLAIN_BLOCK, ["skills were dropped"], ["WebFetch"]),
           },
         ],
       }),
@@ -396,6 +404,7 @@ describe("loadAgentsIndex", () => {
           droppedFields: [],
           droppedTools: [],
           warnings: [],
+          ...sameGrantForms(PLAIN_BLOCK),
         },
         {
           plugin: "mail",
@@ -408,6 +417,7 @@ describe("loadAgentsIndex", () => {
           droppedFields: [],
           droppedTools: ["WebFetch"],
           warnings: ["WebFetch was dropped"],
+          ...sameGrantForms(PLAIN_BLOCK, ["WebFetch was dropped"], ["WebFetch"]),
         },
       ],
       corruptions: [
@@ -431,6 +441,7 @@ describe("loadAgentsIndex", () => {
             droppedFields: [],
             droppedTools: [],
             warnings: [],
+            ...sameGrantForms(PLAIN_BLOCK),
           },
           {
             plugin: "broken",
@@ -442,6 +453,7 @@ describe("loadAgentsIndex", () => {
             droppedFields: [],
             droppedTools: [],
             warnings: [],
+            ...sameGrantForms(PLAIN_BLOCK),
           },
           {
             plugin: "mail",
@@ -454,6 +466,7 @@ describe("loadAgentsIndex", () => {
             droppedFields: [],
             droppedTools: ["WebFetch"],
             warnings: ["WebFetch was dropped"],
+            ...sameGrantForms(PLAIN_BLOCK, ["WebFetch was dropped"], ["WebFetch"]),
           },
         ],
       }),
@@ -539,7 +552,10 @@ describe("agents index MCP grant forms", () => {
       indexPath,
       JSON.stringify({
         schemaVersion: 1,
-        agents: [keptRow, { ...row, generatedName: "none-row", mcpImplementation: "none" }],
+        agents: [
+          keptRow,
+          { ...row, generatedName: "none-row", mcpImplementation: "none", mcpForms },
+        ],
       }),
       "utf8",
     );
@@ -551,46 +567,59 @@ describe("agents index MCP grant forms", () => {
     assert.deepStrictEqual(index, expectedIndex);
   });
 
-  for (const { label, pair, logged } of [
+  for (const { label, pair, detail } of [
     {
       label: "an implementation without stored forms",
       pair: { mcpImplementation: "adapter" },
-      logged: "mcpImplementation adapter, mcpForms []",
+      detail: "<root>: must have required properties mcpForms",
     },
     {
       label: "stored forms without an implementation",
       pair: { mcpForms: { adapter: mcpForms.adapter } },
-      logged: "mcpImplementation undefined, mcpForms [adapter]",
+      detail: "<root>: must have required properties mcpImplementation",
     },
     {
       label: "an implementation whose form is not stored",
       pair: { mcpImplementation: "adapter", mcpForms: { builtin: mcpForms.builtin } },
-      logged: "mcpImplementation adapter, mcpForms [builtin]",
+      detail: "/mcpForms: holds no adapter form",
+    },
+    {
+      label: "no grant pair",
+      pair: {},
+      detail: "<root>: must have required properties mcpImplementation, mcpForms",
     },
   ]) {
-    test(`AGENTIDXFORM-01: a row with ${label} loads without stored grant forms`, async (t) => {
+    test(`AGENTIDXFORM-01 / RMV-05: a row with ${label} is dropped as a corruption`, async (t) => {
       // arrange
       const directory = await mkdtemp(path.join(os.tmpdir(), "agents-index-mcp-unmatched-"));
       t.after(() => rm(directory, { recursive: true, force: true }));
       const locations = locationsFor("project", directory);
       const indexPath = path.join(locations.extensionRoot, "agents-index.json");
-      const expectedIndex: LoadedAgentsIndex = { schemaVersion: 1, agents: [row], corruptions: [] };
+      const keptRow = {
+        ...row,
+        generatedName: "pi-claude-marketplace-demo-kept",
+        mcpImplementation: "builtin" as const,
+        mcpForms,
+      };
+      const expectedIndex: LoadedAgentsIndex = {
+        schemaVersion: 1,
+        agents: [keptRow],
+        corruptions: [
+          `${indexPath}.agents[0]: row failed schema validation (entry dropped) -- ${detail}`,
+        ],
+      };
       await mkdir(locations.extensionRoot, { recursive: true });
       await writeFile(
         indexPath,
-        JSON.stringify({ schemaVersion: 1, agents: [{ ...row, ...pair }] }),
+        JSON.stringify({ schemaVersion: 1, agents: [{ ...row, ...pair }, keptRow] }),
         "utf8",
       );
-      const debugLines = captureDebugLog(t);
 
       // act
       const index = await loadAgentsIndex(locations);
 
       // assert
       assert.deepStrictEqual(index, expectedIndex);
-      assert.deepStrictEqual(debugLines, [
-        `[mcp] agent pi-claude-marketplace-demo-runner: stored grant forms ignored: ${logged}`,
-      ]);
     });
   }
 
@@ -646,6 +675,11 @@ describe("saveAgentsIndex", () => {
     t.after(() => rm(directory, { recursive: true, force: true }));
     const locations = locationsFor("project", directory);
     const indexPath = path.join(locations.extensionRoot, "agents-index.json");
+    const reviewerForm = {
+      frontmatter: "---\nname: reviewer\n---\n",
+      warnings: ["Task was dropped"],
+      droppedTools: ["Task"],
+    };
     const index: AgentsIndexDocument = {
       schemaVersion: 1,
       agents: [
@@ -660,11 +694,13 @@ describe("saveAgentsIndex", () => {
           droppedFields: [],
           droppedTools: ["Task"],
           warnings: ["Task was dropped"],
+          mcpImplementation: "adapter",
+          mcpForms: { adapter: reviewerForm },
         },
       ],
     };
     const expectedJsonBytes =
-      '{\n  "schemaVersion": 1,\n  "agents": [\n    {\n      "plugin": "review",\n      "marketplace": "developer-tools",\n      "sourceAgent": "reviewer",\n      "generatedName": "developer-tools-review-reviewer",\n      "sourcePath": "/plugins/review/agents/reviewer.md",\n      "targetPath": "/project/agents/developer-tools-review-reviewer.md",\n      "sourceHash": "hash-reviewer",\n      "droppedFields": [],\n      "droppedTools": [\n        "Task"\n      ],\n      "warnings": [\n        "Task was dropped"\n      ]\n    }\n  ]\n}\n';
+      '{\n  "schemaVersion": 1,\n  "agents": [\n    {\n      "plugin": "review",\n      "marketplace": "developer-tools",\n      "sourceAgent": "reviewer",\n      "generatedName": "developer-tools-review-reviewer",\n      "sourcePath": "/plugins/review/agents/reviewer.md",\n      "targetPath": "/project/agents/developer-tools-review-reviewer.md",\n      "sourceHash": "hash-reviewer",\n      "droppedFields": [],\n      "droppedTools": [\n        "Task"\n      ],\n      "warnings": [\n        "Task was dropped"\n      ],\n      "mcpImplementation": "adapter",\n      "mcpForms": {\n        "adapter": {\n          "frontmatter": "---\\nname: reviewer\\n---\\n",\n          "warnings": [\n            "Task was dropped"\n          ],\n          "droppedTools": [\n            "Task"\n          ]\n        }\n      }\n    }\n  ]\n}\n';
     const expectedLoadedIndex: LoadedAgentsIndex = {
       schemaVersion: 1,
       agents: [
@@ -679,6 +715,8 @@ describe("saveAgentsIndex", () => {
           droppedFields: [],
           droppedTools: ["Task"],
           warnings: ["Task was dropped"],
+          mcpImplementation: "adapter",
+          mcpForms: { adapter: reviewerForm },
         },
       ],
       corruptions: [],

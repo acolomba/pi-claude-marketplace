@@ -27,6 +27,7 @@ import {
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { PathContainmentError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
@@ -63,6 +64,12 @@ function member(locations: ScopedLocations): IndexedRecord {
     provenance: "dependency",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
   const marketplace: ExtensionState["marketplaces"][string] = {
     name: "mp",
@@ -111,6 +118,7 @@ async function seed(locations: ScopedLocations): Promise<{
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   });
@@ -136,6 +144,7 @@ async function saveOutsideAgentIndex(locations: ScopedLocations, cwd: string): P
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   });
