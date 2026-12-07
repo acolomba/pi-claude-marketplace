@@ -221,7 +221,7 @@ describe("recordedMcpServers", () => {
     const recorded = await recordedMcpServers(marketplace.sourceFor(record));
 
     // assert
-    assert.deepStrictEqual(recorded, { kind: "unreadable", reason: "uncontained" });
+    assert.deepStrictEqual(recorded, { kind: "unreadable" });
     assert.deepStrictEqual(logged, [
       "[mcp] recorded MCP servers unreadable: cannot read the MCP servers of p1@mp: uncontained",
     ]);
@@ -242,7 +242,7 @@ describe("recordedMcpServers", () => {
     const recorded = await recordedMcpServers(marketplace.sourceFor(record));
 
     // assert
-    assert.deepStrictEqual(recorded, { kind: "unreadable", reason: "uncontained" });
+    assert.deepStrictEqual(recorded, { kind: "unreadable" });
   });
 
   test("UF-1: returns the stored servers of a git record inside its own plugin clone", async (t) => {
@@ -296,7 +296,7 @@ describe("recordedMcpServers", () => {
     const recorded = await recordedMcpServers(projectMarketplaceSource(marketplace, record));
 
     // assert
-    assert.deepStrictEqual(recorded, { kind: "unreadable", reason: "uncontained" });
+    assert.deepStrictEqual(recorded, { kind: "unreadable" });
     assert.deepStrictEqual(logged, [
       "[mcp] recorded MCP servers unreadable: cannot read the MCP servers of p1@mp: uncontained",
     ]);
@@ -373,7 +373,7 @@ describe("recordedMcpServers", () => {
       const recorded = await recordedMcpServers(source);
 
       // assert
-      assert.deepStrictEqual(recorded, { kind: "unreadable", reason: "uncontained" });
+      assert.deepStrictEqual(recorded, { kind: "unreadable" });
     });
   }
 });

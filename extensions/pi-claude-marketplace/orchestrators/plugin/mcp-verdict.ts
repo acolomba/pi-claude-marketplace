@@ -118,8 +118,9 @@ export function degradeBaselineOf(
  * D-P3-12 / D-P3-13 / D-MB-06: the kinds a candidate drops that the installed
  * record does not, both read under the active implementation. `view` is the
  * candidate's view under that implementation and `neutral` its neutral
- * resolution. A record whose servers cannot be read keeps its stored verdict
- * (MREC-02). Unless that verdict is the active implementation's own, it does
+ * resolution. A record whose servers cannot be read, because its plugin root
+ * is outside its sources, keeps its stored verdict (UF-1). Unless that
+ * verdict is the active implementation's own, it does
  * not say which servers the active implementation drops, so an `mcpServers`
  * drop the neutral resolution does not make is not counted: a switch of
  * implementation alone never makes a new degrade.

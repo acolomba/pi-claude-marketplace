@@ -144,7 +144,7 @@ test("UF-1: keeps the stored verdict when the record's plugin root is outside it
   // assert
   assert.deepStrictEqual(verdict, {
     effective: { installable: false, unsupported: ["hooks"], blocked: [] },
-    recorded: { kind: "unreadable", reason: "uncontained" },
+    recorded: { kind: "unreadable" },
   });
 });
 
@@ -176,7 +176,7 @@ test("UF-1: keeps the stored verdict of a git record whose plugin root is outsid
   // assert
   assert.deepStrictEqual(verdict, {
     effective: { installable: false, unsupported: ["hooks"], blocked: [] },
-    recorded: { kind: "unreadable", reason: "uncontained" },
+    recorded: { kind: "unreadable" },
   });
 });
 

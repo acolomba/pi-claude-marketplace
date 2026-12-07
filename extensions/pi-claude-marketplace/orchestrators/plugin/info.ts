@@ -2205,8 +2205,9 @@ async function composeRecordComponents(
  * MREC-04 / D-P3-04: the record arm's `mcp:` entries for the run's MCP
  * implementation. The recorded servers the effective verdict does not block
  * are written, and the blocked ones are left out with their feature. When the
- * recorded servers cannot be read, the stored verdict stands (MREC-02): the
- * arm shows the servers install staged and leaves none out.
+ * recorded servers cannot be read, because the record's plugin root is
+ * outside its sources, the stored verdict stands (UF-1): the arm shows the
+ * servers install staged and leaves none out.
  *
  * AVAR-04 / AVAR-05: each written server's stored config is scanned against
  * `env` for its unset and withheld variable names, as the resolved arm scans

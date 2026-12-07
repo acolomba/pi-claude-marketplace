@@ -46,7 +46,7 @@ export async function recordedMcpServers(source: LegacyServersSource): Promise<R
       `recorded MCP servers unreadable: cannot read the MCP servers of ${source.pluginName}@${source.marketplace.name}: uncontained`,
       "mcp",
     );
-    return { kind: "unreadable", reason: "uncontained" };
+    return { kind: "unreadable" };
   }
 
   return {
