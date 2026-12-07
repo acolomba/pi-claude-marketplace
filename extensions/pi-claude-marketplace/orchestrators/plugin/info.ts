@@ -1482,8 +1482,8 @@ async function buildBlock(args: {
   // `componentsResolved: true` arm with an EMPTY components map keeps
   // the renderer's switch quiet (no `components: not resolved` marker,
   // no per-kind lines) -- a failure row is its own structural signal;
-  // INFO-05's marker is reserved for external-source `(installed)` /
-  // `(available)` rows.
+  // INFO-05's marker is reserved for the external-source row of a plugin
+  // that is not installed.
   let manifest: MarketplaceManifest;
   try {
     manifest = await loadMarketplaceManifest(mpRecord.manifestPath);
@@ -1562,7 +1562,7 @@ async function buildBlock(args: {
   // INFO-05 source-kind gate. `parsedSource` is threaded into both row
   // builders so the not-installable arms can enumerate components from
   // disk against the resolver's not-installable variant when the source
-  // is path-resolvable; non-path sources still emit
+  // is path-resolvable; a non-path source that is not installed still emits
   // `componentsResolved: false`. Computed BEFORE the dependency value
   // because the D-01-32 read below is source-kind-dependent.
   const parsedSource = parsePluginSource((entry as Record<string, unknown>).source);
@@ -1622,7 +1622,6 @@ async function buildBlock(args: {
     const blockFetchCtx = isRecordedButDisabled(installed.record) ? undefined : fetchCtx;
     const composed = await buildInstalledRow({
       reader,
-      env,
       pluginName,
       version: installed.record.version,
       description,
@@ -2047,7 +2046,8 @@ function buildStateOnlyInstalledRow(
  * come from the record.
  */
 interface InstalledCatalogFacts {
-  readonly status: "installed" | "partially-installed";
+  /** GIT-03: `failed` is the lock-held outcome of `info --fetch`. */
+  readonly status: "installed" | "partially-installed" | "failed";
   readonly reasons: readonly ContentReason[];
   /** WR-09: the advisories of the plugin's current files. */
   readonly notes: readonly string[];
@@ -2579,33 +2579,19 @@ function buildNonInstallableRowFields(
 }
 
 /**
- * WR-02 / D-66-01: build the `(installed)` / `(partially-installed)` row for a
- * NON-PATH source (github / npm / url / git-subdir). INFO-05 defers LIVE
- * component resolution for these sources to preserve NFR-5 (never fetch), so
- * `componentsResolved: false` is always emitted. The install-time
- * `compatibility.unsupported` record, however, was persisted AT INSTALL and is
- * read OFFLINE here -- the SAME single deriver `list` reads (list.ts
- * partially-installed branch). A recorded-installed non-path plugin whose install
- * dropped one or more components therefore reports `(partially-installed)` here too,
- * so `info` and `list` never diverge on the derived partial state for non-path
- * sources.
+ * FSTAT-01 / D-66-01: the facts of an installed plugin whose files info does
+ * not read -- a non-path source, which INFO-05 never fetches (NFR-5), or a git
+ * source whose clone is cold or no longer resolves installable (D-78-04). The
+ * `compatibility.unsupported` kinds the install recorded give the status,
+ * through the same single deriver `list` reads, so `info` and `list` never
+ * diverge on the derived partial state.
  */
-function buildNonPathInstalledRow(
-  pluginName: string,
-  version: string | undefined,
-  description: string | undefined,
-  installedUnsupported: readonly string[],
-): PluginInfoRow {
+function recordVerdictFacts(installedUnsupported: readonly string[]): InstalledCatalogFacts {
   const status = derivePersistedInstalledStatus(installedUnsupported);
   return {
     status,
-    name: pluginName,
-    ...(version !== undefined && { version }),
-    ...(description !== undefined && { description }),
-    ...(status === "partially-installed" && {
-      reasons: narrowUnsupportedKinds(installedUnsupported),
-    }),
-    componentsResolved: false,
+    reasons: status === "partially-installed" ? narrowUnsupportedKinds(installedUnsupported) : [],
+    notes: [],
   };
 }
 
@@ -2753,86 +2739,42 @@ function foldFetchOrProbeError(err: unknown): ContentReason {
 }
 
 /**
- * RSTA-04 / D-78-04 / INFO-05 / NFR-5: build the `(installed)` /
- * `(partially-installed)` row for an installed git source (url / git-subdir /
- * github) by resolving its WARM clone fs-only. `makePresenceProbe(locations)`
- * returns `materialized` for a WARM clone/mirror, whose `pluginRoot` is the
- * on-disk tree; `resolveStrict` (probe injected) then enumerates components:
- *   - `installable` -> `(installed)` with components resolved fs-only from the
- *     warm `pluginRoot`.
- *   - non-installable -> the recorded `buildNonPathInstalledRow` marker (the
- *     install itself succeeded; a live resolver defect does not un-install it).
- * A COLD/missing clone (`not-cached`) OR a `resolveStrict` /
- * `composeResolvedComponents` throw preserves the D-78-04 degrade -- the
- * recorded `(installed)` / `(partially-installed)` status holds, NEVER `(remote)`
- * (that derives only on the not-installed path) nor `(unavailable)`. No network
- * for bare info; on an unpinned `info --fetch` the lock covers the materialize
- * and the row read (GLK-05).
+ * RSTA-04 / D-78-04 / RMV-04 / NFR-5: build the row of an installed git source
+ * (url / git-subdir / github). Its component lines come from the record, as
+ * every installed row's do; its clone gives only the catalog's facts.
+ * `makePresenceProbe(locations)` returns `materialized` for a WARM
+ * clone/mirror, whose `pluginRoot` is the on-disk tree:
+ *   - `installable` -> `(installed)` with the WR-09 advisories of the warm tree.
+ *   - non-installable -> the record's status (the install itself succeeded; a
+ *     live resolver defect does not un-install it).
+ * A COLD/missing clone (`not-cached`) OR a resolve or read throw keeps the
+ * record's `(installed)` / `(partially-installed)` status, NEVER `(remote)`
+ * (that derives only on the not-installed path) nor `(unavailable)`. No
+ * network for bare info; on an unpinned `info --fetch` the lock covers the
+ * materialize and the row read (GLK-05).
  */
 async function buildInstalledGitRow(opts: {
   reader: PluginInfoReader;
-  readonly env: ClaudeEnv;
   pluginName: string;
-  version: string | undefined;
+  version: string;
   description: string | undefined;
   dependencies: readonly string[] | undefined;
   entry: MarketplaceManifest["plugins"][number];
   mpRecord: MarketplaceRecord;
-  /** D-P3-05: the record's effective `unsupported` kinds for the run's implementation. */
-  readonly installedUnsupported: readonly string[];
+  readonly installed: InstalledRecordView;
   gitSource: GitBackedSource;
   locations: ScopedLocations;
   readonly mcpImplementation: ActiveMcpImplementation;
   fetchCtx?: InfoFetchContext;
 }): Promise<ComposedRow> {
-  const {
-    reader,
-    env,
-    pluginName,
-    version,
-    description,
-    dependencies,
-    entry,
-    mpRecord,
-    installedUnsupported,
-    gitSource,
-    locations,
-    mcpImplementation,
-    fetchCtx,
-  } = opts;
-  // A fetch throw is caught below and preserves the recorded status (D-78-04).
+  const { pluginName, version, description, installed, gitSource, locations, fetchCtx } = opts;
+  // D-P3-05: the record's effective `unsupported` kinds for the run's implementation.
+  const recorded = recordVerdictFacts(installed.verdict.effective.unsupported);
+  let facts = recorded;
   try {
-    return await runFetchLocked(locations, fetchCtx, gitSource, async (presence) => {
-      if (presence.kind === "materialized") {
-        // MREC-04: the active implementation's view of the warm tree.
-        const resolved = resolutionFor(
-          await resolveStrict(entry, {
-            marketplaceRoot: mpRecord.marketplaceRoot,
-            marketplaceName: mpRecord.name,
-            marketplaceSource: mpRecord.source,
-            readFileText: (filePath) => reader.readTextFile(filePath),
-            // The tree the probe just materialized; probing again would fetch twice.
-            resolveGitPluginRoot: () => Promise.resolve(presence),
-          }),
-          mcpImplementation,
-        );
-        if (resolved.state === "installable") {
-          return buildResolvedInstalledRow(reader, env, presence.pluginRoot, resolved, {
-            pluginName,
-            version,
-            description,
-            dependencies,
-            mcpImplementation,
-          });
-        }
-      }
-
-      // COLD / missing clone or a non-installable warm resolve: preserve the
-      // recorded install status (D-78-04) with `components: not resolved`.
-      return withoutMcpDependency(
-        buildNonPathInstalledRow(pluginName, version, description, installedUnsupported),
-      );
-    });
+    facts = await runFetchLocked(locations, fetchCtx, gitSource, (presence) =>
+      installedGitFacts(opts, presence, recorded),
+    );
   } catch (err) {
     // GHB-03: an invalid GitHub base override fails the command. Bare info
     // never reads the variable, so this only fires for `info --fetch`.
@@ -2845,74 +2787,89 @@ async function buildInstalledGitRow(opts: {
     // not-installed arm) -- otherwise a failed `--fetch` would render
     // byte-identical to bare info.
     if (err instanceof StateLockHeldError || err instanceof StateLockCompromisedError) {
-      return withoutMcpDependency(lockHeldRow(pluginName, version));
+      return recordInstalledRow(
+        { pluginName, version, description: undefined },
+        { status: "failed", reasons: ["lock held"], notes: [] },
+        installed.inventory,
+      );
     }
 
     if (fetchCtx !== undefined) {
-      const base = buildNonPathInstalledRow(pluginName, version, description, installedUnsupported);
-      return withoutMcpDependency({
-        ...base,
-        reasons: [...(base.reasons ?? []), foldFetchOrProbeError(err)],
-      });
+      facts = { ...recorded, reasons: [...recorded.reasons, foldFetchOrProbeError(err)] };
     }
   }
 
-  // A bare-info probe/read throw: preserve the recorded install status (D-78-04).
-  return withoutMcpDependency(
-    buildNonPathInstalledRow(pluginName, version, description, installedUnsupported),
-  );
+  return recordInstalledRow({ pluginName, version, description }, facts, installed.inventory);
 }
 
 /**
- * Build the `(installed)` row of a plugin that resolved installable, with its
- * components read from `pluginRoot`.
+ * RSTA-04 / D-78-04: the catalog's facts of an installed git source, read from
+ * its warm clone. A cold clone, or a warm tree that no longer resolves
+ * installable, keeps the record's facts.
  */
-async function buildResolvedInstalledRow(
-  reader: PluginInfoReader,
-  env: ClaudeEnv,
-  pluginRoot: string,
-  resolved: ResolvedPluginInstallable,
-  row: {
+async function installedGitFacts(
+  opts: {
+    readonly reader: PluginInfoReader;
     readonly pluginName: string;
-    readonly version: string | undefined;
-    readonly description: string | undefined;
     readonly dependencies: readonly string[] | undefined;
+    readonly entry: MarketplaceManifest["plugins"][number];
+    readonly mpRecord: MarketplaceRecord;
     readonly mcpImplementation: ActiveMcpImplementation;
   },
-): Promise<ComposedRow> {
-  const { pluginName, version, description, dependencies, mcpImplementation } = row;
-  const composed = await composeResolvedComponents(
-    reader,
-    env,
-    pluginRoot,
-    resolved,
-    pluginName,
-    mcpImplementation,
+  presence: GitPluginRootResult,
+  recorded: InstalledCatalogFacts,
+): Promise<InstalledCatalogFacts> {
+  if (presence.kind !== "materialized") {
+    return recorded;
+  }
+
+  const { reader, mpRecord } = opts;
+  // MREC-04: the active implementation's view of the warm tree.
+  const resolved = resolutionFor(
+    await resolveStrict(opts.entry, {
+      marketplaceRoot: mpRecord.marketplaceRoot,
+      marketplaceName: mpRecord.name,
+      marketplaceSource: mpRecord.source,
+      readFileText: (filePath) => reader.readTextFile(filePath),
+      // The tree the probe just materialized; probing again would fetch twice.
+      resolveGitPluginRoot: () => Promise.resolve(presence),
+    }),
+    opts.mcpImplementation,
   );
+  return resolved.state === "installable"
+    ? installableFacts(opts.pluginName, presence.pluginRoot, resolved, opts.dependencies)
+    : recorded;
+}
+
+/**
+ * WR-09 / RMV-04: the catalog's facts of an installed plugin whose current
+ * files resolve installable: the `installed` status, the file advisories of
+ * those files, and the declared dependencies.
+ */
+async function installableFacts(
+  pluginName: string,
+  pluginRoot: string,
+  resolved: ResolvedPluginInstallable,
+  dependencies: readonly string[] | undefined,
+): Promise<InstalledCatalogFacts> {
+  const { notes } = await previewFileAdvisories(pluginName, pluginRoot, resolved);
   return {
-    row: {
-      status: "installed",
-      name: pluginName,
-      ...(version !== undefined && { version }),
-      ...(description !== undefined && { description }),
-      ...advisoryFields(composed.notes),
-      componentsResolved: true,
-      components: composed.components,
-      ...(dependencies !== undefined && { dependencies }),
-    },
-    mcpDependency: composed.mcpDependency,
+    status: "installed",
+    reasons: [],
+    notes,
+    ...(dependencies !== undefined && { dependencies }),
   };
 }
 
 /**
- * Build an `(installed)` row. RMV-04: a path source lists the components its
- * record holds, and its current files give the catalog's facts
- * (`installedPathFacts`). For all other source kinds, emit
- * `componentsResolved: false` (INFO-05 marker) via `buildNonPathInstalledRow`.
+ * Build an `(installed)` row. RMV-04: every source kind lists the components
+ * its record holds. A path source's current files give the catalog's facts
+ * (`installedPathFacts`), a git source's warm clone gives them
+ * (`buildInstalledGitRow`), and any other source kind, which info never reads
+ * (INFO-05, NFR-5), takes the record's status (`recordVerdictFacts`).
  */
 async function buildInstalledRow(opts: {
   reader: PluginInfoReader;
-  readonly env: ClaudeEnv;
   pluginName: string;
   version: string;
   description: string | undefined;
@@ -2927,7 +2884,6 @@ async function buildInstalledRow(opts: {
 }): Promise<ComposedRow> {
   const {
     reader,
-    env,
     pluginName,
     version,
     description,
@@ -2940,25 +2896,17 @@ async function buildInstalledRow(opts: {
     mcpImplementation,
     fetchCtx,
   } = opts;
-  // D-P3-05: the record's effective `unsupported` kinds for the run's implementation.
-  const installedUnsupported = installed.verdict.effective.unsupported;
   if (!isLocallyResolvable(parsedSource)) {
-    // RSTA-04 / D-78-04: a git source with a WARM clone resolves its components
-    // fs-only (amends INFO-05); a COLD/missing clone keeps the recorded
-    // `(installed)` / `(partially-installed)` marker via `buildNonPathInstalledRow`
-    // -- it NEVER regresses to `(remote)` (that derives only on the not-installed
-    // path) nor to `(unavailable)`.
     if (isGitSource(parsedSource)) {
       return buildInstalledGitRow({
         reader,
-        env,
         pluginName,
         version,
         description,
         dependencies,
         entry,
         mpRecord,
-        installedUnsupported,
+        installed,
         gitSource: parsedSource,
         locations,
         mcpImplementation,
@@ -2966,8 +2914,11 @@ async function buildInstalledRow(opts: {
       });
     }
 
-    return withoutMcpDependency(
-      buildNonPathInstalledRow(pluginName, version, description, installedUnsupported),
+    // D-P3-05: the record's effective `unsupported` kinds for the run's implementation.
+    return recordInstalledRow(
+      { pluginName, version, description },
+      recordVerdictFacts(installed.verdict.effective.unsupported),
+      installed.inventory,
     );
   }
 
@@ -3015,13 +2966,7 @@ async function installedPathFacts(opts: {
       opts.mcpImplementation,
     );
     if (resolved.state === "installable") {
-      const { notes } = await previewFileAdvisories(pluginName, resolved.pluginRoot, resolved);
-      return {
-        status: "installed",
-        reasons: [],
-        notes,
-        ...(dependencies !== undefined && { dependencies }),
-      };
+      return await installableFacts(pluginName, resolved.pluginRoot, resolved, dependencies);
     }
 
     return await nonInstallablePathFacts(pluginName, resolved, entry, opts.source);
@@ -3375,8 +3320,8 @@ async function buildWarmGitNonInstallableRow(
 /**
  * Build the row for a plugin that is NOT in the state's installed
  * bucket. `resolveStrict` decides between `(available)`, `(partially-available)`, and
- * `(unavailable)`; the per-kind component arrays follow the same
- * INFO-05 source-kind gate as the installed row.
+ * `(unavailable)`; the per-kind component arrays follow the INFO-05
+ * source-kind gate.
  */
 async function buildNotInstalledRow(opts: {
   reader: PluginInfoReader;

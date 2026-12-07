@@ -544,7 +544,7 @@ Los mercados pueden declarar complementos remotos alojados en un repositorio Git
 /claude:plugin list --remote
 ```
 
-Esta extensión obtiene los repositorios de complementos remotos solo cuando es necesario. Por eso, `/claude:plugin info` no resuelve sus componentes. Para obtener el repositorio de un complemento, pasa la opción `--fetch`.
+Esta extensión obtiene los repositorios de complementos remotos solo cuando es necesario. Por eso, `/claude:plugin info` no resuelve los componentes de un complemento remoto que no está instalado. Para obtener el repositorio de un complemento, pasa la opción `--fetch`.
 
 ```text
 /claude:plugin info 2crunch-api-security-testing@claude-plugins-official --fetch

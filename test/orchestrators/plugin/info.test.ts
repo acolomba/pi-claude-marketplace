@@ -1020,48 +1020,9 @@ test("D-64-05: unavailable arm derives lenient component paths from an array-for
 });
 
 // ---------------------------------------------------------------------------
-// (d) external source (github / npm / git-subdir / url) -> components not resolved (INFO-05).
+// (d) external source (github / npm / git-subdir / url) -> components not resolved (INFO-05)
+// for a plugin that is not installed; an installed one lists its record (RMV-04).
 // ---------------------------------------------------------------------------
-
-test("INFO-05: external source (npm) emits `    components: not resolved` marker in place of per-kind component lists", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp",
-      manifest: {
-        name: "mp",
-        plugins: [
-          {
-            name: "remote",
-            source: { source: "npm", package: "@scope/remote-plugin", version: "1.0.0" },
-            version: "1.0.0",
-            description: "Remote plugin sourced from an external npm package.",
-          },
-        ],
-      },
-      installed: { remote: { version: "1.0.0" } },
-    });
-
-    const { ctx, run, notifications } = makeCtx();
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "remote", scope: "user", cwd });
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● remote v1.0.0 (installed)",
-          "    Remote plugin sourced from an external npm package.",
-          "    components: not resolved",
-        ].join("\n"),
-      },
-    ]);
-  });
-});
 
 test("D-PL5-05: a hosted plugin source emits `    components: not resolved` like an external source", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
@@ -1083,7 +1044,6 @@ test("D-PL5-05: a hosted plugin source emits `    components: not resolved` like
           },
         ],
       },
-      installed: { remote: { version: "1.0.0" } },
     });
 
     const { ctx, run, notifications } = makeCtx();
@@ -1096,7 +1056,7 @@ test("D-PL5-05: a hosted plugin source emits `    components: not resolved` like
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ● remote v1.0.0 (installed)",
+          "  ⊘ remote v1.0.0 (unavailable) {unsupported source}",
           "    Remote plugin sourced from a hosted catalog URL.",
           "    components: not resolved",
         ].join("\n"),
@@ -1594,8 +1554,9 @@ test("WR-02 / D-66-01: non-path (npm) recorded-installed plugin with persisted u
           "● mp [user] <no autoupdate>",
           // ◉ (partially-installed), NOT ● (installed) -- the WR-02 regression.
           "  ◉ remote v1.0.0 (partially-installed) {lsp}",
-          // NFR-5: the external plugin.json is still not fetched.
-          "    components: not resolved",
+          // NFR-5: the external plugin.json is still not fetched; the
+          // component lines are the record's (RMV-04).
+          "    skills: remote-skill",
         ].join("\n"),
       },
     ]);
@@ -4700,13 +4661,13 @@ test("plugin info manifest absent: ENBL-17 / NFR-5: `info --fetch` on a DISABLED
 
     // The rendered pair, so a guard that reached zero by dropping the block
     // would not pass. The row carries no absence brace (the manifest declares
-    // it) and no components (the clone is cold and nothing fetched it warm).
+    // it) and the components its record holds (RMV-04), with nothing fetched.
     assert.deepStrictEqual(notifications, [
       {
         message: [
           "● mp [user] <no autoupdate>",
           "  ◍ alpha v1.0.0 (disabled)",
-          "    components: not resolved",
+          "    skills: alpha-skill",
         ].join("\n"),
       },
       {
@@ -6319,7 +6280,7 @@ test("PURL-08 / D-78-04: installed git-source plugin with a missing clone keeps 
   });
 });
 
-test("RSTA-04: installed git-source plugin with a WARM mirror resolves its components fs-only on the (installed) row", async () => {
+test("RSTA-04 / RMV-04: installed git-source plugin with a WARM mirror reads `(installed)` with the components its record holds", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -6341,7 +6302,9 @@ test("RSTA-04: installed git-source plugin with a WARM mirror resolves its compo
           },
         ],
       },
-      installed: { gplug: { version: "1.0.0" } },
+      installed: {
+        gplug: { version: "1.0.0", resources: { agents: ["inst-agent"], skills: ["inst-skill"] } },
+      },
     });
     await seedWarmMirror({
       scope: "user",
@@ -6520,7 +6483,7 @@ test("info flags binaries on an uninstalled warm git plugin of an official marke
   });
 });
 
-test("info keeps an installed warm git plugin with binaries unresolved for an official marketplace", async () => {
+test("info keeps an installed warm git plugin with binaries at its recorded status for an official marketplace", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -6561,7 +6524,7 @@ test("info keeps an installed warm git plugin with binaries unresolved for an of
     // assert
     assert.equal(notifications.length, 1);
     assert.match(notifications[0]!.message, /bin v1\.0\.0 \(installed\)/);
-    assert.match(notifications[0]!.message, /components: not resolved/);
+    assert.match(notifications[0]!.message, /skills: bin-skill/);
   });
 });
 
@@ -6875,7 +6838,7 @@ test("D-78-04 / D-81-04: info --fetch on an INSTALLED git plugin with a missing 
     // The recorded status holds (D-78-04: a fetch failure never un-installs)
     // AND the consented fetch failure surfaces as a closed-set reason.
     assert.match(msg, /● gplug v1\.0\.0 \(installed\) \{network unreachable\}/, msg);
-    assert.match(msg, /components: not resolved/, msg);
+    assert.match(msg, /skills: gplug-skill/, msg);
     assert.doesNotMatch(msg, /\(remote\)/, msg);
     assert.doesNotMatch(msg, /\(unavailable\)/, msg);
     assert.doesNotMatch(msg, /\(partially/, msg);
@@ -7043,7 +7006,7 @@ test("NFR-5: info --fetch on an installed pinned GitHub plugin with a warm clone
           },
         ],
       },
-      installed: { gplug: { version: "1.0.0" } },
+      installed: { gplug: { version: "1.0.0", resources: { skills: ["warm-skill"] } } },
     });
     const cloneRoot = await locationsFor("user", cwd).pluginCloneDir(
       pluginCloneKey("https://github.com/owner/gh-mp", GIT_SHA),
@@ -7091,7 +7054,7 @@ test("NFR-5: info --fetch on an installed pinned GitHub plugin with a warm clone
   });
 });
 
-test("FTCH-03 / D-78-04: info --fetch on an installed git plugin with a missing clone materializes it and upgrades to resolved components", async () => {
+test("FTCH-03 / D-78-04: info --fetch on an installed git plugin with a missing clone materializes it and keeps its recorded components", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -7123,9 +7086,9 @@ test("FTCH-03 / D-78-04: info --fetch on an installed git plugin with a missing 
           },
         ],
       },
-      // Installed record present; no clone dir on disk -- bare info renders
-      // `components: not resolved` here (PURL-08). The fetch recovers it.
-      installed: { gplug: { version: "1.0.0" } },
+      // Installed record present; no clone dir on disk. The fetch clones it,
+      // and the row lists what the record holds (RMV-04).
+      installed: { gplug: { version: "1.0.0", resources: { skills: ["fetched-skill"] } } },
     });
 
     const { gitOps, state: gitState } = createGitOps({ fixtureSourceDir: fixtureRepoDir });
@@ -7143,8 +7106,8 @@ test("FTCH-03 / D-78-04: info --fetch on an installed git plugin with a missing 
       cloneCacheSeam: fetchSeamWith(gitOps),
     });
 
-    // The clone was materialized, then the now-warm tree resolved on the
-    // recorded (installed) row -- the headline `info --fetch` recovery. D-2-01:
+    // The clone was materialized, then the now-warm tree gave the catalog's
+    // facts of the recorded (installed) row. D-2-01:
     // the manifest url carries a `.git`, so the wire url keeps it while the
     // clone-key identity (`https://example.com/repo`) does not.
     // assert
@@ -7317,19 +7280,19 @@ for (const { title, failure, installed, expectedRow } of [
     title: "GLK-01: info --fetch reads a host 404 on a not-installed plugin as source missing",
     failure: { kind: "repository-not-found", httpStatus: 404 },
     installed: {},
-    expectedRow: "  ◌ gplug v1.0.0 (remote) {source missing}",
+    expectedRow: "  ◌ gplug v1.0.0 (remote) {source missing}\n    components: not resolved",
   },
   {
     title: "GLK-01: info --fetch reads a host 503 on a not-installed plugin as network error",
     failure: { kind: "network", httpStatus: 503 },
     installed: {},
-    expectedRow: "  ◌ gplug v1.0.0 (remote) {network error}",
+    expectedRow: "  ◌ gplug v1.0.0 (remote) {network error}\n    components: not resolved",
   },
   {
     title: "GLK-01: info --fetch appends source missing to an installed plugin's row on a host 404",
     failure: { kind: "repository-not-found", httpStatus: 404 },
     installed: { gplug: { version: "1.0.0" } },
-    expectedRow: "  ● gplug v1.0.0 (installed) {source missing}",
+    expectedRow: "  ● gplug v1.0.0 (installed) {source missing}\n    skills: gplug-skill",
   },
 ] satisfies ReadonlyArray<{
   title: string;
@@ -7370,11 +7333,7 @@ for (const { title, failure, installed, expectedRow } of [
       // assert
       assert.deepStrictEqual(notifications, [
         {
-          message: [
-            "● mp [user] <no autoupdate>",
-            expectedRow,
-            "    components: not resolved",
-          ].join("\n"),
+          message: ["● mp [user] <no autoupdate>", expectedRow].join("\n"),
         },
       ]);
     });
@@ -9327,7 +9286,6 @@ test("ADET-01: a components-not-resolved row gets no requires line although its 
           },
         ],
       },
-      installed: { remote: { version: "1.0.0" } },
     });
     const { ctx, run, notifications } = makeCtx();
 
@@ -9338,7 +9296,7 @@ test("ADET-01: a components-not-resolved row gets no requires line although its 
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "● mp [user] <no autoupdate>\n  ● remote v1.0.0 (installed)\n    components: not resolved",
+          "● mp [user] <no autoupdate>\n  ⊘ remote v1.0.0 (unavailable) {unsupported source}\n    components: not resolved",
       },
     ]);
   });
@@ -10629,7 +10587,7 @@ test("info reports a warm installed plugin's own dependencies", async () => {
       cwd,
       mpName: "mp",
       manifest: { name: "mp", plugins: [{ name: "gplug", source: cloneUrl }] },
-      installed: { gplug: { version: "2.0.0" } },
+      installed: { gplug: { version: "2.0.0", resources: { skills: [] } } },
     });
     await seedWarmMirror({
       scope: "user",
@@ -11856,6 +11814,7 @@ test("GIT-03: `info --fetch` of an installed git plugin under a held state lock 
           "",
           "● mp [user] <no autoupdate>",
           "  ⊘ gplug v1.0.0 (failed) {lock held}",
+          "    skills: gplug-skill",
         ].join("\n"),
         severity: "error",
       },
@@ -11863,16 +11822,18 @@ test("GIT-03: `info --fetch` of an installed git plugin under a held state lock 
   });
 });
 
-for (const { title, installed } of [
+for (const { title, installed, componentLines } of [
   {
     title:
       "GLK-05: `info --fetch` of a not-installed git plugin whose lock is lost fails as lock held",
     installed: {},
+    componentLines: [],
   },
   {
     title:
       "GLK-05: `info --fetch` of an installed git plugin whose lock is lost fails as lock held",
     installed: { gplug: { version: "1.0.0" } },
+    componentLines: ["    skills: gplug-skill"],
   },
 ]) {
   test(title, async () => {
@@ -11919,6 +11880,7 @@ for (const { title, installed } of [
             "",
             "● mp [user] <no autoupdate>",
             "  ⊘ gplug v1.0.0 (failed) {lock held}",
+            ...componentLines,
           ].join("\n"),
           severity: "error",
         },
@@ -11982,7 +11944,7 @@ for (const { title, source, installed, expectedRow, expectedLockObservations } o
     title:
       "GLK-05: info --fetch of an installed unpinned plugin reads its row inside the scope lock",
     source: "https://example.com/repo.git",
-    installed: { gplug: { version: "1.0.0" } },
+    installed: { gplug: { version: "1.0.0", resources: { skills: ["fetched-skill"] } } },
     expectedRow: "  ● gplug v1.0.0 (installed)",
     expectedLockObservations: [true],
   },
@@ -12064,7 +12026,7 @@ test("GLK-05: bare info of an installed unpinned plugin reads its warm row witho
         name: "mp",
         plugins: [{ name: "gplug", source: "https://example.com/repo.git", version: "1.0.0" }],
       },
-      installed: { gplug: { version: "1.0.0" } },
+      installed: { gplug: { version: "1.0.0", resources: { skills: ["warm-skill"] } } },
     });
     await seedWarmMirror({
       scope: "user",
@@ -12132,7 +12094,7 @@ test("D-78-04: bare info of an installed git plugin whose warm manifest cannot b
         message: [
           "● mp [user] <no autoupdate>",
           "  ● gplug v1.0.0 (installed)",
-          "    components: not resolved",
+          "    skills: gplug-skill",
         ].join("\n"),
       },
     ]);
@@ -12537,12 +12499,17 @@ async function seedNpmAlphaRecord(
   });
 }
 
-for (const { implementation, statusLine } of [
+for (const { implementation, statusLine, mcpLine } of [
   {
     implementation: "builtin",
     statusLine: "  ◉ alpha v1.0.0 (partially-installed) {unsupported mcp}",
+    mcpLine: "    mcp: plugin_alpha_events (unsupported sse)",
   },
-  { implementation: "adapter", statusLine: "  ● alpha v1.0.0 (installed)" },
+  {
+    implementation: "adapter",
+    statusLine: "  ● alpha v1.0.0 (installed)",
+    mcpLine: "    mcp: plugin_alpha_events_ (status unknown)",
+  },
 ] as const) {
   test(`D-P3-05: under ${implementation} a non-path row reads the neutral record's status for that implementation`, async () => {
     await withHermeticHome(async ({ home, cwd }) => {
@@ -12556,9 +12523,12 @@ for (const { implementation, statusLine } of [
       // assert
       assert.deepStrictEqual(notifications, [
         {
-          message: ["● mp [user] <no autoupdate>", statusLine, "    components: not resolved"].join(
-            "\n",
-          ),
+          message: [
+            "● mp [user] <no autoupdate>",
+            statusLine,
+            mcpLine,
+            adapterRequiresLine(implementation),
+          ].join("\n"),
         },
       ]);
     });
