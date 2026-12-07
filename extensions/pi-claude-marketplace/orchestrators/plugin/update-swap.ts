@@ -855,15 +855,18 @@ type PluginStateRecord = PluginPreflight["record"];
  * failed slot never rolls back a sibling's inventory. The commands ->
  * prompts asymmetry is per TR-03.
  *
- * LIFE-01 / WR-03: the hooks slug is gated the same way. On hooks success
- * the slug follows version B's declaration (present when
+ * LIFE-01 / WR-03: the hooks slug is gated the same way, on the hooks
+ * commit's own verdict: `hookEntries` is undefined exactly when that commit
+ * threw, which is also the one place a hooks failure is recorded. On hooks
+ * success the slug follows version B's declaration (present when
  * `hooksConfigPath !== undefined`, empty when version B dropped hooks); on
  * hooks failure neither the slug nor the description moves, because the
  * truthful view is "we did not complete the swap".
  *
  * D-100-01 / ENBL-10: the record's hook description moves with the slug,
  * under the same guard and in the same direction, so the record never names
- * hooks the current version no longer declares.
+ * hooks the current version no longer declares, and an empty list records a
+ * version B that declares none (GEN-05).
  */
 function applyPerBridgeResources(
   sRecord: PluginStateRecord,
@@ -872,6 +875,7 @@ function applyPerBridgeResources(
     readonly handles: PrepHandles;
     readonly failedPhases: ReadonlySet<Phase3Phase>;
     readonly installable: MaterializablePlugin;
+    /** The hooks commit's entries, or undefined when that commit threw. */
     readonly hookEntries: readonly HookSummaryEntry[] | undefined;
     /**
      * CR-03: the PRE-update inventory, read off `preflight.record`. The record
@@ -901,13 +905,9 @@ function applyPerBridgeResources(
     sRecord.resources.mcpServers = handles.mcp.result.recorded.map((r) => r.generatedName);
   }
 
-  if (!failedPhases.has("hooks")) {
+  if (hookEntries !== undefined) {
     sRecord.resources.hooks = installable.hooksConfigPath === undefined ? [] : [plugin];
-    if (hookEntries === undefined) {
-      delete sRecord.hookEntries;
-    } else {
-      sRecord.hookEntries = [...hookEntries];
-    }
+    sRecord.hookEntries = [...hookEntries];
   }
 
   // CR-03: the ONE arm whose failure branch is not a no-op, and the narrow half
@@ -964,11 +964,7 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
   sRecord.mcpServerConfigs = mcpServerConfigsOf(installable.declaredMcpServers);
   // D-PG10-15: the options `toVersion` declares, written beside it too.
   replaceUserConfig(sRecord, userConfigFieldsOf(installable.declaredUserConfig));
-  if (installable.mcpBundle === true) {
-    sRecord.mcpBundle = true;
-  } else {
-    delete sRecord.mcpBundle;
-  }
+  sRecord.mcpBundle = installable.mcpBundle === true;
 
   sRecord.resolvedSource = installable.pluginRoot;
   // PURL-06 / D-78-01: write the git-source commit identity so the
@@ -1048,8 +1044,9 @@ async function refreshHooksCacheAfterUpdate(
  * 1. PER-BRIDGE (independent across bridges): for each of skills /
  *    commands / agents / mcp, if `!failedPhases.has(bridge)` then write
  *    `sRecord.resources.<schemaField> = handles.<bridge>.result.recorded
- *    .map(r => r.generatedName)`. Hooks follows the same
- *    `!failedPhases.has("hooks")` gate but writes `sRecord.resources.hooks`
+ *    .map(r => r.generatedName)`. Hooks gates on the hooks commit's own
+ *    verdict, `hookEntries !== undefined`, which fails exactly when
+ *    `failedPhases.has("hooks")` holds, and writes `sRecord.resources.hooks`
  *    and `sRecord.hookEntries` from `installable.hooksConfigPath` /
  *    `hookEntries` instead (see `applyPerBridgeResources`). SC#2: do NOT
  *    gate per-bridge writes on `phase3aFailures.length === 0`; the
@@ -1148,24 +1145,23 @@ async function finalizeUpdateRecord(
  *
  * WR-01: `removeHookConfig()` (version B drops hooks) is non-atomic --
  * `rm({recursive, force})` can throw partway and leave the hooks subtree
- * partially deleted. The `failedPhases.has("hooks")` guard at finalize
+ * partially deleted. The hooks guard at finalize (`hookEntries` undefined)
  * preserves the OLD `resources.hooks` inventory in state.json, keeping the
  * truthful "swap incomplete" view. The /reload routing table points at the
  * partially-deleted file until the user runs reinstall
  * (RECOVERY_PLUGIN_REINSTALL_PREFIX hint).
  *
  * Returns the supported hook entries version B materialized (D-100-01 /
- * ENBL-10), or undefined when version B declares no hooks -- which is the
- * signal to clear the record's description.
+ * ENBL-10); an empty list means version B declares no hooks (GEN-05).
  */
 async function commitUpdateHooks(
   args: ThreePhaseArgs,
   installable: PluginPreflight["installable"],
-): Promise<readonly HookSummaryEntry[] | undefined> {
+): Promise<readonly HookSummaryEntry[]> {
   if (installable.hooksConfigPath === undefined) {
     // Version B has no hooks: remove any stale file from version A.
     await removeHookConfig({ locations: args.locations, pluginName: args.plugin });
-    return undefined;
+    return [];
   }
 
   const raw = await readFile(
@@ -1293,6 +1289,7 @@ async function commitUpdatePhase3a(
   overwrite: boolean,
 ): Promise<{
   readonly failures: UpdatePhase3Failure[];
+  /** The hooks commit's entries, or undefined when that commit threw. */
   readonly hookEntries: readonly HookSummaryEntry[] | undefined;
   /**
    * CR-03 / WR-01: what the workflows commit reported. The record write is the

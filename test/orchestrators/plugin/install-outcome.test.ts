@@ -542,13 +542,17 @@ test("preserves installedAt while replacing an existing disabled record", async 
   assert.deepStrictEqual(seeded.state.marketplaces.marketplace?.plugins.empty, {
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
     compatibilityBasis: "neutral",
+    dependencyDisabled: false,
     enabled: true,
+    hookEntries: [],
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
+    mcpBundle: false,
     mcpServerConfigs: [],
     resolvedSource: seeded.pluginRoot,
     resources: { agents: [], hooks: [], mcpServers: [], prompts: [], skills: [], workflows: [] },
     updatedAt: seeded.state.marketplaces.marketplace?.plugins.empty?.updatedAt,
+    userConfig: null,
     version: "0.0.1",
   });
   assert.notEqual(
@@ -580,12 +584,12 @@ test("LOAD-02: re-materializing a held-down record drops the dependency marker",
     env: {},
   });
 
-  // assert -- a key-presence check, because the contract is that the state
-  // phase never NAMES the field, not that it writes a falsy one.
+  // assert -- the state phase writes the literal `false`, never the value
+  // carried from the existing record.
   assert.equal(ledgerOutcome.kind, "installed");
   const record = seeded.state.marketplaces.marketplace?.plugins.empty;
   assert.equal(record?.enabled, true);
-  assert.equal(Object.hasOwn(record ?? {}, "dependencyDisabled"), false);
+  assert.strictEqual(record?.dependencyDisabled, false);
 });
 
 /**
@@ -2235,7 +2239,7 @@ test("MREC-01 / D-MB-04: records every declared server in its Claude form and le
         { name: "local", config: declaredServers.local },
         { name: "live", config: declaredServers.live },
       ],
-      mcpBundle: undefined,
+      mcpBundle: false,
       compatibilityBasis: "neutral",
       stagedMcpServerNames: ["local"],
       resolvedDeclared: declaredServers,
@@ -2332,12 +2336,54 @@ test("D-PG10-23: records a declared empty userConfig as an empty object", async 
   assert.deepStrictEqual(record?.userConfig, {});
 });
 
-test("D-PG10-14: records no userConfig field for a plugin that declares no options", async (t) => {
+test("D-PG10-14: records null options for a plugin that declares no options", async (t) => {
   // act
   const { record } = await installDeclaring(t, {});
 
   // assert
-  assert.strictEqual(Object.hasOwn(record ?? {}, "userConfig"), false);
+  assert.strictEqual(record?.userConfig, null);
+});
+
+test("GEN-05: an install of a plugin that declares nothing saves a record that loads back complete", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-complete-record-");
+  const seeded = await seedPlugin(environment.cwd);
+  const locations = locationsFor("project", environment.cwd);
+  const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
+    ctx: notificationContext(),
+    run: runWithNothingLoaded(),
+    cwd: environment.cwd,
+    marketplace: "marketplace",
+    plugin: "empty",
+    scope: "project",
+    consentView: "none",
+    removalOps: createRemovalOps(),
+    env: {},
+  });
+  assert.ok(ledgerOutcome.kind === "installed");
+
+  // act
+  await saveState(locations.extensionRoot, seeded.state);
+  const loaded = await loadState(locations.extensionRoot);
+
+  // assert
+  const record = loaded.marketplaces.marketplace?.plugins.empty;
+  assert.deepStrictEqual(record, {
+    version: "0.0.1",
+    resolvedSource: seeded.pluginRoot,
+    hookEntries: [],
+    mcpServerConfigs: [],
+    userConfig: null,
+    mcpBundle: false,
+    compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
+    compatibilityBasis: "neutral",
+    resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
+    enabled: true,
+    dependencyDisabled: false,
+    provenance: "explicit",
+    installedAt: record?.installedAt,
+    updatedAt: record?.updatedAt,
+  });
 });
 
 /** The staged text after the last frontmatter fence. */

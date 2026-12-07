@@ -257,7 +257,10 @@ async function assertAgentsMigrated(params: {
     resolvedSource: pluginRoot,
     compatibility: { installable: true, notes: [], supported: ["agents"], unsupported: [] },
     compatibilityBasis: "neutral",
+    hookEntries: [],
     mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
     resources: {
       skills: [],
       prompts: [],
@@ -703,7 +706,7 @@ test("D-P3-12: a degrading swap whose prepared state no longer records the marke
   assert.strictEqual(await readFile(args.locations.stateJsonPath, "utf8"), before);
 });
 
-test("MREC-01: a swap to a version without a bundle drops the recorded bundle flag", async (t) => {
+test("MREC-01: a swap to a version without a bundle records no bundle", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-bundle-drop-");
   const args = await seedMcpRecordUpdate(
@@ -723,12 +726,12 @@ test("MREC-01: a swap to a version without a bundle drops the recorded bundle fl
     {
       partition: outcome.partition,
       mcpServerConfigs: record?.mcpServerConfigs,
-      hasBundleFlag: record !== undefined && Object.hasOwn(record, "mcpBundle"),
+      mcpBundle: record?.mcpBundle,
     },
     {
       partition: "updated",
       mcpServerConfigs: [{ name: "server1", config: { command: "node", args: ["s.js"] } }],
-      hasBundleFlag: false,
+      mcpBundle: false,
     },
   );
 });
@@ -832,7 +835,7 @@ test("D-PG10-15: an all-success swap records the options the new version declare
   );
 });
 
-test("D-PG10-15: a swap to a version that declares no options removes the recorded options", async (t) => {
+test("D-PG10-15: a swap to a version that declares no options records null options", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-options-drop-");
   const args = await seedOptionsUpdate(
@@ -846,9 +849,60 @@ test("D-PG10-15: a swap to a version that declares no options removes the record
 
   // assert
   assert.deepStrictEqual(
-    { partition, hasUserConfig: record !== undefined && Object.hasOwn(record, "userConfig") },
-    { partition: "updated", hasUserConfig: false },
+    { partition, userConfig: record?.userConfig },
+    { partition: "updated", userConfig: null },
   );
+});
+
+test("GEN-05: an all-success swap to a version that declares nothing saves a record that loads back complete", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-01-02T00:00:00.000Z") });
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-complete-record-");
+  const marketplaceRoot = path.join(cwd, "mp-src");
+  await seedPathMarketplace({
+    cwd,
+    marketplaceRoot,
+    marketplaceName: "mp",
+    manifestPlugins: { hello: { version: "2.0.0", hasSkill: false } },
+    installedVersions: { hello: "1.0.0" },
+  });
+  const args = cascadeSwapArgs(cwd);
+  const state = await loadState(args.locations.extensionRoot);
+  const seeded = state.marketplaces.mp?.plugins.hello;
+  assert.ok(seeded !== undefined);
+  Object.assign(seeded, {
+    hookEntries: [{ event: "Stop" }],
+    mcpServerConfigs: PREVIOUS_MCP_SERVER_CONFIGS,
+    mcpBundle: true,
+    userConfig: { mode: MODE_OPTION },
+    dependencyDisabled: false,
+  });
+  await saveState(args.locations.extensionRoot, state);
+  const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args });
+  assert.ok(!("partition" in preflight));
+
+  // act
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+  assert.strictEqual(outcome.partition, "updated");
+  assert.deepStrictEqual(record, {
+    version: "2.0.0",
+    resolvedSource: path.join(marketplaceRoot, "plugins", "hello"),
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
+    dependencyDisabled: false,
+    compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
+    compatibilityBasis: "neutral",
+    resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
+    enabled: true,
+    provenance: "explicit",
+    installedAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-02T00:00:00.001Z",
+  });
 });
 
 /** Swaps `hello` to 2.0.0, which ships a hook, and returns the options of its routing entries. */
@@ -1498,7 +1552,10 @@ test("D-18-15: an overwrite policy commits over a previous agent file a user edi
     resolvedSource: pluginRoot,
     compatibility: { installable: true, notes: [], supported: ["agents"], unsupported: [] },
     compatibilityBasis: "neutral",
+    hookEntries: [],
     mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
     updatedAt: "2026-01-02T00:00:00.001Z",
   });
 });
@@ -3132,7 +3189,10 @@ function ordinaryAgentRecord(
     resolvedSource: fixture.pluginRoot,
     compatibility: { installable: true, notes: [], supported: ["agents"], unsupported: [] },
     compatibilityBasis: "neutral",
+    hookEntries: [],
     mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
     updatedAt,
   };
 }
@@ -3217,6 +3277,7 @@ test("D-PG3-03 / NFR-3: an update whose workflows commit fails keeps its intent 
         supported: [],
         unsupported: [],
       },
+      hookEntries: [],
       updatedAt: "2026-01-02T00:00:00.001Z",
     },
   );

@@ -109,6 +109,7 @@ import type { GitFailure } from "../../../extensions/pi-claude-marketplace/share
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { CloneTransportNote } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
+import type { SeededRecordInput } from "../../edge/handlers/marketplace-seed.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TestContext } from "node:test";
 
@@ -428,6 +429,8 @@ interface SeedPathMarketplaceOpts {
       hookEntries?: readonly { event: string; matcher?: string }[];
       /** D-PG10-25: the stored `userConfig`, as a hand edit may leave it. */
       userConfig?: unknown;
+      /** The members an earlier record lacks (`SeededRecordInput`). */
+      earlierRecordOmits?: NonNullable<SeededRecordInput["earlierRecordOmits"]>;
     }
   >;
   readonly autoupdate?: boolean;
@@ -3125,7 +3128,13 @@ test("plugin info manifest absent: INFO-11: a recorded hooks slug renders the ma
       cwd,
       mpName: "mp",
       manifest: { name: "mp", plugins: [] },
-      installed: { alpha: { version: "1.0.0", resources: { hooks: ["alpha"] } } },
+      installed: {
+        alpha: {
+          version: "1.0.0",
+          earlierRecordOmits: ["hookEntries"],
+          resources: { hooks: ["alpha"] },
+        },
+      },
     });
     await seedMaterializedHooks(
       "user",
@@ -3173,7 +3182,13 @@ test("plugin info manifest absent: INFO-11: hook entries follow the materialized
       cwd,
       mpName: "mp",
       manifest: { name: "mp", plugins: [] },
-      installed: { alpha: { version: "1.0.0", resources: { hooks: ["alpha"] } } },
+      installed: {
+        alpha: {
+          version: "1.0.0",
+          earlierRecordOmits: ["hookEntries"],
+          resources: { hooks: ["alpha"] },
+        },
+      },
     });
     await seedMaterializedHooks(
       "user",
@@ -3279,7 +3294,13 @@ test("plugin info manifest absent: D-100-03 / ENBL-12: a legacy record with no h
       // No `hookEntries`: the shape every record written before the key
       // existed has. The fallback is what keeps these records reporting
       // truthfully until the next install, update, reinstall or enable.
-      installed: { alpha: { version: "1.0.0", resources: { hooks: ["alpha"] } } },
+      installed: {
+        alpha: {
+          version: "1.0.0",
+          earlierRecordOmits: ["hookEntries"],
+          resources: { hooks: ["alpha"] },
+        },
+      },
     });
     await seedMaterializedHooks(
       "user",
@@ -3304,6 +3325,36 @@ test("plugin info manifest absent: D-100-03 / ENBL-12: a legacy record with no h
           "    hooks:",
           "      Stop",
           "      PreToolUse(Bash)",
+          "    skills: alpha-skill",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("plugin info manifest absent: D-100-03: a legacy record with no hookEntries key and no hooks slug renders no `hooks:` line and no reason", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: { name: "mp", plugins: [] },
+      installed: { alpha: { version: "1.0.0", earlierRecordOmits: ["hookEntries"] } },
+    });
+
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● alpha v1.0.0 (installed) {not in manifest}",
           "    skills: alpha-skill",
         ].join("\n"),
       },
@@ -3450,7 +3501,13 @@ test("plugin info manifest absent: D-96-03: a recorded hooks slug with no materi
       cwd,
       mpName: "mp",
       manifest: { name: "mp", plugins: [] },
-      installed: { alpha: { version: "1.0.0", resources: { hooks: ["alpha"] } } },
+      installed: {
+        alpha: {
+          version: "1.0.0",
+          earlierRecordOmits: ["hookEntries"],
+          resources: { hooks: ["alpha"] },
+        },
+      },
     });
     // Deliberately no `seedMaterializedHooks` call: the record names a slug
     // whose file the install ledger wrote and something later removed.
@@ -3486,7 +3543,13 @@ test("plugin info manifest absent: D-96-03: a malformed materialized hooks confi
       cwd,
       mpName: "mp",
       manifest: { name: "mp", plugins: [] },
-      installed: { alpha: { version: "1.0.0", resources: { hooks: ["alpha"] } } },
+      installed: {
+        alpha: {
+          version: "1.0.0",
+          earlierRecordOmits: ["hookEntries"],
+          resources: { hooks: ["alpha"] },
+        },
+      },
     });
     await seedMaterializedHooks("user", cwd, "alpha", "{ not json");
 
@@ -3525,6 +3588,7 @@ test("plugin info manifest absent: NFR-10: a traversal hooks slug is refused bef
       installed: {
         alpha: {
           version: "1.0.0",
+          earlierRecordOmits: ["hookEntries"],
           resources: {
             skills: ["alpha-skill"],
             prompts: ["alpha:build"],
@@ -3572,7 +3636,13 @@ test("plugin info manifest absent: NFR-10: a refused traversal hooks slug is nam
       cwd,
       mpName: "mp",
       manifest: { name: "mp", plugins: [] },
-      installed: { alpha: { version: "1.0.0", resources: { hooks: ["../../etc"] } } },
+      installed: {
+        alpha: {
+          version: "1.0.0",
+          earlierRecordOmits: ["hookEntries"],
+          resources: { hooks: ["../../etc"] },
+        },
+      },
     });
 
     const originalDebug = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
@@ -3625,7 +3695,13 @@ test("plugin info manifest absent: D-96-03: an unreadable materialized hooks con
       cwd,
       mpName: "mp",
       manifest: { name: "mp", plugins: [] },
-      installed: { alpha: { version: "1.0.0", resources: { hooks: ["alpha"] } } },
+      installed: {
+        alpha: {
+          version: "1.0.0",
+          earlierRecordOmits: ["hookEntries"],
+          resources: { hooks: ["alpha"] },
+        },
+      },
     });
     const file = await seedMaterializedHooks(
       "user",
@@ -3665,7 +3741,13 @@ test("OPIC-F27: required reader preserves a state-only file failure and reason o
       cwd,
       mpName: "mp",
       manifest: { name: "mp", plugins: [] },
-      installed: { alpha: { version: "1.0.0", resources: { hooks: ["alpha"] } } },
+      installed: {
+        alpha: {
+          version: "1.0.0",
+          earlierRecordOmits: ["hookEntries"],
+          resources: { hooks: ["alpha"] },
+        },
+      },
     });
     const file = await seedMaterializedHooks(
       "user",
@@ -3741,6 +3823,7 @@ test("plugin info manifest absent: INFO-10 / D-96-03: a partial record with an u
       installed: {
         alpha: {
           version: "1.0.0",
+          earlierRecordOmits: ["hookEntries"],
           unsupported: ["lspServers"],
           resources: { hooks: ["alpha"] },
         },
@@ -3977,7 +4060,12 @@ test("plugin info manifest absent: ENBL-16 / D-96-03: a DISABLED record whose re
       mpName: "mp",
       manifest: { name: "mp", plugins: [] },
       installed: {
-        alpha: { version: "1.0.0", disabled: true, resources: { hooks: ["alpha"] } },
+        alpha: {
+          version: "1.0.0",
+          earlierRecordOmits: ["hookEntries"],
+          disabled: true,
+          resources: { hooks: ["alpha"] },
+        },
       },
     });
 
@@ -4875,7 +4963,13 @@ test("plugin info manifest absent: D-96-04: a hooks-degraded state-only record u
       cwd,
       mpName: "mp",
       manifest: { name: "mp", plugins: [] },
-      installed: { alpha: { version: "1.0.0", resources: { hooks: ["alpha"] } } },
+      installed: {
+        alpha: {
+          version: "1.0.0",
+          earlierRecordOmits: ["hookEntries"],
+          resources: { hooks: ["alpha"] },
+        },
+      },
     });
 
     const { ctx, run, notifications } = makeCtx(2);
@@ -11947,6 +12041,7 @@ test("MREC-02 / BLT-05: under builtin info stamps a server of an earlier record 
       installed: {
         alpha: {
           version: "1.0.0",
+          earlierRecordOmits: ["mcpServerConfigs"],
           resolvedSource: pluginRoot,
           resources: { skills: [], mcpServers: [] },
         },

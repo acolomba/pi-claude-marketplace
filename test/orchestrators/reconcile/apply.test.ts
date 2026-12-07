@@ -1606,7 +1606,7 @@ describe("applyReconcile", () => {
       "orphan",
     ]);
     assert.equal(afterSecond.marketplaces["mp"]?.plugins["keeper"]?.enabled, true);
-    assert.equal(afterSecond.marketplaces["mp"]?.plugins["keeper"]?.dependencyDisabled, undefined);
+    assert.equal(afterSecond.marketplaces["mp"]?.plugins["keeper"]?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -5305,10 +5305,8 @@ describe("applyReconcile", () => {
     // assert
     const record = await recordFor(project, "mp", "deploy-kit");
     assert.equal(record?.enabled, true);
-    // A key-presence check, not a truthiness one: the contract is that the
-    // marker is GONE, and a key left behind set to false would read as a
-    // record this check is still responsible for.
-    assert.equal(Object.hasOwn(record ?? {}, "dependencyDisabled"), false);
+    // The re-materialized record clears the marker to the literal `false`.
+    assert.equal(record?.dependencyDisabled, false);
     assert.deepStrictEqual(notifications, [
       {
         message:
@@ -5726,9 +5724,9 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(
       {
         alfaEnabled: alfa?.enabled,
-        alfaMarked: Object.hasOwn(alfa ?? {}, "dependencyDisabled"),
+        alfaMarked: alfa?.dependencyDisabled,
         bravoEnabled: bravo?.enabled,
-        bravoMarked: Object.hasOwn(bravo ?? {}, "dependencyDisabled"),
+        bravoMarked: bravo?.dependencyDisabled,
       },
       { alfaEnabled: true, alfaMarked: false, bravoEnabled: true, bravoMarked: false },
     );
@@ -6278,7 +6276,7 @@ describe("applyReconcile", () => {
     ]);
     const deployKit = await recordFor(project, "mp", "deploy-kit");
     assert.equal(deployKit?.enabled, true);
-    assert.equal(Object.hasOwn(deployKit ?? {}, "dependencyDisabled"), false);
+    assert.equal(deployKit?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -6435,9 +6433,9 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(
       {
         appEnabled: app?.enabled,
-        appMarked: Object.hasOwn(app ?? {}, "dependencyDisabled"),
+        appMarked: app?.dependencyDisabled,
         libEnabled: lib?.enabled,
-        libMarked: Object.hasOwn(lib ?? {}, "dependencyDisabled"),
+        libMarked: lib?.dependencyDisabled,
       },
       { appEnabled: true, appMarked: false, libEnabled: true, libMarked: false },
     );
@@ -7129,7 +7127,7 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(
       records.map((record) => [record?.enabled, record?.dependencyDisabled]),
       [
-        [true, undefined],
+        [true, false],
         [true, undefined],
         [false, true],
       ],
@@ -7338,9 +7336,9 @@ describe("applyReconcile", () => {
       ["app", "core", "vault"].map((plugin) => recordFor(project, "mp", plugin)),
     );
     assert.deepStrictEqual(
-      records.map((record) => [record?.enabled, Object.hasOwn(record ?? {}, "dependencyDisabled")]),
+      records.map((record) => [record?.enabled, record?.dependencyDisabled]),
       [
-        [true, false],
+        [true, undefined],
         [true, false],
         [true, false],
       ],
@@ -9212,9 +9210,9 @@ describe("applyReconcile catalog convergence", () => {
       },
     ]);
     assert.deepStrictEqual(await recordStates(project, ["alib", "bapp", "cdep"]), [
+      ["2.0.0", true, false],
       ["2.0.0", true, undefined],
-      ["2.0.0", true, undefined],
-      ["1.0.0", true, undefined],
+      ["1.0.0", true, false],
     ]);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
@@ -9307,10 +9305,10 @@ describe("applyReconcile catalog convergence", () => {
       },
     ]);
     assert.deepStrictEqual(await recordStates(project, ["alib", "xapp", "ycore", "cdep"]), [
-      ["2.0.0", true, undefined],
+      ["2.0.0", true, false],
       ["1.0.0", true, undefined],
       ["1.0.0", true, undefined],
-      ["1.0.0", true, undefined],
+      ["1.0.0", true, false],
     ]);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
@@ -9344,9 +9342,9 @@ describe("applyReconcile catalog convergence", () => {
       },
     ]);
     assert.deepStrictEqual(await recordStates(project, ["alib", "bapp", "cdep"]), [
-      ["2.0.0", true, undefined],
-      ["2.0.0", true, undefined],
-      ["1.0.0", true, undefined],
+      ["2.0.0", true, false],
+      ["2.0.0", true, false],
+      ["1.0.0", true, false],
     ]);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
@@ -10289,7 +10287,7 @@ describe("applyReconcile catalog convergence", () => {
           "/reload to pick up changes",
       },
     ]);
-    assert.deepStrictEqual(await recordStates(project, ["widget"]), [["1.1.0", true, undefined]]);
+    assert.deepStrictEqual(await recordStates(project, ["widget"]), [["1.1.0", true, false]]);
     verifyBoundary();
   });
 
@@ -10359,7 +10357,7 @@ describe("applyReconcile catalog convergence", () => {
         },
       ],
       expectedStates: [
-        ["1.1.0", true, undefined],
+        ["1.1.0", true, false],
         ["2.0.0", true, undefined],
       ],
     },
@@ -10397,9 +10395,9 @@ describe("applyReconcile catalog convergence", () => {
         },
       ],
       expectedStates: [
-        ["1.1.0", true, undefined],
+        ["1.1.0", true, false],
         ["2.0.0", true, undefined],
-        ["1.0.0", true, undefined],
+        ["1.0.0", true, false],
       ],
     },
     {
@@ -10411,7 +10409,7 @@ describe("applyReconcile catalog convergence", () => {
       expectedStates: [
         ["1.0.0", false, true],
         ["1.0.0", true, undefined],
-        ["1.0.0", true, undefined],
+        ["1.0.0", true, false],
       ],
     },
     {
@@ -10423,7 +10421,7 @@ describe("applyReconcile catalog convergence", () => {
       expectedStates: [
         ["1.0.0", false, true],
         ["1.0.0", true, undefined],
-        ["1.0.0", true, undefined],
+        ["1.0.0", true, false],
       ],
     },
   ] as const) {

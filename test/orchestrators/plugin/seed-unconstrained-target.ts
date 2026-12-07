@@ -36,6 +36,12 @@ function installedRecord(resolvedSource: string): PluginStateRecord {
   return {
     version: "1.0.0",
     resolvedSource,
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
     resources: { workflows: [], skills: [], prompts: [], agents: [], mcpServers: [], hooks: [] },
     enabled: true,

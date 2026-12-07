@@ -987,6 +987,8 @@ test("D-P3-02: a disabled update rewrites a legacy pin whose only change is the 
         resolvedSource: seed.pluginRoot,
         compatibilityBasis: "neutral",
         mcpServerConfigs: [],
+        mcpBundle: false,
+        userConfig: null,
         updatedAt: refreshed?.updatedAt,
       },
     },
@@ -1014,6 +1016,8 @@ test("MREC-01: a disabled legacy record without recorded MCP servers gains them 
         resolvedSource: seed.pluginRoot,
         compatibilityBasis: "neutral",
         mcpServerConfigs: [],
+        mcpBundle: false,
+        userConfig: null,
         updatedAt: refreshed?.updatedAt,
       },
     },
@@ -1124,7 +1128,7 @@ test("D-PG10-15: a disabled update writes a change of the declared options alone
   );
 });
 
-test("D-PG10-15: a disabled update removes the recorded options when the plugin declares none", async (t) => {
+test("D-PG10-15: a disabled update records null options when the plugin declares none", async (t) => {
   // arrange
   const seed = await seedUpdate({
     installed: (pluginRoot) => ({ ...pluginRecord("2.0.0", false), resolvedSource: pluginRoot }),
@@ -1139,10 +1143,61 @@ test("D-PG10-15: a disabled update removes the recorded options when the plugin 
 
   // assert
   const refreshed = (await loadState(seed.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
-  assert.strictEqual(refreshed !== undefined && Object.hasOwn(refreshed, "userConfig"), false);
+  assert.strictEqual(refreshed?.userConfig, null);
 });
 
-test("MREC-01: a disabled update records a bundle flag and drops it when the bundle goes", async (t) => {
+test("GEN-05: a disabled update to a version that declares nothing saves a record that loads back complete", async (t) => {
+  // arrange
+  const seed = await seedUpdate({
+    installed: (pluginRoot) => ({
+      ...pluginRecord("1.0.0", false),
+      resolvedSource: pluginRoot,
+      hookEntries: [],
+      mcpServerConfigs: [{ name: "old", config: { command: "old-server" } }],
+      mcpBundle: true,
+      userConfig: { mode: { ...MODE_OPTION, default: "fast" } },
+      dependencyDisabled: false,
+    }),
+  });
+  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+
+  // act
+  const outcome = await prepare(seed);
+
+  // assert
+  const refreshed = (await loadState(seed.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+  assert.deepStrictEqual(
+    { partition: "partition" in outcome ? outcome.partition : undefined, refreshed },
+    {
+      partition: "skipped",
+      refreshed: {
+        version: "2.0.0",
+        resolvedSource: seed.pluginRoot,
+        hookEntries: [],
+        mcpServerConfigs: [],
+        mcpBundle: false,
+        userConfig: null,
+        dependencyDisabled: false,
+        compatibility: { installable: true, notes: [], supported: ["skills"], unsupported: [] },
+        compatibilityBasis: "neutral",
+        resources: {
+          skills: ["hello:tool"],
+          prompts: ["hello:deploy"],
+          agents: ["hello:bot"],
+          mcpServers: ["hello:server"],
+          hooks: ["hello"],
+          workflows: [],
+        },
+        enabled: false,
+        provenance: "explicit",
+        installedAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: refreshed?.updatedAt,
+      },
+    },
+  );
+});
+
+test("MREC-01: a disabled update records a bundle flag and records no bundle when the bundle goes", async (t) => {
   // arrange
   const seed = await seedUpdate({
     installed: (pluginRoot) => ({
@@ -1169,13 +1224,13 @@ test("MREC-01: a disabled update records a bundle flag and drops it when the bun
     {
       bundledFlag: bundled?.mcpBundle,
       bundledServers: bundled?.mcpServerConfigs,
-      unbundledHasFlag: unbundled !== undefined && Object.hasOwn(unbundled, "mcpBundle"),
+      unbundledFlag: unbundled?.mcpBundle,
       unbundledServers: unbundled?.mcpServerConfigs,
     },
     {
       bundledFlag: true,
       bundledServers: [],
-      unbundledHasFlag: false,
+      unbundledFlag: false,
       unbundledServers: [],
     },
   );

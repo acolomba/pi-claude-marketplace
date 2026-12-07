@@ -633,7 +633,8 @@ for (const { name, extra, accepted } of [
     accepted: true,
   },
   { name: "MREC-01 a record flagging a bundle", extra: { mcpBundle: true }, accepted: true },
-  { name: "MREC-01 a false bundle flag", extra: { mcpBundle: false }, accepted: false },
+  { name: "MREC-01 a false bundle flag", extra: { mcpBundle: false }, accepted: true },
+  { name: "D-PG10-14 null options", extra: { userConfig: null }, accepted: true },
   {
     name: "MREC-01 a record marking a neutral compatibility",
     extra: { compatibilityBasis: "neutral" },
@@ -816,12 +817,12 @@ test("D-PG10-23: gives a declared empty schema as an empty object", () => {
   assert.deepStrictEqual(fields, { userConfig: {} });
 });
 
-test("D-PG10-14: gives no field for a plugin that declares no options", () => {
+test("D-PG10-14 / GEN-05: gives null options for a plugin that declares no options", () => {
   // act
   const fields = userConfigFieldsOf(undefined);
 
   // assert
-  assert.deepStrictEqual(fields, {});
+  assert.deepStrictEqual(fields, { userConfig: null });
 });
 
 test("D-PG10-23: keeps an option named __proto__ as an own key of the stored schema", () => {
@@ -871,15 +872,15 @@ test("D-PG10-15: replaces a record's recorded options with the fields given", ()
   });
 });
 
-test("D-PG10-15: removes a record's recorded options when the fields given hold none", () => {
+test("D-PG10-15 / GEN-05: records null options when the fields given hold null", () => {
   // arrange
   const record: Pick<PluginInstallRecord, "userConfig"> = { userConfig: {} };
 
   // act
-  replaceUserConfig(record, {});
+  replaceUserConfig(record, { userConfig: null });
 
   // assert
-  assert.strictEqual(Object.hasOwn(record, "userConfig"), false);
+  assert.deepStrictEqual(record, { userConfig: null });
 });
 
 test("D-PG10-23: reads a record's stored options as the resolved options of its schema", (t) => {
@@ -904,6 +905,18 @@ test("D-PG10-15: reads a record with no stored options as a plugin that declares
 
   // act
   const options = recordedOptionsOf({});
+
+  // assert
+  assert.deepStrictEqual(options, resolveOptions(undefined));
+  assert.deepStrictEqual(debugLines, []);
+});
+
+test("D-PG10-14: reads a record with null options as a plugin that declares none", (t) => {
+  // arrange
+  const debugLines = captureDebugLog(t);
+
+  // act
+  const options = recordedOptionsOf({ userConfig: null });
 
   // assert
   assert.deepStrictEqual(options, resolveOptions(undefined));
@@ -942,6 +955,14 @@ for (const { label, stored, logged } of [
 test("D-PG10-25: reads a record with no stored options as readable", () => {
   // act
   const detail = unreadableUserConfigOf({});
+
+  // assert
+  assert.strictEqual(detail, undefined);
+});
+
+test("D-PG10-25: reads a record with null options as readable", () => {
+  // act
+  const detail = unreadableUserConfigOf({ userConfig: null });
 
   // assert
   assert.strictEqual(detail, undefined);
@@ -1139,6 +1160,30 @@ test("saves exact current-generation bytes and loads the complete state", async 
   // assert
   assert.strictEqual(storedBytes, expectedBytes);
   assert.deepStrictEqual(loadedState, expectedState);
+});
+
+test("GEN-05: saves and loads back null options and a false bundle flag", async (t) => {
+  // arrange
+  const extensionRoot = await createExtensionRoot(t, "state-io-empty-values-");
+  const state = storedStateWithPluginKeys({ userConfig: null, mcpBundle: false }) as ExtensionState;
+
+  // act
+  await saveState(extensionRoot, state);
+  const loadedState = await loadState(extensionRoot);
+
+  // assert
+  assert.deepStrictEqual(loadedState.marketplaces.catalog?.plugins.plugin, {
+    version: "1.0.0",
+    resolvedSource: "/catalog/plugin",
+    compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
+    resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
+    enabled: false,
+    provenance: "explicit",
+    installedAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    userConfig: null,
+    mcpBundle: false,
+  });
 });
 
 test("GEN-01: saves the default state at the current generation", async (t) => {

@@ -219,6 +219,12 @@ function stateAsPlanLeavesIt(state: ExtensionState, plan: ReconcilePlan): Extens
 const PLANNED_INSTALL_RECORD: PluginRecord = Object.freeze({
   version: "",
   resolvedSource: "",
+  hookEntries: [],
+  mcpServerConfigs: [],
+  mcpBundle: false,
+  dependencyDisabled: false,
+  userConfig: null,
+  compatibilityBasis: "neutral",
   compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
   resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
   enabled: true,

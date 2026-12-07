@@ -51,23 +51,37 @@ export interface SeededRecordInput {
    * case about a cascade-installed dependency asks for `"dependency"`.
    */
   readonly provenance?: "explicit" | "dependency";
+  /**
+   * MREC-02 / D-100-03: the members a record written before them lacks, for
+   * the cases that pin a reader fallback RMV-04 removes. The flip that makes
+   * the members required deletes those cases and this option together.
+   */
+  readonly earlierRecordOmits?: readonly ("hookEntries" | "mcpServerConfigs")[];
 }
 
 /**
- * Build one persisted plugin install record. The caller supplies the resolved
- * `resources` because each suite's default inventory contract differs.
+ * Build one persisted plugin install record, complete with the empty value of
+ * each field a plugin that declares nothing records (GEN-05). The caller
+ * supplies the resolved `resources` because each suite's default inventory
+ * contract differs.
  */
 export function buildInstalledPluginRecord(
   info: SeededRecordInput,
   resources: SeededResources,
 ): Record<string, unknown> {
   const unsupported = info.unsupported ?? [];
+  const omits = new Set(info.earlierRecordOmits);
   return {
     version: info.version,
     resolvedSource: info.resolvedSource ?? "./placeholder",
-    ...(info.hookEntries !== undefined && {
-      hookEntries: info.hookEntries.map((e) => ({ ...e })),
+    ...(!omits.has("hookEntries") && {
+      hookEntries: (info.hookEntries ?? []).map((e) => ({ ...e })),
     }),
+    ...(!omits.has("mcpServerConfigs") && { mcpServerConfigs: [] }),
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     compatibility: {
       installable: unsupported.length === 0,
       notes: [],

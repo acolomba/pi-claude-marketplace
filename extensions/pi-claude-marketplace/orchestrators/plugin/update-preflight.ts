@@ -843,7 +843,7 @@ function nextDisabledPin(preflight: PreparedPluginUpdate): {
   readonly compatibility: PluginStateRecord["compatibility"];
   readonly mcpServerConfigs: NonNullable<PluginStateRecord["mcpServerConfigs"]>;
   readonly mcpBundle: boolean;
-  readonly userConfig: Pick<PluginStateRecord, "userConfig">;
+  readonly userConfig: Required<Pick<PluginStateRecord, "userConfig">>;
   readonly projection: string;
 } {
   const compatibility = {
@@ -878,7 +878,7 @@ function nextDisabledPin(preflight: PreparedPluginUpdate): {
       // already holds it projects the same and is not rewritten.
       compatibilityBasis: "neutral",
       mcpServerConfigs,
-      ...(mcpBundle && { mcpBundle: true }),
+      mcpBundle,
       ...userConfig,
     }),
   };
@@ -945,12 +945,7 @@ async function refreshDisabledRecord(
       replaceCompatibility(record, next.compatibility, "neutral");
       // MREC-01: the declared MCP servers of the version the record now names.
       record.mcpServerConfigs = next.mcpServerConfigs;
-      if (next.mcpBundle) {
-        record.mcpBundle = true;
-      } else {
-        delete record.mcpBundle;
-      }
-
+      record.mcpBundle = next.mcpBundle;
       replaceUserConfig(record, next.userConfig);
       record.updatedAt = new Date().toISOString();
       await transaction.save();
