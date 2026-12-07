@@ -421,8 +421,9 @@ const MARKETPLACE_RECORD_SCHEMA = Type.Object({
   manifestPath: Type.String(),
   marketplaceRoot: Type.String(),
   lastUpdatedAt: Type.Optional(Type.String()),
-  // Comparison metadata from the last successful add or refresh, never a source.
-  lastSuccessfulManifest: Type.Optional(Type.String()),
+  // Comparison metadata, never a source. Every add and refresh writes it, so a
+  // record without it is malformed (RMV-06).
+  lastSuccessfulManifest: Type.String(),
   // SPLIT-01 / D-12: `autoupdate` field REMOVED from MARKETPLACE_RECORD_SCHEMA.
   // It lives in CONFIG_SCHEMA (per-marketplace config entry) now.
   plugins: Type.Record(Type.String(), PLUGIN_INSTALL_RECORD_SCHEMA),
