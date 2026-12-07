@@ -151,9 +151,10 @@ The copy was removed afterwards.
   was 226/227. The one failure was `test/integration/subagent-hook-ownership.test.ts`
   "a main load stops the waiting hook of a child whose Pi died and keeps a live
   sibling's" (`set_model did not finish within 30000 ms`). It failed alone too,
-  at load averages 61 and 41. 06-08 saw the same failure at load ~56, and it
-  passed once the load was ~17. That file imports only `features/lib` and none
-  of the files this plan changes. The remaining stages were then run by hand:
+  at load averages 61 and 41, and then passed alone (1/1) at load 39. 06-08
+  saw the same failure under load. That file imports only `features/lib` and
+  none of the files this plan changes. The remaining stages were then run by
+  hand:
   - `test:cucumber` adapter profile: 2574/2576. The two failures,
     `credentials.feature:280` (one 401 request fewer than expected, as 06-08
     saw) and `usage-errors.feature:25` (a Before hook saw an earlier scenario's
