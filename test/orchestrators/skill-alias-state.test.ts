@@ -188,7 +188,7 @@ test("D-CF2-02: a skill with a record answers only to its stored names, not to t
   verify(pi);
 });
 
-test("DC-25: a skill staged without a record keeps the alias its plugin prefix was cut from", async () => {
+test("RMV-04 / D-CF2-02: a skill staged without a record has no alias", async () => {
   // arrange
   const skills = ["foo-bar", "foo", "other"];
   const files = Object.fromEntries(
@@ -202,30 +202,6 @@ test("DC-25: a skill staged without a record keeps the alias its plugin prefix w
     CWD,
     true,
     dependencies({ [AGENT_DIR]: stateWith({ foo: skills }) }, files),
-  );
-
-  // assert
-  assert.deepStrictEqual(
-    [...aliases],
-    [
-      ["foo:bar", skill("foo-bar")],
-      ["foo:foo", skill("foo")],
-    ],
-  );
-  verify(pi);
-});
-
-test("DC-25: a skill staged without a record under a plugin name that names no skill has no alias", async () => {
-  // arrange
-  const file = stagedPath(AGENT_DIR, "invalid");
-  const pi = piWith([skillCommand("invalid", file)]);
-
-  // act
-  const aliases = await loadPluginAliases(
-    pi,
-    CWD,
-    true,
-    dependencies({ [AGENT_DIR]: stateWith({ "": ["invalid"] }) }, { [file]: unrecordedSkill("x") }),
   );
 
   // assert
@@ -941,14 +917,14 @@ test("D-CF2-02: the plugin table keeps every skill alias and gives a command the
   verify(pi);
 });
 
-test("D-PG6-19: gives each loaded skill its stored identity, a skill with no record its legacy alias, and an unreadable skill no name", async () => {
+test("D-PG6-19: gives each loaded skill its stored identity, and a skill with no record or an unreadable file no name", async () => {
   // arrange
   const recorded = stagedPath(AGENT_DIR, "demo-review");
-  const legacy = stagedPath(AGENT_DIR, "demo-status");
+  const unrecorded = stagedPath(AGENT_DIR, "demo-status");
   const unreadable = stagedPath(AGENT_DIR, "demo-broken");
   const pi = piWith([
     skillCommand("demo-review", recorded),
-    skillCommand("demo-status", legacy),
+    skillCommand("demo-status", unrecorded),
     skillCommand("demo-broken", unreadable),
   ]);
 
@@ -961,19 +937,13 @@ test("D-PG6-19: gives each loaded skill its stored identity, a skill with no rec
       { [AGENT_DIR]: stateWith({ demo: ["demo-review", "demo-status", "demo-broken"] }) },
       {
         [recorded]: recordedSkill("demo-review", ["demo:review", "fancy"]),
-        [legacy]: unrecordedSkill("demo-status"),
+        [unrecorded]: unrecordedSkill("demo-status"),
       },
     ),
   );
 
   // assert
-  assert.deepStrictEqual(
-    [...names.skills],
-    [
-      ["demo-review", "demo:review"],
-      ["demo-status", "demo:status"],
-    ],
-  );
+  assert.deepStrictEqual([...names.skills], [["demo-review", "demo:review"]]);
   verify(pi);
 });
 
