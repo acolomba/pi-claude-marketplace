@@ -467,8 +467,8 @@ async function seedMcpRecordUpdate(
     record.mcpBundle = true;
   }
 
-  if (previous.compatibilityBasis !== undefined) {
-    record.compatibilityBasis = previous.compatibilityBasis;
+  if (previous.compatibilityBasis === undefined) {
+    delete record.compatibilityBasis;
   }
 
   await saveState(args.locations.extensionRoot, state);
