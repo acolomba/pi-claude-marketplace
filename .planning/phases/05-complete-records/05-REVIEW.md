@@ -253,3 +253,43 @@ Then add a test with a partial record (`compatibility.unsupported: ["lspServers"
 _Reviewed: 2026-12-07T07:17:31Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+## Fixes
+
+_Fixed: 2026-12-07_
+
+| Finding | Status | Commit |
+| ------- | ------ | ------ |
+| WR-01 | fixed | `181f2922` |
+| WR-02 | fixed: requires human verification | `27f8ca14` |
+| WR-03 | fixed: requires human verification | `27f8ca14` |
+| WR-04 | fixed | `6d90d43a` |
+| IN-01 | deferred | -- |
+| IN-02 | deferred | -- |
+| IN-03 | fixed | `23caa4d1` |
+| IN-04 | fixed | `8849dec9` |
+| IN-05 | deferred | -- |
+
+### WR-01
+
+`persistence/state-io.ts` types `userConfig` and each `mcpServerConfigs[].config` as `STORED_JSON_VALUE_SCHEMA`, `Type.Unsafe<NonNullable<unknown> | null>(Type.Unknown())`. The run-time check stays permissive (D-PG10-25), and the static type leaves out `undefined`. A reasoned `eslint-disable-next-line @typescript-eslint/no-generated-empty-object-type` sits on the `NonNullable<unknown>` line, because that rule rejects a type that resolves to `{}`. `saveState` now validates `JSON.parse(JSON.stringify(state))`, so a key that the write would drop fails the save. The compiler then named four writers: `mcpServerConfigsOf` (now `structuredClone(config) ?? null`; a declared JSON value is never `undefined`) and three test helpers. Unit tests: two `saveState` cases, each with a `@ts-expect-error` that proves the static type, which fail without the round trip, and one `mcpServerConfigsOf` case for an `undefined` config.
+
+### WR-02 and WR-03
+
+An installed `info` row of every source kind now takes its status and reasons from `recordVerdictFacts(installed.verdict.effective.unsupported)`, as `list` does. The current files give only the file advisories and the dependencies. A read or resolve failure appends its `narrowProbeError` reason to the record's reasons. This also changes the warm git arm: a warm tree that resolves installable no longer turns a partial record into `(installed)`. The RMV-04 scenario in `features/plugin/info.feature` now adds an output style to the published plugin after the install; before the fix the row read `(partially-installed) {unsupported component}`. The RMV-04 paragraph of `docs/output-catalog.md` says that the status and reasons come from the record.
+
+Output changes pinned in `test/orchestrators/plugin/info.test.ts`: an installed path plugin whose current files now resolve `unavailable` or `partially-available` reads `(installed)` with no drift reason, where it read `{unsupported hooks}`, `{unsupported source}`, or `(partially-installed) {lsp}`. The advisory-throw case reads `{unreadable}` instead of `{unsupported source, unreadable}`. Four tests seeded a record that no install writes (an unset required option, `binaries`, `lspServers` with no `compatibility.unsupported` kind); they now seed the kind the install records. A new test pins `(partially-installed) {lsp, permission denied}` for a partial record with a read fault.
+
+### WR-04
+
+The `components-not-resolved` state, its fixture, and its entry in the severity-routing list are removed. Catalog counts: 335 to 334 states, 61,404 to 61,244 example bytes, and 349 to 348 presented tuples.
+
+### IN-03 and IN-04
+
+`isDependencyHeld` reads `record !== undefined && record.dependencyDisabled && ...`. The duplicate historical-warning scenario, `HISTORICAL_LEAD`, and the `generation` parameter chain are removed. The step text reads `holds an mcp warning`, and the remaining scenario is named for what it checks.
+
+### Deferred
+
+- IN-01 (installed lock-held row shape), IN-02 (`compatibilityBasis` necessity), IN-05 (`dependencies:` source on an installed row): left for a later change, as the fix scope set.
+
+Verification ran in the agent's git worktree, with `node_modules` linked from the main checkout: `npm run check` passed at `8849dec9` (cucumber 2571 scenarios under the adapter profile and 249 under the builtin profile, all passed; direct coverage merged 402 records).
