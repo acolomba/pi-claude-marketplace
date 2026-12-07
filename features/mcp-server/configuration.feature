@@ -479,6 +479,10 @@ Feature: MCP server configuration
     Examples:
       | tail |
       | q    |
+      | $    |
+      | $en  |
+      | {    |
+      | {env |
 
   @builtin-only
   Scenario Outline: A server's env value reaches it as Claude Code expands it, with nothing Pi reinterprets (BLT-02)
