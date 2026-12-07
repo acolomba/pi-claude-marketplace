@@ -139,6 +139,7 @@ const LEGACY_NAMES = new Set([
   "LEGACY_SHA_VERSION_RE", // RMV-06: the removed sha-<12> version reading.
   "versionNamesCommit", // RMV-06: read a commit from a sha-<12> version.
   "revalidateStoredStringSource", // RMV-06: the removed string marketplace source reading.
+  "manifestContentKey", // RMV-06: marketplace update's removed disk read for a record with no saved baseline.
   "PARTIAL_MARKER_TAIL", // RMV-06: the removed partial marker tail guard of AVAR-01.
 ]);
 
