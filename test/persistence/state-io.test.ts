@@ -1225,37 +1225,12 @@ for (const { name, source, expectedSource } of [
     },
   },
   {
-    name: "a legacy string path as a path source",
-    source: "./catalog",
-    expectedSource: { kind: "path", raw: "./catalog", logical: "./catalog" },
-  },
-  {
-    name: "a legacy string URL whose path ends in .json as a URL source",
-    source: "https://git.example.com/acme/catalog.json#release",
-    expectedSource: {
-      kind: "url",
-      raw: "https://git.example.com/acme/catalog.json#release",
-      url: "https://git.example.com/acme/catalog.json",
-      ref: "release",
-    },
-  },
-  {
     name: "a stored URL source whose path ends in an uppercase .JSON as a URL source",
     source: { kind: "url", raw: "https://git.example.com/acme/catalog.JSON" },
     expectedSource: {
       kind: "url",
       raw: "https://git.example.com/acme/catalog.JSON",
       url: "https://git.example.com/acme/catalog.JSON",
-    },
-  },
-  {
-    name: "a legacy string URL whose path ends in an uppercase .JSON as a URL source",
-    source: "https://git.example.com/acme/catalog.JSON#release",
-    expectedSource: {
-      kind: "url",
-      raw: "https://git.example.com/acme/catalog.JSON#release",
-      url: "https://git.example.com/acme/catalog.JSON",
-      ref: "release",
     },
   },
   {
@@ -1321,10 +1296,14 @@ for (const { name, source, expectedSource } of [
 
 for (const { name, source, expectedMessage } of [
   {
-    name: "an unclassifiable raw string",
+    name: "a string source that names nothing",
     source: "catalog",
-    expectedMessage:
-      'state.json marketplace "catalog" has unclassifiable source: non-relative string source catalog cannot be classified',
+    expectedMessage: 'state.json marketplace "catalog" has missing or invalid source',
+  },
+  {
+    name: "a string source that names a path",
+    source: "./catalog",
+    expectedMessage: 'state.json marketplace "catalog" has missing or invalid source',
   },
   {
     name: "a null source",

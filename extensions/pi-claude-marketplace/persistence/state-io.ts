@@ -35,12 +35,7 @@ import { atomicWriteJson } from "../shared/atomic-json.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage, StateGenerationError } from "../shared/errors.ts";
 
-import type {
-  GitHubSource,
-  HostedManifestSource,
-  ParsedSource,
-  UrlSource,
-} from "../domain/source.ts";
+import type { GitHubSource, HostedManifestSource, UrlSource } from "../domain/source.ts";
 import type { UserConfigSchema } from "../domain/user-config.ts";
 
 /**
@@ -110,8 +105,7 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // GV-01: the semver of the release tag a dependency's version range selected,
   // which Claude Code records as `resolvedVersion` beside a `version` that
   // carries the tag's commit. OPTIONAL and additive -- NO schemaVersion bump
-  // (the resolvedSha precedent). Absent when no range selected a tag, and on a
-  // record written before GV-01, whose `version` is the tag's semver itself.
+  // (the resolvedSha precedent). Absent when no range selected a tag.
   resolvedVersion: Type.Optional(Type.String()),
   // D-100-01 / ENBL-10: the supported hook entries the install materialized.
   // REQUIRED (GEN-05): every install writes it, `[]` for a plugin that
@@ -487,9 +481,8 @@ function firstValidationErrorDetail(first: {
  * Any other parse is a corrupt record.
  *
  * The raw text goes through the url object form, which reads only URL
- * schemes. D-PL5-04 reads a string URL whose path ends in `.json` as a
- * hosted catalog, and a url record written before that rule must keep
- * loading as the git source it names.
+ * schemes: the stored kind decides, so a url record whose path ends in
+ * `.json` stays the git source it names (D-PL5-04).
  */
 function revalidateStoredUrlSource(mpName: string, raw: string): UrlSource | GitHubSource {
   const parsedSrc = parsePluginSource({ kind: "url", url: raw });
@@ -515,28 +508,8 @@ function revalidateStoredHostedSource(mpName: string, raw: string): HostedManife
   throw new Error(`state.json marketplace "${mpName}" has an invalid hosted source: ${raw}`);
 }
 
-/**
- * A legacy string source. It predates the hosted kind, so a URL to a `.json`
- * file in one is the git source it was when it was recorded.
- */
-function revalidateStoredStringSource(mpName: string, src: string): ParsedSource {
-  const parsedSrc = parsePluginSource(src);
-  if (parsedSrc.kind === "unknown") {
-    throw new Error(
-      `state.json marketplace "${mpName}" has unclassifiable source: ${parsedSrc.reason}`,
-    );
-  }
-
-  return parsedSrc.kind === "hosted" ? revalidateStoredUrlSource(mpName, src) : parsedSrc;
-}
-
 function normalizeStoredSource(mpName: string, mp: Record<string, unknown>): void {
   const src = mp.source;
-
-  if (typeof src === "string") {
-    mp.source = revalidateStoredStringSource(mpName, src);
-    return;
-  }
 
   if (typeof src !== "object" || src === null) {
     throw new Error(`state.json marketplace "${mpName}" has missing or invalid source`);
@@ -631,10 +604,9 @@ export async function loadState(extensionRoot: string): Promise<ExtensionState> 
   }
 
   // ST-6: revalidate stored source records through the SAME factories used at
-  // parse time. Three legal storage shapes:
-  //   1. raw string -> classify via parsePluginSource
-  //   2. ParsedSource object -> revalidate via pathSource/githubSource
-  //   3. unknown-kind object (forward-compat / NFR-12) -> accept verbatim
+  // parse time. Two legal storage shapes:
+  //   1. ParsedSource object -> revalidate via pathSource/githubSource
+  //   2. unknown-kind object (forward-compat / NFR-12) -> accept verbatim
   // A `marketplaces` member or entry that is not an object is left for the
   // validator.
   const marketplaces = parsed.marketplaces;

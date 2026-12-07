@@ -25,6 +25,7 @@ import {
 import { addressTransport } from "../../../extensions/pi-claude-marketplace/domain/github-transport.ts";
 import {
   githubSource,
+  parsePluginSource,
   pathSource,
 } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
@@ -2510,6 +2511,7 @@ void test("D-SG-10 / D-18-04: real git moves a warm mirror to its branch's new c
 });
 
 const GITHUB_REPO_URL = "https://github.com/owner/repo";
+const GITHUB_REPO_SOURCE = parsePluginSource(GITHUB_REPO_URL);
 const OTHER_REPO_URL = "https://other.example.com/different";
 
 async function buildMarketplaceCheckout(
@@ -2610,7 +2612,7 @@ void test("SEED-01/03: same-repository git source kinds seed once in manifest or
       { name: "other", source: OTHER_REPO_URL },
     ],
   });
-  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_URL);
+  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_SOURCE);
 
   // act
   await seedSameRepoPluginMirrors({ locations, marketplaceName: "marketplace" });
@@ -2635,7 +2637,7 @@ void test("SEED-02: a path marketplace derives its canonical URL from the local 
     originUrl: GITHUB_REPO_URL,
     plugins: [gitSubdirEntry("subdir", GITHUB_REPO_URL)],
   });
-  await saveMarketplace(locations, marketplaceRoot, marketplaceRoot);
+  await saveMarketplace(locations, marketplaceRoot, parsePluginSource(marketplaceRoot));
 
   // act
   await seedSameRepoPluginMirrors({ locations, marketplaceName: "marketplace" });
@@ -2653,7 +2655,7 @@ for (const originUrl of ["git@github.com:Owner/Repo.git", "ssh://git@github.com/
       originUrl,
       plugins: [{ name: "github", source: "owner/repo" }],
     });
-    await saveMarketplace(locations, marketplaceRoot, marketplaceRoot);
+    await saveMarketplace(locations, marketplaceRoot, parsePluginSource(marketplaceRoot));
 
     // act
     await seedSameRepoPluginMirrors({ locations, marketplaceName: "marketplace" });
@@ -2671,7 +2673,7 @@ void test("D-SG-23: a path marketplace whose ssh origin names another GitHub rep
     originUrl: "git@github.com:owner/other.git",
     plugins: [{ name: "github", source: "owner/repo" }],
   });
-  await saveMarketplace(locations, marketplaceRoot, marketplaceRoot);
+  await saveMarketplace(locations, marketplaceRoot, parsePluginSource(marketplaceRoot));
 
   // act
   await seedSameRepoPluginMirrors({ locations, marketplaceName: "marketplace" });
@@ -2687,7 +2689,7 @@ void test("SEED-02: a path marketplace without an origin remote leaves the clone
   const marketplaceRoot = await buildMarketplaceCheckout(t, {
     plugins: [gitSubdirEntry("subdir", GITHUB_REPO_URL)],
   });
-  await saveMarketplace(locations, marketplaceRoot, marketplaceRoot);
+  await saveMarketplace(locations, marketplaceRoot, parsePluginSource(marketplaceRoot));
 
   // act
   await seedSameRepoPluginMirrors({ locations, marketplaceName: "marketplace" });
@@ -2710,7 +2712,7 @@ void test("SEED-02: a path marketplace without git metadata leaves the clone cac
       plugins: [gitSubdirEntry("subdir", GITHUB_REPO_URL)],
     }),
   );
-  await saveMarketplace(locations, marketplaceRoot, marketplaceRoot);
+  await saveMarketplace(locations, marketplaceRoot, parsePluginSource(marketplaceRoot));
 
   // act
   await seedSameRepoPluginMirrors({ locations, marketplaceName: "marketplace" });
@@ -2727,7 +2729,7 @@ void test("SEED-02: an origin that is not a git source leaves the clone cache em
     originUrl: "/local/checkout",
     plugins: [gitSubdirEntry("subdir", GITHUB_REPO_URL)],
   });
-  await saveMarketplace(locations, marketplaceRoot, marketplaceRoot);
+  await saveMarketplace(locations, marketplaceRoot, parsePluginSource(marketplaceRoot));
 
   // act
   await seedSameRepoPluginMirrors({ locations, marketplaceName: "marketplace" });
@@ -2764,7 +2766,7 @@ void test("SEED-01: an absent marketplace name is a complete no-op", async (t) =
     originUrl: GITHUB_REPO_URL,
     plugins: [gitSubdirEntry("subdir", GITHUB_REPO_URL)],
   });
-  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_URL);
+  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_SOURCE);
 
   // act
   await seedSameRepoPluginMirrors({ locations, marketplaceName: "absent" });
@@ -2780,7 +2782,7 @@ void test("SEED-01: an existing mirror is preserved as a warm-cache win", async 
     originUrl: GITHUB_REPO_URL,
     plugins: [gitSubdirEntry("subdir", GITHUB_REPO_URL)],
   });
-  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_URL);
+  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_SOURCE);
   const mirrorRoot = await locations.pluginCloneDir(pluginMirrorKey(GITHUB_REPO_URL));
   await mkdir(mirrorRoot, { recursive: true });
   await writeFile(path.join(mirrorRoot, "sentinel"), "preserve\n");
@@ -2806,7 +2808,7 @@ void test("SEED-04: reachable pins seed per-SHA clones in exact manifest order",
       gitSubdirEntry("second", GITHUB_REPO_URL, { sha: PIN2_40 }),
     ],
   });
-  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_URL);
+  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_SOURCE);
   const { gitOps, state } = createGitOps();
 
   // act
@@ -2834,7 +2836,7 @@ void test("SEED-04: an unreachable pin is cleaned and a later unpinned entry sti
       gitSubdirEntry("unpinned", GITHUB_REPO_URL),
     ],
   });
-  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_URL);
+  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_SOURCE);
   const checkoutError = checkoutFailure(PIN_40);
   const { gitOps } = createGitOps({ checkoutThrows: checkoutError });
 
@@ -2856,7 +2858,7 @@ void test("SEED-04: a concurrent winner preserves its clone and the losing stagi
     originUrl: GITHUB_REPO_URL,
     plugins: [gitSubdirEntry("pinned", GITHUB_REPO_URL, { sha: PIN_40 })],
   });
-  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_URL);
+  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_SOURCE);
   const cloneRoot = await locations.pluginCloneDir(pluginCloneKey(GITHUB_REPO_URL, PIN_40));
   const base = createGitOps();
   const gitOps: GitOps = {
@@ -2886,7 +2888,7 @@ void test("SEED-04: a later-call rename failure is isolated and the next entry s
       gitSubdirEntry("unpinned", GITHUB_REPO_URL),
     ],
   });
-  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_URL);
+  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_SOURCE);
   const base = createGitOps();
   const gitOps: GitOps = {
     ...base.gitOps,
@@ -2915,7 +2917,7 @@ void test("D-SEED-01: a same-repository git-subdir source whose url ends in .git
     originUrl: GITHUB_REPO_URL,
     plugins: [gitSubdirEntry("subdir", pluginUrl)],
   });
-  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_URL);
+  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_SOURCE);
 
   // act
   await seedSameRepoPluginMirrors({ locations, marketplaceName: "marketplace" });
@@ -2941,7 +2943,7 @@ void test("D-SEED-01: a pinned same-repository git-subdir source whose url ends 
     originUrl: GITHUB_REPO_URL,
     plugins: [gitSubdirEntry("subdir", pluginUrl, { sha: PIN_40 })],
   });
-  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_URL);
+  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_SOURCE);
   const { gitOps, state } = createGitOps();
 
   // act
@@ -2970,7 +2972,7 @@ for (const suffix of ["/", ".git/"]) {
       originUrl: GITHUB_REPO_URL,
       plugins: [gitSubdirEntry("subdir", pluginUrl)],
     });
-    await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_URL);
+    await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_SOURCE);
 
     // act
     await seedSameRepoPluginMirrors({ locations, marketplaceName: "marketplace" });
@@ -2997,7 +2999,7 @@ void test("D-SEED-01: a git-subdir source whose url drops one of the two .git su
     originUrl: "https://git.example.com/o/r.git.git",
     plugins: [gitSubdirEntry("subdir", pluginUrl)],
   });
-  await saveMarketplace(locations, marketplaceRoot, marketplaceRoot);
+  await saveMarketplace(locations, marketplaceRoot, parsePluginSource(marketplaceRoot));
 
   // act
   await seedSameRepoPluginMirrors({ locations, marketplaceName: "marketplace" });
