@@ -39,6 +39,23 @@ function legacyRecord(
   };
 }
 
+/** GEN-05: a record that holds every field a current install writes. */
+function completeRecord(
+  resolvedSource: string,
+  overrides: Partial<PluginInstallRecord> = {},
+): PluginInstallRecord {
+  return {
+    ...legacyRecord(resolvedSource),
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
+    ...overrides,
+  };
+}
+
 async function writeJson(filePath: string, document: unknown): Promise<void> {
   await mkdir(path.dirname(filePath), { recursive: true });
   await writeFile(filePath, JSON.stringify(document));
@@ -100,7 +117,7 @@ async function marketplaceFixture(t: TestContext, listed: boolean): Promise<Mark
 test("MREC-03: reads a record's own server configs without the manifest", async (t) => {
   // arrange
   const marketplace = await marketplaceFixture(t, false);
-  const record = legacyRecord(marketplace.pluginRoot, {
+  const record = completeRecord(marketplace.pluginRoot, {
     compatibilityBasis: "neutral",
     mcpServerConfigs: [{ name: "events", config: EVENTS }],
     resources: {
@@ -309,7 +326,7 @@ for (const { active, unsupported, blocked } of [
   test(`D-P3-04: reads a neutral record's verdict for the ${active} implementation`, async (t) => {
     // arrange
     const marketplace = await marketplaceFixture(t, false);
-    const record = legacyRecord(marketplace.pluginRoot, {
+    const record = completeRecord(marketplace.pluginRoot, {
       compatibility: { installable: false, notes: [], supported: [], unsupported: ["mcpServers"] },
       compatibilityBasis: "neutral",
       mcpServerConfigs: [
@@ -350,7 +367,7 @@ test("P3-DC-24: reads an unreadable legacy record that staged a server as the ad
 test("D-P3-10: reads a neutral record's dependency from its recorded servers", async (t) => {
   // arrange
   const marketplace = await marketplaceFixture(t, false);
-  const record = legacyRecord(marketplace.pluginRoot, {
+  const record = completeRecord(marketplace.pluginRoot, {
     compatibilityBasis: "neutral",
     mcpServerConfigs: [
       { name: "events", config: EVENTS },

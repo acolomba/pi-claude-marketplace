@@ -110,6 +110,12 @@ async function seedScope(
         provenance: seed.provenance ?? "explicit",
         installedAt: "2026-01-01T00:00:00.000Z",
         updatedAt: "2026-01-01T00:00:00.000Z",
+        hookEntries: [],
+        mcpServerConfigs: [],
+        mcpBundle: false,
+        dependencyDisabled: false,
+        userConfig: null,
+        compatibilityBasis: "neutral",
       };
     }
 
@@ -185,6 +191,12 @@ async function seedRecord(scope: Scope, cwd: string, manifestText: string): Prom
             provenance: "dependency",
             installedAt: "2026-01-01T00:00:00.000Z",
             updatedAt: "2026-01-01T00:00:00.000Z",
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },

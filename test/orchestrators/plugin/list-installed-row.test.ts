@@ -49,6 +49,12 @@ function pluginRecord(overrides: PluginRecordOverrides = {}): PluginInstallRecor
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     ...overrides,
   };
 }
@@ -1036,17 +1042,19 @@ test("D-P3-10: an installed row over a record whose staged server is a ws server
   // arrange
   const composeInstalledListRow = await loadComposeInstalledListRow();
   const environment = await installedEnvironment(testContext);
+  // A record with no basis, whose stored verdict is the adapter's.
+  const { compatibilityBasis: _neutralBasis, ...adapterBasisRecord } = pluginRecord({
+    resources: {
+      agents: [],
+      hooks: [],
+      mcpServers: ["live"],
+      prompts: [],
+      skills: [],
+      workflows: [],
+    },
+  });
   const record: PluginInstallRecord = {
-    ...pluginRecord({
-      resources: {
-        agents: [],
-        hooks: [],
-        mcpServers: ["live"],
-        prompts: [],
-        skills: [],
-        workflows: [],
-      },
-    }),
+    ...adapterBasisRecord,
     resolvedSource: path.join(environment.marketplaceRoot, "alpha"),
     mcpServerConfigs: [{ name: "live", config: { type: "ws", url: "wss://mcp.example.com/ws" } }],
   };

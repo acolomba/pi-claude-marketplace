@@ -63,6 +63,12 @@ function installedState(): ExtensionState {
             provenance: "explicit",
             installedAt: INSTALLED_AT,
             updatedAt: INSTALLED_AT,
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },
@@ -144,6 +150,12 @@ test("disables a freshly installed record after a clean five-kind cascade", asyn
     provenance: "explicit",
     installedAt: INSTALLED_AT,
     updatedAt: UPDATED_AT,
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   });
 });
 
