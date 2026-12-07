@@ -246,6 +246,12 @@ async function seedPlugin(
                   provenance: "explicit",
                   installedAt: "2026-01-01T00:00:00.000Z",
                   updatedAt: "2026-01-01T00:00:00.000Z",
+                  hookEntries: [],
+                  mcpServerConfigs: [],
+                  mcpBundle: false,
+                  dependencyDisabled: false,
+                  userConfig: null,
+                  compatibilityBasis: "neutral",
                 },
               }
             : {},
@@ -414,6 +420,12 @@ test("captures the resolved version when a concurrent record aborts state commit
     resolvedSource: "/raced/plugin",
     resources: { agents: [], hooks: [], mcpServers: [], prompts: [], skills: [], workflows: [] },
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     version: "raced",
   };
   let pluginReads = 0;
@@ -775,6 +787,12 @@ test("a failed workflows removal during rollback surfaces as its own partial rat
     resolvedSource: "/raced/plugin",
     resources: { agents: [], hooks: [], mcpServers: [], prompts: [], skills: [], workflows: [] },
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     version: "raced",
   };
   let pluginReads = 0;

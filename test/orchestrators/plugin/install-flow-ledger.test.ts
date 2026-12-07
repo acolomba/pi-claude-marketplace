@@ -864,6 +864,12 @@ async function seedPathMarketplaceWithPlugin(opts: {
                   provenance: "explicit",
                   installedAt: "2026-01-01T00:00:00.000Z",
                   updatedAt: "2026-01-01T00:00:00.000Z",
+                  hookEntries: [],
+                  mcpServerConfigs: [],
+                  mcpBundle: false,
+                  dependencyDisabled: false,
+                  userConfig: null,
+                  compatibilityBasis: "neutral",
                 },
               }
             : {},
@@ -894,6 +900,12 @@ async function seedPathMarketplaceWithPlugin(opts: {
           provenance: "explicit",
           installedAt: "2026-01-01T00:00:00.000Z",
           updatedAt: "2026-01-01T00:00:00.000Z",
+          hookEntries: [],
+          mcpServerConfigs: [],
+          mcpBundle: false,
+          dependencyDisabled: false,
+          userConfig: null,
+          compatibilityBasis: "neutral",
         },
       },
     });
@@ -17720,6 +17732,12 @@ test("D-09-04: the entry point walks with disabled records as walls", async () =
         provenance: "dependency",
         installedAt: "2026-01-01T00:00:00.000Z",
         updatedAt: "2026-01-01T00:00:00.000Z",
+        hookEntries: [],
+        mcpServerConfigs: [],
+        mcpBundle: false,
+        dependencyDisabled: false,
+        userConfig: null,
+        compatibilityBasis: "neutral",
       };
       await saveState(locations.extensionRoot, seeded);
       const { ctx, run } = makeCtx();
@@ -17965,6 +17983,12 @@ function raceRecordAtStateCommit(
     resolvedSource: "/raced/plugin",
     resources: { agents: [], hooks: [], mcpServers: [], prompts: [], skills: [], workflows: [] },
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     version: "raced",
   };
   let reads = 0;
