@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Codebase Concerns
 
-**Analysis Date:** 2026-11-30
+**Analysis Date:** 2026-12-07
 
 ## Tech Debt
 
@@ -21,7 +21,7 @@ last_mapped_at: 2026-10-05
 - Fix approach: none; documented trade-off (see CONVENTIONS.md, Fallow). Re-read `.fallowrc.json` `production` before relying on it.
 
 **Rule pack `rule-packs/architecture.json` has known gaps:**
-- Issue: the pack enforces output discipline (`no-stdio`, `no-console`, `migrate-console-warn-only`, `debug-log-console-error-only`) and import chokepoints (`write-file-atomic-chokepoint`, `no-network-modules`, `fetch-chokepoint`). It does not catch a dynamic `import()` of a banned module or an aliased `fetch` (`const f = fetch; f(...)`).
+- Issue: the pack enforces output discipline (`no-stdio`, `no-console`, `debug-log-console-error-only`) and import chokepoints (`write-file-atomic-chokepoint`, `no-network-modules`, `fetch-chokepoint`). It does not catch a dynamic `import()` of a banned module or an aliased `fetch` (`const f = fetch; f(...)`).
 - Files: `rule-packs/architecture.json`
 - Impact: a new network or atomic-write path can bypass the pack by either route with no gate reporting it.
 - Fix approach: both need a fallow capability or an ESLint selector.
@@ -44,6 +44,12 @@ last_mapped_at: 2026-10-05
 - Impact: the plugin/marketplace ledger separation silently stops being enforced for the renamed file.
 - Fix approach: when renaming a ledger, update the lists in the same change; a path-existence assertion in a gate test would close the gap.
 
+**The closed lists of `local/no-legacy-name` in `eslint.config.js` have known limits (RMV-07, accepted):**
+- Problem: the rule matches a `LEGACY_NAMES` entry as a whole name, a `LEGACY_TEXTS` entry anywhere in a string, and a `LEGACY_MODULES` entry as an exact module path. A generic listed name, such as `persistMigration` or `manifestContentKey`, can collide with a future current name. The fix is then to rename the new name, because the rule may not be disabled inline. A removed module that comes back in an index form (a directory whose `index.ts` takes the place of the removed file), or that a `new URL()` call names, is not matched. The rule reads AST nodes, so comments and Gherkin feature files are not checked.
+- Files: `eslint.config.js`
+- Impact: a legacy module can come back through one of those forms with no lint error, and a new current name can fail lint only because a removed name had it.
+- Fix approach: accepted in the review of the fence (IN-02). Widen the module check to prefix matching only if such a bypass appears.
+
 ## Known Bugs / Silent-Failure Surfaces
 
 **Hook dispatch failures are silent by design (`dispatch-exec.ts`):**
@@ -63,6 +69,7 @@ last_mapped_at: 2026-10-05
 - Problem: `applyReconcile` (`extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts`) diffs declared config against `state.json` records. It does not re-verify that recorded artifacts exist on disk.
 - Files: `extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts`, `orchestrators/reconcile/plan.ts`
 - Impact: an artifact deleted underneath an intact record is not detected or repaired by `/claude:plugin apply` or `/reload`.
+- Fix approach: `/claude:plugin reset` deletes the derived files of a scope and rebuilds them from its config (D-NBC-01), so it repairs an artifact deleted under an intact record. `apply` itself still does not detect one.
 
 ## CI Coverage Gaps
 
@@ -78,4 +85,4 @@ last_mapped_at: 2026-10-05
 
 ---
 
-*Concerns audit: 2026-11-30*
+*Concerns audit: 2026-12-07*
