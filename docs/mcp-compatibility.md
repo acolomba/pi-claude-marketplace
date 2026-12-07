@@ -148,7 +148,7 @@ With `lazy`, the adapter lists the tools of a remote server at the session start
 
 You can change the mode of one server: set `lifecycle` on its entry yourself. pi-mcp-adapter accepts `lazy`, `lazy-keep-alive`, `keep-alive`, and `eager` (its `docs/servers.md`). Your value wins over the default of this extension, and this extension keeps it as one of your values (D-PG9-03, see [User overrides](#user-overrides)). `features/mcp-server/lifecycle.feature` checks this for an update.
 
-An installed plugin gets the default at the next command that writes its entry again: `install`, `update` to a new revision, `reinstall`, `enable`, an `apply` that enables the plugin or moves it to a new revision, or `import` (D-PG9-04). An `update` that finds no new revision does not write the entry. So run `/claude:plugin reinstall` once to give an installed plugin the default. A load writes no entry, except the AMIG-01 move of a legacy entry from `mcp.json`.
+An installed plugin gets the default at the next command that writes its entry again: `install`, `update` to a new revision, `reinstall`, `enable`, an `apply` that enables the plugin or moves it to a new revision, or `import` (D-PG9-04). An `update` that finds no new revision does not write the entry. A load writes no entry.
 
 Pi's built-in MCP has no lazy mode for plugin servers. It connects every registered server when the session starts and keeps the connection, as Claude Code does. See [When the servers register](#when-the-servers-register).
 
