@@ -104,7 +104,8 @@ async function stageMarketplace(
 ): Promise<Omit<MarketplaceRecord, "plugins">> {
   const marketplaceRoot = marketplaceRootOf(fixture, marketplace);
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeUnder(manifestPath, JSON.stringify({ name: marketplace, plugins: entries }));
+  const catalog = JSON.stringify({ name: marketplace, plugins: entries });
+  await writeUnder(manifestPath, catalog);
   return {
     name: marketplace,
     scope: "project",
@@ -112,6 +113,7 @@ async function stageMarketplace(
     addedFromCwd: fixture.cwd,
     manifestPath,
     marketplaceRoot,
+    lastSuccessfulManifest: catalog,
   };
 }
 
@@ -2559,6 +2561,7 @@ function appAndCore(core: Partial<PluginRecord> = {}): ExtensionState {
     addedFromCwd: "/work",
     manifestPath: "/work/tools/.claude-plugin/marketplace.json",
     marketplaceRoot: "/work/tools",
+    lastSuccessfulManifest: JSON.stringify({ name: "tools", plugins: [] }),
     plugins: {
       app: pluginRecord("/work/tools/app"),
       core: pluginRecord("/work/tools/core", core),

@@ -110,18 +110,16 @@ async function seedInstalled(
   listed: readonly string[],
 ): Promise<void> {
   const root = scope.marketplaceRoot;
-  await writeUnder(
-    path.join(root, ".claude-plugin", "marketplace.json"),
-    JSON.stringify({
-      name: "mp",
-      plugins: listed.map((name) => ({
-        name,
-        version: "1.0.0",
-        source: `./plugins/${name}`,
-        dependencies: [...(installed[name]?.dependencies ?? [])],
-      })),
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: listed.map((name) => ({
+      name,
+      version: "1.0.0",
+      source: `./plugins/${name}`,
+      dependencies: [...(installed[name]?.dependencies ?? [])],
+    })),
+  });
+  await writeUnder(path.join(root, ".claude-plugin", "marketplace.json"), catalog);
   const records: Record<string, PluginRecord> = {};
   for (const [name, plugin] of Object.entries(installed)) {
     const pluginRoot = path.join(root, "plugins", name);
@@ -159,6 +157,7 @@ async function seedInstalled(
         manifestPath: path.join(root, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: root,
         plugins: records,
+        lastSuccessfulManifest: catalog,
       },
     },
   });

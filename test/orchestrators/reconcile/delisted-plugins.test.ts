@@ -60,6 +60,7 @@ function marketplaceRecord(
     plugins: Object.fromEntries(
       plugins.map((plugin) => [plugin, pluginRecord(!disabled.includes(plugin))]),
     ),
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
   };
 }
 
