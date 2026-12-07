@@ -4,18 +4,21 @@
 
 - New `/claude:plugin reset [--scope user|project] [--keep-data]` deletes what the extension built for a scope and builds it again from the scope's config files. After you upgrade, run it in your first session, then `/reload`.
 
-  - This release does not read the `state.json` that an earlier release wrote. Until you run `reset`, each load shows one warning per scope. For the user scope, it reads `user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user to rebuild it.`
-  - Until you run `reset`, every `/claude:plugin` command except `reset`, `help`, and `reload` refuses and changes nothing. Plugin skills and commands that you already installed still load.
-  - `reset` removes the state, clones, caches, skills, commands, and agents that the extension wrote for the scope. Your own agents stay.
-  - It also removes the plugin entries that the extension wrote in `mcp-adapter.json` and `mcp.json`. Your own MCP servers stay.
-  - It removes the workflows that the extension saved for the scope, and the plugin servers that it registered with Pi's built-in MCP. Your own workflows stay.
-  - Without `--keep-data`, `reset` deletes the data of every plugin in the scope. It asks for no confirmation.
+  - In each other project, run `/claude:plugin reset --scope project`, because a `reset` with no `--scope` resets the user scope again.
+  - Until you run `reset`, each load shows one warning for each scope that an earlier release wrote.
+  - For example, for a user scope that release 0.23.0 wrote, the warning reads `Warning: user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user to rebuild it.`
+  - Until you run `reset`, every `/claude:plugin` command except `reset`, `help`, and `reload` refuses and changes nothing.
+  - The plugin skills and commands that you already installed still load until you run `reset`.
+  - `reset` removes the state, clones, caches, skills, commands, and agents that the extension wrote for the scope, and keeps your own agents.
+  - It removes the plugin entries that the extension wrote in `mcp-adapter.json` and `mcp.json`, and keeps your own MCP servers.
+  - It removes the workflows that the extension saved for the scope, and keeps your own workflows.
+  - It removes the plugin servers that the extension registered with Pi's built-in MCP.
+  - Without `--keep-data`, `reset` deletes the data of every plugin in each scope that it resets, and it asks for no confirmation.
   - `reset` installs what `claude-plugins.json` and `claude-plugins.local.json` declare, as `apply` does, and never changes either file.
   - When a scope has installation records but no `claude-plugins.json`, `reset` first writes that file from the records.
   - With no `--scope`, `reset` resets the project scope, then the user scope.
   - A load no longer writes `claude-plugins.json` from `state.json`, and it no longer moves plugin MCP servers from `mcp.json` to `mcp-adapter.json`.
-  - Without `claude-plugins.json`, a load, `apply`, `pending`, or `autoapply` that plans to uninstall a plugin or remove a marketplace changes nothing in that scope. Its failed row names the fix.
-  - Internal: the code that converted files from earlier releases is gone, and a lint rule keeps legacy names and paths inside the `reset` module.
+  - Without `claude-plugins.json`, a load, `apply`, `pending`, or `autoapply` that plans an uninstall or a marketplace removal changes nothing in that scope and names the fix.
 
 - Internal: comments and reference pages now describe the current code, and they no longer hold dates, measurements, or copied counts. (#345)
 
