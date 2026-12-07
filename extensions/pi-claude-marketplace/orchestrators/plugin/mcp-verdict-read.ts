@@ -18,9 +18,7 @@
 import { effectiveMcpCompatibility } from "../../domain/mcp-implementation.ts";
 import {
   legacyServersSourceFor,
-  readLegacyServers,
   recordedMcpServers,
-  type LegacyServersReader,
   type LegacyServersSource,
 } from "../mcp/recorded-servers.ts";
 
@@ -36,27 +34,10 @@ import type { McpDependency } from "../../shared/concerns/soft-dep.ts";
 import type { RecordDegradeBaselineReader } from "./mcp-verdict.ts";
 
 /**
- * A legacy record that holds pi-mcp-adapter's verdict (no basis), staged no
- * server, and stored no `mcpServers` kind has no MCP trace: every server the
- * adapter blocks leaves that kind. Such a record reads as no servers without
- * loading the manifest. Any other record re-resolves its declaration, because
- * a neutral verdict does not record a server only one implementation blocks.
- */
-const readTracedLegacyServers: LegacyServersReader = (source) => {
-  const { record } = source;
-  return record.compatibilityBasis === undefined &&
-    record.resources.mcpServers.length === 0 &&
-    !record.compatibility.unsupported.includes("mcpServers")
-    ? Promise.resolve({ servers: [], bundle: false })
-    : readLegacyServers(source);
-};
-
-/**
- * D-P3-04 / MREC-03: the MCP verdict of `source`'s record for the active
- * implementation, read offline. A legacy record re-resolves against the
- * source's marketplace record, and the record's plugin root must lie inside
- * a clone root of the source's scope (UF-1). The result also carries the
- * servers the verdict was read from.
+ * D-P3-04: the MCP verdict of `source`'s record for the active
+ * implementation, read offline from the record's stored servers. The
+ * record's plugin root must lie inside a clone root of the source's scope
+ * (UF-1). The result also carries the servers the verdict was read from.
  */
 export async function readRecordMcpVerdict(
   source: LegacyServersSource,
@@ -65,7 +46,7 @@ export async function readRecordMcpVerdict(
   readonly effective: EffectiveMcpCompatibility;
   readonly recorded: RecordedMcpServers;
 }> {
-  const recorded = await recordedMcpServers(source, readTracedLegacyServers);
+  const recorded = await recordedMcpServers(source);
   return { effective: effectiveMcpCompatibility(source.record, recorded, active), recorded };
 }
 
@@ -91,15 +72,12 @@ export function recordDegradeBaselineReader(
 
 /**
  * D-P3-10 / D-MB-07: the MCP dependency of `source`'s record, read offline
- * from its recorded servers with the same guarded reader as
+ * from its recorded servers with the same UF-1 check as
  * `readRecordMcpVerdict`. An unreadable read keeps the stored adapter reading
  * (P3-DC-24).
  */
 export async function readRecordMcpDependency(
   source: LegacyServersSource,
 ): Promise<McpDependency | false> {
-  return recordMcpDependency(
-    await recordedMcpServers(source, readTracedLegacyServers),
-    source.record,
-  );
+  return recordMcpDependency(await recordedMcpServers(source), source.record);
 }

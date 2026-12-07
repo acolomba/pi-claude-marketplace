@@ -15,7 +15,7 @@ import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/p
 
 type StoredPlugin = ExtensionState["marketplaces"][string]["plugins"][string];
 
-function storedPlugin(servers: readonly string[] | undefined, enabled = true): StoredPlugin {
+function storedPlugin(servers: readonly string[], enabled = true): StoredPlugin {
   return {
     version: "1.0.0",
     resolvedSource: "/plugins/demo",
@@ -30,9 +30,7 @@ function storedPlugin(servers: readonly string[] | undefined, enabled = true): S
     dependencyDisabled: false,
     userConfig: null,
     compatibilityBasis: "neutral",
-    ...(servers === undefined
-      ? {}
-      : { mcpServerConfigs: servers.map((name) => ({ name, config: { command: "stub" } })) }),
+    mcpServerConfigs: servers.map((name) => ({ name, config: { command: "stub" } })),
   };
 }
 
@@ -109,18 +107,6 @@ describe("mcpServerEntries", () => {
     assert.deepStrictEqual(reader.reads, [
       { scope: "user", marketplace: "user-catalog", plugin: "demo" },
     ]);
-  });
-
-  test("MREC-02: names the servers the reader re-resolves for a record written before mcpServerConfigs", async () => {
-    // arrange
-    const state = stateOf(scopeState("user", { demo: storedPlugin(undefined) }));
-    const reader = namesReader(["stub"]);
-
-    // act
-    const entries = await mcpServerEntries(state, USER_LOCATIONS, reader.read);
-
-    // assert
-    assert.deepStrictEqual(entries, [demoStubEntry()]);
   });
 
   test("keeps a `-` and a `.` of the server name in the name it sends", async () => {

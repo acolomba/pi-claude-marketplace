@@ -1,14 +1,12 @@
 // test/integration/mcp-server-records.test.ts
 //
-// Six internal cases (ITSCOPE-01) of a stored record field (MREC-01, D-MB-04).
+// Four internal cases (ITSCOPE-01) of a stored record field (MREC-01, D-MB-04).
 // The install record's `mcpServerConfigs` keeps every declared MCP server that
 // is not malformed, in its Claude form, in D-CF6-01 merge order, before
 // plugin-variable substitution, the servers pi-mcp-adapter blocks included.
-// Each case runs the real install, update, enable, disabled update,
-// reinstall, or import in a hermetic home and reads the saved state.json, so
-// a path that skips the record producer fails. The enable and reinstall cases
-// start from a record that an earlier release wrote without the field. No
-// command shows the field.
+// Each case runs the real install, update, disabled update, or import in a
+// hermetic home and reads the saved state.json, so a path that skips the
+// record producer fails. No command shows the field.
 
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -25,12 +23,10 @@ import { importClaudeSettings } from "../../extensions/pi-claude-marketplace/orc
 import {
   createEnableOperation,
   createInstallOperation,
-  createReinstallOperation,
 } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { createPluginUpdateOperations } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/update-flow.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
-  loadState,
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -138,16 +134,6 @@ async function savedRecord(cwd: string): Promise<Record<string, unknown>> {
   return record;
 }
 
-/** Rewrites the saved record as a build before MREC-01 left it: no recorded servers. */
-async function dropRecordedServers(cwd: string): Promise<void> {
-  const locations = locationsFor("project", cwd);
-  const state = await loadState(locations.extensionRoot);
-  const record = state.marketplaces.mp?.plugins.hello;
-  assert.ok(record !== undefined);
-  delete record.mcpServerConfigs;
-  await saveState(locations.extensionRoot, state);
-}
-
 function operations() {
   const hooksRouting = createHooksRouting(createHooksRuntime(), { readHooksJson });
   const completionCache = createCompletionCache();
@@ -156,7 +142,6 @@ function operations() {
     completionCache,
     install: createInstallOperation(hooksRouting, completionCache),
     setPluginEnabled: createEnableOperation(hooksRouting),
-    reinstall: createReinstallOperation(hooksRouting, completionCache),
     updatePlugins: createPluginUpdateOperations(hooksRouting, completionCache).updatePlugins,
   };
 }
@@ -244,31 +229,6 @@ test("MREC-01: an update records the new version's servers, dropping and adding 
   });
 });
 
-test("MREC-01: enabling a disabled plugin records its servers on a record that lacked them", async () => {
-  await withHermeticEnvironment("mcp-server-records-enable-", async ({ cwd }) => {
-    // arrange
-    await seedProject(cwd, CLEAN_1);
-    const { install, setPluginEnabled } = operations();
-    await install({ ...makeCtx().session, ...AT_PROJECT, cwd });
-    await setPluginEnabled({ ...makeCtx().session, ...AT_PROJECT, cwd, enable: false });
-    await dropRecordedServers(cwd);
-
-    // act
-    await setPluginEnabled({ ...makeCtx().session, ...AT_PROJECT, cwd, enable: true });
-    const record = await savedRecord(cwd);
-
-    // assert
-    assert.deepStrictEqual(
-      {
-        enabled: record.enabled,
-        mcpServerConfigs: record.mcpServerConfigs,
-        compatibilityBasis: record.compatibilityBasis,
-      },
-      { enabled: true, mcpServerConfigs: CLEAN_1_RECORDED, compatibilityBasis: "neutral" },
-    );
-  });
-});
-
 test("MREC-01: updating a disabled plugin records the new version's servers without enabling it", async () => {
   await withHermeticEnvironment("mcp-server-records-disabled-update-", async ({ cwd }) => {
     // arrange
@@ -296,29 +256,6 @@ test("MREC-01: updating a disabled plugin records the new version's servers with
         mcpServerConfigs: VERSION_2_RECORDED,
         hasCompatibilityBasis: true,
       },
-    );
-  });
-});
-
-test("MREC-01: a reinstall records the servers on a record that lacked them", async () => {
-  await withHermeticEnvironment("mcp-server-records-reinstall-", async ({ cwd }) => {
-    // arrange
-    await seedProject(cwd, CLEAN_1);
-    const { install, reinstall } = operations();
-    await install({ ...makeCtx().session, ...AT_PROJECT, cwd });
-    await dropRecordedServers(cwd);
-
-    // act
-    await reinstall({ ...makeCtx().session, ...AT_PROJECT, cwd });
-    const record = await savedRecord(cwd);
-
-    // assert
-    assert.deepStrictEqual(
-      {
-        mcpServerConfigs: record.mcpServerConfigs,
-        hasCompatibilityBasis: Object.hasOwn(record, "compatibilityBasis"),
-      },
-      { mcpServerConfigs: CLEAN_1_RECORDED, hasCompatibilityBasis: true },
     );
   });
 });

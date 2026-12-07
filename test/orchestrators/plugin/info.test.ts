@@ -12276,67 +12276,6 @@ for (const { implementation, statusLine, mcpLine, requiresLine } of [
   });
 }
 
-test("MREC-02 / BLT-05: under builtin info stamps a server of an earlier record that the legacy reader re-resolves", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const scopeRoot = path.join(home, ".pi", "agent");
-    const pluginRoot = path.join(scopeRoot, "marketplaces", "mp", "alpha");
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot,
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0" }] },
-      installed: {
-        alpha: {
-          version: "1.0.0",
-          earlierRecordOmits: ["mcpServerConfigs"],
-          resolvedSource: pluginRoot,
-          resources: { skills: [], mcpServers: [] },
-        },
-      },
-      installablePluginDirs: ["alpha"],
-    });
-    await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
-    await writeFile(
-      path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-      JSON.stringify({
-        name: "alpha",
-        mcpServers: { ask: { command: "ask-server", bareElicitationCapability: true } },
-      }),
-      "utf8",
-    );
-    const mcpStatus = statusReaders({
-      builtin: statusSnapshot([{ name: "plugin_alpha_ask", status: "not-connected" }]),
-    });
-    const { ctx, run, notifications } = makeCtx(1, IMPLEMENTATION_INVENTORY.builtin);
-
-    // act
-    await getPluginInfo({
-      ctx,
-      run,
-      mcpStatus,
-      marketplace: "mp",
-      plugin: "alpha",
-      scope: "user",
-      cwd,
-    });
-
-    // assert
-    assert.strictEqual(run.softDeps.mcpImplementation, "builtin");
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed)",
-          "    mcp: plugin_alpha_ask (not connected)",
-          "    requires: builtin mcp",
-        ].join("\n"),
-      },
-    ]);
-  });
-});
-
 // D-MSN-01: the name of the `live` server of `alpha` under each implementation.
 const LIVE_SERVER_NAME = {
   adapter: "plugin_alpha_live_",
@@ -12585,7 +12524,7 @@ for (const { implementation, statusLine, mcpLine } of [
   });
 }
 
-test("MREC-02 / D-P3-08: a record-only row whose servers cannot be read keeps its stored status and staged names and names pi-mcp-adapter (P3-DC-24)", async () => {
+test("UF-1 / D-P3-08: a record-only row whose plugin root is outside its sources keeps its stored status and staged names and names pi-mcp-adapter (P3-DC-24)", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedPathMarketplace({
@@ -12598,6 +12537,8 @@ test("MREC-02 / D-P3-08: a record-only row whose servers cannot be read keeps it
         alpha: {
           version: "1.0.0",
           unsupported: ["mcpServers"],
+          resolvedSource: path.join(home, "outside", "alpha"),
+          mcpServerConfigs: [{ name: "srv", config: { command: "srv-server" } }],
           resources: { skills: [], mcpServers: ["srv"] },
         },
       },

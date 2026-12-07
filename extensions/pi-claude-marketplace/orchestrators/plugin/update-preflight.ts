@@ -803,10 +803,10 @@ function widensPartialGate(record: PluginStateRecord): boolean {
 /**
  * The record fields a disabled-plugin update writes, besides `updatedAt`.
  * MREC-01: the declared MCP servers and the bundle flag are among them, so a
- * declaration-only change writes, and a legacy record without
- * `mcpServerConfigs` reads as changed and gains the field. D-PG10-15: so are
- * the declared options, so a change of them alone writes. `apply` restores
- * the same fields when a deferred enable fails (`reconcile/apply.ts`).
+ * declaration-only change writes; every pin holds both, so they change only
+ * with the declaration. D-PG10-15: so are the declared options, so a change
+ * of them alone writes. `apply` restores the same fields when a deferred
+ * enable fails (`reconcile/apply.ts`).
  */
 export const DISABLED_PIN_FIELDS = [
   "version",
@@ -833,15 +833,15 @@ function disabledPinProjection(pin: DisabledPin): string {
     [...pin.compatibility.supported],
     [...pin.compatibility.unsupported],
     pin.compatibilityBasis ?? null,
-    pin.mcpServerConfigs ?? null,
-    pin.mcpBundle === true,
+    pin.mcpServerConfigs,
+    pin.mcpBundle,
     pin.userConfig ?? null,
   ]);
 }
 
 function nextDisabledPin(preflight: PreparedPluginUpdate): {
   readonly compatibility: PluginStateRecord["compatibility"];
-  readonly mcpServerConfigs: NonNullable<PluginStateRecord["mcpServerConfigs"]>;
+  readonly mcpServerConfigs: PluginStateRecord["mcpServerConfigs"];
   readonly mcpBundle: boolean;
   readonly userConfig: Required<Pick<PluginStateRecord, "userConfig">>;
   readonly projection: string;

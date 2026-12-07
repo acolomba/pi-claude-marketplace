@@ -75,11 +75,7 @@ import { errorMessage } from "../../shared/errors.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { SCOPES } from "../../shared/types.ts";
 
-import {
-  legacyServersSourceFor,
-  readLegacyServers,
-  recordedMcpServers,
-} from "./recorded-servers.ts";
+import { legacyServersSourceFor, recordedMcpServers } from "./recorded-servers.ts";
 
 import type { McpSubstitutionContext } from "../../bridges/mcp/index.ts";
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
@@ -220,23 +216,16 @@ async function recordRegistrations(
   session: SessionFacts,
 ): Promise<Registration[]> {
   const plugin = `${source.pluginName}@${source.marketplaceName}`;
-  // MREC-02: a record without `mcpServerConfigs` is re-resolved read-only
-  // against its own marketplace record. UF-1 / NFR-10: the read refuses an
-  // uncontained record before it reads any of its files.
+  // UF-1 / NFR-10: the read refuses an uncontained record before it trusts
+  // any of its stored servers.
   const recorded = await recordedMcpServers(
     legacyServersSourceFor(locations, source.marketplace, source.pluginName),
-    readLegacyServers,
   );
-  // An unreadable record is a skip, not a read failure: `unreadable` also
-  // answers a plugin root outside its clone root, which must never keep a
-  // registration (UF-1, NFR-10), so its live servers are unregistered. The
-  // reason words the debug line.
+  // An unreadable record is a skip, not a read failure: `unreadable` answers
+  // a plugin root outside its clone root, which must never keep a
+  // registration (UF-1, NFR-10), so its live servers are unregistered.
   if (recorded.kind === "unreadable") {
-    debugLog(
-      recorded.reason === "uncontained"
-        ? `MCP servers of ${plugin} not registered: its plugin root is outside its sources`
-        : `MCP servers of ${plugin} not registered: its servers are unreadable`,
-    );
+    debugLog(`MCP servers of ${plugin} not registered: its plugin root is outside its sources`);
     return [];
   }
 

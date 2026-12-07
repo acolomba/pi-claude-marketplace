@@ -3,7 +3,9 @@ Feature: Plugin reset recovery
   A reset refuses a scope it cannot read safely and changes nothing. With
   records and no base config, it first writes claude-plugins.json from them
   (RST-06). When it fails partway, the configs stay, and the next reset or an
-  apply converges (RST-07, D-NBC-05). A local marketplace stands in for a
+  apply converges (RST-07, D-NBC-05). A record that lacks a member a current
+  install writes leaves its scope unreadable to every other command, and a
+  reset rebuilds the scope (GEN-05). A local marketplace stands in for a
   published one.
 
   Background:
@@ -262,3 +264,54 @@ Feature: Plugin reset recovery
       | id             | version | enabled |
       | alpha@fixtures | 1.0.0   | true    |
     Then the config bytes of the user scope are unchanged
+
+  @mcp
+  Scenario Outline: A record that lacks its <member> member makes its scope unreadable until a reset rebuilds it (GEN-05, RMV-04)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the plugin "demo@fixtures" in the project scope lacks its "<member>" member
+    When the user runs "/claude:plugin list --scope project"
+    Then the result has these fields:
+      | kind           | cascade                        |
+      | severity       | error                          |
+      | needs reload   | false                          |
+      | summary        | A plugin operation has failed. |
+      | tally label    | Plugin list                    |
+      | tally failures | 1                              |
+      | tally warnings | 0                              |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name   | status | reasons    | scope   | cause chain                                                                                                                                                      | cause truncated | leaks | rollback partial |
+      | (list)           | project           | (list)@(list) | (list) | failed | unreadable | project | state.json at {project dir}/.pi/pi-claude-marketplace/state.json failed schema validation: /marketplaces/fixtures/plugins/demo: must have required properties <member> | false           |       |                  |
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | added              | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+    When the user runs "/claude:plugin list --scope project"
+    Then the result has these fields:
+      | kind                | cascade     |
+      | severity            | info        |
+      | needs reload        | false       |
+      | tally label         | Plugin list |
+      | tally failures      | 0           |
+      | tally warnings      | 0           |
+      | tally success count | 2           |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id             | name  | status    | reasons | scope   | version |
+      | fixtures         | project           | alpha@fixtures | alpha | available |         |         | 1.0.0   |
+      | fixtures         | project           | demo@fixtures  | demo  | installed |         | project | 1.0.0   |
+
+    Examples:
+      | member           |
+      | mcpServerConfigs |
+      | mcpBundle        |

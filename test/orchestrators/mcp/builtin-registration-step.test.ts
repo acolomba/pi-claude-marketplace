@@ -77,11 +77,6 @@ function installRecord(
   };
 }
 
-function legacyRecord(resolvedSource: string): PluginInstallRecord {
-  const { mcpServerConfigs: _servers, ...record } = installRecord(resolvedSource);
-  return record;
-}
-
 /** A session with the local marketplace `mp` under `{root}/marketplaces/mp`, holding `demo`. */
 interface Session {
   readonly environment: HermeticEnvironment;
@@ -692,7 +687,7 @@ describe("builtinRegistrationStep", () => {
     verify(ctx);
   });
 
-  test("MREC-02: an unreadable legacy record still unregisters its live servers", async (t) => {
+  test("UF-1: an uncontained record still unregisters its live servers", async (t) => {
     // arrange
     noteBuiltinServerOwners(
       new Map([
@@ -705,8 +700,9 @@ describe("builtinRegistrationStep", () => {
     });
     const fixture = await session(t);
     captureDebugLog(t);
-    await writeManifest(fixture, []);
-    await writeState(fixture, "user", { demo: legacyRecord(fixture.pluginRoot) });
+    await writeState(fixture, "user", {
+      demo: installRecord(path.join(fixture.environment.root, "outside", "demo")),
+    });
     const ctx = sessionContext(fixture, false);
     const pi = mock<PiMcpRegistry>({ exactParams: true, name: "MCP registry" });
     when(() => pi.getMcpServers()).thenReturn([listedServer("plugin_demo_stub")]);
@@ -723,48 +719,7 @@ describe("builtinRegistrationStep", () => {
     verify(ctx);
   });
 
-  test("MREC-02: a legacy record registers the servers the legacy reader re-resolves", async (t) => {
-    // arrange
-    const fixture = await session(t);
-    await writeManifest(fixture, [{ name: "demo", source: "./plugins/demo", version: "1.0.0" }]);
-    await writeJson(path.join(fixture.pluginRoot, ".mcp.json"), {
-      mcpServers: { stub: STUB_SERVER },
-    });
-    await writeState(fixture, "user", { demo: legacyRecord(fixture.pluginRoot) });
-    const ctx = sessionContext(fixture, false);
-    const pi = emptyRegistry();
-    when(() => {
-      pi.registerMcpServer("plugin_demo_stub", stubConfig(fixture, "user", fixture.pluginRoot));
-    }).thenReturn(undefined);
-
-    // act & assert
-    await assert.doesNotReject(builtinRegistrationStep({ pi, ctx, snapshot: runOf("builtin") }));
-    verify(pi);
-    verify(ctx);
-  });
-
-  test("MREC-02: a legacy record whose servers are unreadable registers nothing and is logged", async (t) => {
-    // arrange
-    const fixture = await session(t);
-    const logged = captureDebugLog(t);
-    await writeManifest(fixture, []);
-    await writeState(fixture, "user", { demo: legacyRecord(fixture.pluginRoot) });
-    const ctx = sessionContext(fixture, false);
-    const pi = emptyRegistry();
-
-    // act
-    await builtinRegistrationStep({ pi, ctx, snapshot: runOf("builtin") });
-
-    // assert
-    assert.deepStrictEqual(logged, [
-      "[mcp] recorded MCP servers unreadable: cannot read the MCP servers of demo@mp: not-in-manifest",
-      "[mcp] MCP servers of demo@mp not registered: its servers are unreadable",
-    ]);
-    verify(pi);
-    verify(ctx);
-  });
-
-  test("MREC-02: a record with an empty server list registers nothing and reads no declaration", async (t) => {
+  test("MREC-01: a record with an empty server list registers nothing", async (t) => {
     // arrange
     const fixture = await session(t);
     const logged = captureDebugLog(t);
