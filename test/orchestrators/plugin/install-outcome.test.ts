@@ -189,13 +189,11 @@ async function seedPlugin(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
     JSON.stringify({ name: pluginName, version: "0.0.1", ...options.pluginJson }),
   );
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: marketplaceName,
-      plugins: [{ name: pluginName, source: options.gitSource ?? "./plugins/empty" }],
-    }),
-  );
+  const manifestText = JSON.stringify({
+    name: marketplaceName,
+    plugins: [{ name: pluginName, source: options.gitSource ?? "./plugins/empty" }],
+  });
+  await writeFile(manifestPath, manifestText);
   await writeComponents(pluginRoot, options.components ?? {});
   if (options.hooksJson !== undefined) {
     await mkdir(path.join(pluginRoot, "hooks"), { recursive: true });
@@ -222,6 +220,7 @@ async function seedPlugin(
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: manifestText,
         plugins:
           options.preinstalled === true
             ? {
@@ -1536,6 +1535,7 @@ test("CMP-3 / LAYER-07: an add that records another marketplace name fails befor
           addedFromCwd: environment.cwd,
           manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: cloneDir,
+          lastSuccessfulManifest: JSON.stringify({ name: "renamed", plugins: [] }),
           plugins: {},
         };
         return Promise.resolve({ name: "renamed", cloneDir });
