@@ -56,12 +56,15 @@ interface GrantForms {
   readonly builtin: AgentGrantForm;
 }
 
+/** An agents-index row as an earlier release wrote it, with no grant pair (RMV-05). */
+type EarlierIndexRow = Omit<AgentsIndexEntry, "mcpImplementation" | "mcpForms">;
+
 interface GrantFixture {
   readonly indexPath: string;
   readonly targetPath: string;
   readonly originalIndex: string;
   readonly originalFile: string;
-  readonly row: AgentsIndexEntry;
+  readonly row: AgentsIndexEntry | EarlierIndexRow;
   readonly forms: GrantForms;
 }
 
@@ -155,7 +158,7 @@ async function seedGrantFixture(
     },
   };
   const { mcpImplementation: _implementation, mcpForms: _forms, ...baseRow } = installedRow;
-  const row: AgentsIndexEntry = legacy
+  const row: AgentsIndexEntry | EarlierIndexRow = legacy
     ? { ...baseRow, warnings: forms.adapter.warnings, droppedTools: [] }
     : {
         ...baseRow,

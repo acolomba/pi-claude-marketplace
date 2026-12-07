@@ -24,8 +24,10 @@ import {
   legacyRow,
   NAME,
   OTHER_NAME,
+  PLAIN_BLOCK,
   plainRow,
   readIndexRows,
+  sameGrantForms,
   storedRow,
   swappedRow,
   writeAgent,
@@ -549,6 +551,25 @@ describe("rewriteAgentGrantForms", () => {
     const text = agentBlock("tools: mcp:plugin_demo_stub_/echo", [CORRECTED_ADAPTER]) + BODY;
     await writeAgent(target, text);
     await writeIndex(locations, [legacyRow(target, [CORRECTED_ADAPTER])]);
+    const indexBefore = await readFile(indexPath(locations), "utf8");
+
+    // act
+    const needed = await needsAgentGrantRewrite(locations, "builtin");
+    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(needed, false);
+    assert.strictEqual(await readFile(target, "utf8"), text);
+    assert.strictEqual(await readFile(indexPath(locations), "utf8"), indexBefore);
+  });
+
+  test("MGRT-01 / RMV-05: a row whose two stored forms are the same is not a candidate and is never rewritten", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const text = PLAIN_BLOCK + BODY;
+    await writeAgent(target, text);
+    await writeIndex(locations, [{ ...legacyRow(target, []), ...sameGrantForms(PLAIN_BLOCK) }]);
     const indexBefore = await readFile(indexPath(locations), "utf8");
 
     // act

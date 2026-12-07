@@ -42,6 +42,7 @@ import {
   PluginShapeError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
@@ -233,6 +234,7 @@ async function seedAgent(
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   };

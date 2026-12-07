@@ -56,6 +56,7 @@ import {
   createRemovalOps,
   pathExists,
 } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createGitOpsFake } from "../../platform/git-ops-fake.ts";
@@ -586,6 +587,7 @@ async function seedLegacyReinstall(cwd: string, coexist: boolean) {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   };
@@ -673,6 +675,7 @@ for (const coexist of [false, true]) {
         const sourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
         const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
         const sourceBytes = `---\nname: ${agent.sourceName}\ndescription: ${agent.description}\ntools: Read,Grep\n---\n\n${agent.body}`;
+        const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
         expectedEntries.push({
           plugin: "hello",
           marketplace: "mp",
@@ -684,11 +687,9 @@ for (const coexist of [false, true]) {
           droppedFields: [],
           droppedTools: [],
           warnings: [],
+          ...sameGrantForms(frontmatter),
         });
-        assert.strictEqual(
-          await readFile(targetPath, "utf8"),
-          `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\n${agent.body}`,
-        );
+        assert.strictEqual(await readFile(targetPath, "utf8"), `${frontmatter}\n${agent.body}`);
       }
 
       const expectedIndex = { schemaVersion: 1, agents: expectedEntries };
@@ -834,6 +835,7 @@ test("AGENT-01: reinstall preserves legacy bytes and state when another plugin o
       droppedFields: [],
       droppedTools: [],
       warnings: [],
+      ...sameGrantForms(PLAIN_BLOCK),
     };
     await writeFile(
       locations.agentsIndexPath,
@@ -944,7 +946,8 @@ async function seedEarlierOrdinaryAgentReinstall(t: TestContext) {
   });
   const sourcePath = path.join(pluginRoot, "agents", "bot.md");
   const target = path.join(locations.agentsDir, "pi-claude-marketplace-hello-bot.md");
-  const earlierBytes = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nasync: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\nBody.\n`;
+  const earlierFrontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nasync: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  const earlierBytes = `${earlierFrontmatter}\nBody.\n`;
   await writeFile(target, earlierBytes);
   const earlierIndex: AgentsIndex = {
     schemaVersion: 1,
@@ -960,6 +963,7 @@ async function seedEarlierOrdinaryAgentReinstall(t: TestContext) {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(earlierFrontmatter),
       },
     ],
   };
@@ -986,10 +990,8 @@ async function assertOrdinaryAgentReinstalled(
   fixture: Awaited<ReturnType<typeof seedEarlierOrdinaryAgentReinstall>>,
 ): Promise<void> {
   const { locations, sourcePath, target } = fixture;
-  assert.strictEqual(
-    await readFile(target, "utf8"),
-    `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\nBody.\n`,
-  );
+  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  assert.strictEqual(await readFile(target, "utf8"), `${frontmatter}\nBody.\n`);
   assert.deepStrictEqual(JSON.parse(await readFile(locations.agentsIndexPath, "utf8")), {
     schemaVersion: 1,
     agents: [
@@ -1006,6 +1008,7 @@ async function assertOrdinaryAgentReinstalled(
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(frontmatter),
       },
     ],
   });

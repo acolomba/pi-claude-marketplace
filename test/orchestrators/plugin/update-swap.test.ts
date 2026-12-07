@@ -30,6 +30,7 @@ import { createCompletionCache } from "../../../extensions/pi-claude-marketplace
 import { AgentTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { PluginUpdateConcurrencyError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 
@@ -115,6 +116,7 @@ async function seedLegacyAgentUpdate(t: TestContext, coexist: boolean) {
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(PLAIN_BLOCK),
   };
   const oldIndex = {
     schemaVersion: 1,
@@ -131,6 +133,7 @@ async function seedLegacyAgentUpdate(t: TestContext, coexist: boolean) {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   };
@@ -227,6 +230,7 @@ async function assertAgentsMigrated(params: {
     const agentSourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
     const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
     const sourceBytes = `---\nname: ${agent.sourceName}\ndescription: ${agent.description}\ntools: Read,Grep\n---\n\n${agent.body}`;
+    const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${agentSourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
     expectedEntries.push({
       plugin: "hello",
       marketplace: "mp",
@@ -238,11 +242,9 @@ async function assertAgentsMigrated(params: {
       droppedFields: [],
       droppedTools: [],
       warnings: [],
+      ...sameGrantForms(frontmatter),
     });
-    assert.strictEqual(
-      await readFile(targetPath, "utf8"),
-      `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${agentSourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\n${agent.body}`,
-    );
+    assert.strictEqual(await readFile(targetPath, "utf8"), `${frontmatter}\n${agent.body}`);
   }
 
   assert.deepStrictEqual(JSON.parse(await readFile(locations.agentsIndexPath, "utf8")), {
@@ -1468,6 +1470,7 @@ async function seedUserEditedAgentUpdate(t: TestContext) {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   });
@@ -1522,10 +1525,8 @@ test("D-18-15: an overwrite policy commits over a previous agent file a user edi
       },
     ],
   });
-  assert.strictEqual(
-    await readFile(target, "utf8"),
-    `---\nname: hello:bot\ndescription: Agent from hello plugin\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - source description was missing or empty -- using fallback\n---\n\nBody.\n`,
-  );
+  const frontmatter = `---\nname: hello:bot\ndescription: Agent from hello plugin\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - source description was missing or empty -- using fallback\n---\n`;
+  assert.strictEqual(await readFile(target, "utf8"), `${frontmatter}\nBody.\n`);
   assert.deepStrictEqual(JSON.parse(await readFile(args.locations.agentsIndexPath, "utf8")), {
     schemaVersion: 1,
     agents: [
@@ -1542,6 +1543,9 @@ test("D-18-15: an overwrite policy commits over a previous agent file a user edi
         droppedFields: [],
         droppedTools: [],
         warnings: ["source description was missing or empty -- using fallback"],
+        ...sameGrantForms(frontmatter, [
+          "source description was missing or empty -- using fallback",
+        ]),
       },
     ],
   });
@@ -3113,7 +3117,8 @@ async function seedEarlierOrdinaryAgentUpdate(t: TestContext, prefix: string) {
   const pluginRoot = path.join(marketplaceRoot, "plugins", "hello");
   const sourcePath = path.join(pluginRoot, "agents", "bot.md");
   const target = path.join(locations.agentsDir, "pi-claude-marketplace-hello-bot.md");
-  const earlierBytes = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nasync: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\nBody.\n`;
+  const earlierFrontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nasync: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  const earlierBytes = `${earlierFrontmatter}\nBody.\n`;
   await mkdir(locations.agentsDir, { recursive: true });
   await writeFile(target, earlierBytes);
   const earlierRow = {
@@ -3127,6 +3132,7 @@ async function seedEarlierOrdinaryAgentUpdate(t: TestContext, prefix: string) {
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(earlierFrontmatter),
   };
   const indexBytes = JSON.stringify({ schemaVersion: 1, agents: [earlierRow] });
   await writeFile(locations.agentsIndexPath, indexBytes);
@@ -3153,10 +3159,8 @@ async function assertOrdinaryAgentRegenerated(
   fixture: Awaited<ReturnType<typeof seedEarlierOrdinaryAgentUpdate>>,
 ): Promise<void> {
   const { args, sourcePath, target } = fixture;
-  assert.strictEqual(
-    await readFile(target, "utf8"),
-    `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\nBody.\n`,
-  );
+  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  assert.strictEqual(await readFile(target, "utf8"), `${frontmatter}\nBody.\n`);
   assert.deepStrictEqual(JSON.parse(await readFile(args.locations.agentsIndexPath, "utf8")), {
     schemaVersion: 1,
     agents: [
@@ -3173,6 +3177,7 @@ async function assertOrdinaryAgentRegenerated(
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(frontmatter),
       },
     ],
   });

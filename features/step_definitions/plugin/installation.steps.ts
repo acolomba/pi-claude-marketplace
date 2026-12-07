@@ -312,6 +312,14 @@ Given(
               droppedFields: [],
               droppedTools: [],
               warnings: [],
+              mcpImplementation: "adapter",
+              mcpForms: {
+                adapter: {
+                  frontmatter: "---\nname: foreign\n---\n",
+                  warnings: [],
+                  droppedTools: [],
+                },
+              },
             },
           ],
         },

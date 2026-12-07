@@ -29,9 +29,10 @@
 //      inside `<scopeRoot>/agents/` and is named `<generatedName>.md`. Both
 //      stored forms must carry the `---` frame and the generated marker before
 //      the recorded one is matched or the active one written (AG-4). Rows
-//      arrive as `AgentsIndexRow` (AGENTIDXFORM-01), so a row that records an
-//      implementation stores that implementation's form. A row whose pair the
-//      load could not read arrives without stored forms.
+//      arrive as `AgentsIndexRow` (AGENTIDXFORM-01), so every row records an
+//      implementation and stores that implementation's form. A row whose pair
+//      the load could not read is an AG-4 corruption, so its scope is left
+//      (T-04-13). A row whose two stored blocks are the same is no swap.
 //   4. A file is rewritten only when it starts with the recorded block byte
 //      for byte; a file that starts with the active block only gets its row
 //      fixed; anything else (edited by the user, missing, foreign) is left
@@ -41,8 +42,10 @@
 //      target (NFR-1), never as a temporary file inside the watched agents
 //      folder. The index is saved last, so a failure before the save heals at
 //      the next load.
-//   6. A row that stores no grant forms is left as it is, with its file
-//      (RMV-05): only `reset` rebuilds an index an earlier release wrote.
+//   6. A row that stores no grant forms is never translated (RMV-05): the
+//      load drops it as a corruption, so its file and its scope's other rows
+//      stay as they are, and only `reset` rebuilds an index an earlier
+//      release wrote.
 //   7. Silent: the locked pass debug-logs every row it leaves, and
 //      `needsAgentGrantRewrite` debug-logs a candidate whose target fails
 //      containment or whose file it cannot read. Both write on the `mcp`
@@ -90,20 +93,27 @@ interface FormSwap {
 /**
  * The swap when the row stores the active form. AG-11 / GRANTFORMGAP-01: a
  * row may store no form for the active implementation; it then has no swap.
+ * RMV-05: neither has a row whose two blocks are the same, so its file and
+ * row stay as they are.
  */
 function swapTo(
   recorded: AgentGrantForm,
   active: AgentGrantForm | undefined,
 ): FormSwap | undefined {
-  return active === undefined ? undefined : { recorded, active };
+  if (active === undefined || active.frontmatter === recorded.frontmatter) {
+    return undefined;
+  }
+
+  return { recorded, active };
 }
 
 /**
  * A row's stored forms when the row records another form than `active` and
- * stores the active one. The recorded form is always stored (AGENTIDXFORM-01).
+ * stores a different active one. The recorded form is always stored
+ * (AGENTIDXFORM-01).
  */
 function storedSwap(row: AgentsIndexRow, active: McpImplementationId): FormSwap | undefined {
-  if (row.mcpImplementation === undefined || row.mcpImplementation === active) {
+  if (row.mcpImplementation === active) {
     return undefined;
   }
 

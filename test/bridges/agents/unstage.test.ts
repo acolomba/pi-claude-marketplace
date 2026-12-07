@@ -7,6 +7,8 @@ import test, { type TestContext } from "node:test";
 import { unstagePluginAgents } from "../../../extensions/pi-claude-marketplace/bridges/agents/unstage.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 
+import { PLAIN_BLOCK, sameGrantForms } from "./agent-grant-seeds.ts";
+
 import type {
   AgentsIndex,
   AgentsIndexEntry,
@@ -44,6 +46,7 @@ test("RMV-05 / AG-5: removes the plugin's current agents and keeps a pre-0.10 fi
     droppedFields: ["color"],
     droppedTools: ["WebFetch"],
     warnings: ["current warning"],
+    ...sameGrantForms(PLAIN_BLOCK, ["current warning"], ["WebFetch"]),
   };
   const legacyEntry: AgentsIndexEntry = {
     plugin: "acme",
@@ -56,6 +59,7 @@ test("RMV-05 / AG-5: removes the plugin's current agents and keeps a pre-0.10 fi
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(PLAIN_BLOCK),
   };
   const foreignEntry: AgentsIndexEntry = {
     plugin: "acme",
@@ -68,6 +72,7 @@ test("RMV-05 / AG-5: removes the plugin's current agents and keeps a pre-0.10 fi
     droppedFields: [],
     droppedTools: [],
     warnings: ["keep foreign"],
+    ...sameGrantForms(PLAIN_BLOCK, ["keep foreign"]),
   };
   const otherEntry: AgentsIndexEntry = {
     plugin: "other",
@@ -80,6 +85,7 @@ test("RMV-05 / AG-5: removes the plugin's current agents and keeps a pre-0.10 fi
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(PLAIN_BLOCK),
   };
   const storedIndex: AgentsIndex = {
     schemaVersion: 1,
@@ -142,7 +148,7 @@ test("returns no changes and keeps exact index bytes when the plugin has no entr
   // arrange
   const locations = await createScope(t, "agents-unstage-no-match-");
   const otherTarget = path.join(locations.agentsDir, "pi-claude-marketplace-other-agent.md");
-  const storedBytes = `{"schemaVersion":1,"agents":[{"plugin":"other","marketplace":"catalog","sourceAgent":"agent","generatedName":"pi-claude-marketplace-other-agent","sourcePath":"/plugins/other/agents/agent.md","targetPath":${JSON.stringify(otherTarget)},"sourceHash":"other-hash","droppedFields":[],"droppedTools":[],"warnings":[]}]}\n`;
+  const storedBytes = `{"schemaVersion":1,"agents":[{"plugin":"other","marketplace":"catalog","sourceAgent":"agent","generatedName":"pi-claude-marketplace-other-agent","sourcePath":"/plugins/other/agents/agent.md","targetPath":${JSON.stringify(otherTarget)},"sourceHash":"other-hash","droppedFields":[],"droppedTools":[],"warnings":[],"mcpImplementation":"adapter","mcpForms":{"adapter":{"frontmatter":"---\\nname: other\\n---\\n","warnings":[],"droppedTools":[]}}}]}\n`;
   await mkdir(locations.extensionRoot, { recursive: true });
   await writeFile(locations.agentsIndexPath, storedBytes);
 
@@ -181,6 +187,7 @@ test("treats a missing owned target as removed and makes the next call a fixed p
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   };
@@ -248,6 +255,7 @@ test("preserves a marker-bearing target outside the generated filename boundary"
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(PLAIN_BLOCK),
   };
   const storedIndex: AgentsIndex = { schemaVersion: 1, agents: [outsideEntry] };
   const expectedIndexBytes = `${JSON.stringify(storedIndex, null, 2)}\n`;
@@ -298,6 +306,7 @@ test("preserves an unreadable target and records its complete filesystem failure
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(PLAIN_BLOCK),
   };
   const storedIndex: AgentsIndex = { schemaVersion: 1, agents: [unreadableEntry] };
   const expectedIndexBytes = `${JSON.stringify(storedIndex, null, 2)}\n`;
@@ -369,6 +378,7 @@ test("keeps removal and failure ordering while preserving every failed index row
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(PLAIN_BLOCK),
   };
   const removedEntry: AgentsIndexEntry = {
     plugin: "acme",
@@ -381,6 +391,7 @@ test("keeps removal and failure ordering while preserving every failed index row
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(PLAIN_BLOCK),
   };
   const lockedEntry: AgentsIndexEntry = {
     plugin: "acme",
@@ -393,6 +404,7 @@ test("keeps removal and failure ordering while preserving every failed index row
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(PLAIN_BLOCK),
   };
   const missingEntry: AgentsIndexEntry = {
     plugin: "acme",
@@ -405,6 +417,7 @@ test("keeps removal and failure ordering while preserving every failed index row
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(PLAIN_BLOCK),
   };
   const markerlessEntry: AgentsIndexEntry = {
     plugin: "acme",
@@ -417,6 +430,7 @@ test("keeps removal and failure ordering while preserving every failed index row
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(PLAIN_BLOCK),
   };
   const storedIndex: AgentsIndex = {
     schemaVersion: 1,
@@ -496,6 +510,7 @@ test("surfaces an exact corrupt-row warning without normalizing an unmatched ind
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
       {
         plugin: "acme",
@@ -507,6 +522,7 @@ test("surfaces an exact corrupt-row warning without normalizing an unmatched ind
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   };

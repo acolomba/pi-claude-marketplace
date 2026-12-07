@@ -44,6 +44,7 @@ import {
   SymlinkRefusedError,
 } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { runPhases } from "../../../extensions/pi-claude-marketplace/transaction/phase-ledger.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { initGitTestCheckout } from "../../platform/git-test-repository.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { createRemovalOpsFake } from "../../platform/removal-ops-fake.ts";
@@ -1886,6 +1887,7 @@ test("AS-7: a retired foreign agent target is preserved while a distinct agent i
           droppedFields: [],
           droppedTools: [],
           warnings: [],
+          ...sameGrantForms(PLAIN_BLOCK),
         },
       ],
     }),
