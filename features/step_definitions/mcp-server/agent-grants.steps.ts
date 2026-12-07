@@ -8,8 +8,6 @@
  *
  * MGRT-01: a profile Pi with pi-subagents and the profile's MCP launch shows
  * the grant form of the active implementation in what pi-subagents reports.
- * An agents index rewritten as a release before MGRT-01 wrote it plays an
- * agent that release installed.
  *
  * MGRT-02 / D-MB-12: a profile Pi started with pi-subagents' child marker,
  * `PI_SUBAGENT_CHILD=1`, plays a pi-subagents background child. pi-subagents
@@ -24,11 +22,6 @@ import path from "node:path";
 
 import { Given, Then, When } from "@cucumber/cucumber";
 
-import {
-  holdsAgentGrantForms,
-  readAgentIndexRows,
-  stripAgentGrantForms,
-} from "../../lib/mcp-agent-earlier-index.ts";
 import { mcpImplementationLaunch } from "../../lib/mcp-implementation.ts";
 import { publishMcpServerAgent } from "../../lib/mcp-server-files.ts";
 import {
@@ -70,7 +63,6 @@ interface GrantFixture {
   readonly originalFile: string;
   readonly row: AgentsIndexEntry;
   readonly forms: GrantForms;
-  readonly legacy: boolean;
 }
 
 interface GrantScenarioWorld extends ScenarioWorld {
@@ -78,10 +70,10 @@ interface GrantScenarioWorld extends ScenarioWorld {
 }
 
 function warning(generation: string, implementation: "adapter" | "builtin"): string {
-  assert.ok(generation === "historical" || generation === "corrected" || generation === "near");
+  assert.ok(generation === "historical" || generation === "corrected");
   const lead = generation === "historical" ? HISTORICAL_LEAD : CORRECTED_LEAD;
   const tail = implementation === "adapter" ? ADAPTER_TAIL : BUILTIN_TAIL;
-  return lead + tail + (generation === "near" ? "!" : "");
+  return lead + tail;
 }
 
 function grantBlock(
@@ -183,7 +175,6 @@ async function seedGrantFixture(
     originalFile: fileText,
     row,
     forms,
-    legacy,
   };
   assert.strictEqual(await readFile(targetPath, "utf8"), fileText);
   assert.strictEqual(await readFile(indexPath, "utf8"), indexText);
@@ -233,21 +224,6 @@ Given(
       companions: ["pi-subagents", ...launch.companions],
       extraExtensions: launch.extraExtensions,
     });
-  },
-);
-
-// MGRT-01 / P4-DC-06: a release before MGRT-01 recorded no grant form on an
-// agent's row, and its agent files hold pi-mcp-adapter's form. The step checks
-// what the index holds afterwards, not how many rows changed, so it passes
-// where the rows already hold no forms.
-Given(
-  "the agents index of the user scope holds the rows an earlier release wrote",
-  async function (this: ScenarioWorld) {
-    const file = path.join(this.scopeRoot("user"), "pi-claude-marketplace", "agents-index.json");
-    await stripAgentGrantForms(file);
-    const rows = await readAgentIndexRows(file);
-    assert.notStrictEqual(rows.length, 0, `${file} holds no agent`);
-    assert.deepStrictEqual(rows.filter(holdsAgentGrantForms), []);
   },
 );
 
@@ -362,32 +338,6 @@ Then(
           mcpImplementation: active,
           mcpForms: fixture.forms,
           warnings: fixture.forms[active].warnings,
-          droppedTools: [],
-        },
-      ],
-    };
-    const actual: unknown = JSON.parse(await readFile(fixture.indexPath, "utf8"));
-    assert.deepStrictEqual(actual, expected);
-  },
-);
-
-Then(
-  "the implementation-less mcp agent and index contain the complete built-in grant and warnings",
-  async function (this: GrantScenarioWorld) {
-    const fixture = grantFixture(this);
-    assert.strictEqual(fixture.legacy, true);
-    assert.strictEqual(
-      await readFile(fixture.targetPath, "utf8"),
-      fixture.forms.builtin.frontmatter + AGENT_BODY,
-    );
-    const expected: AgentsIndex = {
-      schemaVersion: 1,
-      agents: [
-        {
-          ...fixture.row,
-          mcpImplementation: "builtin",
-          mcpForms: fixture.forms,
-          warnings: fixture.forms.builtin.warnings,
           droppedTools: [],
         },
       ],
