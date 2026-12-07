@@ -8,7 +8,7 @@ import {
 } from "../../extensions/pi-claude-marketplace/shared/notification-mcp.ts";
 
 describe("printable", () => {
-  test("AMIG-03 / D-PL3-14 a format character and a line feed render as their escapes", () => {
+  test("D-PL3-14: a format character and a line feed render as their escapes", () => {
     // act
     const rendered = printable("a\u202eb\nc");
 
@@ -16,7 +16,7 @@ describe("printable", () => {
     assert.strictEqual(rendered, String.raw`a\u202eb\u000ac`);
   });
 
-  test("AMIG-03 text with no control or format character is unchanged", () => {
+  test("D-PL3-14: text with no control or format character is unchanged", () => {
     // act
     const rendered = printable("helper@official");
 
@@ -270,7 +270,7 @@ describe("composeMcpConfigNoticesText", () => {
     );
   });
 
-  test("AMIG-03: line separators and format characters in plugin and server names render as \\u escapes in the other MCP config notices", () => {
+  test("AFILE-06, AVAR-04, AVAR-05, ANAME-07: line separators and format characters in plugin and server names render as \\u escapes in the other MCP config notices", () => {
     // arrange
     const names = {
       scope: "project",
