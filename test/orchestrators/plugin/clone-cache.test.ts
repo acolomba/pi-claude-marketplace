@@ -2569,6 +2569,7 @@ async function saveMarketplace(
       marketplace: {
         addedFromCwd: "/workspace",
         manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+        lastSuccessfulManifest: JSON.stringify({ name: "marketplace", plugins: [] }),
         marketplaceRoot,
         name: "marketplace",
         plugins: {},
