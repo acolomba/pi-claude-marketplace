@@ -619,6 +619,7 @@ function marketplaceRecord(options: {
     manifestPath: options.manifestPath,
     marketplaceRoot: options.marketplaceRoot,
     plugins: { ...(options.plugins ?? {}) },
+    lastSuccessfulManifest: JSON.stringify({ name: options.marketplace, plugins: [] }),
   };
 }
 
