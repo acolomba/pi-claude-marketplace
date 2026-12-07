@@ -3196,7 +3196,7 @@ ______________________________________________________________________
 
 Read-only detail surface. Renders the install-cascade always-marketplace-header form (mirrors `install`'s shape per INFO-02) with a per-plugin row at 2-space indent, optional description block hard-wrapped at col 4 / 66-col text width, then either per-kind component lists (sorted: `agents`, `commands`, `mcp`, `skills`, `workflows`) followed by an optional `requires:` line (ADET-01) and an optional `dependencies:` line LAST, OR the `components: not resolved` marker (INFO-05), itself followed by the same optional `dependencies:` line on the cold git-source row (D-01-32). INFO-02 + INFO-05 + INFO-07 lock the full state set below.
 
-Severity routing: every success state (installed / available / unavailable / installed-both-scopes / state-only-installed-both-scopes / components-not-resolved / state-only-installed / state-only-partially-installed / state-only-disabled-with-components / installed-with-missing-companion / installed-with-every-companion / partially-installed-with-mcp-status / installed-with-mcp-pending-approval / installed-with-mcp-not-loaded / installed-both-scopes-mcp-overridden) is `info` severity (no second arg to `ctx.ui.notify`); the `state-only-fetch-skipped` and `disabled-fetch-skipped` notes are the two `warning` states on this surface (the user asked for a fetch and the command did not do it); the three `(failed)` states (`{marketplace not added}` missing-marketplace, `{marketplace not added}` --scope mismatch, `{not in manifest}` missing-plugin with NO installation record) route to `error`. No reload-hint fires on any state (info surfaces are read-only per SNM-33).
+Severity routing: every success state (installed / available / unavailable / installed-both-scopes / state-only-installed-both-scopes / state-only-installed / state-only-partially-installed / state-only-disabled-with-components / installed-with-missing-companion / installed-with-every-companion / partially-installed-with-mcp-status / installed-with-mcp-pending-approval / installed-with-mcp-not-loaded / installed-both-scopes-mcp-overridden) is `info` severity (no second arg to `ctx.ui.notify`); the `state-only-fetch-skipped` and `disabled-fetch-skipped` notes are the two `warning` states on this surface (the user asked for a fetch and the command did not do it); the three `(failed)` states (`{marketplace not added}` missing-marketplace, `{marketplace not added}` --scope mismatch, `{not in manifest}` missing-plugin with NO installation record) route to `error`. No reload-hint fires on any state (info surfaces are read-only per SNM-33).
 
 Component lines (RMV-04, INFO-11, closed-catalog amendment): an installed row of any source kind takes its component lines from the installation record, not from the plugin's current files. So the lines show what the install put in place, also after the plugin's files change. They use the Pi-generated installed names: `<plugin>-<skill>` for skills, `<plugin>:<command>` for commands, and `pi-claude-marketplace-<plugin>-<agent>` for agents (D-96-01). The `hooks:` block, the `mcp:` line with its unset variables, the `requires:` line, and the note about unset required options come from the record too. The status and the reasons come from the record as well, as `list` shows them, so a change to the plugin's files changes neither; a failure to read the plugin's files adds its reason after the record's. The description and the notes about the plugin's files still come from the marketplace catalog. A plugin that is not installed shows the source names from its files. The example blocks below show the layout of each state; their component names are only examples.
 
@@ -3729,19 +3729,6 @@ The manifest loads in both scopes and declares the plugin in neither, and each s
 ● mp [user] <no autoupdate>
   ● alpha v1.0.0 (installed) {not in manifest}
     skills: alpha-skill
-```
-
-### Components not resolved (external source)
-
-Triggered when the plugin is not installed and its entry's `source` field parses as `npm` / `git-subdir` / `url` (any non-`path` kind), so `info` cannot read the source without `--fetch`. Per INFO-05 + NFR-5 the orchestrator deliberately does NOT fetch the external source; the renderer emits the marker line `components: not resolved` at 4-space indent (column 4) in place of per-kind component lists. The plugin row still carries its status and description; the marker is the structural signal that the component layout lives at an unsynced external location. An installed plugin never shows the marker, because its installation record lists its components (RMV-04). Severity `info`.
-
-<!-- catalog-state: components-not-resolved -->
-
-```text
-● remote-mp [user] <no autoupdate>
-  ● remote-plugin v1.0.0 (installed)
-    Remote plugin sourced from an external npm package.
-    components: not resolved
 ```
 
 ### Failure -- plugin not in manifest
