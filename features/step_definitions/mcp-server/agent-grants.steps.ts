@@ -38,11 +38,7 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-schema.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
 
-const HISTORICAL_LEAD =
-  "tools include MCP tools, which pi-subagents serves only to background children -- " +
-  "the agent runs in the background (`async: true`), where Claude Code runs it in the " +
-  "foreground; ";
-const CORRECTED_LEAD =
+const WARNING_LEAD =
   "tools include MCP tools, which require a pi-subagents background child -- " +
   "the agent runs in the background (`async: true`); ";
 const ADAPTER_TAIL = "a launch before pi-mcp-adapter has cached the server's tools still fails";
@@ -72,18 +68,11 @@ interface GrantScenarioWorld extends ScenarioWorld {
   grantFixture?: GrantFixture;
 }
 
-function warning(generation: string, implementation: "adapter" | "builtin"): string {
-  assert.ok(generation === "historical" || generation === "corrected");
-  const lead = generation === "historical" ? HISTORICAL_LEAD : CORRECTED_LEAD;
-  const tail = implementation === "adapter" ? ADAPTER_TAIL : BUILTIN_TAIL;
-  return lead + tail;
+function warning(implementation: "adapter" | "builtin"): string {
+  return WARNING_LEAD + (implementation === "adapter" ? ADAPTER_TAIL : BUILTIN_TAIL);
 }
 
-function grantBlock(
-  world: ScenarioWorld,
-  implementation: "adapter" | "builtin",
-  generation: string,
-): string {
+function grantBlock(world: ScenarioWorld, implementation: "adapter" | "builtin"): string {
   const sourcePath = path.join(
     world.tokens.home,
     "marketplaces/fixtures/plugins/demo/agents/runner.md",
@@ -108,7 +97,7 @@ function grantBlock(
     "  droppedFields: []",
     "  droppedTools: []",
     "  warnings:",
-    `    - ${warning(generation, implementation)}`,
+    `    - ${warning(implementation)}`,
     `    - ${OTHER_WARNING}`,
     "---",
     "",
@@ -125,11 +114,7 @@ async function replaceFixtureFile(file: string, text: string): Promise<void> {
   }
 }
 
-async function seedGrantFixture(
-  world: GrantScenarioWorld,
-  generation: string,
-  legacy: boolean,
-): Promise<void> {
+async function seedGrantFixture(world: GrantScenarioWorld, legacy: boolean): Promise<void> {
   const indexPath = path.join(world.scopeRoot("user"), "pi-claude-marketplace/agents-index.json");
   const targetPath = path.join(world.scopeRoot("user"), "agents", AGENT_FILE);
   const installed = JSON.parse(await readFile(indexPath, "utf8")) as AgentsIndex;
@@ -143,17 +128,17 @@ async function seedGrantFixture(
     held = "builtin";
   }
 
-  const adapter = grantBlock(world, "adapter", generation);
-  const builtin = grantBlock(world, "builtin", generation);
+  const adapter = grantBlock(world, "adapter");
+  const builtin = grantBlock(world, "builtin");
   const forms: GrantForms = {
     adapter: {
       frontmatter: adapter,
-      warnings: [warning(generation, "adapter"), OTHER_WARNING],
+      warnings: [warning("adapter"), OTHER_WARNING],
       droppedTools: [],
     },
     builtin: {
       frontmatter: builtin,
-      warnings: [warning(generation, "builtin"), OTHER_WARNING],
+      warnings: [warning("builtin"), OTHER_WARNING],
       droppedTools: [],
     },
   };
@@ -259,16 +244,16 @@ Given(
 );
 
 Given(
-  "the installed mcp agent holds the {word} warning for the other implementation",
-  async function (this: GrantScenarioWorld, generation: string) {
-    await seedGrantFixture(this, generation, false);
+  "the installed mcp agent holds an mcp warning for the other implementation",
+  async function (this: GrantScenarioWorld) {
+    await seedGrantFixture(this, false);
   },
 );
 
 Given(
-  "the installed mcp agent holds the {word} warning without implementation metadata",
-  async function (this: GrantScenarioWorld, generation: string) {
-    await seedGrantFixture(this, generation, true);
+  "the installed mcp agent holds an mcp warning without implementation metadata",
+  async function (this: GrantScenarioWorld) {
+    await seedGrantFixture(this, true);
   },
 );
 
