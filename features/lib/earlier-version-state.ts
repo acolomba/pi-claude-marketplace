@@ -75,6 +75,9 @@ export async function recordEarlierVersionMarketplace(args: {
     manifestPath: published.manifestPath,
     marketplaceRoot: published.root,
     plugins: {},
+    lastSuccessfulManifest: JSON.stringify(
+      JSON.parse(await readFile(published.manifestPath, "utf8")),
+    ),
   };
   const marketplaces = { ...objectMember(state, "marketplaces"), [name]: record };
   await mkdir(path.dirname(stateFile), { recursive: true });
