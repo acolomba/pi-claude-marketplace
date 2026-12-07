@@ -1950,6 +1950,96 @@ for (const { title, recorded, offered } of NOT_GROWN) {
   });
 }
 
+const PLUGIN_DIRECTORY = "anthropic-plugin-directory";
+
+/**
+ * The plugin directory lists `demo` 1.0.0 pinned at the commit its record
+ * holds, and the record's version, written while the catalog listed it
+ * unpinned, lacks the pin.
+ */
+async function stageDirectoryDemoAtRecordedPin(fixture: Fixture): Promise<ExtensionState> {
+  const mp = await stageMarketplace(fixture, PLUGIN_DIRECTORY, [
+    {
+      name: "demo",
+      source: { source: "url", url: DEMO_URL, sha: RECORDED_COMMIT },
+      version: "1.0.0",
+    },
+  ]);
+  const copy = await demoCopy(fixture, RECORDED_COMMIT);
+  return stateOf({
+    ...mp,
+    plugins: { demo: pluginRecord(copy, { resolvedSha: RECORDED_COMMIT }) },
+  });
+}
+
+test("GV-01: with no cached tree, a plugin directory entry pinned at the commit its record holds is not a move", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "directory-cold-held");
+  const state = await stageDirectoryDemoAtRecordedPin(fixture);
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepStrictEqual(plan, { moves: [], holds: [], declines: [] });
+});
+
+test("GV-01: a cached copy of a plugin directory entry pinned at the commit its record holds is not a move", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "directory-warm-held");
+  await stagePlugin(await demoCopy(fixture, RECORDED_COMMIT), "1.0.0");
+  const state = await stageDirectoryDemoAtRecordedPin(fixture);
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepStrictEqual(plan, { moves: [], holds: [], declines: [] });
+});
+
+test("GV-01 / BFILL-01: a grown plugin directory copy at the commit its record holds is a growth-only move", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "directory-warm-grown");
+  const copy = await demoCopy(fixture, RECORDED_COMMIT);
+  await stagePlugin(copy, "1.0.0");
+  await stageComponents(copy, ["skills"]);
+  const state = await stageDirectoryDemoAtRecordedPin(fixture);
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepStrictEqual(plan, {
+    moves: [
+      demoMove({
+        marketplace: PLUGIN_DIRECTORY,
+        toVersion: `1.0.0-${RECORDED_COMMIT.slice(0, 12)}`,
+        fromCommit: RECORDED_COMMIT,
+        toCommit: RECORDED_COMMIT,
+        revisionChanged: false,
+        grew: true,
+      }),
+    ],
+    holds: [],
+    declines: [],
+  });
+});
+
 test("D-10 / WCONV-01: a grown set whose candidate would drop components is declined for a clean record", async (t) => {
   // arrange
   const fixture = await createFixture(t, "growth-declined");

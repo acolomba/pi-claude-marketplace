@@ -137,11 +137,25 @@ export function declaredVersionWithPin(
  * GV-01: the commit a plugin of the `anthropic-plugin-directory` marketplace is
  * listed at, which Claude Code's `AZ` reads; any other plugin has none.
  */
-export function listedDirectoryPin(
+function listedDirectoryPin(source: ParsedSource, marketplaceName: string): string | undefined {
+  return isPluginDirectoryMarketplace(marketplaceName) ? sourcePin(source) : undefined;
+}
+
+/**
+ * GV-01: whether the catalog lists a plugin directory plugin at the commit its
+ * record holds. Claude Code's update counts such a plugin up to date with no
+ * fetch, whatever version the record names, so `update`, `list`, and the
+ * convergence plan that `pending`, the load, and `apply` share all read it as
+ * up to date. A record installed while the catalog listed the plugin unpinned
+ * keeps its version without the pin.
+ */
+export function holdsListedDirectoryPin(
   source: ParsedSource,
   marketplaceName: string,
-): string | undefined {
-  return isPluginDirectoryMarketplace(marketplaceName) ? sourcePin(source) : undefined;
+  recordedCommit: string | undefined,
+): boolean {
+  const pin = listedDirectoryPin(source, marketplaceName);
+  return pin !== undefined && pin === recordedCommit;
 }
 
 /** The commit a git source is pinned to; other sources carry no pin. */

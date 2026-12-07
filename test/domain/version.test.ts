@@ -7,9 +7,9 @@ import { describe, test, type TestContext } from "node:test";
 import {
   computeHashVersion,
   declaredVersionWithPin,
+  holdsListedDirectoryPin,
   isPluginDirectoryMarketplace,
   isSameVersion,
-  listedDirectoryPin,
   shaVersion,
   tagShaVersion,
   withoutTagCommit,
@@ -217,6 +217,7 @@ describe("computeHashVersion", () => {
 
 const FULL_SHA = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
 const PIN = "0123456789abcdef0123456789abcdef01234567";
+const OTHER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98";
 
 function githubSource(sha?: string): ParsedSource {
   return {
@@ -343,20 +344,29 @@ describe("isPluginDirectoryMarketplace", () => {
   });
 });
 
-describe("listedDirectoryPin", () => {
-  test("GV-01: a pinned plugin of the plugin directory is listed at its pin, any other at none", () => {
+describe("holdsListedDirectoryPin", () => {
+  test("GV-01: a plugin of the plugin directory listed at the commit its record holds is held, at another commit or none it is not", () => {
     // act
-    const pins = [
-      listedDirectoryPin(githubSource(PIN), "anthropic-plugin-directory"),
-      listedDirectoryPin(githubSource(PIN), "tools"),
-      listedDirectoryPin(githubSource(), "anthropic-plugin-directory"),
+    const held = [
+      holdsListedDirectoryPin(githubSource(PIN), "anthropic-plugin-directory", PIN),
+      holdsListedDirectoryPin(githubSource(PIN), "anthropic-plugin-directory", OTHER_COMMIT),
+      holdsListedDirectoryPin(githubSource(PIN), "anthropic-plugin-directory", undefined),
+      holdsListedDirectoryPin(githubSource(), "anthropic-plugin-directory", PIN),
     ];
 
     // assert
-    assert.deepStrictEqual(pins, [PIN, undefined, undefined]);
+    assert.deepStrictEqual(held, [true, false, false, false]);
   });
 
-  test("D-PL5-05: a hosted plugin source of the plugin directory is listed at none", () => {
+  test("GV-01: a plugin of any other marketplace pinned at the commit its record holds is not held", () => {
+    // act
+    const held = holdsListedDirectoryPin(githubSource(PIN), "tools", PIN);
+
+    // assert
+    assert.strictEqual(held, false);
+  });
+
+  test("D-PL5-05: a hosted plugin source of the plugin directory is not held", () => {
     // arrange
     const hosted: ParsedSource = {
       kind: "hosted",
@@ -365,10 +375,10 @@ describe("listedDirectoryPin", () => {
     };
 
     // act
-    const pin = listedDirectoryPin(hosted, "anthropic-plugin-directory");
+    const held = holdsListedDirectoryPin(hosted, "anthropic-plugin-directory", PIN);
 
     // assert
-    assert.strictEqual(pin, undefined);
+    assert.strictEqual(held, false);
   });
 });
 

@@ -722,6 +722,74 @@ test("GV-01: a pinned plugin directory entry with no mirror matches its record's
   });
 });
 
+test("GV-01: a plugin directory entry pinned at the commit its record holds lists as installed, though the record's version lacks the pin", async (testContext) => {
+  // arrange
+  const composeInstalledListRow = await loadComposeInstalledListRow();
+  const environment = await installedEnvironment(testContext);
+  const pin = "0123456789abcdef0123456789abcdef01234567";
+  const entry: ManifestPluginEntry = {
+    name: "cold-plugin",
+    source: { source: "url", url: WARM_URL, sha: pin },
+    version: "1.0.0",
+  };
+
+  // act
+  const row = await composeInstalledListRow({
+    ...environment,
+    pluginName: "cold-plugin",
+    pluginScope: "project",
+    marketplaceScope: "project",
+    marketplace: environment.marketplaceFor(pluginRecord({ version: "1.0.0", resolvedSha: pin }), {
+      plugin: "cold-plugin",
+      scope: "project",
+      name: "anthropic-plugin-directory",
+    }),
+    lookup: { kind: "declared", entry },
+  });
+
+  // assert
+  assert.deepStrictEqual(row, {
+    status: "installed",
+    name: "cold-plugin",
+    dependencies: [],
+    version: "1.0.0",
+    severity: "info",
+    needsReload: false,
+  });
+});
+
+test("GV-01: a plugin directory entry pinned at another commit than its record holds lists as upgradable", async (testContext) => {
+  // arrange
+  const composeInstalledListRow = await loadComposeInstalledListRow();
+  const environment = await installedEnvironment(testContext);
+  const entry: ManifestPluginEntry = {
+    name: "cold-plugin",
+    source: { source: "url", url: WARM_URL, sha: "0123456789abcdef0123456789abcdef01234567" },
+    version: "1.0.0",
+  };
+
+  // act
+  const row = await composeInstalledListRow({
+    ...environment,
+    pluginName: "cold-plugin",
+    pluginScope: "project",
+    marketplaceScope: "project",
+    marketplace: environment.marketplaceFor(
+      pluginRecord({ version: "1.0.0", resolvedSha: "fedcba9876543210fedcba9876543210fedcba98" }),
+      { plugin: "cold-plugin", scope: "project", name: "anthropic-plugin-directory" },
+    ),
+    lookup: { kind: "declared", entry },
+  });
+
+  // assert
+  assert.deepStrictEqual(row, {
+    status: "upgradable",
+    name: "cold-plugin",
+    reasons: [],
+    version: "1.0.0",
+  });
+});
+
 test("GV-01: a git plugin recorded at a release tag's commit is upgradable to its entry version without the commit", async (testContext) => {
   // arrange
   const composeInstalledListRow = await loadComposeInstalledListRow();
