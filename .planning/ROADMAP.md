@@ -98,7 +98,7 @@ after Phase 4.
 - [x] **Phase 3: Generation Stamp** - A scope of another generation gets one warning that names `reset` and is never changed, and no code converts an older `state.json` (completed 2026-12-06)
 - [x] **Phase 4: Load Without Migrations** - A load, `apply`, `pending`, and `autoapply` migrate nothing: no config written from state, no `mcp.json` move, and no command reads `mcp.json` (completed 2026-12-06)
 - [x] **Phase 5: Complete Records** - Every install writes every record field, and every reader takes MCP servers, hook entries, options, skill names, and agent grants from the record alone (completed 2026-12-07)
-- [ ] **Phase 6: Legacy Fence** - The small legacy branches are gone, and a lint rule keeps every legacy name and path inside `reset`
+- [x] **Phase 6: Legacy Fence** - The small legacy branches are gone, and a lint rule keeps every legacy name and path inside `reset` (completed 2026-12-07)
 - [ ] **Phase 7: Documentation** - The READMEs, the CHANGELOG, the recorded decisions, `AGENTS.md`, and the codebase map describe `reset` and the upgrade step
 
 <details>
@@ -362,12 +362,12 @@ after Phase 4.
 **Requirements**: RMV-06, RMV-07, RMV-08
 **Open questions**: The fence's form (an ESLint rule over identifiers and string literals, which can ban a name, where a fallow rule pack cannot, or another gate); its list of legacy names and paths; and which tests and feature files may name them, because the reset module's own tests and the reset scenarios need legacy fixtures.
 **Research flag**: None.
-**Notes**: RMV-06 lists the branches: `sha-<12>` versions, string sources and pre-hosted url sources in state, the legacy clone-URL lookup, the numbers-only marker defaults, the guard for unescaped entries, the missing-baseline fallback in `marketplace update`, and the kill path for children that an earlier release spawned. Each removal phase deleted its own tests; this phase runs RMV-08's final check over the whole tree.
+**Notes**: RMV-06 lists the branches: `sha-<12>` versions, string sources and pre-hosted url sources in state, the legacy clone-URL lookup, the numbers-only marker defaults, the guard for unescaped entries, the missing-baseline fallback in `marketplace update`, and the kill path for children that an earlier release spawned. Each removal phase deleted its own tests; this phase runs RMV-08's final check over the whole tree. The guard for unescaped entries stays: `mcp.json` entries an earlier release wrote outlive the generation gate until `reset`, and pi-mcp-adapter and Pi's built-in MCP read them directly (accepted deviation, see 06-VERIFICATION.md).
 **Success Criteria** (what must be TRUE):
   1. The `sha-<12>` versions, the string sources and pre-hosted url sources in state, the legacy clone-URL lookup, the numbers-only marker defaults, the guard for unescaped entries, the missing-baseline fallback in `marketplace update`, and the kill path for children an earlier release spawned are gone with their tests (RMV-06).
   2. A lint rule that `npm run check` runs fails when a legacy name or path appears outside the reset module and the tests the discuss step permits, and the tree passes it (RMV-07).
   3. No unit test, integration test, or feature file exercises removed behavior, the Phase 2 scenarios for a scope that 0.23.0 wrote still pass, and `npm run check` passes on the combined tree (RMV-08).
-**Plans**: 20/20 plans executed
+**Plans**: 20/20 plans complete
 - [x] 06-01-PLAN.md
 - [x] 06-02-PLAN.md
 - [x] 06-03-PLAN.md
@@ -396,7 +396,7 @@ after Phase 4.
 **Requirements**: DOC-01, DOC-02, DOC-03
 **Open questions**: None.
 **Research flag**: None.
-**Notes**: The `readme` and `changelog` skills govern the writing, and `README.es.md` stays in sync with `README.md`. Today `AGENTS.md` names IL-3 (the migration `console.warn`), NFR-10's `mcp.json` root "kept for legacy entries", and NFR-2's `apply` then `/reload`; `.planning/codebase/` names `persistence/migrate.ts`, `orchestrators/reconcile/mcp-migration.ts`, `bridges/mcp/legacy.ts`, the legacy MCP reader, and the AMIG-01 move. The version bump offer belongs to the pull request step.
+**Notes**: The `readme` and `changelog` skills govern the writing, and `README.es.md` stays in sync with `README.md`. Today `AGENTS.md` names IL-3 (the migration `console.warn`), NFR-10's `mcp.json` root "kept for legacy entries", and NFR-2's `apply` then `/reload`; `.planning/codebase/` names `persistence/migrate.ts`, `orchestrators/reconcile/mcp-migration.ts`, `bridges/mcp/legacy.ts`, the legacy MCP reader, and the AMIG-01 move. The version bump offer belongs to the pull request step. The `docs/` pages (`mcp-compatibility.md`, `output-catalog.md`, `workflows-compatibility.md`) still describe the AMIG-01 move and other removed behavior that Phase 6 left to this phase (06-VERIFICATION.md lists the lines).
 **Success Criteria** (what must be TRUE):
   1. `README.md` and each `README.*.md` translation document `reset`, `--scope`, `--keep-data`, and the upgrade step: run `/claude:plugin reset` in the first session after an upgrade (DOC-01).
   2. `CHANGELOG.md` records the `reset` command and the breaking change: a scope that an earlier release wrote must be reset before any other command works in it (DOC-02).
@@ -413,7 +413,7 @@ after Phase 4.
 | 3. Generation Stamp | 11/11 | Complete    | 2026-12-06 |
 | 4. Load Without Migrations | 5/5 | Complete    | 2026-12-06 |
 | 5. Complete Records | 12/12 | Complete    | 2026-12-07 |
-| 6. Legacy Fence | 20/20 | In Progress | - |
+| 6. Legacy Fence | 20/20 | Complete    | 2026-12-07 |
 | 7. Documentation | 0/TBD | Not started | - |
 
 ## Carried Forward
