@@ -1424,9 +1424,9 @@ export function isSameRevision(
 }
 
 /**
- * D-18-11: whether an enabled record already holds the candidate. A record made
- * before per-commit copies names the mutable mirror as its root, so the copy at
- * the same commit is a new revision and the swap re-anchors the record onto it.
+ * D-18-11: whether an enabled record already holds the candidate: the same
+ * revision at the root the record names. A candidate at the same revision under
+ * another root is new, so the swap re-anchors the record onto it.
  */
 export function isRecordedCandidate(
   record: PluginInstallRecord,

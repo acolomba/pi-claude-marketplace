@@ -52,8 +52,7 @@ export function convertAgentGrantForms(
   readonly agent: ConvertedAgent;
   readonly recorded: StoredGrantForms;
 } {
-  // MGRT-01: with no active implementation the file gets the adapter form,
-  // the form every earlier release wrote.
+  // MGRT-01: with no active implementation the file gets the adapter form.
   const fileForm: McpImplementationId =
     grantForms.active === "none" ? "adapter" : grantForms.active;
   const otherForm: McpImplementationId = fileForm === "builtin" ? "adapter" : "builtin";
