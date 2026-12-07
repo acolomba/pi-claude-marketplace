@@ -132,7 +132,7 @@ async function sweepWithoutRoot(
 
   return runSteps(options.outcomes, locations.scope, EMPTY_VIEW, [
     () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
-    () => removeLegacyMcpEntries(locations, legacyMcp.document, options.mcpConfigNotices),
+    () => removeMarkedMcpJsonEntries(locations, legacyMcp.document, options.mcpConfigNotices),
     () => removeOwnedAgents(locations.agentsDir),
   ]);
 }
@@ -177,7 +177,7 @@ async function sweepLocked(
 
   return runSteps(options.outcomes, locations.scope, view, [
     () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
-    () => removeLegacyMcpEntries(locations, legacyMcp.document, options.mcpConfigNotices),
+    () => removeMarkedMcpJsonEntries(locations, legacyMcp.document, options.mcpConfigNotices),
     () => removeRecordedWorkflows(locations, view.workflowNames),
     () => removeFormerWorkflows(locations, view.workflowNames),
     () => removeOwnedAgents(locations.agentsDir),
@@ -313,7 +313,7 @@ async function readLegacyMcp(
  * RST-05 / AFILE-04: removes the marked `mcp.json` entries, right after the
  * `mcp-adapter.json` ones, and keeps every entry of the user's.
  */
-async function removeLegacyMcpEntries(
+async function removeMarkedMcpJsonEntries(
   locations: ScopedLocations,
   document: McpConfigDoc | undefined,
   notices: McpConfigNotice[],
