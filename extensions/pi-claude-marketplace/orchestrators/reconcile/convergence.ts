@@ -26,7 +26,12 @@ import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { parsePluginSource } from "../../domain/source.ts";
-import { declaredVersionWithPin, isSameVersion, shaVersion } from "../../domain/version.ts";
+import {
+  declaredVersionWithPin,
+  holdsListedDirectoryPin,
+  isSameVersion,
+  shaVersion,
+} from "../../domain/version.ts";
 import { atCatalogVersion, isRecordedButDisabled } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -387,7 +392,10 @@ function coldGitOffer(
 /**
  * D-10 / GIT-01: a cached git tree moves when its version or commit differs.
  * The plugin root is not compared: an unpinned source answers with the
- * mirror, while the record names its per-commit copy.
+ * mirror, while the record names its per-commit copy. A plugin directory
+ * plugin that the catalog lists at the commit its record holds keeps its
+ * revision, because `update` and `apply` count it up to date (GV-01); only a
+ * grown supported set moves it.
  */
 async function gitOffer(
   source: GitBackedSource,
@@ -396,8 +404,9 @@ async function gitOffer(
   record: PluginRecord,
   marketplace: OfferMarketplace,
 ): Promise<Offer | undefined> {
+  const heldPin = holdsListedDirectoryPin(source, marketplace.marketplaceName, record.resolvedSha);
   if (candidate.kind === "cold" || candidate.resolvedSha === undefined) {
-    return coldGitOffer(source, entry, record, marketplace.marketplaceName);
+    return heldPin ? undefined : coldGitOffer(source, entry, record, marketplace.marketplaceName);
   }
 
   if (candidate.resolved.state === "unavailable") {
@@ -409,7 +418,7 @@ async function gitOffer(
   return {
     toVersion,
     toCommit: resolvedSha,
-    revisionChanged: !isSameRevision(record, toVersion, resolvedSha),
+    revisionChanged: !heldPin && !isSameRevision(record, toVersion, resolvedSha),
     resolved,
   };
 }

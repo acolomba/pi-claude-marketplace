@@ -52,12 +52,13 @@ function objectMember(holder: Record<string, unknown>, member: string): Record<s
 }
 
 /**
- * Records the dir marketplace `published` as `name` in the scope at
- * `scopeRoot`, added from `projectDir`, the way an earlier version's
- * `marketplace add` recorded it, and declares it in the scope's base config.
- * Returns the record it wrote.
+ * Records the dir marketplace `published` as `name` in the current-generation
+ * state file of the scope at `scopeRoot`, added from `projectDir`, and declares
+ * it in the scope's base config. `marketplace add` refuses a reserved name for
+ * such a source, so this is how a scenario holds a record under a name Claude
+ * Code refuses. Returns the record it wrote.
  */
-export async function recordEarlierVersionMarketplace(args: {
+export async function recordLocalMarketplace(args: {
   readonly scopeRoot: string;
   readonly scope: string;
   readonly projectDir: string;

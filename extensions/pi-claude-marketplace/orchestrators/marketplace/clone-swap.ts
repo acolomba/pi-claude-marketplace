@@ -14,8 +14,7 @@
 // SG-SSH-02: the freshness check and the re-clone each run over a
 // transport plan, as Claude Code's refresh lists and clones a source's URLs in
 // order. A marketplace refresh plans from the declared source with the
-// marketplace probe rule; the checkout's recorded `origin` picks no URL
-// (RMV-06).
+// marketplace probe rule; the checkout's recorded `origin` picks no URL.
 //
 // The same swap refreshes a marketplace checkout and a plugin mirror. A
 // marketplace swap writes the MA-12 ownership marker into staging; a mirror
@@ -103,7 +102,7 @@ export type RefreshPlans = Pick<CloneSwapArgs, "freshness" | "reclone" | "cloneS
  * (`planMarketplaceClone`), so an `owner/repo` source probes once for the
  * freshness list and once more for a re-clone, as Claude Code's refresh does,
  * and a url source lists and clones its clone URL alone. The source alone
- * picks the URL; the checkout's recorded origin picks none (RMV-06). Only a
+ * picks the URL; the checkout's recorded origin picks none. Only a
  * github source reads what forces HTTPS, so a url refresh never reads the
  * GitHub base (GHB-02). D-SG-40: the re-clone makes each attempt with
  * `cloneMarketplaceCheckout`, the shape `marketplace add` clones with, so a

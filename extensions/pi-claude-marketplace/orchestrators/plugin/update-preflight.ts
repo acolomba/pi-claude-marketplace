@@ -7,7 +7,7 @@ import {
   resolveStrict,
 } from "../../domain/plugin-resolver.ts";
 import { parsePluginSource } from "../../domain/source.ts";
-import { listedDirectoryPin, withoutTagCommit } from "../../domain/version.ts";
+import { holdsListedDirectoryPin, withoutTagCommit } from "../../domain/version.ts";
 import {
   isRecordedButDisabled,
   loadState,
@@ -1107,8 +1107,14 @@ function unchangedDirectoryPin(
   triaged: { readonly record: PluginStateRecord; readonly entry: PluginEntry },
 ): PluginUpdateUnchangedOutcome | undefined {
   const { record } = triaged;
-  const pin = listedDirectoryPin(parsePluginSource(triaged.entry.source), options.marketplace);
-  if (!options.policy.skipSameRevision || pin === undefined || pin !== record.resolvedSha) {
+  if (
+    !options.policy.skipSameRevision ||
+    !holdsListedDirectoryPin(
+      parsePluginSource(triaged.entry.source),
+      options.marketplace,
+      record.resolvedSha,
+    )
+  ) {
     return undefined;
   }
 

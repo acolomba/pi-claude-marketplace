@@ -677,7 +677,7 @@ test("AVAR-05: no deny-listed credential reaches pi-mcp-adapter's url or headers
   );
 });
 
-/** A working directory tail and the plugin text that, unsplit, would complete it into a marker. */
+/** A working directory tail and the plugin text that completes it into a marker. */
 interface PartialTriggerCwd {
   readonly cwd: string;
   readonly completion: string;
@@ -737,13 +737,13 @@ function projectDirHeaderRun(
   });
 }
 
-test("AVAR-03 / AVAR-05: a cwd tail that plugin text after ${CLAUDE_PROJECT_DIR} could complete into a marker is exported and leaks no credential", async () => {
+test("AVAR-05: a cwd tail that plugin text after ${CLAUDE_PROJECT_DIR} completes into a marker leaks no credential", async () => {
   // arrange
   const adapter = await loadAdapter();
   const expectedRuns = PARTIAL_TRIGGER_CWDS.map(({ cwd, completion }) => ({
     cwd,
-    exported: true,
-    output: `${cwd}${completion}ANTHROPIC_API_KEY}`,
+    exported: false,
+    output: `${completion}ANTHROPIC_API_KEY}`,
   }));
 
   // act

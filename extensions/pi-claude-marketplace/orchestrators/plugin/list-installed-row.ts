@@ -1,5 +1,9 @@
 import { parsePluginSource } from "../../domain/source.ts";
-import { declaredVersionWithPin, isSameVersion } from "../../domain/version.ts";
+import {
+  declaredVersionWithPin,
+  holdsListedDirectoryPin,
+  isSameVersion,
+} from "../../domain/version.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { isRecordedButDisabled, unreadableUserConfigOf } from "../../persistence/state-io.ts";
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
@@ -117,13 +121,25 @@ function catalogVersion(entry: ManifestPluginEntry, marketplaceName: string): st
  * version). The resolved verdict travels only when the row is upgradable; a
  * cold candidate or a throw carries none (the CR-01 "could not assert" degrade).
  * The verdict is the resolver's neutral one (D-P3-01); the list row takes the
- * active implementation's view of it.
+ * active implementation's view of it. A plugin directory plugin that the
+ * catalog lists at the commit its record holds is up to date, as `update`
+ * reads it (GV-01).
  */
 async function upgradeCandidate(
   manifestEntry: ManifestPluginEntry,
   source: RecordedServersSource,
 ): Promise<UpgradeCandidate> {
   const { marketplace } = source;
+  if (
+    holdsListedDirectoryPin(
+      parsePluginSource(manifestEntry.source),
+      marketplace.name,
+      source.record.resolvedSha,
+    )
+  ) {
+    return { upgradable: false };
+  }
+
   const candidate = await resolveListCandidate(
     manifestEntry,
     {
