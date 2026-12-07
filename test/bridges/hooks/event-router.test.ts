@@ -503,6 +503,7 @@ test(
     });
     await unlinkPidTable(userLocations);
     const persistedOrphan = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+      detached: process.platform !== "win32",
       env: allowlistedEnvironment([], {
         PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH: "router-persisted-orphan",
       }),
