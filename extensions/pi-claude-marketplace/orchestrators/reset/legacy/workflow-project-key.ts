@@ -1,4 +1,4 @@
-// domain/workflow-project-key.ts
+// orchestrators/reset/legacy/workflow-project-key.ts
 //
 // WPTH-03: byte-identical reimplementation of the host workflow engine's
 // private project-key derivation. The engine exposes no contract for it, so
@@ -69,9 +69,9 @@ function sanitizePathSegment(value: string): string {
  * The slug's character class is `[a-z0-9._-]` with every other run collapsed
  * to one dash, the dash strip runs over the result, and an empty result falls
  * back to the literal `project`. A lone `.` and a `..` are therefore
- * unreachable outputs and no path separator can survive, which is what lets
- * `persistence/locations.ts` join this value under the workflow home without
- * an async containment check (NFR-10).
+ * unreachable outputs and no path separator can survive, so the value cannot
+ * climb out of the workflow home it is joined under. `former-workflows.ts`
+ * still checks each leaf it joins below it with `assertPathInside` (NFR-10).
  */
 export function workflowProjectKey(cwd: string): string {
   const projectPath = path.resolve(cwd);
