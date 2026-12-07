@@ -1,6 +1,6 @@
 # Messaging Style Guide
 
-**Status:** Normative -- describes the structured notification contracts in `extensions/pi-claude-marketplace/shared/notification-types.ts`, `notification-grammar.ts`, `notification-summary.ts`, and `notification-dispatch.ts` as the binding contract for every user-visible message emitted by `pi-claude-marketplace`. **Audience:** Engineers authoring or reviewing `notify()` / `notifyUsageError()` call sites and the single sanctioned `console.warn` at `persistence/migrate.ts`.
+**Status:** Normative -- describes the structured notification contracts in `extensions/pi-claude-marketplace/shared/notification-types.ts`, `notification-grammar.ts`, `notification-summary.ts`, and `notification-dispatch.ts` as the binding contract for every user-visible message emitted by `pi-claude-marketplace`. **Audience:** Engineers authoring or reviewing `notify()` / `notifyUsageError()` call sites.
 
 ## Overview
 
@@ -167,7 +167,7 @@ The summary counts the rows that carry the severity of the notification, with th
 
 Wording (OUT-02 / D-02): `A` and singular `operation` at count 1, `Some` and plural `operations` otherwise. When the counted rows are all plugin rows or all marketplace rows, the sentence names that subject (e.g. `"A plugin operation has failed."`, `"Some plugin operations have failed."`, `"A marketplace operation has failed."`, `"A plugin operation needs attention."`). When the counted rows hold both plugin and marketplace rows, the sentence drops the subject and counts them together, as in `"Some operations have failed."` (D-03). A `marketplace-not-added` message and a failed `plugin-info` use the count-1 error sentence for their subject (GRAM-02), and `prune-committed-warning` uses the fixed sentence `"Prune committed; finalization needs attention."`. Because the summary is derived from the same `NotificationMessage` traversal that `computeSeverity` runs -- not from caller-supplied text -- it does not violate the "No top-level free text" invariant (D-17-09).
 
-PRD section 6.13 IL-2 (the one text output channel is `ctx.ui.notify`, and in the `json` and `rpc` modes the JSON strategy appends an entry in its place, JOUT-01) and IL-3 (single sanctioned `console.warn` at `persistence/migrate.ts`) apply. Direct `process.stdout` / `process.stderr` writes from command or bridge code remain forbidden.
+PRD section 6.13 IL-2 (the one text output channel is `ctx.ui.notify`, and in the `json` and `rpc` modes the JSON strategy appends an entry in its place, JOUT-01) applies. Direct `process.stdout` / `process.stderr` writes from command or bridge code remain forbidden.
 
 ## ES-5 Supersession Table (PRD section 6.12 ES-5 supersession; MSG-04)
 
@@ -181,7 +181,7 @@ This guide is the canonical contract for the five user-facing surfaces of PRD se
 | `MANUAL RECOVERY REQUIRED: …`            | `⊘ <resource> (manual recovery) {<reason>}` as a plugin row in its marketplace block (see "Inline per-plugin cause chains", MSG-MR-1 / MSG-MR-2) |
 | `(rollback partial: [<phase>] <msg>; …)` | `{rollback partial}` reason on the failed line + per-phase indented children (see "`rollbackPartial` as a sub-state of `failed`", MSG-RP-1)      |
 
-PRD section 6.13 IL-2 (the one text output channel is `ctx.ui.notify`, and in the `json` and `rpc` modes the JSON strategy appends an entry in its place, JOUT-01) and IL-3 (single sanctioned `console.warn` at `persistence/migrate.ts`) apply. The grammar of "Output Grammar Summary" and the severity rules of "Severity Routing" govern every emission via `ctx.ui.notify`; the legacy-migration `console.warn` retains sentence form. ES-1..ES-4 from PRD section 6.12 also apply unchanged -- this supersession is scoped strictly to ES-5's five marker strings.
+PRD section 6.13 IL-2 (the one text output channel is `ctx.ui.notify`, and in the `json` and `rpc` modes the JSON strategy appends an entry in its place, JOUT-01) applies. The grammar of "Output Grammar Summary" and the severity rules of "Severity Routing" govern every emission via `ctx.ui.notify`. ES-1..ES-4 from PRD section 6.12 also apply unchanged -- this supersession is scoped strictly to ES-5's five marker strings.
 
 > Note: No renderer arm emits an ES-5 legacy marker. The markers are deliberately ungated, by decision rather than by omission: a ban on strings no producer emits is not worth a test. The residual is accepted -- only the byte-equality of `test/architecture/catalog-uat/catalog-contract.test.ts` would catch a reintroduction, and only where the catalog records that row.
 
