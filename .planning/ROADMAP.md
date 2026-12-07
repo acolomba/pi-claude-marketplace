@@ -334,7 +334,7 @@ after Phase 4.
   3. The legacy reader of `orchestrators/mcp/recorded-servers.ts` and its `LegacyServersSource` type are gone from every caller (RMV-04).
   4. The session-start agent grants step switches each generated agent between the adapter and built-in grants from its agents-index row alone, and the legacy grant translation and the pre-0.10 marker appear in no module but `reset` (RMV-05).
   5. The tests and feature scenarios of the removed fallbacks are gone, and `npm run check` passes (GEN-05, RMV-04, RMV-05).
-**Plans**: 10/12 plans executed
+**Plans**: 11/12 plans executed
 **Wave 1**
 - [x] 05-01-PLAN.md — every record writer (the install state phase, the update swap, the disabled-update refresh, and the convergence placeholder) fills `hookEntries`, `mcpServerConfigs`, `mcpBundle`, `dependencyDisabled`, `userConfig`, and `compatibilityBasis` with `[]`, `[]`, `false`, `false`, `null`, and `"neutral"` when the plugin declares nothing, proven by load round-trip tests, while the schema still accepts their absence; the shared test seeds build complete records (GEN-05). Wave 1, autonomous.
 - [x] 05-02-PLAN.md — a staged skill whose file holds no stored names gets no alias: `legacyAliases` and `skillSuffix` go, with the scenario in `aliases.feature` (RMV-04). Wave 1, autonomous.
@@ -353,7 +353,7 @@ after Phase 4.
 - [x] 05-11-PLAN.md — `mcpServerConfigs` and `mcpBundle` become required and `recordedMcpServers` reads the record alone, keeping only the UF-1 refusal: the legacy reader, the re-resolved answer, the catch, and `UnreadableMcpServersReason` go, `LegacyServersSource` becomes `RecordedServersSource`, the scenarios and the helper that seeded a record without its servers go, and a reset-recovery outline shows that such a record leaves its scope `{unreadable}` until `reset` rebuilds it (GEN-05, RMV-04). Wave 3, autonomous.
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 05-12-PLAN.md — `hookEntries`, `compatibilityBasis`, `dependencyDisabled`, and `userConfig` become required, one commit per group: `info` lists hook entries from the record alone and its staged-hooks read and catalog state go, every stored verdict reads as neutral, `userConfig` holds `null` for no options, and the reset-recovery outline gains its last four rows (GEN-05, RMV-04). Wave 4, autonomous.
+- [x] 05-12-PLAN.md — `hookEntries`, `compatibilityBasis`, `dependencyDisabled`, and `userConfig` become required, one commit per group: `info` lists hook entries from the record alone and its staged-hooks read and catalog state go, every stored verdict reads as neutral, `userConfig` holds `null` for no options, and the reset-recovery outline gains its last four rows (GEN-05, RMV-04). Wave 4, autonomous.
 
 ### Phase 6: Legacy Fence
 
@@ -392,7 +392,7 @@ after Phase 4.
 | 2. Reset for Earlier Releases | 8/8 | Complete    | 2026-12-06 |
 | 3. Generation Stamp | 11/11 | Complete    | 2026-12-06 |
 | 4. Load Without Migrations | 5/5 | Complete    | 2026-12-06 |
-| 5. Complete Records | 10/12 | In Progress | - |
+| 5. Complete Records | 11/12 | In Progress | - |
 | 6. Legacy Fence | 0/TBD | Not started | - |
 | 7. Documentation | 0/TBD | Not started | - |
 
