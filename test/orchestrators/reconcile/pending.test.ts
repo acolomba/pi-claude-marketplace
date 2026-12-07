@@ -20,6 +20,7 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { test } from "node:test";
 
+import { parsePluginSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
   composePendingReport,
   notifyInvalidConfigs,
@@ -101,7 +102,7 @@ function stateBytes(
         [marketplace]: {
           name: marketplace,
           scope: "project",
-          source,
+          source: parsePluginSource(source),
           addedFromCwd: "/declared/cwd",
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
@@ -705,7 +706,7 @@ async function stagePlannedInstall(
         "mp-github": {
           name: "mp-github",
           scope: "project",
-          source: "acme/tools",
+          source: parsePluginSource("acme/tools"),
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot,
@@ -904,7 +905,7 @@ async function stageDependencyScope(
           tools: {
             name: "tools",
             scope: "project",
-            source: "acme/tools",
+            source: parsePluginSource("acme/tools"),
             addedFromCwd: cwd,
             manifestPath,
             marketplaceRoot,
