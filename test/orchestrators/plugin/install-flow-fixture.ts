@@ -282,6 +282,7 @@ export async function seedCatalogScope(
   const cwd = await mkdtemp(path.join(root, "install-upd-dep-"));
   const marketplaceRoot = path.join(cwd, "mp-src");
   await publishCatalog(marketplaceRoot, plugins);
+  const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
@@ -292,8 +293,9 @@ export async function seedCatalogScope(
         scope: "project",
         source: pathSource("./mp-src"),
         addedFromCwd: cwd,
-        manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+        manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: await readFile(manifestPath, "utf8"),
         plugins: {},
       },
     },
