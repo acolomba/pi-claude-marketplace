@@ -318,6 +318,7 @@ function marketplaceRecordIn(root: string, marketplaceName: string): Marketplace
     addedFromCwd: root,
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
+    lastSuccessfulManifest: JSON.stringify({ name: marketplaceName, plugins: [] }),
     plugins: {},
   };
 }
@@ -376,10 +377,11 @@ async function seedPrunableScope(scope: Scope, cwd: string): Promise<ExtensionSt
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const pluginRoot = path.join(marketplaceRoot, "plugins", "orphan");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "orphan", source: "./plugins/orphan" }] }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [{ name: "orphan", source: "./plugins/orphan" }],
+  });
+  await writeFile(manifestPath, catalog);
   await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
   await writeFile(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
@@ -398,6 +400,7 @@ async function seedPrunableScope(scope: Scope, cwd: string): Promise<ExtensionSt
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {
           orphan: {
             version: "1.0.0",
