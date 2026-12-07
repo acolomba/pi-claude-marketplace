@@ -161,6 +161,7 @@ test("MREC-01: replacing a record's compatibility removes the neutral basis besi
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
     mcpServerConfigs: [],
     mcpBundle: false,
   };
@@ -187,6 +188,7 @@ test("MREC-01: replacing a record's compatibility removes the neutral basis besi
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
     mcpServerConfigs: [],
     mcpBundle: false,
   });
@@ -203,6 +205,7 @@ test("MREC-01: replacing a record's compatibility with the neutral basis writes 
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
     mcpServerConfigs: [],
     mcpBundle: false,
   };
@@ -225,6 +228,7 @@ test("MREC-01: replacing a record's compatibility with the neutral basis writes 
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
     mcpServerConfigs: [],
     mcpBundle: false,
   });

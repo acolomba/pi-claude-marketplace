@@ -36,6 +36,7 @@ function installRecord(resolvedSource = "/abs/plugin-root"): PluginInstallRecord
     provenance: "explicit",
     installedAt: "2026-11-04T00:00:00.000Z",
     updatedAt: "2026-11-04T00:00:00.000Z",
+    hookEntries: [],
     mcpServerConfigs: [],
     mcpBundle: false,
   };

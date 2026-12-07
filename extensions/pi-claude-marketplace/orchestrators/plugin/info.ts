@@ -108,7 +108,7 @@ import {
   type Plural,
 } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
-import { PathContainmentError, assertPathInside } from "../../shared/path-safety.ts";
+import { assertPathInside } from "../../shared/path-safety.ts";
 import {
   narrowProbeError,
   narrowResolverNotes,
@@ -767,16 +767,15 @@ function projectDroppedHookEntries(dropped: readonly DroppedHook[]): readonly Ho
 }
 
 /**
- * MATCH-03 projectRoot fallback: the single `parseHooksConfig` invocation
- * both info-surface hook readers share, mirroring the resolver's
- * `readStandaloneHooks` call site.
+ * MATCH-03 projectRoot fallback: the info surface's one `parseHooksConfig`
+ * invocation, mirroring the resolver's `readStandaloneHooks` call site.
  *
  * `skipIfMap: true` short-circuits the `if`-predicate side-Map, so `compileIf`
  * is never invoked and `ifCtx` is never read -- the info surface consumes only
  * the parsed value. The context is nonetheless built from a REAL `cwd` supplied
  * by the caller rather than fabricated here, so the day `skipIfMap` is dropped
  * there is ONE place that decides which project root predicates compile
- * against, and callers that know their cwd already pass the right one.
+ * against.
  */
 function parseHooksForInfo(raw: string, cwd: string): HookConfigParseResult<null> {
   const ifCtx = { homedir: homedir(), cwd, projectRoot: cwd };
@@ -820,14 +819,13 @@ async function readHookSummaryEntries(
   // The manifest-backed call chain that reaches this reader does not thread the
   // command's `cwd` (only `ScopedLocations`, which does not carry one), so the
   // process cwd stands in. Inert today -- `parseHooksForInfo` never reads the
-  // context -- but it is the one remaining site that would need the real cwd if
-  // `skipIfMap` were ever dropped. The state-only reader below passes the
-  // command's own `cwd`.
+  // context -- but it is the one site that would need the real cwd if
+  // `skipIfMap` were ever dropped.
   const result = parseHooksForInfo(raw, process.cwd());
   if (!result.ok) {
     // The re-parse failure itself is already logged inside `parseHooksConfig`;
     // this call-site log adds the plugin path context that generic message
-    // lacks, mirroring `readStateOnlyHookEntries`'s own diagnostic logging.
+    // lacks.
     hookDebugLog(
       `info: hooks re-parse failed for ${path.join(pluginRoot, hooksConfigPath)}: ${result.reason}`,
     );
@@ -837,98 +835,6 @@ async function readHookSummaryEntries(
   const supported = projectHookSummaryEntries(parsed.value);
   const dropped = projectDroppedHookEntries(parsed.dropped);
   return [...supported, ...dropped];
-}
-
-/** The outcome of `readStateOnlyHookEntries`, discriminated by `kind`. */
-type StateOnlyHookRead =
-  | { readonly kind: "none" }
-  | { readonly kind: "listed"; readonly entries: readonly HookSummaryEntry[] }
-  | { readonly kind: "degraded"; readonly reason: ContentReason };
-
-/**
- * INFO-11 / D-96-03 / D-57-03 / NFR-10: reconstruct the hook inventory for a
- * record whose manifest entry is gone. The installation record carries only the
- * hooks container slug, so the entries survive nowhere but the MATERIALIZED
- * configuration the install ledger wrote at `<hooksDir>/<slug>/hooks.json`.
- * This is the only disk read the record arm performs, which is what makes a
- * row-level read reason attributable to hooks without a hooks-specific token.
- *
- * `resources.hooks[i]` is state-supplied data used as a path component, so
- * `assertPathInside` runs BEFORE `readFile` -- the same read-site chokepoint the
- * hooks hydrate path uses, mirroring the write-site guard. A corrupted record
- * carrying a traversal slug is refused, never opened.
- *
- * D-96-03 truthful split, carried by the RESULT DISCRIMINANT rather than by the
- * presence of an `entries` field: `none` is a real negative (the record names no
- * hooks container), `listed` is a completed read, and `degraded` is a container
- * that exists but could not be listed. An optional-field shape would let the caller
- * conflate the first and third, which is exactly the case where silence must
- * NOT read as verified absence. No failure shape fails the info block -- a throw
- * collapses through the shared `narrowProbeError` ladder and a `{ok:false}`
- * parse to `unparseable`, and the caller stamps that reason while every other
- * fact still renders.
- *
- * A failure returns immediately and discards entries collected from earlier
- * slugs: a half-listed hooks block claims a completeness it does not have,
- * which is a worse lie than omitting the block and naming the failure.
- */
-async function readStateOnlyHookEntries(
-  reader: PluginInfoReader,
-  slugs: readonly string[],
-  locations: ScopedLocations,
-  cwd: string,
-): Promise<StateOnlyHookRead> {
-  if (slugs.length === 0) {
-    return { kind: "none" };
-  }
-
-  // D-57-03: the install ledger writes zero or one slug today; iterate
-  // defensively for forward-compat, as the hydrate path does.
-  const entries: HookSummaryEntry[] = [];
-  for (const slug of slugs) {
-    try {
-      // D-57-03: composed inline rather than through the hooks bridge's
-      // `hookConfigPathFor`, which `bridges/hooks/index.ts` documents as a
-      // private helper the barrel deliberately does not re-export. The sibling
-      // read site (`bridges/hooks/event-router.ts`'s hydrate path) composes the
-      // same one-line join for the same reason. NFR-10 containment is carried
-      // by the `assertPathInside` chokepoint below, not by the composer.
-      const hooksJsonPath = path.join(locations.hooksDir, slug, "hooks.json");
-      // eslint-disable-next-line no-await-in-loop -- the first unparseable slug returns; zero or one slug today
-      await assertPathInside(locations.hooksDir, hooksJsonPath, "hooks.json info read");
-      // eslint-disable-next-line no-await-in-loop -- the first unparseable slug returns; zero or one slug today
-      const raw = await reader.readTextFile(hooksJsonPath);
-      const parsed = parseHooksForInfo(raw, cwd);
-      if (!parsed.ok) {
-        return { kind: "degraded", reason: "unparseable" };
-      }
-
-      // No `projectDroppedHookEntries` here: the materialized file IS the
-      // filtered supported subset the install ledger wrote, so its `dropped`
-      // list is empty by construction. The detail an unsupported handler would
-      // have carried was never persisted, and reconstructing it would be
-      // invention.
-      entries.push(...projectHookSummaryEntries(parsed.value));
-    } catch (err) {
-      // NFR-10: a containment refusal is NOT a disk hiccup, so it is named in
-      // the debug log before it collapses into the shared probe ladder. This
-      // mirrors the hooks hydrate read site, which logs the violation and
-      // returns rather than propagating.
-      //
-      // `derivePluginRootForInfo`'s sibling rule -- containment throws
-      // propagate unmasked -- deliberately does NOT apply here: this arm has no
-      // caller-side catch, so a rethrow would fail the entire read-only info
-      // block over one refused component kind. The rendered outcome stays the
-      // closed-set `{unreadable}` the catalog pins; only the diagnostic is new.
-      if (err instanceof PathContainmentError) {
-        hookDebugLog(`info: containment violation for hooks slug "${slug}": ${errorMessage(err)}`);
-      }
-
-      return { kind: "degraded", reason: narrowProbeError(err) };
-    }
-  }
-
-  return { kind: "listed", entries };
 }
 
 /**
@@ -1515,13 +1421,11 @@ async function buildBlock(args: {
   // (D-99-02a) is reachable only on the successful-read path and answers
   // `declared` or `absent`, never "unknown".
   const installed = await readInstalledRecord({
-    reader,
     env,
     locations,
     mpRecord,
     pluginName,
     mcpImplementation,
-    cwd,
   });
   const lookup = lookupDeclaredPlugin(manifest, pluginName);
   if (lookup.kind === "absent") {
@@ -1685,13 +1589,11 @@ interface InstalledRecordView {
  * whose state file holds `mpRecord` (UF-1).
  */
 async function readInstalledRecord(args: {
-  readonly reader: PluginInfoReader;
   readonly env: ClaudeEnv;
   readonly locations: ScopedLocations;
   readonly mpRecord: MarketplaceRecord;
   readonly pluginName: string;
   readonly mcpImplementation: ActiveMcpImplementation;
-  readonly cwd: string;
 }): Promise<InstalledRecordView | undefined> {
   const { locations, mpRecord, pluginName, mcpImplementation } = args;
   const record = ownValue(mpRecord.plugins, pluginName);
@@ -1704,7 +1606,7 @@ async function readInstalledRecord(args: {
     mcpImplementation,
   );
   const view = { record, verdict, mcpImplementation };
-  return { ...view, inventory: await composeRecordComponents(args, view) };
+  return { ...view, inventory: composeRecordComponents(args, view) };
 }
 
 /** Recognizes the stub used for an invalid marketplace entry. */
@@ -2024,8 +1926,7 @@ function buildStateOnlyInstalledRow(
     { pluginName, version: installed.record.version, description: undefined },
     {
       status: derivePersistedInstalledStatus(unsupported),
-      // INFO-10 / D-96-03: absence FIRST, then the kind tokens, and
-      // `recordInstalledRow` puts the hooks read marker LAST. `composeReasons`
+      // INFO-10: absence FIRST, then the kind tokens. `composeReasons`
       // joins in array order, and `narrowUnsupportedKinds` stays the sole
       // producer of the kind tokens (the same ordering rule
       // `list-installed-row.ts::composeInstalledListRow` implements).
@@ -2053,9 +1954,8 @@ interface InstalledCatalogFacts {
 /**
  * RMV-04 / INFO-11 / D-96-01: the row of an installed plugin. Its component
  * lines, its option note, and the MCP dependency of its `requires:` line come
- * from the record; the rest comes from `facts`. The record's hooks read
- * marker follows the catalog's reasons, and the record's option note follows
- * the catalog's advisories. `componentsResolved: true` is load-bearing --
+ * from the record; the rest comes from `facts`. The record's option note
+ * follows the catalog's advisories. `componentsResolved: true` is load-bearing --
  * `false` emits the `components: not resolved` marker, which would deny
  * components the record holds.
  */
@@ -2069,8 +1969,7 @@ function recordInstalledRow(
   inventory: RecordInventory,
 ): ComposedRow {
   const { description } = identity;
-  const reasons =
-    inventory.degraded === undefined ? facts.reasons : [...facts.reasons, inventory.degraded];
+  const { reasons } = facts;
   return {
     row: {
       status: facts.status,
@@ -2103,8 +2002,6 @@ function derivePersistedInstalledStatus(
 /** RMV-04: the components an installation record holds, as an installed row lists them. */
 interface RecordInventory {
   readonly components: Extract<PluginInfoRow, { componentsResolved: true }>["components"];
-  /** D-96-03: the reason a record without `hookEntries` gets when its staged hooks cannot be read. */
-  readonly degraded?: ContentReason;
   /**
    * D-P3-08 / P3-DC-24: the MCP dependency of the recorded servers, or the
    * adapter alone over the staged servers when they cannot be read.
@@ -2140,62 +2037,31 @@ interface RecordInventory {
  * D-PG10-06: the option note names the required options the record declares
  * with no default, from the record's stored `userConfig`.
  *
- * INFO-11 / D-96-03: hook entries come from `hookEntries`. A record without
- * them is the one case read from disk: its container slug names the staged
- * configuration, whose entries are read back. That read's failure surfaces as
- * the `degraded` reason the row appends rather than as a missing block the
- * operator cannot see. The read returns a discriminated result, so "no
- * container recorded", "container listed as empty" and "container unlistable"
- * cannot be conflated here.
+ * INFO-11 / RMV-04: hook entries come from `hookEntries` alone, in the order
+ * the record holds them, and no hooks file is opened.
  */
-async function composeRecordComponents(
-  args: {
-    readonly reader: PluginInfoReader;
-    readonly env: ClaudeEnv;
-    readonly pluginName: string;
-    readonly locations: ScopedLocations;
-    readonly cwd: string;
-  },
+function composeRecordComponents(
+  args: { readonly env: ClaudeEnv; readonly pluginName: string },
   installed: Omit<InstalledRecordView, "inventory">,
-): Promise<RecordInventory> {
-  const { reader, env, pluginName, locations, cwd } = args;
+): RecordInventory {
+  const { env, pluginName } = args;
   const { record } = installed;
   const agents = sortComponentNames(record.resources.agents);
   const commands = sortComponentNames(record.resources.prompts);
   const mcp = recordMcpEntries(pluginName, installed, env);
   const skills = sortComponentNames(record.resources.skills);
   const workflows = sortComponentNames(record.resources.workflows);
-  // D-100-03 / ENBL-12 read ladder: the record wins when it carries the key,
-  // the materialized file answers when it does not, and records self-heal on
-  // the next install, update, reinstall or enable (there is no backfill,
-  // D-100-09). A present-but-EMPTY key is a completed read of zero entries --
-  // it must reach the `listed` arm, not collapse to `none`.
-  //
-  // The record path composes no path and opens no file, so a present key
-  // strictly REDUCES the traversal surface of this row builder rather than
-  // adding to it; the `assertPathInside` chokepoint on the fallback path is
-  // unchanged and still runs before every read.
-  const hooksRead: StateOnlyHookRead =
-    record.hookEntries === undefined
-      ? await readStateOnlyHookEntries(reader, record.resources.hooks, locations, cwd)
-      : { kind: "listed", entries: hookSummaryEntriesFromPersisted(record.hookEntries) };
+  const hooks = hookSummaryEntriesFromPersisted(record.hookEntries);
 
   return {
     components: {
       ...(agents.length > 0 && { agents }),
       ...(commands.length > 0 && { commands }),
-      // A `listed` read with zero entries renders no `hooks:` line and adds no
-      // reason: the materialized configuration exists and genuinely declares
-      // nothing. That is a different fact from `none` (no container recorded)
-      // and from `degraded` (a container that could not be listed), and the
-      // discriminant is what keeps the three from collapsing into each other.
-      ...(hooksRead.kind === "listed" &&
-        hooksRead.entries.length > 0 && { hooks: hooksRead.entries }),
+      ...(hooks.length > 0 && { hooks }),
       ...(mcp.length > 0 && { mcp }),
       ...(skills.length > 0 && { skills }),
       ...(workflows.length > 0 && { workflows }),
     },
-    ...(hooksRead.kind === "degraded" && { degraded: hooksRead.reason }),
     mcpDependency: recordMcpDependency(installed.verdict.recorded, record),
     notes: unsetOptionNotes(recordedOptionsOf(record).unsetRequired),
   };

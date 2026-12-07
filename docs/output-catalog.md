@@ -3420,9 +3420,9 @@ The unsupported kinds come from the persisted `compatibility.unsupported` field 
     skills: alpha-skill
 ```
 
-### Success -- hooks listed from the materialized configuration (INFO-11)
+### Success -- hooks listed from the installation record (INFO-11)
 
-The installation record keeps only the name of the hooks container, not the hook entries. Thus the hook entries come from the materialized configuration that the extension wrote at install time, and not from the plugin's source declaration. The entries keep the order of the materialized file. The four name-list kinds are sorted, but the hook entries are not: their order is the order in which the author declared them. A tool event shows as `<event>(<matcher>)`; all other events show as `<event>`. Fidelity note: the materialized file holds only the supported subset that the install path kept. Thus this list can be shorter than the plugin's initial declaration, and the entries that the install path removed do not show. This limit is documented and not corrected, in the same manner as the D-96-01 name divergence above. Severity `info`; no reload-hint (read-only surface).
+The hook entries come from the record's `hookEntries` key, in the order that the record holds them. That order is the order in which the author declared them. The four name-list kinds are sorted, but the hook entries are not. A tool event shows as `<event>(<matcher>)`; all other events show as `<event>`. The record holds only the supported subset that the install kept (D-100-02). Thus this list can be shorter than the plugin's declaration, and the entries that the install removed do not show. Severity `info`; no reload-hint (read-only surface).
 
 <!-- catalog-state: state-only-installed-with-hooks -->
 
@@ -3432,18 +3432,6 @@ The installation record keeps only the name of the hooks container, not the hook
     hooks:
       Stop
       PreToolUse(Bash)
-    skills: alpha-skill
-```
-
-### Success -- recorded hooks that cannot be listed (D-96-03)
-
-The installation record names a hooks container, but the materialized configuration is missing, unreadable, or malformed. The `hooks:` line does not show, and the row carries the read reason as the LAST reason in the brace. Thus the operator can see that hook entries exist but that the command could not list them. This state can show one of four reasons: `source missing` (no such file), `permission denied` (the file cannot be opened), `unparseable` (the content is not valid JSON or it fails the schema), and `unreadable` (all other failures, which include the refusal of a container name that points outside the hooks directory). The reason is attributable to the hooks read because the materialized hooks configuration is the ONLY file that this state reads. If the record names NO hooks container, the `hooks:` line does not show and NO reason is added. Thus the two conditions -- no hooks, and hooks that cannot be listed -- are different on the screen. No read failure removes the remainder of the block: the status, the version, the other reasons, and the four name-list kinds all continue to show. Severity `info`; no reload-hint (read-only surface).
-
-<!-- catalog-state: state-only-installed-hooks-degraded -->
-
-```text
-● mp [user] <no autoupdate>
-  ● alpha v1.0.0 (installed) {not in manifest, source missing}
     skills: alpha-skill
 ```
 
@@ -3562,7 +3550,7 @@ A manifest that still declares the plugin supplies the description and the compo
 
 The state record carries the explicit `enabled: false` marker (ENBL-05), and the marketplace manifest loads correctly but does not declare the plugin. Every line comes from the installation record. The manifest declares nothing about this plugin, and the disable deleted the materialized artifacts (ENBL-02), thus neither can supply a line. Disable preserves the record's component inventory (ENBL-18), and that inventory is what this state reports.
 
-The hook entries come from the record's `hookEntries` key. For a disabled plugin this key is the ONLY source, because the materialized hooks configuration that the enabled states above read is gone. A record written before the key existed shows no `hooks:` line, because there is no file left to fall back to (D-100-03).
+The hook entries come from the record's `hookEntries` key, as in every installed state (D-100-03).
 
 No description line and no dependencies line show. The manifest is the only source of both, and this state does not reconstruct them -- the same limit that the `state-only-installed-single-scope` state above records.
 
@@ -3570,7 +3558,7 @@ This row can carry two kinds of reason: manifest absence, and the failure class 
 
 The version and the inventory can disagree. `/claude:plugin update` on a disabled plugin moves the version pin, the source and the compatibility block, and it changes no component (ENBL-02 keeps the disable in force, thus nothing is materialized). The inventory continues to describe the last installation. Thus, after `disable` then `update`, this row shows the new version above the components of the old one. The pin says what the next `enable` will install; the inventory says what the last install put on disk. Only `enable` makes the two agree.
 
-The example below carries no failure reason, because the record supplies its hook entries through the `hookEntries` key and the state reads no file. A record written before that key existed names a hooks container that the disable deleted, thus the read fails and the row adds the read reason -- `{not in manifest, source missing}` for the usual case. This is the same read, and the same four tokens, that the `state-only-installed-hooks-degraded` state above records for an enabled record (D-96-03). The list surface shows no such reason on its own disabled row, because that surface reads no file at all (ENBL-16 / D-100-07).
+The example below carries no failure reason, because the record supplies its hook entries through the `hookEntries` key and the state reads no file.
 
 Severity `info`; no reload-hint (read-only surface).
 

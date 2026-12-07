@@ -83,13 +83,7 @@ const CONVERGE_POLICY = {
 const ADMITTING_GATE: PreparePluginUpdateOptions["constraintGate"] = () =>
   Promise.resolve({ kind: "unconstrained" });
 
-/** A record written before GEN-05 completed it: the legacy fallback cases seed it. */
-type LegacyPluginRecord = Omit<
-  PluginRecord,
-  "hookEntries" | "dependencyDisabled" | "userConfig" | "compatibilityBasis"
->;
-
-function pluginRecord(version: string, enabled = true): LegacyPluginRecord {
+function installedRecord(version: string, enabled = true): PluginRecord {
   return {
     version,
     resolvedSource: "/previous/plugin",
@@ -106,15 +100,9 @@ function pluginRecord(version: string, enabled = true): LegacyPluginRecord {
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
     mcpServerConfigs: [],
     mcpBundle: false,
-  };
-}
-
-function installedRecord(version: string, enabled = true): PluginRecord {
-  return {
-    ...pluginRecord(version, enabled),
-    hookEntries: [],
     dependencyDisabled: false,
     userConfig: null,
     compatibilityBasis: "neutral",
@@ -985,7 +973,8 @@ test("does not rewrite an unchanged disabled pin", async (t) => {
 
 test("D-P3-02: a disabled update rewrites a legacy pin whose only change is the neutral basis", async (t) => {
   // arrange
-  const seed = await seedUpdate({ installed: pluginRecord("2.0.0", false) });
+  const { compatibilityBasis: _basis, ...legacy } = installedRecord("2.0.0", false);
+  const seed = await seedUpdate({ installed: legacy });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const state = await loadState(seed.locations.extensionRoot);
   const record = state.marketplaces.mp?.plugins.hello;
@@ -1003,10 +992,8 @@ test("D-P3-02: a disabled update rewrites a legacy pin whose only change is the 
     {
       partition: "unchanged",
       refreshed: {
-        ...pluginRecord("2.0.0", false),
+        ...installedRecord("2.0.0", false),
         resolvedSource: seed.pluginRoot,
-        compatibilityBasis: "neutral",
-        userConfig: null,
         updatedAt: refreshed?.updatedAt,
       },
     },

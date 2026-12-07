@@ -103,14 +103,9 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // record written before GV-01, whose `version` is the tag's semver itself.
   resolvedVersion: Type.Optional(Type.String()),
   // D-100-01 / ENBL-10: the supported hook entries the install materialized.
-  // OPTIONAL and additive -- NO schemaVersion bump (the resolvedSha
-  // precedent), so a record without it loads unchanged.
-  //
-  // ABSENCE MEANS "this record predates the key": the reader falls through to
-  // the materialized-file read. That is a DIFFERENT fact from a present empty
-  // array, which means "this plugin declares no supported hooks" -- a
-  // completed answer carrying zero entries. Records self-heal on the next
-  // install, update, reinstall or enable; there is no backfill (D-100-09).
+  // REQUIRED (GEN-05): every install writes it, `[]` for a plugin that
+  // declares no supported hook, and a record without it fails validation
+  // (fail closed).
   //
   // Two payload boundaries, both enforced by PERSISTED_HOOK_ENTRY_SCHEMA
   // above: the entries are the SUPPORTED subset only (D-100-02), and no
@@ -119,7 +114,7 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   //
   // Named for the entries themselves because `resources.hooks` already holds
   // a different fact -- the hooks CONTAINER slug.
-  hookEntries: Type.Optional(Type.Array(PERSISTED_HOOK_ENTRY_SCHEMA)),
+  hookEntries: Type.Array(PERSISTED_HOOK_ENTRY_SCHEMA),
   // LOAD-02 / D-06-01: the record is disabled as a CONSEQUENCE of a
   // declaration the load-time check found unsatisfied, not by a user choice.
   // OPTIONAL and additive -- NO schemaVersion bump (the resolvedSha /

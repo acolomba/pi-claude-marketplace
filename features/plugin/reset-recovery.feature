@@ -315,3 +315,4 @@ Feature: Plugin reset recovery
       | member           |
       | mcpServerConfigs |
       | mcpBundle        |
+      | hookEntries      |
