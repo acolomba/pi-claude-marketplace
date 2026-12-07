@@ -30,15 +30,15 @@
 - [x] **GEN-02**: A load that finds another generation in a scope prints one warning that names `/claude:plugin reset`, changes nothing in that scope, and never throws, with or without `autoapply`. Whether that scope still gives its staged skills and commands to the load is per discuss.
 - [x] **GEN-03**: In a scope of another generation, every command except `reset` and `help` refuses with the same remedy and changes nothing.
 - [x] **GEN-04**: A scope with no `state.json` is of the current generation, so a fresh install prints no warning.
-- [ ] **GEN-05**: Every install writes every field that a current record can carry, so no reader treats a missing field as a record that predates the field.
+- [x] **GEN-05**: Every install writes every field that a current record can carry, so no reader treats a missing field as a record that predates the field.
 
 ### Removal (RMV)
 
 - [x] **RMV-01**: No code converts an older `state.json`. The legacy fills, the background rewrite, its `console.warn`, and the rule-pack exemption for it are gone.
 - [x] **RMV-02**: No code outside `reset` writes `claude-plugins.json` from state. The first-run migration leaves the load, `apply`, `pending`, and `autoapply`.
 - [x] **RMV-03**: The load-time move from `mcp.json` to `mcp-adapter.json` and its notice are gone, and install, update, and uninstall no longer read `mcp.json`.
-- [ ] **RMV-04**: Every reader takes a record's MCP servers, hook entries, options, and skill names from the record alone, and re-resolves none of them from plugin files.
-- [ ] **RMV-05**: The legacy agent grant translation and the pre-0.10 agent marker exist only in `reset`.
+- [x] **RMV-04**: Every reader takes a record's MCP servers, hook entries, options, and skill names from the record alone, and re-resolves none of them from plugin files.
+- [x] **RMV-05**: The legacy agent grant translation and the pre-0.10 agent marker exist only in `reset`.
 - [ ] **RMV-06**: The smaller legacy branches are gone: `sha-<12>` versions, string sources and pre-hosted url sources in state, the legacy clone-URL lookup, the numbers-only marker defaults, the guard for unescaped entries, the missing-baseline fallback in `marketplace update`, and the kill path for children that an earlier release spawned.
 - [ ] **RMV-07**: A lint rule keeps legacy names and paths inside the `reset` module, and the check fails when one appears anywhere else.
 - [ ] **RMV-08**: The tests and feature files of the removed behavior are deleted, and `npm run check` passes.
@@ -78,12 +78,12 @@ None.
 | GEN-02 | Phase 3 | Complete |
 | GEN-03 | Phase 3 | Complete |
 | GEN-04 | Phase 3 | Complete |
-| GEN-05 | Phase 5 | Pending |
+| GEN-05 | Phase 5 | Complete |
 | RMV-01 | Phase 3 | Complete |
 | RMV-02 | Phase 4 | Complete |
 | RMV-03 | Phase 4 | Complete |
-| RMV-04 | Phase 5 | Pending |
-| RMV-05 | Phase 5 | Pending |
+| RMV-04 | Phase 5 | Complete |
+| RMV-05 | Phase 5 | Complete |
 | RMV-06 | Phase 6 | Pending |
 | RMV-07 | Phase 6 | Pending |
 | RMV-08 | Phase 6 | Pending |

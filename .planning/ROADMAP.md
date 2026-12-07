@@ -97,7 +97,7 @@ after Phase 4.
 - [x] **Phase 2: Reset for Earlier Releases** - `reset` also removes what earlier releases left, and writes `claude-plugins.json` from the old state when a scope has none (completed 2026-12-06)
 - [x] **Phase 3: Generation Stamp** - A scope of another generation gets one warning that names `reset` and is never changed, and no code converts an older `state.json` (completed 2026-12-06)
 - [x] **Phase 4: Load Without Migrations** - A load, `apply`, `pending`, and `autoapply` migrate nothing: no config written from state, no `mcp.json` move, and no command reads `mcp.json` (completed 2026-12-06)
-- [ ] **Phase 5: Complete Records** - Every install writes every record field, and every reader takes MCP servers, hook entries, options, skill names, and agent grants from the record alone
+- [x] **Phase 5: Complete Records** - Every install writes every record field, and every reader takes MCP servers, hook entries, options, skill names, and agent grants from the record alone (completed 2026-12-07)
 - [ ] **Phase 6: Legacy Fence** - The small legacy branches are gone, and a lint rule keeps every legacy name and path inside `reset`
 - [ ] **Phase 7: Documentation** - The READMEs, the CHANGELOG, the recorded decisions, `AGENTS.md`, and the codebase map describe `reset` and the upgrade step
 
@@ -334,7 +334,7 @@ after Phase 4.
   3. The legacy reader of `orchestrators/mcp/recorded-servers.ts` and its `LegacyServersSource` type are gone from every caller (RMV-04).
   4. The session-start agent grants step switches each generated agent between the adapter and built-in grants from its agents-index row alone, and the legacy grant translation and the pre-0.10 marker appear in no module but `reset` (RMV-05).
   5. The tests and feature scenarios of the removed fallbacks are gone, and `npm run check` passes (GEN-05, RMV-04, RMV-05).
-**Plans**: 11/12 plans executed
+**Plans**: 12/12 plans complete
 **Wave 1**
 - [x] 05-01-PLAN.md — every record writer (the install state phase, the update swap, the disabled-update refresh, and the convergence placeholder) fills `hookEntries`, `mcpServerConfigs`, `mcpBundle`, `dependencyDisabled`, `userConfig`, and `compatibilityBasis` with `[]`, `[]`, `false`, `false`, `null`, and `"neutral"` when the plugin declares nothing, proven by load round-trip tests, while the schema still accepts their absence; the shared test seeds build complete records (GEN-05). Wave 1, autonomous.
 - [x] 05-02-PLAN.md — a staged skill whose file holds no stored names gets no alias: `legacyAliases` and `skillSuffix` go, with the scenario in `aliases.feature` (RMV-04). Wave 1, autonomous.
@@ -392,7 +392,7 @@ after Phase 4.
 | 2. Reset for Earlier Releases | 8/8 | Complete    | 2026-12-06 |
 | 3. Generation Stamp | 11/11 | Complete    | 2026-12-06 |
 | 4. Load Without Migrations | 5/5 | Complete    | 2026-12-06 |
-| 5. Complete Records | 11/12 | In Progress | - |
+| 5. Complete Records | 12/12 | Complete    | 2026-12-07 |
 | 6. Legacy Fence | 0/TBD | Not started | - |
 | 7. Documentation | 0/TBD | Not started | - |
 

@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: new-backwards-compatibility
 milestone_name: New Backwards Compatibility
-current_phase: 05
-current_phase_name: Complete Records
+current_phase: 06
+current_phase_name: Legacy Fence
 status: planning
-stopped_at: Phase 4 complete, ready to plan Phase 05
-last_updated: "2026-12-06T21:32:10.507Z"
-last_activity: 2026-12-06
-last_activity_desc: Phase 4 complete, transitioned to Phase 05
-state_head: ed2ffbc53c799137562e332b0f01e8c94748da0c
+stopped_at: Phase 5 complete, ready to plan Phase 06
+last_updated: "2026-12-07T08:32:36.253Z"
+last_activity: 2026-12-07
+last_activity_desc: Phase 5 complete, transitioned to Phase 06
+state_head: e955f2c255fc6e0d726901658ab89b79fcf0da65
 progress:
   total_phases: 7
-  completed_phases: 4
-  total_plans: 32
-  completed_plans: 32
-  percent: 57
+  completed_phases: 5
+  total_plans: 44
+  completed_plans: 43
+  percent: 71
 ---
 
 # Project State
@@ -31,10 +31,10 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 05 — Complete Records
+Phase: 06 — Legacy Fence
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-06 — Phase 4 complete, transitioned to Phase 05
+Last activity: 2026-12-07 — Phase 5 complete, transitioned to Phase 06
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -1425,7 +1425,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-05T20:30:00.000Z
-Stopped at: Phase 4 complete, ready to plan Phase 05
+Stopped at: Phase 5 complete, ready to plan Phase 06
 Resume file: None
 
 ### Phase 2 completion-helper notes
