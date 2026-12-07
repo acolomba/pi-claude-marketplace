@@ -97,6 +97,21 @@ Run a plugin:
 /pr-review-toolkit:review-pr
 ```
 
+### Upgrading
+
+After you upgrade the extension, run reset in the first session, then reload:
+
+```text
+/claude:plugin reset
+/reload
+```
+
+Until you run reset, each load shows one warning for each scope that an earlier release wrote. A load is the start of a session or a `/reload`. Every `/claude:plugin` command except `reset`, `help`, and `reload` refuses and changes nothing. The skills and commands that the earlier release staged still load.
+
+Reset deletes the data directory of every plugin in the scope. Keep the plugin data with `--keep-data`.
+
+The project scope belongs to one project. Any other project shows its own warning until you run reset in that project.
+
 ### Name mapping
 
 This extension gives each plugin command, skill, and MCP server a name in Pi. A command or skill also answers to the names that Claude Code gives it. These names are its aliases.
@@ -535,6 +550,34 @@ Reload Pi with a command: `/claude:plugin reload`. In Pi's terminal, it does wha
 ```text
 /claude:plugin reload
 ```
+
+Reset deletes what this extension built for a scope, then builds it again from the scope's config files.
+
+```text
+/claude:plugin reset
+/claude:plugin reset --scope project
+/claude:plugin reset --scope user --keep-data
+```
+
+Reset removes these items from the scope:
+
+- the extension's state, clones, caches, and staged skills and commands
+- the agent files that the extension generated
+- the extension's entries in `mcp-adapter.json` and `mcp.json`
+- the workflow files that the extension saved
+- the extension's servers in Pi's built-in MCP
+
+It also removes what an earlier release of the extension left in these places. Your own agents, MCP servers, and workflows stay.
+
+Then reset adds every marketplace and installs every plugin that `claude-plugins.json` and `claude-plugins.local.json` declare, as `apply` does. A plugin installs at the marketplace's current version, unless its config entry names a version. A plugin with `"enabled": false` installs disabled. A plugin's dependencies install with it. Reset never installs with `--partial`, so a plugin that needs it shows as failed in the result, and you install it after the reset with `/claude:plugin install --partial <plugin>@<marketplace>`.
+
+Reset never changes a config file that exists. If the scope has installation records but no `claude-plugins.json`, reset first writes that file from the records. If reset cannot read the records, it changes nothing in the scope.
+
+With no `--scope`, reset runs on the project scope, then on the user scope.
+
+Reset deletes the data directory of every plugin in the scope, and it asks for no confirmation. Keep the plugin data with `--keep-data`.
+
+Run `/reload` after reset, as after `apply`.
 
 #### Remote plugins
 
