@@ -78,6 +78,12 @@ function pluginRecord(overrides: Partial<PluginInstallRecord> = {}): PluginInsta
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-02T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     ...overrides,
   };
 }
@@ -502,6 +508,9 @@ describe("promotion", () => {
     const { ctx, run } = makeCtx();
     const record = pluginRecord({
       provenance: "dependency",
+      mcpServerConfigs: [
+        { name: "mcp", config: { type: "sse", url: "https://mcp.example.com/sse" } },
+      ],
       resources: { ...EMPTY_RESOURCES, agents: ["agent"], mcpServers: ["mcp"] },
     });
 
