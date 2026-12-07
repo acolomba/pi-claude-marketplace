@@ -523,6 +523,12 @@ interface RecordSeed {
   readonly agents?: readonly string[];
   readonly mcpServers?: readonly string[];
   readonly hooks?: readonly string[];
+  /**
+   * The fields a record written before GEN-05 lacks, for the cases that pin a
+   * reader fallback RMV-04 removes. The flip deletes those cases and this
+   * option together.
+   */
+  readonly earlierRecordOmits?: readonly ("mcpServerConfigs" | "userConfig")[];
 }
 
 /**
@@ -539,7 +545,7 @@ function impliedSupported(seed: RecordSeed): string[] {
 }
 
 function pluginRecord(seed: RecordSeed): PluginRecord {
-  return {
+  const record: PluginRecord = {
     version: "1.0.0",
     resolvedSource: seed.pluginRoot,
     compatibility: {
@@ -557,13 +563,22 @@ function pluginRecord(seed: RecordSeed): PluginRecord {
       workflows: [],
     },
     enabled: seed.enabled ?? true,
-    ...(seed.dependencyDisabled !== undefined && {
-      dependencyDisabled: seed.dependencyDisabled,
-    }),
     provenance: "explicit",
     installedAt: RECORDED_AT,
     updatedAt: RECORDED_AT,
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: seed.dependencyDisabled ?? false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
+  const omits = new Set<string>(seed.earlierRecordOmits);
+  return omits.size === 0
+    ? record
+    : (Object.fromEntries(
+        Object.entries(record).filter(([field]) => !omits.has(field)),
+      ) as PluginRecord);
 }
 
 /** Populate one lifecycle owner with an observable project-scope route. */
@@ -5136,7 +5151,7 @@ describe("applyReconcile", () => {
     ]);
     const record = await recordFor(project, "mp", "deploy-kit");
     assert.equal(record?.enabled, false);
-    assert.equal(Object.hasOwn(record ?? {}, "dependencyDisabled"), false);
+    assert.equal(record?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -5250,7 +5265,7 @@ describe("applyReconcile", () => {
     ]);
     const record = await recordFor(project, "mp", "deploy-kit");
     assert.equal(record?.enabled, false);
-    assert.equal(Object.hasOwn(record ?? {}, "dependencyDisabled"), false);
+    assert.equal(record?.dependencyDisabled, false);
     assert.equal(await readFile(project.stateJsonPath, "utf8"), stateBytes);
     assert.equal((await stat(project.stateJsonPath)).mtimeMs, stateModifiedAt);
     assert.deepStrictEqual(clonedUrls(), []);
@@ -5916,7 +5931,7 @@ describe("applyReconcile", () => {
     ]);
     const record = await recordFor(project, "mp", "deploy-kit");
     assert.equal(record?.enabled, true);
-    assert.equal(Object.hasOwn(record ?? {}, "dependencyDisabled"), false);
+    assert.equal(record?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -5990,7 +6005,7 @@ describe("applyReconcile", () => {
     assert.equal(secretsVault?.enabled, true);
     const deployKit = await recordFor(project, "mp", "deploy-kit");
     assert.equal(deployKit?.enabled, true);
-    assert.equal(Object.hasOwn(deployKit ?? {}, "dependencyDisabled"), false);
+    assert.equal(deployKit?.dependencyDisabled, false);
     assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), declaration);
     assert.equal(await pathExists(project.localConfigJsonPath), false);
     assert.deepStrictEqual(clonedUrls(), []);
@@ -6340,7 +6355,7 @@ describe("applyReconcile", () => {
     ]);
     const deployKit = await recordFor(project, "mp", "deploy-kit");
     assert.equal(deployKit?.enabled, true);
-    assert.equal(Object.hasOwn(deployKit ?? {}, "dependencyDisabled"), false);
+    assert.equal(deployKit?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -6949,7 +6964,7 @@ describe("applyReconcile", () => {
     assert.equal(helper?.provenance, "dependency");
     const deployKit = await recordFor(project, "mp", "deploy-kit");
     assert.equal(deployKit?.enabled, true);
-    assert.equal(Object.hasOwn(deployKit ?? {}, "dependencyDisabled"), false);
+    assert.equal(deployKit?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -7038,7 +7053,7 @@ describe("applyReconcile", () => {
     assert.equal(secretsVault?.provenance, "dependency");
     const deployKit = await recordFor(project, "mp", "deploy-kit");
     assert.equal(deployKit?.enabled, true);
-    assert.equal(Object.hasOwn(deployKit ?? {}, "dependencyDisabled"), false);
+    assert.equal(deployKit?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -7128,7 +7143,7 @@ describe("applyReconcile", () => {
       records.map((record) => [record?.enabled, record?.dependencyDisabled]),
       [
         [true, false],
-        [true, undefined],
+        [true, false],
         [false, true],
       ],
     );
@@ -7208,7 +7223,7 @@ describe("applyReconcile", () => {
     assert.ok(message.includes("state.json (failed)"));
     const deployKit = await recordFor(project, "mp", "deploy-kit");
     assert.equal(deployKit?.enabled, true);
-    assert.equal(Object.hasOwn(deployKit ?? {}, "dependencyDisabled"), false);
+    assert.equal(deployKit?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -7338,7 +7353,7 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(
       records.map((record) => [record?.enabled, record?.dependencyDisabled]),
       [
-        [true, undefined],
+        [true, false],
         [true, false],
         [true, false],
       ],
@@ -9211,7 +9226,7 @@ describe("applyReconcile catalog convergence", () => {
     ]);
     assert.deepStrictEqual(await recordStates(project, ["alib", "bapp", "cdep"]), [
       ["2.0.0", true, false],
-      ["2.0.0", true, undefined],
+      ["2.0.0", true, false],
       ["1.0.0", true, false],
     ]);
     assert.deepStrictEqual(clonedUrls(), []);
@@ -9306,8 +9321,8 @@ describe("applyReconcile catalog convergence", () => {
     ]);
     assert.deepStrictEqual(await recordStates(project, ["alib", "xapp", "ycore", "cdep"]), [
       ["2.0.0", true, false],
-      ["1.0.0", true, undefined],
-      ["1.0.0", true, undefined],
+      ["1.0.0", true, false],
+      ["1.0.0", true, false],
       ["1.0.0", true, false],
     ]);
     assert.deepStrictEqual(clonedUrls(), []);
@@ -9387,7 +9402,7 @@ describe("applyReconcile catalog convergence", () => {
     ]);
     assert.deepStrictEqual(await recordStates(project, ["alib", "ycore", "cdep"]), [
       ["1.0.0", false, true],
-      ["1.0.0", true, undefined],
+      ["1.0.0", true, false],
       [undefined, undefined, undefined],
     ]);
     assert.deepStrictEqual(clonedUrls(), []);
@@ -9913,7 +9928,11 @@ describe("applyReconcile catalog convergence", () => {
   test("MREC-01: a legacy held-down record whose enable fails after its pin refresh stays without recorded MCP servers", async (t) => {
     // arrange -- `widget` 1.1.0 declares the `echo` server; the record predates the field
     const { cwd, project, marketplaceRoot } = await seedConvergenceScope(t, "deferred-mcp-legacy", {
-      ...coShippedSeed({ enabled: false, dependencyDisabled: true }),
+      ...coShippedSeed({
+        enabled: false,
+        dependencyDisabled: true,
+        earlierRecordOmits: ["mcpServerConfigs"],
+      }),
       trees: { widget: { skill: "clean", mcpServer: true }, zcore: { skill: "clean" } },
     });
     await declareEnabled(project, cwd, ["widget", "zcore"]);
@@ -9958,7 +9977,11 @@ describe("applyReconcile catalog convergence", () => {
       const { cwd, project, marketplaceRoot } = await seedConvergenceScope(
         t,
         label,
-        coShippedSeed({ enabled: false, dependencyDisabled: true }),
+        coShippedSeed({
+          enabled: false,
+          dependencyDisabled: true,
+          ...(recorded === undefined && { earlierRecordOmits: ["userConfig"] }),
+        }),
       );
       await declareEnabled(project, cwd, ["widget", "zcore"]);
       const manifestFile = path.join(
@@ -10358,7 +10381,7 @@ describe("applyReconcile catalog convergence", () => {
       ],
       expectedStates: [
         ["1.1.0", true, false],
-        ["2.0.0", true, undefined],
+        ["2.0.0", true, false],
       ],
     },
     {
@@ -10369,7 +10392,7 @@ describe("applyReconcile catalog convergence", () => {
       expectedNotifications: SPLIT_MOVE_DECLINED,
       expectedStates: [
         ["1.0.0", false, true],
-        ["1.0.0", true, undefined],
+        ["1.0.0", true, false],
       ],
     },
     {
@@ -10380,7 +10403,7 @@ describe("applyReconcile catalog convergence", () => {
       expectedNotifications: SPLIT_MOVE_DECLINED,
       expectedStates: [
         ["1.0.0", false, true],
-        ["1.0.0", true, undefined],
+        ["1.0.0", true, false],
       ],
     },
     {
@@ -10396,7 +10419,7 @@ describe("applyReconcile catalog convergence", () => {
       ],
       expectedStates: [
         ["1.1.0", true, false],
-        ["2.0.0", true, undefined],
+        ["2.0.0", true, false],
         ["1.0.0", true, false],
       ],
     },
@@ -10408,7 +10431,7 @@ describe("applyReconcile catalog convergence", () => {
       expectedNotifications: SPLIT_MOVE_DECLINED_AFTER_INSTALL,
       expectedStates: [
         ["1.0.0", false, true],
-        ["1.0.0", true, undefined],
+        ["1.0.0", true, false],
         ["1.0.0", true, false],
       ],
     },
@@ -10420,7 +10443,7 @@ describe("applyReconcile catalog convergence", () => {
       expectedNotifications: SPLIT_MOVE_DECLINED_AFTER_INSTALL,
       expectedStates: [
         ["1.0.0", false, true],
-        ["1.0.0", true, undefined],
+        ["1.0.0", true, false],
         ["1.0.0", true, false],
       ],
     },

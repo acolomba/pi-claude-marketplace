@@ -53,12 +53,15 @@ function pluginRecord(seed: RecordSeed = {}): PluginRecord {
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
     resources: { workflows: [], skills: [], prompts: [], agents: [], mcpServers: [], hooks: [] },
     enabled: seed.enabled ?? true,
-    ...(seed.dependencyDisabled !== undefined && {
-      dependencyDisabled: seed.dependencyDisabled,
-    }),
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: seed.dependencyDisabled ?? false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 

@@ -115,8 +115,18 @@ async function stageMarketplace(
   };
 }
 
-function pluginRecord(resolvedSource: string, overrides: Partial<PluginRecord> = {}): PluginRecord {
-  return {
+/**
+ * The fields of a record and, in `earlierRecordOmits`, the fields a record
+ * written before GEN-05 lacks, for the cases that pin a reader fallback
+ * RMV-04 removes. The flip deletes those cases and this option together.
+ */
+type RecordOverrides = Partial<PluginRecord> & {
+  readonly earlierRecordOmits?: readonly ("compatibilityBasis" | "mcpServerConfigs")[];
+};
+
+function pluginRecord(resolvedSource: string, overrides: RecordOverrides = {}): PluginRecord {
+  const { earlierRecordOmits, ...fields } = overrides;
+  const record: PluginRecord = {
     version: "1.0.0",
     resolvedSource,
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
@@ -125,8 +135,20 @@ function pluginRecord(resolvedSource: string, overrides: Partial<PluginRecord> =
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
-    ...overrides,
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
+    ...fields,
   };
+  const omits = new Set<string>(earlierRecordOmits);
+  return omits.size === 0
+    ? record
+    : (Object.fromEntries(
+        Object.entries(record).filter(([field]) => !omits.has(field)),
+      ) as PluginRecord);
 }
 
 function stateOf(...marketplaces: readonly MarketplaceRecord[]): ExtensionState {
@@ -140,7 +162,7 @@ function stateOf(...marketplaces: readonly MarketplaceRecord[]): ExtensionState 
 async function stageDemo(
   fixture: Fixture,
   offered: string,
-  record: Partial<PluginRecord> = {},
+  record: RecordOverrides = {},
 ): Promise<ExtensionState> {
   const mp = await stageMarketplace(fixture, "tools", [{ name: "demo", source: "./demo" }]);
   const root = path.join(mp.marketplaceRoot, "demo");
@@ -1616,7 +1638,7 @@ test("D-12 / D-P3-13: a record partial for a component Pi cannot load moves with
  * basis and no server configs, so its servers are read by re-resolving the
  * catalog, which refuses once the catalog version moved (MREC-02).
  */
-function legacyMcpRecord(servers: readonly string[]): Partial<PluginRecord> {
+function legacyMcpRecord(servers: readonly string[]): RecordOverrides {
   return {
     resources: {
       skills: [],
@@ -1626,6 +1648,7 @@ function legacyMcpRecord(servers: readonly string[]): Partial<PluginRecord> {
       hooks: [],
       workflows: [],
     },
+    earlierRecordOmits: ["compatibilityBasis", "mcpServerConfigs"],
   };
 }
 
