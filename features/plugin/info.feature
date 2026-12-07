@@ -50,6 +50,41 @@ Feature: Plugin info
       | plugin version                 | 1.0.0         |
       | severity                       | info          |
 
+  Scenario: Info on an installed plugin shows what its installation recorded after the plugin's files change (RMV-04)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event      | matcher |
+      | pre  | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "extra" described as "An extra skill." with this body:
+      """
+      Do the extra thing.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event       | matcher |
+      | post | PostToolUse | Read    |
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                |
+      | marketplace details autoupdate | false                                      |
+      | marketplace name               | fixtures                                   |
+      | marketplace scope              | project                                    |
+      | needs reload                   | false                                      |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"}] |
+      | plugin components resolved     | true                                       |
+      | plugin components skills       | demo-skill                                 |
+      | plugin id                      | demo@fixtures                              |
+      | plugin name                    | demo                                       |
+      | plugin reasons                 |                                            |
+      | plugin scope                   | project                                    |
+      | plugin status                  | installed                                  |
+      | plugin version                 | 1.0.0                                      |
+      | severity                       | info                                       |
+
   Scenario: Info on a plugin that is not installed shows the skills an install would provide
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

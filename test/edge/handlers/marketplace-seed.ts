@@ -45,6 +45,8 @@ export interface SeededRecordInput {
   readonly unsupported?: readonly string[];
   readonly resolvedSource?: string;
   readonly hookEntries?: readonly Record<string, unknown>[];
+  /** The stored server configs (`mcpServerConfigs`); defaults to none. */
+  readonly mcpServerConfigs?: readonly Record<string, unknown>[];
   /**
    * D-04-01: how the plugin got here. Defaults to `"explicit"` -- a plugin the
    * user named -- because that is what every seeded record here describes; a
@@ -77,7 +79,9 @@ export function buildInstalledPluginRecord(
     ...(!omits.has("hookEntries") && {
       hookEntries: (info.hookEntries ?? []).map((e) => ({ ...e })),
     }),
-    ...(!omits.has("mcpServerConfigs") && { mcpServerConfigs: [] }),
+    ...(!omits.has("mcpServerConfigs") && {
+      mcpServerConfigs: (info.mcpServerConfigs ?? []).map((c) => ({ ...c })),
+    }),
     mcpBundle: false,
     dependencyDisabled: false,
     userConfig: null,
