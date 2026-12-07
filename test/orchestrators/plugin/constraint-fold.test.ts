@@ -33,6 +33,12 @@ function pluginRecord(overrides: Partial<PluginStateRecord> = {}): PluginStateRe
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     ...overrides,
   };
 }

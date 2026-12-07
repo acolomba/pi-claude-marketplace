@@ -366,6 +366,12 @@ async function writeUserState(
             provenance: "explicit",
             installedAt: "2026-01-01T00:00:00.000Z",
             updatedAt: "2026-01-01T00:00:00.000Z",
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },
@@ -638,6 +644,12 @@ async function seedRealDisabledMarketplace(
             provenance: "explicit",
             installedAt: "2026-01-01T00:00:00.000Z",
             updatedAt: "2026-01-01T00:00:00.000Z",
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },
@@ -6231,6 +6243,12 @@ function edepCascadeRecord(opts: {
   provenance: "explicit";
   installedAt: string;
   updatedAt: string;
+  hookEntries: [];
+  mcpServerConfigs: [];
+  mcpBundle: false;
+  dependencyDisabled: boolean;
+  userConfig: null;
+  compatibilityBasis: "neutral";
 } {
   return {
     version: opts.version,
@@ -6241,6 +6259,12 @@ function edepCascadeRecord(opts: {
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -6775,10 +6799,7 @@ async function seedEdepGraph(
   const mpRoot = path.join(home, `official-src-${scope}`);
   await mkdir(path.join(mpRoot, ".claude-plugin"), { recursive: true });
 
-  const pluginRecords: Record<
-    string,
-    ReturnType<typeof edepCascadeRecord> & { dependencyDisabled?: true }
-  > = {};
+  const pluginRecords: Record<string, ReturnType<typeof edepCascadeRecord>> = {};
   const manifestPlugins: unknown[] = [];
   for (const plugin of plugins) {
     const pluginRoot = path.join(mpRoot, "plugins", plugin.name);
