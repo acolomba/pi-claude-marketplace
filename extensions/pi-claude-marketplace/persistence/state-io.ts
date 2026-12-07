@@ -153,16 +153,12 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // runs. REQUIRED (GEN-05): every install writes it, `false` when no bundle
   // was read, and a record without it fails validation (fail closed).
   mcpBundle: Type.Boolean(),
-  // MREC-01: `"neutral"` marks a `compatibility` whose
-  // `mcpServers` kind stands only for an implementation-independent block (a
-  // bundle). OPTIONAL and additive -- NO schemaVersion bump (the resolvedSha
-  // precedent). ABSENCE MEANS `compatibility` carries pi-mcp-adapter's
-  // verdict, as every record written before the neutral producer does.
-  //
-  // The basis describes the `compatibility` beside it. So every write that
-  // replaces or changes `compatibility` also writes the basis:
-  // `replaceCompatibility` takes it as an argument and writes both together.
-  compatibilityBasis: Type.Optional(Type.Literal("neutral")),
+  // MREC-01: the basis of the `compatibility` beside it. REQUIRED (GEN-05)
+  // and always `"neutral"`, so `compatibility` never holds the verdict of one
+  // MCP implementation: its `mcpServers` kind stands only for an
+  // implementation-independent block (a bundle). `replaceCompatibility`
+  // writes the basis with every compatibility.
+  compatibilityBasis: Type.Literal("neutral"),
   compatibility: Type.Object({
     installable: Type.Boolean(),
     notes: Type.Array(Type.String()),
@@ -376,22 +372,16 @@ export function replaceUserConfig(
 }
 
 /**
- * MREC-01: replaces a record's `compatibility` and its `compatibilityBasis` in
- * one call, because the basis describes the `compatibility` beside it. A
- * `basis` of `"neutral"` marks the verdict as the neutral one; `undefined`
- * removes the basis, which marks an adapter-basis verdict.
+ * MREC-01: replaces a record's `compatibility` and writes the neutral
+ * `compatibilityBasis` beside it in one call, because the basis describes the
+ * `compatibility` beside it.
  */
 export function replaceCompatibility(
   record: Pick<PluginInstallRecord, "compatibility" | "compatibilityBasis">,
   compatibility: PluginInstallRecord["compatibility"],
-  basis: PluginInstallRecord["compatibilityBasis"],
 ): void {
   record.compatibility = compatibility;
-  if (basis === undefined) {
-    delete record.compatibilityBasis;
-  } else {
-    record.compatibilityBasis = basis;
-  }
+  record.compatibilityBasis = "neutral";
 }
 
 /**

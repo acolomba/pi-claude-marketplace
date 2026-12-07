@@ -39,6 +39,7 @@ function installRecord(resolvedSource = "/abs/plugin-root"): PluginInstallRecord
     hookEntries: [],
     mcpServerConfigs: [],
     mcpBundle: false,
+    compatibilityBasis: "neutral",
   };
 }
 

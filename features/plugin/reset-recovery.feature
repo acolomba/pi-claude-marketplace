@@ -312,7 +312,8 @@ Feature: Plugin reset recovery
       | fixtures         | project           | demo@fixtures  | demo  | installed |         | project | 1.0.0   |
 
     Examples:
-      | member           |
-      | mcpServerConfigs |
-      | mcpBundle        |
-      | hookEntries      |
+      | member             |
+      | mcpServerConfigs   |
+      | mcpBundle          |
+      | hookEntries        |
+      | compatibilityBasis |

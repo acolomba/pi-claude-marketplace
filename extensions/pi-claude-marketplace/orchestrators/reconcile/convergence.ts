@@ -499,7 +499,7 @@ async function recordMove(
     input.mcpImplementation,
   );
   const { consent, excused } = candidateDrops(
-    degradeBaselineOf(effective, recorded, record, input.mcpImplementation),
+    degradeBaselineOf(effective, recorded),
     resolved,
     input.mcpImplementation,
   );

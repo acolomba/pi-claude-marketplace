@@ -971,35 +971,6 @@ test("does not rewrite an unchanged disabled pin", async (t) => {
   assert.strictEqual(await readFile(seed.locations.stateJsonPath, "utf8"), before);
 });
 
-test("D-P3-02: a disabled update rewrites a legacy pin whose only change is the neutral basis", async (t) => {
-  // arrange
-  const { compatibilityBasis: _basis, ...legacy } = installedRecord("2.0.0", false);
-  const seed = await seedUpdate({ installed: legacy });
-  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
-  const state = await loadState(seed.locations.extensionRoot);
-  const record = state.marketplaces.mp?.plugins.hello;
-  assert.ok(record !== undefined);
-  record.resolvedSource = seed.pluginRoot;
-  await saveState(seed.locations.extensionRoot, state);
-
-  // act
-  const outcome = await prepare(seed);
-
-  // assert
-  const refreshed = (await loadState(seed.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
-  assert.deepStrictEqual(
-    { partition: "partition" in outcome ? outcome.partition : undefined, refreshed },
-    {
-      partition: "unchanged",
-      refreshed: {
-        ...installedRecord("2.0.0", false),
-        resolvedSource: seed.pluginRoot,
-        updatedAt: refreshed?.updatedAt,
-      },
-    },
-  );
-});
-
 test("MREC-01: a disabled update writes a declaration-only MCP change at an unchanged version, then writes nothing", async (t) => {
   // arrange
   const seed = await seedUpdate({
@@ -1312,8 +1283,8 @@ test("D-MB-06 / D-P3-13: admits without partial permission a candidate whose sse
     seed,
     {
       cascadeGate: {
-        readRecordDegradeBaseline: (record, marketplace, plugin) => {
-          baselineReads.push(`${plugin}@${marketplace.name} ${record.version}`);
+        readRecordDegradeBaseline: (marketplace, plugin) => {
+          baselineReads.push(`${plugin}@${marketplace.name}`);
           return Promise.resolve({ unsupported: ["mcpServers"], readable: true });
         },
       },
@@ -1325,7 +1296,7 @@ test("D-MB-06 / D-P3-13: admits without partial permission a candidate whose sse
   assert.ok(!("partition" in outcome));
   assert.deepStrictEqual(
     { state: outcome.installable.state, toVersion: outcome.toVersion, baselineReads },
-    { state: "installable", toVersion: "2.0.0", baselineReads: ["hello@mp 1.0.0"] },
+    { state: "installable", toVersion: "2.0.0", baselineReads: ["hello@mp"] },
   );
 });
 

@@ -149,88 +149,25 @@ test("GV-01: a record moved to a catalog version keeps no release tag version", 
   assert.strictEqual(record.resolvedVersion, "2.0.0");
 });
 
-test("MREC-01: replacing a record's compatibility removes the neutral basis beside it", () => {
+test("MREC-01: replacing a record's compatibility writes the neutral basis beside it", () => {
   // arrange
-  const record: PluginInstallRecord = {
-    version: "1.0.0",
-    resolvedSource: "/plugin",
+  const record: Pick<PluginInstallRecord, "compatibility" | "compatibilityBasis"> = {
     compatibilityBasis: "neutral",
     compatibility: { installable: false, notes: [], supported: [], unsupported: ["mcpServers"] },
-    resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
-    enabled: true,
-    provenance: "explicit",
-    installedAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    hookEntries: [],
-    mcpServerConfigs: [],
-    mcpBundle: false,
   };
 
   // act
-  replaceCompatibility(
-    record,
-    {
-      installable: true,
-      notes: ["note"],
-      supported: ["skills"],
-      unsupported: [],
-    },
-    undefined,
-  );
-
-  // assert
-  assert.deepStrictEqual(record, {
-    version: "1.0.0",
-    resolvedSource: "/plugin",
-    compatibility: { installable: true, notes: ["note"], supported: ["skills"], unsupported: [] },
-    resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
-    enabled: true,
-    provenance: "explicit",
-    installedAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    hookEntries: [],
-    mcpServerConfigs: [],
-    mcpBundle: false,
+  replaceCompatibility(record, {
+    installable: true,
+    notes: [],
+    supported: ["skills"],
+    unsupported: [],
   });
-});
-
-test("MREC-01: replacing a record's compatibility with the neutral basis writes the basis beside it", () => {
-  // arrange
-  const record: PluginInstallRecord = {
-    version: "1.0.0",
-    resolvedSource: "/plugin",
-    compatibility: { installable: false, notes: [], supported: [], unsupported: ["mcpServers"] },
-    resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
-    enabled: true,
-    provenance: "explicit",
-    installedAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    hookEntries: [],
-    mcpServerConfigs: [],
-    mcpBundle: false,
-  };
-
-  // act
-  replaceCompatibility(
-    record,
-    { installable: true, notes: [], supported: ["skills"], unsupported: [] },
-    "neutral",
-  );
 
   // assert
   assert.deepStrictEqual(record, {
-    version: "1.0.0",
-    resolvedSource: "/plugin",
-    compatibility: { installable: true, notes: [], supported: ["skills"], unsupported: [] },
     compatibilityBasis: "neutral",
-    resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
-    enabled: true,
-    provenance: "explicit",
-    installedAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    hookEntries: [],
-    mcpServerConfigs: [],
-    mcpBundle: false,
+    compatibility: { installable: true, notes: [], supported: ["skills"], unsupported: [] },
   });
 });
 

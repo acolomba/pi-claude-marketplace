@@ -182,9 +182,9 @@ export type RecordedMcpServers =
 
 /**
  * The structural view of a plugin record that the effective read takes, so a
- * caller passes the record itself. A stored compatibility without
- * `compatibilityBasis` carries the adapter's MCP verdict; `"neutral"` means
- * its `mcpServers` kind stands only for an implementation-independent block.
+ * caller passes the record itself. The stored compatibility is the neutral
+ * verdict: its `mcpServers` kind stands only for an implementation-independent
+ * block.
  */
 export interface StoredMcpCompatibility {
   readonly compatibility: {
@@ -192,7 +192,6 @@ export interface StoredMcpCompatibility {
     readonly notes: readonly string[];
     readonly unsupported: readonly string[];
   };
-  readonly compatibilityBasis?: "neutral";
 }
 
 /** A record's compatibility for the active MCP implementation. */
@@ -262,28 +261,11 @@ function storedEffective(
   };
 }
 
-/** The stored kinds in their order, with `mcpServers` kept, appended, or removed. */
+/** The stored kinds in their order, with `mcpServers` appended when MCP blocks. */
 function withMcpServersKind(unsupported: readonly string[], mcpBlocked: boolean): string[] {
-  if (!mcpBlocked) {
-    return unsupported.filter((kind) => kind !== MCP_SERVERS_KIND);
-  }
-
-  return unsupported.includes(MCP_SERVERS_KIND)
-    ? [...unsupported]
-    : [...unsupported, MCP_SERVERS_KIND];
-}
-
-/**
- * A stored `installable: false` turns true only when MCP servers alone held
- * the plugin back: `mcpServers` is the only stored kind, and the record does
- * not carry the update intent mark.
- */
-function onlyMcpHeldBack(compatibility: StoredMcpCompatibility["compatibility"]): boolean {
-  return (
-    compatibility.unsupported.length > 0 &&
-    compatibility.unsupported.every((kind) => kind === MCP_SERVERS_KIND) &&
-    !compatibility.notes.includes(UPDATE_IN_PROGRESS_NOTE)
-  );
+  return mcpBlocked && !unsupported.includes(MCP_SERVERS_KIND)
+    ? [...unsupported, MCP_SERVERS_KIND]
+    : [...unsupported];
 }
 
 function recomputedEffective(
@@ -294,14 +276,12 @@ function recomputedEffective(
   const { compatibility } = stored;
   const blocked = blockedServers(recorded.servers, active);
   // A `.mcpb`/`.dxt` bundle blocks under every implementation, and no recorded
-  // server represents it. A neutral stored `mcpServers` is such a block.
-  const independentBlock =
-    recorded.bundle ||
-    (stored.compatibilityBasis === "neutral" &&
-      compatibility.unsupported.includes(MCP_SERVERS_KIND));
+  // server represents it. Every stored verdict is neutral, so a stored
+  // `mcpServers` kind is such a block.
+  const independentBlock = recorded.bundle || compatibility.unsupported.includes(MCP_SERVERS_KIND);
   const mcpBlocked = independentBlock || blocked.length > 0;
   return {
-    installable: !mcpBlocked && (compatibility.installable || onlyMcpHeldBack(compatibility)),
+    installable: !mcpBlocked && compatibility.installable,
     unsupported: withMcpServersKind(compatibility.unsupported, mcpBlocked),
     blocked,
   };
@@ -314,17 +294,14 @@ function recomputedEffective(
  * 1. When the recorded servers cannot be read, or a recorded config fails the
  *    shared Claude-shape check, the stored verdict stands under every
  *    implementation and nothing is reported blocked.
- * 2. A stored compatibility without `compatibilityBasis` carries the
- *    adapter's verdict, so under the adapter it stands exactly; `blocked`
- *    lists the recorded servers the adapter blocks, in recorded order.
- * 3. Otherwise the MCP part is recomputed. `blocked` lists the recorded
+ * 2. Otherwise the MCP part is recomputed. `blocked` lists the recorded
  *    servers the active profile blocks (with no active implementation, the
  *    servers both profiles block, with the adapter's feature). A bundle, or a
- *    neutral stored `mcpServers`, blocks under every implementation and is
- *    never lost. The `unsupported` kind list keeps the stored order, with
- *    `mcpServers` kept, appended, or removed. `installable` is false when MCP
- *    blocks; otherwise it is the stored value, and a stored false turns true
- *    only when MCP servers alone held the plugin back.
+ *    stored `mcpServers`, blocks under every implementation and is never
+ *    lost. The `unsupported` kind list keeps the stored order, with
+ *    `mcpServers` appended when MCP blocks and the stored list lacks it.
+ *    `installable` is false when MCP blocks; otherwise it is the stored
+ *    value.
  */
 export function effectiveMcpCompatibility(
   stored: StoredMcpCompatibility,
@@ -336,10 +313,6 @@ export function effectiveMcpCompatibility(
     recorded.servers.some(({ config }) => checkClaudeShape(config).kind === "malformed")
   ) {
     return storedEffective(stored, []);
-  }
-
-  if (active === "adapter" && stored.compatibilityBasis === undefined) {
-    return storedEffective(stored, blockedServers(recorded.servers, "adapter"));
   }
 
   return recomputedEffective(stored, recorded, active);

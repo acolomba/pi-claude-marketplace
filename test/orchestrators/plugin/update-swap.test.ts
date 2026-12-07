@@ -435,7 +435,7 @@ const PREVIOUS_MCP_SERVER_CONFIGS = [{ name: "old", config: { command: "old-serv
  */
 async function seedMcpRecordUpdate(
   cwd: string,
-  previous: { readonly mcpBundle?: true; readonly compatibilityBasis?: "neutral" },
+  previous: { readonly mcpBundle?: true },
   declaration: { readonly mcpJson: object; readonly manifestServers?: unknown },
 ): Promise<ThreePhaseArgsBase & { readonly cascade: true }> {
   const marketplaceRoot = path.join(cwd, "mp-src");
@@ -465,10 +465,6 @@ async function seedMcpRecordUpdate(
   record.mcpServerConfigs = PREVIOUS_MCP_SERVER_CONFIGS;
   if (previous.mcpBundle === true) {
     record.mcpBundle = true;
-  }
-
-  if (previous.compatibilityBasis === undefined) {
-    delete record.compatibilityBasis;
   }
 
   await saveState(args.locations.extensionRoot, state);
@@ -583,11 +579,7 @@ test("D-P3-12: a --partial update of a record that already drops its sse server 
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-view-already-degraded-");
   const args = {
-    ...(await seedMcpRecordUpdate(
-      cwd,
-      { compatibilityBasis: "neutral" },
-      { mcpJson: { events: SSE_SERVER } },
-    )),
+    ...(await seedMcpRecordUpdate(cwd, {}, { mcpJson: { events: SSE_SERVER } })),
     mcpImplementation: "builtin" as const,
   };
   const state = await loadState(args.locations.extensionRoot);
@@ -1101,14 +1093,16 @@ test("D-PG10-23: a failed swap keeps the previous options beside the intent mark
   );
 });
 
-test("D-P3-02: an all-success swap of a legacy record records the neutral verdict with its basis", async (t) => {
+test("D-P3-02: a failed swap keeps the neutral basis beside the intent mark", async (t) => {
   // arrange
-  const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-basis-");
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-basis-failure-");
   const args = await seedMcpRecordUpdate(
     cwd,
     {},
-    { mcpJson: { asker: { command: "node", bareElicitationCapability: true } } },
+    { mcpJson: { server1: { command: "node", args: ["s.js"] } } },
   );
+  await mkdir(args.locations.skillsTargetDir, { recursive: true });
+  await writeFile(path.join(args.locations.skillsTargetDir, "hello-tool"), "old-resource-tree");
   const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args });
   assert.ok(!("partition" in preflight));
 
@@ -1120,55 +1114,12 @@ test("D-P3-02: an all-success swap of a legacy record records the neutral verdic
   assert.deepStrictEqual(
     {
       partition: outcome.partition,
-      version: record?.version,
-      compatibility: record?.compatibility,
+      notes: record?.compatibility.notes,
       compatibilityBasis: record?.compatibilityBasis,
     },
-    {
-      partition: "updated",
-      version: "2.0.0",
-      compatibility: { installable: true, notes: [], supported: ["skills"], unsupported: [] },
-      compatibilityBasis: "neutral",
-    },
+    { partition: "failed", notes: ["update-in-progress"], compatibilityBasis: "neutral" },
   );
 });
-
-for (const { previous, kept } of [
-  { previous: { compatibilityBasis: "neutral" }, kept: "neutral" },
-  { previous: {}, kept: undefined },
-] as const) {
-  test(`D-P3-02: a failed swap keeps ${kept === undefined ? "no basis on a legacy record" : "the neutral basis"} beside the intent mark`, async (t) => {
-    // arrange
-    const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-basis-failure-");
-    const args = await seedMcpRecordUpdate(cwd, previous, {
-      mcpJson: { server1: { command: "node", args: ["s.js"] } },
-    });
-    await mkdir(args.locations.skillsTargetDir, { recursive: true });
-    await writeFile(path.join(args.locations.skillsTargetDir, "hello-tool"), "old-resource-tree");
-    const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args });
-    assert.ok(!("partition" in preflight));
-
-    // act
-    const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
-
-    // assert
-    const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
-    assert.deepStrictEqual(
-      {
-        partition: outcome.partition,
-        notes: record?.compatibility.notes,
-        compatibilityBasis: record?.compatibilityBasis,
-        hasCompatibilityBasis: record !== undefined && Object.hasOwn(record, "compatibilityBasis"),
-      },
-      {
-        partition: "failed",
-        notes: ["update-in-progress"],
-        compatibilityBasis: kept,
-        hasCompatibilityBasis: kept !== undefined,
-      },
-    );
-  });
-}
 
 /** Same-revision knobs (a reinstall's): neither the version nor the sha moves. */
 const SAME_REVISION_POLICY = {

@@ -783,21 +783,16 @@ async function markUpdateInProgress(
       sRecord.updatedAt = nextUpdateStamp(sRecord.updatedAt);
 
       // MREC-01 / D-P3-02: the intent mark changes only the notes of the
-      // verdict it carries forward, so the record keeps its basis: a neutral
-      // record stays neutral, and a legacy record keeps no basis.
-      replaceCompatibility(
-        sRecord,
-        {
-          installable: false,
-          notes: [UPDATE_IN_PROGRESS_NOTE],
-          // Carry forward from EXISTING sRecord, NOT from
-          // preflight.installable -- the pre-update arrays are the truthful
-          // view during the intent-mark window.
-          supported: [...sRecord.compatibility.supported],
-          unsupported: [...sRecord.compatibility.unsupported],
-        },
-        sRecord.compatibilityBasis,
-      );
+      // verdict it carries forward, and the record keeps its neutral basis.
+      replaceCompatibility(sRecord, {
+        installable: false,
+        notes: [UPDATE_IN_PROGRESS_NOTE],
+        // Carry forward from EXISTING sRecord, NOT from
+        // preflight.installable -- the pre-update arrays are the truthful
+        // view during the intent-mark window.
+        supported: [...sRecord.compatibility.supported],
+        unsupported: [...sRecord.compatibility.unsupported],
+      });
 
       // CR-02: `resources.workflows` is the ONE inventory this window widens, to
       // the union of the names already recorded and the names about to be
@@ -948,16 +943,12 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
   const { installable, toVersion, resolvedSha } = preflight;
   sRecord.version = toVersion;
   // MREC-01 / D-P3-02: the swap records the neutral verdict for `toVersion`.
-  replaceCompatibility(
-    sRecord,
-    {
-      installable: installable.state === "installable",
-      notes: [...installable.notes],
-      supported: [...installable.supported],
-      unsupported: [...installable.unsupported],
-    },
-    "neutral",
-  );
+  replaceCompatibility(sRecord, {
+    installable: installable.state === "installable",
+    notes: [...installable.notes],
+    supported: [...installable.supported],
+    unsupported: [...installable.unsupported],
+  });
   // MREC-01 / D-MB-04: the declared MCP servers of `toVersion`, written
   // beside `compatibility` so a failed update keeps the previous servers next
   // to the intent mark.
@@ -1815,7 +1806,7 @@ async function partialDegradeOf(
   const newlyDropped = newlyDroppedKinds(
     view,
     preflight.installable,
-    degradeBaselineOf(effective, recorded, preflight.record, args.mcpImplementation),
+    degradeBaselineOf(effective, recorded),
   );
   return {
     kinds: [...view.unsupported],
