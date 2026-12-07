@@ -119,6 +119,7 @@ function recordedState(scope: ProjectScope): ExtensionState {
         manifestPath: path.join(scope.marketplaceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: scope.marketplaceRoot,
         plugins: {},
+        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
       },
     },
   };

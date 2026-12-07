@@ -106,6 +106,7 @@ function stateBytes(
           addedFromCwd: "/declared/cwd",
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
+          lastSuccessfulManifest: JSON.stringify({ name: marketplace, plugins: [] }),
           plugins: Object.fromEntries(
             plugins.map((plugin) => [
               plugin.name,
@@ -691,13 +692,11 @@ async function stagePlannedInstall(
     await writeUnder(path.join(marketplaceRoot, "cr", ".lsp.json"), "{}");
   }
 
-  await writeUnder(
-    manifestPath,
-    JSON.stringify({
-      name: "mp-github",
-      plugins: [{ name: "cr", source: "./cr", version: "1.0.0" }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp-github",
+    plugins: [{ name: "cr", source: "./cr", version: "1.0.0" }],
+  });
+  await writeUnder(manifestPath, catalog);
   await writeUnder(
     locations.stateJsonPath,
     JSON.stringify({
@@ -711,6 +710,7 @@ async function stagePlannedInstall(
           manifestPath,
           marketplaceRoot,
           plugins: {},
+          lastSuccessfulManifest: catalog,
         },
       },
     }),
@@ -884,18 +884,16 @@ async function stageDependencyScope(
 ): Promise<{ readonly manifestPath: string }> {
   const marketplaceRoot = path.join(locations.extensionRoot, "marketplaces", "tools");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeUnder(
-    manifestPath,
-    JSON.stringify({
-      name: "tools",
-      plugins: Object.entries(seed.offered).map(([name, offered]) => ({
-        name,
-        source: `./${name}`,
-        version: offered.version,
-        ...(offered.dependencies !== undefined && { dependencies: offered.dependencies }),
-      })),
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "tools",
+    plugins: Object.entries(seed.offered).map(([name, offered]) => ({
+      name,
+      source: `./${name}`,
+      version: offered.version,
+      ...(offered.dependencies !== undefined && { dependencies: offered.dependencies }),
+    })),
+  });
+  await writeUnder(manifestPath, catalog);
   await writeUnder(
     locations.stateJsonPath,
     JSON.stringify(
@@ -909,6 +907,7 @@ async function stageDependencyScope(
             addedFromCwd: cwd,
             manifestPath,
             marketplaceRoot,
+            lastSuccessfulManifest: catalog,
             plugins: Object.fromEntries(
               Object.entries(seed.recorded).map(([name, recorded]) => [
                 name,
