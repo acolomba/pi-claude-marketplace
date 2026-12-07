@@ -2086,6 +2086,7 @@ test("MPA-01 / D-PL5-28: a constructor marketplace an earlier version recorded i
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
           plugins: {},
+          lastSuccessfulManifest: JSON.stringify({ name: "constructor", plugins: [] }),
         },
       },
     });
@@ -4701,6 +4702,7 @@ test("LAYER-01: declares a marketplace the scope records but no layer declares, 
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
           plugins: {},
+          lastSuccessfulManifest: JSON.stringify({ name: "tools", plugins: [] }),
         },
       },
     });
@@ -5272,6 +5274,7 @@ async function seedPathRecord(
         manifestPath: path.join(root, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: root,
         plugins: replacedPlugins(),
+        lastSuccessfulManifest: JSON.stringify({ name: "tools", plugins: [] }),
       },
     },
   };
@@ -5302,6 +5305,7 @@ async function seedGithubRecord(
         manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: cloneDir,
         plugins: replacedPlugins(),
+        lastSuccessfulManifest: JSON.stringify({ name: "valid-marketplace", plugins: [] }),
       },
     },
   };

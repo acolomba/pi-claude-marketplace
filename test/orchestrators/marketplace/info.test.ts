@@ -47,7 +47,11 @@ function marketplaceRecord(
   > &
     Partial<Pick<MarketplaceRecord, "lastSuccessfulManifest" | "lastUpdatedAt">>,
 ): MarketplaceRecord {
-  return { ...values, plugins: {} };
+  return {
+    lastSuccessfulManifest: JSON.stringify({ name: values.name, plugins: [] }),
+    ...values,
+    plugins: {},
+  };
 }
 
 function notificationBoundary(expectation?: NotificationExpectation): {

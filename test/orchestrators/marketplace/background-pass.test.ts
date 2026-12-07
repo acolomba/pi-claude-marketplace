@@ -250,6 +250,7 @@ async function seedMarketplace(
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
     plugins: {},
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
   });
   if (autoupdate !== undefined) {
     await seedAutoupdateConfig(locations, name, autoupdate);
@@ -283,20 +284,19 @@ async function seedRealCascade(cwd: string): Promise<void> {
   const marketplace = state.marketplaces.alpha;
   assert.ok(marketplace);
   await mkdir(path.dirname(marketplace.manifestPath), { recursive: true });
-  await writeFile(
-    marketplace.manifestPath,
-    JSON.stringify({
-      name: "alpha",
-      owner: { name: "test" },
-      plugins: [{ name: "one", source: "./one" }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "alpha",
+    owner: { name: "test" },
+    plugins: [{ name: "one", source: "./one" }],
+  });
+  await writeFile(marketplace.manifestPath, catalog);
   await saveState(locations.extensionRoot, {
     ...state,
     marketplaces: {
       ...state.marketplaces,
       alpha: {
         ...marketplace,
+        lastSuccessfulManifest: catalog,
         plugins: {
           one: {
             version: "1.0.0",
@@ -826,7 +826,8 @@ async function seedGitHubMarketplace(cwd: string): Promise<void> {
   const cloneDir = await locations.sourceCloneDir("tools");
   const manifestPath = path.join(cloneDir, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(manifestPath, JSON.stringify(toolsCatalog([])));
+  const catalog = JSON.stringify(toolsCatalog([]));
+  await writeFile(manifestPath, catalog);
   await mergeMarketplaceIntoState(locations.extensionRoot, "tools", {
     name: "tools",
     scope: "project",
@@ -835,6 +836,7 @@ async function seedGitHubMarketplace(cwd: string): Promise<void> {
     manifestPath,
     marketplaceRoot: cloneDir,
     plugins: {},
+    lastSuccessfulManifest: catalog,
   });
   await seedAutoupdateConfig(locations, "tools", true);
 }

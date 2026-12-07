@@ -136,6 +136,7 @@ function marketplaceRecord(name: string, scope: Scope, cwd: string): Marketplace
     manifestPath: path.join(cwd, `${name}.marketplace.json`),
     marketplaceRoot: path.join(cwd, name),
     plugins: {},
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
   };
 }
 
@@ -1601,6 +1602,7 @@ test("loadVisibleMarketplaces preserves input record order in one selected scope
         manifestPath: path.join(cwd, "alpha.marketplace.json"),
         marketplaceRoot: path.join(cwd, "alpha"),
         plugins: {},
+        lastSuccessfulManifest: JSON.stringify({ name: "alpha", plugins: [] }),
       },
     },
     {
@@ -1613,6 +1615,7 @@ test("loadVisibleMarketplaces preserves input record order in one selected scope
         manifestPath: path.join(cwd, "bravo.marketplace.json"),
         marketplaceRoot: path.join(cwd, "bravo"),
         plugins: {},
+        lastSuccessfulManifest: JSON.stringify({ name: "bravo", plugins: [] }),
       },
     },
   ];
@@ -1980,6 +1983,7 @@ test("recordedManifestPath returns the manifest path the record holds", () => {
     manifestPath: "/marketplaces/tools/catalog/marketplace.json",
     marketplaceRoot: "/marketplaces/tools",
     plugins: {},
+    lastSuccessfulManifest: JSON.stringify({ name: "tools", plugins: [] }),
   } satisfies MarketplaceRecord;
 
   // act

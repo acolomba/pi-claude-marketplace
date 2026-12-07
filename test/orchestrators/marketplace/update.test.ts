@@ -354,9 +354,7 @@ async function seedUrlMarketplace(opts: {
         manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: cloneDir,
         plugins: {},
-        ...(opts.lastSuccessfulManifest !== undefined && {
-          lastSuccessfulManifest: opts.lastSuccessfulManifest,
-        }),
+        lastSuccessfulManifest: opts.lastSuccessfulManifest ?? VALID_MANIFEST_JSON,
       },
     },
   });
@@ -2550,6 +2548,31 @@ test("a legacy git record with a corrupt on-disk manifest recovers once the re-c
         ?.lastSuccessfulManifest,
       VALID_MANIFEST_JSON,
     );
+  });
+});
+
+test("a legacy git record compares the re-clone against the catalog its checkout holds", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({ cwd, name: "official", ref: "main", legacy: true });
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps();
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      { message: `● official [project] (skipped) {up-to-date}\n${HTTPS_CLONE_LINE}` },
+    ]);
   });
 });
 
@@ -4834,6 +4857,7 @@ test("NFR-5: path-source update calls zero gitOps methods", async () => {
             manifestPath: path.join(localMpDir, ".claude-plugin", "marketplace.json"),
             marketplaceRoot: localMpDir,
             plugins: {},
+            lastSuccessfulManifest: VALID_MANIFEST_JSON,
           },
         },
       });
@@ -5529,6 +5553,7 @@ test("SC-6 / MU-1: updateAllMarketplaces (no scope) processes user-scope marketp
           manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: cloneDir,
           plugins: {},
+          lastSuccessfulManifest: VALID_MANIFEST_JSON,
         },
       },
     });
@@ -5841,6 +5866,7 @@ test("refreshRecord: unsupported source kind surfaces as notifyError (lines 219-
           manifestPath: path.join(cwd, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: cwd,
           plugins: {},
+          lastSuccessfulManifest: JSON.stringify({ name: "unsupported-mp", plugins: [] }),
         },
       },
     });
