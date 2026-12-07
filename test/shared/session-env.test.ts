@@ -243,7 +243,18 @@ describe("applyMcpAdapterEnv", () => {
     assert.strictEqual(process.env.PI_CLAUDE_MARKETPLACE_EMPTY, "");
   });
 
-  for (const cwd of ["/work/$env:HOME", "/work/{env:SECRET}"]) {
+  for (const cwd of [
+    "/work/$env:HOME",
+    "/work/{env:SECRET}",
+    "/work/p$",
+    "/work/p$e",
+    "/work/p$en",
+    "/work/p$env",
+    "/work/p{",
+    "/work/p{e",
+    "/work/p{en",
+    "/work/p{env",
+  ]) {
     test(`AVAR-01: does not export the cwd ${cwd}, removes the previous project and still sets the reserved variable`, (t) => {
       // arrange
       restoreEnvAfter(t, ["PI_CLAUDE_MARKETPLACE_EMPTY", "CLAUDE_PROJECT_DIR"]);
@@ -261,37 +272,6 @@ describe("applyMcpAdapterEnv", () => {
           CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR,
         },
         { PI_CLAUDE_MARKETPLACE_EMPTY: "", CLAUDE_PROJECT_DIR: undefined },
-      );
-    });
-  }
-
-  for (const cwd of [
-    "/work/p$",
-    "/work/p$e",
-    "/work/p$en",
-    "/work/p$env",
-    "/work/p{",
-    "/work/p{e",
-    "/work/p{en",
-    "/work/p{env",
-  ]) {
-    test(`AVAR-01 / AVAR-03: exports the cwd ${cwd}, which ends in the start of a marker`, (t) => {
-      // arrange
-      restoreEnvAfter(t, ["PI_CLAUDE_MARKETPLACE_EMPTY", "CLAUDE_PROJECT_DIR"]);
-      process.env.PI_CLAUDE_MARKETPLACE_EMPTY = "user-value";
-      process.env.CLAUDE_PROJECT_DIR = "/work/previous";
-
-      // act
-      const exported = applyMcpAdapterEnv(() => cwd);
-
-      // assert
-      assert.strictEqual(exported, true);
-      assert.deepStrictEqual(
-        {
-          PI_CLAUDE_MARKETPLACE_EMPTY: process.env.PI_CLAUDE_MARKETPLACE_EMPTY,
-          CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR,
-        },
-        { PI_CLAUDE_MARKETPLACE_EMPTY: "", CLAUDE_PROJECT_DIR: cwd },
       );
     });
   }
