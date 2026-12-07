@@ -185,7 +185,7 @@ test("disables a plugin while preserving its complete inventory", () => {
     workflows: [],
   };
   const record: PluginInstallRecord & { resources: HooksOnlyResources } = {
-    version: "sha-a1b2c3d4e5f6",
+    version: "a1b2c3d4e5f6",
     resolvedSource: "https://github.com/acme/plugin",
     resolvedSha: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
     hookEntries: [{ event: "PreToolUse", matcher: "Bash" }],
@@ -202,7 +202,7 @@ test("disables a plugin while preserving its complete inventory", () => {
     compatibilityBasis: "neutral",
   };
   const expectedRecord: DisabledPluginRecord<HooksOnlyResources> = {
-    version: "sha-a1b2c3d4e5f6",
+    version: "a1b2c3d4e5f6",
     resolvedSource: "https://github.com/acme/plugin",
     resolvedSha: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
     hookEntries: [{ event: "PreToolUse", matcher: "Bash" }],
@@ -1996,7 +1996,7 @@ test("round-trips resolved sha, hook entries and provenance through exact state 
         lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         plugins: {
           plugin: {
-            version: "sha-a1b2c3d4e5f6",
+            version: "a1b2c3d4e5f6",
             resolvedSource: "https://github.com/acme/plugin",
             resolvedSha: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
             hookEntries: [{ event: "SessionStart" }],
@@ -2036,7 +2036,7 @@ test("round-trips resolved sha, hook entries and provenance through exact state 
         lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         plugins: {
           plugin: {
-            version: "sha-a1b2c3d4e5f6",
+            version: "a1b2c3d4e5f6",
             resolvedSource: "https://github.com/acme/plugin",
             resolvedSha: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
             hookEntries: [{ event: "SessionStart" }],

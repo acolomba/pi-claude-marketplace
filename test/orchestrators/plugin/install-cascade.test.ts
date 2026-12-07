@@ -4172,9 +4172,9 @@ for (const { label, declared, recorded, expectedRange } of [
     expectedRange: "^1.0.0",
   },
   {
-    label: "a git-sha recorded version that normalizes to nothing",
+    label: "a commit recorded version that normalizes to nothing",
     declared: "^1.0.0",
-    recorded: "sha-0123456789ab",
+    recorded: "0123456789ab",
     expectedRange: "^1.0.0",
   },
 ]) {

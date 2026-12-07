@@ -218,7 +218,7 @@ describe("recordedVersionSatisfies", () => {
 
   for (const { form, recorded } of [
     { form: "content-hash", recorded: "hash-abc123def456" },
-    { form: "git-sha", recorded: "sha-abc123def456" },
+    { form: "commit", recorded: "abc123def456" },
   ]) {
     test(`D-03-04 a ${form} recorded version runs the unguarded coercion ladder`, () => {
       // arrange: the ladder extracts the digit run "123" from the hexadecimal
@@ -282,7 +282,7 @@ describe("excludingRange", () => {
 
   test("WR-1 a version with no semver form has no range", () => {
     // act
-    const range = excludingRange("sha-0123456789ab");
+    const range = excludingRange("0123456789ab");
 
     // assert
     assert.strictEqual(range, undefined);
