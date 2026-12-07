@@ -7,7 +7,7 @@ import {
   resolveStrict,
 } from "../../domain/plugin-resolver.ts";
 import { parsePluginSource } from "../../domain/source.ts";
-import { listedDirectoryPin, versionNamesCommit, withoutTagCommit } from "../../domain/version.ts";
+import { listedDirectoryPin, withoutTagCommit } from "../../domain/version.ts";
 import {
   isRecordedButDisabled,
   loadState,
@@ -1101,8 +1101,6 @@ function postFetchGuard(
  * before its post-fetch range check (`updatePluginOp`), so a dependent's range
  * its version falls outside does not hold it. Its row names no range.
  * `reinstall` re-materializes the recorded revision, so it reads no shortcut.
- * GV-02: a record from before GV-01 lacks the pin in its version, and still
- * moves once to the pinned form.
  */
 function unchangedDirectoryPin(
   options: PreparePluginUpdateOptions,
@@ -1110,12 +1108,7 @@ function unchangedDirectoryPin(
 ): PluginUpdateUnchangedOutcome | undefined {
   const { record } = triaged;
   const pin = listedDirectoryPin(parsePluginSource(triaged.entry.source), options.marketplace);
-  if (
-    !options.policy.skipSameRevision ||
-    pin === undefined ||
-    pin !== record.resolvedSha ||
-    !versionNamesCommit(record.version, pin)
-  ) {
+  if (!options.policy.skipSameRevision || pin === undefined || pin !== record.resolvedSha) {
     return undefined;
   }
 

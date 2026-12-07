@@ -1645,7 +1645,6 @@ for (const { name, version, expected } of [
   { name: "omits an empty version", version: "", expected: "" },
   { name: "renders a semantic version", version: "1.2.3", expected: "v1.2.3" },
   { name: "shortens an exact hash version", version: "hash-0123456789ab", expected: "v#0123456" },
-  { name: "shortens a legacy sha version", version: "sha-abcdef012345", expected: "v#abcdef0" },
   { name: "GV-01: shortens a commit version", version: "abcdef012345", expected: "v#abcdef0" },
   {
     name: "GV-01: shortens a git-subdir commit version",
@@ -1673,14 +1672,14 @@ for (const { name, version, expected } of [
     expected: "vhash-0123456789AB",
   },
   {
-    name: "preserves an eleven-digit sha-like version",
-    version: "sha-abcdef01234",
-    expected: "vsha-abcdef01234",
+    name: "preserves an eleven-digit commit-like version",
+    version: "abcdef01234",
+    expected: "vabcdef01234",
   },
   {
-    name: "preserves a thirteen-digit sha-like version",
-    version: "sha-abcdef0123456",
-    expected: "vsha-abcdef0123456",
+    name: "preserves a thirteen-digit commit-like version",
+    version: "abcdef0123456",
+    expected: "vabcdef0123456",
   },
 ] as const) {
   test(name, () => {
@@ -1799,8 +1798,8 @@ test("NREG-01: an updated row without commits keeps the plain sha arrow", () => 
     {
       status: "updated",
       name: "ghp",
-      from: "sha-aaaaaaaaaaaa",
-      to: "sha-bbbbbbbbbbbb",
+      from: "aaaaaaaaaaaa",
+      to: "bbbbbbbbbbbb",
       reasons: [],
       severity: "info",
       needsReload: true,

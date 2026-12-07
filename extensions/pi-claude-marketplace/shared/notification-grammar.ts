@@ -333,19 +333,18 @@ function formatHashVersionForDisplay(v: string): string {
 /**
  * Anchored-exact match for a persisted git-source commit version: the
  * `<12hex>` Claude Code records, with the `-<8hex>` path hash of a
- * `git-subdir` source (GV-01), or the `sha-<12hex>` a record written before
- * GV-01 holds. The shape `domain/version.ts::shaVersion` produces, kept local
- * to the renderer tier (shared/ must not import domain/), mirroring
- * `looksLikeHashVersion` above. Group 1 is the commit.
+ * `git-subdir` source (GV-01). The shape `domain/version.ts::shaVersion`
+ * produces, kept local to the renderer tier (shared/ must not import
+ * domain/), mirroring `looksLikeHashVersion` above. Group 1 is the commit.
  */
-const SHA_VERSION_DISPLAY_RE = /^(?:sha-)?([0-9a-f]{12})(?:-[0-9a-f]{8})?$/;
+const SHA_VERSION_DISPLAY_RE = /^([0-9a-f]{12})(?:-[0-9a-f]{8})?$/;
 
 /**
  * PURL-09 / GV-01: render a persisted git-source commit version to the same
- * compact git-style short SHA as the hash-version arm: `2ea95f857031`,
- * `2ea95f857031-3989e95a`, and `sha-2ea95f857031` all render `#2ea95f8` (the
- * first 7 of the commit's 12 hex chars). Returns WITHOUT the `v` prefix --
- * `renderVersion` prepends it, yielding `v#2ea95f8`. A non-sha string passes
+ * compact git-style short SHA as the hash-version arm: `2ea95f857031` and
+ * `2ea95f857031-3989e95a` both render `#2ea95f8` (the first 7 of the
+ * commit's 12 hex chars). Returns WITHOUT the `v` prefix -- `renderVersion`
+ * prepends it, yielding `v#2ea95f8`. A non-sha string passes
  * through UNCHANGED so hash-versions and SemVer are untouched. Renderer-only:
  * persistence keeps the recorded form.
  */

@@ -343,3 +343,28 @@ Feature: Plugin git source update
       | drops the connection                                 | network unreachable     | dropped | git ls-remote failed: network, exit code 128, git printed: {git output}, fetched https://{git host}/acme/ghp.git                                                                                                                                                                                                                                                                                                                                                                                                                        |
       | answers 503                                          | network error           | 503     | 503 on https://{git host}/acme/ghp.git, git ls-remote failed: network, exit code 128, git printed: {git output}, fetched https://{git host}/acme/ghp.git                                                                                                                                                                                                                                                                                                                                                                     |
       | requires the user "alice" with the password "secret" | authentication required | 401     | git ls-remote failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/ghp.git |
+
+  Scenario: Updating an anthropic-plugin-directory plugin whose catalog now pins the commit it holds leaves it up to date
+    Given the git repository "dirp" holds these plugins:
+      | name | version | path |
+      | dirp | 1.0.0   |      |
+    Given the marketplace "anthropic-plugin-directory" is published by the anthropics organization
+    Given the marketplace "anthropic-plugin-directory" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | dirp | url         | dirp       | false  |
+    Given the marketplace "anthropic-plugin-directory" is added to the project scope
+    Given the user has run "/claude:plugin install dirp@anthropic-plugin-directory --scope project"
+    Given the marketplace "anthropic-plugin-directory" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | dirp | url         | dirp       | true   |
+    When the user runs "/claude:plugin update dirp@anthropic-plugin-directory --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these plugins:
+      | marketplace name           | marketplace scope | id                              | name | status  | reasons    | scope   | marketplace clone note | marketplace clone url                                        |
+      | anthropic-plugin-directory | project           | dirp@anthropic-plugin-directory | dirp | skipped | up-to-date | project | via-https              | https://github.com/anthropics/anthropic-plugin-directory.git |
+    Then the installation record of the project scope holds these plugins:
+      | id                              | version | enabled |
+      | dirp@anthropic-plugin-directory | 1.0.0   | true    |

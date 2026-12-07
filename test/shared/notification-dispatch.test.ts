@@ -3735,7 +3735,7 @@ test("D-77-01 / PURL-09 notify renders single-version sha row as v#<7hex> via re
             severity: "info",
             needsReload: true,
             name: "commit-commands",
-            version: "sha-2ea95f857031",
+            version: "2ea95f857031",
             dependencies: [],
           },
         ],
@@ -6025,7 +6025,7 @@ test("notify renders a central remote row without inferred reasons", (t) => {
       {
         name: "official",
         scope: "user",
-        plugins: [{ status: "remote", name: "alpha", version: "sha-abcdef012345" }],
+        plugins: [{ status: "remote", name: "alpha", version: "abcdef012345" }],
       },
     ],
   } satisfies NotificationMessage;
