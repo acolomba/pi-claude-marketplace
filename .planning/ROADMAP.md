@@ -367,7 +367,7 @@ after Phase 4.
   1. The `sha-<12>` versions, the string sources and pre-hosted url sources in state, the legacy clone-URL lookup, the numbers-only marker defaults, the guard for unescaped entries, the missing-baseline fallback in `marketplace update`, and the kill path for children an earlier release spawned are gone with their tests (RMV-06).
   2. A lint rule that `npm run check` runs fails when a legacy name or path appears outside the reset module and the tests the discuss step permits, and the tree passes it (RMV-07).
   3. No unit test, integration test, or feature file exercises removed behavior, the Phase 2 scenarios for a scope that 0.23.0 wrote still pass, and `npm run check` passes on the combined tree (RMV-08).
-**Plans**: 8/20 plans executed
+**Plans**: 17/20 plans executed
 - [x] 06-01-PLAN.md
 - [x] 06-02-PLAN.md
 - [x] 06-03-PLAN.md
@@ -376,15 +376,15 @@ after Phase 4.
 - [x] 06-06-PLAN.md
 - [x] 06-07-PLAN.md
 - [x] 06-08-PLAN.md
-- [ ] 06-09-PLAN.md
-- [ ] 06-10-PLAN.md
-- [ ] 06-11-PLAN.md
-- [ ] 06-12-PLAN.md
-- [ ] 06-13-PLAN.md
-- [ ] 06-14-PLAN.md
-- [ ] 06-15-PLAN.md
-- [ ] 06-16-PLAN.md
-- [ ] 06-17-PLAN.md
+- [x] 06-09-PLAN.md
+- [x] 06-10-PLAN.md
+- [x] 06-11-PLAN.md
+- [x] 06-12-PLAN.md
+- [x] 06-13-PLAN.md
+- [x] 06-14-PLAN.md
+- [x] 06-15-PLAN.md
+- [x] 06-16-PLAN.md
+- [x] 06-17-PLAN.md
 - [ ] 06-18-PLAN.md
 - [ ] 06-19-PLAN.md
 - [ ] 06-20-PLAN.md
@@ -413,7 +413,7 @@ after Phase 4.
 | 3. Generation Stamp | 11/11 | Complete    | 2026-12-06 |
 | 4. Load Without Migrations | 5/5 | Complete    | 2026-12-06 |
 | 5. Complete Records | 12/12 | Complete    | 2026-12-07 |
-| 6. Legacy Fence | 8/20 | In Progress | - |
+| 6. Legacy Fence | 17/20 | In Progress | - |
 | 7. Documentation | 0/TBD | Not started | - |
 
 ## Carried Forward
