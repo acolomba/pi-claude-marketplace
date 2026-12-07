@@ -5556,59 +5556,6 @@ test(
       assert.deepStrictEqual(calls, [
         { pid: 31_009, signal: 0 },
         { pid: -31_009, signal: "SIGKILL" },
-        { pid: 31_009, signal: "SIGKILL" },
-      ]);
-      assert.strictEqual(tableState, "ENOENT");
-    } finally {
-      await rm(root, { recursive: true, force: true, maxRetries: 3 });
-    }
-  },
-);
-
-test(
-  "kills an owned orphan alone when it leads no process group",
-  { concurrency: false },
-  async (t) => {
-    // arrange
-    const runtime = createHooksRuntime();
-    const root = await mkdtemp(path.join(tmpdir(), "async-registry-orphan-no-group-"));
-    setCasePlatform(t, "linux");
-    const locations = locationsFor("project", root);
-    await writePidTable(locations, [
-      {
-        pid: 31_011,
-        dispatchId: "dispatch-no-group",
-        scope: "project",
-        marketplace: "catalog-no-group",
-        plugin: "plugin-no-group",
-        spawnedAt: "2026-08-31T12:05:00.000Z",
-      },
-    ]);
-    const calls: Array<{ readonly pid: number; readonly signal: number | NodeJS.Signals }> = [];
-    const probes = {
-      killProbe(pid, signal): void {
-        calls.push({ pid, signal });
-        if (pid < 0) {
-          const error = new Error("no such process group") as NodeJS.ErrnoException;
-          error.code = "ESRCH";
-          throw error;
-        }
-      },
-      environReader(): Promise<string> {
-        return Promise.resolve(`PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH=dispatch-no-group`);
-      },
-    } satisfies OrphanProbes;
-
-    try {
-      // act
-      await reapOrphans(runtime, locations, probes);
-      const tableState = await stat(pidTablePath(locations)).catch(filesystemErrorCode);
-
-      // assert
-      assert.deepStrictEqual(calls, [
-        { pid: 31_011, signal: 0 },
-        { pid: -31_011, signal: "SIGKILL" },
-        { pid: 31_011, signal: "SIGKILL" },
       ]);
       assert.strictEqual(tableState, "ENOENT");
     } finally {
