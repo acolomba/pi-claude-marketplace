@@ -84,13 +84,11 @@ export async function seedMcpPlugin(
   );
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: "mp",
-      plugins: [{ name: "hello", source: "./plugins/hello", version: "1.0.0" }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [{ name: "hello", source: "./plugins/hello", version: "1.0.0" }],
+  });
+  await writeFile(manifestPath, catalog);
   for (const scope of scopes) {
     const locations = locationsFor(scope, cwd);
     await mkdir(locations.extensionRoot, { recursive: true });
@@ -104,6 +102,7 @@ export async function seedMcpPlugin(
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot,
+          lastSuccessfulManifest: catalog,
           plugins: {},
         },
       },

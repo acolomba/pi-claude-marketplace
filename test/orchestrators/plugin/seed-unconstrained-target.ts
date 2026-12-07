@@ -71,16 +71,14 @@ export async function seedUnconstrainedTarget(prefix: string): Promise<Unconstra
 
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: "mp",
-      plugins: [
-        { name: "alpha", source: "./plugins/alpha" },
-        { name: "beta", source: "./plugins/beta", dependencies: ["gamma"] },
-      ],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [
+      { name: "alpha", source: "./plugins/alpha" },
+      { name: "beta", source: "./plugins/beta", dependencies: ["gamma"] },
+    ],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
@@ -94,6 +92,7 @@ export async function seedUnconstrainedTarget(prefix: string): Promise<Unconstra
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: { alpha: installedRecord(alphaRoot), beta: installedRecord(betaRoot) },
       },
     },
