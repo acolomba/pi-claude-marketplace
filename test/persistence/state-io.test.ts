@@ -67,6 +67,9 @@ async function createExtensionRoot(t: TestContext, prefix: string): Promise<stri
   return extensionRoot;
 }
 
+/** The saved baseline of a record whose case writes no catalog (RMV-06). */
+const EMPTY_CATALOG_BASELINE = JSON.stringify({ name: "catalog", plugins: [] });
+
 test("publishes the exact frozen default state", () => {
   // arrange
   const expectedState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
@@ -474,6 +477,7 @@ test("loads complete hook and resolved-sha plugin records", async (t) => {
         addedFromCwd: "/work",
         manifestPath: "/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/catalog",
+        lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         plugins: {
           plugin: {
             version: "1.0.0",
@@ -526,6 +530,7 @@ function storedStateWithPluginKeys(extra: Readonly<Record<string, unknown>>): un
         addedFromCwd: "/work",
         manifestPath: "/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/catalog",
+        lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         plugins: {
           plugin: {
             version: "1.0.0",
@@ -1003,6 +1008,7 @@ test("loads a complete current-generation document, keeps its stamp, and writes 
         addedFromCwd: "/work",
         manifestPath: "/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/catalog",
+        lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         lastUpdatedAt: "2026-01-02T00:00:00.000Z",
         plugins: {},
       },
@@ -1019,6 +1025,7 @@ test("loads a complete current-generation document, keeps its stamp, and writes 
         addedFromCwd: "/work",
         manifestPath: "/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/catalog",
+        lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         lastUpdatedAt: "2026-01-02T00:00:00.000Z",
         plugins: {},
       },
@@ -1048,6 +1055,7 @@ test("D-04-03: rejects a provenance outside the two modes at its pointer without
         addedFromCwd: "/work",
         manifestPath: "/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/catalog",
+        lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         plugins: {
           plugin: {
             version: "1.0.0",
@@ -1114,6 +1122,7 @@ test("saves exact current-generation bytes and loads the complete state", async 
         addedFromCwd: "/work",
         manifestPath: "/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/catalog",
+        lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         plugins: {},
       },
     },
@@ -1130,6 +1139,7 @@ test("saves exact current-generation bytes and loads the complete state", async 
         addedFromCwd: "/work",
         manifestPath: "/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/catalog",
+        lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         plugins: {},
       },
     },
@@ -1266,6 +1276,7 @@ for (const { name, source, expectedSource } of [
           addedFromCwd: "/work",
           manifestPath: "/catalog/.claude-plugin/marketplace.json",
           marketplaceRoot: "/catalog",
+          lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
           plugins: {},
         },
       },
@@ -1280,6 +1291,7 @@ for (const { name, source, expectedSource } of [
           addedFromCwd: "/work",
           manifestPath: "/catalog/.claude-plugin/marketplace.json",
           marketplaceRoot: "/catalog",
+          lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
           plugins: {},
         },
       },
@@ -1347,6 +1359,7 @@ for (const { name, source, expectedMessage } of [
           addedFromCwd: "/work",
           manifestPath: "/catalog/.claude-plugin/marketplace.json",
           marketplaceRoot: "/catalog",
+          lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
           plugins: {},
         },
       },
@@ -1456,6 +1469,7 @@ test("reports the exact post-normalization schema failure", async (t) => {
         addedFromCwd: "/work",
         manifestPath: "/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/catalog",
+        lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         plugins: {
           plugin: {
             version: "1.0.0",
@@ -1538,7 +1552,7 @@ test("rejects an invalid save before replacing existing bytes", async (t) => {
   const existingBytes = '{"keep":true}\n';
   const invalidState = {
     schemaVersion: STATE_SCHEMA_VERSION,
-    marketplaces: { catalog: { name: "catalog" } },
+    marketplaces: { catalog: { name: "catalog", lastSuccessfulManifest: EMPTY_CATALOG_BASELINE } },
   } as unknown as ExtensionState;
   await writeFile(stateJsonPath, existingBytes);
 
@@ -1732,6 +1746,7 @@ for (const { name, plugin, expectedError } of [
           addedFromCwd: "/work",
           manifestPath: "/catalog/.claude-plugin/marketplace.json",
           marketplaceRoot: "/catalog",
+          lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
           plugins: { plugin },
         },
       },
@@ -1769,6 +1784,7 @@ function stateWithPlugin(plugin: PluginInstallRecord): ExtensionState {
         addedFromCwd: "/work",
         manifestPath: "/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/catalog",
+        lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         plugins: { plugin },
       },
     },
@@ -1859,6 +1875,7 @@ test("D-PL5-05: round-trips a hosted marketplace source through save and load", 
         addedFromCwd: "/work",
         manifestPath: "/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/catalog",
+        lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         plugins: {},
       },
     },
@@ -1889,6 +1906,7 @@ test("round-trips the recorded workflow envelope names through save and load", a
         addedFromCwd: "/work",
         manifestPath: "/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/catalog",
+        lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         plugins: {
           plugin: {
             version: "1.0.0",
@@ -1947,6 +1965,7 @@ test("round-trips resolved sha, hook entries and provenance through exact state 
         addedFromCwd: "/work",
         manifestPath: "/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/catalog",
+        lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         plugins: {
           plugin: {
             version: "sha-a1b2c3d4e5f6",
@@ -1986,6 +2005,7 @@ test("round-trips resolved sha, hook entries and provenance through exact state 
         addedFromCwd: "/work",
         manifestPath: "/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/catalog",
+        lastSuccessfulManifest: EMPTY_CATALOG_BASELINE,
         plugins: {
           plugin: {
             version: "sha-a1b2c3d4e5f6",
