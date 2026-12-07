@@ -130,7 +130,7 @@ import {
   withStateGuard,
   type LockedStateTransactionDeps,
 } from "../../transaction/with-state-guard.ts";
-import { legacyServersSourceFor } from "../mcp/recorded-servers.ts";
+import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 
 import { discoverGeneratedNames } from "./discover-names.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
@@ -1809,7 +1809,7 @@ async function partialDegradeOf(
   }
 
   const { effective, recorded } = await readRecordMcpVerdict(
-    legacyServersSourceFor(args.locations, marketplace, args.plugin),
+    recordedServersSourceFor(args.locations, marketplace, args.plugin),
     args.mcpImplementation,
   );
   const newlyDropped = newlyDroppedKinds(

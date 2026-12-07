@@ -42,13 +42,13 @@
  * a git record's own `plugin-clones/<key>/` entry, any other record's
  * marketplace root, which for a cloned marketplace must itself lie inside the
  * scope's `sources/<marketplace>/` checkout. `recorded-servers.ts` owns the
- * check, which its legacy reader applies too.
+ * check.
  *
  * NFR-2: neither step throws. Every skipped record, scope, or server is
  * debug-logged on the `mcp` channel with its name and the error message, never
  * a config value; each absolute path in the line is cut to its last segment,
  * since state, data-directory, and Pi registry errors name absolute paths.
- * The legacy reader logs its own refusals. The steps never handle
+ * `recordedMcpServers` logs its own refusal. The steps never handle
  * `mcp_servers_change`, which would make this extension the connector (PI-11).
  */
 
@@ -75,7 +75,7 @@ import { errorMessage } from "../../shared/errors.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { SCOPES } from "../../shared/types.ts";
 
-import { legacyServersSourceFor, recordedMcpServers } from "./recorded-servers.ts";
+import { recordedServersSourceFor, recordedMcpServers } from "./recorded-servers.ts";
 
 import type { McpSubstitutionContext } from "../../bridges/mcp/index.ts";
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
@@ -219,7 +219,7 @@ async function recordRegistrations(
   // UF-1 / NFR-10: the read refuses an uncontained record before it trusts
   // any of its stored servers.
   const recorded = await recordedMcpServers(
-    legacyServersSourceFor(locations, source.marketplace, source.pluginName),
+    recordedServersSourceFor(locations, source.marketplace, source.pluginName),
   );
   // An unreadable record is a skip, not a read failure: `unreadable` answers
   // a plugin root outside its clone root, which must never keep a

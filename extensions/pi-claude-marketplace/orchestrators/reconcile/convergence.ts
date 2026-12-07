@@ -31,7 +31,7 @@ import { atCatalogVersion, isRecordedButDisabled } from "../../persistence/state
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { ownValue } from "../../shared/own-key.ts";
-import { legacyServersSourceFor } from "../mcp/recorded-servers.ts";
+import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 import { admitResolvedVersion, foldDeclaredConstraint } from "../plugin/constraint-fold.ts";
 import {
   installedCopyReadOptions,
@@ -495,7 +495,7 @@ async function recordMove(
   }
 
   const { effective, recorded } = await readRecordMcpVerdict(
-    legacyServersSourceFor(input.locations, mp, plugin),
+    recordedServersSourceFor(input.locations, mp, plugin),
     input.mcpImplementation,
   );
   const { consent, excused } = candidateDrops(

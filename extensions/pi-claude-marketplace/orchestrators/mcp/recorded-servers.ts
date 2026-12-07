@@ -1,19 +1,20 @@
 // orchestrators/mcp/recorded-servers.ts
 //
-// MREC-01 / D-MB-04: the one reader of a plugin record's `mcpServerConfigs`.
-// Every reader of a record's MCP servers goes through here: the built-in
-// registration, the effective compatibility read, info, and the hooks
-// bridge's server table.
+// MREC-01 / D-MB-04: the one reader of a plugin record's stored MCP
+// servers, `mcpServerConfigs` and `mcpBundle`. Every reader of a record's MCP
+// servers goes through here: the built-in registration, the effective
+// compatibility read, info, and the hooks bridge's server table.
 //
 // UF-1 / NFR-10: a record's plugin root must lie inside its own clone root
-// before any of its files is read: a git record's own `plugin-clones/<key>/`
-// entry, any other record's marketplace root, which for a cloned marketplace
-// must itself lie inside the scope's `sources/<marketplace>/` checkout. One
-// check here guards a record's stored servers and the built-in registration
-// step. Every read takes a source that only `legacyServersSourceFor` builds,
-// so the record and the marketplace name come from the marketplace record the
-// check trusts. The check trusts a source only with the locations of the
-// scope its marketplace record names.
+// before its stored servers are trusted: a git record's own
+// `plugin-clones/<key>/` entry, any other record's marketplace root, which
+// for a cloned marketplace must itself lie inside the scope's
+// `sources/<marketplace>/` checkout. One check here guards a record's stored
+// servers and, through them, the built-in registration. Every read takes a
+// source that only `recordedServersSourceFor` builds, so the record and the
+// marketplace name come from the marketplace record the check trusts. The
+// check trusts a source only with the locations of the scope its marketplace
+// record names.
 //
 // The read changes nothing: it writes no file and no state, and it reaches no
 // network (NFR-5). This module is outside BLOCK F's NETWORK_SEAMS, so it can
@@ -38,7 +39,9 @@ import type { ExtensionState, PluginInstallRecord } from "../../persistence/stat
  * compatibility verdict stands, and the refusal goes to the `mcp` debug
  * channel.
  */
-export async function recordedMcpServers(source: LegacyServersSource): Promise<RecordedMcpServers> {
+export async function recordedMcpServers(
+  source: RecordedServersSource,
+): Promise<RecordedMcpServers> {
   // UF-1 / NFR-10: stored servers name commands and arguments from the
   // plugin's own files, so they are trusted only for a contained root.
   if (!(await isPluginRootContained(source))) {
@@ -64,26 +67,26 @@ export async function recordedMcpServers(source: LegacyServersSource): Promise<R
  */
 export async function recordedMcpServerNames(
   locations: ScopedLocations,
-  marketplace: Parameters<typeof legacyServersSourceFor>[1],
+  marketplace: Parameters<typeof recordedServersSourceFor>[1],
   pluginName: string,
 ): Promise<readonly string[]> {
   const recorded = await recordedMcpServers(
-    legacyServersSourceFor(locations, marketplace, pluginName),
+    recordedServersSourceFor(locations, marketplace, pluginName),
   );
   return recorded.kind === "unreadable" ? [] : recorded.servers.map(({ name }) => name);
 }
 
-/** Unique brand symbol; only `legacyServersSourceFor` builds a source. */
-const LEGACY_SERVERS_SOURCE_BRAND: unique symbol = Symbol("LegacyServersSource");
+/** Unique brand symbol; only `recordedServersSourceFor` builds a source. */
+const RECORDED_SERVERS_SOURCE_BRAND: unique symbol = Symbol("RecordedServersSource");
 
 /**
  * UF-1 / NFR-10: the plugin whose record's MCP servers are read. Only
- * `legacyServersSourceFor` builds one, so its marketplace name, plugin name,
+ * `recordedServersSourceFor` builds one, so its marketplace name, plugin name,
  * and record come from one marketplace record, and its locations are those of
  * the scope whose state file the caller read.
  */
-export interface LegacyServersSource {
-  readonly [LEGACY_SERVERS_SOURCE_BRAND]: true;
+export interface RecordedServersSource {
+  readonly [RECORDED_SERVERS_SOURCE_BRAND]: true;
   /**
    * The marketplace record that lists the plugin. Its `name` is the
    * `<marketplace>` of `<plugin>@<marketplace>`.
@@ -110,19 +113,19 @@ export interface LegacyServersSource {
  * passes a plugin its marketplace record lists, so the throw for an unlisted
  * plugin marks a programming mistake.
  */
-export function legacyServersSourceFor(
+export function recordedServersSourceFor(
   locations: ScopedLocations,
-  marketplace: LegacyServersSource["marketplace"] &
+  marketplace: RecordedServersSource["marketplace"] &
     Pick<ExtensionState["marketplaces"][string], "plugins">,
   pluginName: string,
-): LegacyServersSource {
+): RecordedServersSource {
   const record = ownValue(marketplace.plugins, pluginName);
   if (record === undefined) {
     throw new Error(`the marketplace record ${marketplace.name} lists no plugin ${pluginName}`);
   }
 
   return {
-    [LEGACY_SERVERS_SOURCE_BRAND]: true as const,
+    [RECORDED_SERVERS_SOURCE_BRAND]: true as const,
     marketplace,
     pluginName,
     record,
@@ -164,7 +167,7 @@ function isPathMarketplace(source: unknown): boolean {
  * same state file as the record, so it must itself lie inside the scope's
  * checkout of that marketplace. Throws when the record names no such root.
  */
-async function owningRoot(source: LegacyServersSource): Promise<string> {
+async function owningRoot(source: RecordedServersSource): Promise<string> {
   const { locations, marketplace, record } = source;
   if (marketplace.scope !== locations.scope) {
     throw new Error(
@@ -196,7 +199,7 @@ async function owningRoot(source: LegacyServersSource): Promise<string> {
  * marketplace record names is never contained. Reads no file but the path
  * segments it walks.
  */
-async function isPluginRootContained(source: LegacyServersSource): Promise<boolean> {
+async function isPluginRootContained(source: RecordedServersSource): Promise<boolean> {
   try {
     const root = await owningRoot(source);
     await assertPathInside(root, source.record.resolvedSource, "plugin root");

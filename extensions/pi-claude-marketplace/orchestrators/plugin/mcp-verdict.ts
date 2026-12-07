@@ -8,9 +8,7 @@
 // P3-DC-24: a record whose servers cannot be read keeps the stored adapter
 // reading: its staged servers, which only the adapter was asked to run.
 //
-// Pure: it does no I/O. It must never import `mcp-verdict-read.ts` or
-// `recorded-servers.ts`, which reach `install-outcome.ts`, so any module
-// may import it without closing a cycle.
+// Pure: it does no I/O.
 
 import { profileFor } from "../../domain/mcp-implementation.ts";
 
@@ -85,8 +83,7 @@ export interface RecordDegradeBaseline {
 
 /**
  * D-P3-13: reads the degrade baseline of `plugin`'s record in `marketplace`
- * under one implementation, offline. The update preflight takes it as a port,
- * because it cannot import the record read without closing an import cycle.
+ * under one implementation, offline. The update preflight takes it as a port.
  */
 export type RecordDegradeBaselineReader = (
   record: PluginInstallRecord,

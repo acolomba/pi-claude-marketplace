@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { legacyServersSourceFor } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/recorded-servers.ts";
+import { recordedServersSourceFor } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/recorded-servers.ts";
 import {
   readRecordMcpDependency,
   readRecordMcpVerdict,
@@ -11,7 +11,7 @@ import {
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
-import type { LegacyServersSource } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/recorded-servers.ts";
+import type { RecordedServersSource } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/recorded-servers.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type {
   ExtensionState,
@@ -54,7 +54,7 @@ interface MarketplaceFixture {
   /** The user scope's marketplace record `mp`, which lists `record` as `p1`. */
   readonly marketplaceFor: (record: PluginInstallRecord) => MarketplaceRecord;
   /** The servers source of `record`, which the marketplace record `mp` lists as `p1`. */
-  readonly sourceFor: (record: PluginInstallRecord) => LegacyServersSource;
+  readonly sourceFor: (record: PluginInstallRecord) => RecordedServersSource;
 }
 
 /**
@@ -83,7 +83,7 @@ async function marketplaceFixture(t: TestContext): Promise<MarketplaceFixture> {
     pluginRoot,
     locations,
     marketplaceFor,
-    sourceFor: (record) => legacyServersSourceFor(locations, marketplaceFor(record), "p1"),
+    sourceFor: (record) => recordedServersSourceFor(locations, marketplaceFor(record), "p1"),
   };
 }
 

@@ -123,7 +123,7 @@ import {
   defaultPluginTransportContext,
   marketplaceNotAddedMessage,
 } from "../marketplace/shared.ts";
-import { legacyServersSourceFor, recordedMcpServers } from "../mcp/recorded-servers.ts";
+import { recordedServersSourceFor, recordedMcpServers } from "../mcp/recorded-servers.ts";
 import { collectMarketplaceRecordsByScope, type ScopedMarketplaceRecord } from "../scope-fanout.ts";
 
 import {
@@ -1700,7 +1700,7 @@ async function readInstalledRecord(args: {
   }
 
   const verdict = await readRecordMcpVerdict(
-    legacyServersSourceFor(locations, mpRecord, pluginName),
+    recordedServersSourceFor(locations, mpRecord, pluginName),
     mcpImplementation,
   );
   const view = { record, verdict, mcpImplementation };
@@ -3752,7 +3752,7 @@ async function withServerStatus(
     projectRecord,
     () =>
       recordedMcpServers(
-        legacyServersSourceFor(locationsFor(scoped.scope, opts.cwd), scoped.record, opts.plugin),
+        recordedServersSourceFor(locationsFor(scoped.scope, opts.cwd), scoped.record, opts.plugin),
       ),
   );
   return { ...built, block };

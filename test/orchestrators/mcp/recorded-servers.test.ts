@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
 import {
-  legacyServersSourceFor,
+  recordedServersSourceFor,
   recordedMcpServerNames,
   recordedMcpServers,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/recorded-servers.ts";
@@ -12,7 +12,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
-import type { LegacyServersSource } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/recorded-servers.ts";
+import type { RecordedServersSource } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/recorded-servers.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type {
   ExtensionState,
@@ -52,7 +52,7 @@ interface MarketplaceFixture {
   /** The marketplace record `mp`, which lists `record` as `p1`. */
   readonly marketplaceFor: (record: PluginInstallRecord) => ExtensionState["marketplaces"][string];
   /** The servers source of `record`, which the marketplace record `mp` lists as `p1`. */
-  readonly sourceFor: (record: PluginInstallRecord) => LegacyServersSource;
+  readonly sourceFor: (record: PluginInstallRecord) => RecordedServersSource;
 }
 
 /** Where a cloned fixture marketplace's recorded root lies. */
@@ -92,7 +92,7 @@ async function marketplaceListing(
     marketplaceRoot,
     locations,
     marketplaceFor,
-    sourceFor: (record) => legacyServersSourceFor(locations, marketplaceFor(record), "p1"),
+    sourceFor: (record) => recordedServersSourceFor(locations, marketplaceFor(record), "p1"),
   };
 }
 
@@ -118,8 +118,8 @@ function marketplaceRecord(
 function projectMarketplaceSource(
   marketplace: MarketplaceFixture,
   record: PluginInstallRecord,
-): LegacyServersSource {
-  return legacyServersSourceFor(
+): RecordedServersSource {
+  return recordedServersSourceFor(
     marketplace.locations,
     {
       name: "mp",
@@ -133,7 +133,7 @@ function projectMarketplaceSource(
   );
 }
 
-describe("legacyServersSourceFor", () => {
+describe("recordedServersSourceFor", () => {
   test("UF-1: builds a plugin's servers source from the record its marketplace record lists", async (t) => {
     // arrange
     const environment = await createHermeticEnvironment(t, "recorded-servers-");
@@ -142,7 +142,7 @@ describe("legacyServersSourceFor", () => {
     const marketplace = marketplaceRecord({ p1: record });
 
     // act
-    const source = legacyServersSourceFor(locations, marketplace, "p1");
+    const source = recordedServersSourceFor(locations, marketplace, "p1");
 
     // assert
     assert.equal(source.record, record);
@@ -159,7 +159,7 @@ describe("legacyServersSourceFor", () => {
     const marketplace = marketplaceRecord({ p1: installRecord() });
 
     // act & assert
-    assert.throws(() => legacyServersSourceFor(locations, marketplace, "p9"), {
+    assert.throws(() => recordedServersSourceFor(locations, marketplace, "p9"), {
       name: "Error",
       message: "the marketplace record mp lists no plugin p9",
     });

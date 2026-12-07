@@ -2000,8 +2000,8 @@ function pinOf(record: PluginInstallRecord): Partial<PluginInstallRecord> {
 
 /**
  * MREC-01: puts back each pin field of `pin` and removes each pin field `pin`
- * lacks, so an optional field absent before the refresh, such as a legacy
- * record's `mcpServerConfigs`, stays absent.
+ * lacks, so an optional field absent before the refresh, such as the
+ * `resolvedSha` of a path-source record, stays absent.
  */
 function restorePinFields(record: PluginInstallRecord, pin: Partial<PluginInstallRecord>): void {
   for (const field of PIN_FIELDS) {

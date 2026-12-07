@@ -3,7 +3,7 @@ import { declaredVersionWithPin, isSameVersion } from "../../domain/version.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { isRecordedButDisabled, unreadableUserConfigOf } from "../../persistence/state-io.ts";
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
-import { legacyServersSourceFor } from "../mcp/recorded-servers.ts";
+import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 
 import { resolveListCandidate } from "./list-candidate-version.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
@@ -27,7 +27,7 @@ import type {
   PluginUpgradableMessage,
 } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { LegacyServersSource } from "../mcp/recorded-servers.ts";
+import type { RecordedServersSource } from "../mcp/recorded-servers.ts";
 import type { InstalledClassification, UpgradeCandidate } from "./plugin-state-classifier.ts";
 
 export type InstalledListRow =
@@ -43,7 +43,7 @@ export interface ComposeInstalledListRowOptions {
   readonly pluginScope: Scope;
   readonly marketplaceScope: Scope;
   /** The marketplace record from the plugin scope's state file, which lists the plugin (UF-1). */
-  readonly marketplace: Parameters<typeof legacyServersSourceFor>[1];
+  readonly marketplace: Parameters<typeof recordedServersSourceFor>[1];
   readonly lookup: ManifestLookup;
   readonly cwd: string;
   /** D-P3-05: the run's active MCP implementation, whose view the row shows. */
@@ -121,7 +121,7 @@ function catalogVersion(entry: ManifestPluginEntry, marketplaceName: string): st
  */
 async function upgradeCandidate(
   manifestEntry: ManifestPluginEntry,
-  source: LegacyServersSource,
+  source: RecordedServersSource,
 ): Promise<UpgradeCandidate> {
   const { marketplace } = source;
   const candidate = await resolveListCandidate(
@@ -160,8 +160,8 @@ export type InstalledRecordView =
     };
 
 /** The servers source of the row's plugin, read with the plugin scope's locations (UF-1). */
-function rowSource(options: ComposeInstalledListRowOptions): LegacyServersSource {
-  return legacyServersSourceFor(
+function rowSource(options: ComposeInstalledListRowOptions): RecordedServersSource {
+  return recordedServersSourceFor(
     locationsFor(options.pluginScope, options.cwd),
     options.marketplace,
     options.pluginName,
@@ -185,7 +185,7 @@ export async function classifyInstalledForImplementation(
 
 /** `classifyInstalledForImplementation` over the source the row already built. */
 async function classifySource(
-  source: LegacyServersSource,
+  source: RecordedServersSource,
   options: ComposeInstalledListRowOptions,
 ): Promise<InstalledRecordView> {
   const { record } = source;

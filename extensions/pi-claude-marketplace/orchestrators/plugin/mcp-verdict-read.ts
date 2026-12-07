@@ -1,25 +1,20 @@
 // orchestrators/plugin/mcp-verdict-read.ts
 //
 // D-P3-04: the one read of a plugin record's MCP verdict for the active MCP
-// implementation. It joins the record's servers, read through
-// `recordedMcpServers`, with `effectiveMcpCompatibility`. When the
-// servers cannot be read, the stored verdict stands (MREC-02).
+// implementation. It joins the record's stored servers, read through
+// `recordedMcpServers`, with `effectiveMcpCompatibility`. When the servers
+// cannot be read, because the record's plugin root is outside its sources,
+// the stored verdict stands (UF-1).
 //
-// The read writes no file and no state, and it reaches no network (NFR-5): a
-// legacy record re-resolves only from the cached manifest and the recorded
-// plugin root. This module stays outside BLOCK F's NETWORK_SEAMS.
-//
-// It imports `recorded-servers.ts`, which imports `install-outcome.ts`, so no
-// module that `install-outcome.ts` reaches may import it, or the two close a
-// cycle: `plugin/shared.ts`, `plugin-state-classifier.ts`,
-// `git-source-probe.ts`, `update-preflight.ts`, `update-row.ts`, and
-// `update-cascade.ts` take the verdict as data instead.
+// The read writes no file and no state, and it reaches no network (NFR-5):
+// it reads only the record. This module stays outside BLOCK F's
+// NETWORK_SEAMS.
 
 import { effectiveMcpCompatibility } from "../../domain/mcp-implementation.ts";
 import {
-  legacyServersSourceFor,
+  recordedServersSourceFor,
   recordedMcpServers,
-  type LegacyServersSource,
+  type RecordedServersSource,
 } from "../mcp/recorded-servers.ts";
 
 import { degradeBaselineOf, recordMcpDependency } from "./mcp-verdict.ts";
@@ -40,7 +35,7 @@ import type { RecordDegradeBaselineReader } from "./mcp-verdict.ts";
  * (UF-1). The result also carries the servers the verdict was read from.
  */
 export async function readRecordMcpVerdict(
-  source: LegacyServersSource,
+  source: RecordedServersSource,
   active: ActiveMcpImplementation,
 ): Promise<{
   readonly effective: EffectiveMcpCompatibility;
@@ -63,7 +58,7 @@ export function recordDegradeBaselineReader(
 ): RecordDegradeBaselineReader {
   return async (record, marketplace, plugin) => {
     const { effective, recorded } = await readRecordMcpVerdict(
-      legacyServersSourceFor(locations, marketplace, plugin),
+      recordedServersSourceFor(locations, marketplace, plugin),
       active,
     );
     return degradeBaselineOf(effective, recorded, record, active);
@@ -77,7 +72,7 @@ export function recordDegradeBaselineReader(
  * (P3-DC-24).
  */
 export async function readRecordMcpDependency(
-  source: LegacyServersSource,
+  source: RecordedServersSource,
 ): Promise<McpDependency | false> {
   return recordMcpDependency(await recordedMcpServers(source), source.record);
 }
