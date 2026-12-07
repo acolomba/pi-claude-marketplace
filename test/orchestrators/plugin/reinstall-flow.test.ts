@@ -295,6 +295,7 @@ async function seedMarketplace(opts: {
         source: pathSource(`./${path.basename(opts.marketplaceRoot)}`),
         addedFromCwd: opts.cwd,
         manifestPath,
+        lastSuccessfulManifest: await readFile(manifestPath, "utf8"),
         marketplaceRoot: opts.marketplaceRoot,
         plugins: previousMarketplace?.plugins ?? {},
       },
@@ -3183,7 +3184,7 @@ test("GAP-14 / UPR-04: a reinstall whose record was removed from state fails as 
       // arrange
       // Install a plugin then remove it from state so reinstall finds no record.
       const locations = locationsFor("project", cwd);
-      await seedMarketplace({
+      const seeded = await seedMarketplace({
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
         resources: { skill: "old" },
@@ -3199,6 +3200,7 @@ test("GAP-14 / UPR-04: a reinstall whose record was removed from state fails as 
             source: pathSource("./mp-src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
+            lastSuccessfulManifest: await readFile(seeded.manifestPath, "utf8"),
             marketplaceRoot: path.join(cwd, "mp-src"),
             plugins: {},
           },
@@ -4774,13 +4776,11 @@ async function seedInstalledGitSourcePlugin(opts: {
 
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: opts.marketplaceName,
-      plugins: [{ name: opts.pluginName, source: opts.source }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: opts.marketplaceName,
+    plugins: [{ name: opts.pluginName, source: opts.source }],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
@@ -4793,6 +4793,7 @@ async function seedInstalledGitSourcePlugin(opts: {
         source: pathSource("./mp-src"),
         addedFromCwd: opts.cwd,
         manifestPath,
+        lastSuccessfulManifest: catalog,
         marketplaceRoot,
         plugins: {},
       },
@@ -5390,10 +5391,8 @@ async function seedUnpinnedGitRecord(opts: {
   const marketplaceRoot = path.join(opts.cwd, "mp-src");
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "gp", source: opts.source }] }),
-  );
+  const catalog = JSON.stringify({ name: "mp", plugins: [{ name: "gp", source: opts.source }] });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
@@ -5406,6 +5405,7 @@ async function seedUnpinnedGitRecord(opts: {
         source: pathSource("./mp-src"),
         addedFromCwd: opts.cwd,
         manifestPath,
+        lastSuccessfulManifest: catalog,
         marketplaceRoot,
         plugins: {
           gp: {
@@ -7439,6 +7439,7 @@ test(
               source: pathSource("./mp-src"),
               addedFromCwd: cwd,
               manifestPath: path.join(cwd, "marketplace.json"),
+              lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
               marketplaceRoot: cwd,
               plugins: {},
             },

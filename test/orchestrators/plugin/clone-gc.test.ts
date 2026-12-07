@@ -72,6 +72,7 @@ function marketplace(
     source: { kind: "path", raw: `./${name}` },
     addedFromCwd: path.dirname(locations.scopeRoot),
     manifestPath: path.join(locations.extensionRoot, `${name}.json`),
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
     marketplaceRoot: path.join(locations.extensionRoot, name),
     plugins,
   };

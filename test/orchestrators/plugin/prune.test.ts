@@ -120,13 +120,15 @@ async function seedScope(
     }
 
     await mkdir(path.dirname(manifestPath), { recursive: true });
-    await writeFile(manifestPath, JSON.stringify({ name: marketplace, plugins: entries }));
+    const catalog = JSON.stringify({ name: marketplace, plugins: entries });
+    await writeFile(manifestPath, catalog);
     state.marketplaces[marketplace] = {
       name: marketplace,
       scope,
       source: pathSource(`./${marketplace}`),
       addedFromCwd: cwd,
       manifestPath,
+      lastSuccessfulManifest: catalog,
       marketplaceRoot,
       plugins: records,
     };
@@ -173,6 +175,7 @@ async function seedRecord(scope: Scope, cwd: string, manifestText: string): Prom
         source: pathSource("./mp"),
         addedFromCwd: cwd,
         manifestPath,
+        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
         marketplaceRoot,
         plugins: {
           orphan: {

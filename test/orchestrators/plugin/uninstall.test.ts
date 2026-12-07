@@ -373,6 +373,7 @@ async function seedFullPlugin(
         // whose declarations the dependents guard would read (D-05-14), so the
         // installation record alone drives the cascade.
         manifestPath: path.join(cwd, "marketplace.json"),
+        lastSuccessfulManifest: JSON.stringify({ name: marketplace, plugins: [] }),
         marketplaceRoot: cwd,
         plugins: {
           [plugin]: makePluginRecord({
@@ -656,6 +657,7 @@ for (const scope of ["user", "project"] as const) {
                 source: { kind: "path", logical: "./src", raw: "./src" },
                 addedFromCwd: cwd,
                 manifestPath: path.join(cwd, "marketplace.json"),
+                lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
                 marketplaceRoot: cwd,
                 plugins: {},
               },
@@ -1028,6 +1030,7 @@ test("PU-3 + PU-7: foreign agent content -> V2 PluginFailedMessage + state recor
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: { hello: makePluginRecord({ agents: [agentName] }) },
           },
@@ -1111,6 +1114,7 @@ test("PU-5 / D-01: standalone uninstall of an already-gone plugin -> error row (
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: {}, // empty -- the plugin we ask for is absent
           },
@@ -1199,6 +1203,7 @@ test("D-08-07: uninstall of a plugin named constructor reports it as not install
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: {},
           },
@@ -1248,6 +1253,7 @@ test("SCOPE-01: explicit-scope uninstall of an other-scope-only target names the
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: { hello: makePluginRecord({}) },
           },
@@ -1312,6 +1318,7 @@ test("PU-8 (a): uninstalled variant -> reload-hint always emitted by notify() pe
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: { lonely: makePluginRecord({ skills: ["lonely-skill"] }) },
           },
@@ -1357,6 +1364,7 @@ test("PU-8 (b): V2 per-variant reload-hint -- emitted on uninstalled even with z
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: { empty: makePluginRecord() }, // record exists, no resources
           },
@@ -1539,6 +1547,7 @@ test("cache-drop EISDIR swallowed: success notification still emitted, plugin re
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: { hello: makePluginRecord() },
           },
@@ -1638,6 +1647,7 @@ test("TR-03 (non-AG-5 partial): resources.* filtered by outcome.dropped.*; sReco
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: {
               hello: makePluginRecord({
@@ -1781,6 +1791,7 @@ test("WLIF-06: a partial uninstall cascade that took an envelope off disk names 
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: { hello: makePluginRecord({ skills: ["skill1"], workflows: ["mp:greet"] }) },
           },
@@ -1859,6 +1870,7 @@ test("TR-03 (AG-5 cause): full row preserved intact when cause instanceof Agents
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: {
               hello: makePluginRecord({
@@ -2296,6 +2308,7 @@ test("WR-06 uninstall orchestrated mode -- PU-5 silent converge (record already 
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: {},
           },
@@ -2362,6 +2375,7 @@ test(
               source: pathSource("./mp-src"),
               addedFromCwd: cwd,
               manifestPath: path.join(cwd, "marketplace.json"),
+              lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
               marketplaceRoot: cwd,
               plugins: { hello: makePluginRecord() },
             },
@@ -2591,6 +2605,7 @@ test("WB-01: ALREADY-GONE uninstall leaves config byte-unchanged", async () => {
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: {},
           },
@@ -3099,6 +3114,7 @@ test("WR-03: uninstallPlugin clears the plugin's routing-table entries without /
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: {
               p1: makePluginRecord({ hooks: ["p1"] }),
@@ -3199,6 +3215,7 @@ test("WR-03: a post-save routing failure cannot roll back committed uninstall", 
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: { hello: makePluginRecord() },
           },
@@ -3277,13 +3294,11 @@ async function seedGitPlugin(
   // reads the OTHER's declarations, so the recorded manifest must exist and
   // list both. Neither entry declares a dependency, so neither holds the other.
   const manifestPath = path.join(cwd, "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: marketplace,
-      plugins: Object.keys(plugins).map((name) => ({ name, source: `./plugins/${name}` })),
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: marketplace,
+    plugins: Object.keys(plugins).map((name) => ({ name, source: `./plugins/${name}` })),
+  });
+  await writeFile(manifestPath, catalog);
 
   await seedState(locations.extensionRoot, {
     schemaVersion: STATE_SCHEMA_VERSION,
@@ -3294,6 +3309,7 @@ async function seedGitPlugin(
         source: pathSource("./src"),
         addedFromCwd: cwd,
         manifestPath,
+        lastSuccessfulManifest: catalog,
         marketplaceRoot: cwd,
         plugins: pluginRecords,
       },
@@ -3366,6 +3382,10 @@ test("preservation bypasses the data path while retiring routes, caches and the 
             source: { kind: "path", logical: "./src", raw: "./src" },
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              plugins: [{ name: "solo", source: "./plugins/solo" }],
+            }),
             marketplaceRoot: cwd,
             plugins: {},
           },
@@ -3649,6 +3669,7 @@ test("cross-layer cascade: a --local uninstall clears the key only the local lay
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
+            lastSuccessfulManifest: JSON.stringify({ name: "m", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: { p: makePluginRecord() },
           },
@@ -3995,6 +4016,7 @@ test("LIFE-04: manifest-absent uninstall of a record with no resources still con
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: manifestPathFor(cwd),
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             marketplaceRoot: cwd,
             plugins: { hello: makePluginRecord() },
           },
@@ -4816,6 +4838,7 @@ test("retry proof: uninstall: a refused config write-back keeps the record and t
             manifestPath: path.join(cwd, "marketplace.json"),
             marketplaceRoot: cwd,
             name: "mp",
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             plugins: {
               hello: makePluginRecord({
                 hooks: ["hello"],
@@ -4964,6 +4987,7 @@ test("retry proof: uninstall: a refused state save leaves the swept config diver
             manifestPath: path.join(cwd, "marketplace.json"),
             marketplaceRoot: cwd,
             name: "mp",
+            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
             plugins: {
               hello: makePluginRecord({
                 hooks: ["hello"],
@@ -5404,16 +5428,14 @@ test("retry proof: uninstall: a hooks refusal on a shared clone retries without 
 
       // D-05-14: uninstalling `alpha` reads `beta`'s declarations, so the
       // recorded manifest must exist and list both; neither declares the other.
-      await writeFile(
-        path.join(cwd, "marketplace.json"),
-        JSON.stringify({
-          name: "mp",
-          plugins: [
-            { name: "alpha", source: "./plugins/alpha" },
-            { name: "beta", source: "./plugins/beta" },
-          ],
-        }),
-      );
+      const catalog = JSON.stringify({
+        name: "mp",
+        plugins: [
+          { name: "alpha", source: "./plugins/alpha" },
+          { name: "beta", source: "./plugins/beta" },
+        ],
+      });
+      await writeFile(path.join(cwd, "marketplace.json"), catalog);
 
       await seedState(locations.extensionRoot, {
         schemaVersion: STATE_SCHEMA_VERSION,
@@ -5423,6 +5445,7 @@ test("retry proof: uninstall: a hooks refusal on a shared clone retries without 
             manifestPath: path.join(cwd, "marketplace.json"),
             marketplaceRoot: cwd,
             name: "mp",
+            lastSuccessfulManifest: catalog,
             plugins: { alpha: sharedRecord(["alpha"]), beta: sharedRecord([]) },
             scope: "project",
             source: pathSource("./src"),
@@ -5917,13 +5940,15 @@ async function seedDeclaringScope(
       pluginRecords[plugin] = record;
     }
 
-    await writeFile(manifestPath, JSON.stringify({ name: marketplace, plugins: entries }));
+    const catalog = JSON.stringify({ name: marketplace, plugins: entries });
+    await writeFile(manifestPath, catalog);
     state.marketplaces[marketplace] = {
       name: marketplace,
       scope: locations.scope,
       source: pathSource(`./${marketplace}`),
       addedFromCwd: cwd,
       manifestPath,
+      lastSuccessfulManifest: catalog,
       marketplaceRoot,
       plugins: pluginRecords,
     };

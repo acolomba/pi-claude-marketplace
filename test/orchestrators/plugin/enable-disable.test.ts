@@ -323,20 +323,17 @@ async function writeUserState(
   const mpRoot = path.join(home, "mp-src", `${scope}-${opts.marketplaceName}`);
   await mkdir(path.join(mpRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: opts.marketplaceName,
-      plugins: [
-        {
-          name: opts.pluginName,
-          source: opts.pluginSource ?? `./plugins/${opts.pluginName}`,
-          version: opts.version ?? "1.2.3",
-        },
-      ],
-    }),
-    "utf8",
-  );
+  const catalog = JSON.stringify({
+    name: opts.marketplaceName,
+    plugins: [
+      {
+        name: opts.pluginName,
+        source: opts.pluginSource ?? `./plugins/${opts.pluginName}`,
+        version: opts.version ?? "1.2.3",
+      },
+    ],
+  });
+  await writeFile(manifestPath, catalog, "utf8");
   const state = {
     schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
@@ -351,6 +348,7 @@ async function writeUserState(
         addedFromCwd: "/tmp",
         marketplaceRoot: mpRoot,
         manifestPath,
+        lastSuccessfulManifest: catalog,
         plugins: {
           [opts.pluginName]: {
             version: opts.version ?? "1.2.3",
@@ -567,23 +565,21 @@ async function seedRealDisabledMarketplace(
   }
 
   const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: opts.marketplaceName,
-      plugins:
-        opts.omitFromManifest === true
-          ? []
-          : [
-              {
-                name: opts.pluginName,
-                source: `./plugins/${opts.pluginName}`,
-                version: opts.version,
-                ...(opts.defaultEnabled !== undefined && { defaultEnabled: opts.defaultEnabled }),
-              },
-            ],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: opts.marketplaceName,
+    plugins:
+      opts.omitFromManifest === true
+        ? []
+        : [
+            {
+              name: opts.pluginName,
+              source: `./plugins/${opts.pluginName}`,
+              version: opts.version,
+              ...(opts.defaultEnabled !== undefined && { defaultEnabled: opts.defaultEnabled }),
+            },
+          ],
+  });
+  await writeFile(manifestPath, catalog);
 
   if (opts.configSeed !== undefined) {
     await writeFile(
@@ -627,6 +623,7 @@ async function seedRealDisabledMarketplace(
         addedFromCwd: home,
         marketplaceRoot: mpRoot,
         manifestPath,
+        lastSuccessfulManifest: catalog,
         plugins: {
           [opts.pluginName]: {
             version: opts.version,
@@ -6328,26 +6325,22 @@ async function seedEnableCascadeFixture(
   });
   const officialManifestPath = path.join(officialRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(officialManifestPath), { recursive: true });
-  await writeFile(
-    officialManifestPath,
-    JSON.stringify({
-      name: "official",
-      plugins: [{ name: "helper", source: "./plugins/helper", version: "1.0.0" }],
-    }),
-  );
+  const officialCatalog = JSON.stringify({
+    name: "official",
+    plugins: [{ name: "helper", source: "./plugins/helper", version: "1.0.0" }],
+  });
+  await writeFile(officialManifestPath, officialCatalog);
 
   const toolsRoot = path.join(home, "tools-src");
   const formatterRoot = path.join(toolsRoot, "plugins", "formatter");
   await writeEdepPluginRoot(formatterRoot, { name: "formatter", version: "2.1.0" });
   const toolsManifestPath = path.join(toolsRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(toolsManifestPath), { recursive: true });
-  await writeFile(
-    toolsManifestPath,
-    JSON.stringify({
-      name: "tools",
-      plugins: [{ name: "formatter", source: "./plugins/formatter", version: "2.1.0" }],
-    }),
-  );
+  const toolsCatalog = JSON.stringify({
+    name: "tools",
+    plugins: [{ name: "formatter", source: "./plugins/formatter", version: "2.1.0" }],
+  });
+  await writeFile(toolsManifestPath, toolsCatalog);
 
   const helperClone = path.join(extRoot, "plugin-clones", "acme-helper", "0123456");
   if (opts.installedCopyDeclaresDependency !== undefined) {
@@ -6369,6 +6362,7 @@ async function seedEnableCascadeFixture(
         addedFromCwd: home,
         marketplaceRoot: officialRoot,
         manifestPath: officialManifestPath,
+        lastSuccessfulManifest: officialCatalog,
         plugins: {
           helper: {
             ...edepCascadeRecord({
@@ -6390,6 +6384,7 @@ async function seedEnableCascadeFixture(
         addedFromCwd: home,
         marketplaceRoot: toolsRoot,
         manifestPath: toolsManifestPath,
+        lastSuccessfulManifest: toolsCatalog,
         plugins: {
           formatter: edepCascadeRecord({
             resolvedSource: formatterRoot,
@@ -6823,7 +6818,8 @@ async function seedEdepGraph(
   }
 
   const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(manifestPath, JSON.stringify({ name: "official", plugins: manifestPlugins }));
+  const catalog = JSON.stringify({ name: "official", plugins: manifestPlugins });
+  await writeFile(manifestPath, catalog);
 
   const statePath = path.join(extRoot, "state.json");
   const state = {
@@ -6836,6 +6832,7 @@ async function seedEdepGraph(
         addedFromCwd: home,
         marketplaceRoot: mpRoot,
         manifestPath,
+        lastSuccessfulManifest: catalog,
         plugins: pluginRecords,
       },
     },
