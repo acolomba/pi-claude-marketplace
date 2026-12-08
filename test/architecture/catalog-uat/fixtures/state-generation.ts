@@ -39,5 +39,30 @@ function generationFixture(
 export const STATE_GENERATION_FIXTURES: FixtureMap = {
   "state-generation-skipped": {
     earlier: generationFixture({ kind: "state-generation-skipped", scope: "user", found: "3" }),
+    "newer-or-unknown": generationFixture({
+      kind: "state-generation-skipped",
+      scope: "user",
+      found: "5",
+    }),
+    "both-scopes": generationFixture({
+      kind: "state-generation-skipped",
+      scope: "project",
+      found: "3",
+      bothScopes: true,
+    }),
+  },
+  "state-generation-refused": {
+    earlier: generationFixture({ kind: "state-generation-refused", scope: "user", found: "none" }),
+    "newer-or-unknown": generationFixture({
+      kind: "state-generation-refused",
+      scope: "project",
+      found: "unknown",
+    }),
+    "both-scopes": generationFixture({
+      kind: "state-generation-refused",
+      scope: "project",
+      found: "3",
+      bothScopes: true,
+    }),
   },
 };

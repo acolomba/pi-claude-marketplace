@@ -1,6 +1,6 @@
 # Command Output Catalog
 
-Per-command rendered output for each user-visible state. Every output follows the structured `NotificationMessage` contract, which is owned by `extensions/pi-claude-marketplace/shared/notification-types.ts`, rendered by `notification-grammar.ts`, folded by `notification-summary.ts`, and emitted by `notification-dispatch.ts`. Redaction is in `redact-absolute-paths.ts`, and stable name/scope ordering is in `compare-name-scope.ts`. Every fenced output block in this catalog is byte-equal to what `notify()` emits given a corresponding structured fixture; `test/architecture/catalog-uat/catalog-contract.test.ts` drives that byte-equality as the user-contract gate.
+Per-command rendered output for each user-visible state. Every output follows the structured `NotificationMessage` contract, which is owned by `extensions/pi-claude-marketplace/shared/notification-types.ts`, rendered by `notification-grammar.ts`, folded by `notification-summary.ts`, and emitted by `notification-dispatch.ts`. Redaction is in `redact-absolute-paths.ts`, and stable name/scope ordering is in `compare-name-scope.ts`. Every fenced output block in this catalog is byte-equal to what `notify()` emits given a corresponding structured fixture, and the blocks of the two state-generation sections are byte-equal to what `notifyStateGenerationSkipped` and `notifyStateGenerationRefused` emit; `test/architecture/catalog-uat/catalog-contract.test.ts` drives that byte-equality as the user-contract gate.
 
 ## Conventions
 
@@ -4611,6 +4611,62 @@ The user scope's `state.json` names schema version `3`, which an earlier release
 user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user to rebuild it.
 ```
 
+### Newer or unknown generation
+
+The user scope's `state.json` names schema version `5`, which no earlier release wrote. Reset's reader refuses that generation, so the remedy first asks the user to move `state.json` aside. Severity `warning`; no reload hint (GEN-02).
+
+<!-- catalog-state: newer-or-unknown -->
+
+```text
+user scope skipped: this release does not read its state.json (schema version 5). A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user to rebuild it.
+```
+
+### Both scopes of another generation
+
+The project scope's `state.json` names schema version `3`, and the user scope's is of another generation too, so the project finding sets `bothScopes` (`otherGenerationScopes`). The remedy names the bare `/claude:plugin reset`, which runs on every scope of another generation, because a project rebuild reads the user scope's records (D-NBC-01). The user scope's own warning follows as a separate notification, with its own remedy. Severity `warning`; no reload hint (GEN-02).
+
+<!-- catalog-state: both-scopes -->
+
+```text
+project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset to rebuild it.
+```
+
+______________________________________________________________________
+
+## state-generation-refused
+
+GEN-03: the generation gate (`edge/state-generation-gate.ts`) refuses every command while a scope's `state.json` is of another generation, except the commands it exempts (`EXEMPT_COMMAND_IDS`): `plugin reset`, `plugin help`, `marketplace help`, and `plugin reload`. It sends one refusal for each scope of another generation, project first, and the command changes nothing. The refusal is a raw surface, not a `NotificationMessage`; `notifyStateGenerationRefused` sends it with severity `error`, and it carries no reload hint and no summary line. The LLM tools give the same words through `stateGenerationRefusalText`. The schema version and the remedy follow the rules of `state-generation-skipped` above.
+
+### Earlier generation
+
+The user scope's `state.json` has no `schemaVersion`, so it names generation `none`, which the earliest releases wrote. The remedy names the reset of that scope. Severity `error`; no reload hint (GEN-03).
+
+<!-- catalog-state: earlier -->
+
+```text
+user scope refused: this release does not read its state.json (schema version none), so nothing was changed. Run /claude:plugin reset --scope user to rebuild it.
+```
+
+### Newer or unknown generation
+
+The project scope's `state.json` holds a `schemaVersion` that is not a finite number, so it names generation `unknown`. Reset's reader refuses that generation, so the remedy first asks the user to move `state.json` aside. Severity `error`; no reload hint (GEN-03).
+
+<!-- catalog-state: newer-or-unknown -->
+
+```text
+project scope refused: this release does not read its state.json (schema version unknown), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope project to rebuild it.
+```
+
+### Both scopes of another generation
+
+The project scope's `state.json` names schema version `3`, and the user scope's is of another generation too, so the project finding sets `bothScopes` (`otherGenerationScopes`). The remedy names the bare `/claude:plugin reset`, which runs on every scope of another generation, because a project rebuild reads the user scope's records (D-NBC-01). The user scope's own refusal follows as a separate notification, with its own remedy. Severity `error`; no reload hint (GEN-03).
+
+<!-- catalog-state: both-scopes -->
+
+```text
+project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset to rebuild it.
+```
+
 ______________________________________________________________________
 
 ## `/claude:plugin marketplace remove <name>`
@@ -5484,7 +5540,7 @@ ______________________________________________________________________
 
 Notifications emitted directly via `ctx.ui.notify(message, severity?)` from outside the structured `notify(ctx, run, NotificationMessage)` entrypoint. These bypass the renderer's severity, reload-hint, and soft-dependency pipeline. Only surfaces that pre-date the `NotificationMessage` payload contract use them.
 
-The byte form is locked by per-surface unit tests (NOT by `test/architecture/catalog-uat/catalog-contract.test.ts`, whose driver only knows the structured `notify()` entrypoint). The `<!-- catalog-state: -->` annotations below are for human-readable discoverability; the catalog-uat parser intentionally skips this section because its H2 title is not a `/claude:plugin` command header.
+The byte form is locked by per-surface unit tests (NOT by `test/architecture/catalog-uat/catalog-contract.test.ts`, whose driver only knows the structured `notify()` entrypoint). The `<!-- catalog-state: -->` annotations below are for human-readable discoverability; the catalog-uat parser intentionally skips this section because its H2 title is not a `/claude:plugin` command header. The state-generation warning and refusal are raw surfaces too, but they have their own sections above (`state-generation-skipped` and `state-generation-refused`), and the catalog-uat contract checks those sections.
 
 ### Autoapply status (AAP-04 / AAP-D2)
 
@@ -5728,5 +5784,5 @@ ______________________________________________________________________
 - [`extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts`](../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts) -- notification diagnostic path redaction.
 - [`extensions/pi-claude-marketplace/shared/compare-name-scope.ts`](../extensions/pi-claude-marketplace/shared/compare-name-scope.ts) -- stable name-first, project-before-user ordering.
 - [`extensions/pi-claude-marketplace/shared/notify-reasons.ts`](../extensions/pi-claude-marketplace/shared/notify-reasons.ts) -- compile-time closed-set membership proof: the `UncoveredReason` / `ExtraReason` reason-coverage check, plus the per-command `satisfies CommandContext` checks in the `*.messaging.ts` modules.
-- [`test/architecture/catalog-uat/catalog-contract.test.ts`](../test/architecture/catalog-uat/catalog-contract.test.ts) -- user-contract gate; drives this catalog's `<!-- catalog-state: STATE -->` annotated fixtures through `notify()` via mock `ctx` and asserts byte-equality.
+- [`test/architecture/catalog-uat/catalog-contract.test.ts`](../test/architecture/catalog-uat/catalog-contract.test.ts) -- user-contract gate; drives this catalog's `<!-- catalog-state: STATE -->` annotated fixtures through `notify()` via mock `ctx` and asserts byte-equality. It drives the two state-generation sections through their raw dispatch helpers, `notifyStateGenerationSkipped` and `notifyStateGenerationRefused`.
 - [`docs/prd/pi-claude-marketplace-prd.md`](prd/pi-claude-marketplace-prd.md) §6.12 ES-5 -- the origin of the stable user-contract strings. No renderer arm emits an ES-5 marker, and no test bans the marker strings. A reintroduction is caught only where `test/architecture/catalog-uat/catalog-contract.test.ts` records the row byte-for-byte.

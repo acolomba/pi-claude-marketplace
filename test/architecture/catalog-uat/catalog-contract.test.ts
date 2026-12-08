@@ -17,9 +17,9 @@ import type { CatalogFixture, FixtureMap } from "./fixture-types.ts";
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CATALOG_PATH = path.join(REPO_ROOT, "docs/output-catalog.md");
 const EXPECTED_MODULE_COUNT = 24;
-const EXPECTED_SECTION_COUNT = 24;
-const EXPECTED_STATE_COUNT = 341;
-const EXPECTED_UTF8_BYTES = 62_787;
+const EXPECTED_SECTION_COUNT = 25;
+const EXPECTED_STATE_COUNT = 346;
+const EXPECTED_UTF8_BYTES = 63_654;
 
 const FIXTURE_SECTION_ORDER = [
   "/claude:plugin list",
@@ -40,6 +40,7 @@ const FIXTURE_SECTION_ORDER = [
   "reconcile-applied-cascade",
   "/claude:plugin reset",
   "state-generation-skipped",
+  "state-generation-refused",
   "/claude:plugin marketplace remove <name>",
   "/claude:plugin marketplace update [<name>]",
   "/claude:plugin enable <plugin>@<marketplace>",
@@ -278,7 +279,7 @@ test("catalog contract rejects equal-key ordering drift", () => {
   }, /Catalog tuple ordering drifted despite equal keys/u);
 });
 
-test("catalog contract matches all 24 fixture modules to 341 exact documented states", async () => {
+test("catalog contract matches all 24 fixture modules to 346 exact documented states", async () => {
   // arrange
   const fixtures = mergeFixtureMaps(FIXTURE_MAPS);
   const examples = loadCatalogExamples(await readFile(CATALOG_PATH, "utf8"));
