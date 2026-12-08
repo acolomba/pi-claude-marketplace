@@ -1,6 +1,6 @@
 ---
 milestone: new-backwards-compatibility
-status: issues_found
+status: passed
 date: 2026-12-07
 ---
 
@@ -148,3 +148,56 @@ Typing `/claude:plugin list ` one character at a time no longer crashes Pi (comp
 4. **F4: Low (wording).** The load warning and the refusal name a per-scope reset command, project first. The README names a plain `reset`. Neither says what order to use, and the per-scope order that is printed hits F2. The failed row's `{unreadable}` names no cause and no next step. Where: the `state-generation-*` notification wording, and the README "Upgrading" section.
 5. **F5: Info.** The reset result does not show whether plugin data was deleted or kept with `--keep-data`. Where: `orchestrators/reset/reset.messaging.ts`.
 6. **F6: Info, not from this milestone.** `list` shows the project-scope `hello [project]` row under the heading `● uatmp [user]`. The startup block reports a `"hello-greet" collision` when the same plugin is installed in both scopes.
+
+## Re-run 2026-12-07 after fixes (HEAD 9811a10a)
+
+I rebuilt the same hermetic setup from scratch: `scripts/pi.sh --home tmp/uat-home --cd tmp/uat-work`, the faux model, `HOME=tmp/uat-fakehome`, and the path marketplace `uatmp` with `hello` 1.0.0. The schema-3 state was written again with `rewriteStateAsRelease({ release: "0.23.0" })`. TUI input was pasted, except in the F1 checks, where it was typed one character at a time, 150 ms apart, then Enter.
+
+### R1. F1, completion crash: PASS (fixed)
+
+- **Only the project scope at schema 3, user scope readable.** Typed `/claude:plugin list `, `/claude:plugin install `, and `/claude:plugin marketplace info `. None crashed (`exiting due to uncaughtException`: 0) and no `crashes.json` was written. The readable user scope still gave completions: Enter accepted them as `/claude:plugin list uatmp` and `/claude:plugin marketplace info uatmp`. `install ` offered no candidate, because `hello@uatmp` was already installed. The submitted `install` printed the normal refusal for the project scope.
+- **Both scopes at schema 3.** The same three typed inputs: no crash, and no `crashes.json`.
+
+### R2. F2 and F4, reset with both scopes at schema 3: PASS (fixed)
+
+The load warnings now read:
+
+```
+Warning: project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset to rebuild it.
+Warning: user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user to rebuild it.
+```
+
+`/claude:plugin list` refuses with the same remedies:
+
+```
+Error: project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset to rebuild it.
+Error: user scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset --scope user to
+rebuild it.
+```
+
+That launch changed no extension file: the hashes of both scopes and both configs were the same before and after.
+
+One plain `/claude:plugin reset`:
+
+```
+● uatmp [project] (added)
+  ● hello v1.0.0 (installed)
+● uatmp [user] (added)
+  ● hello v1.0.0 (installed)
+Reset: 4 successes
+/reload to pick up changes
+```
+
+After it, both `state.json` files are at schema 4 and record `hello`. Both skills are restaged, both `claude-plugins.json` files are byte-identical to before, and the planted plugin data in both scopes was deleted (no `--keep-data`). On a fresh launch there was no `Warning:` line, and `list` gave `Plugin list: 2 successes`.
+
+The README "Upgrading" section now says that a project-scope reset reads the user scope, and that you should reset with no `--scope` or reset the user scope first. This matches what Pi prints.
+
+### R3. Regression of checks 1, 3 and 4: PASS
+
+- **Check 1.** `help` lists `reset [--scope user|project] [--keep-data]`. `marketplace add`, then `install hello@uatmp --scope user`, gave `installed`. `list` gave `Plugin list`, success 1. User `state.json` has schemaVersion 4.
+- **Check 3, user scope only.** The user scope was at schema 3 and no project scope existed. The load showed only the user warning (`... Run /claude:plugin reset --scope user to rebuild it.`). `/claude:plugin reset --scope user --keep-data` gave `Reset: 2 successes`, with `hello` reinstalled. The config was byte-identical. After a relaunch there was no warning, and `list` gave `Plugin list: 1 success`.
+- **Check 4.** `data/uatmp/hello/notes.txt` survived `reset --scope user --keep-data`. After the state was rewritten to schema 3 again, `reset --scope user` deleted it.
+
+### Re-run verdict
+
+F1 and F2 are fixed. F4 is fixed in the warning, the refusal, and the README. No new High finding. F3 (`ls --scope user` also reports the project refusal), F5 (the reset result does not say whether data was deleted) and F6 (not from this milestone) were not re-checked and stay open as Low or Info.

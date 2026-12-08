@@ -18,6 +18,8 @@ tech_debt:
       - "CHANGELOG reset entry has no PR number yet; the version bump is offered before the PR"
       - "`loadState` still threads the optional `lastReconciledExtensionVersion` field, which nothing reads or writes"
       - "A reset of a scope with no config and no records leaves no `state.json` (correct under GEN-04: a missing file is the current generation)"
+      - "Runtime UAT low findings left open: `list --scope user` also prints the project-scope refusal; the reset result does not say whether plugin data was kept; `list` groups a project row under a user-scope marketplace heading (pre-existing)"
+      - "`reset --scope project` alone still fails `{unreadable}` while the user scope is another generation (no remedy suggests it); PRD TC-9 row not yet amended for the completion change (completion never rejects, NFR-2)"
   - phase: 06-legacy-fence
     items:
       - "The CLAUDE_PROJECT_DIR marker-tail guard (`PARTIAL_MARKER_TAIL`, `shared/session-env.ts`) stays, against RMV-06's list: `mcp.json` entries an earlier release wrote outlive the generation gate until `reset`, and pi-mcp-adapter and Pi's built-in MCP read them (accepted deviation, 06-VERIFICATION.md)"
@@ -62,6 +64,10 @@ The integration checker traced: the command gate (`edge/state-generation-gate.ts
 
 1. **Upgrade:** load warns once and changes nothing → commands refuse except reset, help, reload → `reset` sweeps and rebuilds at generation 4 → next load is silent. Proof: `features/plugin/state-generation.feature`, `state-generation-refusal.feature`, `reset-upgrade.feature`, `reset-earlier-releases.feature`.
 2. **Fresh install:** writes the current generation; next load reports nothing. Proof: the fresh-install scenario in `state-generation.feature`.
+
+## Runtime UAT
+
+A sandboxed real-Pi UAT (`new-backwards-compatibility-UAT.md`) found two High bugs: argument completion crashed Pi in an earlier-generation scope, and a bare `reset` failed the project rebuild when both scopes were old. Both were fixed (quick task `261207-uat-reset-upgrade-fixes`, with cucumber scenarios) and the re-run passed.
 
 ## Gate
 
