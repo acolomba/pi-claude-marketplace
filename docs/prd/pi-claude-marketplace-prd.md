@@ -604,7 +604,7 @@ These rules clarify how marketplace records and plugin install records interact 
 | **TC-6** | For `install / uninstall / update <here>`, completion MUST emit `<plugin>@<marketplace>` tokens (see TC-6 detail below the table). `install` completion MUST be available-only per CMP-6..CMP-8.                                                                                   |
 | **TC-7** | All terminal completions MUST include a trailing space so the next argument can be typed without a manual space. The system MUST also collapse a "double space" caused when text already follows the cursor (fish-style normalization), scoped to lines invoking `/claude:plugin`. |
 | **TC-8** | Manifest-load failures during plugin completion for one marketplace MUST NOT blank completion for the others (per-marketplace soft-fail to empty set).                                                                                                                             |
-| **TC-9** | Top-level `state.json` errors during completion MUST propagate (don't hide a corrupt state behind "no completions").                                                                                                                                                               |
+| **TC-9** | Completion MUST NOT reject when a scope's `state.json` does not load: Pi does not await the lookup, and a rejection ends the Pi process (NFR-2). That scope offers no completion, and the other scope offers its own. The load and the command the user runs report the state.     |
 
 #### TC-6 detail -- `<plugin>@<marketplace>` token rules
 
