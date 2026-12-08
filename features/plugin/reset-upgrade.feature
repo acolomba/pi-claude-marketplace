@@ -167,3 +167,32 @@ Feature: Plugin reset upgrade
     Then the installation record of the user scope holds these plugins:
       | id             | version | enabled |
       | alpha@fixtures | 1.0.0   | true    |
+
+  Scenario: Reset with no scope rebuilds only the project scope that release 0.23.0 wrote and leaves the user scope and its plugin data as they were
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | alpha | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin install alpha@fixtures --scope user"
+    Given the plugin "alpha@fixtures" has written the file "notes.txt" with the text "Kept by the user." to its data directory in the user scope
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    Given the files of the user scope are remembered
+    When the user runs "/claude:plugin reset"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | added              | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+    Then the files of the user scope are unchanged

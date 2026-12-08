@@ -5,6 +5,7 @@ import { notify } from "../../shared/notification-dispatch.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { SCOPES } from "../../shared/types.ts";
 import { runScopeIsolated } from "../reconcile/read-pass.ts";
+import { otherGenerationScopes } from "../state-generation.ts";
 
 import { RESET_APPLIED_CONTEXT } from "./reset.messaging.ts";
 
@@ -35,6 +36,9 @@ interface ResetRun {
 }
 
 type SweptMarketplace = EarlierStateView["marketplaces"][number];
+
+// D-NBC-01: the sweeps run project first.
+const SWEEP_ORDER: readonly Scope[] = ["project", "user"];
 
 // D-NBC-01: the rebuilds run in the canonical scope order, user first, which
 // is not the order of the sweeps.
@@ -323,13 +327,37 @@ async function resetEachScope(run: ResetRun, scopes: readonly Scope[]): Promise<
 }
 
 /**
- * D-NBC-01 / RST-01: creates the reset operation. It resets both scopes, or
- * only the scope it is given. It sweeps the project scope, then the user scope,
- * then rebuilds the user scope, then the project scope, through apply's step
- * code; after the last rebuild, or the step that throws, a second built-in MCP
- * resync registers the rebuilt servers. The run reports one cascade labelled
- * `Reset`. The sweep may write the missing
- * `claude-plugins.json` from the records (RST-06); this module writes no
+ * GEN-02 / D-NBC-01: the scopes a reset runs on. A given scope runs alone, and
+ * no generation is read. With no scope, the scopes whose `state.json` is of
+ * another generation run, project first, or both scopes when neither is. A
+ * read failure that is not a generation error chooses no scope, because the
+ * probe ignores it.
+ */
+async function scopesToReset(
+  read: ResetComposition["loadState"],
+  opts: ResetRunOptions,
+): Promise<readonly Scope[]> {
+  if (opts.scope !== undefined) {
+    return [opts.scope];
+  }
+
+  const others = await otherGenerationScopes(opts.cwd, { read });
+  if (others.length === 0) {
+    return SWEEP_ORDER;
+  }
+
+  return SWEEP_ORDER.filter((scope) => others.some((other) => other.scope === scope));
+}
+
+/**
+ * D-NBC-01 / RST-01: creates the reset operation. Given a scope, it resets that
+ * scope alone. With no scope, it resets the scopes whose `state.json` is of
+ * another generation (GEN-02), or both scopes when neither is. It sweeps the
+ * project scope, then the user scope, then rebuilds the user scope, then the
+ * project scope, through apply's step code; after the last rebuild, or the
+ * step that throws, a second built-in MCP resync registers the rebuilt
+ * servers. The run reports one cascade labelled `Reset`. The sweep may write
+ * the missing `claude-plugins.json` from the records (RST-06); this module writes no
  * config file and names no git surface: the rebuild port is its only path to
  * the network (RST-07, D-NBC-03).
  */
@@ -369,7 +397,7 @@ export function createResetScopes(composition: {
   readonly keepData: boolean;
 }) => Promise<void> {
   return async function resetScopes(opts): Promise<void> {
-    const scopes: readonly Scope[] = opts.scope === undefined ? ["project", "user"] : [opts.scope];
+    const scopes = await scopesToReset(composition.loadState, opts);
     const run: ResetRun = {
       composition,
       opts,

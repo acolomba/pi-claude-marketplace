@@ -108,17 +108,11 @@ After you upgrade the extension, run reset in the first session, then reload:
 
 Until you run reset, each load shows one warning for each scope that an earlier release wrote. A load is the start of a session or a `/reload`. Every `/claude:plugin` command except `reset`, `help`, and `reload` refuses and changes nothing. The skills and commands that the earlier release staged still load.
 
-With no `--scope`, reset runs on the project scope and on the user scope. It deletes the data directory of every plugin in each scope that it runs on. Keep the plugin data with `--keep-data`.
+With no `--scope`, reset runs only on each scope whose `state.json` this release does not read. These are the scopes that show the warning. If no scope shows it, reset runs on the project scope and on the user scope. Reset deletes the data directory of every plugin in each scope that it runs on. Keep the plugin data with `--keep-data`.
 
 A reset of the project scope reads the user scope. If an earlier release also wrote the user scope, run reset with no `--scope`, or reset the user scope first. In that case, the warning for the project scope names reset with no `--scope`.
 
-The project scope belongs to one project. Any other project shows its own warning until you reset its project scope. In each other project, run this command:
-
-```text
-/claude:plugin reset --scope project
-```
-
-A reset with no `--scope` runs on the user scope again. Unless you add `--keep-data`, it deletes the data of the user-scope plugins again.
+The project scope belongs to one project. Any other project shows its own warning until you reset its project scope. In each of those projects, run `/claude:plugin reset`, then `/reload`. When only the project scope shows the warning, reset runs only on the project scope, and the user-scope plugins keep their data.
 
 ### Name mapping
 
@@ -581,7 +575,7 @@ Then reset adds every marketplace and installs every plugin that `claude-plugins
 
 Reset never changes a config file that exists. If the scope has installation records but no `claude-plugins.json`, reset first writes that file from the records. If reset cannot read the records, it changes nothing in the scope. If a config file of the scope is not valid, or a config file declares a plugin but not the plugin's marketplace, reset removes nothing in the scope. Its result reports the config error.
 
-With no `--scope`, reset removes the items from the project scope, then from the user scope. Then it builds the user scope again, and then the project scope, because the project scope reads the user scope.
+With no `--scope`, reset runs only on each scope whose `state.json` this release does not read, such as a scope that an earlier release wrote. If this release reads the `state.json` of both scopes, reset runs on both. When reset runs on both scopes, it removes the items from the project scope, then from the user scope. Then it builds the user scope again, and then the project scope, because the project scope reads the user scope.
 
 Reset deletes the data directory of every plugin in each scope that it runs on, and it asks for no confirmation. Keep the plugin data with `--keep-data`.
 
