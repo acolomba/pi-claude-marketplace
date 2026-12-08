@@ -72,9 +72,9 @@
 //     and never after a read pass that threw (`option-withhold.ts`). It moves
 //     nothing out of `mcp.json` (RMV-03). It takes its own scope lock; a throw
 //     out of it becomes a failed row in the cascade, naming `mcp-adapter.json`
-//     or the `state.json` it read (NFR-2). Its notices for both scopes go out through
-//     `notifyMcpConfigNotices` before the cascade, also when reconcile has no
-//     outcome (IL-2).
+//     or the `state.json` it read (NFR-2). Its notices for both scopes go out
+//     through `notifyMcpConfigNotices` before the cascade, also when reconcile
+//     has no outcome (IL-2).
 //   - SINGLE notify() emission per applyReconcile invocation (IL-2 /
 //     RECON-04). A pass that accumulated no outcome and no invalid-config row
 //     reports `Apply: nothing to change.` through the `reconcile-pending-empty`

@@ -925,10 +925,10 @@ async function installPluginWithTransaction(
         const installCtx = installed.root;
 
         // DFEN-04 / DFEN-05: the install stamps itself disabled only when all
-        // three hold -- the caller opted in, the user has stated NO opinion in EITHER of the
-        // scope's two physical config files (an explicit `enabled` wins in either
-        // direction and is never overwritten; `isDeclaredEnabled` answers "is it
-        // enabled", which is a different question), and the plugin's resolved
+        // three hold -- the caller opted in, the user has stated NO opinion in
+        // EITHER of the scope's two physical config files (an explicit `enabled`
+        // wins in either direction and is never overwritten; `isDeclaredEnabled`
+        // answers "is it enabled", which is a different question), and the plugin's resolved
         // declaration says false. `defaultEnabled` is a plain boolean on the
         // materializable arms, so there is no `?? true` fallback to re-derive
         // here. LAYER-09: the read spans both files because the merged view

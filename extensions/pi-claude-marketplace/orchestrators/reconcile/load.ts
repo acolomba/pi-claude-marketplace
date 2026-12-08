@@ -27,8 +27,8 @@
 // MGRT-02 / D-MB-12: a pi-subagents background child (`isSubagentChild`, read
 // from the environment when the load runs, since the marker may be set after
 // this extension's factory) runs only the read-only pass below, for both
-// scopes. It never runs the autoapply apply step, and its MCP load step is a no-op,
-// so a child that loads this extension changes no installation state.
+// scopes. It never runs the autoapply apply step, and its MCP load step is a
+// no-op, so a child that loads this extension changes no installation state.
 // The child still prints pending's block.
 //
 // What still runs, per scope, project first (MSG-GR-3):

@@ -261,16 +261,16 @@ test("D-P3-10: reads a neutral record's dependency from its recorded servers", a
   assert.deepStrictEqual(dependency, { kind: "mcp", runEvery: "adapter" });
 });
 
-for (const { title, contained, active, baseline } of [
+for (const { title, pluginDir, active, baseline } of [
   {
     title: "a neutral record's sse drop under Pi's built-in MCP as readable",
-    contained: true,
+    pluginDir: "mp/plugin",
     active: "builtin",
     baseline: { unsupported: ["mcpServers"], readable: true },
   },
   {
     title: "an uncontained record's stored verdict as unreadable",
-    contained: false,
+    pluginDir: "outside",
     active: "builtin",
     baseline: { unsupported: [], readable: false },
   },
@@ -278,8 +278,7 @@ for (const { title, contained, active, baseline } of [
   test(`D-P3-13: the degrade baseline reader gives ${title}`, async (t) => {
     // arrange
     const marketplace = await marketplaceFixture(t);
-    const pluginRoot = contained ? marketplace.pluginRoot : path.join(marketplace.root, "outside");
-    const record = completeRecord(pluginRoot, {
+    const record = completeRecord(path.join(marketplace.root, pluginDir), {
       resources: {
         skills: [],
         prompts: [],

@@ -43,7 +43,7 @@ const AGENTS_INDEX_MCP_FORM_SCHEMA = Type.Object({
  * every row, so a row without them is an AG-4 corruption. Each member of
  * `mcpForms` stays optional: the other implementation's form is absent when
  * it maps the agent's tools to nothing (AG-11). The index keeps
- * schemaVersion 1; the required pair belongs to state generation 4.
+ * schemaVersion 1; the required pair belongs to the current state generation (GEN-01).
  */
 const AGENTS_INDEX_ENTRY_SCHEMA = Type.Object({
   plugin: Type.String(),

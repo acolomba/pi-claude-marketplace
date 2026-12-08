@@ -16,9 +16,9 @@
 //      a scope with no index stays absent. It reads each candidate's file and
 //      counts the row only when the locked pass would change it: the file
 //      passes containment and starts with a stored block. A row the locked
-//      pass leaves (an edited, missing, or
-//      foreign file, a malformed stored form, or any row of an index with a
-//      corrupt row) would otherwise take the lock again at every load.
+//      pass leaves (an edited, missing, or foreign file, a malformed stored
+//      form, or any row of an index with a corrupt row) would otherwise take
+//      the lock again at every load.
 //   2. `rewriteAgentGrantForms` runs under the caller's state lock (this
 //      bridge cannot take it) and calls the caller's `assertLockHeld` before
 //      each rename and before the index save, so a lock lost on the way

@@ -12,7 +12,7 @@ import { workflowProjectKey } from "../../../../extensions/pi-claude-marketplace
  * workflows that install successfully and never appear, because the engine
  * reads a directory we stopped writing. These expectations are the alarm.
  *
- * Every expected key here is a measured literal, transcribed from the engine's
+ * Every expected key here is a literal transcribed from the engine's
  * own output. None is produced by calling the function under test: a re-derived
  * expectation agrees with any implementation, including a wrong one, and turns
  * an upstream-drift alarm into a tautology. A red row means upstream moved --

@@ -42,9 +42,8 @@ const EXTENSION_ROOT = path.join(REPO_ROOT, EXTENSION_ROOT_REL);
  * `loc.stateJsonPath`, `locations.baseConfigJsonPath`) AND the bare-identifier
  * form (e.g. `stateJsonPath`). The current legitimate callsites use both
  * shapes: `state-io.ts::saveState` passes a bare `stateJsonPath` local;
- * `config-io.ts::saveConfig` passes a
- * bare `filePath` parameter (which the regex deliberately does NOT match --
- * `config-io.ts` is on the allow-list).
+ * `config-io.ts::saveConfig` passes a bare `filePath` parameter (which the
+ * regex deliberately does NOT match -- `config-io.ts` is on the allow-list).
  *
  * Why path-name-specific patterns and not a coarse `atomicWriteJson(` walk:
  * the codebase has SEVEN legitimate `atomicWriteJson` callsites that write

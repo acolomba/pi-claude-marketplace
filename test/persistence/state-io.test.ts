@@ -1186,7 +1186,7 @@ test("saves exact current-generation bytes and loads the complete state", async 
 test("GEN-05: saves and loads back null options and a false bundle flag", async (t) => {
   // arrange
   const extensionRoot = await createExtensionRoot(t, "state-io-empty-values-");
-  const state = storedStateWithPluginKeys({ userConfig: null, mcpBundle: false }) as ExtensionState;
+  const state = stateWithPlugin(storedPlugin({ mcpServerConfigs: [], userConfig: null }));
 
   // act
   await saveState(extensionRoot, state);
@@ -1198,7 +1198,7 @@ test("GEN-05: saves and loads back null options and a false bundle flag", async 
     resolvedSource: "/catalog/plugin",
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
     resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
-    enabled: false,
+    enabled: true,
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",

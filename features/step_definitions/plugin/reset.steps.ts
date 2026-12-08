@@ -213,10 +213,7 @@ Given(
       userText: text,
     });
     const planted = [...names.map((workflow) => `${workflow}.json`), name];
-    assert.deepStrictEqual(
-      await formerSavedWorkflowFiles(this),
-      planted.sort((left, right) => left.localeCompare(right)),
-    );
+    assert.deepStrictEqual(await formerSavedWorkflowFiles(this), planted.sort(byText));
   },
 );
 

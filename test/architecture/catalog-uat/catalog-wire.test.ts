@@ -500,7 +500,7 @@ function realPayloads(): {
   }));
 }
 
-test("WIRE-02: the retained inventory and separate command error cover all 26 kinds", () => {
+test("WIRE-02: the retained inventory and separate command error cover every kind", () => {
   // arrange
   const error = resolveCommandError(new Error("operation failed"), false);
   const origin = {

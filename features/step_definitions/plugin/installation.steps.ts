@@ -411,7 +411,7 @@ Given(
   "the installation record of the plugin {string} in the {word} scope lacks its {string} member",
   async function (this: ScenarioWorld, pluginId: string, scope: string, member: string) {
     const scopeRoot = this.scopeRoot(scope);
-    assert.ok(Object.hasOwn(await readPluginRecord(scopeRoot, pluginId), member));
+    assert.strictEqual(Object.hasOwn(await readPluginRecord(scopeRoot, pluginId), member), true);
     await rewritePluginRecord(scopeRoot, pluginId, (record) =>
       Object.fromEntries(Object.entries(record).filter(([name]) => name !== member)),
     );

@@ -616,9 +616,10 @@ export async function prepareStageMcpServers(input: StageMcpInput): Promise<Prep
   // does not carry is reported after them, then each override a dropped entry
   // writes back. AVAR-04 / AVAR-05: each server's missing-variable and
   // withheld-credential notices follow, then ANAME-07: each server's
-  // unenforced tool-rule notice. D-PG9-14: each server whose entry left out the user's caFile follows,
-  // then each entry the stage removed with a caFile the stored choices do not
-  // keep. D-PG10-21: each server left out for its options comes last.
+  // unenforced tool-rule notice. D-PG9-14: each server whose entry left out
+  // the user's caFile follows, then each entry the stage removed with a caFile
+  // the stored choices do not keep. D-PG10-21: each server left out for its
+  // options comes last.
   const notices = Object.freeze<McpConfigNotice[]>([
     ...commentsDroppedNotices(config.hadComments, locations.scope),
     ...overrideKeptNotices(stamped, overlays, locations.scope, pluginName),

@@ -25,8 +25,8 @@ import type {
   STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
-// GEN-01: the actual public state contract holds exactly the one generation
-// this build reads, and requires all six resource arrays. Persistence owner tests exercise these
+// GEN-01: the actual public state contract holds exactly the one generation this
+// build reads, and requires all six resource arrays. Persistence owner tests exercise these
 
 // same fields through loadState/saveState, including invalid records and bytes.
 type IsExact<Actual, Expected> = [Actual] extends [Expected]

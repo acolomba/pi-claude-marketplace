@@ -40,7 +40,7 @@ test("loadCatalogExamples preserves exact section, state, and output bytes", () 
   ]);
 });
 
-test("loadCatalogExamples maps the four non-command catalog sections exactly", () => {
+test("loadCatalogExamples maps the non-command catalog sections exactly", () => {
   // arrange
   const catalog = [
     "## reconcile-applied-cascade",
@@ -90,7 +90,7 @@ test("loadCatalogExamples maps the four non-command catalog sections exactly", (
   ]);
 });
 
-test("loadCatalogExamples parses all 346 independent catalog tuples", async () => {
+test("loadCatalogExamples parses every independent catalog tuple", async () => {
   // arrange
   const catalog = await readFile(CATALOG_PATH, "utf8");
 

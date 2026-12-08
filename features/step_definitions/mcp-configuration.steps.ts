@@ -4,8 +4,9 @@
  * step can also block with a directory of the same name or make read-only
  * after an install wrote it, the user's approval of project MCP servers, and a
  * legacy `mcp.json` as release 0.19.2 wrote it, either as a given text or
- * holding an installed plugin's servers beside the user's own. One step reads the whole text of a scope's `mcp.json` or
- * `mcp-adapter.json`, and one shows that such a file does not exist.
+ * holding an installed plugin's servers beside the user's own. One step reads
+ * the whole text of a scope's `mcp.json` or `mcp-adapter.json`, and one shows
+ * that such a file does not exist.
  */
 
 import assert from "node:assert/strict";

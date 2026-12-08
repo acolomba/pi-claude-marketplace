@@ -1061,7 +1061,7 @@ describe("openScopePass", () => {
     );
   });
 
-  test("RMV-03: with no injected step the production step leaves a release 0.19.2 mcp.json and mcp-adapter.json as they are", async (t) => {
+  test("RMV-03: with no injected step the production step leaves an earlier release's mcp.json and mcp-adapter.json as they are", async (t) => {
     // arrange
     const scope = await createProjectScope(t, "open-production-step");
     const state = recordedState(scope);

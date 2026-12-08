@@ -2,10 +2,10 @@
  * @fileoverview Pins the run-token projections of a cause chain entry: the
  * `{uuid}` and `{clone key}` tokens that stand for a clone's random staging
  * folder and a plugin mirror's key, the recorded error tokens of a dropped
- * connection and of a refused `mcp-adapter.json` write, and the
- * `{git output}` token that stands for git's own output,
- * and the `{newer schema version}` token of a `found` field and of the
- * generation a warning or refusal text names.
+ * connection and of a refused `mcp-adapter.json` write, the `{git output}`
+ * token that stands for git's own output, and the `{newer schema version}`
+ * token of a `found` field and of the generation a warning or refusal text
+ * names.
  */
 
 import assert from "node:assert/strict";

@@ -9,6 +9,7 @@ import path from "node:path";
 
 import { isOwnedAgentFile } from "../../bridges/agents/marker.ts";
 import { unstagePluginWorkflows } from "../../bridges/workflows/index.ts";
+import { isErrnoException } from "../../shared/errors.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 
 import { isPreTenAgentFile } from "./legacy/agent-marker.ts";
@@ -184,7 +185,7 @@ async function listDirectory(directory: string): Promise<Dirent[]> {
     const entries = await readdir(directory, { withFileTypes: true });
     return entries.sort((left, right) => left.name.localeCompare(right.name));
   } catch (error: unknown) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (isErrnoException(error) && error.code === "ENOENT") {
       return [];
     }
 
