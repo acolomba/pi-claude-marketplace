@@ -449,7 +449,7 @@ Feature: MCP server configuration
       | !echo pwned                        | !echo pwned:echo:ping                                          |
 
   @adapter-only
-  Scenario Outline: A project directory whose name ends in the start of a pi-mcp-adapter marker does not reach the server as CLAUDE_PROJECT_DIR (AVAR-01, AVAR-05)
+  Scenario Outline: A project directory whose name ends in the start of a pi-mcp-adapter marker reaches the server as CLAUDE_PROJECT_DIR (AVAR-01, AVAR-03)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -474,10 +474,11 @@ Feature: MCP server configuration
       | 1    | user        | call the stub                                                              |
       | 2    | user        | call the stub                                                              |
       | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tag__echo","args":{"text":"ping"}} |
-      | 2    | tool result | mcp returned: echo:ping                                                    |
+      | 2    | tool result | mcp returned: {project dir}/p<tail>:echo:ping                              |
 
     Examples:
       | tail |
+      | q    |
       | $    |
       | $en  |
       | {    |

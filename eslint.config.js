@@ -110,9 +110,7 @@ const NETWORK_SEAM_NAMES =
 // text anywhere in a string, and a module path against a relative import
 // source resolved from the repository root. Names that current code uses for
 // current files (mcpJsonPath, mcp.json, _piClaudeMarketplace, the word legacy,
-// and reset's readers) are not listed. Nor is PARTIAL_MARKER_TAIL: pi-mcp-adapter
-// and Pi's built-in MCP read the mcp.json entries an earlier release wrote until
-// reset removes them, so that guard of AVAR-05 stays current.
+// and reset's readers) are not listed.
 const REPOSITORY_ROOT = import.meta.dirname;
 
 const LEGACY_NAMES = new Set([
@@ -142,6 +140,7 @@ const LEGACY_NAMES = new Set([
   "versionNamesCommit", // RMV-06: read a commit from a sha-<12> version.
   "revalidateStoredStringSource", // RMV-06: the removed string marketplace source reading.
   "manifestContentKey", // RMV-06: marketplace update's removed disk read for a record with no saved baseline.
+  "PARTIAL_MARKER_TAIL", // RMV-06: the removed partial marker tail guard of AVAR-01.
 ]);
 
 const LEGACY_TEXTS = [
