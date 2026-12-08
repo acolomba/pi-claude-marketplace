@@ -14,8 +14,9 @@
 // options do not parse (D-PG10-25).
 //
 // The marker key string is USER CONTRACT -- it must stay byte-stable so
-// existing `mcp-adapter.json` documents, and the legacy `mcp.json` entries
-// `reset` removes, remain readable.
+// existing `mcp-adapter.json` documents, and the marked entries earlier
+// releases left in `mcp.json`, which only `reset` reads (RST-05), remain
+// readable.
 
 import type { AdapterEntryDefaultValue } from "../../domain/mcp-server-features.ts";
 
