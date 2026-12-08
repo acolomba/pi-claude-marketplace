@@ -543,7 +543,7 @@ for (const { kind, outcome, emit } of [
     kind: "state-generation-refused",
     outcome: true,
     emit: (ctx, run) => {
-      notifyStateGenerationRefused(ctx, run, "project", "3");
+      notifyStateGenerationRefused(ctx, run, { scope: "project", found: "3" });
     },
   },
   {
@@ -579,7 +579,7 @@ for (const { kind, outcome, emit } of [
     kind: "state-generation-skipped",
     outcome: false,
     emit: (ctx, run) => {
-      notifyStateGenerationSkipped(ctx, run, "user", "3");
+      notifyStateGenerationSkipped(ctx, run, { scope: "user", found: "3" });
     },
   },
   {
@@ -7505,7 +7505,7 @@ test("GEN-03: notifyStateGenerationRefused emits one error naming the scope and 
   const ctx = createContext(t);
 
   // act
-  notifyStateGenerationRefused(ctx, runWithNothingLoaded(), "user", "none");
+  notifyStateGenerationRefused(ctx, runWithNothingLoaded(), { scope: "user", found: "none" });
 
   // assert
   assert.deepStrictEqual(
@@ -7517,6 +7517,51 @@ test("GEN-03: notifyStateGenerationRefused emits one error naming the scope and 
       ],
     ],
   );
+});
+
+test("GEN-03 / D-NBC-01: a project refusal marked for both scopes names the reset of both scopes, and json carries only its scope and value", (t) => {
+  // arrange
+  const ctx = createContext(t);
+  const capture = createJsonCapture();
+  const jsonRun = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const jsonCtx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const finding = { scope: "project", found: "3", bothScopes: true } as const;
+
+  // act
+  notifyStateGenerationRefused(ctx, runWithNothingLoaded(), finding);
+  notifyStateGenerationRefused(jsonCtx, jsonRun, finding);
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset to rebuild it.",
+        "error",
+      ],
+    ],
+  );
+  assert.deepStrictEqual(
+    capture.entries.map((entry) => entry.payload),
+    [
+      {
+        schemaVersion: 1,
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        kind: "state-generation-refused",
+        severity: "error",
+        needsReload: false,
+        scope: "project",
+        found: "3",
+      },
+    ],
+  );
+  capture.assertValid();
 });
 
 test("GEN-03: a state-generation refusal is the command's outcome in json", () => {
@@ -7532,7 +7577,7 @@ test("GEN-03: a state-generation refusal is the command's outcome in json", () =
   };
 
   // act
-  notifyStateGenerationRefused(ctx, run, "project", "unknown");
+  notifyStateGenerationRefused(ctx, run, { scope: "project", found: "unknown" });
 
   // assert
   assert.deepStrictEqual(capture.entries, [
@@ -7690,7 +7735,7 @@ test("GEN-02: notifyStateGenerationSkipped emits one warning naming the scope an
   const ctx = createContext(t);
 
   // act
-  notifyStateGenerationSkipped(ctx, runWithNothingLoaded(), "project", "3");
+  notifyStateGenerationSkipped(ctx, runWithNothingLoaded(), { scope: "project", found: "3" });
 
   // assert
   assert.deepStrictEqual(
@@ -7725,7 +7770,7 @@ test("GEN-02: notifyStateGenerationSkipped appends one load-origin entry in json
   };
 
   // act
-  notifyStateGenerationSkipped(ctx, run, "user", "none");
+  notifyStateGenerationSkipped(ctx, run, { scope: "user", found: "none" });
 
   // assert
   assert.deepStrictEqual(capture.entries, [

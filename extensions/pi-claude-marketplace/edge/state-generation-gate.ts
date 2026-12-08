@@ -55,7 +55,7 @@ export async function runThroughStateGenerationGate(
     return dispatch();
   }
 
-  for (const { scope, found } of others) {
-    notifyStateGenerationRefused(ctx, run, scope, found);
+  for (const other of others) {
+    notifyStateGenerationRefused(ctx, run, other);
   }
 }

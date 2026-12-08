@@ -41,6 +41,7 @@ import type {
   Reason,
   ReconcilePendingEmptyMessage,
   Severity,
+  StateGenerationFinding,
   VersionCommits,
 } from "./notification-types.ts";
 import type { ReloadCommand } from "./session-host.ts";
@@ -1430,12 +1431,20 @@ function composeBackgroundUpdateText(
   return reload === undefined ? updated : `${updated} · Run ${reload} to apply`;
 }
 
+/** GEN-02 / GEN-03: the finding's remedy, which names the reset of both scopes when the finding says so. */
+function findingRemedy(finding: StateGenerationFinding): string {
+  return stateGenerationRemedy(
+    finding.found,
+    finding.bothScopes === true ? undefined : finding.scope,
+  );
+}
+
 /**
  * GEN-03: the one text of a refusal over a `state.json` this build does not
  * read, so the command and the LLM tools say the same words.
  */
-export function stateGenerationRefusalText(scope: Scope, found: string): string {
-  return `${scope} scope refused: this release does not read its state.json (schema version ${found}), so nothing was changed. ${stateGenerationRemedy(found, scope)}`;
+export function stateGenerationRefusalText(finding: StateGenerationFinding): string {
+  return `${finding.scope} scope refused: this release does not read its state.json (schema version ${finding.found}), so nothing was changed. ${findingRemedy(finding)}`;
 }
 
 /**
@@ -1489,14 +1498,11 @@ export function formatRawSurface(
     case "state-generation-skipped":
       // GEN-02: the warning names the reset; it needs no reload.
       return [
-        `${surface.scope} scope skipped: this release does not read its state.json (schema version ${surface.found}). ${stateGenerationRemedy(surface.found, surface.scope)}`,
+        `${surface.scope} scope skipped: this release does not read its state.json (schema version ${surface.found}). ${findingRemedy(surface)}`,
         RAW_SURFACE_SEVERITY[surface.kind],
       ];
     case "state-generation-refused":
-      return [
-        stateGenerationRefusalText(surface.scope, surface.found),
-        RAW_SURFACE_SEVERITY[surface.kind],
-      ];
+      return [stateGenerationRefusalText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
     case "mcp-config-notices":
       return [
         composeMcpConfigNoticesText(surface.section, surface.notices),

@@ -523,7 +523,7 @@ A load pass could not refresh one scope's plugin PATH.
 
 #### state-generation-skipped
 
-A load skipped one scope, because this release does not read that scope's `state.json`. The text names `/claude:plugin reset --scope <scope>`, which rebuilds it. When `found` is not `none`, `1`, `2`, or `3`, a newer or unknown release wrote the file, and the text first says to move `state.json` aside. Its origin is `load`, severity is always `warning`, and `needsReload` is always `false`.
+A load skipped one scope, because this release does not read that scope's `state.json`. The text names `/claude:plugin reset --scope <scope>`, which rebuilds it. For the project scope, while the user scope is of another generation too, it names `/claude:plugin reset`, because a project reset reads the user scope. When `found` is not `none`, `1`, `2`, or `3`, a newer or unknown release wrote the file, and the text first says to move `state.json` aside. Its origin is `load`, severity is always `warning`, and `needsReload` is always `false`.
 
 <!-- fields: kind:state-generation-skipped -->
 
@@ -591,7 +591,7 @@ What `/claude:plugin reload` reports right before Pi reloads (RELOADCMD-D1). Pi 
 
 #### state-generation-refused
 
-A command refused because this release does not read one scope's `state.json`. The command changed nothing. The text names `/claude:plugin reset --scope <scope>`, which rebuilds it. When `found` is not `none`, `1`, `2`, or `3`, a newer or unknown release wrote the file, and the text first says to move `state.json` aside. Its origin is always `command`, severity is always `error`, and `needsReload` is always `false`. It is the command's outcome.
+A command refused because this release does not read one scope's `state.json`. The command changed nothing. The text names `/claude:plugin reset --scope <scope>`, which rebuilds it. For the project scope, while the user scope is of another generation too, it names `/claude:plugin reset`, because a project reset reads the user scope. When `found` is not `none`, `1`, `2`, or `3`, a newer or unknown release wrote the file, and the text first says to move `state.json` aside. Its origin is always `command`, severity is always `error`, and `needsReload` is always `false`. It is the command's outcome.
 
 <!-- fields: kind:state-generation-refused -->
 

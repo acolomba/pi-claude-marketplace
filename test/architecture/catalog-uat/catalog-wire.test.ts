@@ -332,7 +332,7 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       notifyPluginPathSkipped(ctx, run, surface.scope, surface.reason);
       return;
     case "state-generation-skipped":
-      notifyStateGenerationSkipped(ctx, run, surface.scope, surface.found);
+      notifyStateGenerationSkipped(ctx, run, surface);
       return;
     case "mcp-config-notices":
       notifyMcpConfigNotices(ctx, run, surface.notices);
@@ -347,7 +347,7 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       notifyReloadStarted(ctx, run);
       return;
     case "state-generation-refused":
-      notifyStateGenerationRefused(ctx, run, surface.scope, surface.found);
+      notifyStateGenerationRefused(ctx, run, surface);
       return;
   }
 }

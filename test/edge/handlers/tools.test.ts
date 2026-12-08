@@ -2058,8 +2058,9 @@ describe("registerListPluginsTool", () => {
 // GEN-03: the generation a newer release writes, one past this build's.
 const OTHER_GENERATION = STATE_SCHEMA_VERSION + 1;
 
-function refusalLine(scope: Scope): string {
-  return `${scope} scope refused: this release does not read its state.json (schema version ${OTHER_GENERATION}), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope ${scope} to rebuild it.`;
+/** The refusal of `scope`, whose remedy names `reset`. */
+function refusalLine({ scope, reset }: { readonly scope: Scope; readonly reset: string }): string {
+  return `${scope} scope refused: this release does not read its state.json (schema version ${OTHER_GENERATION}), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run ${reset} to rebuild it.`;
 }
 
 async function writeOtherGeneration(cwd: string, scope: Scope): Promise<void> {
@@ -2077,7 +2078,17 @@ describe("GEN-03: the tools refuse while a scope is of another generation", () =
     { tool: "pi_claude_marketplace_list", register: registerListMarketplacesTool, probes: 0 },
     { tool: "pi_claude_marketplace_plugin_list", register: registerListPluginsTool, probes: 1 },
   ]) {
-    for (const scopes of [["project"], ["user"], ["project", "user"]] as const) {
+    // D-NBC-01: while both scopes are of another generation, the project
+    // refusal names the reset of both scopes.
+    for (const refusals of [
+      [{ scope: "project", reset: "/claude:plugin reset --scope project" }],
+      [{ scope: "user", reset: "/claude:plugin reset --scope user" }],
+      [
+        { scope: "project", reset: "/claude:plugin reset" },
+        { scope: "user", reset: "/claude:plugin reset --scope user" },
+      ],
+    ] as const) {
+      const scopes = refusals.map((refusal) => refusal.scope);
       test(`${tool} returns the refusal of each scope of another generation, project first: ${scopes.join(" and ")}`, async (t) => {
         // arrange
         const scope = await createHermeticScope(t, "other-generation");
@@ -2087,7 +2098,7 @@ describe("GEN-03: the tools refuse while a scope is of another generation", () =
           reads: 1,
         });
         const expectedResult = {
-          content: [{ type: "text", text: scopes.map(refusalLine).join("\n") }],
+          content: [{ type: "text", text: refusals.map(refusalLine).join("\n") }],
           isError: true,
           details: { marketplaces: [] },
         };

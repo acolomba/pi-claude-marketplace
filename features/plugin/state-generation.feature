@@ -187,3 +187,21 @@ Feature: Plugin state generation
     Then the plugin completion set for "list " contains these suggestions:
       | label    | value            | description |
       | fixtures | "list fixtures " |             |
+
+  Scenario: Pi's terminal shows the warnings for a project scope and a user scope that release 0.23.0 left, and the project warning names the reset of both scopes (GEN-02, D-NBC-01)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    Given the installation record of the user scope is rewritten as release "0.23.0" wrote it
+    When the user runs "/claude:plugin reload" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Warning: project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset
+      to rebuild it.
+
+      Warning: user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset
+      --scope user to rebuild it.
+
+      Reloaded keybindings, extensions, skills, prompts, themes, and context files
+      """
