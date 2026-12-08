@@ -4481,6 +4481,52 @@ Reconcile: 1 failure, 1 success
 
 ______________________________________________________________________
 
+## `/claude:plugin reset`
+
+D-NBC-01 / D-NBC-04 / D-NBC-05: `reset` deletes the derived files of a scope and rebuilds them from the scope's config. It sweeps each selected scope first, project before user: under the scope's lock it removes the scope's derived files in the D-NBC-05 order, `state.json` last. Then it rebuilds the user scope, then the project scope, through `apply`'s step code, because a project rebuild reads the user scope's records. The rebuild installs each plugin as the config declares it and writes no config file (D-NBC-04). `--scope` resets that scope alone. With no `--scope`, `reset` runs on the scopes whose `state.json` is of another generation, project first, or on both scopes when neither is (GEN-02). The generation gate lets `reset` run while a scope is of another generation (GEN-03).
+
+Reset reports one `reconcile-applied-cascade` under the tally label `Reset`. Its rows are `apply`'s rows, under reset's own row policies (`RESET_APPLIED_CONTEXT`): `apply`'s policies, except that the `(uninstalled)` row shows its reasons. Besides the rows of what the rebuild brings back, the report holds the rows the rebuild leaves out: an `(installed) {dependency installed}` row for each dependency the install step brought in, and an `(uninstalled)` or `(removed)` row for each plugin or marketplace recorded before the sweep that the rebuild did not bring back (RST-07). The `/reload to pick up changes` trailer follows the tally whenever a row stamps a reload. A JSON consumer tells a reset report from an `apply` report by `origin.commandId`, which is `plugin reset`.
+
+### Rebuilt cascade over both scopes
+
+A reset with no `--scope` over both scopes. The user scope's rebuild adds `fixtures` and installs `alpha`. The project scope's rebuild adds `tools`, installs `app`, and installs `app`'s dependency `lib`; its config no longer declares `extras`, so `helper` and `extras` get the rows of what the reset removed for good (RST-07). Severity `info`; no summary line. The tally counts all seven rows, and the reload trailer follows it (D-NBC-01).
+
+<!-- catalog-state: rebuilt-cascade -->
+
+```text
+● extras [project] (removed)
+  ○ helper v1.0.0 (uninstalled)
+
+● fixtures [user] (added)
+  ● alpha v1.0.0 (installed)
+
+● tools [project] (added)
+  ● app v1.0.0 (installed)
+  ● lib v1.2.0 (installed) {dependency installed}
+
+Reset: 7 successes
+
+/reload to pick up changes
+```
+
+______________________________________________________________________
+
+## state-generation-skipped
+
+GEN-02: the load (`orchestrators/reconcile/load.ts`) emits this warning once for each scope whose `state.json` is of another generation, project first, before any other row. The load then leaves every file of that scope as it was: it runs no apply step, read pass, MCP load step, pending block, or hook routing rebuild for it. The warning is a raw surface, not a `NotificationMessage`; `notifyStateGenerationSkipped` sends it with severity `warning`, and it carries no reload hint and no summary line. The schema version it shows is the generation the file names (`storedGeneration`): the decimal number of `schemaVersion`, `none` when the file has no `schemaVersion`, or `unknown` for any other value. This release reads only generation `4` (`STATE_SCHEMA_VERSION`). The remedy comes from `stateGenerationRemedy`. For a generation an earlier release wrote (`none`, `1`, `2`, `3`) it names the reset that rebuilds the scope. For any other generation it first asks the user to move `state.json` aside, because reset's reader refuses a newer or unknown generation.
+
+### Earlier generation
+
+The user scope's `state.json` names schema version `3`, which an earlier release wrote. The remedy names the reset of that scope. Severity `warning`; no reload hint (GEN-02).
+
+<!-- catalog-state: earlier -->
+
+```text
+user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user to rebuild it.
+```
+
+______________________________________________________________________
+
 ## `/claude:plugin marketplace remove <name>`
 
 Single-marketplace command that cascades plugin unstaging.

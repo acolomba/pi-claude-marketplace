@@ -40,7 +40,7 @@ test("loadCatalogExamples preserves exact section, state, and output bytes", () 
   ]);
 });
 
-test("loadCatalogExamples maps the two non-command catalog sections exactly", () => {
+test("loadCatalogExamples maps the four non-command catalog sections exactly", () => {
   // arrange
   const catalog = [
     "## reconcile-applied-cascade",
@@ -52,6 +52,16 @@ test("loadCatalogExamples maps the two non-command catalog sections exactly", ()
     "<!-- catalog-state: recovery -->",
     "```text",
     "recovery bytes",
+    "```",
+    "## state-generation-skipped",
+    "<!-- catalog-state: skipped -->",
+    "```text",
+    "skipped bytes",
+    "```",
+    "## state-generation-refused",
+    "<!-- catalog-state: refused -->",
+    "```text",
+    "refused bytes",
     "```",
   ].join("\n");
 
@@ -67,10 +77,20 @@ test("loadCatalogExamples maps the two non-command catalog sections exactly", ()
       state: "recovery",
       expected: "recovery bytes",
     },
+    {
+      section: "state-generation-skipped",
+      state: "skipped",
+      expected: "skipped bytes",
+    },
+    {
+      section: "state-generation-refused",
+      state: "refused",
+      expected: "refused bytes",
+    },
   ]);
 });
 
-test("loadCatalogExamples parses all 334 independent catalog tuples", async () => {
+test("loadCatalogExamples parses all 336 independent catalog tuples", async () => {
   // arrange
   const catalog = await readFile(CATALOG_PATH, "utf8");
 
@@ -78,8 +98,8 @@ test("loadCatalogExamples parses all 334 independent catalog tuples", async () =
   const examples = loadCatalogExamples(catalog);
 
   // assert
-  assert.equal(examples.length, 334);
-  assert.equal(new Set(examples.map(({ section }) => section)).size, 22);
+  assert.equal(examples.length, 336);
+  assert.equal(new Set(examples.map(({ section }) => section)).size, 24);
   assert.deepStrictEqual(examples[0], {
     section: "/claude:plugin list",
     state: "empty",

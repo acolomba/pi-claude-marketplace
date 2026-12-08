@@ -133,6 +133,7 @@ const CATALOG_COMMANDS = new Map([
   ["/claude:plugin info <plugin>@<marketplace>", "plugin info"],
   ["/claude:plugin pending", "plugin pending"],
   ["/claude:plugin apply", "plugin apply"],
+  ["/claude:plugin reset", "plugin reset"],
   ["/claude:plugin marketplace remove <name>", "marketplace remove"],
   ["/claude:plugin marketplace update [<name>]", "marketplace update"],
   ["/claude:plugin enable <plugin>@<marketplace>", "plugin enable"],
@@ -142,7 +143,10 @@ const CATALOG_COMMANDS = new Map([
 ]);
 
 function catalogOrigin(example: CatalogExample): NotificationOrigin {
-  if (example.section === "reconcile-applied-cascade") {
+  if (
+    example.section === "reconcile-applied-cascade" ||
+    example.section === "state-generation-skipped"
+  ) {
     return { kind: "load" };
   }
 
@@ -261,11 +265,11 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
   "state-generation-refused": { kind: "state-generation-refused", scope: "user", found: "none" },
 };
 
-/** The message the byte contract notifies for `fixture`, with the list label it injects. */
-function catalogMessage(section: string, fixture: CatalogFixture): NotificationMessage {
-  return section === "/claude:plugin list" && "marketplaces" in fixture.message
-    ? { ...fixture.message, label: "Plugin list", cardinality: "plural" as const }
-    : fixture.message;
+/** The message the byte contract notifies for a fixture `message`, with the list label it injects. */
+function catalogMessage(section: string, message: NotificationMessage): NotificationMessage {
+  return section === "/claude:plugin list" && "marketplaces" in message
+    ? { ...message, label: "Plugin list", cardinality: "plural" as const }
+    : message;
 }
 
 /** Presents one catalog example through its fixture's own notification run. */
@@ -278,7 +282,9 @@ function presentExample(example: CatalogExample, fixtures: FixtureMap): Presente
   const origin = catalogOrigin(example);
   const run = openNotificationRun(fixture.pi, origin);
   const source =
-    fixture.present?.(run) ?? presentNotification(run, catalogMessage(example.section, fixture));
+    fixture.present === undefined
+      ? presentNotification(run, catalogMessage(example.section, fixture.message))
+      : fixture.present(run);
   verifyPi(fixture.pi);
   return {
     section: example.section,
@@ -533,7 +539,7 @@ test("WIRE-02: the retained inventory and separate command error cover all 26 ki
     "usage-error",
     "usage-info",
   ]);
-  assert.strictEqual(PRESENTED.length, 348);
+  assert.strictEqual(PRESENTED.length, 350);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));
@@ -724,7 +730,7 @@ for (const mode of ["json", "rpc"] as const) {
       if (presented.fixture.emit !== undefined) {
         presented.fixture.emit(ctx, run);
       } else {
-        notify(ctx, run, catalogMessage(presented.section, presented.fixture));
+        notify(ctx, run, catalogMessage(presented.section, presented.fixture.message));
       }
 
       emitted.push({
@@ -747,7 +753,7 @@ for (const mode of ["json", "rpc"] as const) {
 
     const emittedKeys = emitted.flatMap(({ key, payloads }) => payloads.map(() => key));
     assert.deepStrictEqual(emittedKeys, tupleKeys(EXAMPLES));
-    assert.strictEqual(new Set(emittedKeys).size, 334);
+    assert.strictEqual(new Set(emittedKeys).size, 336);
     assert.deepStrictEqual(
       capture.entries.map(({ customType }) => customType),
       EXAMPLES.map(() => "claude-plugin"),
@@ -888,8 +894,14 @@ test("JOUT-02 control: a cascade payload carrying a raw-only member fails", () =
 });
 
 test("WIRE-05: a structured payload carries summary exactly when it is warning or error", () => {
-  // arrange
-  const structured = realPayloads().filter(({ key }) => !key.startsWith(`${RAW_SECTION}::`));
+  // arrange: every presentation carries `envelope`, and a raw surface, which
+  // has no summary at any severity, carries none.
+  const structured = PRESENTED.filter(({ source }) => "envelope" in source).map(
+    ({ section, state, source, origin }) => ({
+      key: tupleKey(section, state),
+      payload: toWirePayload(source, origin),
+    }),
+  );
 
   // act
   const mismatched = structured
@@ -921,7 +933,7 @@ test("WIRE-05: noOp appears on exactly the two update no-op payloads", () => {
 test("JOUT-02 control: an emit fixture without its present hook does not type-check", () => {
   // arrange
   const seamFixture = FIXTURES["/claude:plugin update"]?.["all-up-to-date-noop"];
-  assert.ok(seamFixture?.emit !== undefined);
+  assert.ok(seamFixture?.emit !== undefined && seamFixture.message !== undefined);
 
   // act
   // @ts-expect-error -- an `emit` closure must state the presentation its bytes come from.
