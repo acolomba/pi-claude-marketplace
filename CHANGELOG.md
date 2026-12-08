@@ -16,7 +16,9 @@
   - Without `--keep-data`, `reset` deletes the data of every plugin in each scope that it resets, and it asks for no confirmation.
   - `reset` installs what `claude-plugins.json` and `claude-plugins.local.json` declare, as `apply` does, and never changes either file.
   - When a scope has installation records but no `claude-plugins.json`, `reset` first writes that file from the records.
-  - With no `--scope`, `reset` resets the project scope, then the user scope.
+  - With no `--scope`, `reset` clears the project scope, then the user scope. Then it rebuilds the user scope before the project scope, because a project reset reads the user scope.
+  - While an earlier release also wrote the user scope, the warning and the refusal for the project scope name `/claude:plugin reset` with no `--scope`.
+  - Typing a `/claude:plugin` argument no longer ends Pi when a scope's `state.json` cannot be read. That scope offers no completions.
   - A load no longer writes `claude-plugins.json` from `state.json`, and it no longer moves plugin MCP servers from `mcp.json` to `mcp-adapter.json`.
   - Without `claude-plugins.json`, a load, `apply`, `pending`, or `autoapply` that plans an uninstall or a marketplace removal changes nothing in that scope and names the fix.
 
