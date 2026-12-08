@@ -44,12 +44,6 @@ last_mapped_at: 2026-10-05
 - Impact: the plugin/marketplace ledger separation silently stops being enforced for the renamed file.
 - Fix approach: when renaming a ledger, update the lists in the same change; a path-existence assertion in a gate test would close the gap.
 
-**The closed lists of `local/no-legacy-name` in `eslint.config.js` have known limits (RMV-07, accepted):**
-- Problem: the rule matches a `LEGACY_NAMES` entry as a whole name, a `LEGACY_TEXTS` entry anywhere in a string, and a `LEGACY_MODULES` entry as an exact module path. A generic listed name, such as `persistMigration` or `manifestContentKey`, can collide with a future current name. The fix is then to rename the new name, because the rule may not be disabled inline. A removed module that comes back in an index form (a directory whose `index.ts` takes the place of the removed file), or that a `new URL()` call names, is not matched. The rule reads AST nodes, so comments and Gherkin feature files are not checked.
-- Files: `eslint.config.js`
-- Impact: a legacy module can come back through one of those forms with no lint error, and a new current name can fail lint only because a removed name had it.
-- Fix approach: accepted in the review of the fence (IN-02). Widen the module check to prefix matching only if such a bypass appears.
-
 ## Known Bugs / Silent-Failure Surfaces
 
 **Hook dispatch failures are silent by design (`dispatch-exec.ts`):**

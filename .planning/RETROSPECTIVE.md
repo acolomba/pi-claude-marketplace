@@ -12,7 +12,7 @@
 - `/claude:plugin reset [--scope user|project] [--keep-data]` deletes the derived files of a scope and rebuilds them from the scope's config through `apply`'s step code. It reports one `Reset` cascade, then the `/reload` hint.
 - Reset also reads what earlier releases wrote: it writes a missing `claude-plugins.json` from old records, removes the marked `mcp.json` entries, the former saved workflows, and the pre-0.10 agent files.
 - `state.json` now carries one generation (`schemaVersion` 4). A load warns once for each scope of another generation and leaves it alone, and every command except `reset`, `help`, and `reload` refuses.
-- The conversion code is gone: migration, legacy readers, and the fallbacks for optional record fields. A lint fence (`local/no-legacy-name`) keeps them out, except in reset's legacy readers.
+- The conversion code is gone: migration, legacy readers, and the fallbacks for optional record fields. A lint zone lets only reset import its readers of what earlier releases wrote.
 - Docs and codebase maps describe the new model.
 - After the archive and before the PR, a quick batch made a bare `reset` reset only the scopes of another generation (D-NBC-11), always exported `CLAUDE_PROJECT_DIR` (D-NBC-12), added `{data kept}` to reset rows, made `browse` list each scope's own plugins, and added output-catalog entries and the PRD TC-9 amendment. The PR review added three scenarios and small style fixes.
 
