@@ -21,7 +21,7 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
-## Previous Milestone: new-backwards-compatibility -- New Backwards Compatibility (branch: features/new-backwards-compatibility, started 2026-12-05, completed 2026-12-07, no PR or npm release yet)
+## Previous Milestone: new-backwards-compatibility -- New Backwards Compatibility (branch: features/new-backwards-compatibility, started 2026-12-05, completed 2026-12-07, PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`, no npm release yet)
 
 **Goal:** Make `claude-plugins.json` the only source of truth, so that the
 code reads only current formats, and a new `/claude:plugin reset` rebuilds
@@ -1110,7 +1110,8 @@ Four distinct categories of unsupported Claude hook events. All cause plugin `(u
 ## Current State
 
 **Completed on branch `features/new-backwards-compatibility`, PR
-[#353](https://github.com/acolomba/pi-claude-marketplace/pull/353) open:**
+[#353](https://github.com/acolomba/pi-claude-marketplace/pull/353) merged to
+main 2026-12-08 as squash `5b2a3900`:**
 milestone `new-backwards-compatibility` (2026-12-07, Phases 1-7, 74 plans,
 24/24 requirements; archived to
 `.planning/milestones/new-backwards-compatibility-*`). `claude-plugins.json`
@@ -1118,7 +1119,7 @@ is now the only source of truth. After an upgrade, `/claude:plugin reset`
 rebuilds every derived file from it, and a load in a scope that another
 generation wrote warns once and changes nothing. A bare `reset` resets only
 the scopes of another generation (D-NBC-11). The version stays 0.23.0 until
-the user bumps it. The milestone waits for the merge of the PR.
+the user bumps it.
 
 **Completed on branch `features/gaps`, not yet pushed:** milestone
 `parity-gaps` (2026-11-17, Phases 1-11, 102 plans, 42/42 requirements;

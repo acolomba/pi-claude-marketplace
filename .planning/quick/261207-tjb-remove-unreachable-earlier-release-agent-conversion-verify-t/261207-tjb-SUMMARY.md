@@ -1,6 +1,10 @@
 ---
 quick_id: 261207-tjb
 status: dropped
+audit_acknowledged:
+  milestone: new-backwards-compatibility
+  at: 2026-12-08
+  status: dropped
 ---
 
 # 261207-tjb: dropped, nothing executed

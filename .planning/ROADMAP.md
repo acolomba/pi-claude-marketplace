@@ -2,7 +2,7 @@
 
 ## Milestones
 
-- ✅ **new-backwards-compatibility** New Backwards Compatibility — completed 2026-12-07 on branch `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353); no npm release yet; version stays 0.23.0); 7 phases, 74 plans, 24/24 requirements. [Archive](milestones/new-backwards-compatibility-ROADMAP.md), [requirements](milestones/new-backwards-compatibility-REQUIREMENTS.md), [audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md).
+- ✅ **new-backwards-compatibility** New Backwards Compatibility — completed 2026-12-07 on branch `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; no npm release yet; version stays 0.23.0); 7 phases, 74 plans, 24/24 requirements. [Archive](milestones/new-backwards-compatibility-ROADMAP.md), [requirements](milestones/new-backwards-compatibility-REQUIREMENTS.md), [audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md).
 - ✅ **system-git** System Git — completed 2026-12-01 on branch `features/system-git` (PR #342 open, no npm release yet; version stays 0.23.0); 8 phases, 104 plans, 35/35 requirements. [Archive](milestones/system-git-ROADMAP.md), [requirements](milestones/system-git-REQUIREMENTS.md), [audit](milestones/system-git-MILESTONE-AUDIT.md).
 - ✅ **integration-rescope** Integration Test Rescope — completed 2026-11-23 on branch `claude/stoic-shannon-la9q7o` (pushed, no PR or npm release yet; version stays 0.23.0); 9 phases (one inserted), 26 plans, 22/22 requirements. [Archive](milestones/integration-rescope-ROADMAP.md), [requirements](milestones/integration-rescope-REQUIREMENTS.md), [audit](milestones/integration-rescope-MILESTONE-AUDIT.md).
 - ✅ **parity-gaps** Claude Code Parity Gaps and Defects — completed 2026-11-17 on branch `features/gaps` (not yet pushed, no PR or npm release; version stays 0.23.0); 11 phases, 102 plans, 42/42 requirements. [Archive](milestones/parity-gaps-ROADMAP.md), [requirements](milestones/parity-gaps-REQUIREMENTS.md), [audit](milestones/parity-gaps-MILESTONE-AUDIT.md).
@@ -59,15 +59,7 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 <details>
 <summary>✅ integration-rescope — Integration Test Rescope — SHIPPED 2026-11-23</summary>
 
-- [x] Phase 1: Duplicate Integration Files (2/2 plans) — completed 2026-11-21
-- [x] Phase 2: Plugin Layers, Names, and List Fold (4/4 plans) — completed 2026-11-21
-- [x] Phase 3: Marketplace Layers and Cross-Scope Install (4/4 plans) — completed 2026-11-21
-- [x] Phase 4: Prune (2/2 plans) — completed 2026-11-22
-- [x] Phase 5: MCP Install, Legacy Move, and Overrides (3/3 plans) — completed 2026-11-22
-- [x] Phase 6: Hooks and Auth (2/2 plans) — completed 2026-11-22
-- [x] Phase 06.1: Reload Keeps SessionStart Context (INSERTED) (3/3 plans) — completed 2026-11-23
-- [x] Phase 7: Path-Source Dependency Tags (1/1 plan) — completed 2026-11-23
-- [x] Phase 8: Integration Suite Rescope (5/5 plans) — completed 2026-11-23
+9 phases (one inserted), 26 plans. The phase list is in the [archive](milestones/integration-rescope-ROADMAP.md).
 
 **Outcome:** 22/22 requirements, 9/9 phases, 4/4 integration points, and 3/3 flows pass; 2285 adapter-profile and 260 builtin-profile cucumber scenarios, and `test/integration/` down to 28 files and 236 cases. The audit reads `tech_debt` with no blockers. Seven phase reports closed with a stale-verification override: later phases edited files they verified, and the combined tree passes `npm run check`.
 

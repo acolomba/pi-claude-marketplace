@@ -4,7 +4,7 @@
 
 ## Milestone: new-backwards-compatibility -- New Backwards Compatibility
 
-**Completed:** 2026-12-07 on `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353); no npm release yet; version stays 0.23.0)
+**Completed:** 2026-12-07 on `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; no npm release yet; version stays 0.23.0)
 **Phases:** 7 | **Plans:** 74 | **Requirements:** 24/24 | **Audit:** `tech_debt`, no blockers (integration 11/11, flows 2/2)
 
 ### What Was Built
