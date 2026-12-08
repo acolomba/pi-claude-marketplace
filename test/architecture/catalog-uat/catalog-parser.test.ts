@@ -90,7 +90,7 @@ test("loadCatalogExamples maps the four non-command catalog sections exactly", (
   ]);
 });
 
-test("loadCatalogExamples parses all 336 independent catalog tuples", async () => {
+test("loadCatalogExamples parses all 341 independent catalog tuples", async () => {
   // arrange
   const catalog = await readFile(CATALOG_PATH, "utf8");
 
@@ -98,7 +98,7 @@ test("loadCatalogExamples parses all 336 independent catalog tuples", async () =
   const examples = loadCatalogExamples(catalog);
 
   // assert
-  assert.equal(examples.length, 336);
+  assert.equal(examples.length, 341);
   assert.equal(new Set(examples.map(({ section }) => section)).size, 24);
   assert.deepStrictEqual(examples[0], {
     section: "/claude:plugin list",
