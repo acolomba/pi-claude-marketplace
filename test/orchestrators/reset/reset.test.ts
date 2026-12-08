@@ -7,7 +7,10 @@ import { mock } from "strong-mock";
 import { RESET_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.messaging.ts";
 import { createResetScopes } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import { StateLockHeldError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import {
+  StateGenerationError,
+  StateLockHeldError,
+} from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
@@ -224,6 +227,26 @@ function namesDrop(root: string, scope: Scope): string {
   return `names drop ${path.join(root, "cache", "marketplace-names.json")} ${scope}`;
 }
 
+/**
+ * GEN-02: each scope in `found` reads as of that generation until its sweep
+ * runs, so the read after the scope's rebuild succeeds.
+ */
+function generationPorts(found: Partial<Record<Scope, string>>): ResetPorts {
+  const others = new Map(Object.entries(found));
+  return {
+    load: (scope) => {
+      const generation = others.get(scope);
+      return generation === undefined
+        ? Promise.resolve(emptyState())
+        : Promise.reject(new StateGenerationError("state.json", generation));
+    },
+    sweep: (scope) => {
+      others.delete(scope);
+      return swept(emptyView());
+    },
+  };
+}
+
 test("one scope runs the sweep, the resync, the rebuild, a final resync, then one report", async (t) => {
   // arrange
   const cwd = await hermeticCwd(t);
@@ -323,7 +346,7 @@ for (const keepData of [true, false]) {
   });
 }
 
-test("with no scope both scopes sweep, project first, then the user scope rebuilds before the project scope (RST-01, D-NBC-01)", async (t) => {
+test("with no scope and neither scope of another generation, both scopes sweep, project first, then the user scope rebuilds before the project scope (RST-01, D-NBC-01)", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "reset-");
   const harness = createResetHarness(environment.cwd, {});
@@ -336,6 +359,8 @@ test("with no scope both scopes sweep, project first, then the user scope rebuil
 
   // assert
   assert.deepStrictEqual(harness.log, [
+    `load ${project}`,
+    `load ${user}`,
     `sweep project ${project} keepData=false`,
     "routes rebuild",
     namesDrop(project, "project"),
@@ -347,6 +372,117 @@ test("with no scope both scopes sweep, project first, then the user scope rebuil
     `load ${user}`,
     "rebuild project",
     `load ${project}`,
+    "resync",
+    "report",
+  ]);
+});
+
+test("with no scope and only the project scope of another generation, only the project scope resets (GEN-02, D-NBC-01)", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "reset-");
+  const harness = createResetHarness(environment.cwd, generationPorts({ project: "3" }));
+  const resetScopes = createResetScopes(harness.composition);
+  const project = projectRoot(environment.cwd);
+  const user = path.join(environment.agentDir, "pi-claude-marketplace");
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.log, [
+    `load ${project}`,
+    `load ${user}`,
+    `sweep project ${project} keepData=false`,
+    "routes rebuild",
+    namesDrop(project, "project"),
+    "resync",
+    "rebuild project",
+    `load ${project}`,
+    "resync",
+    "report",
+  ]);
+});
+
+test("with no scope and only the user scope of a newer generation, only the user scope resets (GEN-02, D-NBC-01)", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "reset-");
+  const harness = createResetHarness(environment.cwd, generationPorts({ user: "5" }));
+  const resetScopes = createResetScopes(harness.composition);
+  const project = projectRoot(environment.cwd);
+  const user = path.join(environment.agentDir, "pi-claude-marketplace");
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.log, [
+    `load ${project}`,
+    `load ${user}`,
+    `sweep user ${user} keepData=false`,
+    "routes rebuild",
+    namesDrop(user, "user"),
+    "resync",
+    "rebuild user",
+    `load ${user}`,
+    "resync",
+    "report",
+  ]);
+});
+
+test("with no scope and both scopes of another generation, both sweep, project first, then the user scope rebuilds first (GEN-02, D-NBC-01)", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "reset-");
+  const harness = createResetHarness(
+    environment.cwd,
+    generationPorts({ project: "3", user: "unknown" }),
+  );
+  const resetScopes = createResetScopes(harness.composition);
+  const project = projectRoot(environment.cwd);
+  const user = path.join(environment.agentDir, "pi-claude-marketplace");
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.log, [
+    `load ${project}`,
+    `load ${user}`,
+    `sweep project ${project} keepData=false`,
+    "routes rebuild",
+    namesDrop(project, "project"),
+    `sweep user ${user} keepData=false`,
+    "routes rebuild",
+    namesDrop(user, "user"),
+    "resync",
+    "rebuild user",
+    `load ${user}`,
+    "rebuild project",
+    `load ${project}`,
+    "resync",
+    "report",
+  ]);
+});
+
+test("a given scope resets alone and reads no generation, even while the other scope is of another generation (GEN-02, D-NBC-01)", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "reset-");
+  const harness = createResetHarness(environment.cwd, generationPorts({ project: "3" }), {
+    scope: "user",
+  });
+  const resetScopes = createResetScopes(harness.composition);
+  const user = path.join(environment.agentDir, "pi-claude-marketplace");
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.log, [
+    `sweep user ${user} keepData=false`,
+    "routes rebuild",
+    namesDrop(user, "user"),
+    "resync",
+    "rebuild user",
+    `load ${user}`,
     "resync",
     "report",
   ]);
@@ -366,6 +502,8 @@ test("a refused project sweep skips its resync and rebuild, and the user scope s
 
   // assert
   assert.deepStrictEqual(harness.log, [
+    `load ${projectRoot(environment.cwd)}`,
+    `load ${user}`,
     `sweep project ${projectRoot(environment.cwd)} keepData=false`,
     `sweep user ${user} keepData=false`,
     "routes rebuild",
@@ -669,6 +807,8 @@ test("a throwing rebuild still runs the closing resync after the report, then re
     return true;
   });
   assert.deepStrictEqual(harness.log, [
+    `load ${project}`,
+    `load ${user}`,
     `sweep project ${project} keepData=false`,
     "routes rebuild",
     namesDrop(project, "project"),

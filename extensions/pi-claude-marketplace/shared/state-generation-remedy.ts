@@ -26,7 +26,8 @@ export function isEarlierReleaseGeneration(found: string): boolean {
 
 /**
  * The remedy for a `state.json` of generation `found`. With no `scope`, it
- * names the reset of both scopes. Only the file name `state.json` is shown,
+ * names a reset with no `--scope`, which runs on every scope of another
+ * generation (D-NBC-01). Only the file name `state.json` is shown,
  * as reset's own refusal shows it, so the text holds no absolute path.
  */
 export function stateGenerationRemedy(found: string, scope?: Scope): string {
