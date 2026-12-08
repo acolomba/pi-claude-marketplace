@@ -1,0 +1,26 @@
+[
+  {
+    "tool": "mcp",
+    "arguments": {
+      "tool": "mcp__plugin_context7_context7__resolve-library-id",
+      "args": {
+        "libraryName": "Supabase",
+        "query": "Sign up a user with an email and a password"
+      }
+    }
+  },
+  {
+    "tool": "mcp",
+    "arguments": {
+      "tool": "mcp__plugin_context7_context7__query-docs",
+      "args": {
+        "libraryId": "/supabase/supabase",
+        "query": "Sign up a user with an email and a password with supabase-js",
+        "language": "TypeScript"
+      }
+    }
+  },
+  {
+    "reply": "Here is the Supabase sign-up call from the Context7 docs:\n\n```ts\nconst { data, error } = await supabase.auth.signUp({\n  email: 'example@email.com',\n  password: 'example-password',\n})\n```\n\nWhen email confirmation is on, `data.session` is `null` until the user opens the link in the confirmation email. Set `options.emailRedirectTo` to choose the page that the link opens."
+  }
+]

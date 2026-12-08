@@ -1,7 +1,10 @@
+# Records demos/bootstrap.gif. Record it with `npm run demos -- bootstrap`, which
+# provides demo-pi, the sandbox launcher; vhs alone stops at Require.
 Output demos/bootstrap.gif
 
-Require pi
-Require npm
+Require demo-pi
+Require node
+Require git
 
 Set Shell "bash"
 Set FontFamily "Fira Code Retina"
@@ -11,9 +14,10 @@ Set Height 1080
 Set TypingSpeed 55ms
 
 Hide
-Type "./scripts/pi.sh --home tmp/pihome --cd tmp/work --clear"
+Type "clear && demo-pi"
 Enter
-Sleep 3000ms
+Wait+Screen@60s /faux-1/
+Sleep 1s
 Show
 
 Sleep 1800ms
@@ -28,6 +32,7 @@ Sleep 170ms
 Tab
 Sleep 1800ms
 Enter
+Wait+Screen@300s /claude-plugins-official \[user\] \(added\)/
 
 Sleep 1800ms
 
@@ -55,11 +60,12 @@ Type "i"
 Sleep 170ms
 Tab
 Sleep 170ms
-Type "pr-"
+Type "fea"
 Sleep 170ms
 Tab
 Sleep 1800ms
 Enter
+Wait+Screen@180s /feature-dev.*\(installed\)/
 
 Sleep 1400ms
 
@@ -85,15 +91,18 @@ Enter
 
 Sleep 1800ms
 
-Type "/pr-"
+Type "/fea"
 Sleep 170ms
 Tab
+Sleep 170ms
+Type "Create a hello world program in TypeScript"
 Sleep 1800ms
 Enter
+Wait+Screen@120s /I created hello\.ts/
 
-Sleep 5s
+Sleep 8s
 
 Hide
-Type "/claude:plugin marketplace rm anthropics/claude-plugins-official"
-Sleep 500ms
-Ctrl+C
+Type "/quit"
+Enter
+Wait@30s />$/

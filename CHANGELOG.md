@@ -27,6 +27,10 @@
 
 - A project directory whose name ends in `$`, `{`, or the start of `$env` or `{env` now gives MCP servers `CLAUDE_PROJECT_DIR`, as Claude Code does. Releases 0.20.0 and later did not set the variable for such a directory.
 
+- The README examples now name plugins and marketplaces that exist: `feature-dev`, `context7`, and the marketplace `upstash/context7`. (#346)
+
+  - Internal: `npm run demos` records the demo GIFs in a sandbox, and the three demos are recorded again.
+
 - Internal: comments and reference pages now describe the current code, and they no longer hold dates, measurements, or copied counts. (#345)
 
 - A plugin skill now takes its Pi name from its frontmatter `name`, as Pi names a skill: `/skill:<plugin>-<name>`. An installed plugin gets the new names at its next update, or when you reinstall it. (#343)
