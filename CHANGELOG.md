@@ -25,6 +25,8 @@
   - Without `claude-plugins.json`, a load, `apply`, `pending`, or `autoapply` that plans an uninstall or a marketplace removal changes nothing in that scope and names the fix.
   - `/claude:plugin browse` now lists each scope's own plugins under that scope's row of a marketplace that both scopes added from the same local path.
 
+- A project directory whose name ends in `$`, `{`, or the start of `$env` or `{env` now gives MCP servers `CLAUDE_PROJECT_DIR`, as Claude Code does. Releases 0.20.0 and later did not set the variable for such a directory.
+
 - Internal: comments and reference pages now describe the current code, and they no longer hold dates, measurements, or copied counts. (#345)
 
 - A plugin skill now takes its Pi name from its frontmatter `name`, as Pi names a skill: `/skill:<plugin>-<name>`. An installed plugin gets the new names at its next update, or when you reinstall it. (#343)
