@@ -12,13 +12,15 @@ import { locationsFor } from "../persistence/locations.ts";
 import { loadState } from "../persistence/state-io.ts";
 import { StateGenerationError } from "../shared/errors.ts";
 
+import type { StateGenerationFinding } from "../shared/notification-types.ts";
 import type { Scope } from "../shared/types.ts";
 
-/** A scope of another generation and the generation its `state.json` names. */
-export interface OtherGeneration {
-  readonly scope: Scope;
-  readonly found: string;
-}
+/**
+ * A scope of another generation and the generation its `state.json` names.
+ * The project scope's finding sets `bothScopes` while the user scope is of
+ * another generation too (D-NBC-01).
+ */
+export type OtherGeneration = StateGenerationFinding;
 
 export interface OtherGenerationOptions {
   /** The scopes to read, in order; project first, then user, by default. */
@@ -45,5 +47,7 @@ export async function otherGenerationScopes(
     }
   }
 
-  return others;
+  return others.some(({ scope }) => scope === "user")
+    ? others.map((other) => (other.scope === "project" ? { ...other, bothScopes: true } : other))
+    : others;
 }

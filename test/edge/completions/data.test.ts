@@ -51,6 +51,7 @@ import {
   createCompletionCache,
   ManifestSoftFailError,
 } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { StateGenerationError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 
 import type { ActiveMcpImplementation } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type {
@@ -462,23 +463,24 @@ describe("getMarketplaceNamesAcrossScopes", () => {
     assert.deepStrictEqual([...names], []);
   });
 
-  for (const failingScope of ["user", "project"] satisfies readonly Scope[]) {
-    test(`propagates a ${failingScope} state read failure instead of a partial union`, async (t) => {
+  for (const { failingScope, expected } of [
+    { failingScope: "user", expected: ["beta"] },
+    { failingScope: "project", expected: ["zeta"] },
+  ] satisfies readonly { failingScope: Scope; expected: readonly string[] }[]) {
+    test(`leaves out the ${failingScope} scope whose state read fails and keeps the other scope's names (NFR-2)`, async (t) => {
       // arrange
-      const stateFailure = new Error(`state is unreadable for ${failingScope}`);
       const { resolver } = await seedResolver(t, `names-fail-${failingScope}`, {
         marketplaces: { user: { zeta: {} }, project: { beta: {} } },
-        stateFailures: { [failingScope]: stateFailure },
+        stateFailures: {
+          [failingScope]: new StateGenerationError(`/${failingScope}/state.json`, "3"),
+        },
       });
 
-      // act & assert
-      await assert.rejects(
-        () => getMarketplaceNamesAcrossScopes(resolver),
-        (error: unknown) => {
-          assert.strictEqual(error, stateFailure);
-          return true;
-        },
-      );
+      // act
+      const names = await getMarketplaceNamesAcrossScopes(resolver);
+
+      // assert
+      assert.deepStrictEqual([...names], expected);
     });
   }
 });
@@ -958,26 +960,44 @@ describe("getPluginRefCompletions candidate policy", () => {
     assert.strictEqual(persisted._loadError, "upstream soft fail detail");
   });
 
-  test("a state read failure during the candidate sweep propagates (TC-9)", async (t) => {
+  test("a scope whose state read fails offers no candidate, and the other scope still does (NFR-2)", async (t) => {
     // arrange
-    const stateFailure = new Error("state is unreadable for project");
     const { completionCache, resolver } = await seedResolver(t, "map-state-fail", {
       marketplaces: { user: { official: {} } },
       manifests: { user: { official: [{ name: "held", status: "installed" }] } },
-      stateFailures: { project: stateFailure },
+      stateFailures: { project: new Error("state is unreadable for project") },
     });
 
-    // act & assert
-    await assert.rejects(
-      () =>
-        getPluginRefCompletions("uninstall", "", "", resolver, completionCache, {
-          allowMarketplaceOnly: true,
-        }),
-      (error: unknown) => {
-        assert.strictEqual(error, stateFailure);
-        return true;
-      },
+    // act
+    const candidates = await getPluginRefCompletions(
+      "uninstall",
+      "",
+      "",
+      resolver,
+      completionCache,
+      { allowMarketplaceOnly: true },
     );
+
+    // assert
+    assert.deepStrictEqual(candidates, [{ label: "held@official", value: "held@official " }]);
+  });
+
+  test("a project install whose target state read fails offers the user marketplaces' installable rows (NFR-2)", async (t) => {
+    // arrange
+    const { completionCache, resolver } = await seedResolver(t, "install-target-fail", {
+      marketplaces: { user: { official: {} } },
+      manifests: { user: { official: [{ name: "fresh", status: "available" }] } },
+      stateFailures: { project: new StateGenerationError("/project/state.json", "3") },
+    });
+
+    // act
+    const candidates = await getPluginRefCompletions("install", "", "", resolver, completionCache, {
+      allowMarketplaceOnly: false,
+      targetScope: "project",
+    });
+
+    // assert
+    assert.deepStrictEqual(candidates, [{ label: "fresh@official", value: "fresh@official " }]);
   });
 });
 

@@ -323,7 +323,7 @@ for (const keepData of [true, false]) {
   });
 }
 
-test("with no scope the project scope sweeps and rebuilds before the user scope (RST-01)", async (t) => {
+test("with no scope both scopes sweep, project first, then the user scope rebuilds before the project scope (RST-01, D-NBC-01)", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "reset-");
   const harness = createResetHarness(environment.cwd, {});
@@ -339,15 +339,14 @@ test("with no scope the project scope sweeps and rebuilds before the user scope 
     `sweep project ${project} keepData=false`,
     "routes rebuild",
     namesDrop(project, "project"),
-    "resync",
-    "rebuild project",
-    `load ${project}`,
     `sweep user ${user} keepData=false`,
     "routes rebuild",
     namesDrop(user, "user"),
     "resync",
     "rebuild user",
     `load ${user}`,
+    "rebuild project",
+    `load ${project}`,
     "resync",
     "report",
   ]);
@@ -598,10 +597,9 @@ test("a plugin the rebuild recorded that no row names gets a dependency installe
 test("a failed read after the rebuild becomes the scope's state.json row, and the next scope still runs", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "reset-");
-  const lockHeld = new StateLockHeldError("project", "state.lock");
+  const lockHeld = new StateLockHeldError("user", "state.lock");
   const harness = createResetHarness(environment.cwd, {
-    load: (scope) =>
-      scope === "project" ? Promise.reject(lockHeld) : Promise.resolve(emptyState()),
+    load: (scope) => (scope === "user" ? Promise.reject(lockHeld) : Promise.resolve(emptyState())),
   });
   const resetScopes = createResetScopes(harness.composition);
 
@@ -612,11 +610,11 @@ test("a failed read after the rebuild becomes the scope's state.json row, and th
   assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [
     {
       kind: "invalid-block",
-      scope: "project",
+      scope: "user",
       basename: "state.json",
       reason: "lock held",
       cause: new Error(
-        "Another pi-claude-marketplace operation is in progress for project scope (state.lock). Retry after it completes.",
+        "Another pi-claude-marketplace operation is in progress for user scope (state.lock). Retry after it completes.",
       ),
     },
   ]);
@@ -629,15 +627,15 @@ test("a failed read after the rebuild becomes the scope's state.json row, and th
 test("a throwing rebuild reports the rows gathered so far, then rethrows the same error (APPLYTHROW-01)", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "reset-");
-  const projectRow = { kind: "mp-added", scope: "project", marketplace: "a" } as const;
-  const rebuildError = new Error("user rebuild failed");
+  const userRow = { kind: "mp-added", scope: "user", marketplace: "a" } as const;
+  const rebuildError = new Error("project rebuild failed");
   const harness = createResetHarness(environment.cwd, {
     rebuild: (scope, accumulators) => {
-      if (scope === "user") {
+      if (scope === "project") {
         return Promise.reject(rebuildError);
       }
 
-      accumulators.outcomes.push(projectRow);
+      accumulators.outcomes.push(userRow);
       return Promise.resolve();
     },
   });
@@ -650,16 +648,16 @@ test("a throwing rebuild reports the rows gathered so far, then rethrows the sam
   });
   assert.deepStrictEqual(
     harness.reports.map((report) => report.accumulators.outcomes),
-    [[projectRow]],
+    [[userRow]],
   );
 });
 
 test("a throwing rebuild still runs the closing resync after the report, then rethrows (APPLYTHROW-01, D-MB-10)", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "reset-");
-  const rebuildError = new Error("user rebuild failed");
+  const rebuildError = new Error("project rebuild failed");
   const harness = createResetHarness(environment.cwd, {
-    rebuild: (scope) => (scope === "user" ? Promise.reject(rebuildError) : Promise.resolve()),
+    rebuild: (scope) => (scope === "project" ? Promise.reject(rebuildError) : Promise.resolve()),
   });
   const resetScopes = createResetScopes(harness.composition);
   const project = projectRoot(environment.cwd);
@@ -674,14 +672,13 @@ test("a throwing rebuild still runs the closing resync after the report, then re
     `sweep project ${project} keepData=false`,
     "routes rebuild",
     namesDrop(project, "project"),
-    "resync",
-    "rebuild project",
-    `load ${project}`,
     `sweep user ${user} keepData=false`,
     "routes rebuild",
     namesDrop(user, "user"),
     "resync",
     "rebuild user",
+    `load ${user}`,
+    "rebuild project",
     "report",
     "resync",
   ]);

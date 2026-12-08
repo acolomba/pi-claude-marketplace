@@ -1574,14 +1574,22 @@ export interface PluginPathSkippedSurface {
 }
 
 /**
- * GEN-02: a load skipped `scope`, because its `state.json` holds a generation
- * this build does not read. `found` is the file's `schemaVersion` as the
- * reader renders it, never text read from the file.
+ * GEN-02 / GEN-03: a scope whose `state.json` holds a generation this build
+ * does not read. `found` is the file's `schemaVersion` as the reader renders
+ * it, never text read from the file. `bothScopes` is set on the project
+ * scope's finding while the user scope is of another generation too: a project
+ * rebuild reads the user scope, so the remedy names the reset of both scopes
+ * (D-NBC-01).
  */
-export interface StateGenerationSkippedSurface {
-  readonly kind: "state-generation-skipped";
+export interface StateGenerationFinding {
   readonly scope: Scope;
   readonly found: string;
+  readonly bothScopes?: true;
+}
+
+/** GEN-02: a load skipped the finding's scope. */
+export interface StateGenerationSkippedSurface extends StateGenerationFinding {
+  readonly kind: "state-generation-skipped";
 }
 
 /**
@@ -1703,15 +1711,9 @@ export interface ReloadStartedSurface {
   readonly kind: "reload-started";
 }
 
-/**
- * GEN-03: a command refused, because `scope`'s `state.json` holds a generation
- * this build does not read, and changed nothing. `found` is the file's
- * `schemaVersion` as the reader renders it, never text read from the file.
- */
-export interface StateGenerationRefusedSurface {
+/** GEN-03: a command refused over the finding's scope, and changed nothing. */
+export interface StateGenerationRefusedSurface extends StateGenerationFinding {
   readonly kind: "state-generation-refused";
-  readonly scope: Scope;
-  readonly found: string;
 }
 
 /**

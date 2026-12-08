@@ -86,6 +86,7 @@ import type {
   NotificationMessage,
   ReconcileAppliedCascadeMessage,
   RetainedWorkflowStaging,
+  StateGenerationFinding,
   UsageErrorMessage,
 } from "./notification-types.ts";
 import type { ReloadCommand } from "./session-host.ts";
@@ -274,16 +275,15 @@ export function notifyPluginPathSkipped(
 }
 
 /**
- * GEN-02: reports that the load skipped `scope`, because its `state.json`
- * holds a generation this build does not read, and names the reset.
+ * GEN-02: reports that the load skipped the finding's scope, because its
+ * `state.json` holds a generation this build does not read, and names the reset.
  */
 export function notifyStateGenerationSkipped(
   ctx: NotificationContext,
   run: NotificationRun,
-  scope: Scope,
-  found: string,
+  finding: StateGenerationFinding,
 ): void {
-  emitLoadSurface(ctx, run, { kind: "state-generation-skipped", scope, found });
+  emitLoadSurface(ctx, run, { ...finding, kind: "state-generation-skipped" });
 }
 
 /**
@@ -358,15 +358,15 @@ export function notifyReloadStarted(ctx: NotificationContext, run: NotificationR
 
 /**
  * GEN-03: sends the outcome of a command that refused, and changed nothing,
- * because `scope`'s `state.json` holds a generation this build does not read.
+ * because the finding's `state.json` holds a generation this build does not
+ * read.
  */
 export function notifyStateGenerationRefused(
   ctx: NotificationContext,
   run: NotificationRun,
-  scope: Scope,
-  found: string,
+  finding: StateGenerationFinding,
 ): void {
-  emitPresentation(ctx, run, resolveRawSurface({ kind: "state-generation-refused", scope, found }));
+  emitPresentation(ctx, run, resolveRawSurface({ ...finding, kind: "state-generation-refused" }));
 }
 
 /**

@@ -110,6 +110,8 @@ Hasta que ejecutes reset, cada carga muestra una advertencia por cada ámbito qu
 
 Sin `--scope`, reset se ejecuta en el ámbito del proyecto y en el ámbito del usuario. Elimina la carpeta de datos de cada complemento en cada ámbito en el que se ejecuta. Conserva la carpeta de datos del complemento con `--keep-data`.
 
+Un reset del ámbito del proyecto lee el ámbito del usuario. Si una versión anterior también escribió el ámbito del usuario, ejecuta reset sin `--scope`, o ejecuta primero reset en el ámbito del usuario. En ese caso, la advertencia del ámbito del proyecto indica reset sin `--scope`.
+
 El ámbito del proyecto pertenece a un solo proyecto. Cualquier otro proyecto muestra su propia advertencia hasta que restablezcas su ámbito del proyecto. En cada uno de los demás proyectos, ejecuta este comando:
 
 ```text
@@ -579,7 +581,7 @@ Después, reset agrega todos los mercados e instala todos los complementos que d
 
 Reset nunca cambia un archivo de configuración que existe. Si el ámbito tiene registros de instalación pero no tiene `claude-plugins.json`, reset primero escribe ese archivo a partir de los registros. Si reset no puede leer los registros, no cambia nada en el ámbito. Si un archivo de configuración del ámbito no es válido, o un archivo de configuración declara un complemento pero no su mercado, reset no elimina nada en el ámbito. Su resultado informa del error de la configuración.
 
-Sin `--scope`, reset se ejecuta en el ámbito del proyecto y luego en el ámbito del usuario.
+Sin `--scope`, reset elimina los elementos del ámbito del proyecto y luego los del ámbito del usuario. Después vuelve a crear el ámbito del usuario y luego el ámbito del proyecto, porque el ámbito del proyecto lee el ámbito del usuario.
 
 Reset elimina la carpeta de datos de cada complemento en cada ámbito en el que se ejecuta y no pide confirmación. Conserva la carpeta de datos del complemento con `--keep-data`.
 

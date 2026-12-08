@@ -64,7 +64,7 @@ for (const scope of ["project", "user"] as const) {
   });
 }
 
-test("reports both scopes of another generation, project first, and leaves their bytes", async (t) => {
+test("reports both scopes of another generation, project first, marks the project finding to name the reset of both scopes, and leaves their bytes (D-NBC-01)", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "state-generation-both-");
   const projectBytes = '{"schemaVersion":"4","marketplaces":{}}\n';
@@ -80,7 +80,7 @@ test("reports both scopes of another generation, project first, and leaves their
 
   // assert
   assert.deepStrictEqual(others, [
-    { scope: "project", found: "unknown" },
+    { scope: "project", found: "unknown", bothScopes: true },
     { scope: "user", found: "5" },
   ]);
   assert.strictEqual(await readFile(projectStatePath, "utf8"), projectBytes);

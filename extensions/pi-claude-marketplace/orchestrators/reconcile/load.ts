@@ -136,9 +136,9 @@ async function warnOtherGenerations(
   opts: LoadReconcileOptions,
 ): Promise<readonly Scope[]> {
   const others = await otherGenerationScopes(opts.cwd, { read: reader.loadState });
-  for (const { scope, found } of others) {
+  for (const other of others) {
     try {
-      notifyStateGenerationSkipped(opts.ctx, opts.run, scope, found);
+      notifyStateGenerationSkipped(opts.ctx, opts.run, other);
     } catch (notifyErr) {
       hookDebugLog(`state-generation notify failed: ${errorMessage(notifyErr)}`, "env");
     }

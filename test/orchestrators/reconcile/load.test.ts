@@ -523,12 +523,15 @@ test("WR-01: a project state file that cannot be parsed is one warning row, out 
 const OTHER_GENERATION = STATE_SCHEMA_VERSION + 1;
 
 /** GEN-02: the warning a load prints for a scope of another generation. */
-function generationWarning(scope: Scope): { message: string; severity: "warning" } {
+function generationWarning(
+  scope: Scope,
+  reset = `/claude:plugin reset --scope ${scope}`,
+): { message: string; severity: "warning" } {
   return {
     message:
       `${scope} scope skipped: this release does not read its state.json ` +
       `(schema version ${OTHER_GENERATION}). A newer or unknown release wrote it: ` +
-      `move state.json aside, then run /claude:plugin reset --scope ${scope} to rebuild it.`,
+      `move state.json aside, then run ${reset} to rebuild it.`,
     severity: "warning",
   };
 }
@@ -1143,7 +1146,7 @@ for (const { title, skipped, projectTrusted, appliedScopes, emitted } of [
     skipped: ["project", "user"],
     projectTrusted: true,
     appliedScopes: [],
-    emitted: [generationWarning("project"), generationWarning("user")],
+    emitted: [generationWarning("project", "/claude:plugin reset"), generationWarning("user")],
   },
   {
     title:
@@ -1222,7 +1225,7 @@ test("GEN-02 / MGRT-02: a pi-subagents background child warns for a scope of ano
   verifyBoundary();
 });
 
-test("GEN-02: two scopes of another generation are two warnings, project first, and no pending block", async (t) => {
+test("GEN-02: two scopes of another generation are two warnings, project first, the project one naming the reset of both scopes, and no pending block (D-NBC-01)", async (t) => {
   // arrange
   const scope = await createSkippedScope(t, "both-generations", ["project", "user"]);
   const before = await filesOf(scope.cwd, ["project", "user"]);
@@ -1232,7 +1235,10 @@ test("GEN-02: two scopes of another generation are two warnings, project first, 
   await load({ ctx, cwd: scope.cwd });
 
   // assert
-  assert.deepStrictEqual(notifications, [generationWarning("project"), generationWarning("user")]);
+  assert.deepStrictEqual(notifications, [
+    generationWarning("project", "/claude:plugin reset"),
+    generationWarning("user"),
+  ]);
   assert.deepStrictEqual(await filesOf(scope.cwd, ["project", "user"]), before);
   verifyBoundary();
 });

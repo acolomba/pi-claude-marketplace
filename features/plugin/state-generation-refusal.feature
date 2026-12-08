@@ -164,3 +164,19 @@ Feature: Plugin state generation refusal
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
     Then the installation record of the project scope has schema version 4
+
+  Scenario: Pi's terminal shows the refusals for a project scope and a user scope that release 0.23.0 left, and the project refusal names the reset of both scopes (GEN-03, D-NBC-01)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    Given the installation record of the user scope is rewritten as release "0.23.0" wrote it
+    When the user runs "/claude:plugin list" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Error: project scope refused: this release does not read its state.json (schema version 3), so nothing was changed.
+      Run /claude:plugin reset to rebuild it.
+
+      Error: user scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run
+      /claude:plugin reset --scope user to rebuild it.
+      """

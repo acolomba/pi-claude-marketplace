@@ -2662,6 +2662,15 @@ for (const { title, surface, expectedArguments } of [
     ],
   },
   {
+    title:
+      "names the reset of both scopes in a project warning while the user scope is of another generation too (D-NBC-01)",
+    surface: { kind: "state-generation-skipped", scope: "project", found: "3", bothScopes: true },
+    expectedArguments: [
+      "project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset to rebuild it.",
+      "warning",
+    ],
+  },
+  {
     title: "emits nothing for reload-started, because Pi shows its own reload (RELOADCMD-D1)",
     surface: { kind: "reload-started" },
     expectedArguments: undefined,
@@ -2691,29 +2700,32 @@ for (const { title, surface, expectedArguments } of [
   });
 }
 
-for (const { scope, found, expected } of [
+for (const { finding, expected } of [
   {
-    scope: "user",
-    found: "none",
+    finding: { scope: "user", found: "none" },
     expected:
       "user scope refused: this release does not read its state.json (schema version none), so nothing was changed. Run /claude:plugin reset --scope user to rebuild it.",
   },
   {
-    scope: "project",
-    found: "unknown",
+    finding: { scope: "project", found: "unknown" },
     expected:
       "project scope refused: this release does not read its state.json (schema version unknown), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope project to rebuild it.",
   },
   {
-    scope: "user",
-    found: "5",
+    finding: { scope: "user", found: "5" },
     expected:
       "user scope refused: this release does not read its state.json (schema version 5), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user to rebuild it.",
   },
+  {
+    finding: { scope: "project", found: "3", bothScopes: true },
+    expected:
+      "project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset to rebuild it.",
+  },
 ] as const) {
-  test(`stateGenerationRefusalText names the ${scope} scope, schema version ${found}, and its remedy (GEN-03)`, () => {
+  const both = "bothScopes" in finding ? " of both scopes" : "";
+  test(`stateGenerationRefusalText names the ${finding.scope} scope, schema version ${finding.found}, and the reset${both} (GEN-03)`, () => {
     // act
-    const text = stateGenerationRefusalText(scope, found);
+    const text = stateGenerationRefusalText(finding);
 
     // assert
     assert.strictEqual(text, expected);

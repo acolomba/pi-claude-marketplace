@@ -3,6 +3,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { notify } from "../../shared/notification-dispatch.ts";
 import { ownValue } from "../../shared/own-key.ts";
+import { SCOPES } from "../../shared/types.ts";
 import { runScopeIsolated } from "../reconcile/read-pass.ts";
 
 import { RESET_APPLIED_CONTEXT } from "./reset.messaging.ts";
@@ -34,6 +35,10 @@ interface ResetRun {
 }
 
 type SweptMarketplace = EarlierStateView["marketplaces"][number];
+
+// D-NBC-01: the rebuilds run in the canonical scope order, user first, which
+// is not the order of the sweeps.
+const REBUILD_ORDER: readonly Scope[] = SCOPES;
 
 /** The marketplace rows: `mp-added`, `mp-add-failed`, `mp-removed`, `mp-remove-failed`, `mp-remove-partial`. */
 type MarketplaceRow = Extract<PerEntryOutcome, { readonly kind: `mp-${string}` }>;
@@ -214,40 +219,85 @@ async function rebuildScope(run: ResetRun, scope: Scope): Promise<void> {
   );
 }
 
+/** What a sweep that did not refuse leaves for the scope's rebuild. */
+interface SweptScope {
+  readonly scope: Scope;
+  readonly locations: ScopedLocations;
+  readonly result: SweepResult;
+}
+
 /**
- * D-NBC-01: one scope of a reset run. The sweep removes the scope's records and
- * files; a sweep that refuses has already pushed its row, so the scope stops
- * there and the next scope still runs (D-NBC-05, RST-08). A sweep that left the
- * scope untouched leaves its config to the rebuild's read pass, which reports
- * the config and stops; the records it kept are not the rebuild's, so they get
- * no rows. Otherwise the session caches drop what the sweep removed, the
- * built-in MCP resync unregisters its servers, and the rebuild runs.
+ * D-NBC-01: sweeps one scope of a reset run. The sweep removes the scope's
+ * records and files; a sweep that refuses has already pushed its row, so the
+ * scope stops there and the next scope still runs (D-NBC-05, RST-08). After a
+ * sweep that removed something, the session caches drop what it removed.
  */
-async function resetScope(run: ResetRun, scope: Scope): Promise<void> {
+async function sweepForRebuild(run: ResetRun, scope: Scope): Promise<SweptScope | undefined> {
   const { composition, opts, accumulators } = run;
   const locations = locationsFor(scope, opts.cwd);
-  const swept = await composition.sweepScope(locations, {
+  const result = await composition.sweepScope(locations, {
     keepData: opts.keepData,
     outcomes: accumulators.outcomes,
     mcpConfigNotices: run.mcpConfigNotices,
   });
-  if (swept === undefined) {
+  if (result === undefined) {
+    return undefined;
+  }
+
+  if (result.kind === "swept") {
+    dropRoutes(opts.hooksRouting, scope, result.view);
+    await dropCompletionCaches(opts.completionCache, locations, scope, result.view);
+  }
+
+  return { scope, locations, result };
+}
+
+/**
+ * D-NBC-01: rebuilds one swept scope. A sweep that left the scope untouched
+ * leaves its config to the rebuild's read pass, which reports the config and
+ * stops; the records it kept are not the rebuild's, so they get no rows.
+ */
+async function rebuildSwept(run: ResetRun, swept: SweptScope): Promise<void> {
+  await rebuildScope(run, swept.scope);
+  if (swept.result.kind === "untouched") {
     return;
   }
 
-  if (swept.kind === "untouched") {
-    await rebuildScope(run, scope);
-    return;
-  }
-
-  dropRoutes(opts.hooksRouting, scope, swept.view);
-  await dropCompletionCaches(opts.completionCache, locations, scope, swept.view);
-  await resyncBuiltin(run);
-  await rebuildScope(run, scope);
-  await runScopeIsolated(scope, accumulators.outcomes, async () => {
-    const rebuilt = await composition.loadState(locations.extensionRoot);
-    pushUnreportedRows(accumulators.outcomes, scope, swept.view, rebuilt);
+  const { view } = swept.result;
+  await runScopeIsolated(swept.scope, run.accumulators.outcomes, async () => {
+    const rebuilt = await run.composition.loadState(swept.locations.extensionRoot);
+    pushUnreportedRows(run.accumulators.outcomes, swept.scope, view, rebuilt);
   });
+}
+
+/**
+ * D-NBC-01: every scope is swept before any scope is rebuilt, and the user
+ * scope is rebuilt before the project scope. A project rebuild reads the user
+ * scope's records, so it must find them swept or rebuilt, never in a shape
+ * this release does not read. After the sweeps, the built-in MCP resync
+ * unregisters the servers they removed.
+ */
+async function sweepThenRebuild(run: ResetRun, scopes: readonly Scope[]): Promise<void> {
+  const swept: SweptScope[] = [];
+  for (const scope of scopes) {
+    // eslint-disable-next-line no-await-in-loop -- the sweeps run in turn, project first, as apply runs the scopes
+    const result = await sweepForRebuild(run, scope);
+    if (result !== undefined) {
+      swept.push(result);
+    }
+  }
+
+  if (swept.some(({ result }) => result.kind === "swept")) {
+    await resyncBuiltin(run);
+  }
+
+  for (const scope of REBUILD_ORDER) {
+    const target = swept.find((entry) => entry.scope === scope);
+    if (target !== undefined) {
+      // eslint-disable-next-line no-await-in-loop -- the project rebuild reads the user scope, so the user scope rebuilds first
+      await rebuildSwept(run, target);
+    }
+  }
 }
 
 /** Sends the run's one cascade under the `Reset` label; returns whether it was sent. */
@@ -259,16 +309,13 @@ function reportRun(run: ResetRun): boolean {
 }
 
 /**
- * Runs every scope in turn. APPLYTHROW-01: a throw ends the run after earlier
- * steps have committed, so their rows and the `/reload` hint go out before the
- * throw reaches the caller.
+ * Runs the sweeps and the rebuilds. APPLYTHROW-01: a throw ends the run after
+ * earlier steps have committed, so their rows and the `/reload` hint go out
+ * before the throw reaches the caller.
  */
 async function resetEachScope(run: ResetRun, scopes: readonly Scope[]): Promise<void> {
   try {
-    for (const scope of scopes) {
-      // eslint-disable-next-line no-await-in-loop -- the project scope finishes before the user scope, as apply runs them
-      await resetScope(run, scope);
-    }
+    await sweepThenRebuild(run, scopes);
   } catch (err) {
     reportRun(run);
     throw err;
@@ -276,11 +323,12 @@ async function resetEachScope(run: ResetRun, scopes: readonly Scope[]): Promise<
 }
 
 /**
- * D-NBC-01 / RST-01: creates the reset operation. It runs the project scope,
- * then the user scope, or only the scope it is given. Each scope is swept, then
- * rebuilt through apply's step code; after the last scope, or the scope that
- * throws, a second built-in MCP resync registers the rebuilt servers. The run
- * reports one cascade labelled `Reset`. The sweep may write the missing
+ * D-NBC-01 / RST-01: creates the reset operation. It resets both scopes, or
+ * only the scope it is given. It sweeps the project scope, then the user scope,
+ * then rebuilds the user scope, then the project scope, through apply's step
+ * code; after the last rebuild, or the step that throws, a second built-in MCP
+ * resync registers the rebuilt servers. The run reports one cascade labelled
+ * `Reset`. The sweep may write the missing
  * `claude-plugins.json` from the records (RST-06); this module writes no
  * config file and names no git surface: the rebuild port is its only path to
  * the network (RST-07, D-NBC-03).

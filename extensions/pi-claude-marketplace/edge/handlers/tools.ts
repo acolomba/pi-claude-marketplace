@@ -180,9 +180,7 @@ async function stateGenerationRefusal(
   }
 
   return {
-    content: textContent(
-      others.map(({ scope, found }) => stateGenerationRefusalText(scope, found)).join("\n"),
-    ),
+    content: textContent(others.map((other) => stateGenerationRefusalText(other)).join("\n")),
     isError: true,
     details: { marketplaces: [] },
   };
