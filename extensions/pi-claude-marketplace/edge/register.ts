@@ -84,20 +84,39 @@ import { makePendingHandler } from "./handlers/plugin/pending.ts";
 import { makePruneHandler } from "./handlers/plugin/prune.ts";
 import { makeReinstallHandler } from "./handlers/plugin/reinstall.ts";
 import { makeReloadHandler } from "./handlers/plugin/reload.ts";
+import { makeResetHandler } from "./handlers/plugin/reset.ts";
 import { makeUninstallHandler } from "./handlers/plugin/uninstall.ts";
 import { makeUpdateHandler } from "./handlers/plugin/update.ts";
 import { registerListMarketplacesTool, registerListPluginsTool } from "./handlers/tools.ts";
 import { routeClaudePlugin, selectClaudePluginRoute } from "./router.ts";
+import { runThroughStateGenerationGate } from "./state-generation-gate.ts";
 
 import type { InstallHooksRouting } from "../orchestrators/plugin/install-disable-cascade.ts";
 import type { UpdatePluginsFn } from "../orchestrators/plugin/update-flow.ts";
 import type { ExtensionAPI, ExtensionCommandContext } from "../platform/pi-api.ts";
 import type { SubcommandHandlers } from "./router.ts";
 import type { EdgeDeps } from "./types.ts";
+import type { AutocompleteItem } from "@earendil-works/pi-tui";
 
 const COMMAND_DESCRIPTION =
   "Manage Claude plugin marketplaces and plugins. Bootstrap, install, " +
-  "uninstall, prune, list, import, update, and reinstall plugins from configured marketplaces.";
+  "uninstall, prune, reset, list, import, update, and reinstall plugins from configured marketplaces.";
+
+/**
+ * NFR-2: Pi starts each argument completion lookup without awaiting it, so a
+ * lookup that rejects is an uncaught error that ends the Pi process. A lookup
+ * that fails offers no completion, and the debug log keeps its cause.
+ */
+async function completionsOrNone(
+  lookup: () => Promise<AutocompleteItem[] | null>,
+): Promise<AutocompleteItem[] | null> {
+  try {
+    return await lookup();
+  } catch (err) {
+    hookDebugLog(`argument completion skipped: ${errorMessage(err)}`, "completions");
+    return null;
+  }
+}
 
 /**
  * RELOADCMD-D1: runs Pi's reload for a command that asked for one, as the last
@@ -168,6 +187,7 @@ export function registerClaudePluginCommand(
     pluginInfo,
     pending: makePendingHandler(),
     pluginApply: makeApplyHandler(deps, hooksRouting),
+    pluginReset: makeResetHandler(deps, hooksRouting),
     autoapply: makeAutoapplyHandler(),
     enable,
     disable,
@@ -195,7 +215,9 @@ export function registerClaudePluginCommand(
     description: COMMAND_DESCRIPTION,
     // D-05 / D-07: one notification run per command invocation, opened
     // before routing, so every emission of the command reads one snapshot.
-    // A usage error opens its run too.
+    // A usage error opens its run too. GEN-03: the route runs through the
+    // state generation gate inside that run, so a refusal is the command's
+    // outcome.
     handler: (args, ctx) => {
       requireNotificationMode(ctx.mode);
       const route = selectClaudePluginRoute(args, handlers, ctx);
@@ -204,7 +226,10 @@ export function registerClaudePluginCommand(
           pi,
           ctx,
           route.commandId,
-          (run) => routeClaudePlugin(route, handlers, ctx, run),
+          (run) =>
+            runThroughStateGenerationGate(route, ctx, run, () =>
+              routeClaudePlugin(route, handlers, ctx, run),
+            ),
           { createInvocationId, createRecoveryId, openRun: openNotificationRun },
         ),
       ).then(() => reloadWhenRequested(reloadRequests, ctx));
@@ -220,13 +245,15 @@ export function registerClaudePluginCommand(
     // inventory snapshot, so the rows follow a switch with no reload, and
     // registration reads no inventory (MSEL-01, D-P6-22).
     getArgumentCompletions: (prefix) =>
-      getArgumentCompletions(
-        prefix,
-        makeLocationsResolver(
-          process.cwd(),
-          openNotificationSnapshot(pi).softDeps.mcpImplementation,
+      completionsOrNone(() =>
+        getArgumentCompletions(
+          prefix,
+          makeLocationsResolver(
+            process.cwd(),
+            openNotificationSnapshot(pi).softDeps.mcpImplementation,
+          ),
+          deps.completionCache,
         ),
-        deps.completionCache,
       ),
   });
 

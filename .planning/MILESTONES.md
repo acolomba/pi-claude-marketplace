@@ -1,5 +1,29 @@
 # Milestones: pi-claude-marketplace
 
+## new-backwards-compatibility New Backwards Compatibility (Shipped: 2026-12-07)
+
+**Branch:** `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353); no npm release yet; version stays 0.23.0).
+
+**Phases completed:** 7 phases, 74 plans
+
+**Key accomplishments:**
+- PROJECT.md now records the five D-NBC decisions behind `/claude:plugin reset` (upstream divergence with Claude Code 2.1.337 evidence, the RST-04 `--keep-data` answer, the NFR-5 amendment, rebuild-as-declared, and fail-closed removal order), and the NFR-5 constraint names `reset` beside `apply`.
+- `sweepScope` removes every artifact the current build writes for one scope under its `retries: 0` lock: config and MCP markers are validated before the first deletion, marked MCP entries, recorded workflows, and marked agents go first, the extension root is cleared except the lock, `git-neutral`, and `data/_shared`, and `state.json` goes last so a stopped sweep runs again.
+- `/claude:plugin reset` and `--keep-data`: one `Reset` cascade, then `/reload`; a bare reset sweeps every scope, project first, then rebuilds the user scope before the project scope (amended after the runtime UAT).
+- A new `config-written` outcome kind renders the reset's written `claude-plugins.json` as `● claude-plugins.json [project] (added)`, counted as one success in the `Reset` tally, sorted by name among the marketplace blocks, and carrying no MCP config notice.
+- `reset` now reads `state.json` with its own tolerant reader, writes the missing `claude-plugins.json` from an earlier release's records before its first removal, and removes the marked `mcp.json` entries, the former-directory workflow envelopes, and the pre-0.10 agent files.
+- Five cucumber scenarios prove, through the real extension, that `reset` removes the `mcp.json` entries and pre-0.10 agent files that only earlier releases wrote, and writes the missing `claude-plugins.json` from a 0.4.3 or 0.19.2 record before it rebuilds.
+- The harness rewrites a record as release 0.23.0 wrote it and plants the former saved workflows directory as releases 0.20.0 to 0.21.0 left it. `reset-upgrade.feature` shows that one reset writes the missing config from a 0.23.0 record, removes the former-directory workflows, and turns a 0.23.0 scope with every kind of leftover into what the fresh install gave, while the user's own files keep their bytes.
+- `loadState` now raises a typed `StateGenerationError` with a closed `found` value and a message that names `/claude:plugin reset`; `otherGenerationScopes` finds the scopes of another generation and the agent grants step uses it to leave such a scope's files alone; `STATE_SCHEMA_VERSION` is the one source of the current generation in the reader, reset's tolerant reader, the harness writer, and the five shared seeds.
+- A load now warns once for each scope whose `state.json` is of another generation, before any other row and project first, and then leaves that scope alone on every path (autoapply off or on, trusted or not, after an aborted apply step, in a pi-subagents child). The other scope loads as before, the plugin PATH refresh adds no second warning, and the staged skills and prompts of the skipped scope stay offered.
+- Every `/claude:plugin` command except reset, help, and reload now checks both scopes before its handler runs and, when either scope is of another generation, emits one `state-generation-refused` error per such scope, project first, as the command's outcome and changes nothing; both LLM tools return the same text as an `isError` result.
+- The plugin and marketplace orchestrator test suites, about 100 files, now build and expect state with `STATE_SCHEMA_VERSION` and complete records, so they pass under the strict reader that reads one generation with no migration.
+- `loadState` reads only `schemaVersion` 4 and writes nothing. `persistence/migrate.ts`, the `persistMigration` option, the background save with its console warning, its rule-pack rule, and the tests and scenarios of the conversion are gone in the same commit.
+- Thirteen new scenarios pin the whole text a user and a model read for a scope that an earlier release left: one load warning with the release's schema version (1, 1, 2, 3), the same skip under autoapply and an rpc reload, the warning and the refusal in Pi's terminal, the refusal through the list tool, and schema version 4 after a fresh install or a reset. Each one fails on the tree just before the generation flip.
+- `uninstall`, `disable`, `prune`, `update`, and `reinstall` now write a plugin's MCP servers to `mcp-adapter.json` alone, and two `@mcp` scenarios prove that an uninstall and an update keep a release 0.19.2 `mcp.json` byte for byte under both MCP implementations.
+
+---
+
 ## system-git System Git (Shipped: 2026-12-01)
 
 **Branch:** `features/system-git` (PR #342 open; no npm release yet; version stays 0.23.0).

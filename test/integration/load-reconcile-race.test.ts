@@ -1,13 +1,9 @@
 // test/integration/load-reconcile-race.test.ts
 //
-// Two multi-process cases (ITSCOPE-01), each between two forked processes
-// that run load-reconcile-race-child.ts: RECON-06, two concurrent applies of
-// one declared path-source marketplace and plugin, and the first-run
-// migration (MIG-01, D-13) of two concurrent first applies (their shared read
-// pass runs the MIG-01 migration). No step starts two applies at the same
-// moment, so no scenario can make them meet at the state lock. The
-// single-process first load after an upgrade is in
-// `features/plugin/config-migration.feature`.
+// One multi-process case (ITSCOPE-01) between two forked processes that run
+// load-reconcile-race-child.ts: RECON-06, two concurrent applies of one
+// declared path-source marketplace and plugin. No step starts two applies at
+// the same moment, so no scenario can make them meet at the state lock.
 //
 // Test design constraint: what a contended reconcile guarantees is
 // NON-CORRUPTION, not completion. The apply loop deliberately holds no outer
@@ -25,10 +21,6 @@
 //     exactly one plugin record. That is NFR-2's "a /reload converges"
 //     contract, and running it is what keeps the record assertions
 //     meaningful no matter who won the race -- or whether anybody did
-//   - of the first-run migration: two concurrent first applies leave one
-//     config whose single marketplace carries the legacy autoupdate, and
-//     state.json still records that marketplace. The case cannot tell one
-//     writer from two that wrote the same config, so it does not claim one
 //
 // Mirrors test/integration/concurrent-install.test.ts for the fork + IPC +
 // ready-sync harness; uses a path-source marketplace fixture so the test is
@@ -127,19 +119,6 @@ async function writeConfig(cwd: string, body: unknown): Promise<void> {
     path.join(projectScopeRoot, "claude-plugins.json"),
     JSON.stringify(body, null, 2),
   );
-}
-
-/**
- * Pre-record a marketplace in state.json BYPASSING saveState's schema check.
- * Used to seed the legacy `autoupdate` field on the marketplace record so
- * the D-13 gated migration path can capture it on the first load.
- * (saveState validates against STATE_SCHEMA, which does not declare
- * `autoupdate`, so the legacy-field test cannot use saveState directly.)
- */
-async function seedStateRaw(cwd: string, raw: unknown): Promise<void> {
-  const locations = locationsFor("project", cwd);
-  await mkdir(locations.extensionRoot, { recursive: true });
-  await writeFile(locations.stateJsonPath, JSON.stringify(raw, null, 2));
 }
 
 /**
@@ -255,22 +234,6 @@ async function readStateRaw(cwd: string): Promise<{
   };
 }
 
-async function readConfigRaw(cwd: string): Promise<{
-  readonly schemaVersion?: number;
-  readonly marketplaces?: Record<
-    string,
-    { readonly source: string; readonly autoupdate?: boolean }
-  >;
-  readonly plugins?: Record<string, unknown>;
-}> {
-  const projectScopeRoot = path.join(cwd, ".pi");
-  return JSON.parse(await readFile(path.join(projectScopeRoot, "claude-plugins.json"), "utf8")) as {
-    schemaVersion?: number;
-    marketplaces?: Record<string, { source: string; autoupdate?: boolean }>;
-    plugins?: Record<string, unknown>;
-  };
-}
-
 async function listAgentsStagingEntries(cwd: string): Promise<readonly string[]> {
   const locations = locationsFor("project", cwd);
   try {
@@ -285,7 +248,7 @@ async function listAgentsStagingEntries(cwd: string): Promise<readonly string[]>
 }
 
 // ---------------------------------------------------------------------------
-// Scenario A: RECON-06 core two-process race
+// RECON-06: the core two-process race
 // ---------------------------------------------------------------------------
 
 test("RECON-06 (two-process race): config declares one path-source mp-a + plugin-a, two concurrent applyReconcile children corrupt nothing and orphan no staging, and the uncontended reconcile after them converges on exactly one mp record + one plugin record", async () => {
@@ -413,89 +376,6 @@ test("RECON-06 (two-process race): config declares one path-source mp-a + plugin
       settledStagingEntries.length,
       0,
       `expected no staging entries after convergence; got ${JSON.stringify(settledStagingEntries)}`,
-    );
-  } finally {
-    await env.cleanup();
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Scenario B: concurrent first-load race
-// ---------------------------------------------------------------------------
-
-test("Concurrent first-load race: two first applies against state with legacy autoupdate and no claude-plugins.json leave one config whose single marketplace carries the legacy autoupdate", async () => {
-  const env = await setupRaceEnv("pi-cm-recon06-mig22-");
-  try {
-    // Pre-record a marketplace in state with the legacy `autoupdate: true`
-    // field. STATE_SCHEMA does not declare the field (SPLIT-01), so we
-    // bypass saveState to seed it; loadState's D-13 ORDERING RAIL preserves
-    // the field on the first load (existsSync(claude-plugins.json) is
-    // false), letting migrateFirstRunConfig capture it.
-    await seedStateRaw(env.cwd, {
-      schemaVersion: 1,
-      marketplaces: {
-        "mp-legacy": {
-          name: "mp-legacy",
-          scope: "project",
-          source: { kind: "path", raw: "./mp-legacy-src" },
-          addedFromCwd: env.cwd,
-          manifestPath: path.join(env.cwd, "mp-legacy-src", ".claude-plugin", "marketplace.json"),
-          marketplaceRoot: path.join(env.cwd, "mp-legacy-src"),
-          autoupdate: true,
-          plugins: {},
-        },
-      },
-    });
-
-    // claude-plugins.json absent on both children's first read pass.
-    const projectScopeRoot = path.join(env.cwd, ".pi");
-    const configPath = path.join(projectScopeRoot, "claude-plugins.json");
-    assert.equal(existsSync(configPath), false, "test precondition: config must be absent");
-
-    const outcome = await runRace(env);
-
-    // NFR-2 boundary preservation.
-    assert.equal(outcome.firstExitCode, 0, `first exit code; msg=${outcome.first.message ?? ""}`);
-    assert.equal(
-      outcome.secondExitCode,
-      0,
-      `second exit code; msg=${outcome.second.message ?? ""}`,
-    );
-
-    // Config now exists and parses cleanly.
-    assert.equal(
-      existsSync(configPath),
-      true,
-      "claude-plugins.json must exist after both children run",
-    );
-    const config = await readConfigRaw(env.cwd);
-
-    // Exactly one marketplace entry. The config is keyed by name, so a second
-    // identical merge writes the same key: this cannot tell one writer from two.
-    assert.deepStrictEqual(
-      Object.keys(config.marketplaces ?? {}),
-      ["mp-legacy"],
-      `expected exactly one mp entry; got ${JSON.stringify(config.marketplaces ?? {})}`,
-    );
-
-    // The legacy autoupdate field is captured -- each process that wrote
-    // the config wrote it from the in-memory state
-    // record (the D-13 gate preserved the field on the first loadState
-    // because the config did not yet exist).
-    assert.equal(
-      config.marketplaces!["mp-legacy"]!.autoupdate,
-      true,
-      "migrate must capture legacy autoupdate from the first-load state",
-    );
-
-    // state.json still parses + still has the marketplace record (the
-    // marketplace itself is not removed; the loadState D-13 scrub may have
-    // removed the legacy `autoupdate` field once the config existed, but
-    // the marketplace record itself is unchanged).
-    const state = await readStateRaw(env.cwd);
-    assert.ok(
-      "mp-legacy" in state.marketplaces,
-      `expected mp-legacy still recorded in state; got ${JSON.stringify(state.marketplaces)}`,
     );
   } finally {
     await env.cleanup();

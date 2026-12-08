@@ -1,0 +1,203 @@
+Feature: Plugin state generation refusal
+
+  While either scope holds a generation this release does not read, every command but reset,
+  help, and reload refuses, names the scope and the reset, and changes nothing (GEN-03). A record
+  rewritten with a schema version this release does not read stands in for another release's scope.
+
+  Background:
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+
+  Scenario: Listing refuses while the project scope is of another generation and changes nothing (GEN-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the marketplace "fixtures" is added to the user scope
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    Given the files of the project scope are remembered
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin list"
+    Then the command reports these results:
+      | kind                     | severity | needs reload | scope   | found                  |
+      | state-generation-refused | error    | false        | project | {newer schema version} |
+    Then the files of the project scope are unchanged
+    Then the config and installation record bytes of the user scope are unchanged
+
+  Scenario Outline: The command "<command>" refuses while the project scope is of another generation and changes nothing (GEN-03)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "fixtures" is added to the project scope
+    Given the marketplace "fixtures" is added to the user scope
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    Given the files of the project scope are remembered
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin <command>"
+    Then the command reports these results:
+      | kind                     | severity | needs reload | scope   | found                  |
+      | state-generation-refused | error    | false        | project | {newer schema version} |
+    Then the files of the project scope are unchanged
+    Then the config and installation record bytes of the user scope are unchanged
+
+    Examples:
+      | command                                      |
+      | ls                                           |
+      | info demo@fixtures                           |
+      | install demo@fixtures --scope project        |
+      | uninstall demo@fixtures --scope project      |
+      | update                                       |
+      | fetch demo@fixtures                          |
+      | reinstall demo@fixtures                      |
+      | enable demo@fixtures                         |
+      | disable demo@fixtures                        |
+      | prune                                        |
+      | pending                                      |
+      | apply                                        |
+      | autoapply                                    |
+      | import                                       |
+      | browse                                       |
+      | bootstrap                                    |
+      | marketplace add {home}/marketplaces/tools    |
+      | marketplace remove fixtures                  |
+      | marketplace list                             |
+      | marketplace info fixtures                    |
+      | marketplace update fixtures                  |
+      | marketplace autoupdate fixtures              |
+      | marketplace noautoupdate fixtures            |
+
+  Scenario: A project command refuses while the user scope is of another generation and names the user scope (GEN-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the marketplace "fixtures" is added to the user scope
+    Given the installation record of the user scope is rewritten with a schema version this release does not read
+    Given the files of the project scope are remembered
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin list --scope project"
+    Then the command reports these results:
+      | kind                     | severity | needs reload | scope | found                  |
+      | state-generation-refused | error    | false        | user  | {newer schema version} |
+    Then the files of the project scope are unchanged
+    Then the config and installation record bytes of the user scope are unchanged
+
+  Scenario: A command refuses once for each scope of another generation, project first (GEN-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the marketplace "fixtures" is added to the user scope
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    Given the installation record of the user scope is rewritten with a schema version this release does not read
+    Given the files of the project scope are remembered
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin list"
+    Then the command reports these results:
+      | kind                     | severity | needs reload | scope   | found                  |
+      | state-generation-refused | error    | false        | project | {newer schema version} |
+      | state-generation-refused | error    | false        | user    | {newer schema version} |
+    Then the files of the project scope are unchanged
+    Then the config and installation record bytes of the user scope are unchanged
+
+  Scenario: Help still answers while the project scope is of another generation (GEN-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    When the user runs "/claude:plugin help"
+    Then the result has these fields:
+      | kind         | usage-info                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+      | severity     | info                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+      | needs reload | false                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+      | usage        | Usage: /claude:plugin <bootstrap\|install\|uninstall\|prune\|update\|fetch\|reinstall\|list\|ls\|info\|pending\|apply\|reset\|autoapply\|enable\|disable\|import\|browse\|reload\|marketplace\|market\|help> ...\n  bootstrap                                          add anthropics/claude-plugins-official to user scope\n  install <plugin>@<marketplace> [--scope user\|project]\n  uninstall <plugin>@<marketplace> [--scope user\|project] [--keep-data] [--local] [--prune]\n  prune [--scope user\|project] [--dry-run]\n  update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]\n  fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]\n  reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]\n  list [<marketplace>] [--scope user\|project]   (alias: ls)\n  info <plugin>@<marketplace> [--scope user\|project]\n  pending [--scope user\|project]\n  apply [--scope user\|project]\n  reset [--scope user\|project] [--keep-data]\n  autoapply [on\|off] [--scope user\|project] [--local]\n  enable <plugin>@<marketplace> [--scope user\|project] [--local]\n  disable <plugin>@<marketplace> [--scope user\|project] [--local]\n  import [--scope user\|project]\n  browse\n  reload                                             activate pending plugin changes in the current session\n  marketplace <add\|remove\|rm\|list\|ls\|info\|update\|autoupdate\|noautoupdate> ...   (alias: market)\n  help [marketplace] |
+
+  Scenario: Reload still runs while the project scope is of another generation (GEN-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin reload"
+    Then the command reports these results:
+      | kind                     | severity | needs reload | scope   | found                  |
+      | reload-started           | info     | false        |         |                        |
+      | state-generation-skipped | warning  | false        | project | {newer schema version} |
+    Then the files of the project scope are unchanged
+
+  Scenario: Marketplace help still answers while the project scope is of another generation (GEN-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    When the user runs "/claude:plugin marketplace help"
+    Then the result has these fields:
+      | kind         | usage-info                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+      | severity     | info                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+      | needs reload | false                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+      | usage        | Usage: /claude:plugin marketplace <add\|remove\|rm\|list\|ls\|info\|update\|autoupdate\|noautoupdate> ...\n  add <source> [--scope user\|project] [--local]\n  remove <name> [--scope user\|project] [--local]   (alias: rm)\n  list [--scope user\|project]                      (alias: ls)\n  info <name> [--scope user\|project]\n  update [<name>] [--scope user\|project]\n  autoupdate [<name>] [--scope user\|project] [--local]\n  noautoupdate [<name>] [--scope user\|project] [--local] |
+
+  Scenario: A command refuses while the project scope holds what release 0.23.0 wrote and changes nothing (GEN-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    Given the files of the project scope are remembered
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin list"
+    Then the command reports these results:
+      | kind                     | severity | needs reload | scope   | found |
+      | state-generation-refused | error    | false        | project | 3     |
+    Then the files of the project scope are unchanged
+    Then the config and installation record bytes of the user scope are unchanged
+
+  Scenario: Pi's terminal shows the refusal, which names the reset (GEN-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    When the user runs "/claude:plugin list" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Error: project scope refused: this release does not read its state.json (schema version 3), so nothing was changed.
+      Run /claude:plugin reset --scope project to rebuild it.
+      """
+
+  Scenario: Pi's terminal shows the refusal for a project scope that a newer release wrote, which moves state.json aside before the reset (GEN-03, D-NBC-05)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    When the user runs "/claude:plugin list" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Error: project scope refused: this release does not read its state.json (schema version {newer schema version}), so nothing was changed. A
+      newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope project to rebuild it.
+      """
+
+  Scenario: The list tool returns the refusal to the model while the project scope holds what release 0.23.0 wrote (GEN-03)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    Given the scripted model plays these steps:
+      | reply                  | tool                       | arguments |
+      |                        | pi_claude_marketplace_list | {}        |
+      | The scope was refused. |                            |           |
+    When the user prompts "Which marketplaces are set up?"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                  |
+      | 1    | user        | Which marketplaces are set up?                                                                                                                                                        |
+      | 2    | user        | Which marketplaces are set up?                                                                                                                                                        |
+      | 2    | assistant   | tool call pi_claude_marketplace_list {}                                                                                                                                               |
+      | 2    | tool result | pi_claude_marketplace_list failed: project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset --scope project to rebuild it. |
+
+  Scenario: After a reset, a command runs again in a scope that release 0.23.0 left (GEN-03, D-NBC-05)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    Given the user has run "/claude:plugin reset --scope project"
+    When the user runs "/claude:plugin list"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope has schema version 4
+
+  Scenario: Pi's terminal shows the refusals for a project scope and a user scope that release 0.23.0 left, and the project refusal names the reset of both scopes (GEN-03, D-NBC-01)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    Given the installation record of the user scope is rewritten as release "0.23.0" wrote it
+    When the user runs "/claude:plugin list" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Error: project scope refused: this release does not read its state.json (schema version 3), so nothing was changed.
+      Run /claude:plugin reset to rebuild it.
+
+      Error: user scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run
+      /claude:plugin reset --scope user to rebuild it.
+      """

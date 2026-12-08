@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from "node:util";
 import { isMcpDependency, softDepMarkers } from "./concerns/soft-dep.ts";
 import { hookDebugLog } from "./debug-log.ts";
 import { errorMessage, manualRecoveryLeaks, serializeCauseChain } from "./errors.ts";
-import { isLeftRow, isMovedRow, isRemovedRow, mcpConfigNoticeLine } from "./notification-mcp.ts";
+import { mcpConfigNoticeLine } from "./notification-mcp.ts";
 import {
   buildSummaryLine,
   computeSeverity,
@@ -25,11 +25,6 @@ import type {
   McpConfigNotice,
   McpConfigNoticeSection,
   McpConfigNoticesSurface,
-  McpMigrationLeftRow,
-  McpMigrationMovedRow,
-  McpMigrationRemovedRow,
-  McpMigrationRow,
-  McpMigrationSurface,
   McpOverrideKeptNotice,
   McpOverrideRestoredNotice,
   NotificationMessage,
@@ -645,24 +640,24 @@ export function resolveNotAddedReason(message: MarketplaceNotAddedMessage): Reas
 
 /**
  * PMOD-01: the one place a raw kind's severity is decided. The text strategy
- * and the JSON strategy both read it, so the two cannot disagree. The
- * migration notice's severity depends on its rows, so resolve decides it and
- * carries it on `ResolvedMcpMigration`.
+ * and the JSON strategy both read it, so the two cannot disagree.
  */
 export const RAW_SURFACE_SEVERITY = {
   "usage-error": "error",
   "usage-info": "info",
   "autoapply-status": "info",
   "reload-started": "info",
+  "state-generation-refused": "error",
   diagnostic: "warning",
   "mcp-config-notices": "warning",
   "async-rewake-summary": "info",
   "stop-override-cap": "warning",
   "reconcile-aborted": "error",
   "plugin-path-skipped": "warning",
+  "state-generation-skipped": "warning",
   "background-update": "info",
   "hook-notice": "info",
-} as const satisfies Record<Exclude<RawSurface["kind"], "mcp-migration">, Severity>;
+} as const satisfies Record<RawSurface["kind"], Severity>;
 
 /** D-13: a reconcile abort whose live cause has been serialized to text. */
 export interface ResolvedReconcileAborted {
@@ -670,25 +665,9 @@ export interface ResolvedReconcileAborted {
   readonly causeMessage: string;
 }
 
-/**
- * AMIG-03: the migration notice after resolve. `rows` hold the moved rows,
- * then the removed rows, then the rows left in `mcp.json`, each group sorted;
- * `notices` hold the folded notices in section order. `needsReload` is true
- * exactly when a row moved or was removed.
- */
-export interface ResolvedMcpMigration {
-  readonly kind: "mcp-migration";
-  readonly rows: readonly McpMigrationRow[];
-  readonly notices: readonly RenderedMcpConfigNotice[];
-  readonly severity: Extract<Severity, "info" | "warning">;
-  readonly needsReload: boolean;
-}
-
 /** D-13: a raw surface after resolve. No member carries a live thrown value. */
 export type ResolvedRawSurface =
-  | Exclude<RawSurface, ReconcileAbortedSurface | McpMigrationSurface>
-  | ResolvedReconcileAborted
-  | ResolvedMcpMigration;
+  Exclude<RawSurface, ReconcileAbortedSurface> | ResolvedReconcileAborted;
 
 // The longest hook notice shown, in characters (grapheme clusters, so a cut
 // never splits an emoji or a combined letter).
@@ -763,8 +742,6 @@ export function resolveRawSurface(surface: RawSurface): ResolvedRawSurface {
         section: surface.section,
         notices: distinctNotices(surface.notices),
       };
-    case "mcp-migration":
-      return resolveMcpMigration(surface);
     case "background-update":
       return resolveBackgroundUpdate(surface);
     case "usage-info":
@@ -773,13 +750,14 @@ export function resolveRawSurface(surface: RawSurface): ResolvedRawSurface {
     case "stop-override-cap":
     case "hook-notice":
     case "reload-started":
+    case "state-generation-skipped":
+    case "state-generation-refused":
       return surface;
   }
 }
 
-// AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / AMIG-01 / D-PG9-14 / D-PG10-21:
-// the section order of the config notices, in a standalone notice and inside
-// the migration notice.
+// AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21: the
+// section order of the config notices.
 const MCP_CONFIG_NOTICE_SECTIONS: readonly McpConfigNoticeSection[] = [
   "comments-dropped",
   "left-unchanged",
@@ -787,7 +765,6 @@ const MCP_CONFIG_NOTICE_SECTIONS: readonly McpConfigNoticeSection[] = [
   "variables-missing",
   "credentials-blanked",
   "tool-rules-unenforced",
-  "leftover-removed",
   "ca-file-removed",
   "option-blocked",
 ];
@@ -874,7 +851,6 @@ function redactNotice(notice: RenderedMcpConfigNotice): RenderedMcpConfigNotice 
         server: redactCredentials(notice.server),
         names: notice.names.map((name) => redactCredentials(name)),
       };
-    case "leftover-removed":
     case "ca-file-removed":
       return {
         ...notice,
@@ -904,137 +880,6 @@ function distinctNotices(
   return distinct;
 }
 
-/** PMOD-04: an owner row with its plugin, marketplace, and old names redacted. */
-function redactOwnerRow<
-  Row extends {
-    readonly plugin: string;
-    readonly marketplace: string;
-    readonly servers: readonly string[];
-  },
->(row: Row): Row {
-  return {
-    ...row,
-    plugin: redactCredentials(row.plugin),
-    marketplace: redactCredentials(row.marketplace),
-    servers: row.servers.map((server) => redactCredentials(server)),
-  };
-}
-
-/** PMOD-04: a migration row with each name and detail it carries redacted. */
-function redactMigrationRow(row: McpMigrationRow): McpMigrationRow {
-  switch (row.kind) {
-    case "moved":
-      return {
-        ...row,
-        plugin: redactCredentials(row.plugin),
-        marketplace: redactCredentials(row.marketplace),
-        from: redactCredentials(row.from),
-        to: redactCredentials(row.to),
-      };
-    case "removed":
-      return {
-        ...row,
-        plugin: redactCredentials(row.plugin),
-        marketplace: redactCredentials(row.marketplace),
-        server: redactCredentials(row.server),
-        ...(row.feature === undefined ? {} : { feature: redactCredentials(row.feature) }),
-      };
-    case "stopped":
-      return { ...row, detail: redactCredentials(row.detail) };
-    case "file-unreadable":
-      return row;
-    case "collision":
-      return {
-        ...redactOwnerRow(row),
-        key: redactCredentials(row.key),
-        source: redactCredentials(row.source),
-      };
-    case "unfinished":
-      return { ...redactOwnerRow(row), detail: redactCredentials(row.detail) };
-    case "unowned":
-    case "not-listed":
-    case "source-unreadable":
-    case "source-outdated":
-    case "marketplace-unreadable":
-      return redactOwnerRow(row);
-  }
-}
-
-/** Plain code-unit order: no locale, no normalization. */
-function codeUnitOrder(left: string, right: string): number {
-  return left < right ? -1 : Number(left > right);
-}
-
-/** Project before user, then plugin, then old name, in code-unit order. */
-function compareMovedRows(left: McpMigrationMovedRow, right: McpMigrationMovedRow): number {
-  return (
-    codeUnitOrder(left.scope, right.scope) ||
-    codeUnitOrder(left.plugin, right.plugin) ||
-    codeUnitOrder(left.from, right.from)
-  );
-}
-
-/** Project before user, then plugin, then old name, in code-unit order. */
-function compareRemovedRows(left: McpMigrationRemovedRow, right: McpMigrationRemovedRow): number {
-  return (
-    codeUnitOrder(left.scope, right.scope) ||
-    codeUnitOrder(left.plugin, right.plugin) ||
-    codeUnitOrder(left.server, right.server)
-  );
-}
-
-/** The plugin and first-name sort keys of a left row; a stopped row sorts by its detail. */
-function leftRowKeys(row: McpMigrationLeftRow): readonly [plugin: string, name: string] {
-  switch (row.kind) {
-    case "stopped":
-      return [row.detail, ""];
-    case "file-unreadable":
-      return ["", row.file];
-    case "unowned":
-    case "not-listed":
-    case "source-unreadable":
-    case "source-outdated":
-    case "marketplace-unreadable":
-    case "collision":
-    case "unfinished":
-      return [row.plugin, row.servers.slice(0, 1).join("")];
-  }
-}
-
-/** Project before user, then plugin, then first old name, in code-unit order. */
-function compareLeftRows(left: McpMigrationLeftRow, right: McpMigrationLeftRow): number {
-  const [leftPlugin, leftName] = leftRowKeys(left);
-  const [rightPlugin, rightName] = leftRowKeys(right);
-  return (
-    codeUnitOrder(left.scope, right.scope) ||
-    codeUnitOrder(leftPlugin, rightPlugin) ||
-    codeUnitOrder(leftName, rightName)
-  );
-}
-
-/** Whether a removal makes the notice a warning: a dropped or malformed server (AMIG-03). */
-function isWarningRemoval(row: McpMigrationRemovedRow): boolean {
-  return row.cause === "unsupported-feature" || row.cause === "malformed";
-}
-
-/**
- * Whether a notice makes the migration notice a warning: a leftover removed,
- * or a moved server with an unset variable, a withheld credential, tool rules
- * not enforced, a removed caFile, or a server left out for its options. A
- * standalone section of these kinds is a warning too (ANAME-07, AVAR-04,
- * D-PG9-14, D-PG10-21).
- */
-function isWarningNotice(notice: RenderedMcpConfigNotice): boolean {
-  return (
-    notice.kind === "leftover-removed" ||
-    notice.kind === "ca-file-removed" ||
-    notice.kind === "variables-missing" ||
-    notice.kind === "credentials-blanked" ||
-    notice.kind === "tool-rules-unenforced" ||
-    notice.kind === "option-blocked"
-  );
-}
-
 // PMOD-04: names and versions come from records and catalogs, so each string
 // field is redacted; `fromVersion` stays absent when the row has none.
 function resolveBackgroundUpdate(surface: BackgroundUpdateSurface): BackgroundUpdateSurface {
@@ -1049,34 +894,5 @@ function resolveBackgroundUpdate(surface: BackgroundUpdateSurface): BackgroundUp
         : { fromVersion: redactCredentials(plugin.fromVersion) }),
       toVersion: redactCredentials(plugin.toVersion),
     })),
-  };
-}
-
-/**
- * AMIG-01 / AMIG-03 / AMIG-04: resolves the one migration notice per reload.
- * Moved and removed rows sort project before user, then by plugin, then by
- * old name; left rows by scope, then plugin, then first old name (a stopped
- * row by its detail, a file row before the plugin rows), in code-unit order.
- * The notices fold and deduplicate as a standalone section list does.
- * Severity is `"warning"` when a row was left in place, a server was removed
- * as unsupported or malformed, or a notice warns, and `"info"` otherwise: a
- * server removed because its plugin no longer declares it or is disabled does
- * not by itself warn.
- */
-function resolveMcpMigration(surface: McpMigrationSurface): ResolvedMcpMigration {
-  const rows = surface.rows.map((row) => redactMigrationRow(row));
-  const moved = rows.filter(isMovedRow).sort(compareMovedRows);
-  const removed = rows.filter(isRemovedRow).sort(compareRemovedRows);
-  const left = rows.filter(isLeftRow).sort(compareLeftRows);
-  const notices = mcpConfigNoticeSurfaces(surface.notices).flatMap((section) =>
-    distinctNotices(section.notices),
-  );
-  const warns = left.length > 0 || removed.some(isWarningRemoval) || notices.some(isWarningNotice);
-  return {
-    kind: "mcp-migration",
-    rows: [...moved, ...removed, ...left],
-    notices,
-    severity: warns ? "warning" : "info",
-    needsReload: moved.length > 0 || removed.length > 0,
   };
 }

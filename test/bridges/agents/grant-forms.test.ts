@@ -198,15 +198,15 @@ for (const { label, options, body } of [
   });
 }
 
-test("MGRT-01: an agent that renders the same in both forms records neither field", () => {
+test("MGRT-01 / RMV-05: an agent that renders the same in both forms stores both forms", () => {
   // arrange
-  const expectedFileContent =
-    expectedFrontmatter({
-      toolsLine: "tools: read",
-      inheritSkills: false,
-      droppedTools: [],
-      warnings: [],
-    }) + BODY;
+  const frontmatter = expectedFrontmatter({
+    toolsLine: "tools: read",
+    inheritSkills: false,
+    droppedTools: [],
+    warnings: [],
+  });
+  const form = { frontmatter, warnings: [], droppedTools: [] };
   const input = agentInput({ description: "d", tools: "Read" });
 
   // act
@@ -216,8 +216,11 @@ test("MGRT-01: an agent that renders the same in both forms records neither fiel
   });
 
   // assert
-  assert.strictEqual(agent.fileContent, expectedFileContent);
-  assert.deepStrictEqual(recorded, {});
+  assert.strictEqual(agent.fileContent, frontmatter + BODY);
+  assert.deepStrictEqual(recorded, {
+    mcpImplementation: "builtin",
+    mcpForms: { builtin: form, adapter: form },
+  });
 });
 
 test("D-PG7-12: a whole-server grant with a per-tool deny records each form with its own selector and exclude name", () => {
@@ -481,23 +484,29 @@ test("AG-11: a built-in run leaves out an adapter form that maps an explicit too
   });
 });
 
-test("ANAME-02 / MGRT-01: without grant forms the agent maps no MCP server and the row records nothing", () => {
+test("ANAME-02 / MGRT-01 / RMV-05: with no declared server and no implementation the agent maps no MCP server and stores the adapter form held beside the built-in form", () => {
   // arrange
-  const expectedFileContent =
-    expectedFrontmatter({
-      toolsLine: "tools: read",
-      inheritSkills: false,
-      droppedTools: ["mcp__plugin_acme_db__query"],
-      warnings: [],
-    }) + BODY;
+  const frontmatter = expectedFrontmatter({
+    toolsLine: "tools: read",
+    inheritSkills: false,
+    droppedTools: ["mcp__plugin_acme_db__query"],
+    warnings: [],
+  });
+  const form = { frontmatter, warnings: [], droppedTools: ["mcp__plugin_acme_db__query"] };
   const input = agentInput({ description: "d", tools: "Read, mcp__plugin_acme_db__query" });
 
   // act
-  const { agent, recorded } = convertAgentGrantForms(input, undefined);
+  const { agent, recorded } = convertAgentGrantForms(input, {
+    active: "none",
+    declaredMcpServers: {},
+  });
 
   // assert
-  assert.strictEqual(agent.fileContent, expectedFileContent);
-  assert.deepStrictEqual(recorded, {});
+  assert.strictEqual(agent.fileContent, frontmatter + BODY);
+  assert.deepStrictEqual(recorded, {
+    mcpImplementation: "adapter",
+    mcpForms: { adapter: form, builtin: form },
+  });
 });
 
 test("MGRT-01: the built-in form maps every supported declared server, one named __proto__ among them", () => {

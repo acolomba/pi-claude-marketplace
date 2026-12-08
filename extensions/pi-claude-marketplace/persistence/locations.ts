@@ -16,7 +16,6 @@
 import path from "node:path";
 
 import { assertSafeName } from "../domain/name.ts";
-import { workflowProjectKey } from "../domain/workflow-project-key.ts";
 import { getAgentDir } from "../platform/pi-api.ts";
 import { workflowHomeDir } from "../platform/workflow-home.ts";
 import { assertPathInside } from "../shared/path-safety.ts";
@@ -132,15 +131,6 @@ export interface ScopedLocations {
    */
   readonly workflowsSavedDir: string;
   /**
-   * The saved-workflow directory where an earlier version placed the
-   * project's envelopes, `<engine home>/projects/<key>/saved/` with `<key>`
-   * from `workflowProjectKey(cwd)`, or `undefined` for the user scope. The
-   * engine reads it before the in-project directory, so an uninstall, a
-   * disable, and a re-stage remove the names they own from it too
-   * (D-LOC-01). Nothing new is written there.
-   */
-  readonly formerWorkflowsSavedDir: string | undefined;
-  /**
    * The pre-rename staging tree for workflow envelopes, on the same filesystem
    * as the saved directory so the commit `rename()` stays atomic (WPTH-05,
    * NFR-1):
@@ -229,12 +219,6 @@ export interface ScopedLocations {
    * `list()` reports the envelope field, so the two must agree (WBRG-01).
    */
   workflowArtifactPath(generatedName: string): Promise<string>;
-  /**
-   * D-LOC-01: returns `<formerWorkflowsSavedDir>/<generatedName>.json` after
-   * the same checks as `workflowArtifactPath`, the walk starting at the
-   * engine's storage root, or `undefined` for the user scope.
-   */
-  formerWorkflowArtifactPath(generatedName: string): Promise<string | undefined>;
 }
 
 /**
@@ -298,12 +282,6 @@ export function locationsFor(scope: Scope, cwd: string): ScopedLocations {
     workflowsHomeDir,
     ...(scope === "user" ? ["saved"] : ["workflows", "saved"]),
   );
-  // The project arm's middle segment is derived from cwd rather than
-  // hard-coded -- see the disposition note below.
-  const formerWorkflowsSavedDir =
-    scope === "user"
-      ? undefined
-      : path.join(engineHomeDir, "projects", workflowProjectKey(cwd), "saved");
   // WPTH-05: staging must share a filesystem with the saved directory so the
   // commit rename() is atomic (NFR-1). User scope: a sibling of the saved
   // directory under `workflowsHomeDir`. Project scope: under `extensionRoot`
@@ -325,18 +303,6 @@ export function locationsFor(scope: Scope, cwd: string): ScopedLocations {
   // locationsFor is sync (callers like loadState/saveState rely on the
   // sync shape), and (b) the suffix-only construction makes a containment
   // escape impossible at this layer.
-  //
-  // WPTH-01 amends clause (a) of that disposition, not clause (b):
-  // `formerWorkflowsSavedDir`'s project arm interpolates `workflowProjectKey(cwd)`,
-  // which is DERIVED from cwd rather than hard-coded. It is still escape-proof
-  // at this layer because the derivation's own character class is
-  // `[a-z0-9._-]` with every other run collapsed to a single dash, the
-  // leading/trailing dash strip runs over that result, and an empty result
-  // falls back to the literal `project`. A lone `.` and a `..` are therefore
-  // unreachable outputs and no path separator can survive, so the joined
-  // segment cannot climb out of the engine's root. Name-bearing LEAVES under
-  // the saved directory are a different matter and do route through
-  // `assertPathInside` -- see `workflowArtifactPath`.
 
   const bundle: ScopedLocations = Object.freeze({
     [SCOPED_LOCATIONS_BRAND]: true as const,
@@ -364,7 +330,6 @@ export function locationsFor(scope: Scope, cwd: string): ScopedLocations {
     marketplaceNamesCacheFile,
     workflowsHomeDir,
     workflowsSavedDir,
-    formerWorkflowsSavedDir,
     workflowsStagingDir,
 
     async pluginDataDir(mp: string, plugin: string): Promise<string> {
@@ -480,21 +445,6 @@ export function locationsFor(scope: Scope, cwd: string): ScopedLocations {
         workflowsSavedDir,
         candidate,
         `workflowArtifactPath(${generatedName})`,
-      );
-      return candidate;
-    },
-
-    async formerWorkflowArtifactPath(generatedName: string): Promise<string | undefined> {
-      if (formerWorkflowsSavedDir === undefined) {
-        return undefined;
-      }
-
-      assertSafeName(generatedName, `formerWorkflowArtifactPath workflow name "${generatedName}"`);
-      const candidate = path.join(formerWorkflowsSavedDir, `${generatedName}.json`);
-      await assertPathInside(
-        engineHomeDir,
-        candidate,
-        `formerWorkflowArtifactPath(${generatedName})`,
       );
       return candidate;
     },

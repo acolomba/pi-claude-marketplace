@@ -1,23 +1,22 @@
 // bridges/mcp/marker.ts
 //
 // `_piClaudeMarketplace` marker shape and ownership predicate. Per MC-5
-// the marker is per-server (not per-doc) -- every `mcp.json` entry the
+// the marker is per-server (not per-doc) -- every `mcp-adapter.json` entry the
 // bridge writes carries a `_piClaudeMarketplace: { plugin, marketplace }`
 // subobject. `unstage` and the `prepare` partition step read the marker
 // to identify which entries belong to a given (marketplace, plugin) tuple.
 // The marker may also carry `pluginSetFields`, the names of the carried fields
 // the plugin's entry sets (ANAME-07), `defaultFields`: the default values this
-// extension wrote (D-PG1-13), each a number, a string, or a boolean, while a
-// numbers-only record an earlier release wrote still reads (D-PG9-03), and
-// `keptOverride`: the user override the entry replaced, which an unstage
-// writes back (AFILE-06, AFILE-01), and `withheld`: the user's own `disabled`
-// field, if any, of an entry the load disabled because its record's options do
-// not parse (D-PG10-25).
-// The load-time move reads only the owner a legacy `mcp.json` entry's marker
-// names (AMIG-01).
+// extension wrote (D-PG1-13), each a number, a string, or a boolean
+// (D-PG9-03), and `keptOverride`: the user override the entry replaced, which
+// an unstage writes back (AFILE-06, AFILE-01), and `withheld`: the user's own
+// `disabled` field, if any, of an entry the load disabled because its record's
+// options do not parse (D-PG10-25).
 //
 // The marker key string is USER CONTRACT -- it must stay byte-stable so
-// existing `mcp.json` documents remain readable.
+// existing `mcp-adapter.json` documents, and the marked entries earlier
+// releases left in `mcp.json`, which only `reset` reads (RST-05), remain
+// readable.
 
 import type { AdapterEntryDefaultValue } from "../../domain/mcp-server-features.ts";
 
@@ -36,7 +35,7 @@ export interface ClaudeMarketplaceMarker {
   readonly pluginSetFields?: readonly string[];
   /**
    * D-PG1-13: default values this extension wrote, so a restage can recompute
-   * them. D-PG9-03 widens them from numbers to JSON scalars.
+   * them. Each value is a JSON scalar (D-PG9-03).
    */
   readonly defaultFields?: Readonly<Record<string, AdapterEntryDefaultValue>>;
   /**
@@ -195,13 +194,13 @@ export function buildMarker(
   };
 }
 
-/** The plugin and marketplace a marker names (AMIG-01). */
+/** The plugin and marketplace a marker names (MC-5). */
 export interface McpMarkerOwner {
   readonly plugin: string;
   readonly marketplace: string;
 }
 
-/** The owner a well-formed marker names, or none (AMIG-01). */
+/** The owner a well-formed marker names, or none (MC-5). */
 export function markerOwnerOf(value: unknown): McpMarkerOwner | undefined {
   const marker = readMarker(value);
   return marker === null ? undefined : { plugin: marker.plugin, marketplace: marker.marketplace };

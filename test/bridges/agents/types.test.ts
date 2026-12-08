@@ -74,6 +74,7 @@ const stageAgentsInput: StageAgentsInput = {
   mapModel: true,
   cwd: "/project",
   options: undefined,
+  mcpGrantForms: { active: "none", declaredMcpServers: {} },
 } satisfies StageAgentsInput;
 void stageAgentsInput;
 
@@ -200,8 +201,12 @@ const stageAgentsInputWithoutCwd: StageAgentsInput = {
   pluginRoot: "/plugin",
   pluginDataDir: "/data/official/acme",
   agentsDirs: [],
+  mcpGrantForms: { active: "none", declaredMcpServers: {} },
 };
 void stageAgentsInputWithoutCwd;
+const { mcpGrantForms: _grantForms, ...stageAgentsInputWithoutGrantForms } = stageAgentsInput;
+// @ts-expect-error RMV-05: a stage input always carries the grant forms its rows store
+void (stageAgentsInputWithoutGrantForms satisfies StageAgentsInput);
 // @ts-expect-error grant forms always name the declared servers beside the active implementation
 void ({ ...stageAgentsInput, mcpGrantForms: { active: "adapter" } } satisfies StageAgentsInput);
 const stageAgentsInputWithUnknownImplementation: StageAgentsInput = {

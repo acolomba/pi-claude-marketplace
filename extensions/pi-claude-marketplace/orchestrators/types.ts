@@ -400,10 +400,9 @@ export interface PluginUpdateUpdatedOutcome extends PluginUpdateBase, LedgerDegr
   readonly toVersion: string;
   /**
    * UPR-02: the full sha of the record the preflight read and of the
-   * candidate, each omitted when that side has none (a path source, or a
-   * record written before commits were recorded), so a path update's outcome
-   * shape is unchanged (NREG-01). The row composer decides whether a row
-   * shows them.
+   * candidate, each omitted when that side has none (a path source), so a
+   * path update's outcome shape is unchanged (NREG-01). The row composer
+   * decides whether a row shows them.
    */
   readonly fromCommit?: string;
   readonly toCommit?: string;

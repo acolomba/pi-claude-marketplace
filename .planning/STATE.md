@@ -1,40 +1,38 @@
 ---
 gsd_state_version: "1.0"
-milestone: system-git
+milestone: new-backwards-compatibility
+milestone_name: New Backwards Compatibility
 status: Awaiting next milestone
-stopped_at: Milestone system-git complete; PR #342 open
-last_updated: "2026-12-05T14:57:45.000Z"
-last_activity: 2026-12-04
-last_activity_desc: Milestone system-git completed and archived
-state_head: b363062f75be5367815457c080549ded39fd8eb8
-milestone_name: System Git
-current_phase: 8
+stopped_at: Milestone new-backwards-compatibility closed; PR #353 open
+last_updated: "2026-12-08T00:37:05.182Z"
+last_activity: 2026-12-08
+last_activity_desc: PR #353 opened; closeout sweep of the planning docs
+state_head: 2a3c676148a1c81b21039af47c9710325e12823e
 progress:
-  total_phases: 8
-  completed_phases: 8
-  total_plans: 104
-  completed_plans: 104
-  percent: 100
+  total_phases: 7
+  completed_phases: 7
+  total_plans: 74
+  completed_plans: 74
+current_phase: 7
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-01 after the system-git milestone completed)
+See: `.planning/PROJECT.md` (updated 2026-12-05 when the new-backwards-compatibility milestone started)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Planning the next milestone (`/gsd-new-milestone`); the system-git branch awaits its pull request
+**Current focus:** Milestone new-backwards-compatibility complete; awaiting the next milestone
 
 ## Current Position
 
-Phase: Milestone system-git complete
+Phase: Milestone new-backwards-compatibility complete
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-05 - Completed quick task 261205-c3g: Keep docs and comments about the present
-
+Status: Closed; PR #353 open, awaiting merge (then the next milestone)
+Last activity: 2026-12-08 — PR #353 opened; closeout sweep of the planning docs
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
 
@@ -560,6 +558,12 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261204-bt6 | D-SKN-01: name a plugin skill in Pi from its frontmatter name | 2026-12-04 | dc13c204c | complete | [261204-bt6-name-a-plugin-skill-in-pi-from-its-front](./quick/261204-bt6-name-a-plugin-skill-in-pi-from-its-front/) |
 | 261204-d4s | D-MSN-01: show each MCP server in info under the active MCP implementation's name | 2026-12-04 | ef18c0eda | complete | [261204-d4s-show-each-mcp-server-in-info-under-the-a](./quick/261204-d4s-show-each-mcp-server-in-info-under-the-a/) |
 | 261205-c3g | Keep docs and comments about the present | 2026-12-05 | b363062f7 | complete | [261205-c3g-keep-docs-and-comments-about-the-present](./quick/261205-c3g-keep-docs-and-comments-about-the-present/) |
+| 261207-tj7 | Bare reset resets only the scopes of another generation | 2026-12-08 | 3b9bf0d7 | complete | [261207-tj7-bare-reset-resets-only-old-scopes-a-claude-plugin-reset-with](./quick/261207-tj7-bare-reset-resets-only-old-scopes-a-claude-plugin-reset-with/) |
+| 261207-tj8 | Always export CLAUDE_PROJECT_DIR (Claude Code parity) | 2026-12-08 | fb3df9f6 | complete | [261207-tj8-always-export-claude-project-dir-claude-code-parity-remove-t](./quick/261207-tj8-always-export-claude-project-dir-claude-code-parity-remove-t/) |
+| 261207-tj9 | Reset rows say data kept with --keep-data | 2026-12-08 | 67cfeb0e | complete | [261207-tj9-reset-rows-say-data-kept-with-claude-plugin-reset-keep-data](./quick/261207-tj9-reset-rows-say-data-kept-with-claude-plugin-reset-keep-data/) |
+| 261207-tja | Browse lists each scope's own plugins under its marketplace | 2026-12-08 | 608d4df5 | complete | [261207-tja-fix-list-grouping-bug-claude-plugin-list-can-show-a-project](./quick/261207-tja-fix-list-grouping-bug-claude-plugin-list-can-show-a-project/) |
+| 261207-tjc | Output catalog entries for reset and generation messages | 2026-12-08 | b81f6d35 | complete | [261207-tjc-output-catalog-entries-for-reset-and-generation-messages-add](./quick/261207-tjc-output-catalog-entries-for-reset-and-generation-messages-add/) |
+| 261207-tjd | Docs: PRD TC-9, superseded decisions, new D-NBC rows | 2026-12-08 | f971b0c8 | complete | [261207-tjd-docs-amend-prd-tc-9-docs-prd-pi-claude-marketplace-prd-md-th](./quick/261207-tjd-docs-amend-prd-tc-9-docs-prd-pi-claude-marketplace-prd-md-th/) |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 
@@ -641,6 +645,7 @@ continuity is preserved in `inputs/test-backlog/PRE-MILESTONE-STATE.md` and
 archived milestone artifacts.
 
 ## Operator Next Steps
+
 
 
 - Start the next milestone with /gsd-new-milestone
@@ -1192,6 +1197,16 @@ in the phase deferred items. The milestone remains open for audit and archival.
 
 ### Roadmap Evolution
 
+- new-backwards-compatibility roadmap created 2026-12-05 (phase numbers
+  reset to 1), from the REQUIREMENTS.md inventory with no research: Phase 1
+  (Reset Command), 2 (Reset for Earlier Releases), 3 (Generation Stamp), 4
+  (Load Without Migrations), 5 (Complete Records), 6 (Legacy Fence), 7
+  (Documentation). `reset` comes before every removal because it is the
+  only remedy once the migration code is gone. RMV-01 sits in Phase 3
+  because reading one generation leaves `persistence/migrate.ts`
+  unreachable; GEN-05 sits with RMV-04 and RMV-05 in Phase 5, because
+  required record fields make the readers' fallbacks dead. Phases run one
+  at a time; 4 and 5 share `update-swap.ts` and the MCP bridge.
 - system-git roadmap created 2026-11-22 (phase numbers reset to 1), in
   SUMMARY.md's eight-phase order with no change: Phase 1 (Harness on System
   Git), 2 (Git Process Seam and Typed Failures), 3 (System Git Transport and
@@ -1412,9 +1427,9 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-11-28T13:25:28.136Z
-Stopped at: Phase 8 complete — all phases complete
-Resume file: .planning/phases/06-failure-message-parity/06-CONTEXT.md
+Last session: 2026-12-05T20:30:00.000Z
+Stopped at: Phase 7 complete — all phases complete
+Resume file: None
 
 ### Phase 2 completion-helper notes
 

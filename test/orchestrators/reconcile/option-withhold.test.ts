@@ -9,7 +9,10 @@ import {
   withholdUserOptionServersAtStartup,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/option-withhold.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
@@ -21,7 +24,7 @@ import type { McpConfigNotice } from "../../../extensions/pi-claude-marketplace/
 
 const OPTION = "${PI_CLAUDE_MARKETPLACE_OPTION_0123456789abcdef}";
 
-function pluginRecord(userConfig: unknown): PluginInstallRecord {
+function pluginRecord(userConfig: PluginInstallRecord["userConfig"]): PluginInstallRecord {
   return {
     version: "1.0.0",
     resolvedSource: "/plugins/x",
@@ -38,13 +41,18 @@ function pluginRecord(userConfig: unknown): PluginInstallRecord {
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
     userConfig,
+    compatibilityBasis: "neutral",
   };
 }
 
 function stateWith(cwd: string, plugins: Record<string, PluginInstallRecord>): ExtensionState {
   return {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -54,6 +62,7 @@ function stateWith(cwd: string, plugins: Record<string, PluginInstallRecord>): E
         manifestPath: path.join(cwd, "mp", ".claude-plugin", "marketplace.json"),
         marketplaceRoot: path.join(cwd, "mp"),
         plugins,
+        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
       },
     },
   };
@@ -197,6 +206,28 @@ describe("withholdUserOptionServersAtStartup", () => {
     await withholdUserOptionServersAtStartup(cwd, {});
 
     // assert
+    assert.strictEqual(await readFile(adapterPath, "utf8"), text);
+  });
+
+  test("GEN-02: skips a user scope of another generation before taking its lock", async (t) => {
+    // arrange
+    const { cwd, adapterPath } = await userScope(t);
+    const text = configText({ bad: entry("bad") });
+    await writeFile(adapterPath, text);
+    const { extensionRoot } = locationsFor("user", cwd);
+    await writeFile(
+      path.join(extensionRoot, "state.json"),
+      JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION + 1, marketplaces: {} }),
+    );
+    const debugLines = captureDebugLog(t);
+
+    // act
+    await withholdUserOptionServersAtStartup(cwd, {});
+
+    // assert
+    assert.deepStrictEqual(debugLines, [
+      "[mcp] plugin options of the user scope skipped: its state.json is of another generation",
+    ]);
     assert.strictEqual(await readFile(adapterPath, "utf8"), text);
   });
 

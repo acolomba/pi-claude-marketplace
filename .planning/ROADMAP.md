@@ -2,6 +2,7 @@
 
 ## Milestones
 
+- ✅ **new-backwards-compatibility** New Backwards Compatibility — completed 2026-12-07 on branch `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353); no npm release yet; version stays 0.23.0); 7 phases, 74 plans, 24/24 requirements. [Archive](milestones/new-backwards-compatibility-ROADMAP.md), [requirements](milestones/new-backwards-compatibility-REQUIREMENTS.md), [audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md).
 - ✅ **system-git** System Git — completed 2026-12-01 on branch `features/system-git` (PR #342 open, no npm release yet; version stays 0.23.0); 8 phases, 104 plans, 35/35 requirements. [Archive](milestones/system-git-ROADMAP.md), [requirements](milestones/system-git-REQUIREMENTS.md), [audit](milestones/system-git-MILESTONE-AUDIT.md).
 - ✅ **integration-rescope** Integration Test Rescope — completed 2026-11-23 on branch `claude/stoic-shannon-la9q7o` (pushed, no PR or npm release yet; version stays 0.23.0); 9 phases (one inserted), 26 plans, 22/22 requirements. [Archive](milestones/integration-rescope-ROADMAP.md), [requirements](milestones/integration-rescope-REQUIREMENTS.md), [audit](milestones/integration-rescope-MILESTONE-AUDIT.md).
 - ✅ **parity-gaps** Claude Code Parity Gaps and Defects — completed 2026-11-17 on branch `features/gaps` (not yet pushed, no PR or npm release; version stays 0.23.0); 11 phases, 102 plans, 42/42 requirements. [Archive](milestones/parity-gaps-ROADMAP.md), [requirements](milestones/parity-gaps-REQUIREMENTS.md), [audit](milestones/parity-gaps-MILESTONE-AUDIT.md).
@@ -23,6 +24,21 @@
 Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 ## Phases
+
+<details>
+<summary>✅ new-backwards-compatibility — New Backwards Compatibility — SHIPPED 2026-12-07</summary>
+
+- [x] Phase 1: Reset Command (8/8 plans) — completed 2026-12-05
+- [x] Phase 2: Reset for Earlier Releases (8/8 plans) — completed 2026-12-06
+- [x] Phase 3: Generation Stamp (11/11 plans) — completed 2026-12-06
+- [x] Phase 4: Load Without Migrations (5/5 plans) — completed 2026-12-06
+- [x] Phase 5: Complete Records (12/12 plans) — completed 2026-12-07
+- [x] Phase 6: Legacy Fence (20/20 plans) — completed 2026-12-07
+- [x] Phase 7: Documentation (10/10 plans) — completed 2026-12-07
+
+**Outcome:** 24/24 requirements, 7/7 phases, 11/11 integration points, and 2/2 flows pass; `claude-plugins.json` is the only source of truth, the code reads one generation of derived files, and `/claude:plugin reset` rebuilds a scope after an upgrade. The audit reads `tech_debt` with no blockers. The runtime UAT found two high defects (a completion crash and a bare reset that failed when both scopes were old); both were fixed, and the reset now sweeps every scope before it rebuilds the user scope first.
+
+</details>
 
 <details>
 <summary>✅ system-git — System Git — SHIPPED 2026-12-01</summary>
@@ -126,6 +142,7 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 ## Carried Forward
 
+- new-backwards-compatibility: the audit's tech-debt items in [the archived audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md): the `frontmatter.feature` scenarios that GEN-03 may make unreachable, the `lastReconciledExtensionVersion` field that `loadState` still threads, and the older PRD drift (ST-2/ST-3 field lists, NFR-11 peer range, section 12 test list, NFR-10 write roots). A bare `reset` (D-NBC-11), the output catalog entries, the PRD TC-9 row, and the superseded decision rows were closed after the archive. Still open: the CHANGELOG entry has no PR number, and the version bump, offered before merge.
 - system-git: the open `[system-git]` windows in [WINDOWS.md](WINDOWS.md) (117-149: checks that need a real GitHub host, real ssh, Windows, macOS, or another git build, the Spanish README read, and the D-SG-22 clone-note gaps on rarer rows); the git-aware edge-test traps and the three `HttpError`-shaped fakes (08-02/08-03 follow-ups); the pinned-source reuse of a `-submodules` copy; the version bump, declined for now.
 - integration-rescope: BACKLOG DIRGITTAG-01, HOOKLATESS-01 (a parity question for the user), and HOOKASYNCRESUME-01 in [BACKLOG.md](BACKLOG.md); the three Phase 6.1 CHANGELOG lines in STATE.md and the accepted fallow `weakened-tests` finding on `standalone-prune` go to the milestone PR; Nyquist validation for all nine phases; the `dispatch-exec.test.ts` large-environment fragility.
 - parity-gaps: AGTLONGNAME-01 and PG1-TIMING-01 stay open; Phase 5 A9 closes with the PR's CI `behavioral` job on Node 24; SEED-261107-kax stays dormant pending upstream open-gsd/gsd-core#4649; the BACKLOG entries the milestone added (among them HOOKRESULT-01, MCPSAMPLING-01, MCPOPENUI-01, PITRUSTPATHS-01, STOPMODECHECK-01, and SIBLINGPREFIX-01) in [BACKLOG.md](BACKLOG.md).

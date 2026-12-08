@@ -11,7 +11,10 @@ import {
   collectPluginClonesLocked,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/clone-gc.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { StateLockHeldError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { holdStateLock } from "../state-lock.ts";
 
@@ -49,6 +52,12 @@ function pluginRecord({
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -63,6 +72,7 @@ function marketplace(
     source: { kind: "path", raw: `./${name}` },
     addedFromCwd: path.dirname(locations.scopeRoot),
     manifestPath: path.join(locations.extensionRoot, `${name}.json`),
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
     marketplaceRoot: path.join(locations.extensionRoot, name),
     plugins,
   };
@@ -72,7 +82,7 @@ async function seedState(
   locations: ScopedLocations,
   marketplaces: Record<string, MarketplaceRecord>,
 ): Promise<void> {
-  await saveState(locations.extensionRoot, { schemaVersion: 2, marketplaces });
+  await saveState(locations.extensionRoot, { schemaVersion: STATE_SCHEMA_VERSION, marketplaces });
 }
 
 async function seedCloneDirectories(

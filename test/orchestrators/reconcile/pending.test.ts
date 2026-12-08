@@ -11,11 +11,8 @@
 // notifications render from the run's snapshot (D-05), so no case holds a tool
 // inventory to probe.
 //
-// Every seeded state.json is written in the canonical shape (`enabled` present,
-// `resources.hooks` present, both marketplace paths present), so `loadState`
-// performs no legacy migration and fires no best-effort background save. That
-// keeps the IL-3 legacy-migration warning off standard error and keeps the
-// no-mutation assertions from racing a fire-and-forget write.
+// Every seeded state.json is a complete record of the current generation,
+// which `loadState` reads without writing.
 
 import assert from "node:assert/strict";
 import fs, { chmod, mkdir, readdir, readFile, symlink, utimes, writeFile } from "node:fs/promises";
@@ -23,12 +20,14 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { test } from "node:test";
 
+import { parsePluginSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
   composePendingReport,
   notifyInvalidConfigs,
   pendingReconcile,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/pending.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -98,15 +97,16 @@ function stateBytes(
 ): string {
   return JSON.stringify(
     {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         [marketplace]: {
           name: marketplace,
           scope: "project",
-          source,
+          source: parsePluginSource(source),
           addedFromCwd: "/declared/cwd",
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
+          lastSuccessfulManifest: JSON.stringify({ name: marketplace, plugins: [] }),
           plugins: Object.fromEntries(
             plugins.map((plugin) => [
               plugin.name,
@@ -131,6 +131,12 @@ function stateBytes(
                 provenance: "explicit",
                 installedAt: "2026-01-01T00:00:00.000Z",
                 updatedAt: "2026-01-01T00:00:00.000Z",
+                hookEntries: [],
+                mcpServerConfigs: [],
+                mcpBundle: false,
+                dependencyDisabled: false,
+                userConfig: null,
+                compatibilityBasis: "neutral",
               },
             ]),
           ),
@@ -540,9 +546,24 @@ test("treats the official fallback as current when another source is recorded", 
   assert.deepStrictEqual(report, { marketplaces: [], retained: {}, needsApply: false });
 });
 
-test("MIG-01: an absent base config plans against the state projection instead of an empty desired state", async (t) => {
+/** The D-NBC-06 cause of the project scope's missing base config. */
+const MISSING_BASE_CONFIG_CAUSE =
+  "The base config (claude-plugins.json) is missing, so applying the configs would remove plugins or marketplaces that state.json records. Nothing was changed. Restore claude-plugins.json, or run /claude:plugin reset --scope project --keep-data to write it from state.json.";
+
+/** The block pending sends for the project scope's missing base config. */
+const MISSING_BASE_CONFIG_BLOCK = {
+  message:
+    "Some operations have failed.\n\n" +
+    "⊘ claude-plugins.json [project] (failed) {not found}\n" +
+    "  ⊘ claude-plugins.json (failed) {not found}\n" +
+    `    cause: ${MISSING_BASE_CONFIG_CAUSE}\n\n` +
+    "Reconcile pending: 2 failures",
+  severity: "error",
+};
+
+test("D-NBC-06: an absent base config whose plan removes a recorded marketplace lists the not-found block and no plan", async (t) => {
   // arrange
-  const { cwd, project } = await createHermeticScopes(t, "premigration");
+  const { cwd, project } = await createHermeticScopes(t, "missing-base");
   await writeUnder(
     project.stateJsonPath,
     stateBytes("mp", "acme/tools", path.join(cwd, "clone"), [
@@ -555,20 +576,17 @@ test("MIG-01: an absent base config plans against the state projection instead o
   await pendingReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
 
   // assert
-  assert.deepStrictEqual(notifications, [
-    { message: "Pending: /claude:plugin apply has nothing to change." },
-  ]);
+  assert.deepStrictEqual(notifications, [MISSING_BASE_CONFIG_BLOCK]);
   verifyBoundary();
 });
 
-test("MIG-01 / NFR-5: the pre-migration projection is read-only and never writes the base config", async (t) => {
+test("D-NBC-06 / NFR-5: pending over an absent base config writes nothing", async (t) => {
   // arrange
-  const { cwd, project } = await createHermeticScopes(t, "premigration-readonly");
+  const { cwd, project } = await createHermeticScopes(t, "missing-base-readonly");
   const recordedState = stateBytes("mp", "acme/tools", path.join(cwd, "clone"), [
     { name: "p1", skills: ["mp-p1-tool"] },
   ]);
   await writeUnder(project.stateJsonPath, recordedState);
-  const expectedNotification = { message: "Pending: /claude:plugin apply has nothing to change." };
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
 
   // act
@@ -576,7 +594,7 @@ test("MIG-01 / NFR-5: the pre-migration projection is read-only and never writes
   await pendingReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
 
   // assert
-  assert.deepStrictEqual(notifications, [expectedNotification, expectedNotification]);
+  assert.deepStrictEqual(notifications, [MISSING_BASE_CONFIG_BLOCK, MISSING_BASE_CONFIG_BLOCK]);
   assert.deepStrictEqual(await retryTree(project.scopeRoot), [
     "pi-claude-marketplace/",
     "pi-claude-marketplace/state.json",
@@ -585,34 +603,29 @@ test("MIG-01 / NFR-5: the pre-migration projection is read-only and never writes
   verifyBoundary();
 });
 
-test("MIG-01 / D-20: a local-only marketplace merges over the state projection as a will-add header and adds no uninstalls", async (t) => {
+test("D-NBC-06: an absent base config whose plan uninstalls a plugin the local config leaves out lists the not-found block", async (t) => {
   // arrange
-  const { cwd, project } = await createHermeticScopes(t, "premigration-local");
+  const { cwd, project } = await createHermeticScopes(t, "missing-base-uninstall");
   await writeUnder(
     project.stateJsonPath,
     stateBytes("mp", "acme/tools", path.join(cwd, "clone"), [
       { name: "p1", skills: ["mp-p1-tool"] },
     ]),
   );
-  await writeUnder(project.localConfigJsonPath, configBytes("zzz-extra", "acme/extra", []));
+  await writeUnder(project.localConfigJsonPath, configBytes("mp", "acme/tools", []));
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
 
   // act
   await pendingReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
 
   // assert
-  assert.deepStrictEqual(notifications, [
-    {
-      message:
-        "● zzz-extra [project] (will add)\n\nReconcile pending: 1 success\n\n/claude:plugin apply to make these changes",
-    },
-  ]);
+  assert.deepStrictEqual(notifications, [MISSING_BASE_CONFIG_BLOCK]);
   verifyBoundary();
 });
 
-test("LAYER-06 / MIG-01: before the first-run migration, a local layer missing the marketplace the migration declares reports the layer error", async (t) => {
+test("LAYER-06 / D-NBC-06: a local layer naming a recorded marketplace no layer declares lists the not-found block, as an absent base declares nothing", async (t) => {
   // arrange
-  const { cwd, project } = await createHermeticScopes(t, "premigration-layer-gap");
+  const { cwd, project } = await createHermeticScopes(t, "missing-base-layer");
   await writeUnder(
     project.stateJsonPath,
     stateBytes("mp", "acme/tools", path.join(cwd, "clone"), [
@@ -629,31 +642,24 @@ test("LAYER-06 / MIG-01: before the first-run migration, a local layer missing t
   await pendingReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
 
   // assert
-  assert.deepStrictEqual(notifications, [
-    {
-      message:
-        "A plugin operation has failed.\n\n" +
-        "● claude-plugins.local.json [project]\n" +
-        "  ⊘ claude-plugins.local.json (failed) {invalid manifest}\n" +
-        "    cause: The local config (claude-plugins.local.json) declares p1@mp, but only the base config (claude-plugins.json) declares its marketplace. Run /claude:plugin marketplace add <source> --local --scope project with the source the base config declares, or remove the plugin from the local config.\n\n" +
-        "Reconcile pending: 1 failure",
-      severity: "error",
-    },
-  ]);
+  assert.deepStrictEqual(notifications, [MISSING_BASE_CONFIG_BLOCK]);
   await assert.rejects(readFile(project.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
   verifyBoundary();
 });
 
-test("FIX-02: the pending view leaves out what the local config declares, as the load's migration does", async (t) => {
+test("D-NBC-06: an absent base config whose local config declares every record lists nothing to change and writes no base config", async (t) => {
   // arrange
-  const { cwd, project } = await createHermeticScopes(t, "premigration-local-declared");
+  const { cwd, project } = await createHermeticScopes(t, "missing-base-local-declared");
   await writeUnder(
     project.stateJsonPath,
     stateBytes("mp", "acme/tools", path.join(cwd, "clone"), [
       { name: "p1", skills: ["mp-p1-tool"] },
     ]),
   );
-  await writeUnder(project.localConfigJsonPath, configBytes("mp", "acme/tools", []));
+  await writeUnder(
+    project.localConfigJsonPath,
+    configBytes("mp", "acme/tools", [{ key: "p1@mp", enabled: true }]),
+  );
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
 
   // act
@@ -661,11 +667,9 @@ test("FIX-02: the pending view leaves out what the local config declares, as the
 
   // assert
   assert.deepStrictEqual(notifications, [
-    {
-      message:
-        "● mp [project]\n  ○ p1 v1.0.0 (will uninstall)\n\nReconcile pending: 1 success\n\n/claude:plugin apply to make these changes",
-    },
+    { message: "Pending: /claude:plugin apply has nothing to change." },
   ]);
+  await assert.rejects(readFile(project.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
   verifyBoundary();
 });
 
@@ -688,26 +692,25 @@ async function stagePlannedInstall(
     await writeUnder(path.join(marketplaceRoot, "cr", ".lsp.json"), "{}");
   }
 
-  await writeUnder(
-    manifestPath,
-    JSON.stringify({
-      name: "mp-github",
-      plugins: [{ name: "cr", source: "./cr", version: "1.0.0" }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp-github",
+    plugins: [{ name: "cr", source: "./cr", version: "1.0.0" }],
+  });
+  await writeUnder(manifestPath, catalog);
   await writeUnder(
     locations.stateJsonPath,
     JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "mp-github": {
           name: "mp-github",
           scope: "project",
-          source: "acme/tools",
+          source: parsePluginSource("acme/tools"),
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot,
           plugins: {},
+          lastSuccessfulManifest: catalog,
         },
       },
     }),
@@ -881,31 +884,30 @@ async function stageDependencyScope(
 ): Promise<{ readonly manifestPath: string }> {
   const marketplaceRoot = path.join(locations.extensionRoot, "marketplaces", "tools");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeUnder(
-    manifestPath,
-    JSON.stringify({
-      name: "tools",
-      plugins: Object.entries(seed.offered).map(([name, offered]) => ({
-        name,
-        source: `./${name}`,
-        version: offered.version,
-        ...(offered.dependencies !== undefined && { dependencies: offered.dependencies }),
-      })),
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "tools",
+    plugins: Object.entries(seed.offered).map(([name, offered]) => ({
+      name,
+      source: `./${name}`,
+      version: offered.version,
+      ...(offered.dependencies !== undefined && { dependencies: offered.dependencies }),
+    })),
+  });
+  await writeUnder(manifestPath, catalog);
   await writeUnder(
     locations.stateJsonPath,
     JSON.stringify(
       {
-        schemaVersion: 2,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           tools: {
             name: "tools",
             scope: "project",
-            source: "acme/tools",
+            source: parsePluginSource("acme/tools"),
             addedFromCwd: cwd,
             manifestPath,
             marketplaceRoot,
+            lastSuccessfulManifest: catalog,
             plugins: Object.fromEntries(
               Object.entries(seed.recorded).map(([name, recorded]) => [
                 name,
@@ -927,12 +929,15 @@ async function stageDependencyScope(
                     workflows: [],
                   },
                   enabled: recorded.enabled ?? true,
-                  ...(recorded.dependencyDisabled !== undefined && {
-                    dependencyDisabled: recorded.dependencyDisabled,
-                  }),
                   provenance: "explicit",
                   installedAt: "2026-01-01T00:00:00.000Z",
                   updatedAt: "2026-01-01T00:00:00.000Z",
+                  hookEntries: [],
+                  mcpServerConfigs: [],
+                  mcpBundle: false,
+                  dependencyDisabled: recorded.dependencyDisabled ?? false,
+                  userConfig: null,
+                  compatibilityBasis: "neutral",
                 },
               ]),
             ),

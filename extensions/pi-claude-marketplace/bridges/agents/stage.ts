@@ -128,8 +128,8 @@ export async function prepareStagePluginAgents(
   // an explicit tools list to nothing. `mapModel` defaults to false: the
   // omit-by-default behavior is the contract; only explicit `--map-model` on
   // install/update flips it on. MGRT-01: each agent renders in the grant form
-  // of the active MCP implementation, and its row records both forms when
-  // they differ.
+  // of the active MCP implementation, and its row records both forms
+  // (RMV-05).
   const conversions = discovered.map((d) =>
     convertAgentGrantForms(
       {

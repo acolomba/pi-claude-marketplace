@@ -924,19 +924,19 @@ const PLAIN_ARROW_MOVES: readonly { readonly title: string; readonly move: Revis
     move: { fromVersion: "1.0.0", toVersion: "1.0.0" },
   },
   {
-    title: "equal sha- versions from one commit",
+    title: "equal commit versions from one commit",
     move: {
-      fromVersion: "sha-aaaaaaaaaaaa",
-      toVersion: "sha-aaaaaaaaaaaa",
+      fromVersion: "aaaaaaaaaaaa",
+      toVersion: "aaaaaaaaaaaa",
       fromCommit: COMMIT_A,
       toCommit: COMMIT_A,
     },
   },
   {
-    title: "different sha- versions",
+    title: "different commit versions",
     move: {
-      fromVersion: "sha-aaaaaaaaaaaa",
-      toVersion: "sha-bbbbbbbbbbbb",
+      fromVersion: "aaaaaaaaaaaa",
+      toVersion: "bbbbbbbbbbbb",
       fromCommit: COMMIT_A,
       toCommit: COMMIT_B,
     },

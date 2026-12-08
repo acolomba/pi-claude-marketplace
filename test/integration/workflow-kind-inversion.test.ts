@@ -30,6 +30,7 @@ import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { runWithNothingLoaded } from "../shared/notification-run-seeds.ts";
@@ -140,20 +141,18 @@ async function seedWorkflowPlugin(opts: {
 
   await mkdir(path.join(opts.marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(opts.marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: marketplaceName,
-      plugins: [{ name: pluginName, source: `./plugins/${pluginName}`, version }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: marketplaceName,
+    plugins: [{ name: pluginName, source: `./plugins/${pluginName}`, version }],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
 
   const state = await loadState(locations.extensionRoot);
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       ...state.marketplaces,
       [marketplaceName]: {
@@ -163,6 +162,7 @@ async function seedWorkflowPlugin(opts: {
         addedFromCwd: opts.cwd,
         manifestPath,
         marketplaceRoot: opts.marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {},
       },
     },

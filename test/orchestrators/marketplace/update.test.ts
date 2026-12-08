@@ -27,7 +27,6 @@ import {
   pathSource,
 } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { computeHashVersion } from "../../../extensions/pi-claude-marketplace/domain/version.ts";
-import { getMarketplaceInfo } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/info.ts";
 import {
   updateAllMarketplaces,
   updateMarketplace,
@@ -38,6 +37,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
@@ -80,10 +80,7 @@ import type {
   ScopeDependencyInstallRow,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/types.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import type {
-  ExtensionContext,
-  NotificationContext,
-} from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { NotificationContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { GitFailure } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
@@ -273,7 +270,6 @@ async function seedGithubMarketplace(opts: {
   autoupdate?: boolean;
   plugins?: Record<string, ExtensionState["marketplaces"][string]["plugins"][string]>;
   fixture?: "valid-marketplace" | "invalid-manifest";
-  legacy?: boolean;
   lastSuccessfulManifest?: string;
   /** SG-SSH-02: the source as the user typed it, such as `owner/repo`; a github.com URL by default. */
   spelling?: string;
@@ -287,7 +283,7 @@ async function seedGithubMarketplace(opts: {
     recursive: true,
   });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.name]: {
         name: opts.name,
@@ -300,18 +296,12 @@ async function seedGithubMarketplace(opts: {
         manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: cloneDir,
         plugins: opts.plugins ?? {},
-        ...(opts.legacy === true
-          ? {}
-          : { lastSuccessfulManifest: opts.lastSuccessfulManifest ?? VALID_MANIFEST_JSON }),
-        ...(opts.autoupdate !== undefined && { autoupdate: opts.autoupdate }),
+        lastSuccessfulManifest: opts.lastSuccessfulManifest ?? VALID_MANIFEST_JSON,
       },
     },
   });
-  // SPLIT-01: autoupdate lives in claude-plugins.json.
-  // The state-side autoupdate above is harmless legacy seeding (D-13 scrubs
-  // on next loadState once the config exists); seed the config too so the
-  // SPLIT-01-rewired orchestrators (update.ts reads via loadMergedScopeConfig)
-  // observe the autoupdate truth.
+  // SPLIT-01: autoupdate lives in claude-plugins.json, so the orchestrators
+  // (update.ts reads via loadMergedScopeConfig) observe it from the config.
   if (opts.autoupdate !== undefined) {
     await saveConfig(
       locations.baseConfigJsonPath,
@@ -347,7 +337,7 @@ async function seedUrlMarketplace(opts: {
   }`;
   const urlSrc = parsePluginSource(rawUrl);
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.name]: {
         name: opts.name,
@@ -357,9 +347,7 @@ async function seedUrlMarketplace(opts: {
         manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: cloneDir,
         plugins: {},
-        ...(opts.lastSuccessfulManifest !== undefined && {
-          lastSuccessfulManifest: opts.lastSuccessfulManifest,
-        }),
+        lastSuccessfulManifest: opts.lastSuccessfulManifest ?? VALID_MANIFEST_JSON,
       },
     },
   });
@@ -376,6 +364,12 @@ function makePluginRecord(): ExtensionState["marketplaces"][string]["plugins"][s
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -2107,7 +2101,7 @@ test("UXG-05: path-source refresh whose local manifest is UNCHANGED renders the 
     // content-compare detects (path sources are the common no-op).
     const localMpDir = fixtureMarketplaceDir("valid-marketplace");
     await saveState(locations.extensionRoot, {
-      schemaVersion: 1,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "local-mp": {
           name: "local-mp",
@@ -2429,15 +2423,9 @@ test("WR-02: corrupt pre-existing manifest routes to (failed), never a silent no
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     // Seed a valid clone, then overwrite the manifest with malformed JSON that
-    // the fetch does not repair. The corrupt pre-fetch manifest gives no
-    // comparison, and the fetched manifest still fails validation, so the
+    // the fetch does not repair. The fetched manifest fails validation, so the
     // refresh routes to (failed) -- never a silent (updated) or up-to-date.
-    const { cloneDir } = await seedGithubMarketplace({
-      cwd,
-      name: "corrupt",
-      ref: "main",
-      legacy: true,
-    });
+    const { cloneDir } = await seedGithubMarketplace({ cwd, name: "corrupt", ref: "main" });
     await writeFile(
       path.join(cloneDir, ".claude-plugin", "marketplace.json"),
       "{ not valid json",
@@ -2469,84 +2457,6 @@ test("WR-02: corrupt pre-existing manifest routes to (failed), never a silent no
     assert.match(first.message, /^⊘ corrupt \[project\] \(failed\)/m);
     assert.doesNotMatch(first.message, /\(updated\)/);
     assert.doesNotMatch(first.message, /\(skipped\) \{up-to-date\}/);
-  });
-});
-
-test("a legacy git record whose manifest cannot be read fails the update instead of recovering", async () => {
-  await withHermeticHome(async ({ cwd }) => {
-    // arrange
-    const { cloneDir } = await seedGithubMarketplace({
-      cwd,
-      name: "unreadable",
-      ref: "main",
-      legacy: true,
-    });
-    const manifestPath = path.join(cloneDir, ".claude-plugin", "marketplace.json");
-    await rm(manifestPath);
-    await mkdir(manifestPath);
-    const { ctx, run, notifications } = makeCtx();
-    const { gitOps, state } = createGitOps();
-
-    // act
-    await updateMarketplace({
-      completionCache: createCompletionCache(),
-      ctx,
-      run,
-      name: "unreadable",
-      scope: "project",
-      cwd,
-      gitOps,
-    });
-
-    // assert
-    assert.deepStrictEqual(state.lsRemoteCalls, []);
-    assert.deepStrictEqual(state.cloneCalls, []);
-    assert.equal(notifications.length, 1);
-    assert.match(notifications[0]?.message ?? "", /^⊘ unreadable \[project\] \(failed\)/m);
-  });
-});
-
-test("a legacy git record with a corrupt on-disk manifest recovers once the re-clone repairs it", async () => {
-  await withHermeticHome(async ({ cwd }) => {
-    // arrange
-    const { cloneDir } = await seedGithubMarketplace({
-      cwd,
-      name: "corrupt",
-      ref: "main",
-      legacy: true,
-    });
-    const manifestPath = path.join(cloneDir, ".claude-plugin", "marketplace.json");
-    await writeFile(manifestPath, "{ not valid json", "utf8");
-    const { gitOps } = createGitOps({
-      onRefresh: (dir) =>
-        writeFile(
-          path.join(dir, ".claude-plugin", "marketplace.json"),
-          VALID_MANIFEST_JSON,
-          "utf8",
-        ),
-    });
-    const { ctx, run, notifications } = makeCtx();
-
-    // act
-    await updateMarketplace({
-      completionCache: createCompletionCache(),
-      ctx,
-      run,
-      name: "corrupt",
-      scope: "project",
-      cwd,
-      gitOps,
-    });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      { message: `● corrupt [project] (updated)\n${HTTPS_CLONE_LINE}` },
-    ]);
-    assert.strictEqual(
-      (await loadState(locationsFor("project", cwd).extensionRoot)).marketplaces.corrupt
-        ?.lastSuccessfulManifest,
-      VALID_MANIFEST_JSON,
-    );
   });
 });
 
@@ -2640,14 +2550,13 @@ async function seedPathMarketplace(opts: {
   scope?: Scope;
   autoupdate?: boolean;
   plugins?: Record<string, ExtensionState["marketplaces"][string]["plugins"][string]>;
-  legacy?: boolean;
   lastSuccessfulManifest?: string;
 }): Promise<void> {
   const scope = opts.scope ?? "project";
   const locations = locationsFor(scope, opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.name]: {
         name: opts.name,
@@ -2657,17 +2566,13 @@ async function seedPathMarketplace(opts: {
         manifestPath: path.join(opts.marketplaceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: opts.marketplaceRoot,
         plugins: opts.plugins ?? {},
-        ...(opts.legacy === true
-          ? {}
-          : { lastSuccessfulManifest: opts.lastSuccessfulManifest ?? VALID_MANIFEST_JSON }),
-        ...(opts.autoupdate !== undefined && { autoupdate: opts.autoupdate }),
+        lastSuccessfulManifest: opts.lastSuccessfulManifest ?? VALID_MANIFEST_JSON,
       },
     },
   });
 
-  // SPLIT-01: autoupdate lives in claude-plugins.json, so the state-side flag
-  // above is not enough -- the orchestrators read it through
-  // loadMergedScopeConfig. Mirror the github helper's paired config write.
+  // SPLIT-01: autoupdate lives in claude-plugins.json; the orchestrators read
+  // it through loadMergedScopeConfig. Mirror the github helper's config write.
   if (opts.autoupdate !== undefined) {
     await saveConfig(
       locations.baseConfigJsonPath,
@@ -2686,8 +2591,8 @@ test("ATTR-10 / MPA-02: path-source MALFORMED-JSON manifest renders `(failed) {u
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     // A real on-disk marketplace whose marketplace.json is malformed JSON. The
-    // PRE manifestContentKey read throws InvalidMarketplaceManifestError (cause:
-    // SyntaxError) -> refreshRecord wraps it as MarketplaceUpdateError -> the
+    // manifest read after the refresh throws InvalidMarketplaceManifestError
+    // (cause: SyntaxError) -> refreshRecord wraps it as MarketplaceUpdateError -> the
     // refreshOneMarketplace catch unwraps one cause level and classifies
     // `unparseable`, as `list` and `info` do (MPA-02). Zero network/gitOps on
     // the path branch (NFR-5).
@@ -4350,7 +4255,10 @@ async function seedScopes(
   for (const scope of ["project", "user"] as const) {
     const { extensionRoot } = locationsFor(scope, cwd);
     await mkdir(extensionRoot, { recursive: true });
-    await saveState(extensionRoot, { schemaVersion: 1, marketplaces: marketplaces[scope] });
+    await saveState(extensionRoot, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: marketplaces[scope],
+    });
   }
 }
 
@@ -4547,7 +4455,7 @@ test("a bare update emits each cascade's MCP notices before the next marketplace
       lastUpdatedAt: now.toISOString(),
     });
     assert.deepStrictEqual(await loadState(locationsFor("project", cwd).extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         zeta: refreshed(
           bareRecord(cwd, "zeta", "project", STALE_BASELINE, {
@@ -4559,7 +4467,7 @@ test("a bare update emits each cascade's MCP notices before the next marketplace
       },
     });
     assert.deepStrictEqual(await loadState(locationsFor("user", cwd).extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         theta: refreshed(
           bareRecord(cwd, "theta", "user", STALE_BASELINE, { tasks: makePluginRecord() }),
@@ -4638,7 +4546,7 @@ test("a bare update keeps a failed marketplace registered and refreshes every la
     capture.assertValid();
     assert.deepStrictEqual(git.calls, []);
     assert.deepStrictEqual(await loadState(locationsFor("project", cwd).extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         zeta,
         alpha: {
@@ -4648,7 +4556,7 @@ test("a bare update keeps a failed marketplace registered and refreshes every la
       },
     });
     assert.deepStrictEqual(await loadState(locationsFor("user", cwd).extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         beta: {
           ...bareRecord(cwd, "beta", "user", VALID_MANIFEST_JSON),
@@ -4820,7 +4728,7 @@ test("NFR-5: path-source update calls zero gitOps methods", async () => {
     try {
       await cp(fixtureMarketplaceDir("valid-marketplace"), localMpDir, { recursive: true });
       await saveState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           local: {
             name: "local",
@@ -4830,6 +4738,7 @@ test("NFR-5: path-source update calls zero gitOps methods", async () => {
             manifestPath: path.join(localMpDir, ".claude-plugin", "marketplace.json"),
             marketplaceRoot: localMpDir,
             plugins: {},
+            lastSuccessfulManifest: VALID_MANIFEST_JSON,
           },
         },
       });
@@ -5002,84 +4911,6 @@ for (const { baseline, refreshed, title } of [
     });
   });
 }
-
-test("a legacy local baseline is established once and survives a fresh state load", async () => {
-  await withHermeticHome(async ({ cwd }) => {
-    // arrange
-    const marketplaceRoot = path.join(cwd, "legacy-marketplace");
-    await cp(fixtureMarketplaceDir("valid-marketplace"), marketplaceRoot, { recursive: true });
-    const installed = makePluginRecord();
-    await seedPathMarketplace({
-      cwd,
-      name: "legacy-local",
-      marketplaceRoot,
-      plugins: { hello: installed },
-      legacy: true,
-    });
-    const locations = locationsFor("project", cwd);
-    const beforeInfo = await loadState(locations.extensionRoot);
-    const info = makeCtx();
-
-    // act
-    await getMarketplaceInfo({
-      ctx: info.ctx as ExtensionContext,
-      run: info.run,
-      name: "legacy-local",
-      scope: "project",
-      cwd,
-    });
-    const afterInfo = await loadState(locations.extensionRoot);
-    const first = makeCtx();
-    const firstGit = makeForbiddenGitOps();
-    await updateMarketplace({
-      completionCache: createCompletionCache(),
-      ctx: first.ctx,
-      run: first.run,
-      name: "legacy-local",
-      scope: "project",
-      cwd,
-      gitOps: firstGit.gitOps,
-    });
-    const afterFirst = await loadState(locations.extensionRoot);
-    const second = makeCtx();
-    const secondGit = makeForbiddenGitOps();
-    await updateMarketplace({
-      completionCache: createCompletionCache(),
-      ctx: second.ctx,
-      run: second.run,
-      name: "legacy-local",
-      scope: "project",
-      cwd,
-      gitOps: secondGit.gitOps,
-    });
-    const afterSecond = await loadState(locations.extensionRoot);
-
-    // assert
-    assert.deepStrictEqual(afterInfo, beforeInfo);
-    assert.deepStrictEqual(info.notifications, [
-      { message: `● legacy-local [project] <no autoupdate>\npath: ${marketplaceRoot}` },
-    ]);
-    assert.deepStrictEqual(first.notifications, [
-      { message: "● legacy-local [project] (updated)" },
-    ]);
-    assert.deepStrictEqual(second.notifications, [
-      { message: "● legacy-local [project] (skipped) {up-to-date}" },
-    ]);
-    assert.strictEqual(
-      afterFirst.marketplaces["legacy-local"]?.lastSuccessfulManifest,
-      VALID_MANIFEST_JSON,
-    );
-    assert.strictEqual(
-      afterSecond.marketplaces["legacy-local"]?.lastSuccessfulManifest,
-      VALID_MANIFEST_JSON,
-    );
-    assert.deepStrictEqual(afterSecond.marketplaces["legacy-local"]?.plugins, {
-      hello: installed,
-    });
-    assert.deepStrictEqual(firstGit.calls, []);
-    assert.deepStrictEqual(secondGit.calls, []);
-  });
-});
 
 test("a failed state save retains the baseline and retries without cascading early", async () => {
   await withHermeticHome(async ({ cwd }) => {
@@ -5360,7 +5191,7 @@ test("drops a changed target after persistence and before its plugin cascade", a
 
     // assert
     const expectedState: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         official: {
           name: "official",
@@ -5515,7 +5346,7 @@ test("SC-6 / MU-1: updateAllMarketplaces (no scope) processes user-scope marketp
     const cloneDir = await userLocations.sourceCloneDir("user-mp");
     await cp(fixtureMarketplaceDir("valid-marketplace"), cloneDir, { recursive: true });
     await saveState(userLocations.extensionRoot, {
-      schemaVersion: 1,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "user-mp": {
           name: "user-mp",
@@ -5525,6 +5356,7 @@ test("SC-6 / MU-1: updateAllMarketplaces (no scope) processes user-scope marketp
           manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: cloneDir,
           plugins: {},
+          lastSuccessfulManifest: VALID_MANIFEST_JSON,
         },
       },
     });
@@ -5634,7 +5466,7 @@ test("updateAllMarketplaces forwards the optional plugin cascade port", async (t
       { marketplace: "batch-mp", plugin: "alpha", scope: "project" },
     ]);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "batch-mp": {
           name: "batch-mp",
@@ -5679,14 +5511,14 @@ test("all-target update drops changed rows in project-before-user order and isol
       lastSuccessfulManifest: baseline,
     });
     await saveState(projectLocations.extensionRoot, {
-      schemaVersion: 1,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         alpha: marketplaceRecord("alpha", "project", '{"name":"valid-marketplace","plugins":[]}'),
         beta: marketplaceRecord("beta", "project", VALID_MANIFEST_JSON),
       },
     });
     await saveState(userLocations.extensionRoot, {
-      schemaVersion: 1,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         alpha: marketplaceRecord("alpha", "user", '{"name":"valid-marketplace","plugins":[]}'),
       },
@@ -5769,7 +5601,7 @@ test("all-target update drops changed rows in project-before-user order and isol
       },
     ]);
     assert.deepStrictEqual(await loadState(projectLocations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         alpha: {
           ...marketplaceRecord("alpha", "project", VALID_MANIFEST_JSON),
@@ -5782,7 +5614,7 @@ test("all-target update drops changed rows in project-before-user order and isol
       },
     });
     assert.deepStrictEqual(await loadState(userLocations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         alpha: {
           ...marketplaceRecord("alpha", "user", VALID_MANIFEST_JSON),
@@ -5821,7 +5653,7 @@ test("refreshRecord: unsupported source kind surfaces as notifyError (lines 219-
     const locations = locationsFor("project", cwd);
     await mkdir(locations.extensionRoot, { recursive: true });
     await saveState(locations.extensionRoot, {
-      schemaVersion: 1,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "unsupported-mp": {
           name: "unsupported-mp",
@@ -5837,6 +5669,7 @@ test("refreshRecord: unsupported source kind surfaces as notifyError (lines 219-
           manifestPath: path.join(cwd, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: cwd,
           plugins: {},
+          lastSuccessfulManifest: JSON.stringify({ name: "unsupported-mp", plugins: [] }),
         },
       },
     });
@@ -6472,7 +6305,7 @@ test("silently retains a failed changed-target cache cleanup and preserves later
 
     // assert
     const expectedState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "cache-mp": {
           name: "cache-mp",
@@ -6519,7 +6352,7 @@ test("silently stops when the marketplace vanishes after preflight", async () =>
     const stateTransaction = {
       loadState: async (): Promise<ExtensionState> => {
         inLockLoads += 1;
-        return await Promise.resolve({ schemaVersion: 2 as const, marketplaces: {} });
+        return await Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
       },
     };
     const { ctx, run, notifications } = makeCtx();
@@ -6541,7 +6374,7 @@ test("silently stops when the marketplace vanishes after preflight", async () =>
     assert.strictEqual(inLockLoads, 1);
     assert.deepStrictEqual(notifications, []);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     assert.deepStrictEqual(git.calls, []);
@@ -6582,7 +6415,7 @@ async function seedHostedMarketplace(opts: {
     lastSuccessfulManifest: HOSTED_CATALOG,
   };
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: { [name]: record },
   });
   if (opts.autoupdate !== undefined) {

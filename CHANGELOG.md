@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+- New `/claude:plugin reset [--scope user|project] [--keep-data]` deletes what the extension built for a scope and builds it again from the scope's config files. After you upgrade, run it in your first session, then `/reload`. (#353)
+
+  - With no `--scope`, `reset` resets only the scopes whose `state.json` this release does not read. When it reads both, `reset` resets both scopes.
+  - After the first reset, `reset` with no `--scope` in each other project resets only that project's scope, and the user-scope plugins keep their data.
+  - Until you run `reset`, each load shows one warning for each scope that an earlier release wrote.
+  - For example, for a user scope that release 0.23.0 wrote, the warning reads `Warning: user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user to rebuild it.`
+  - Until you run `reset`, every `/claude:plugin` command except `reset`, `help`, and `reload` refuses and changes nothing.
+  - The plugin skills and commands that you already installed still load until you run `reset`.
+  - `reset` removes the state, clones, caches, skills, commands, and agents that the extension wrote for the scope, and keeps your own agents.
+  - It removes the plugin entries that the extension wrote in `mcp-adapter.json` and `mcp.json`, and keeps your own MCP servers.
+  - It removes the workflows that the extension saved for the scope, and keeps your own workflows.
+  - It removes the plugin servers that the extension registered with Pi's built-in MCP.
+  - Without `--keep-data`, `reset` deletes the data of every plugin in each scope that it resets, and it asks for no confirmation.
+  - With `--keep-data`, each plugin in the result of `reset` shows `{data kept}`, as with `uninstall --keep-data`.
+  - `reset` installs what `claude-plugins.json` and `claude-plugins.local.json` declare, as `apply` does, and never changes either file.
+  - When a scope has installation records but no `claude-plugins.json`, `reset` first writes that file from the records.
+  - When `reset` runs on both scopes, it clears the project scope, then the user scope. Then it rebuilds the user scope before the project scope, because a project reset reads the user scope.
+  - While an earlier release also wrote the user scope, the warning and the refusal for the project scope name `/claude:plugin reset` with no `--scope`.
+  - Typing a `/claude:plugin` argument no longer ends Pi when a scope's `state.json` cannot be read. That scope offers no completions.
+  - A load no longer writes `claude-plugins.json` from `state.json`, and it no longer moves plugin MCP servers from `mcp.json` to `mcp-adapter.json`.
+  - Without `claude-plugins.json`, a load, `apply`, `pending`, or `autoapply` that plans an uninstall or a marketplace removal changes nothing in that scope and names the fix.
+  - `/claude:plugin browse` now lists each scope's own plugins under that scope's row of a marketplace that both scopes added from the same local path.
+
+- A project directory whose name ends in `$`, `{`, or the start of `$env` or `{env` now gives MCP servers `CLAUDE_PROJECT_DIR`, as Claude Code does. Releases 0.20.0 and later did not set the variable for such a directory. (#353)
+
 - The README examples now name plugins and marketplaces that exist: `feature-dev`, `context7`, and the marketplace `upstash/context7`. (#346)
 
   - Internal: `npm run demos` records the demo GIFs in a sandbox, and the three demos are recorded again.

@@ -28,6 +28,7 @@ import {
   removeHookConfig as definingRemoveHookConfig,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/stage.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 
 import type * as HooksBarrel from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
@@ -46,7 +47,7 @@ void ({} satisfies { readonly retired?: HooksBarrel.ReadAndCachePluginHooksOptio
 void ({} satisfies { readonly retired?: HooksBarrel.HooksRuntime });
 
 void ({
-  loadState: () => Promise.resolve({ schemaVersion: 2, marketplaces: {} }),
+  loadState: () => Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
   readHooksJson: () => Promise.resolve("{}"),
   readMcpServerNames: () => Promise.resolve([]),
 } satisfies Parameters<typeof createHooksHydration>[1]);

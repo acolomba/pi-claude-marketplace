@@ -9,6 +9,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
@@ -28,6 +29,12 @@ function pluginRecord(): PluginInstallRecord {
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -39,7 +46,7 @@ async function seedScope(
   const locations = locationsFor(scope, cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(
       Object.entries(marketplaces).map(([marketplace, plugins]) => [
         marketplace,
@@ -49,6 +56,7 @@ async function seedScope(
           source: pathSource(`./${marketplace}`),
           addedFromCwd: cwd,
           manifestPath: `${cwd}/${scope}-${marketplace}.json`,
+          lastSuccessfulManifest: JSON.stringify({ name: marketplace, plugins: [] }),
           marketplaceRoot: `${cwd}/${scope}-${marketplace}`,
           plugins: Object.fromEntries(plugins.map((plugin) => [plugin, pluginRecord()])),
         },
@@ -450,7 +458,7 @@ test("reports a marketplace removed after scope resolution", async (testContext)
     if (extensionRoot === projectRoot) {
       projectLoads.push(extensionRoot);
       if (projectLoads.length > 1) {
-        return { schemaVersion: 2, marketplaces: {} };
+        return { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
       }
     }
 

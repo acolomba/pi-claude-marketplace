@@ -40,12 +40,11 @@ function serverEntry(plugin: string, server: string): McpServerEntry | undefined
 }
 
 /**
- * MREC-01 / MREC-02: the names of the MCP servers of the plugin that
+ * MREC-01: the names of the stored MCP servers of the plugin that
  * `marketplace` lists under `plugin`, read with `locations`, the locations of
  * the scope whose state holds `marketplace`. The composition root passes the
- * one reader of a record's servers, so a record written before
- * `mcpServerConfigs` existed is re-resolved. A record whose servers cannot be
- * read names none. It never throws.
+ * one reader of a record's servers. A record whose servers cannot be read
+ * names none. It never throws.
  */
 export type McpServerNamesReader = (
   locations: ScopedLocations,

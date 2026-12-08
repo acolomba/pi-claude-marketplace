@@ -8,20 +8,27 @@
 //   - The read pass is WRITE-FREE for state.json. A pristine scope (no
 //     state.json, no config) returns before the lock and creates nothing.
 //     Otherwise it runs, under one `withLockedStateTransaction` with NO
-//     `tx.save()`: the MIG-01 first-run config migration, the merged config
-//     load, the CFG-03 invalid-arm check, the LAYER-06 layer-gap check, the
-//     LOAD-01 satisfaction verdict, and `planReconcile`. state.json bytes and
-//     mtime stay untouched.
+//     `tx.save()`: the merged config load, the CFG-03 invalid-arm check, the
+//     LAYER-06 layer-gap check, the LOAD-01 satisfaction verdict,
+//     `planReconcile`, and the D-NBC-06 check that stops a scope whose base
+//     config is absent while its plan would remove something. It writes no
+//     file: state.json bytes and mtime stay untouched, and no config is
+//     written from state.json.
 //   - WR-01: every per-scope step is isolated, so one scope's throw becomes
-//     one structured row and the other scope still runs.
-//   - Per scope, `openScopePass` runs the read pass, then the AMIG-01 MCP
-//     move and the D-PG10-25 hold-back of option-naming entries;
-//     `closeScopePass` reports the unreadable declarer, the plugins of a
-//     marketplace Claude Code refuses, the delisted plugins, and the plugins
-//     whose recorded options do not parse, and rebuilds the hook routing
-//     table. A caller's own steps run between the two.
-//   - IL-2 / RECON-04: `notifyScopePasses` sends the one migration notice and
-//     at most one cascade for both scopes (`notifyScopeOutcomes`).
+//     one structured row and the other scope still runs. A throw out of the
+//     MCP load step becomes a failed row in the scope's cascade, naming
+//     `mcp-adapter.json` or the `state.json` the step read, and the scope's
+//     pass goes on (NFR-2).
+//   - Per scope, `openScopePass` runs the read pass, then the MCP load step,
+//     the D-PG10-25 hold-back of option-naming entries; the load moves nothing
+//     out of `mcp.json` (RMV-03). `closeScopePass` reports the unreadable
+//     declarer, the plugins of a marketplace Claude Code refuses, the delisted
+//     plugins, and the plugins whose recorded options do not parse, and
+//     rebuilds the hook routing table. A caller's own steps run between the
+//     two.
+//   - IL-2 / RECON-04: `notifyScopePasses` sends the MCP load step's notices
+//     through `notifyMcpConfigNotices`, then at most one cascade for both
+//     scopes (`notifyScopeOutcomes`).
 //
 // NFR-5: this module is outside `NETWORK_SEAMS` in eslint.config.js. It names
 // no git surface; BLOCK F rejects any `platform/git` import here.
@@ -30,16 +37,15 @@ import path from "node:path";
 
 import { findLayerMarketplaceGaps, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { migrateFirstRunConfig } from "../../persistence/migrate-config.ts";
-import { errorMessage } from "../../shared/errors.ts";
+import { errorMessage, StateLockHeldError } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
-import { notifyMcpMigration } from "../../shared/notification-dispatch.ts";
+import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
 import { notifyReconcileAppliedWithContext } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
 
-import { classifyReadPassThrow, MigrateConfigSaveError } from "./apply-outcomes.ts";
+import { classifyReadPassThrow } from "./apply-outcomes.ts";
 import { settleMoveCascade, withPlannedInstallsLanded } from "./convergence.ts";
 import {
   reportDelistedPlugins,
@@ -48,11 +54,14 @@ import {
   reportUnreadableOptions,
 } from "./delisted-plugins.ts";
 import { buildScopeSatisfactionVerdict, verdictAfterToggles } from "./dependency-verdict.ts";
-import { migrateLegacyMcpEntries } from "./mcp-migration.ts";
 import { buildReconcileAppliedCascade } from "./notify.ts";
 import { withholdUnreadableOptionServers } from "./option-withhold.ts";
-import { planReconcile } from "./plan.ts";
-import { composeLayerMarketplaceCause, RECONCILE_APPLIED_CONTEXT } from "./reconcile.messaging.ts";
+import { planReconcile, plansRemovalWithoutBaseConfig } from "./plan.ts";
+import {
+  composeLayerMarketplaceCause,
+  composeMissingBaseConfigCause,
+  RECONCILE_APPLIED_CONTEXT,
+} from "./reconcile.messaging.ts";
 
 import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
 import type { ConfigLoadResult, ScopeConfig } from "../../persistence/config-io.ts";
@@ -61,17 +70,13 @@ import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, loadState } from "../../persistence/state-io.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { McpConfigNotice, McpMigrationRow } from "../../shared/notification-types.ts";
+import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { CommandContext } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { InstallHooksRouting } from "../plugin/install-disable-cascade.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
 import type { ScopeSatisfactionVerdict } from "./dependency-verdict.ts";
-import type {
-  McpMigrationInput,
-  McpMigrationStep,
-  ReconcilePlan,
-  ScopeReadResult,
-} from "./types.ts";
+import type { McpLoadStep, McpLoadStepInput, ReconcilePlan, ScopeReadResult } from "./types.ts";
 
 /** Reads the one state snapshot selected by the reconcile read pass. */
 export interface ReconcileStateReader {
@@ -157,26 +162,25 @@ function layerMarketplaceGapOutcomes(
 }
 
 /**
- * Per-scope read pass under the scope lock. Migrate-then-load-then-plan
- * inside ONE lock so the deferred ordering rail is wired. The catalog moves
- * are settled under `mcpImplementation`, the run's active MCP implementation
- * (D-P3-03).
+ * Per-scope read pass under the scope lock. Load-then-plan inside ONE lock,
+ * so the plan reads the config and the state snapshot together. The catalog
+ * moves are settled under `mcpImplementation`, the run's active MCP
+ * implementation (D-P3-03).
  *
  * WR-05: the read pass is WRITE-FREE.
  *
  *   - Pristine-scope gate: a scope with NO state.json and NO config file
  *     has never been used by the extension -- the read pass returns before
- *     taking the lock (no mkdir, no lock file, no generated config). The
- *     pre-reconcile handler was read-only; starting Pi in an arbitrary
- *     repository must not create `.pi/claude-plugins.json` +
- *     `.pi/pi-claude-marketplace/state.json` there. The MIG-01 contract is
- *     "generate the config from EXISTING state.json on first load" -- an
- *     absent state.json means nothing to migrate.
- *   - No state save: the closure mutates nothing on state (migrate writes
- *     the CONFIG via saveConfig; load + plan are pure), so the guard is
- *     `withLockedStateTransaction` WITHOUT `tx.save()` -- a no-op reconcile
- *     leaves state.json bytes AND mtime untouched (mirrors the RECON-05
- *     invariant the tests assert for the config file).
+ *     taking the lock (no mkdir, no lock file). Starting Pi in an arbitrary
+ *     repository must not create `.pi/pi-claude-marketplace/state.json` there.
+ *   - No write: the closure mutates nothing on state and writes no config
+ *     (load + plan are pure), so the guard is `withLockedStateTransaction`
+ *     WITHOUT `tx.save()` -- a no-op reconcile leaves state.json bytes AND
+ *     mtime untouched (mirrors the RECON-05 invariant the tests assert for
+ *     the config file).
+ *   - D-NBC-06: a scope whose base config is absent while its plan would
+ *     uninstall or remove something stops on one `{not found}` row naming
+ *     `claude-plugins.json`, with no plan.
  */
 export async function readPassForScope(
   reader: ReconcileStateReader,
@@ -297,32 +301,14 @@ async function readScopeLocked(
   return withLockedStateTransaction(
     loc,
     async (tx) => {
+      // WR-05: `tx.save()` is deliberately NEVER called -- the read pass
+      // mutates nothing on state, so state.json stays byte-untouched.
       const state = tx.state;
-      // (1) Migrate FIRST -- generates a fresh `claude-plugins.json` from the
-      // current `state.json` on first run (MIG-01). Idempotent: short-circuits
-      // when config already exists (valid OR invalid). The surrounding lock
-      // covers the cross-process concurrent-first-load race; the D-13
-      // existsSync gate is observed at the transaction's internal loadState
-      // BEFORE this closure runs, preserving legacy-autoupdate capture (the
-      // field still lives on state at this point). WR-05: `tx.save()` is
-      // deliberately NEVER called -- the read pass mutates nothing on state,
-      // so state.json stays byte-untouched.
-      //
-      // S3 / PR #51: when saveConfig inside migrateFirstRunConfig throws
-      // (e.g. EACCES on the scope dir), the failing file is
-      // `claude-plugins.json`, NOT state.json. Wrap the call so the throw
-      // carries an attribution sentinel; `readPassFailureOutcome` reads it to
-      // name the row's subject correctly.
-      try {
-        await migrateFirstRunConfig(loc, state);
-      } catch (err) {
-        throw new MigrateConfigSaveError(loc.baseConfigJsonPath, err);
-      }
 
-      // (2) Load the merged scope config (base + local).
+      // (1) Load the merged scope config (base + local).
       const outcome = await loadMergedScopeConfig(loc);
 
-      // (3) CFG-03 abort: surface invalid arm(s) as structured (failed) rows
+      // (2) CFG-03 abort: surface invalid arm(s) as structured (failed) rows
       // with the file BASENAME (T-55-02-01 / T-53-02-02 information-disclosure
       // mitigation). DO NOT call planReconcile -- coercing an invalid config
       // to an empty desired state would emit a mass-uninstall plan.
@@ -359,7 +345,7 @@ async function readScopeLocked(
         return { plan: undefined, invalidOutcomes };
       }
 
-      // (4) LOAD-01 / D-06-04: decide which recorded plugin has a declaration
+      // (3) LOAD-01 / D-06-04: decide which recorded plugin has a declaration
       // this scope does not satisfy. It runs HERE, not in index.ts, because the
       // snapshot and the `ScopedLocations` bundle it walks are both produced
       // inside this locked closure: computing it outside would mean a second
@@ -379,7 +365,7 @@ async function readScopeLocked(
       // there are none.
       const firstVerdict = await buildScopeSatisfactionVerdict({ state, locations: loc });
 
-      // (5) Plan against the merged config + current state + the verdict.
+      // (4) Plan against the merged config + current state + the verdict.
       // Pure -- no I/O. D-08 / D-21: when the plan enables or disables a
       // record, the verdict is taken again over the scope as those toggles
       // leave it, so a dependent of a record the config disables is held down
@@ -389,6 +375,28 @@ async function readScopeLocked(
         state,
         planReconcile(outcome.merged, state, scope, firstVerdict),
       );
+
+      // (5) D-NBC-06: with the base config absent, a plan that uninstalls or
+      // removes something stops the scope, as an invalid config does (CFG-03):
+      // the local config alone would remove every record it does not declare.
+      // The first plan decides it, because neither the uninstall bucket nor
+      // the removal bucket reads the verdict, so the toggled plan holds the
+      // same two buckets.
+      if (plansRemovalWithoutBaseConfig(outcome.base, firstPlan)) {
+        return {
+          plan: undefined,
+          invalidOutcomes: [
+            {
+              kind: "invalid-block",
+              scope,
+              basename: path.basename(loc.baseConfigJsonPath),
+              reason: "not found",
+              cause: new Error(composeMissingBaseConfigCause(scope)),
+            },
+          ],
+        };
+      }
+
       const verdict = await verdictAfterToggles({ state, locations: loc }, firstVerdict, {
         enable: firstPlan.pluginsToEnable,
         disable: firstPlan.pluginsToDisable,
@@ -411,75 +419,64 @@ async function readScopeLocked(
  * WR-01: the row one scope's read-pass throw becomes (a corrupt or unparseable
  * state.json, a `StateLockHeldError` from a concurrent process, an EACCES on
  * the lock file), so the throw never discards the sibling scope's outcomes or
- * skips its reconcile -- the scopes lock independently.
- *
- * S3 / PR #51: a throw from `migrateFirstRunConfig`'s inner saveConfig (EACCES
- * on the scope dir blocking the atomic tmp+rename) names `claude-plugins.json`,
- * the file the pass was trying to WRITE; every other throw names state.json.
- * The closed-set reason comes from the unwrapped cause, so it reflects the
- * underlying error rather than the sentinel, and the cause text is redacted
- * (T-55-02-01).
+ * skips its reconcile -- the scopes lock independently. The row names
+ * `basename`, the file the step failed on: state.json, which the read pass
+ * reads and nothing writes, unless the caller names another. The cause text
+ * is redacted (T-55-02-01).
  */
-function readPassFailureOutcome(scope: Scope, err: unknown): PerEntryOutcome {
-  const isMigrateSave = err instanceof MigrateConfigSaveError;
-  const basename = isMigrateSave ? path.basename(err.configFilePath) : "state.json";
-  const classifiable = isMigrateSave ? err.cause : err;
+function readPassFailureOutcome(
+  scope: Scope,
+  err: unknown,
+  basename = "state.json",
+): PerEntryOutcome {
   return {
     kind: "invalid-block",
     scope,
     basename,
-    reason: classifyReadPassThrow(classifiable),
-    cause: new Error(redactAbsolutePaths(errorMessage(classifiable))),
+    reason: classifyReadPassThrow(err),
+    cause: new Error(redactAbsolutePaths(errorMessage(err))),
   };
 }
 
 /**
- * AMIG-01 / D-PG10-25: the default MCP step of a scope's pass: the legacy
- * move, then the hold-back of the entries whose record's options do not
- * parse, each isolated, so a throw out of the move still lets the hold-back
- * run.
+ * D-PG10-25 / D-MB-12 / NFR-2: runs one scope's MCP load step: the injected
+ * step, or the hold-back of the entries whose record's options do not parse
+ * when none is injected. A pi-subagents child injects one that does nothing,
+ * so its load writes no MCP file. A throw out of the step becomes one failed
+ * row in `outcomes`, so it stops neither the scope's pass nor the other
+ * scope's. The row names the file that failed (`mcpLoadStepFile`).
  */
-async function defaultMcpStep(input: McpMigrationInput): Promise<void> {
-  await mcpStepIsolated(input, migrateLegacyMcpEntries);
-  await mcpStepIsolated(input, withholdUnreadableOptionServers);
-}
-
-/**
- * AMIG-01 / NFR-2: runs one MCP step and turns any throw out of it into a
- * stopped row, never an `invalid-block` reconcile row, so the step cannot
- * abort the reconcile of either scope.
- */
-async function mcpStepIsolated(input: McpMigrationInput, step: McpMigrationStep): Promise<void> {
+async function runMcpLoadStep(
+  input: McpLoadStepInput & { readonly mcpLoadStep?: McpLoadStep | undefined },
+  outcomes: PerEntryOutcome[],
+): Promise<void> {
+  const { mcpLoadStep, ...stepInput } = input;
+  const step = mcpLoadStep ?? withholdUnreadableOptionServers;
   try {
-    await step(input);
+    await step(stepInput);
   } catch (err) {
-    input.rows.push({
-      kind: "stopped",
-      scope: input.scope,
-      detail: redactAbsolutePaths(errorMessage(err)),
-    });
+    outcomes.push(readPassFailureOutcome(stepInput.scope, err, mcpLoadStepFile(err)));
   }
 }
 
 /**
- * AMIG-01 / D-MB-12: runs one scope's MCP step. `migrateMcpEntries` is the
- * injected step, which replaces both default steps: a pi-subagents child
- * injects one that does nothing, so its load writes no MCP file.
+ * The file a failed MCP load step names. The hold-back reads the record's
+ * options under the scope's state lock, so a lock another process took after
+ * the read pass, or a `state.json` that stopped parsing since, names
+ * `state.json` (`loadState` keeps the parse error as the cause). Any other
+ * failure names `mcp-adapter.json`, the file the step writes.
  */
-async function migrateScopeIsolated(
-  input: McpMigrationInput & { readonly migrateMcpEntries?: McpMigrationStep | undefined },
-): Promise<void> {
-  const { migrateMcpEntries, ...step } = input;
-  await (migrateMcpEntries === undefined
-    ? defaultMcpStep(step)
-    : mcpStepIsolated(step, migrateMcpEntries));
+function mcpLoadStepFile(err: unknown): string {
+  const stateFailed =
+    err instanceof StateLockHeldError || (err instanceof Error && err.cause instanceof SyntaxError);
+  return stateFailed ? "state.json" : "mcp-adapter.json";
 }
 
 /**
  * The throw-to-`invalid-block` coercion every isolated per-scope step applies.
- * A transient `StateLockHeldError` or EACCES becomes a structured row (subject
- * `state.json`, closed-set reason) carrying a redacted cause, so one scope's
- * transient failure never aborts the cascade for the other.
+ * A transient `StateLockHeldError` or EACCES becomes a structured row
+ * (closed-set reason) carrying a redacted cause, so one scope's transient
+ * failure never aborts the cascade for the other. The row names `state.json`.
  */
 export async function runScopeIsolated(
   scope: Scope,
@@ -489,13 +486,7 @@ export async function runScopeIsolated(
   try {
     await op();
   } catch (err) {
-    outcomes.push({
-      kind: "invalid-block",
-      scope,
-      basename: "state.json",
-      reason: classifyReadPassThrow(err),
-      cause: new Error(redactAbsolutePaths(errorMessage(err))),
-    });
+    outcomes.push(readPassFailureOutcome(scope, err));
   }
 }
 
@@ -549,33 +540,41 @@ async function rebuildScopeRoutingTableIsolated(
 /** The accumulators one reconcile pass collects across both scopes. */
 export interface ScopePassAccumulators {
   readonly outcomes: PerEntryOutcome[];
-  /** AMIG-03: the MCP move's rows and notices for the one migration notice. */
-  readonly migration: { readonly rows: McpMigrationRow[]; readonly notices: McpConfigNotice[] };
+  /** IL-2: the MCP config notices of the files the MCP load step wrote. */
+  readonly mcpLoadStepNotices: McpConfigNotice[];
 }
 
-/** One scope's pass inputs; `migrateMcpEntries` is optional. */
+/** One scope's pass inputs; `mcpLoadStep` is optional. */
 export interface ScopePassInput extends ScopePassAccumulators {
   readonly reader: ReconcileStateReader;
   readonly scope: Scope;
   readonly cwd: string;
   /** D-P3-03: the run's active MCP implementation, which the read pass plans under. */
   readonly mcpImplementation: ActiveMcpImplementation;
-  /** AMIG-01: the injected MCP move; `migrateLegacyMcpEntries` when absent. */
-  readonly migrateMcpEntries?: McpMigrationStep | undefined;
   /**
-   * D-06: where the invalid-config and layer-gap rows go; `outcomes` when
-   * absent. The load collects them apart, because pending's block reports them.
+   * D-PG10-25: the injected MCP load step; the option hold-back when absent,
+   * and a no-op in a pi-subagents child (D-MB-12). A throw out of it becomes
+   * a failed row in `outcomes` naming the file that failed (NFR-2).
+   */
+  readonly mcpLoadStep?: McpLoadStep | undefined;
+  /**
+   * D-06: where the invalid-config, layer-gap, and missing-base-config rows go;
+   * `outcomes` when absent. The load collects them apart, because pending's
+   * block reports them.
    */
   readonly configOutcomes?: PerEntryOutcome[] | undefined;
 }
 
 /**
- * WR-01 / AMIG-01 / CFG-03: opens one scope's pass. Runs the read pass, then
- * the MCP move with the read pass's plan -- also when the config is invalid,
- * never after a read pass that threw. Returns the readable scope's result, or
+ * WR-01 / D-PG10-25 / CFG-03: opens one scope's pass. Runs the read pass, then
+ * the MCP load step -- also when the config is invalid, never after a read
+ * pass that threw. A throw out of the MCP load step becomes a failed row in
+ * `outcomes` naming the file that failed, never among the config rows, and
+ * the scope stays readable (NFR-2). Returns the readable scope's result, or
  * `undefined` once it has pushed the rows that stop the scope: the read-pass
- * throw's row, or the invalid-config and layer-gap rows the read pass
- * returned. An invalid config is never coerced to an empty desired state.
+ * throw's row, or the invalid-config, layer-gap, and missing-base-config rows
+ * the read pass returned. An invalid or absent config is never coerced to an
+ * empty desired state that removes records (CFG-03, D-NBC-06).
  */
 export async function openScopePass(input: ScopePassInput): Promise<ScopeReadResult | undefined> {
   let readResult: ScopeReadResult;
@@ -591,14 +590,15 @@ export async function openScopePass(input: ScopePassInput): Promise<ScopeReadRes
     return undefined;
   }
 
-  await migrateScopeIsolated({
-    migrateMcpEntries: input.migrateMcpEntries,
-    scope: input.scope,
-    cwd: input.cwd,
-    plan: readResult.plan,
-    rows: input.migration.rows,
-    notices: input.migration.notices,
-  });
+  await runMcpLoadStep(
+    {
+      mcpLoadStep: input.mcpLoadStep,
+      scope: input.scope,
+      cwd: input.cwd,
+      notices: input.mcpLoadStepNotices,
+    },
+    input.outcomes,
+  );
 
   if (readResult.invalidOutcomes.length > 0) {
     (input.configOutcomes ?? input.outcomes).push(...readResult.invalidOutcomes);
@@ -638,36 +638,39 @@ export async function closeScopePass(
  * through reconcile's own row policies (D-02 / MOD-03). No outcome sends no
  * cascade (NFR-2 / RECON-05). Returns whether the cascade was sent. The
  * projection reads only each outcome's closed-set reason, never a raw error
- * message (T-55-02-02).
+ * message (T-55-02-02). `context` labels the cascade: reconcile's own by
+ * default, and the reset command's for its rebuild (D-NBC-04).
  */
 export function notifyScopeOutcomes(
   ctx: NotificationContext,
   run: NotificationRun,
   outcomes: readonly PerEntryOutcome[],
+  context: CommandContext<
+    keyof (typeof RECONCILE_APPLIED_CONTEXT)["rowPolicies"]
+  > = RECONCILE_APPLIED_CONTEXT,
 ): boolean {
   if (outcomes.length === 0) {
     return false;
   }
 
-  notifyReconcileAppliedWithContext(
-    ctx,
-    run,
-    RECONCILE_APPLIED_CONTEXT,
-    buildReconcileAppliedCascade(outcomes),
-  );
+  notifyReconcileAppliedWithContext(ctx, run, context, buildReconcileAppliedCascade(outcomes));
   return true;
 }
 
 /**
- * AMIG-03 / IL-2: sends the one migration notice for both scopes, which speaks
- * even when the pass has no other row, then the outcomes' cascade
- * (`notifyScopeOutcomes`). Returns whether the cascade was sent.
+ * IL-2: sends the MCP load step's notices for both scopes through
+ * `notifyMcpConfigNotices`, which speak even when the pass has no other row,
+ * then the outcomes' cascade (`notifyScopeOutcomes`) under `context`. Returns
+ * whether the cascade was sent.
  */
 export function notifyScopePasses(
   ctx: NotificationContext,
   run: NotificationRun,
   accumulators: ScopePassAccumulators,
+  context: CommandContext<
+    keyof (typeof RECONCILE_APPLIED_CONTEXT)["rowPolicies"]
+  > = RECONCILE_APPLIED_CONTEXT,
 ): boolean {
-  notifyMcpMigration(ctx, run, accumulators.migration);
-  return notifyScopeOutcomes(ctx, run, accumulators.outcomes);
+  notifyMcpConfigNotices(ctx, run, accumulators.mcpLoadStepNotices);
+  return notifyScopeOutcomes(ctx, run, accumulators.outcomes, context);
 }

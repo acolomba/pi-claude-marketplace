@@ -154,13 +154,11 @@ function oneAttemptPlans(url: string): RefreshPlans {
   return { freshness: plan, reclone: plan, cloneShape: plainCloneShape };
 }
 
-/** D-SG-40: the refresh plans of the url marketplace at `REMOTE_URL`, whose checkout is `liveDir`. */
-function remoteUrlRefreshPlans(liveDir: string, gitOps: GitOps): RefreshPlans {
-  return marketplaceRefreshPlans(
-    parsePluginSource(REMOTE_URL) as UrlSource,
-    { probe: () => Promise.resolve("configured") },
-    { liveDir, gitOps },
-  );
+/** D-SG-40: the refresh plans of the url marketplace at `REMOTE_URL`. */
+function remoteUrlRefreshPlans(): RefreshPlans {
+  return marketplaceRefreshPlans(parsePluginSource(REMOTE_URL) as UrlSource, {
+    probe: () => Promise.resolve("configured"),
+  });
 }
 
 function swapArgs(
@@ -368,7 +366,7 @@ test("D-SG-40: a stale checkout pinned to a commit is cloned again at that commi
   // act
   const swapped = await refreshCloneBySwap(
     swapArgs(swap, git.gitOps, {
-      ...remoteUrlRefreshPlans(swap.liveDir, git.gitOps),
+      ...remoteUrlRefreshPlans(),
       ref: COMMIT_B,
     }),
   );
@@ -399,7 +397,7 @@ test("D-SG-40: a checkout at the commit it is pinned to is current, and nothing 
   // act
   const swapped = await refreshCloneBySwap(
     swapArgs(swap, git.gitOps, {
-      ...remoteUrlRefreshPlans(swap.liveDir, git.gitOps),
+      ...remoteUrlRefreshPlans(),
       ref: COMMIT_A,
     }),
   );
@@ -430,7 +428,7 @@ test("D-SG-40, D-SG-10: a pinned re-clone whose commit no branch holds leaves th
   await assert.rejects(
     refreshCloneBySwap(
       swapArgs(swap, git.gitOps, {
-        ...remoteUrlRefreshPlans(swap.liveDir, git.gitOps),
+        ...remoteUrlRefreshPlans(),
         ref: COMMIT_B,
       }),
     ),
@@ -1768,77 +1766,15 @@ test("one attempt over an scp address carries no auth bundle", async (t) => {
   ]);
 });
 
-/** An origin a checkout recorded under a URL its source no longer declares. */
-const EARLIER_ORIGIN = "https://git.example/acme/earlier-name.git";
-
-/** A live checkout whose `origin` is `origin`, or that records none when it is undefined. */
-function checkoutRecording(origin: string | undefined): {
-  readonly liveDir: string;
-  readonly gitOps: GitOps;
-} {
-  const git = createGitOpsFake({
-    boundary: "memory",
-    listRemotesResult:
-      origin === undefined ? { kind: "not-a-repo" } : { kind: "origin", url: origin },
-  });
-  return { liveDir: path.join(os.tmpdir(), "scope", "sources", "tools"), gitOps: git.gitOps };
-}
-
-/** D-PL5-04: a url record an earlier version wrote for a URL that now reads as a hosted catalog. */
-const LEGACY_JSON_SOURCE: UrlSource = {
-  kind: "url",
-  raw: "https://git.example/acme/tools.json",
-  url: "https://git.example/acme/tools.json",
-};
-
-test("D-PL5-04: a url record whose URL now reads as a hosted catalog refreshes once from its checkout's origin", async () => {
-  // arrange
-  const plans = marketplaceRefreshPlans(
-    LEGACY_JSON_SOURCE,
-    { probe: () => Promise.reject(new Error("a url refresh asks no probe")) },
-    checkoutRecording(REMOTE_URL),
-  );
-
-  // act
-  const plan = await plans.freshness();
-
-  // assert
-  assert.deepStrictEqual(plan.first, { transport: "https", url: REMOTE_URL });
-  assert.strictEqual(plan.note, undefined);
-  assert.strictEqual(await plan.after(sshFailure("ls-remote"), plan.first), undefined);
-});
-
-test("D-PL5-04: a legacy url record whose checkout records no origin refreshes from what it declares", async () => {
-  // arrange
-  const plans = marketplaceRefreshPlans(
-    LEGACY_JSON_SOURCE,
-    { probe: () => Promise.reject(new Error("a url refresh asks no probe")) },
-    checkoutRecording(undefined),
-  );
-
-  // act
-  const plan = await plans.reclone();
-
-  // assert
-  assert.deepStrictEqual(plan.first, {
-    transport: "https",
-    url: "https://git.example/acme/tools.json",
-  });
-});
-
 test("each plan of an owner/repo marketplace refresh asks the probe once", async () => {
   // arrange
   let probes = 0;
-  const plans = marketplaceRefreshPlans(
-    githubSource("acme/tools"),
-    {
-      probe: () => {
-        probes += 1;
-        return Promise.resolve("configured");
-      },
+  const plans = marketplaceRefreshPlans(githubSource("acme/tools"), {
+    probe: () => {
+      probes += 1;
+      return Promise.resolve("configured");
     },
-    checkoutRecording(EARLIER_ORIGIN),
-  );
+  });
 
   // act
   const freshness = await plans.freshness();
@@ -1863,16 +1799,12 @@ test("a url marketplace refresh lists and clones its clone URL alone and asks no
   // arrange
   const source = parsePluginSource(REMOTE_URL) as UrlSource;
   let probes = 0;
-  const plans = marketplaceRefreshPlans(
-    source,
-    {
-      probe: () => {
-        probes += 1;
-        return Promise.resolve("configured");
-      },
+  const plans = marketplaceRefreshPlans(source, {
+    probe: () => {
+      probes += 1;
+      return Promise.resolve("configured");
     },
-    checkoutRecording(EARLIER_ORIGIN),
-  );
+  });
 
   // act
   const plan = await plans.reclone();

@@ -22,7 +22,10 @@ import { createFetchPlugins } from "../../../extensions/pi-claude-marketplace/or
 import { makePresenceProbe } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/git-source-probe.ts";
 import { resolveListCandidate } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-candidate-version.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { softDepStatus } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import {
   GitCommandError,
@@ -291,9 +294,11 @@ async function marketplaceRecord(options: {
   const marketplaceRoot = path.join(options.cwd, `${options.scope}-${options.name}-source`);
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(manifestPath, JSON.stringify({ name: options.name, plugins: options.entries }));
+  const manifestText = JSON.stringify({ name: options.name, plugins: options.entries });
+  await writeFile(manifestPath, manifestText);
   return {
     addedFromCwd: options.cwd,
+    lastSuccessfulManifest: manifestText,
     manifestPath,
     marketplaceRoot,
     name: options.name,
@@ -311,7 +316,7 @@ async function saveMarketplaces(
   const locations = locationsFor(scope, cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(
       marketplaces.map((marketplace) => [marketplace.name, marketplace]),
     ),

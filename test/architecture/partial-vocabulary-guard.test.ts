@@ -258,12 +258,6 @@ const TOKEN_WAIVERS: readonly TokenWaiver[] = [
     why: "two `@ts-expect-error` boundary probes spell a deliberately-invalid Pi `AgentMessage` role and a deliberately-invalid Pi `StopReason`. Both name Pi-side values, not this project's resolver verdict.",
   },
   {
-    file: "test/persistence/state-io.test.ts",
-    token: '"unsupported"',
-    category: "homonym",
-    why: "a legacy `state.json` fixture spells the persisted `compatibility.unsupported` component-kind KEY. The key survives the rename (the guard's own presence checks pin it), so the fixture must keep it byte-for-byte.",
-  },
-  {
     file: "test/orchestrators/plugin/install-flow-ledger.test.ts",
     token: '"unsupported"',
     category: "homonym",

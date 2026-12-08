@@ -9,7 +9,10 @@ import {
   locationsFor,
   type ScopedLocations,
 } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import type { ScopeConfig } from "../../extensions/pi-claude-marketplace/persistence/config-io.ts";
@@ -35,6 +38,10 @@ async function makeTestScopes(t: TestContext, prefix: string): Promise<TestScope
   };
 }
 
+function emptyCatalogBaseline(marketplace: string): string {
+  return JSON.stringify({ name: marketplace, plugins: [] });
+}
+
 function marketplaceRecord(
   scope: Scope,
   marketplace: string,
@@ -51,6 +58,7 @@ function marketplaceRecord(
     addedFromCwd: path.join(root, `${scope}-added-from`),
     manifestPath: path.join(root, `${scope}-${marketplace}.json`),
     marketplaceRoot: path.join(root, `${scope}-${marketplace}`),
+    lastSuccessfulManifest: emptyCatalogBaseline(marketplace),
     plugins: {},
   };
 }
@@ -59,7 +67,7 @@ async function seedState(
   locations: ScopedLocations,
   marketplaces: ExtensionState["marketplaces"],
 ): Promise<void> {
-  await saveState(locations.extensionRoot, { schemaVersion: 2, marketplaces });
+  await saveState(locations.extensionRoot, { schemaVersion: STATE_SCHEMA_VERSION, marketplaces });
 }
 
 async function seedConfig(
@@ -119,6 +127,7 @@ test("reads only an explicit project scope and applies missing-config defaults",
         addedFromCwd: path.join(root, "project-added-from"),
         manifestPath: path.join(root, "project-alpha.json"),
         marketplaceRoot: path.join(root, "project-alpha"),
+        lastSuccessfulManifest: emptyCatalogBaseline("alpha"),
         plugins: {},
       },
       autoupdate: false,
@@ -158,6 +167,7 @@ for (const { marketplace, autoupdate } of [
           addedFromCwd: path.join(root, "project-added-from"),
           manifestPath: path.join(root, `project-${marketplace}.json`),
           marketplaceRoot: path.join(root, `project-${marketplace}`),
+          lastSuccessfulManifest: emptyCatalogBaseline(marketplace),
           plugins: {},
         },
         autoupdate,
@@ -232,6 +242,7 @@ test("preserves same-name project-before-user rows and explicit config values", 
         addedFromCwd: path.join(root, "project-added-from"),
         manifestPath: path.join(root, "project-shared.json"),
         marketplaceRoot: path.join(root, "project-shared"),
+        lastSuccessfulManifest: emptyCatalogBaseline("shared"),
         plugins: {},
       },
       autoupdate: true,
@@ -250,6 +261,7 @@ test("preserves same-name project-before-user rows and explicit config values", 
         addedFromCwd: path.join(root, "user-added-from"),
         manifestPath: path.join(root, "user-shared.json"),
         marketplaceRoot: path.join(root, "user-shared"),
+        lastSuccessfulManifest: emptyCatalogBaseline("shared"),
         plugins: {},
       },
       autoupdate: false,
@@ -297,6 +309,7 @@ test("returns undefined declaration state for absent and omitted enabled values"
         addedFromCwd: path.join(root, "project-added-from"),
         manifestPath: path.join(root, "project-alpha.json"),
         marketplaceRoot: path.join(root, "project-alpha"),
+        lastSuccessfulManifest: emptyCatalogBaseline("alpha"),
         plugins: {},
       },
       autoupdate: false,
@@ -317,6 +330,7 @@ test("returns undefined declaration state for absent and omitted enabled values"
         addedFromCwd: path.join(root, "project-added-from"),
         manifestPath: path.join(root, "project-alpha.json"),
         marketplaceRoot: path.join(root, "project-alpha"),
+        lastSuccessfulManifest: emptyCatalogBaseline("alpha"),
         plugins: {},
       },
       autoupdate: false,
@@ -382,6 +396,7 @@ test("uses valid local declarations after a malformed base config, with autoupda
         addedFromCwd: path.join(root, "project-added-from"),
         manifestPath: path.join(root, "project-alpha.json"),
         marketplaceRoot: path.join(root, "project-alpha"),
+        lastSuccessfulManifest: emptyCatalogBaseline("alpha"),
         plugins: {},
       },
       autoupdate: false,
@@ -424,6 +439,7 @@ test("uses valid base declarations when the local config is malformed, with auto
         addedFromCwd: path.join(root, "project-added-from"),
         manifestPath: path.join(root, "project-alpha.json"),
         marketplaceRoot: path.join(root, "project-alpha"),
+        lastSuccessfulManifest: emptyCatalogBaseline("alpha"),
         plugins: {},
       },
       autoupdate: false,
@@ -452,7 +468,7 @@ test("rejects a first-scope state failure before reading user scope", async (t) 
       assert.ok(error instanceof Error);
       assert.strictEqual(
         error.message,
-        `state.json at ${project.stateJsonPath} has an unsupported schema version`,
+        `state.json at ${project.stateJsonPath} has an unsupported schema version. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset to rebuild it.`,
       );
       return true;
     },
@@ -479,7 +495,7 @@ test("rejects a later user-scope state failure after reading project scope", asy
       assert.ok(error instanceof Error);
       assert.strictEqual(
         error.message,
-        `state.json at ${user.stateJsonPath} has an unsupported schema version`,
+        `state.json at ${user.stateJsonPath} has an unsupported schema version. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset to rebuild it.`,
       );
       return true;
     },

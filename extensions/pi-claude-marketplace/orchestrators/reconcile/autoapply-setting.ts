@@ -15,21 +15,26 @@
 // set then writes nothing.
 //
 // The write holds the scope's state lock, as every other config write does.
-// A base write runs the MIG-01 first-run migration first: a base config written
-// with only `autoapply` would otherwise stop the migration from capturing the
-// scope's recorded plugins. A local write reads no state. A held lock or a
-// failed write is one failed row named by the target file; a state.json that
-// cannot be read is one row named `state.json`.
+// D-NBC-06: a base write into an absent base config first plans the scope; when
+// that plan would uninstall a plugin or remove a marketplace, a base config
+// holding only `autoapply` would make the next `apply` remove them, so the set
+// refuses with the `{not found}` block the load and `pending` print and writes
+// nothing. A local write reads no state. A held lock or a failed write is one
+// failed row named by the target file; a state.json that cannot be read is one
+// row named `state.json`.
 //
 // NFR-5: offline. It names no git surface.
 
 import { mkdir } from "node:fs/promises";
 
 import { loadConfig } from "../../persistence/config-io.ts";
-import { effectiveAutoapply, loadAutoapplyFiles } from "../../persistence/config-merge.ts";
+import {
+  effectiveAutoapply,
+  loadAutoapplyFiles,
+  loadMergedScopeConfig,
+} from "../../persistence/config-merge.ts";
 import { writeAutoapplyConfig } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { migrateFirstRunConfig } from "../../persistence/migrate-config.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { errorMessage, StateLockHeldError } from "../../shared/errors.ts";
 import { notify, notifyAutoapplyStatus } from "../../shared/notification-dispatch.ts";
@@ -38,6 +43,8 @@ import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 
 import { notifyInvalidConfigs } from "./pending.ts";
+import { planReconcile, plansRemovalWithoutBaseConfig } from "./plan.ts";
+import { composeMissingBaseConfigCause } from "./reconcile.messaging.ts";
 
 import type { AutoapplyFile } from "../../persistence/config-merge.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
@@ -168,12 +175,15 @@ function notifySetFailure(
 type WriteOutcome =
   | { readonly kind: "written" }
   | { readonly kind: "invalid"; readonly files: readonly AutoapplyFile[] }
-  | { readonly kind: "state-unreadable"; readonly error: unknown };
+  | { readonly kind: "state-unreadable"; readonly error: unknown }
+  | { readonly kind: "base-config-missing" };
 
 /**
  * Writes `enabled` into `filePath` under the scope's lock. D-03: when any of
- * the four configs is invalid it writes nothing. A base write runs the MIG-01
- * migration first, which needs the scope's state; a local write reads none.
+ * the four configs is invalid it writes nothing. D-NBC-06: a base write reads
+ * the scope's state and plans it against the configs; when the base config is
+ * absent and that plan would remove something, it writes nothing. A local
+ * write reads no state.
  */
 async function writeUnderLock(
   cwd: string,
@@ -196,9 +206,12 @@ async function writeUnderLock(
         return { kind: "state-unreadable", error };
       }
 
-      // Every config is valid, so the migration writes the base config from
-      // the recorded state when it is absent, or leaves it as it is.
-      await migrateFirstRunConfig(loc, state);
+      const outcome = await loadMergedScopeConfig(loc);
+      if (
+        plansRemovalWithoutBaseConfig(outcome.base, planReconcile(outcome.merged, state, loc.scope))
+      ) {
+        return { kind: "base-config-missing" };
+      }
     }
 
     const current = await loadConfig(filePath);
@@ -237,6 +250,19 @@ export async function setAutoapply(
     // `loadState` wraps a JSON parse failure, so its cause carries the class.
     const cause: unknown = Reflect.get(Object(error), "cause") ?? error;
     notifySetFailure(opts, { scope, name: "state.json" }, narrowProbeError(cause), error);
+    return;
+  }
+
+  if (outcome.kind === "base-config-missing") {
+    // D-03: the block `pending` and the load print for the same scope.
+    notifyInvalidConfigs(opts.ctx, opts.run, [
+      {
+        scope,
+        filePath: loc.baseConfigJsonPath,
+        error: composeMissingBaseConfigCause(scope),
+        reason: "not found",
+      },
+    ]);
     return;
   }
 

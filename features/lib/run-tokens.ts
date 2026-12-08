@@ -30,9 +30,10 @@
  * `{read-only skill directory removal error}` also stands for its message with
  * each quoted path replaced by any path that ends in that segment, because
  * install shows that cause at a path where the step cannot make its call
- * (D-PL6-16). Only `{installation record save error}` also stands for its
- * message with any number on the quoted temporary file, because
- * write-file-atomic numbers that file differently on every run. A message can
+ * (D-PL6-16). Only `{installation record save error}` and
+ * `{mcp-adapter.json write error}` also stand for their message with any
+ * number on the quoted temporary file, because write-file-atomic numbers that
+ * file differently on every run. A message can
  * hold a sandbox path, so a result is projected through the error tokens
  * before any other. `{git output}` stands for the whole of git's own output in
  * a cause chain entry, `git printed: {git output}`, because git words its
@@ -43,6 +44,8 @@
  */
 
 import path from "node:path";
+
+import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 /** The values the tokens stand for in one scenario. */
 export interface RunTokens {
@@ -75,6 +78,12 @@ const PROJECT_DIR_TOKEN = "{project dir}";
 const AGENT_DIR_TOKEN = "{agent dir}";
 const GIT_HOST_TOKEN = "{git host}";
 const SCENARIO_TIME_TOKEN = "{scenario time}";
+const NEWER_SCHEMA_VERSION_TOKEN = "{newer schema version}";
+// The generation after this build's, as a warning or refusal text names it.
+const NEWER_SCHEMA_VERSION_TEXT = new RegExp(
+  String.raw`\bschema version ${STATE_SCHEMA_VERSION + 1}(?!\d)`,
+  "gu",
+);
 const UUID_TOKEN = "{uuid}";
 // A lowercase RFC 4122 UUID, as a clone's staging folder is named.
 const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gu;
@@ -101,6 +110,13 @@ export const READ_ONLY_SKILL_REMOVAL_ERROR_TOKEN = "{read-only skill directory r
  * because write-file-atomic numbers that file differently on every run.
  */
 export const INSTALLATION_RECORD_SAVE_ERROR_TOKEN = "{installation record save error}";
+
+/**
+ * The error token of a write of a scope's `mcp-adapter.json` whose directory
+ * is read-only. Like the installation record's, it matches its message with
+ * any number on the quoted temporary file (D-PG10-25).
+ */
+export const MCP_ADAPTER_WRITE_ERROR_TOKEN = "{mcp-adapter.json write error}";
 
 // Escapes `text` for a regular expression.
 function escapeRegExp(text: string): string {
@@ -157,6 +173,7 @@ function shorterErrorForm(token: string, standsFor: string): string | RegExp {
     case READ_ONLY_SKILL_REMOVAL_ERROR_TOKEN:
       return anyQuotedPathPattern(standsFor);
     case INSTALLATION_RECORD_SAVE_ERROR_TOKEN:
+    case MCP_ADAPTER_WRITE_ERROR_TOKEN:
       return anyTemporaryNumberPattern(standsFor);
     default:
       return cutQuotedPaths(standsFor);
@@ -220,14 +237,19 @@ export function projectGitOutputLines(text: string): string {
 
 /**
  * Projects the result value `value` of the field `key` back to tokens. A
- * `lastUpdatedAt` inside the scenario's window becomes `{scenario time}`.
+ * `lastUpdatedAt` inside the scenario's window becomes `{scenario time}`. A
+ * `found` that is the generation after this build's becomes
+ * `{newer schema version}`, the value the newer-schema step writes, which
+ * moves whenever the generation is raised (GEN-02), and so does that
+ * generation in the words `schema version <generation>` of any other value.
  * Otherwise a `causeChain` entry of git's output first reads that output as
  * `{git output}`. Then every occurrence of a recorded error message, then
  * of that message with its quoted paths cut, becomes its error token. For
  * `{read-only skill directory removal error}` alone, the cut paths can also
  * stand at any path that ends in the same segment (D-PL6-16), and for
- * `{installation record save error}` alone, the temporary file's number can be
- * any digits, in the message and in its cut form. Then every
+ * `{installation record save error}` and `{mcp-adapter.json write error}`
+ * alone, the temporary file's number can be any digits, in the message and in
+ * its cut form. Then every
  * occurrence of a sandbox directory becomes its token, every
  * occurrence of the git host's address becomes `{git host}`, every
  * occurrence of a revision's commit becomes its commit token, and every
@@ -242,7 +264,14 @@ export function projectTokens(key: string, value: string, tokens: RunTokens): st
     return SCENARIO_TIME_TOKEN;
   }
 
-  let projected = key === "causeChain" ? gitOutputToken(value) : value;
+  if (key === "found" && value === String(STATE_SCHEMA_VERSION + 1)) {
+    return NEWER_SCHEMA_VERSION_TOKEN;
+  }
+
+  let projected = (key === "causeChain" ? gitOutputToken(value) : value).replaceAll(
+    NEWER_SCHEMA_VERSION_TEXT,
+    `schema version ${NEWER_SCHEMA_VERSION_TOKEN}`,
+  );
   for (const [token, standsFor] of tokens.errors) {
     projected = projected
       .replaceAll(standsFor, token)

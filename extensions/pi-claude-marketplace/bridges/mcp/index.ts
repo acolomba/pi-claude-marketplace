@@ -16,13 +16,6 @@ export {
   replacePreparedMcp,
   rollbackMcpReplacement,
 } from "./stage.ts";
-export {
-  checkMcpAdapterConfig,
-  projectDisableStubNames,
-  readLegacyMcpOwners,
-  removeLegacyMcpEntries,
-  removeProjectDisableStubs,
-} from "./legacy.ts";
 export { unstageMcpServers } from "./unstage.ts";
 export { syncWithheldOptionServers } from "./option-withhold.ts";
 export type { RecordedOptionsReading } from "./option-withhold.ts";
@@ -31,9 +24,4 @@ export { builtinServerConfig } from "./builtin-entry.ts";
 export { readMcpJsonServerNamespaces } from "./builtin-overrides.ts";
 export { syncBuiltinRegistrations } from "./builtin-registration.ts";
 export type { McpSubstitutionContext } from "./substitute.ts";
-export type {
-  LegacyMcpOwner,
-  McpReplacement,
-  PreparedMcpStaging,
-  ProjectDisableStubOwner,
-} from "./types.ts";
+export type { McpReplacement, PreparedMcpStaging } from "./types.ts";

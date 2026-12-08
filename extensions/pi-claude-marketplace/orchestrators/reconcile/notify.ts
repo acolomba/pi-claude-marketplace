@@ -1249,15 +1249,11 @@ function applyMarketplaceOutcomeToBlock(
       // LAYER-06: the file heads its block with no status, so the one failed
       // row that carries the cause is the one error the tally counts, as in
       // the pending diff (T-55-02-01: the row is named by the basename).
-      block.plugins.push({
-        status: "failed",
-        name: outcome.basename,
-        reasons: ["invalid manifest"],
-        cause: outcome.cause,
-        // D-03/D-06: the layer error -> error, no reload.
-        severity: "error",
-        needsReload: false,
-      });
+      block.plugins.push(layerGapRow(outcome));
+      return block;
+    case "config-written":
+      // RST-06: the config file the reset wrote heads its own `added` block.
+      block.status = "added";
       return block;
   }
 }
@@ -1309,6 +1305,21 @@ function invalidBlockRow(
     reasons: [outcome.reason],
     ...(outcome.cause !== undefined && { cause: outcome.cause }),
     // D-03/D-06: a synthetic invalid-config child -> error, no reload.
+    severity: "error",
+    needsReload: false,
+  };
+}
+
+/** LAYER-06: the `(failed)` row of a layer gap, named by the file's basename. */
+function layerGapRow(
+  outcome: Extract<PerEntryOutcome, { kind: "layer-marketplace-gap" }>,
+): PluginFailedMessage {
+  return {
+    status: "failed",
+    name: outcome.basename,
+    reasons: ["invalid manifest"],
+    cause: outcome.cause,
+    // D-03/D-06: the layer error -> error, no reload.
     severity: "error",
     needsReload: false,
   };
@@ -1407,8 +1418,10 @@ export function failedRowFromOutcome(
  * marketplace add runs, built as `apply` builds them. An install or an install
  * refusal is named by its full `plugin@marketplace` key, because it renders
  * under the added marketplace's block rather than under its own. A scope read
- * that threw becomes `apply`'s `state.json` `(failed)` row. The step produces
- * nothing else, so every other kind maps to no row.
+ * that threw becomes `apply`'s `state.json` `(failed)` row, and a config that
+ * stopped the read pass becomes the `(failed)` row of each file `apply` names
+ * (CFG-03, LAYER-06, D-NBC-06). The step produces nothing else, so every other
+ * kind maps to no row.
  */
 export function dependencyInstallRows(
   outcomes: readonly PerEntryOutcome[],
@@ -1428,47 +1441,49 @@ export function dependencyInstallRows(
       return [invalidBlockRow(outcome)];
     }
 
+    if (outcome.kind === "layer-marketplace-gap") {
+      return [layerGapRow(outcome)];
+    }
+
     return [];
   });
 }
 
+/** The outcomes whose row is one plugin row under the marketplace block. */
+type PluginSubjectOutcome = Extract<
+  PerEntryOutcome,
+  {
+    kind:
+      | "plugin-installed"
+      | "plugin-backfilled"
+      | "plugin-uninstalled"
+      | "plugin-enabled"
+      | "plugin-disabled"
+      | "plugin-dependency-disabled"
+      | "plugin-install-failed"
+      | "plugin-uninstall-failed"
+      | "plugin-enable-failed"
+      | "plugin-disable-failed"
+      | "plugin-declarer-unreadable"
+      | "plugin-converged";
+  }
+>;
+
 /**
- * Apply a PLUGIN-subject outcome: one row pushed onto the block's children.
+ * The one row of a PLUGIN-subject outcome.
  *
  * WR-03: the return type is the exhaustiveness mechanism, not the narrowed
  * `outcome` parameter. TypeScript proves a `switch` exhaustive only when the
- * declared return type forces a value on every path, so this same switch in a
- * `void` function would let a newly-added `PerEntryOutcome` kind fall through
- * and silently drop the row. Answering with the mutated block makes that
- * TS2366 at the edit site. The caller discards the value.
+ * declared return type forces a value on every path, so a newly-added
+ * plugin-subject kind without a case is TS2366 at the edit site instead of a
+ * silently dropped row.
  */
-function applyPluginOutcomeToBlock(
-  block: MarketplaceBlock<ReconcileAppliedMsg>,
-  outcome: Extract<
-    PerEntryOutcome,
-    {
-      kind:
-        | "plugin-installed"
-        | "plugin-backfilled"
-        | "plugin-uninstalled"
-        | "plugin-enabled"
-        | "plugin-disabled"
-        | "plugin-dependency-disabled"
-        | "plugin-install-failed"
-        | "plugin-uninstall-failed"
-        | "plugin-enable-failed"
-        | "plugin-disable-failed"
-        | "plugin-declarer-unreadable"
-        | "plugin-converged";
-    }
-  >,
-): MarketplaceBlock<ReconcileAppliedMsg> {
+function pluginRowFromOutcome(outcome: PluginSubjectOutcome): ReconcileAppliedMsg {
   switch (outcome.kind) {
     case "plugin-installed":
       // D-03/D-06 realized install row; WARN-01 / D-86-03 raises it to warning
       // with the failure-class token when the outcome carries degradedKinds.
-      block.plugins.push(installedRowFromOutcome(outcome));
-      return block;
+      return installedRowFromOutcome(outcome);
     case "plugin-backfilled":
       // BFILL-01 / D-68-04 / D-08: `apply`'s growth move re-materialized the
       // plugin in place. The result's `installable` selects the row: a fully promoted
@@ -1476,18 +1491,16 @@ function applyPluginOutcomeToBlock(
       // `dependencies` for the soft-dep markers; a partial re-materialize (still
       // degraded) renders a `partially-installed` row. Both fold into THIS single
       // applied cascade -- no second notify() (RECON-04).
-      block.plugins.push(backfilledRowFromOutcome(outcome));
-      return block;
+      return backfilledRowFromOutcome(outcome);
     case "plugin-uninstalled":
-      block.plugins.push({
+      return {
         status: "uninstalled",
         name: outcome.plugin,
         ...(outcome.version !== undefined && { version: outcome.version }),
         // D-03/D-06: realized uninstall transition -> info, reloads.
         severity: "info",
         needsReload: true,
-      });
-      return block;
+      };
     case "plugin-enabled":
       // Reuse existing transition tokens (no new closed-set literal). The
       // enable branch re-materializes via runInstallLedger so the realized
@@ -1513,10 +1526,9 @@ function applyPluginOutcomeToBlock(
       // is one this enable's own ledger just produced, so it raises to
       // `warning` -- WARN-01 parity with the install row for the same ledger
       // run. Both are composed by `enabledRowFromOutcome`.
-      block.plugins.push(enabledRowFromOutcome(outcome));
-      return block;
+      return enabledRowFromOutcome(outcome);
     case "plugin-disabled":
-      block.plugins.push({
+      return {
         status: "disabled",
         name: outcome.plugin,
         ...(outcome.version !== undefined && { version: outcome.version }),
@@ -1532,10 +1544,9 @@ function applyPluginOutcomeToBlock(
         // D-03/D-06: a realized disable transition -> info, reloads.
         severity: "info",
         needsReload: true,
-      });
-      return block;
+      };
     case "plugin-dependency-disabled":
-      block.plugins.push({
+      return {
         status: "disabled",
         name: outcome.plugin,
         ...(outcome.version !== undefined && { version: outcome.version }),
@@ -1551,22 +1562,38 @@ function applyPluginOutcomeToBlock(
         // byte-frozen.
         severity: "warning",
         needsReload: true,
-      });
-      return block;
+      };
     case "plugin-install-failed":
     case "plugin-uninstall-failed":
     case "plugin-enable-failed":
     case "plugin-disable-failed":
-      block.plugins.push(failedRowFromOutcome(outcome));
-      return block;
+      return failedRowFromOutcome(outcome);
     case "plugin-declarer-unreadable":
-      block.plugins.push(declarerUnreadableRow(outcome));
-      return block;
+      return declarerUnreadableRow(outcome);
     case "plugin-converged":
       // D-08 / D-12: the row was composed where the move's verdict was read.
-      block.plugins.push(outcome.row);
-      return block;
+      return outcome.row;
   }
+}
+
+/**
+ * D-NBC-02 / DATA-01: the row with `data kept` after its own reasons, the
+ * order of uninstall's `{dependency pruned, data kept}`: first why the row
+ * went, then what was kept. `resolveRows` still appends the soft-dependency
+ * markers after the content reasons.
+ */
+function withDataKept(row: ReconcileAppliedMsg): ReconcileAppliedMsg {
+  return { ...row, reasons: [...(row.reasons ?? []), "data kept"] };
+}
+
+/** Apply a PLUGIN-subject outcome: one row pushed onto the block's children. */
+function applyPluginOutcomeToBlock(
+  block: MarketplaceBlock<ReconcileAppliedMsg>,
+  outcome: PluginSubjectOutcome,
+): MarketplaceBlock<ReconcileAppliedMsg> {
+  const row = pluginRowFromOutcome(outcome);
+  block.plugins.push(outcome.dataKept === true ? withDataKept(row) : row);
+  return block;
 }
 
 /**
@@ -1597,7 +1624,8 @@ type MarketplaceSubjectOutcome = Extract<
       | "mp-remove-partial"
       | "source-mismatch"
       | "invalid-block"
-      | "layer-marketplace-gap";
+      | "layer-marketplace-gap"
+      | "config-written";
   }
 >;
 
@@ -1611,6 +1639,7 @@ const MARKETPLACE_SUBJECT: Record<MarketplaceSubjectOutcome["kind"], true> = {
   "source-mismatch": true,
   "invalid-block": true,
   "layer-marketplace-gap": true,
+  "config-written": true,
 };
 
 const MARKETPLACE_SUBJECT_KINDS: ReadonlySet<string> = new Set(Object.keys(MARKETPLACE_SUBJECT));
@@ -1624,10 +1653,10 @@ function isMarketplaceSubject(outcome: PerEntryOutcome): outcome is MarketplaceS
  * applier.
  *
  * WR-03: every other kind reaches `applyPluginOutcomeToBlock`, whose parameter
- * names the plugin-subject kinds and whose return type makes its own switch
- * exhaustive, so a newly-added `PerEntryOutcome` kind fails to compile at this
- * call instead of silently dropping its row. A lookup rather than a switch
- * over every kind keeps the router under the cyclomatic limit.
+ * names the plugin-subject kinds, and `pluginRowFromOutcome`, whose return type
+ * makes its switch exhaustive, so a newly-added `PerEntryOutcome` kind fails to
+ * compile at this call instead of silently dropping its row. A lookup rather
+ * than a switch over every kind keeps the router under the cyclomatic limit.
  */
 function applyOutcomeToBlock(
   block: MarketplaceBlock<ReconcileAppliedMsg>,
@@ -1642,8 +1671,8 @@ function applyOutcomeToBlock(
  * Derive the renderable block-key subject from a per-entry outcome. Most
  * variants carry `marketplace`; the Y2 / Y4 cuts moved two subjects off
  * that field:
- *   - `invalid-block` and `layer-marketplace-gap` carry `basename` (the
- *     file basename, T-55-02-01).
+ *   - `invalid-block`, `layer-marketplace-gap`, and `config-written` carry
+ *     `basename` (the file basename, T-55-02-01).
  *   - `source-mismatch` of cause `"malformed-plugin-key"` carries `rawKey`
  *     (the raw user-typed config key, NOT a marketplace name).
  *
@@ -1652,7 +1681,11 @@ function applyOutcomeToBlock(
  * invalid-block rename.
  */
 function outcomeSubject(outcome: PerEntryOutcome): string {
-  if (outcome.kind === "invalid-block" || outcome.kind === "layer-marketplace-gap") {
+  if (
+    outcome.kind === "invalid-block" ||
+    outcome.kind === "layer-marketplace-gap" ||
+    outcome.kind === "config-written"
+  ) {
     return outcome.basename;
   }
 

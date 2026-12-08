@@ -146,10 +146,35 @@ export interface ScopeBytes {
 }
 
 /**
+ * The bytes of each config a scope can hold, by file name, base config first;
+ * `undefined` stands for a file that does not exist.
+ */
+export type ConfigBytes = readonly (readonly [string, Buffer | undefined])[];
+
+/**
  * Every entry under a scope's root, in path order: a directory as its path and
  * a trailing `/`, a file beside its bytes in base64, a link beside its target.
  */
 export type ScopeFiles = readonly (readonly [string, string])[];
+
+/**
+ * What a reset must rebuild in a scope, each list sorted (RST-05, RST-06): the
+ * marketplace names of `state.json`, each plugin record as `<id> enabled
+ * <value>`, the text of `claude-plugins.json` or `undefined` when it does not
+ * exist, each entry under the extension's `resources/` and `hooks/` folders as
+ * its path (a directory with a trailing `/`) and a file beside its bytes in
+ * base64, the file names of the `agents/` folder and of the saved workflows
+ * directory, and the server names of `mcp-adapter.json`.
+ */
+export interface ScopeInventory {
+  readonly marketplaces: readonly string[];
+  readonly plugins: readonly string[];
+  readonly config: string | undefined;
+  readonly artifacts: readonly string[];
+  readonly agents: readonly string[];
+  readonly workflows: readonly string[];
+  readonly adapterServers: readonly string[];
+}
 
 /**
  * What a scenario's profile Pi loads and trusts (D-CF1-15). It loads
@@ -219,6 +244,15 @@ export interface PiProfile {
    * before Pi starts, and the scenario's release removes it.
    */
   readonly reasoningModel?: true;
+  /**
+   * A directory under the sandbox project that the profile Pi runs in, so its
+   * working directory has a name the scenario chooses. It is one path
+   * segment, which keeps it inside the sandbox; `usePiWithProfile()` creates
+   * it, fails when it already exists, and the scenario's release removes it.
+   * The harness directory, the trust decision, and the built-in MCP setting
+   * stay those of the sandbox project.
+   */
+  readonly workingSubdirectory?: string;
 }
 
 /**
@@ -343,8 +377,13 @@ export class ScenarioWorld extends World {
   readonly rememberedScopeBytes = new Map<string, ScopeBytes>();
   // The installation record bytes the config steps remembered, by scope.
   readonly rememberedRecordBytes = new Map<string, Buffer>();
+  // The bytes of both configs the config steps remembered, by scope, so a
+  // command that rewrites the installation record can prove it wrote no config.
+  readonly rememberedConfigBytes = new Map<string, ConfigBytes>();
   // The entries of each scope tree the scope-state steps remembered, by scope.
   readonly rememberedScopeFiles = new Map<string, ScopeFiles>();
+  // What each scope held before a reset, which the reset must rebuild, by scope.
+  readonly rememberedScopeInventories = new Map<string, ScopeInventory>();
   private readonly completionSets = new Map<string, readonly PluginCompletion[]>();
   private readonly uncomparedCompletionSets = new Set<string>();
   // Cucumber builds the world before any `Before()` hook, so the
@@ -996,6 +1035,10 @@ export class ScenarioWorld extends World {
       this.onRelease(() => rm(marker, { force: true }));
     }
 
+    if (profile.workingSubdirectory !== undefined) {
+      await this.createWorkingSubdirectory(profile.workingSubdirectory);
+    }
+
     this.profileHarnessDirectory = harness;
     const { session, ...launch } = profile;
     if (session === undefined) {
@@ -1329,6 +1372,19 @@ export class ScenarioWorld extends World {
     assert.strictEqual(await readFile(file, "utf8"), text);
   }
 
+  // Creates the profile's working subdirectory under the sandbox project. A
+  // name of one path segment cannot leave the sandbox, and the non-recursive
+  // mkdir fails on a directory an earlier scenario left behind.
+  private async createWorkingSubdirectory(name: string): Promise<void> {
+    if (name === "" || name === "." || name === ".." || /[/\\]/.test(name)) {
+      throw new Error(`the working subdirectory ${JSON.stringify(name)} is not one path segment`);
+    }
+
+    const directory = path.join(currentRun().sandbox.cwd, name);
+    await mkdir(directory);
+    this.onRelease(() => rm(directory, { recursive: true, force: true }));
+  }
+
   // What a TUI adds to run the scripted model: the model's extension, its
   // selection, the readiness text Pi then prints, and the temporary directory
   // of the profile Pi, whose harness the model reads.
@@ -1460,7 +1516,11 @@ export class ScenarioWorld extends World {
       inLoadOrder(launch.companions).map((name) => resolveCompanion(name)),
     );
     const hookGate = await openHookGate(harness);
-    const pi = await PiProcess.start(sandbox, profileGitEnvironment(launch), {
+    const piSandbox =
+      launch.workingSubdirectory === undefined
+        ? sandbox
+        : { ...sandbox, cwd: path.join(sandbox.cwd, launch.workingSubdirectory) };
+    const pi = await PiProcess.start(piSandbox, profileGitEnvironment(launch), {
       extensions: [
         SCRIPTED_MODEL_EXTENSION,
         REGISTRY_PROBE_EXTENSION,

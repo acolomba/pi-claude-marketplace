@@ -104,10 +104,9 @@ const DEFAULT_COMPILE_CACHE = "/tmp/jiti";
 // shutdown of the old connections causes; the margin covers a loaded CI runner.
 const STUB_EXIT_TIMEOUT_MS = 10_000;
 
-// How the reset removes a sandbox entry. A load that reads the state file of
-// an older release saves the migrated state without waiting for the save
-// (`loadState`), so a save of the last scenario can still write into a
-// directory that the reset removes. `rm` then fails with ENOTEMPTY and tries
+// How the reset removes a sandbox entry. A write that the last scenario's Pi
+// started without waiting for it can still land in a directory that the reset
+// removes. `rm` then fails with ENOTEMPTY and tries
 // again, up to 10 times, 50 ms later each time. On macOS under load the save
 // lasts long enough to meet the removal.
 const RESET_REMOVAL = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 } as const;

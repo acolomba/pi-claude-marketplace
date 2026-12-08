@@ -60,11 +60,6 @@
 // through `dependency-index.ts` (memoized manifest cache + warm clone cache
 // only, D-05-06), and that leaf is gated beside it.
 //
-// PU-6 (legacy state migration): handled by persistence/migrate.ts at load
-// time (ST-4/ST-5). No new code needed here -- a state record missing
-// `resources.agents` / `resources.mcpServers` is normalized to [] by
-// loadState BEFORE the withStateGuard closure observes it.
-//
 // API parameter shape note: `run` is required because every emission renders
 // from the command run's one soft-dep snapshot (D-05). The uninstalled variant
 // has no `dependencies` field by construction (D-15-02 / MSG-SD-3), so the

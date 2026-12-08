@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # External Integrations
 
-**Analysis Date:** 2026-11-30
+**Analysis Date:** 2026-12-07
 
 ## APIs & External Services
 
@@ -22,7 +22,7 @@ last_mapped_at: 2026-10-05
 - None -- no external database. State is plain JSON on the local filesystem
 
 **File Storage:**
-- Local filesystem only, scope-rooted under `~/.pi/agent/` (user scope) or `<cwd>/.pi/` (project scope), addressed exclusively through `extensions/pi-claude-marketplace/persistence/locations.ts`'s `ScopedLocations` bundle. Key files: `pi-claude-marketplace/state.json`, `agents/agents-index.json`, `mcp.json`, `claude-plugins.json`/`claude-plugins.local.json`
+- Local filesystem only, scope-rooted under `~/.pi/agent/` (user scope) or `<cwd>/.pi/` (project scope), addressed exclusively through `extensions/pi-claude-marketplace/persistence/locations.ts`'s `ScopedLocations` bundle. Key files: `pi-claude-marketplace/state.json`, `agents/agents-index.json`, `mcp-adapter.json`, `claude-plugins.json`/`claude-plugins.local.json`, and the `mcp.json` that only reset rewrites, to remove the entries an earlier release marked (RST-05)
 - Git clones are cached on disk under the scope's extension root: a marketplace checkout under `sources/<marketplace>/`, a git-source plugin mirror under `plugin-clones/<key>/`. A refresh stages its new clone in `sources-staging/` and keeps the old one in `sources-backup/` or `plugin-clones-backup/` until the swap ends (D-SG-10)
 
 **Caching:**
@@ -75,4 +75,4 @@ last_mapped_at: 2026-10-05
 
 ---
 
-*Integration audit: 2026-11-30*
+*Integration audit: 2026-12-07*

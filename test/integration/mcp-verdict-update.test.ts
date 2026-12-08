@@ -1,12 +1,11 @@
 // test/integration/mcp-verdict-update.test.ts
 //
-// Four internal cases (ITSCOPE-01) of a stored record field (D-P3-02,
-// MREC-03). Each case runs the real update, reinstall, or disabled update in a
-// hermetic home and reads the saved state.json: the swap's final write stores
-// the neutral MCP verdict with `compatibilityBasis: "neutral"`, a reinstall
-// of a record an earlier release wrote does the same, a failed update keeps
-// the basis that its intent mark carries, and a repeated disabled update
-// leaves the bytes of state.json as they were. No command shows
+// Three internal cases (ITSCOPE-01) of a stored record field (D-P3-02,
+// MREC-03). Each case runs the real update or disabled update in a hermetic
+// home and reads the saved state.json: the swap's final write stores the
+// neutral MCP verdict with `compatibilityBasis: "neutral"`, a failed update
+// keeps the basis that its intent mark carries, and a repeated disabled
+// update leaves the bytes of state.json as they were. No command shows
 // `compatibilityBasis`; the update rows a user sees are in
 // `features/mcp-server/verdict-update.feature`.
 
@@ -27,10 +26,7 @@ import {
 } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { createPluginUpdateOperations } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/update-flow.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import {
-  loadState,
-  saveState,
-} from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { loadState } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { withHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
@@ -104,21 +100,10 @@ async function savedHello(cwd: string) {
   return record;
 }
 
-/** Rewrites the saved record as a build before D-P3-02 left it: no basis. */
-async function dropBasis(cwd: string): Promise<void> {
-  const locations = locationsFor("project", cwd);
-  const state = await loadState(locations.extensionRoot);
-  const record = state.marketplaces.mp?.plugins.hello;
-  assert.ok(record !== undefined);
-  delete record.compatibilityBasis;
-  await saveState(locations.extensionRoot, state);
-}
-
 test("D-P3-02: an update to a version that adds a bare-elicitation server stores the neutral verdict with its basis", async () => {
   await withHermeticEnvironment("mcp-verdict-update-swap-", async ({ cwd }) => {
     // arrange
     const pluginRoot = await installHello(cwd);
-    await dropBasis(cwd);
     await publishHello(pluginRoot, "1.1.0", { srv: STDIO, asker: ASKER });
 
     // act
@@ -147,29 +132,6 @@ test("D-P3-02: an update to a version that adds a bare-elicitation server stores
           { name: "asker", config: ASKER },
         ],
       },
-    );
-  });
-});
-
-test("D-P3-02: a reinstall of a legacy record stores the neutral verdict with its basis", async () => {
-  await withHermeticEnvironment("mcp-verdict-update-reinstall-", async ({ cwd }) => {
-    // arrange
-    const pluginRoot = await installHello(cwd);
-    await publishHello(pluginRoot, "1.0.0", { srv: STDIO, asker: ASKER });
-    await dropBasis(cwd);
-
-    // act
-    await operations().reinstall({ ...makeCtx().session, ...AT_PROJECT, cwd });
-
-    // assert
-    const record = await savedHello(cwd);
-    assert.deepStrictEqual(
-      {
-        version: record.version,
-        compatibility: record.compatibility,
-        compatibilityBasis: record.compatibilityBasis,
-      },
-      { version: "1.0.0", compatibility: NEUTRAL_WITH_SKILL, compatibilityBasis: "neutral" },
     );
   });
 });
@@ -218,7 +180,6 @@ test("D-P3-02: a disabled update stores the neutral verdict with its basis, and 
     const pluginRoot = await installHello(cwd);
     const { setPluginEnabled, updatePlugins } = operations();
     await setPluginEnabled({ ...makeCtx().session, ...AT_PROJECT, cwd, enable: false });
-    await dropBasis(cwd);
     await publishHello(pluginRoot, "1.1.0", { srv: STDIO, asker: ASKER });
     const { stateJsonPath } = locationsFor("project", cwd);
 

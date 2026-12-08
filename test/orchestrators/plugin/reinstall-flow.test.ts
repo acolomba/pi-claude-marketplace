@@ -39,6 +39,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
@@ -55,6 +56,7 @@ import {
   createRemovalOps,
   pathExists,
 } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createGitOpsFake } from "../../platform/git-ops-fake.ts";
@@ -284,7 +286,7 @@ async function seedMarketplace(opts: {
   const state = await loadState(locations.extensionRoot);
   const previousMarketplace = state.marketplaces[marketplaceName];
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       ...state.marketplaces,
       [marketplaceName]: {
@@ -293,6 +295,7 @@ async function seedMarketplace(opts: {
         source: pathSource(`./${path.basename(opts.marketplaceRoot)}`),
         addedFromCwd: opts.cwd,
         manifestPath,
+        lastSuccessfulManifest: await readFile(manifestPath, "utf8"),
         marketplaceRoot: opts.marketplaceRoot,
         plugins: previousMarketplace?.plugins ?? {},
       },
@@ -585,6 +588,7 @@ async function seedLegacyReinstall(cwd: string, coexist: boolean) {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   };
@@ -672,6 +676,7 @@ for (const coexist of [false, true]) {
         const sourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
         const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
         const sourceBytes = `---\nname: ${agent.sourceName}\ndescription: ${agent.description}\ntools: Read,Grep\n---\n\n${agent.body}`;
+        const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
         expectedEntries.push({
           plugin: "hello",
           marketplace: "mp",
@@ -683,11 +688,9 @@ for (const coexist of [false, true]) {
           droppedFields: [],
           droppedTools: [],
           warnings: [],
+          ...sameGrantForms(frontmatter),
         });
-        assert.strictEqual(
-          await readFile(targetPath, "utf8"),
-          `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\n${agent.body}`,
-        );
+        assert.strictEqual(await readFile(targetPath, "utf8"), `${frontmatter}\n${agent.body}`);
       }
 
       const expectedIndex = { schemaVersion: 1, agents: expectedEntries };
@@ -833,6 +836,7 @@ test("AGENT-01: reinstall preserves legacy bytes and state when another plugin o
       droppedFields: [],
       droppedTools: [],
       warnings: [],
+      ...sameGrantForms(PLAIN_BLOCK),
     };
     await writeFile(
       locations.agentsIndexPath,
@@ -943,7 +947,8 @@ async function seedEarlierOrdinaryAgentReinstall(t: TestContext) {
   });
   const sourcePath = path.join(pluginRoot, "agents", "bot.md");
   const target = path.join(locations.agentsDir, "pi-claude-marketplace-hello-bot.md");
-  const earlierBytes = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nasync: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\nBody.\n`;
+  const earlierFrontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nasync: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  const earlierBytes = `${earlierFrontmatter}\nBody.\n`;
   await writeFile(target, earlierBytes);
   const earlierIndex: AgentsIndex = {
     schemaVersion: 1,
@@ -959,6 +964,7 @@ async function seedEarlierOrdinaryAgentReinstall(t: TestContext) {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(earlierFrontmatter),
       },
     ],
   };
@@ -985,10 +991,8 @@ async function assertOrdinaryAgentReinstalled(
   fixture: Awaited<ReturnType<typeof seedEarlierOrdinaryAgentReinstall>>,
 ): Promise<void> {
   const { locations, sourcePath, target } = fixture;
-  assert.strictEqual(
-    await readFile(target, "utf8"),
-    `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\nBody.\n`,
-  );
+  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  assert.strictEqual(await readFile(target, "utf8"), `${frontmatter}\nBody.\n`);
   assert.deepStrictEqual(JSON.parse(await readFile(locations.agentsIndexPath, "utf8")), {
     schemaVersion: 1,
     agents: [
@@ -1005,6 +1009,7 @@ async function assertOrdinaryAgentReinstalled(
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(frontmatter),
       },
     ],
   });
@@ -3179,7 +3184,7 @@ test("GAP-14 / UPR-04: a reinstall whose record was removed from state fails as 
       // arrange
       // Install a plugin then remove it from state so reinstall finds no record.
       const locations = locationsFor("project", cwd);
-      await seedMarketplace({
+      const seeded = await seedMarketplace({
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
         resources: { skill: "old" },
@@ -3187,7 +3192,7 @@ test("GAP-14 / UPR-04: a reinstall whose record was removed from state fails as 
       });
       // Clear the plugins map so the plugin appears 'not installed'.
       await saveState(locations.extensionRoot, {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: {
             name: "mp",
@@ -3195,6 +3200,7 @@ test("GAP-14 / UPR-04: a reinstall whose record was removed from state fails as 
             source: pathSource("./mp-src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
+            lastSuccessfulManifest: await readFile(seeded.manifestPath, "utf8"),
             marketplaceRoot: path.join(cwd, "mp-src"),
             plugins: {},
           },
@@ -4770,18 +4776,16 @@ async function seedInstalledGitSourcePlugin(opts: {
 
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: opts.marketplaceName,
-      plugins: [{ name: opts.pluginName, source: opts.source }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: opts.marketplaceName,
+    plugins: [{ name: opts.pluginName, source: opts.source }],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.marketplaceName]: {
         name: opts.marketplaceName,
@@ -4789,6 +4793,7 @@ async function seedInstalledGitSourcePlugin(opts: {
         source: pathSource("./mp-src"),
         addedFromCwd: opts.cwd,
         manifestPath,
+        lastSuccessfulManifest: catalog,
         marketplaceRoot,
         plugins: {},
       },
@@ -5386,15 +5391,13 @@ async function seedUnpinnedGitRecord(opts: {
   const marketplaceRoot = path.join(opts.cwd, "mp-src");
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "gp", source: opts.source }] }),
-  );
+  const catalog = JSON.stringify({ name: "mp", plugins: [{ name: "gp", source: opts.source }] });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -5402,10 +5405,11 @@ async function seedUnpinnedGitRecord(opts: {
         source: pathSource("./mp-src"),
         addedFromCwd: opts.cwd,
         manifestPath,
+        lastSuccessfulManifest: catalog,
         marketplaceRoot,
         plugins: {
           gp: {
-            version: `sha-${opts.resolvedSha.slice(0, 12)}`,
+            version: opts.resolvedSha.slice(0, 12),
             resolvedSource: opts.resolvedSource,
             resolvedSha: opts.resolvedSha,
             compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
@@ -5421,6 +5425,12 @@ async function seedUnpinnedGitRecord(opts: {
             provenance: "explicit",
             installedAt: "2026-01-01T00:00:00.000Z",
             updatedAt: "2026-01-01T00:00:00.000Z",
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },
@@ -5474,7 +5484,7 @@ test("GIT-01 / D-18-04 / D-18-11: an unpinned reinstall of a record on the mirro
         marketplace: "mp",
         scope: "project",
         version: "9.9.9",
-        fromVersion: "sha-b2c3d4e5f607",
+        fromVersion: "b2c3d4e5f607",
         fromCommit: "b2c3d4e5f60718293a4b5c6d7e8f90123456789a",
         toCommit: "b2c3d4e5f60718293a4b5c6d7e8f90123456789a",
         stagedAgentNames: [],
@@ -5557,7 +5567,7 @@ test("REI-04 / D-18-04: an unpinned reinstall copies the commit the mirror last 
         marketplace: "mp",
         scope: "project",
         version: "9.9.9",
-        fromVersion: "sha-b2c3d4e5f607",
+        fromVersion: "b2c3d4e5f607",
         fromCommit: "b2c3d4e5f60718293a4b5c6d7e8f90123456789a",
         toCommit: "c3d4e5f60718293a4b5c6d7e8f90123456789abc",
         stagedAgentNames: [],
@@ -5686,7 +5696,7 @@ test("D-18-04 / SRC-01: an unpinned reinstall whose mirror clone fails fails wit
         name: "gp",
         marketplace: "mp",
         scope: "project",
-        fromVersion: `sha-${GIT_SOURCE_SHA.slice(0, 12)}`,
+        fromVersion: GIT_SOURCE_SHA.slice(0, 12),
         notes: ["network unreachable: clone"],
         reasons: [],
         cause: cloneFailure,
@@ -7421,7 +7431,7 @@ test(
         await mkdir(locations.extensionRoot, { recursive: true });
 
         const presentState = await serializedStateBytes({
-          schemaVersion: 2,
+          schemaVersion: STATE_SCHEMA_VERSION,
           marketplaces: {
             mp: {
               name: "mp",
@@ -7429,12 +7439,16 @@ test(
               source: pathSource("./mp-src"),
               addedFromCwd: cwd,
               manifestPath: path.join(cwd, "marketplace.json"),
+              lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
               marketplaceRoot: cwd,
               plugins: {},
             },
           },
         });
-        const removedState = await serializedStateBytes({ schemaVersion: 2, marketplaces: {} });
+        const removedState = await serializedStateBytes({
+          schemaVersion: STATE_SCHEMA_VERSION,
+          marketplaces: {},
+        });
 
         const userLocations = locationsFor("user", cwd);
         await mkdir(userLocations.extensionRoot, { recursive: true });

@@ -123,7 +123,6 @@ import {
   StateLockHeldError,
   composeErrorWithCauseChain,
   errorMessage,
-  isErrnoException,
   rethrowInvalidGitHubBaseUrl,
   withoutCleanupLeaks,
 } from "../../shared/errors.ts";
@@ -438,40 +437,10 @@ function dependencyRowKey(scope: Scope, name: string): string {
 }
 
 /**
- * Reads the pre-fetch comparison for a git record without a saved baseline.
- * A manifest that is missing or invalid gives no comparison, so the refresh
- * counts as changed once the fetched manifest validates. D-07: a later update
- * can succeed once the source is fixed. Any other read failure (EACCES, EIO,
- * EISDIR) fails the refresh.
+ * Parses the saved baseline. A baseline that does not parse refuses the
+ * refresh as unreadable before any source read or fetch.
  */
-async function manifestContentKey(
-  record: ExtensionState["marketplaces"][string],
-): Promise<string | undefined> {
-  try {
-    return (await loadMarketplaceManifestDocument(recordedManifestPath(record))).comparisonJson;
-  } catch (err) {
-    // The fetched manifest is still validated, so an invalid one fails there.
-    if (
-      err instanceof InvalidMarketplaceManifestError ||
-      (isErrnoException(err) && err.code === "ENOENT")
-    ) {
-      return undefined;
-    }
-
-    throw err;
-  }
-}
-
-/**
- * Parses the comparison text, or returns undefined when there is none. A saved
- * baseline that does not parse refuses the refresh as unreadable before any
- * source read or fetch.
- */
-function parseBaseline(name: string, text: string | undefined): unknown {
-  if (text === undefined) {
-    return undefined;
-  }
-
+function parseBaseline(name: string, text: string): unknown {
   try {
     return JSON.parse(text);
   } catch (cause) {
@@ -513,7 +482,7 @@ async function refreshGitSource(
     liveDir,
     backupDir: await locations.sourceBackupDir(name),
     stagingDir: await locations.sourceSwapStagingDir(name),
-    ...marketplaceRefreshPlans(source, args.gitHubSsh, { liveDir, gitOps }),
+    ...marketplaceRefreshPlans(source, args.gitHubSsh),
     notes: args.cloneNotes,
     subject: name,
     surface: "marketplace",
@@ -610,12 +579,7 @@ async function refreshRecord(
     // D-PL5-28: Claude Code checks the recorded name before it refreshes, so a
     // refused record makes no request.
     assertRecordedMarketplaceName(name, source);
-    // A local legacy record has no historical content to compare. Its first
-    // successful refresh establishes the baseline and reports a change.
-    const preKey =
-      record.lastSuccessfulManifest ??
-      (source.kind === "path" ? undefined : await manifestContentKey(record));
-    const baseline = parseBaseline(name, preKey);
+    const baseline = parseBaseline(name, record.lastSuccessfulManifest);
     if (source.kind === "github" || source.kind === "url") {
       // MU-5: the retry hint applies once the new clone is the live checkout.
       const kept = keptRefresh(
@@ -646,8 +610,7 @@ async function refreshRecord(
     const document = await loadMarketplaceManifestDocument(recordedManifestPath(record));
     refuseReservedRefreshName(document.manifest.name, name, source);
 
-    const changed =
-      preKey === undefined || !isDeepStrictEqual(baseline, JSON.parse(document.comparisonJson));
+    const changed = !isDeepStrictEqual(baseline, JSON.parse(document.comparisonJson));
 
     record.lastSuccessfulManifest = document.comparisonJson;
     // lastUpdatedAt is stamped on EVERY refresh (used elsewhere); it is

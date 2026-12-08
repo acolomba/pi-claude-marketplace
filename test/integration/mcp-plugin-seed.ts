@@ -2,19 +2,15 @@
 // notifications are recorded, and a path marketplace holding one plugin with
 // one MCP server.
 
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import {
-  createHooksRouting,
-  createHooksRuntime,
-  readHooksJson,
-} from "../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { pathSource } from "../../extensions/pi-claude-marketplace/domain/source.ts";
-import { createInstallOperation } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { openNotificationRun } from "../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import { emptyPiInventory } from "../platform/pi-inventory-seed.ts";
 
@@ -88,18 +84,16 @@ export async function seedMcpPlugin(
   );
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: "mp",
-      plugins: [{ name: "hello", source: "./plugins/hello", version: "1.0.0" }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [{ name: "hello", source: "./plugins/hello", version: "1.0.0" }],
+  });
+  await writeFile(manifestPath, catalog);
   for (const scope of scopes) {
     const locations = locationsFor(scope, cwd);
     await mkdir(locations.extensionRoot, { recursive: true });
     await saveState(locations.extensionRoot, {
-      schemaVersion: 1,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -108,6 +102,7 @@ export async function seedMcpPlugin(
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot,
+          lastSuccessfulManifest: catalog,
           plugins: {},
         },
       },
@@ -115,37 +110,4 @@ export async function seedMcpPlugin(
   }
 
   return pluginRoot;
-}
-
-/**
- * Reproduces what the released builds left on disk: installs `hello@mp` at
- * `scope` through the real install, keeps the bytes it wrote to
- * `mcp-adapter.json`, then deletes that file and writes `legacyEntry` with the
- * plugin's marker into the scope's `mcp.json` under the declared name `srv`.
- * `server` is the plugin's declared `srv`, as `seedMcpPlugin` takes it.
- */
-export async function seedLegacyMcpInstall(
-  cwd: string,
-  scope: Scope,
-  legacyEntry: Readonly<Record<string, unknown>>,
-  server?: Readonly<Record<string, unknown>>,
-): Promise<{ pluginRoot: string; freshAdapterBytes: Buffer }> {
-  const pluginRoot = await seedMcpPlugin(cwd, [scope], server);
-  const locations = locationsFor(scope, cwd);
-  const hooksRouting = createHooksRouting(createHooksRuntime(), { readHooksJson });
-  await createInstallOperation(
-    hooksRouting,
-    createCompletionCache(),
-  )({ ...makeCtx().session, scope, cwd, marketplace: "mp", plugin: "hello" });
-  const freshAdapterBytes = await readFile(locations.mcpAdapterJsonPath);
-  await rm(locations.mcpAdapterJsonPath);
-  await writeFile(
-    locations.mcpJsonPath,
-    JSON.stringify({
-      mcpServers: {
-        srv: { ...legacyEntry, _piClaudeMarketplace: { plugin: "hello", marketplace: "mp" } },
-      },
-    }),
-  );
-  return { pluginRoot, freshAdapterBytes };
 }

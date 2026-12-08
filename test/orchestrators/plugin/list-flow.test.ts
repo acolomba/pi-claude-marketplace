@@ -44,6 +44,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { narrowUnsupportedKinds } from "../../../extensions/pi-claude-marketplace/shared/probe-classifiers.ts";
 import {
@@ -349,12 +350,16 @@ async function seedMarketplace(opts: SeedMarketplaceOpts): Promise<void> {
   await mkdir(path.join(mpRoot, ".claude-plugin"), { recursive: true });
 
   let manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
+  const emptyCatalog = JSON.stringify({ name: mpName, plugins: [] });
+  let baseline = emptyCatalog;
   if (manifest !== undefined) {
-    await writeFile(manifestPath, JSON.stringify(manifest), "utf8");
+    baseline = JSON.stringify(manifest);
+    await writeFile(manifestPath, baseline, "utf8");
   }
 
   if (opts.manifestPathOverride !== undefined) {
     manifestPath = opts.manifestPathOverride;
+    baseline = emptyCatalog;
   }
 
   // Create installable plugin source dirs so resolver probes succeed.
@@ -374,6 +379,7 @@ async function seedMarketplace(opts: SeedMarketplaceOpts): Promise<void> {
     addedFromCwd: cwd,
     manifestPath,
     marketplaceRoot: mpRoot,
+    lastSuccessfulManifest: baseline,
     plugins,
   };
   if (opts.autoupdate !== undefined) {
@@ -392,7 +398,7 @@ async function seedMarketplace(opts: SeedMarketplaceOpts): Promise<void> {
 test("CMC-10: exact zero-row notification ignores an ambient Pi agent directory", async (t) => {
   const { agentDir: ambientAgentDir } = await createHermeticEnvironment(t, "plug-list-ambient-");
   await saveState(locationsFor("user", "/ambient-cwd").extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       ambient: {
         name: "ambient",
@@ -401,6 +407,7 @@ test("CMC-10: exact zero-row notification ignores an ambient Pi agent directory"
         addedFromCwd: "/ambient-cwd",
         manifestPath: "/ambient-marketplace/.claude-plugin/marketplace.json",
         marketplaceRoot: "/ambient-marketplace",
+        lastSuccessfulManifest: JSON.stringify({ name: "ambient", plugins: [] }),
         plugins: {},
       },
     },
@@ -1597,7 +1604,7 @@ test("FSTAT-02 / FSTAT-04: same-name partially-installed + partially-upgradable 
     const projectLocations = locationsFor("project", cwd);
     await mkdir(projectLocations.extensionRoot, { recursive: true });
     await saveState(projectLocations.extensionRoot, {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp1: {
           name: "mp1",
@@ -1606,6 +1613,7 @@ test("FSTAT-02 / FSTAT-04: same-name partially-installed + partially-upgradable 
           addedFromCwd: cwd,
           manifestPath: sharedManifestPath,
           marketplaceRoot: sharedMpRoot,
+          lastSuccessfulManifest: await readFile(sharedManifestPath, "utf8"),
           plugins: {
             fi: {
               version: "1.0.0",
@@ -1630,6 +1638,12 @@ test("FSTAT-02 / FSTAT-04: same-name partially-installed + partially-upgradable 
               provenance: "explicit",
               installedAt: "2026-01-01T00:00:00.000Z",
               updatedAt: "2026-01-01T00:00:00.000Z",
+              hookEntries: [],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
             },
             fu: {
               version: "1.0.0",
@@ -1649,6 +1663,12 @@ test("FSTAT-02 / FSTAT-04: same-name partially-installed + partially-upgradable 
               provenance: "explicit",
               installedAt: "2026-01-01T00:00:00.000Z",
               updatedAt: "2026-01-01T00:00:00.000Z",
+              hookEntries: [],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
             },
           },
         },
@@ -2219,7 +2239,7 @@ test("CR-01 / G-21-01: project-scope plugin under a CLONED user marketplace fold
     const projectLocations = locationsFor("project", cwd);
     await mkdir(projectLocations.extensionRoot, { recursive: true });
     await saveState(projectLocations.extensionRoot, {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp1: {
           name: "mp1",
@@ -2229,6 +2249,7 @@ test("CR-01 / G-21-01: project-scope plugin under a CLONED user marketplace fold
           manifestPath: sharedManifestPath,
           // CLONE: same marketplaceRoot as the user-scope record.
           marketplaceRoot: sharedMpRoot,
+          lastSuccessfulManifest: await readFile(sharedManifestPath, "utf8"),
           plugins: {
             alpha: {
               version: "1.0.0",
@@ -2249,6 +2270,12 @@ test("CR-01 / G-21-01: project-scope plugin under a CLONED user marketplace fold
               provenance: "explicit",
               installedAt: "2026-01-01T00:00:00.000Z",
               updatedAt: "2026-01-01T00:00:00.000Z",
+              hookEntries: [],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
             },
           },
         },
@@ -2318,6 +2345,7 @@ async function seedFoldedInstallations(home: string, cwd: string): Promise<void>
     installablePluginDirs: ["alpha", "beta", "gamma"],
   });
   const sharedMpRoot = path.join(userRoot, "marketplaces", "mp1");
+  const sharedManifestPath = path.join(sharedMpRoot, ".claude-plugin", "marketplace.json");
   const projectLocations = locationsFor("project", cwd);
   await mkdir(projectLocations.extensionRoot, { recursive: true });
   await mergeMarketplaceIntoState(projectLocations.extensionRoot, "mp1", {
@@ -2325,8 +2353,9 @@ async function seedFoldedInstallations(home: string, cwd: string): Promise<void>
     scope: "project",
     source: pathSource("./mp1-src"),
     addedFromCwd: cwd,
-    manifestPath: path.join(sharedMpRoot, ".claude-plugin", "marketplace.json"),
+    manifestPath: sharedManifestPath,
     marketplaceRoot: sharedMpRoot,
+    lastSuccessfulManifest: await readFile(sharedManifestPath, "utf8"),
     plugins: {
       alpha: buildInstalledPluginRecord(
         { version: "1.0.0" },
@@ -4258,7 +4287,7 @@ async function seedFoldedProjectClone(opts: {
   const projectLocations = locationsFor("project", opts.cwd);
   await mkdir(projectLocations.extensionRoot, { recursive: true });
   await saveState(projectLocations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp1: {
         name: "mp1",
@@ -4267,6 +4296,7 @@ async function seedFoldedProjectClone(opts: {
         addedFromCwd: opts.cwd,
         manifestPath: opts.manifestPath,
         marketplaceRoot: opts.marketplaceRoot,
+        lastSuccessfulManifest: JSON.stringify({ name: "mp1", plugins: [] }),
         plugins: {
           [opts.pluginName]: {
             version: opts.version,
@@ -4287,6 +4317,12 @@ async function seedFoldedProjectClone(opts: {
             provenance: "explicit",
             installedAt: "2026-01-01T00:00:00.000Z",
             updatedAt: "2026-01-01T00:00:00.000Z",
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },

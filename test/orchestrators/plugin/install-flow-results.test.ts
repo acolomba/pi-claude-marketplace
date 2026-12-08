@@ -27,6 +27,7 @@ import {
   writeReEnabledCascadeMemberConfigEntries,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-results.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
   InvalidGitHubBaseUrlError,
@@ -77,13 +78,19 @@ function pluginRecord(overrides: Partial<PluginInstallRecord> = {}): PluginInsta
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-02T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     ...overrides,
   };
 }
 
 function stateWith(record: PluginInstallRecord, sourceRoot = "/market"): ExtensionState {
   return {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -92,6 +99,7 @@ function stateWith(record: PluginInstallRecord, sourceRoot = "/market"): Extensi
         addedFromCwd: "/workspace",
         manifestPath: path.join(sourceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: sourceRoot,
+        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
         plugins: { app: record },
       },
     },
@@ -480,7 +488,7 @@ describe("promotion", () => {
     const outcomes = await Promise.all([
       promoteDependencyRecord({
         ...baseArgs,
-        state: { schemaVersion: 3, marketplaces: {} },
+        state: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
       }),
       promoteDependencyRecord({ ...baseArgs, state: stateWith(records[1]) }),
       promoteDependencyRecord({
@@ -501,6 +509,9 @@ describe("promotion", () => {
     const { ctx, run } = makeCtx();
     const record = pluginRecord({
       provenance: "dependency",
+      mcpServerConfigs: [
+        { name: "mcp", config: { type: "sse", url: "https://mcp.example.com/sse" } },
+      ],
       resources: { ...EMPTY_RESOURCES, agents: ["agent"], mcpServers: ["mcp"] },
     });
 
@@ -624,7 +635,7 @@ describe("promotion", () => {
       JSON.stringify({ name: "app", version: "1.2.3", userConfig }),
     );
     const state: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: { mp: { ...marketplace, name: "mp" } },
     };
     const sink: CascadeFailureSink = { mcpConfigNotices: [] };
@@ -683,7 +694,7 @@ describe("promotion", () => {
       JSON.stringify({ mcpServers: { events: { type: "sse", url: "http://127.0.0.1:9/sse" } } }),
     );
     const state: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: { mp: { ...marketplace, name: "mp" } },
     };
 
@@ -898,7 +909,7 @@ describe("declaration policy", () => {
       unknownSource,
     );
     const allowed = standaloneMarketplaceRefusal({ marketplace: "mp" }, neither, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
 
@@ -1008,7 +1019,7 @@ describe("declaration policy", () => {
       }),
       declareInstalledPlugin({
         ...base,
-        state: { schemaVersion: 3, marketplaces: {} },
+        state: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
         orchestrated: false,
       }),
     ]);

@@ -162,9 +162,9 @@ interface RecordedPlugin {
  */
 function isDisabledIndependently(record: {
   readonly enabled: boolean;
-  readonly dependencyDisabled?: boolean;
+  readonly dependencyDisabled: boolean;
 }): boolean {
-  return isRecordedButDisabled(record) && record.dependencyDisabled !== true;
+  return isRecordedButDisabled(record) && !record.dependencyDisabled;
 }
 
 /** Every `name@marketplace` key the scope records, with its recorded facts. */

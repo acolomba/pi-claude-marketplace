@@ -10,6 +10,7 @@ import {
   transportHeld,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/constraint-fold.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { DependencyDeclarationsUnreadableError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 
 import type {
@@ -32,6 +33,12 @@ function pluginRecord(overrides: Partial<PluginStateRecord> = {}): PluginStateRe
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     ...overrides,
   };
 }
@@ -47,11 +54,12 @@ function stateOf(marketplaces: Record<string, Record<string, PluginStateRecord>>
       addedFromCwd: "/cwd",
       manifestPath: "/cwd/mp/.claude-plugin/marketplace.json",
       marketplaceRoot: "/cwd/mp",
+      lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
       plugins,
     };
   }
 
-  return { schemaVersion: 2, marketplaces: built };
+  return { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: built };
 }
 
 function dependency(
@@ -658,7 +666,7 @@ describe("evaluateCatalogConstraint", () => {
     const verdict = await evaluateCatalogConstraint({
       plugin: "target",
       marketplace: "mp",
-      state: { schemaVersion: 2, marketplaces: {} },
+      state: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
       locations,
     });
 

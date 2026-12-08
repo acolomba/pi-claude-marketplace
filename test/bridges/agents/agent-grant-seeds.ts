@@ -5,6 +5,7 @@ import path from "node:path";
 import type {
   AgentGrantForm,
   AgentsIndexRow,
+  StoredGrantForms,
 } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
 import type { AgentsIndexEntry } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-schema.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -16,11 +17,11 @@ import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/
 
 export const NAME = "pi-claude-marketplace-demo-helper";
 export const OTHER_NAME = "pi-claude-marketplace-demo-reviewer";
-export const ADAPTER_ASYNC =
+const ADAPTER_ASYNC =
   "tools include MCP tools, which pi-subagents serves only to background children -- " +
   "the agent runs in the background (`async: true`), where Claude Code runs it in the " +
   "foreground; a launch before pi-mcp-adapter has cached the server's tools still fails";
-export const BUILTIN_ASYNC =
+const BUILTIN_ASYNC =
   "tools include MCP tools, which pi-subagents serves only to background children -- " +
   "the agent runs in the background (`async: true`), where Claude Code runs it in the " +
   "foreground; a launch before Pi's built-in MCP has listed the server's tools still fails";
@@ -55,6 +56,9 @@ export function agentBlock(grantLine: string, warnings: readonly string[], name 
   ].join("\n");
 }
 
+/** A generated block with no MCP grant, for a row whose test never reads its stored forms. */
+export const PLAIN_BLOCK = agentBlock("tools: read", []);
+
 export function adapterBlock(name = NAME): string {
   return agentBlock("tools: read,mcp:plugin_demo_stub_/echo", [ADAPTER_ASYNC], name);
 }
@@ -69,7 +73,7 @@ function adapterForm(name: string): AgentGrantForm {
 }
 
 /** The stored built-in form of the agent `name`; it drops the tool of an `sse` server. */
-export function builtinForm(name = NAME): AgentGrantForm {
+function builtinForm(name = NAME): AgentGrantForm {
   return {
     frontmatter: builtinBlock(name),
     warnings: [BUILTIN_ASYNC, "sse server dropped"],
@@ -77,8 +81,29 @@ export function builtinForm(name = NAME): AgentGrantForm {
   };
 }
 
+/** An agents-index row without its grant pair, as a release before RMV-05 could write it. */
+type RawAgentsIndexRow = Omit<AgentsIndexEntry, "mcpImplementation" | "mcpForms">;
+
+/**
+ * RMV-05: the pair a stage stores for an agent whose two grant forms are the
+ * same, such as an agent with no MCP grant: the adapter form held, and the
+ * built-in form beside it.
+ */
+export function sameGrantForms(
+  frontmatter: string,
+  warnings: readonly string[] = [],
+  droppedTools: readonly string[] = [],
+): StoredGrantForms {
+  const form = (): AgentGrantForm => ({
+    frontmatter,
+    warnings: [...warnings],
+    droppedTools: [...droppedTools],
+  });
+  return { mcpImplementation: "adapter", mcpForms: { adapter: form(), builtin: form() } };
+}
+
 /** A row of the agent `name` with no stored forms, and the warnings and dropped tools of `form`. */
-function helperRow(targetPath: string, form: AgentGrantForm, name: string): AgentsIndexRow {
+function helperRow(targetPath: string, form: AgentGrantForm, name: string): RawAgentsIndexRow {
   return {
     plugin: "demo",
     marketplace: "mp",
@@ -138,7 +163,7 @@ export function heldOnlyRow(
 
 /** `row` once it records `active` and that form's warnings and dropped tools. */
 export function swappedRow(row: AgentsIndexEntry, active: "adapter" | "builtin"): AgentsIndexEntry {
-  const form = row.mcpForms?.[active];
+  const form = row.mcpForms[active];
   assert.ok(form !== undefined);
   return {
     ...row,
@@ -153,7 +178,7 @@ export function legacyRow(
   targetPath: string,
   warnings: readonly string[],
   droppedTools: readonly string[] = [],
-): AgentsIndexRow {
+): RawAgentsIndexRow {
   return {
     plugin: "demo",
     marketplace: "mp",
@@ -168,8 +193,8 @@ export function legacyRow(
   };
 }
 
-/** A row with no stored forms, which no load rewrites. */
-export function plainRow(targetPath: string): AgentsIndexEntry {
+/** A row whose two stored forms are the same, which no load rewrites (RMV-05). */
+export function plainRow(targetPath: string): AgentsIndexRow {
   return {
     plugin: "demo",
     marketplace: "mp",
@@ -181,6 +206,7 @@ export function plainRow(targetPath: string): AgentsIndexEntry {
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(agentBlock("tools: read", [], "pi-claude-marketplace-demo-plain")),
   };
 }
 

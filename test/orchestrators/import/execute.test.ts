@@ -53,6 +53,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
   toDisabledRecord,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
@@ -291,12 +292,18 @@ function unrecognizedSource(): MarketplaceSource {
 function recordedPlugin(name: string): PluginRecord {
   return {
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
+    compatibilityBasis: "neutral",
+    dependencyDisabled: false,
     enabled: true,
+    hookEntries: [],
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
+    mcpBundle: false,
+    mcpServerConfigs: [],
     resolvedSource: `/marketplaces/plugins/${name}`,
     resources: { agents: [], hooks: [], mcpServers: [], prompts: [], skills: [], workflows: [] },
     updatedAt: "2026-01-01T00:00:00.000Z",
+    userConfig: null,
     version: "1.0.0",
   };
 }
@@ -311,6 +318,7 @@ function recordedMarketplace(recorded: {
     addedFromCwd: "/work",
     manifestPath: `/marketplaces/${recorded.name}/.claude-plugin/marketplace.json`,
     marketplaceRoot: `/marketplaces/${recorded.name}`,
+    lastSuccessfulManifest: JSON.stringify({ name: recorded.name, plugins: [] }),
     name: recorded.name,
     plugins: Object.fromEntries(
       (recorded.plugins ?? []).map((plugin) => [plugin, recordedPlugin(plugin)]),
@@ -323,7 +331,7 @@ function recordedMarketplace(recorded: {
 function recordedState(records: readonly MarketplaceRecord[]): ImportState {
   return {
     marketplaces: Object.fromEntries(records.map((record) => [record.name, record])),
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
   };
 }
 
