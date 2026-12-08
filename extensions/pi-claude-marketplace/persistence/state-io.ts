@@ -648,7 +648,8 @@ export async function loadState(extensionRoot: string): Promise<ExtensionState> 
  * holds `undefined` is dropped by the write, so it fails here (GEN-05).
  */
 export async function saveState(extensionRoot: string, state: ExtensionState): Promise<void> {
-  const [validationError] = STATE_VALIDATOR.Errors(JSON.parse(JSON.stringify(state)));
+  const written = JSON.stringify(state);
+  const [validationError] = STATE_VALIDATOR.Errors(JSON.parse(written));
   if (validationError !== undefined) {
     throw new Error(
       `saveState refused: in-memory state failed schema validation: ${firstValidationErrorDetail(validationError)}`,
