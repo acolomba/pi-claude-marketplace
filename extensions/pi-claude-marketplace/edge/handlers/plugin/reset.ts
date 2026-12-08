@@ -6,7 +6,8 @@
 // The shim reads `--keep-data` through the catalog (WR-01), parses `--scope`,
 // rejects `--local`, any other flag, and any positional argument, then hands
 // the reset operation the router's notification run. With no scope flag the
-// reset covers both scopes, project first.
+// reset covers both scopes: it sweeps the project scope first and rebuilds the
+// user scope first (D-NBC-01).
 //
 // CR-01: proper-lockfile is not re-entrant, and the reset operation takes its
 // own per-scope locks, so this handler takes none.
