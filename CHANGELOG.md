@@ -22,6 +22,7 @@
   - Typing a `/claude:plugin` argument no longer ends Pi when a scope's `state.json` cannot be read. That scope offers no completions.
   - A load no longer writes `claude-plugins.json` from `state.json`, and it no longer moves plugin MCP servers from `mcp.json` to `mcp-adapter.json`.
   - Without `claude-plugins.json`, a load, `apply`, `pending`, or `autoapply` that plans an uninstall or a marketplace removal changes nothing in that scope and names the fix.
+  - `/claude:plugin browse` now lists each scope's own plugins under that scope's row of a marketplace that both scopes added from the same local path.
 
 - Internal: comments and reference pages now describe the current code, and they no longer hold dates, measurements, or copied counts. (#345)
 
