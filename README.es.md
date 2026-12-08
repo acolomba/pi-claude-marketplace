@@ -97,23 +97,6 @@ Ejecuta un complemento:
 /feature-dev:feature-dev Create a hello world program in TypeScript
 ```
 
-### Actualizar la extensión
-
-Después de actualizar la extensión, ejecuta reset en la primera sesión y luego recarga:
-
-```text
-/claude:plugin reset
-/reload
-```
-
-Hasta que ejecutes reset, cada carga muestra una advertencia por cada ámbito que escribió una versión anterior. Una carga es el inicio de una sesión o un `/reload`. Todos los comandos `/claude:plugin`, salvo `reset`, `help` y `reload`, se rechazan y no cambian nada. Las habilidades y los comandos que preparó la versión anterior se siguen cargando.
-
-Sin `--scope`, reset se ejecuta solo en cada ámbito cuyo `state.json` no lee esta versión. Son los ámbitos que muestran la advertencia. Si ningún ámbito la muestra, reset se ejecuta en el ámbito del proyecto y en el ámbito del usuario. Reset elimina la carpeta de datos de cada complemento en cada ámbito en el que se ejecuta. Conserva la carpeta de datos del complemento con `--keep-data`.
-
-Un reset del ámbito del proyecto lee el ámbito del usuario. Si una versión anterior también escribió el ámbito del usuario, ejecuta reset sin `--scope`, o ejecuta primero reset en el ámbito del usuario. En ese caso, la advertencia del ámbito del proyecto indica reset sin `--scope`.
-
-El ámbito del proyecto pertenece a un solo proyecto. Cualquier otro proyecto muestra su propia advertencia hasta que restablezcas su ámbito del proyecto. En cada uno de esos proyectos, ejecuta `/claude:plugin reset` y luego `/reload`. Cuando solo el ámbito del proyecto muestra la advertencia, reset se ejecuta solo en el ámbito del proyecto, y los complementos del ámbito del usuario conservan sus datos.
-
 ### Mapeo de nombres
 
 Esta extensión da a cada comando, habilidad y servidor MCP de un complemento un nombre en Pi. Un comando o una habilidad también responde a los nombres que le da Claude Code. Esos nombres son sus alias.
@@ -553,34 +536,6 @@ Recarga Pi con un comando: `/claude:plugin reload`. En la terminal de Pi, hace l
 /claude:plugin reload
 ```
 
-Reset elimina lo que esta extensión creó para un ámbito y luego lo vuelve a crear a partir de los archivos de configuración del ámbito.
-
-```text
-/claude:plugin reset
-/claude:plugin reset --scope project
-/claude:plugin reset --scope user --keep-data
-```
-
-Reset elimina estos elementos del ámbito:
-
-- el estado, los clones, las cachés y las habilidades y comandos preparados de la extensión
-- los archivos de agentes que generó la extensión
-- las entradas de la extensión en `mcp-adapter.json` y `mcp.json`
-- los archivos de flujos de trabajo que guardó la extensión
-- los servidores de la extensión en el MCP integrado de Pi
-
-También elimina lo que una versión anterior de la extensión dejó en esos lugares. Tus propios agentes, servidores MCP y flujos de trabajo se conservan.
-
-Después, reset agrega todos los mercados e instala todos los complementos que declaran `claude-plugins.json` y `claude-plugins.local.json`, como hace `apply`. Un complemento se instala en la versión que indica ahora su mercado. Si la entrada del complemento en el mercado fija una rama, una etiqueta o una confirmación, el complemento se instala desde esa referencia fija. Un complemento con `"enabled": false` se instala desactivado. Un complemento cuya entrada en la configuración no tiene un valor `enabled` se instala activado, aunque su mercado o el propio complemento indique `defaultEnabled: false`. En esto reset difiere de `apply`, que instala ese complemento desactivado y escribe `"enabled": false` en la configuración. Las dependencias de un complemento se instalan con él. Reset nunca instala con `--partial`, así que un complemento que lo necesita aparece como fallido en el resultado. Después del reset, instálalo en el ámbito que indica la fila fallida, con `/claude:plugin install --partial <plugin>@<marketplace> --scope <scope>`.
-
-Reset nunca cambia un archivo de configuración que existe. Si el ámbito tiene registros de instalación pero no tiene `claude-plugins.json`, reset primero escribe ese archivo a partir de los registros. Si reset no puede leer los registros, no cambia nada en el ámbito. Si un archivo de configuración del ámbito no es válido, o un archivo de configuración declara un complemento pero no su mercado, reset no elimina nada en el ámbito. Su resultado informa del error de la configuración.
-
-Sin `--scope`, reset se ejecuta solo en cada ámbito cuyo `state.json` no lee esta versión, como un ámbito que escribió una versión anterior. Si esta versión lee el `state.json` de los dos ámbitos, reset se ejecuta en los dos. Cuando reset se ejecuta en los dos ámbitos, elimina los elementos del ámbito del proyecto y luego los del ámbito del usuario. Después vuelve a crear el ámbito del usuario y luego el ámbito del proyecto, porque el ámbito del proyecto lee el ámbito del usuario.
-
-Reset elimina la carpeta de datos de cada complemento en cada ámbito en el que se ejecuta y no pide confirmación. Conserva la carpeta de datos del complemento con `--keep-data`.
-
-Ejecuta `/reload` después de reset, como después de `apply`.
-
 #### Complementos remotos
 
 Los mercados pueden declarar complementos remotos alojados en un repositorio Git diferente. Puedes listarlos con la opción `--remote`.
@@ -635,6 +590,23 @@ Por defecto, la importación agrega cada mercado y complemento al mismo ámbito 
 ```
 
 La importación omite los complementos que Pi no puede instalar debido a componentes no compatibles. Muestra una advertencia por cada uno.
+
+### Restablecer
+
+Reset vuelve a crear un ámbito a partir de sus archivos de configuración. Ejecútalo después de una actualización de la extensión que cambia cómo la extensión representa los componentes de los complementos, o cuando los archivos de la extensión están dañados. Reset elimina todo lo que la extensión creó para el ámbito y luego agrega todos los mercados y complementos que declaran los archivos de configuración del ámbito. Tus propios agentes, servidores MCP y flujos de trabajo se conservan.
+
+```text
+/claude:plugin reset
+/reload
+```
+
+Después de una actualización que necesita reset, cada carga muestra una advertencia, y los demás comandos `/claude:plugin` se rechazan hasta que lo ejecutes. Sin `--scope`, reset se ejecuta en los ámbitos que muestran la advertencia, o en los dos ámbitos cuando ninguno la muestra. Para restablecer un solo ámbito, agrega `--scope user` o `--scope project`.
+
+Reset también elimina los datos de todos los complementos y no pide confirmación. Para conservar los datos, agrega `--keep-data`:
+
+```text
+/claude:plugin reset --keep-data
+```
 
 ## Contribuir
 

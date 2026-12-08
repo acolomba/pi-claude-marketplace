@@ -668,7 +668,7 @@ The scenarios in `features/mcp-server/configuration.feature` also run real serve
 
 ## Upgrading
 
-After you upgrade this extension, run `/claude:plugin reset` in the first session, then run `/reload`. See [the README](../README.md#upgrading).
+After you upgrade this extension, run `/claude:plugin reset` in the first session, then run `/reload`. See [the README](../README.md#reset).
 
 In each scope, reset removes every entry that carries this extension's `_piClaudeMarketplace` marker from `mcp-adapter.json` and from `mcp.json`. It keeps every other entry. When nothing else is left in `mcp.json`, reset deletes the file. If reset cannot read either file, or finds a malformed marker in `mcp-adapter.json`, it shows one failed row for the scope and changes nothing in that scope (D-NBC-05). For example, an `mcp.json` that is not valid JSONC, or whose `mcpServers` member is not an object, stops the reset of its scope. When reset writes a file again, the comments of that file are lost, and reset shows a notice that says so (AFILE-04). Then reset installs each plugin that your configuration declares, and writes each of its servers into `mcp-adapter.json` again.
 

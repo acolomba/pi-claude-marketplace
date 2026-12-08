@@ -97,23 +97,6 @@ Run a plugin:
 /feature-dev:feature-dev Create a hello world program in TypeScript
 ```
 
-### Upgrading
-
-After you upgrade the extension, run reset in the first session, then reload:
-
-```text
-/claude:plugin reset
-/reload
-```
-
-Until you run reset, each load shows one warning for each scope that an earlier release wrote. A load is the start of a session or a `/reload`. Every `/claude:plugin` command except `reset`, `help`, and `reload` refuses and changes nothing. The skills and commands that the earlier release staged still load.
-
-With no `--scope`, reset runs only on each scope whose `state.json` this release does not read. These are the scopes that show the warning. If no scope shows it, reset runs on the project scope and on the user scope. Reset deletes the data directory of every plugin in each scope that it runs on. Keep the plugin data with `--keep-data`.
-
-A reset of the project scope reads the user scope. If an earlier release also wrote the user scope, run reset with no `--scope`, or reset the user scope first. In that case, the warning for the project scope names reset with no `--scope`.
-
-The project scope belongs to one project. Any other project shows its own warning until you reset its project scope. In each of those projects, run `/claude:plugin reset`, then `/reload`. When only the project scope shows the warning, reset runs only on the project scope, and the user-scope plugins keep their data.
-
 ### Name mapping
 
 This extension gives each plugin command, skill, and MCP server a name in Pi. A command or skill also answers to the names that Claude Code gives it. These names are its aliases.
@@ -553,34 +536,6 @@ Reload Pi with a command: `/claude:plugin reload`. In Pi's terminal, it does wha
 /claude:plugin reload
 ```
 
-Reset deletes what this extension built for a scope, then builds it again from the scope's config files.
-
-```text
-/claude:plugin reset
-/claude:plugin reset --scope project
-/claude:plugin reset --scope user --keep-data
-```
-
-Reset removes these items from the scope:
-
-- the extension's state, clones, caches, and staged skills and commands
-- the agent files that the extension generated
-- the extension's entries in `mcp-adapter.json` and `mcp.json`
-- the workflow files that the extension saved
-- the extension's servers in Pi's built-in MCP
-
-It also removes what an earlier release of the extension left in these places. Your own agents, MCP servers, and workflows stay.
-
-Then reset adds every marketplace and installs every plugin that `claude-plugins.json` and `claude-plugins.local.json` declare, as `apply` does. A plugin installs at the version that its marketplace lists now. If the plugin's entry in the marketplace pins a branch, tag, or commit, the plugin installs from that pin. A plugin with `"enabled": false` installs disabled. A plugin whose config entry has no `enabled` value installs enabled, even if its marketplace or the plugin itself sets `defaultEnabled: false`. Here reset differs from `apply`, which installs such a plugin disabled and writes `"enabled": false` to the config. A plugin's dependencies install with it. Reset never installs with `--partial`, so a plugin that needs it shows as failed in the result. After the reset, install it in the scope that the failed row names, with `/claude:plugin install --partial <plugin>@<marketplace> --scope <scope>`.
-
-Reset never changes a config file that exists. If the scope has installation records but no `claude-plugins.json`, reset first writes that file from the records. If reset cannot read the records, it changes nothing in the scope. If a config file of the scope is not valid, or a config file declares a plugin but not the plugin's marketplace, reset removes nothing in the scope. Its result reports the config error.
-
-With no `--scope`, reset runs only on each scope whose `state.json` this release does not read, such as a scope that an earlier release wrote. If this release reads the `state.json` of both scopes, reset runs on both. When reset runs on both scopes, it removes the items from the project scope, then from the user scope. Then it builds the user scope again, and then the project scope, because the project scope reads the user scope.
-
-Reset deletes the data directory of every plugin in each scope that it runs on, and it asks for no confirmation. Keep the plugin data with `--keep-data`.
-
-Run `/reload` after reset, as after `apply`.
-
 #### Remote plugins
 
 Marketplaces can declare remote plugins hosted in a different Git repository. You can list them with the `--remote` option.
@@ -635,6 +590,23 @@ By default, the import adds each marketplace and plugin to the same scope it has
 ```
 
 The import skips plugins that Pi cannot install because of unsupported components. It shows a warning for each one.
+
+### Reset
+
+Reset builds a scope again from its config files. Run it after an extension upgrade that changes how the extension represents plugin components, or when the extension's files are corrupt. Reset deletes everything that the extension built for the scope, then adds every marketplace and plugin that the scope's config files declare. Your own agents, MCP servers, and workflows stay.
+
+```text
+/claude:plugin reset
+/reload
+```
+
+After an upgrade that needs reset, each load shows a warning, and the other `/claude:plugin` commands refuse until you run it. With no `--scope`, reset runs on the scopes that show the warning, or on both scopes when none does. To reset one scope, add `--scope user` or `--scope project`.
+
+Reset also deletes the data of every plugin, and it asks for no confirmation. To keep the data, add `--keep-data`:
+
+```text
+/claude:plugin reset --keep-data
+```
 
 ## Contributing
 
