@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "batch_id": "261207-tj6",
+  "created_at": "2026-12-08T02:15:48.882Z",
+  "options": {},
+  "base_revision": "fdd995780c6c34596404c756f83f37768b7c6134",
+  "head_revision": "2827c477a3d97ad5f7d9f35c7e647515c9992820",
+  "items": [
+    {
+      "quick_id": "261207-tj7",
+      "client_id": null,
+      "description": "Bare reset resets only old scopes: a `/claude:plugin reset` with no --scope resets only the scopes whose state.json is of another generation; if no scope is, it resets both as today. `--scope X` always resets exactly X. Update the README and CHANGELOG lines that tell other projects to use `--scope project`. Add a cucumber scenario that fails without the change. Source: P7-8 in .planning/milestones/new-backwards-compatibility-DECISIONS.md.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "features/plugin/reset-upgrade.feature",
+        "test/orchestrators/reset/reset.test.ts",
+        "extensions/pi-claude-marketplace/orchestrators/reset/reset.ts",
+        "extensions/pi-claude-marketplace/edge/handlers/plugin/reset.ts",
+        "extensions/pi-claude-marketplace/shared/state-generation-remedy.ts",
+        "README.md",
+        "README.es.md",
+        "CHANGELOG.md",
+        ".planning/codebase/ARCHITECTURE.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "3b9bf0d7",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261207-tj8",
+      "client_id": null,
+      "description": "Always export CLAUDE_PROJECT_DIR (Claude Code parity): remove the PARTIAL_MARKER_TAIL guard in extensions/pi-claude-marketplace/shared/session-env.ts so a project directory ending in `$`, `{`, `$e`, `$en`, `$env`, `{e`, `{en` or `{env` gets CLAUDE_PROJECT_DIR. Keep the ADAPTER_MARKER check (`$env:` or `{env:` inside the path). First confirm the current mcp-adapter.json writers escape the text after a kept `${CLAUDE_PROJECT_DIR}` reference (AVAR-03). Restore a cucumber scenario that starts Pi in such a project subdirectory and fails without the change. Source: P6-13 and P6-15.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "extensions/pi-claude-marketplace/shared/session-env.ts",
+        "extensions/pi-claude-marketplace/index.ts",
+        "test/shared/session-env.test.ts",
+        "test/integration/adapter-expansion-conformance.test.ts",
+        "features/mcp-server/configuration.feature",
+        "eslint.config.js",
+        "docs/env-vars.md",
+        "docs/mcp-compatibility.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "fb3df9f6",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261207-tj9",
+      "client_id": null,
+      "description": "Reset rows say data kept: with `/claude:plugin reset --keep-data`, each removed or rebuilt plugin row carries the `{data kept}` reason, as uninstall's rows do. Cucumber scenario that fails without it. Depends on task 1 (same reset output files). Source: P1-18, UAT F5 (M-2).",
+      "status": "complete",
+      "depends_on": [
+        "261207-tj7"
+      ],
+      "planned_files": [
+        "extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts",
+        "extensions/pi-claude-marketplace/orchestrators/reconcile/notify.ts",
+        "extensions/pi-claude-marketplace/orchestrators/reset/reset.ts",
+        "extensions/pi-claude-marketplace/orchestrators/reset/reset.messaging.ts",
+        "test/orchestrators/reconcile/notify.test.ts",
+        "test/orchestrators/reset/reset.test.ts",
+        "test/orchestrators/reset/reset.messaging.test.ts",
+        "test/architecture/soft-dep-marker-policy.test.ts",
+        "features/plugin/reset-removal.feature",
+        "CHANGELOG.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 2,
+      "commit": "67cfeb0e",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261207-tja",
+      "client_id": null,
+      "description": "Fix list grouping bug: `/claude:plugin list` can show a project-scope plugin row under a user-scope marketplace heading (UAT F6, pre-existing). Reproduce first with a failing cucumber scenario, state the root cause, then fix. Source: M-2.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "features/plugin/browse.feature",
+        "extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts",
+        "CHANGELOG.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 1,
+      "commit": "608d4df5",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261207-tjb",
+      "client_id": null,
+      "description": "Remove unreachable earlier-release agent conversion: verify, then remove, the update and reinstall code paths that convert agent files written in an earlier release's format (quoted-name rename, dropping `async: false`), and their scenarios in features/agent/frontmatter.feature. Rationale: an earlier-release agent file implies an earlier-generation state.json, so the generation gate refuses update and reinstall, and reset rewrites the files. If any path is still reachable from a current-generation scope, stop and report instead of removing. Source: P7-6.",
+      "status": "failed",
+      "depends_on": [],
+      "planned_files": [],
+      "directory": ".planning/quick/261207-tjb-remove-unreachable-earlier-release-agent-conversion-verify-t",
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": null,
+      "failure_reason": "dropped by the user: the conversion code is reachable from current scopes"
+    },
+    {
+      "quick_id": "261207-tjc",
+      "client_id": null,
+      "description": "Output catalog entries for reset and generation messages: add docs/output-catalog.md states, each with its contract-test fixture under test/architecture/catalog-uat, for the reset report (nothing to change, rebuilt cascade, config-written row, refused scope, data kept) and the state-generation load warning and command refusal (earlier and newer generation variants). Depends on tasks 1 and 3. Source: P7-9.",
+      "status": "complete",
+      "depends_on": [
+        "261207-tj7",
+        "261207-tj9"
+      ],
+      "planned_files": [
+        "docs/output-catalog.md",
+        "test/architecture/catalog-uat/catalog-parser.ts",
+        "test/architecture/catalog-uat/catalog-parser.test.ts",
+        "test/architecture/catalog-uat/fixture-types.ts",
+        "test/architecture/catalog-uat/fixture-maps.ts",
+        "test/architecture/catalog-uat/catalog-contract.test.ts",
+        "test/architecture/catalog-uat/catalog-wire.test.ts",
+        "test/architecture/catalog-uat/fixtures/plugin-reset.ts",
+        "test/architecture/catalog-uat/fixtures/state-generation.ts"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 3,
+      "commit": "b81f6d35",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261207-tjd",
+      "client_id": null,
+      "description": "Docs: amend PRD TC-9 (docs/prd/pi-claude-marketplace-prd.md, the TC-9 row) to say tab completion swallows state errors and offers nothing (NFR-2, M-3). Annotate the stale .planning/PROJECT.md Key Decisions rows that still describe removed behavior (D-BG-802, D-BG-703, D-BG-704, D-BG-808, D-BG-901, D-BG-904, D-BG-906, D-BG-907, D-MB-04, D-MB-12, D-P3-01, D-P3-02, D-PG1-12, D-PG9-01, D-PG10-24, D-PG10-25, D-CF5-08, D-PG7-07, D-SG-11, D-21-04, D-UTR-07; check each, skip any already annotated) with a one-line \"superseded by D-NBC-xx\" note naming what replaced it. Record two new decisions as D-NBC rows: a bare reset resets only scopes of another generation (P7-8 answer), and CLAUDE_PROJECT_DIR is always exported (P6-13 answer). Source: P7-5, P7-7, M-3.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        ".planning/PROJECT.md",
+        "docs/prd/pi-claude-marketplace-prd.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "f971b0c8",
+      "failure_reason": null
+    }
+  ]
+}

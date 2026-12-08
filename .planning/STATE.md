@@ -558,6 +558,12 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261204-bt6 | D-SKN-01: name a plugin skill in Pi from its frontmatter name | 2026-12-04 | dc13c204c | complete | [261204-bt6-name-a-plugin-skill-in-pi-from-its-front](./quick/261204-bt6-name-a-plugin-skill-in-pi-from-its-front/) |
 | 261204-d4s | D-MSN-01: show each MCP server in info under the active MCP implementation's name | 2026-12-04 | ef18c0eda | complete | [261204-d4s-show-each-mcp-server-in-info-under-the-a](./quick/261204-d4s-show-each-mcp-server-in-info-under-the-a/) |
 | 261205-c3g | Keep docs and comments about the present | 2026-12-05 | b363062f7 | complete | [261205-c3g-keep-docs-and-comments-about-the-present](./quick/261205-c3g-keep-docs-and-comments-about-the-present/) |
+| 261207-tj7 | Bare reset resets only the scopes of another generation | 2026-12-08 | 3b9bf0d7 | complete | [261207-tj7-bare-reset-resets-only-old-scopes-a-claude-plugin-reset-with](./quick/261207-tj7-bare-reset-resets-only-old-scopes-a-claude-plugin-reset-with/) |
+| 261207-tj8 | Always export CLAUDE_PROJECT_DIR (Claude Code parity) | 2026-12-08 | fb3df9f6 | complete | [261207-tj8-always-export-claude-project-dir-claude-code-parity-remove-t](./quick/261207-tj8-always-export-claude-project-dir-claude-code-parity-remove-t/) |
+| 261207-tj9 | Reset rows say data kept with --keep-data | 2026-12-08 | 67cfeb0e | complete | [261207-tj9-reset-rows-say-data-kept-with-claude-plugin-reset-keep-data](./quick/261207-tj9-reset-rows-say-data-kept-with-claude-plugin-reset-keep-data/) |
+| 261207-tja | Browse lists each scope's own plugins under its marketplace | 2026-12-08 | 608d4df5 | complete | [261207-tja-fix-list-grouping-bug-claude-plugin-list-can-show-a-project](./quick/261207-tja-fix-list-grouping-bug-claude-plugin-list-can-show-a-project/) |
+| 261207-tjc | Output catalog entries for reset and generation messages | 2026-12-08 | b81f6d35 | complete | [261207-tjc-output-catalog-entries-for-reset-and-generation-messages-add](./quick/261207-tjc-output-catalog-entries-for-reset-and-generation-messages-add/) |
+| 261207-tjd | Docs: PRD TC-9, superseded decisions, new D-NBC rows | 2026-12-08 | f971b0c8 | complete | [261207-tjd-docs-amend-prd-tc-9-docs-prd-pi-claude-marketplace-prd-md-th](./quick/261207-tjd-docs-amend-prd-tc-9-docs-prd-pi-claude-marketplace-prd-md-th/) |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 
