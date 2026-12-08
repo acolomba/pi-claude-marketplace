@@ -196,3 +196,35 @@ Feature: Plugin browse
       """
       (no marketplaces)
       """
+
+  Scenario: Choosing the project's copy of a path marketplace that the user scope also added lists the plugins the project installed
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lint | 2.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install lint@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user chooses "tools [project]" in the plugin picker
+    Then the plugin picker shows the screen "Plugins in tools [project]" with these rows:
+      | label            | description |
+      | [available] app  | 1.0.0       |
+      | [installed] lint | 2.0.0       |
+
+  Scenario: Choosing the user's copy of a path marketplace that the project also added lists only the plugins the user scope installed
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lint | 2.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install lint@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user chooses "tools [user]" in the plugin picker
+    Then the plugin picker shows the screen "Plugins in tools [user]" with these rows:
+      | label            | description |
+      | [installed] app  | 1.0.0       |
+      | [available] lint | 2.0.0       |
