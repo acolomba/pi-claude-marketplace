@@ -569,28 +569,36 @@ function onlyMarketplaceA(scope: Scope): ExtensionState {
   };
 }
 
-test("a marketplace the rebuild did not bring back gets one removed row, and a plugin a row names gets none (RST-07)", async (t) => {
-  // arrange
-  const cwd = await hermeticCwd(t);
-  const installFailed = {
-    kind: "plugin-install-failed",
-    scope: "project",
-    marketplace: "b",
-    plugin: "q",
-    reason: "not in manifest",
-  } as const satisfies PerEntryOutcome;
-  const harness = createResetHarness(
+const installFailedQ = {
+  kind: "plugin-install-failed",
+  scope: "project",
+  marketplace: "b",
+  plugin: "q",
+  reason: "not in manifest",
+} as const satisfies PerEntryOutcome;
+
+/**
+ * RST-07: a project reset that swept a/p and b/q, whose rebuild installs a/p,
+ * fails b/q, and records only marketplace a.
+ */
+function harnessRebuildingOnlyA(cwd: string, keepData: boolean): ResetHarness {
+  return createResetHarness(
     cwd,
     {
       sweep: () => swept(viewOf({ a: [viewPlugin("p")], b: [viewPlugin("q")] })),
       rebuild: (_scope, accumulators) => {
-        accumulators.outcomes.push(installedP, installFailed);
+        accumulators.outcomes.push(installedP, installFailedQ);
         return Promise.resolve();
       },
       load: (scope) => Promise.resolve(onlyMarketplaceA(scope)),
     },
-    { scope: "project" },
+    { scope: "project", keepData },
   );
+}
+
+test("a marketplace the rebuild did not bring back gets one removed row, and a plugin a row names gets none (RST-07)", async (t) => {
+  // arrange
+  const harness = harnessRebuildingOnlyA(await hermeticCwd(t), false);
   const resetScopes = createResetScopes(harness.composition);
 
   // act
@@ -599,7 +607,32 @@ test("a marketplace the rebuild did not bring back gets one removed row, and a p
   // assert
   assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [
     installedP,
-    installFailed,
+    installFailedQ,
+    { kind: "mp-removed", scope: "project", marketplace: "b" },
+  ]);
+});
+
+test("--keep-data marks every plugin row the run reports with data kept and leaves the other rows as they were (D-NBC-02, DATA-01)", async (t) => {
+  // arrange
+  const harness = harnessRebuildingOnlyA(await hermeticCwd(t), true);
+  const resetScopes = createResetScopes(harness.composition);
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  const own = harness.rebuilds[0]!.accumulators;
+  const reported = harness.reports[0]!.accumulators;
+  assert.deepStrictEqual(reported.outcomes, [
+    { ...installedP, dataKept: true },
+    { ...installFailedQ, dataKept: true },
+    { kind: "mp-removed", scope: "project", marketplace: "b" },
+  ]);
+  assert.strictEqual(reported.outcomes[2], own.outcomes[2]);
+  assert.strictEqual(reported.mcpLoadStepNotices, own.mcpLoadStepNotices);
+  assert.deepStrictEqual(own.outcomes, [
+    installedP,
+    installFailedQ,
     { kind: "mp-removed", scope: "project", marketplace: "b" },
   ]);
 });
@@ -762,33 +795,50 @@ test("a failed read after the rebuild becomes the scope's state.json row, and th
   );
 });
 
-test("a throwing rebuild reports the rows gathered so far, then rethrows the same error (APPLYTHROW-01)", async (t) => {
-  // arrange
-  const environment = await createHermeticEnvironment(t, "reset-");
-  const userRow = { kind: "mp-added", scope: "user", marketplace: "a" } as const;
-  const rebuildError = new Error("project rebuild failed");
-  const harness = createResetHarness(environment.cwd, {
-    rebuild: (scope, accumulators) => {
-      if (scope === "project") {
-        return Promise.reject(rebuildError);
-      }
+const userMarketplaceRow = { kind: "mp-added", scope: "user", marketplace: "a" } as const;
+const userPluginRow = {
+  kind: "plugin-installed",
+  scope: "user",
+  marketplace: "a",
+  plugin: "p",
+  dependencies: [],
+} as const satisfies PerEntryOutcome;
 
-      accumulators.outcomes.push(userRow);
-      return Promise.resolve();
-    },
-  });
-  const resetScopes = createResetScopes(harness.composition);
+for (const { keepData, expected } of [
+  { keepData: false, expected: [userMarketplaceRow, userPluginRow] },
+  { keepData: true, expected: [userMarketplaceRow, { ...userPluginRow, dataKept: true }] },
+] as const) {
+  test(`keepData ${keepData}: a throwing rebuild reports the rows gathered so far, then rethrows the same error (APPLYTHROW-01, DATA-01)`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "reset-");
+    const rebuildError = new Error("project rebuild failed");
+    const harness = createResetHarness(
+      environment.cwd,
+      {
+        rebuild: (scope, accumulators) => {
+          if (scope === "project") {
+            return Promise.reject(rebuildError);
+          }
 
-  // act & assert
-  await assert.rejects(resetScopes(harness.opts), (error: unknown) => {
-    assert.strictEqual(error, rebuildError);
-    return true;
+          accumulators.outcomes.push(userMarketplaceRow, userPluginRow);
+          return Promise.resolve();
+        },
+      },
+      { keepData },
+    );
+    const resetScopes = createResetScopes(harness.composition);
+
+    // act & assert
+    await assert.rejects(resetScopes(harness.opts), (error: unknown) => {
+      assert.strictEqual(error, rebuildError);
+      return true;
+    });
+    assert.deepStrictEqual(
+      harness.reports.map((report) => report.accumulators.outcomes),
+      [expected],
+    );
   });
-  assert.deepStrictEqual(
-    harness.reports.map((report) => report.accumulators.outcomes),
-    [[userRow]],
-  );
-});
+}
 
 test("a throwing rebuild still runs the closing resync after the report, then rethrows (APPLYTHROW-01, D-MB-10)", async (t) => {
   // arrange

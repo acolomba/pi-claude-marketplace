@@ -31,11 +31,14 @@ import {
 
 import type { PerEntryOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
 import type { PlannedMove } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/convergence.ts";
+import type { ReconcileAppliedMsg } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/reconcile.messaging.ts";
 import type {
   PlannedPluginInstall,
   ReconcilePlan,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import type { ContentReason } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+import type { MarketplaceRows } from "../../../extensions/pi-claude-marketplace/shared/notify-context.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 /**
@@ -581,6 +584,31 @@ function appliedOutcomeRows(): AppliedOutcomeRows {
   };
 }
 
+type AppliedOutcomeCell = AppliedOutcomeRows[PerEntryOutcome["kind"]];
+type PluginOutcomeCell = AppliedOutcomeRows[Extract<PerEntryOutcome["kind"], `plugin-${string}`>];
+
+function isPluginCell(cell: AppliedOutcomeCell): cell is PluginOutcomeCell {
+  return cell.outcome.kind.startsWith("plugin-");
+}
+
+/** A cell's hand-authored cascade with the reasons of each plugin row rewritten. */
+function withRowReasons(
+  expected: AppliedCascade,
+  reasons: (own: readonly ContentReason[]) => readonly ContentReason[],
+): AppliedCascade {
+  const blocks: readonly MarketplaceRows<ReconcileAppliedMsg>[] = expected.marketplaces;
+  return {
+    ...expected,
+    marketplaces: blocks.map((block) => ({
+      ...block,
+      plugins: block.plugins.map((row): ReconcileAppliedMsg => ({
+        ...row,
+        reasons: reasons(row.reasons ?? []),
+      })),
+    })),
+  };
+}
+
 describe("buildReconcileAppliedCascade", () => {
   for (const [kind, { outcome, expected }] of Object.entries(appliedOutcomeRows())) {
     test(`projects the complete cascade for a ${kind} outcome`, () => {
@@ -594,6 +622,39 @@ describe("buildReconcileAppliedCascade", () => {
       assert.deepStrictEqual(cascade, expected);
     });
   }
+
+  for (const cell of Object.values(appliedOutcomeRows()).filter(isPluginCell)) {
+    test(`DATA-01: a ${cell.outcome.kind} outcome marked data kept ends its row's reasons with data kept`, () => {
+      // arrange
+      const outcomes: readonly PerEntryOutcome[] = [{ ...cell.outcome, dataKept: true }];
+
+      // act
+      const cascade = buildReconcileAppliedCascade(outcomes);
+
+      // assert
+      assert.deepStrictEqual(
+        cascade,
+        withRowReasons(cell.expected, (own) => [...own, "data kept"]),
+      );
+    });
+  }
+
+  test("DATA-01: a dependency install marked data kept says dependency installed, then data kept", () => {
+    // arrange
+    const { outcome, expected } = appliedOutcomeRows()["plugin-installed"];
+    const outcomes: readonly PerEntryOutcome[] = [
+      { ...outcome, dependencyInstalled: true, dataKept: true },
+    ];
+
+    // act
+    const cascade = buildReconcileAppliedCascade(outcomes);
+
+    // assert
+    assert.deepStrictEqual(
+      cascade,
+      withRowReasons(expected, () => ["dependency installed", "data kept"]),
+    );
+  });
 
   test("returns no marketplace blocks for an empty outcome list", () => {
     // arrange
