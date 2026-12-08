@@ -21,7 +21,7 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
-## Current Milestone: new-backwards-compatibility -- New Backwards Compatibility
+## Previous Milestone: new-backwards-compatibility -- New Backwards Compatibility (branch: features/new-backwards-compatibility, started 2026-12-05, completed 2026-12-07, no PR or npm release yet)
 
 **Goal:** Make `claude-plugins.json` the only source of truth, so that the
 code reads only current formats, and a new `/claude:plugin reset` rebuilds

@@ -1,3 +1,12 @@
+# Requirements Archive: new-backwards-compatibility New Backwards Compatibility
+
+**Archived:** 2026-12-07
+**Status:** SHIPPED
+
+For current requirements, see `.planning/REQUIREMENTS.md`.
+
+---
+
 # Requirements: pi-claude-marketplace, milestone new-backwards-compatibility (New Backwards Compatibility)
 
 **Defined:** 2026-12-05

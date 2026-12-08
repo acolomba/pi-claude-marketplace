@@ -2,19 +2,18 @@
 gsd_state_version: "1.0"
 milestone: new-backwards-compatibility
 milestone_name: New Backwards Compatibility
-current_phase: 7
-status: completed
+status: Awaiting next milestone
 stopped_at: Phase 7 complete — all phases complete
-last_updated: "2026-12-07T22:51:27.749Z"
+last_updated: "2026-12-08T00:37:05.182Z"
 last_activity: 2026-12-07
-last_activity_desc: Phase 7 complete
-state_head: 5e770ae9103376fe2ccebba1c840df918c47a55a
+last_activity_desc: Milestone new-backwards-compatibility completed and archived
+state_head: 2a3c676148a1c81b21039af47c9710325e12823e
 progress:
   total_phases: 7
   completed_phases: 7
   total_plans: 74
-  completed_plans: 73
-  percent: 99
+  completed_plans: 74
+current_phase: 7
 ---
 
 # Project State
@@ -26,15 +25,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-05 when the new-backwards-compatibi
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 1 — Reset Command
+**Current focus:** Milestone new-backwards-compatibility complete; awaiting the next milestone
 
 ## Current Position
 
-Phase: 7
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-12-07 — Phase 7 complete
-
+Phase: Milestone new-backwards-compatibility complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-07 — Milestone new-backwards-compatibility completed and archived
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
 
@@ -643,8 +641,8 @@ archived milestone artifacts.
 ## Operator Next Steps
 
 
-- Discuss Phase 1 (Reset Command) with `/gsd-discuss-phase 1`; its discuss
-  step answers RST-04 and records `reset` as a divergence from Claude Code
+
+- Start the next milestone with /gsd-new-milestone
 
 
 ## Performance Metrics
