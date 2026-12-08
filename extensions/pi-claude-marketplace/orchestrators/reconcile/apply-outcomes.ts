@@ -81,6 +81,14 @@ export interface OutcomeBase {
 
 export interface PluginOutcomeBase extends OutcomeBase {
   readonly plugin: string;
+  /**
+   * D-NBC-02 / DATA-01: set only by reset, when it reports a run under
+   * `--keep-data`. The row then says `data kept` after its own reasons, as
+   * uninstall's `--keep-data` row does. Present only when true (NREG-01); no
+   * producer under `orchestrators/reconcile/` sets it, so `apply`'s rows never
+   * carry it.
+   */
+  readonly dataKept?: true;
 }
 
 /** Marketplace add success outcome. */

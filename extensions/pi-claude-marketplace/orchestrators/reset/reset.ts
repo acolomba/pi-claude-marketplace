@@ -51,6 +51,13 @@ function isMarketplaceRow(outcome: PerEntryOutcome): outcome is MarketplaceRow {
   return outcome.kind.startsWith("mp-");
 }
 
+/** The plugin rows: every `plugin-*` kind. */
+type PluginRow = Extract<PerEntryOutcome, { readonly kind: `plugin-${string}` }>;
+
+function isPluginRow(outcome: PerEntryOutcome): outcome is PluginRow {
+  return outcome.kind.startsWith("plugin-");
+}
+
 /**
  * D-MB-10: brings Pi's built-in MCP registrations in line with the records on
  * disk. NFR-2: a failure goes to the debug log and stops nothing, as on the
@@ -304,12 +311,36 @@ async function sweepThenRebuild(run: ResetRun, scopes: readonly Scope[]): Promis
   }
 }
 
+/**
+ * D-NBC-02 / DATA-01: the rows the run reports. `--keep-data` keeps every
+ * plugin's data directory (`clearExtensionRoot`), so under the flag every
+ * plugin row of the run says so, failed rows included; every other row is
+ * reported as it is. A refused scope pushes only `invalid-block` rows, and an
+ * untouched scope only config rows, so neither claims the flag. The flag is
+ * set here, not where the rows are pushed, because apply's step code pushes
+ * the rebuild's rows and must not learn it. The run's own outcomes stay as
+ * they were.
+ */
+function reportedAccumulators(run: ResetRun): ScopePassAccumulators {
+  if (!run.opts.keepData) {
+    return run.accumulators;
+  }
+
+  return {
+    outcomes: run.accumulators.outcomes.map((outcome) =>
+      isPluginRow(outcome) ? { ...outcome, dataKept: true } : outcome,
+    ),
+    mcpLoadStepNotices: run.accumulators.mcpLoadStepNotices,
+  };
+}
+
 /** Sends the run's one cascade under the `Reset` label; returns whether it was sent. */
 function reportRun(run: ResetRun): boolean {
-  return run.composition.reportPasses({ ctx: run.opts.ctx, run: run.opts.run }, run.accumulators, {
-    context: RESET_APPLIED_CONTEXT,
-    mcpConfigNotices: run.mcpConfigNotices,
-  });
+  return run.composition.reportPasses(
+    { ctx: run.opts.ctx, run: run.opts.run },
+    reportedAccumulators(run),
+    { context: RESET_APPLIED_CONTEXT, mcpConfigNotices: run.mcpConfigNotices },
+  );
 }
 
 /**

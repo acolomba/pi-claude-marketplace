@@ -15,6 +15,7 @@
   - It removes the workflows that the extension saved for the scope, and keeps your own workflows.
   - It removes the plugin servers that the extension registered with Pi's built-in MCP.
   - Without `--keep-data`, `reset` deletes the data of every plugin in each scope that it resets, and it asks for no confirmation.
+  - With `--keep-data`, each plugin in the result of `reset` shows `{data kept}`, as with `uninstall --keep-data`.
   - `reset` installs what `claude-plugins.json` and `claude-plugins.local.json` declare, as `apply` does, and never changes either file.
   - When a scope has installation records but no `claude-plugins.json`, `reset` first writes that file from the records.
   - When `reset` runs on both scopes, it clears the project scope, then the user scope. Then it rebuilds the user scope before the project scope, because a project reset reads the user scope.

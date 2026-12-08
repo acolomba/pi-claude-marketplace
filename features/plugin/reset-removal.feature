@@ -222,7 +222,7 @@ Feature: Plugin reset removal
       | data/_shared/session.env |
     Then the reset has kept the file "session.env" with the text "Kept by the reset." in the shared data of the project scope
 
-  Scenario: Reset with --keep-data keeps the data of a plugin the config no longer declares
+  Scenario: Reset with --keep-data keeps the data of a plugin the config no longer declares and says the data was kept
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the plugin "demo@fixtures" has written the file "notes.txt" with the text "Kept by the reset." to its data directory in the project scope
@@ -240,13 +240,42 @@ Feature: Plugin reset removal
       | tally warnings      | 0                         |
       | tally success count | 2                         |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | marketplace status | id            | name | status      | reasons | scope   | version |
-      | fixtures         | project           | removed            | demo@fixtures | demo | uninstalled |         | project | 1.0.0   |
+      | marketplace name | marketplace scope | marketplace status | id            | name | status      | reasons   | scope   | version |
+      | fixtures         | project           | removed            | demo@fixtures | demo | uninstalled | data kept | project | 1.0.0   |
     Then the data directory of "demo@fixtures" in the project scope holds these files:
       | file      | text               |
       | notes.txt | Kept by the reset. |
 
-  Scenario: Reset with --keep-data keeps the data of a plugin it installs again
+  Scenario: Reset with --keep-data says the data was kept on every plugin it installs, keeps disabled, or removes
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib@^1.0.0   |
+      | lib  | 1.2.0   |              |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | alpha  | false   |
+      | tools       | app    |         |
+    When the user runs "/claude:plugin reset --scope project --keep-data"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 6                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id             | name  | status      | reasons                         | scope   | version |
+      | fixtures         | project           | added              | alpha@fixtures | alpha | disabled    | data kept                       | project | 1.0.0   |
+      | fixtures         | project           | added              | demo@fixtures  | demo  | uninstalled | data kept                       | project | 1.0.0   |
+      | tools            | project           | added              | app@tools      | app   | installed   | data kept                       | project | 1.0.0   |
+      | tools            | project           | added              | lib@tools      | lib   | installed   | dependency installed, data kept | project | 1.2.0   |
+
+  Scenario: Reset with --keep-data keeps the data of a plugin it installs again and says the data was kept
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the plugin "demo@fixtures" has written the file "notes.txt" with the text "Kept by the reset." to its data directory in the project scope
@@ -260,8 +289,30 @@ Feature: Plugin reset removal
       | tally warnings      | 0                         |
       | tally success count | 2                         |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons | scope   | version |
-      | fixtures         | project           | added              | demo@fixtures | demo | installed |         | project | 1.0.0   |
+      | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons   | scope   | version |
+      | fixtures         | project           | added              | demo@fixtures | demo | installed | data kept | project | 1.0.0   |
+    Then the data directory of "demo@fixtures" in the project scope holds these files:
+      | file      | text               |
+      | notes.txt | Kept by the reset. |
+
+  Scenario: Reset with --keep-data says the data was kept on a plugin it could not install again
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the plugin "demo@fixtures" has written the file "notes.txt" with the text "Kept by the reset." to its data directory in the project scope
+    Given the published plugin "demo" of the marketplace "fixtures" has an unreadable skill file
+    When the user runs "/claude:plugin reset --scope project --keep-data"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade      |
+      | severity            | error                          |
+      | needs reload        | false                          |
+      | summary             | A plugin operation has failed. |
+      | tally label         | Reset                          |
+      | tally failures      | 1                              |
+      | tally warnings      | 0                              |
+      | tally success count | 1                              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status | reasons                      | scope   | leaks | rollback partial |
+      | fixtures         | project           | added              | demo@fixtures | demo | failed | permission denied, data kept | project |       |                  |
     Then the data directory of "demo@fixtures" in the project scope holds these files:
       | file      | text               |
       | notes.txt | Kept by the reset. |

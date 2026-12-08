@@ -275,7 +275,7 @@ const MARKER_POLICY_TABLE = [
     markers: {
       installed: { markers: true, contentReasons: true },
       "partially-installed": { markers: true, contentReasons: true },
-      uninstalled: { markers: false, contentReasons: false },
+      uninstalled: { markers: false, contentReasons: true },
       disabled: { markers: false, contentReasons: true },
       failed: { markers: false, contentReasons: true },
       updated: { markers: true, contentReasons: true },
