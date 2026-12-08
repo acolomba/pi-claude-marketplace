@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- New `/claude:plugin reset [--scope user|project] [--keep-data]` deletes what the extension built for a scope and builds it again from the scope's config files. After you upgrade, run it in your first session, then `/reload`.
+- New `/claude:plugin reset [--scope user|project] [--keep-data]` deletes what the extension built for a scope and builds it again from the scope's config files. After you upgrade, run it in your first session, then `/reload`. (#353)
 
   - With no `--scope`, `reset` resets only the scopes whose `state.json` this release does not read. When it reads both, `reset` resets both scopes.
   - After the first reset, `reset` with no `--scope` in each other project resets only that project's scope, and the user-scope plugins keep their data.
@@ -25,7 +25,7 @@
   - Without `claude-plugins.json`, a load, `apply`, `pending`, or `autoapply` that plans an uninstall or a marketplace removal changes nothing in that scope and names the fix.
   - `/claude:plugin browse` now lists each scope's own plugins under that scope's row of a marketplace that both scopes added from the same local path.
 
-- A project directory whose name ends in `$`, `{`, or the start of `$env` or `{env` now gives MCP servers `CLAUDE_PROJECT_DIR`, as Claude Code does. Releases 0.20.0 and later did not set the variable for such a directory.
+- A project directory whose name ends in `$`, `{`, or the start of `$env` or `{env` now gives MCP servers `CLAUDE_PROJECT_DIR`, as Claude Code does. Releases 0.20.0 and later did not set the variable for such a directory. (#353)
 
 - The README examples now name plugins and marketplaces that exist: `feature-dev`, `context7`, and the marketplace `upstash/context7`. (#346)
 

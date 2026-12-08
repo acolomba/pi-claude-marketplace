@@ -1109,11 +1109,16 @@ Four distinct categories of unsupported Claude hook events. All cause plugin `(u
 
 ## Current State
 
-**In progress on branch `features/new-backwards-compatibility`:** milestone
-`new-backwards-compatibility`. `claude-plugins.json` is now the only source of
-truth. After an upgrade, `/claude:plugin reset` rebuilds every derived file
-from it, and a load in a scope that another generation wrote warns once and
-changes nothing. The milestone is not yet audited or archived.
+**Completed on branch `features/new-backwards-compatibility`, PR
+[#353](https://github.com/acolomba/pi-claude-marketplace/pull/353) open:**
+milestone `new-backwards-compatibility` (2026-12-07, Phases 1-7, 74 plans,
+24/24 requirements; archived to
+`.planning/milestones/new-backwards-compatibility-*`). `claude-plugins.json`
+is now the only source of truth. After an upgrade, `/claude:plugin reset`
+rebuilds every derived file from it, and a load in a scope that another
+generation wrote warns once and changes nothing. A bare `reset` resets only
+the scopes of another generation (D-NBC-11). The version stays 0.23.0 until
+the user bumps it. The milestone waits for the merge of the PR.
 
 **Completed on branch `features/gaps`, not yet pushed:** milestone
 `parity-gaps` (2026-11-17, Phases 1-11, 102 plans, 42/42 requirements;
@@ -1325,8 +1330,11 @@ operator decision. Workstream `milestone` (force-install closeout) remains open.
 
 ### Active
 
-The new-backwards-compatibility milestone is active; its requirements are in
-[REQUIREMENTS.md](REQUIREMENTS.md). The 35
+No milestone is active, and there is no REQUIREMENTS.md until the next one
+starts. The 24 new-backwards-compatibility requirements are validated and
+archived in
+[milestones/new-backwards-compatibility-REQUIREMENTS.md](milestones/new-backwards-compatibility-REQUIREMENTS.md).
+The 35
 system-git requirements are validated and archived in
 [milestones/system-git-REQUIREMENTS.md](milestones/system-git-REQUIREMENTS.md).
 The 22 integration-rescope requirements are validated and archived in

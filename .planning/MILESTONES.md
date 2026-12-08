@@ -2,7 +2,7 @@
 
 ## new-backwards-compatibility New Backwards Compatibility (Shipped: 2026-12-07)
 
-**Branch:** `features/new-backwards-compatibility` (pushed; no PR or npm release yet; version stays 0.23.0).
+**Branch:** `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353); no npm release yet; version stays 0.23.0).
 
 **Phases completed:** 7 phases, 74 plans
 

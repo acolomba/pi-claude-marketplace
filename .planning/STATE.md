@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: new-backwards-compatibility
 milestone_name: New Backwards Compatibility
 status: Awaiting next milestone
-stopped_at: Phase 7 complete — all phases complete
+stopped_at: Milestone new-backwards-compatibility closed; PR #353 open
 last_updated: "2026-12-08T00:37:05.182Z"
-last_activity: 2026-12-07
-last_activity_desc: Milestone new-backwards-compatibility completed and archived
+last_activity: 2026-12-08
+last_activity_desc: PR #353 opened; closeout sweep of the planning docs
 state_head: 2a3c676148a1c81b21039af47c9710325e12823e
 progress:
   total_phases: 7
@@ -31,8 +31,8 @@ component as a working Pi artifact.
 
 Phase: Milestone new-backwards-compatibility complete
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-07 — Milestone new-backwards-compatibility completed and archived
+Status: Closed; PR #353 open, awaiting merge (then the next milestone)
+Last activity: 2026-12-08 — PR #353 opened; closeout sweep of the planning docs
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
 

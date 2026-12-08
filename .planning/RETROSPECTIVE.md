@@ -2,6 +2,46 @@
 
 *A living document updated after each milestone. Lessons feed forward into future planning.*
 
+## Milestone: new-backwards-compatibility -- New Backwards Compatibility
+
+**Completed:** 2026-12-07 on `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353); no npm release yet; version stays 0.23.0)
+**Phases:** 7 | **Plans:** 74 | **Requirements:** 24/24 | **Audit:** `tech_debt`, no blockers (integration 11/11, flows 2/2)
+
+### What Was Built
+
+- `/claude:plugin reset [--scope user|project] [--keep-data]` deletes the derived files of a scope and rebuilds them from the scope's config through `apply`'s step code. It reports one `Reset` cascade, then the `/reload` hint.
+- Reset also reads what earlier releases wrote: it writes a missing `claude-plugins.json` from old records, removes the marked `mcp.json` entries, the former saved workflows, and the pre-0.10 agent files.
+- `state.json` now carries one generation (`schemaVersion` 4). A load warns once for each scope of another generation and leaves it alone, and every command except `reset`, `help`, and `reload` refuses.
+- The conversion code is gone: migration, legacy readers, and the fallbacks for optional record fields. A lint fence (`local/no-legacy-name`) keeps them out, except in reset's legacy readers.
+- Docs and codebase maps describe the new model.
+- After the archive and before the PR, a quick batch made a bare `reset` reset only the scopes of another generation (D-NBC-11), always exported `CLAUDE_PROJECT_DIR` (D-NBC-12), added `{data kept}` to reset rows, made `browse` list each scope's own plugins, and added output-catalog entries and the PRD TC-9 amendment. The PR review added three scenarios and small style fixes.
+
+### What Worked
+
+- **A sandboxed run in real Pi before the audit.** It found two High bugs that the unit tests and scenarios had missed: argument completion crashed Pi in an old scope, and a bare `reset` failed the project rebuild when both scopes were old.
+- **Reset ran last on the old formats.** Phases 1 and 2 built reset and its legacy readers first, so Phases 3 to 6 could delete the conversion code with one place left that reads old data.
+- **Scenarios that fail without the change.** Thirteen scenarios pin the exact text a user reads for an old scope, each red on the tree before the generation flip.
+- **A written list of unsure decisions.** The decisions file kept each autonomous choice with its alternative, so the user could review them in one pass after the run.
+
+### What Was Inefficient
+
+- **Skipped plan checks and audits.** The plan checker was skipped for Phases 2 and 3 to save a long re-plan, and Phase 1 closed without its Nyquist and security audits.
+- **A flaky architecture test under load** (`ssh-git-host`) failed two of three local `npm run check` runs and had to be re-run.
+- **Review-driven rework after the archive.** The bare-`reset` default, the `CLAUDE_PROJECT_DIR` guard, and the output catalog were decided or finished after the milestone closed, so the archive needed a consistency sweep at PR time.
+- **A damaged `node_modules` in the main worktree** gave false ESLint and cucumber failures until the package was reinstalled.
+
+### Patterns Established
+
+- **One reader of old data.** Only reset's legacy readers may know what earlier releases wrote, and a lint rule enforces it.
+- **Generation gate at the edge.** One gate checks both scopes before any handler runs, with a short exempt list, instead of a check in each orchestrator.
+- **Fail closed on unreadable old state.** Reset refuses the scope and names the file to move aside, rather than skipping and carrying on.
+
+### Key Lessons
+
+- Run the real-Pi UAT before the audit, not after a green gate: gates and scenarios did not see either High bug.
+- A command's default scope is a user-facing decision. Ask for it during discuss, because changing it after the archive cost a quick batch and a decision row.
+- Closing a milestone before the PR is open leaves the PR number, the merge date, and late quick tasks to record. Run the consistency sweep when the PR opens.
+
 ## Milestone: system-git -- System Git
 
 **Completed:** 2026-12-01 on `features/system-git` (PR #342 open, no npm release yet; version stays 0.23.0, bump declined for now)
