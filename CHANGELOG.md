@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- This extension now needs Pi 1.8.0 or newer. Update Pi first if yours is older.
+- This extension now needs Pi 1.8.0 or newer. Update Pi first if yours is older. (#358)
 
   - In `--mode json` and RPC mode, the output now includes what the extension reports while Pi starts.
   - A new RPC session now shows each load result once instead of twice.
