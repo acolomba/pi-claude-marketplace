@@ -5,8 +5,8 @@ milestone_name: New Backwards Compatibility
 status: Awaiting next milestone
 stopped_at: Milestone new-backwards-compatibility closed; PR #353 merged to main
 last_updated: "2026-12-08T23:54:47.000Z"
-last_activity: 2026-12-08
-last_activity_desc: PR #353 merged to main; planning health warnings cleared
+last_activity: 2026-12-09
+last_activity_desc: Completed quick task 261209-chk: raise the Pi floor to 1.8.0
 state_head: 5b2a3900be55dca14bcb996b930259f5481fedf2
 progress:
   total_phases: 7
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: Milestone new-backwards-compatibility complete
 Plan: —
 Status: Awaiting next milestone; PR #353 merged to main 2026-12-08 (squash `5b2a3900`)
-Last activity: 2026-12-08 — PR #353 merged to main; planning health warnings cleared
+Last activity: 2026-12-09 — Completed quick task 261209-chk: raise the Pi floor to 1.8.0
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
 
@@ -569,6 +569,7 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261207-tjc | Output catalog entries for reset and generation messages | 2026-12-08 | b81f6d35 | complete | [261207-tjc-output-catalog-entries-for-reset-and-generation-messages-add](./quick/261207-tjc-output-catalog-entries-for-reset-and-generation-messages-add/) |
 | 261207-tjd | Docs: PRD TC-9, superseded decisions, new D-NBC rows | 2026-12-08 | f971b0c8 | complete | [261207-tjd-docs-amend-prd-tc-9-docs-prd-pi-claude-marketplace-prd-md-th](./quick/261207-tjd-docs-amend-prd-tc-9-docs-prd-pi-claude-marketplace-prd-md-th/) |
 | 67 | Fix the reset race in the ssh stand-in test: wait ANSWER_WAIT_MS before host.reset() (a72ecab8, PR #356) | 2026-12-08 | a72ecab8 | — | — |
+| 261209-chk | Raise the Pi floor to 1.8.0 (maintainer decision D-PFL-01): peer and dev pins, lockfiles, pin tests, harness expectations, docs and changelog | 2026-12-09 | 3208d075 | complete | [261209-chk-raise-the-pi-floor-to-1-8-0-peer-pi-codi](./quick/261209-chk-raise-the-pi-floor-to-1-8-0-peer-pi-codi/) |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 
