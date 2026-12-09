@@ -178,11 +178,15 @@ export async function runJsonOutputRuntime(options: JsonOutputOptions): Promise<
       }
     }
 
+    // From Pi 1.6.0, JSON and RPC mode write Pi's no-models login guidance to
+    // stderr at startup. A placeholder key gives Pi a model, so stderr holds
+    // only what the extension writes; offline, slash-only runs send no request.
     const env = allowlistedEnvironment(["PATH"], {
       HOME: home,
       PI_CODING_AGENT_DIR: agentDir,
       PI_CODING_AGENT_SESSION_DIR: sessionDir,
       PI_OFFLINE: "1",
+      ANTHROPIC_API_KEY: "pi-json-output-placeholder",
     });
     const versionProbe = spawnSync(process.execPath, [options.runtime.cliPath, "--version"], {
       cwd,
