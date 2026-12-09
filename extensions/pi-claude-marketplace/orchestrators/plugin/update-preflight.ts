@@ -7,7 +7,7 @@ import {
   resolveStrict,
 } from "../../domain/plugin-resolver.ts";
 import { parsePluginSource } from "../../domain/source.ts";
-import { listedDirectoryPin, versionNamesCommit, withoutTagCommit } from "../../domain/version.ts";
+import { holdsListedDirectoryPin, withoutTagCommit } from "../../domain/version.ts";
 import {
   isRecordedButDisabled,
   loadState,
@@ -494,7 +494,6 @@ async function dropsNothingNew(
   marketplace: ExtensionState["marketplaces"][string],
   gate: {
     readonly plugin: string;
-    readonly record: PluginStateRecord;
     readonly readRecordDegradeBaseline: RecordDegradeBaselineReader | undefined;
   },
 ): Promise<boolean> {
@@ -509,7 +508,7 @@ async function dropsNothingNew(
     return false;
   }
 
-  const baseline = await gate.readRecordDegradeBaseline(gate.record, marketplace, gate.plugin);
+  const baseline = await gate.readRecordDegradeBaseline(marketplace, gate.plugin);
   return newlyDroppedKinds(view, neutral, baseline).length === 0;
 }
 
@@ -803,10 +802,10 @@ function widensPartialGate(record: PluginStateRecord): boolean {
 /**
  * The record fields a disabled-plugin update writes, besides `updatedAt`.
  * MREC-01: the declared MCP servers and the bundle flag are among them, so a
- * declaration-only change writes, and a legacy record without
- * `mcpServerConfigs` reads as changed and gains the field. D-PG10-15: so are
- * the declared options, so a change of them alone writes. `apply` restores
- * the same fields when a deferred enable fails (`reconcile/apply.ts`).
+ * declaration-only change writes; every pin holds both, so they change only
+ * with the declaration. D-PG10-15: so are the declared options, so a change
+ * of them alone writes. `apply` restores the same fields when a deferred
+ * enable fails (`reconcile/apply.ts`).
  */
 export const DISABLED_PIN_FIELDS = [
   "version",
@@ -832,18 +831,18 @@ function disabledPinProjection(pin: DisabledPin): string {
     [...pin.compatibility.notes],
     [...pin.compatibility.supported],
     [...pin.compatibility.unsupported],
-    pin.compatibilityBasis ?? null,
-    pin.mcpServerConfigs ?? null,
-    pin.mcpBundle === true,
-    pin.userConfig ?? null,
+    pin.compatibilityBasis,
+    pin.mcpServerConfigs,
+    pin.mcpBundle,
+    pin.userConfig,
   ]);
 }
 
 function nextDisabledPin(preflight: PreparedPluginUpdate): {
   readonly compatibility: PluginStateRecord["compatibility"];
-  readonly mcpServerConfigs: NonNullable<PluginStateRecord["mcpServerConfigs"]>;
+  readonly mcpServerConfigs: PluginStateRecord["mcpServerConfigs"];
   readonly mcpBundle: boolean;
-  readonly userConfig: Pick<PluginStateRecord, "userConfig">;
+  readonly userConfig: Required<Pick<PluginStateRecord, "userConfig">>;
   readonly projection: string;
 } {
   const compatibility = {
@@ -874,11 +873,9 @@ function nextDisabledPin(preflight: PreparedPluginUpdate): {
         resolvedVersion: preflight.resolvedVersion,
       }),
       compatibility,
-      // D-P3-02: the refresh writes the neutral basis, so a record that
-      // already holds it projects the same and is not rewritten.
       compatibilityBasis: "neutral",
       mcpServerConfigs,
-      ...(mcpBundle && { mcpBundle: true }),
+      mcpBundle,
       ...userConfig,
     }),
   };
@@ -942,15 +939,10 @@ async function refreshDisabledRecord(
       }
 
       // MREC-01 / D-P3-02: the refresh writes the neutral verdict.
-      replaceCompatibility(record, next.compatibility, "neutral");
+      replaceCompatibility(record, next.compatibility);
       // MREC-01: the declared MCP servers of the version the record now names.
       record.mcpServerConfigs = next.mcpServerConfigs;
-      if (next.mcpBundle) {
-        record.mcpBundle = true;
-      } else {
-        delete record.mcpBundle;
-      }
-
+      record.mcpBundle = next.mcpBundle;
       replaceUserConfig(record, next.userConfig);
       record.updatedAt = new Date().toISOString();
       await transaction.save();
@@ -1109,20 +1101,19 @@ function postFetchGuard(
  * before its post-fetch range check (`updatePluginOp`), so a dependent's range
  * its version falls outside does not hold it. Its row names no range.
  * `reinstall` re-materializes the recorded revision, so it reads no shortcut.
- * GV-02: a record from before GV-01 lacks the pin in its version, and still
- * moves once to the pinned form.
  */
 function unchangedDirectoryPin(
   options: PreparePluginUpdateOptions,
   triaged: { readonly record: PluginStateRecord; readonly entry: PluginEntry },
 ): PluginUpdateUnchangedOutcome | undefined {
   const { record } = triaged;
-  const pin = listedDirectoryPin(parsePluginSource(triaged.entry.source), options.marketplace);
   if (
     !options.policy.skipSameRevision ||
-    pin === undefined ||
-    pin !== record.resolvedSha ||
-    !versionNamesCommit(record.version, pin)
+    !holdsListedDirectoryPin(
+      parsePluginSource(triaged.entry.source),
+      options.marketplace,
+      record.resolvedSha,
+    )
   ) {
     return undefined;
   }

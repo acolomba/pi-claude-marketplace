@@ -42,6 +42,7 @@ import {
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
@@ -163,6 +164,12 @@ function pluginRecord(resources: Partial<PluginRecord["resources"]> = {}): Plugi
     provenance: "explicit",
     installedAt: "2026-08-01T00:00:00.000Z",
     updatedAt: "2026-08-02T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -182,7 +189,7 @@ function marketplaceState(args: {
   readonly source: unknown;
 }): ExtensionState {
   return {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [args.name]: {
         name: args.name,
@@ -192,6 +199,7 @@ function marketplaceState(args: {
         manifestPath: path.join(args.cwd, "marketplace.json"),
         marketplaceRoot: path.join(args.cwd, "marketplace"),
         plugins: args.plugins ?? {},
+        lastSuccessfulManifest: JSON.stringify({ name: args.name, plugins: [] }),
       },
     },
   };
@@ -307,7 +315,7 @@ test("reports a bare-form missing marketplace searched across both scopes withou
     },
   ]);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   assert.deepStrictEqual(invalidations, []);
@@ -340,7 +348,7 @@ test("reports an explicit-scope missing marketplace without mutating project sta
     },
   ]);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   assert.deepStrictEqual(invalidations, []);
@@ -377,7 +385,7 @@ test("invalidates committed full removal after persistence and before data hygie
     invalidateMarketplaceNames: async (marketplaceNamesCachePath, scope) => {
       events.push("names");
       assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {},
       });
       const config = await loadConfig(locations.baseConfigJsonPath);
@@ -399,7 +407,7 @@ test("invalidates committed full removal after persistence and before data hygie
     dropMarketplaceCache: async (pluginCachePath, scope, name) => {
       events.push("plugins");
       assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {},
       });
       assert.strictEqual(await pathExists(pluginData), true);
@@ -559,7 +567,7 @@ for (const failurePoint of ["names", "plugins"] as const) {
     assert.deepStrictEqual(events, failurePoint === "names" ? ["names"] : ["names", "plugins"]);
     assert.strictEqual(await pathExists(marketplaceData), false);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     assert.deepStrictEqual(notification.calls, [
@@ -593,11 +601,11 @@ test("returns the complete orchestrated missing-marketplace outcome without noti
   assert.deepStrictEqual(outcome.error.scopes, ["project", "user"]);
   assert.deepStrictEqual(notification.calls, []);
   assert.deepStrictEqual(await loadState(projectLocations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   assert.deepStrictEqual(await loadState(userLocations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   notification.verifyInteractions();
@@ -636,7 +644,7 @@ test("prefers the project marketplace in orchestrated bare form", async (testCon
   assert.deepStrictEqual(outcome, { status: "removed", name: "shared", unstaged: [] });
   assert.deepStrictEqual(notification.calls, []);
   assert.deepStrictEqual(await loadState(projectLocations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   assert.deepStrictEqual(await loadState(userLocations.extensionRoot), userState);
@@ -669,11 +677,11 @@ test("selects the user marketplace in orchestrated bare form when project is abs
   assert.deepStrictEqual(outcome, { status: "removed", name: "user-only", unstaged: [] });
   assert.deepStrictEqual(notification.calls, []);
   assert.deepStrictEqual(await loadState(projectLocations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   assert.deepStrictEqual(await loadState(userLocations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   notification.verifyInteractions();
@@ -757,7 +765,7 @@ for (const sourceCase of SOURCE_CASES) {
       },
     ]);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     assert.strictEqual(await pathExists(dataDir), false);
@@ -817,7 +825,7 @@ test("swallows clone garbage-collection failure and safely reports the retry", a
   });
   assert.deepStrictEqual(retryNotification.calls, []);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   firstNotification.verifyInteractions();
@@ -882,7 +890,7 @@ test("GLK-03 / D-PL7-05: a held scope lock leaves the removed plugins' clone and
     },
   ]);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   assert.deepStrictEqual(await readdir(locations.pluginClonesDir), ["keyTool"]);
@@ -943,7 +951,7 @@ test("retains the source clone when a forward-compatible recorded kind is unavai
   assert.strictEqual(sourceKindReads, 15);
   assert.strictEqual(await readFile(path.join(cloneDir, "sentinel"), "utf8"), "clone");
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   notification.verifyInteractions();
@@ -1060,7 +1068,7 @@ test("leaves the other layer's valid config byte-identical", async (testContext)
   assert.deepStrictEqual(notification.calls, [{ message: "● remove-me [project] (removed)" }]);
   assert.strictEqual(await readFile(locations.localConfigJsonPath, "utf8"), localBytes);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   notification.verifyInteractions();
@@ -1216,7 +1224,7 @@ test("propagates config write failure, preserves state, and converges on retry",
   assert.strictEqual(configAfterFailure, configBytes);
   assert.strictEqual(await readFile(outsideConfigPath, "utf8"), configBytes);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   assert.strictEqual(retryOutcome, undefined);
@@ -1313,7 +1321,7 @@ test("preserves the state record after state-save failure while retaining commit
     },
   ]);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   firstNotification.verifyInteractions();
@@ -1438,7 +1446,7 @@ test("keeps exact partial state and silent cleanup residue before retry converge
     },
   ]);
   assert.deepStrictEqual(stateAfterFirst, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       "partial-marketplace": {
         name: "partial-marketplace",
@@ -1447,6 +1455,7 @@ test("keeps exact partial state and silent cleanup residue before retry converge
         addedFromCwd: cwd,
         manifestPath: path.join(cwd, "marketplace.json"),
         marketplaceRoot: path.join(cwd, "marketplace"),
+        lastSuccessfulManifest: JSON.stringify({ name: "partial-marketplace", plugins: [] }),
         plugins: {
           beta: {
             version: "1.2.3",
@@ -1469,6 +1478,12 @@ test("keeps exact partial state and silent cleanup residue before retry converge
             provenance: "explicit",
             installedAt: "2026-08-01T00:00:00.000Z",
             updatedAt: "2026-08-02T00:00:00.000Z",
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },
@@ -1492,7 +1507,7 @@ test("keeps exact partial state and silent cleanup residue before retry converge
   ]);
   assert.deepStrictEqual(cascadeCalls, ["first:alpha", "first:beta", "first:gamma", "retry:beta"]);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   assert.strictEqual(await pathExists(marketplaceData), false);
@@ -1723,7 +1738,7 @@ test("reports a concurrent in-lock disappearance as an empty successful removal"
   const stateTransaction = {
     loadState: async (): Promise<ExtensionState> => {
       inLockLoads += 1;
-      return await Promise.resolve({ schemaVersion: 2 as const, marketplaces: {} });
+      return await Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     },
   };
   const cascade: typeof cascadeUnstagePlugin = () => {
@@ -1749,7 +1764,7 @@ test("reports a concurrent in-lock disappearance as an empty successful removal"
   assert.strictEqual(outcome, undefined);
   assert.deepStrictEqual(notification.calls, [{ message: "● concurrent [project] (removed)" }]);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   notification.verifyInteractions();
@@ -2200,7 +2215,7 @@ test("WR-09: an orchestrated remove applies no layer rule and writes no config",
   // assert
   assert.deepStrictEqual(outcome, { status: "removed", name: "tools", unstaged: ["tool"] });
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   const [, baseBytes, localBytes] = await bytesOnDisk();
@@ -2332,7 +2347,7 @@ test("LAYER-03: a recorded marketplace no layer declares is fully removed and bo
   );
   assert.strictEqual(await pathExists(marketplaceData), false);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   notification.verifyInteractions();
@@ -2697,7 +2712,7 @@ test("LAYER-03: a full remove keeps a dependency another marketplace's plugin ne
     ["clone", "marketplace data"],
   );
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       ...toolsState(cwd, source, { lib: dependencyRecord() }).marketplaces,
       ...upstream,
@@ -2831,7 +2846,7 @@ test("D-09: a marketplace holding no dependency record is removed without readin
   // assert
   assert.deepStrictEqual(notification.calls, [{ message: TOOL_UNINSTALLED }]);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   notification.verifyInteractions();

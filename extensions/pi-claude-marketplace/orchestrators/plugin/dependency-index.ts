@@ -557,7 +557,7 @@ export function withoutDisabledHolders(
     candidates
       .filter(
         (candidate) =>
-          isRecordedButDisabled(candidate.record) && candidate.record.dependencyDisabled !== true,
+          isRecordedButDisabled(candidate.record) && !candidate.record.dependencyDisabled,
       )
       .map((candidate) => candidate.key),
   );

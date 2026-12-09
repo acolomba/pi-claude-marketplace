@@ -16,7 +16,10 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/list.ts";
 import { saveConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
@@ -93,7 +96,7 @@ async function seedMarketplaces(
 ): Promise<void> {
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(records.map((record) => [record.name, record])),
   });
 }
@@ -106,6 +109,7 @@ function pathRecord(
 ): MarketplaceRecord {
   return {
     addedFromCwd: cwd,
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
     manifestPath: path.join(cwd, `${name}.json`),
     marketplaceRoot: path.join(cwd, name),
     name,
@@ -188,6 +192,7 @@ test("explicit project list renders the exact one-row path-source notification",
     await seedMarketplaces(locations, [
       {
         addedFromCwd: cwd,
+        lastSuccessfulManifest: JSON.stringify({ name: "local", plugins: [] }),
         manifestPath: path.join(cwd, "local-marketplace.json"),
         marketplaceRoot: path.join(cwd, "local-marketplace"),
         name: "local",
@@ -225,6 +230,7 @@ test("explicit project list renders one GitHub source without a source suffix", 
     await seedMarketplaces(locations, [
       {
         addedFromCwd: cwd,
+        lastSuccessfulManifest: JSON.stringify({ name: "official", plugins: [] }),
         manifestPath: path.join(cwd, "official-marketplace.json"),
         marketplaceRoot: path.join(cwd, "official-marketplace"),
         name: "official",
@@ -262,6 +268,7 @@ test("local config overrides base config and renders the exact autoupdate marker
     await seedMarketplaces(locations, [
       {
         addedFromCwd: cwd,
+        lastSuccessfulManifest: JSON.stringify({ name: "auto", plugins: [] }),
         manifestPath: path.join(cwd, "auto-marketplace.json"),
         marketplaceRoot: path.join(cwd, "auto-marketplace"),
         name: "auto",
@@ -313,6 +320,7 @@ test("lastUpdatedAt remains stored but renders no timestamp or status marker", a
     await seedMarketplaces(locations, [
       {
         addedFromCwd: cwd,
+        lastSuccessfulManifest: JSON.stringify({ name: "dated", plugins: [] }),
         lastUpdatedAt: "2026-05-25T00:00:00Z",
         manifestPath: path.join(cwd, "dated-marketplace.json"),
         marketplaceRoot: path.join(cwd, "dated-marketplace"),
@@ -351,6 +359,7 @@ test("explicit user list renders only the user scope", async () => {
     await seedMarketplaces(locations, [
       {
         addedFromCwd: cwd,
+        lastSuccessfulManifest: JSON.stringify({ name: "user-only", plugins: [] }),
         manifestPath: path.join(home, "user-marketplace.json"),
         marketplaceRoot: path.join(home, "user-marketplace"),
         name: "user-only",
@@ -389,6 +398,7 @@ test("bare list emits the exact many-row notification in project-then-user inser
     await seedMarketplaces(projectLocations, [
       {
         addedFromCwd: cwd,
+        lastSuccessfulManifest: JSON.stringify({ name: "zulu-path", plugins: [] }),
         manifestPath: path.join(cwd, "zulu-path.json"),
         marketplaceRoot: path.join(cwd, "zulu-path"),
         name: "zulu-path",
@@ -398,6 +408,7 @@ test("bare list emits the exact many-row notification in project-then-user inser
       },
       {
         addedFromCwd: cwd,
+        lastSuccessfulManifest: JSON.stringify({ name: "alpha-github", plugins: [] }),
         manifestPath: path.join(cwd, "alpha-github.json"),
         marketplaceRoot: path.join(cwd, "alpha-github"),
         name: "alpha-github",
@@ -407,6 +418,7 @@ test("bare list emits the exact many-row notification in project-then-user inser
       },
       {
         addedFromCwd: cwd,
+        lastSuccessfulManifest: JSON.stringify({ name: "mike-url", plugins: [] }),
         manifestPath: path.join(cwd, "mike-url.json"),
         marketplaceRoot: path.join(cwd, "mike-url"),
         name: "mike-url",
@@ -416,6 +428,7 @@ test("bare list emits the exact many-row notification in project-then-user inser
       },
       {
         addedFromCwd: cwd,
+        lastSuccessfulManifest: JSON.stringify({ name: "charlie-unknown", plugins: [] }),
         manifestPath: path.join(cwd, "charlie-unknown.json"),
         marketplaceRoot: path.join(cwd, "charlie-unknown"),
         name: "charlie-unknown",
@@ -427,6 +440,7 @@ test("bare list emits the exact many-row notification in project-then-user inser
     await seedMarketplaces(userLocations, [
       {
         addedFromCwd: cwd,
+        lastSuccessfulManifest: JSON.stringify({ name: "echo-user", plugins: [] }),
         manifestPath: path.join(home, "echo-user.json"),
         marketplaceRoot: path.join(home, "echo-user"),
         name: "echo-user",
@@ -436,6 +450,7 @@ test("bare list emits the exact many-row notification in project-then-user inser
       },
       {
         addedFromCwd: cwd,
+        lastSuccessfulManifest: JSON.stringify({ name: "delta-user", plugins: [] }),
         manifestPath: path.join(home, "delta-user.json"),
         marketplaceRoot: path.join(home, "delta-user"),
         name: "delta-user",
@@ -475,6 +490,7 @@ test("an invalid local config turns off the autoupdate marker the valid base wou
     await seedMarketplaces(locations, [
       {
         addedFromCwd: cwd,
+        lastSuccessfulManifest: JSON.stringify({ name: "fallback", plugins: [] }),
         manifestPath: path.join(cwd, "fallback-marketplace.json"),
         marketplaceRoot: path.join(cwd, "fallback-marketplace"),
         name: "fallback",
@@ -543,7 +559,11 @@ test("unsupported state schema rejects exactly without notifying or mutating the
     // arrange
     const locations = locationsFor("project", cwd);
     await mkdir(locations.extensionRoot, { recursive: true });
-    await writeFile(locations.stateJsonPath, '{"schemaVersion":99,"marketplaces":{}}', "utf8");
+    await writeFile(
+      locations.stateJsonPath,
+      JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION + 1, marketplaces: {} }),
+      "utf8",
+    );
     const boundary = notificationBoundary("invalid state list", false);
     const options = {
       ctx: boundary.ctx,
@@ -563,8 +583,8 @@ test("unsupported state schema rejects exactly without notifying or mutating the
         { cause: error.cause, message: error.message, name: error.name },
         {
           cause: undefined,
-          message: `state.json at ${locations.stateJsonPath} has an unsupported schema version`,
-          name: "Error",
+          message: `state.json at ${locations.stateJsonPath} has an unsupported schema version. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset to rebuild it.`,
+          name: "StateGenerationError",
         },
       );
       return true;

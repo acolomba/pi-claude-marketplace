@@ -27,8 +27,9 @@
 //     itself stays inside edge/.
 //
 // Error contracts:
-//   - loadStateForScope: throws state-load errors verbatim. TC-9 surfaces
-//     these via the cache layer's getMarketplaceNames rebuild path.
+//   - loadStateForScope: throws state-load errors verbatim. The completion
+//     data leaves a scope that throws out of the completions (TC-9, amended
+//     by NFR-2: a completion lookup that rejects ends the Pi process).
 //   - loadManifestForMarketplace: catches anything thrown during manifest
 //     read or per-plugin resolution and re-throws as ManifestSoftFailError.
 //     The cache layer's getPluginIndex catches that discriminator and
@@ -93,8 +94,9 @@ export interface MarketplaceStateRecordLike {
  *
  * The two rebuild-callback resolvers (loadStateForScope,
  * loadManifestForMarketplace) MUST throw to signal failure -- the cache layer
- * uses ManifestSoftFailError as the soft-fail discriminator (TC-8); any
- * other thrown error propagates verbatim (TC-9: state.json errors surface).
+ * uses ManifestSoftFailError as the soft-fail discriminator (TC-8). A
+ * loadStateForScope failure leaves that scope out of the completions (TC-9,
+ * amended by NFR-2).
  */
 export interface LocationsResolverLike {
   /**

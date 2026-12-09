@@ -17,8 +17,7 @@ const EXTENSION_ROOT = path.join(REPO_ROOT, EXTENSION_ROOT_REL);
  *   - `persistence/config-io.ts::saveConfig` is the SOLE writer of either
  *     config file. `saveConfig` runs `assertPathInside(scopeRoot, filePath,
  *     ...)` BEFORE `atomicWriteJson` (NFR-10 write-site).
- *   - `persistence/state-io.ts::saveState` and
- *     `persistence/migrate.ts::persistMigratedState` are the SOLE writers of
+ *   - `persistence/state-io.ts::saveState` is the SOLE writer of
  *     `state.json`.
  *
  * This test locks ownership at the architecture level so the seams cannot
@@ -42,10 +41,9 @@ const EXTENSION_ROOT = path.join(REPO_ROOT, EXTENSION_ROOT_REL);
  * The `<...>` matches an optional `<identifier>.` prefix (e.g.
  * `loc.stateJsonPath`, `locations.baseConfigJsonPath`) AND the bare-identifier
  * form (e.g. `stateJsonPath`). The current legitimate callsites use both
- * shapes: `state-io.ts::saveState` and `migrate.ts::persistMigratedState`
- * pass a bare `stateJsonPath` local; `config-io.ts::saveConfig` passes a
- * bare `filePath` parameter (which the regex deliberately does NOT match --
- * `config-io.ts` is on the allow-list).
+ * shapes: `state-io.ts::saveState` passes a bare `stateJsonPath` local;
+ * `config-io.ts::saveConfig` passes a bare `filePath` parameter (which the
+ * regex deliberately does NOT match -- `config-io.ts` is on the allow-list).
  *
  * Why path-name-specific patterns and not a coarse `atomicWriteJson(` walk:
  * the codebase has SEVEN legitimate `atomicWriteJson` callsites that write
@@ -74,7 +72,7 @@ const EXTENSION_ROOT = path.join(REPO_ROOT, EXTENSION_ROOT_REL);
  */
 
 /**
- * The write-seam group in its declared order: the two state-file writers, then
+ * The write-seam group in its declared order: the sole state-file writer, then
  * the sole config-file writer. The 'exactly N' assertions below pin each
  * allow-list by its whole subpath under the extension root, so a member
  * reordered, added, or dropped in the registry lands in the wrong allow-list
@@ -82,9 +80,9 @@ const EXTENSION_ROOT = path.join(REPO_ROOT, EXTENSION_ROOT_REL);
  * an entry repointed at a different module of the same name re-aims the
  * allow-list and leaves the pin green.
  */
-const [STATE_IO_REL, MIGRATE_REL, CONFIG_IO_REL] = STATE_WRITE_SEAM_TARGETS;
+const [STATE_IO_REL, CONFIG_IO_REL] = STATE_WRITE_SEAM_TARGETS;
 
-const ALLOWED_STATE_JSON_WRITERS: ReadonlySet<string> = new Set([STATE_IO_REL, MIGRATE_REL]);
+const ALLOWED_STATE_JSON_WRITERS: ReadonlySet<string> = new Set([STATE_IO_REL]);
 
 const ALLOWED_CONFIG_JSON_WRITERS: ReadonlySet<string> = new Set([CONFIG_IO_REL]);
 
@@ -150,7 +148,7 @@ test("SPLIT-02: only saveConfig writes claude-plugins.json / claude-plugins.loca
   );
 });
 
-test("SPLIT-02: only saveState / persistMigratedState write state.json", async () => {
+test("SPLIT-02: only saveState writes state.json", async () => {
   // arrange
   const offenders: string[] = [];
   let walked = 0;
@@ -177,7 +175,7 @@ test("SPLIT-02: only saveState / persistMigratedState write state.json", async (
   assert.deepStrictEqual(
     offenders,
     [],
-    `SPLIT-02 violation: an atomicWriteJson(...) call targets state.json outside persistence/state-io.ts::saveState or persistence/migrate.ts::persistMigratedState:\n  ${offenders.join("\n  ")}\n  (saveState revalidates the in-memory state against STATE_SCHEMA before writing; persistMigratedState is the IL-3 best-effort persist for the legacy-shape migration. Bypassing either would either skip schema revalidation or duplicate the IL-3 warn-on-failure contract. If you intentionally need a new writer, add it to ALLOWED_STATE_JSON_WRITERS above AND update the matching 'exactly N' sibling assertion in this file in the same commit.)`,
+    `SPLIT-02 violation: an atomicWriteJson(...) call targets state.json outside persistence/state-io.ts::saveState:\n  ${offenders.join("\n  ")}\n  (saveState revalidates the in-memory state against STATE_SCHEMA before writing; bypassing it would skip that revalidation. If you intentionally need a new writer, add it to ALLOWED_STATE_JSON_WRITERS above AND update the matching 'exactly N' sibling assertion in this file in the same commit.)`,
   );
 });
 
@@ -190,7 +188,7 @@ test("SPLIT-02: only saveState / persistMigratedState write state.json", async (
 
 test("SPLIT-02 whitelist: exactly the named writers may write state.json", () => {
   // arrange
-  const expectedWriters = ["persistence/migrate.ts", "persistence/state-io.ts"];
+  const expectedWriters = ["persistence/state-io.ts"];
 
   // act
   const stateWriters = [...ALLOWED_STATE_JSON_WRITERS]

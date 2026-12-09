@@ -35,12 +35,15 @@ import {
   type PluginUpdatedMessage,
   type PluginUpdateSkippedMessage,
   type PluginStatus,
+  type RawSurface,
   type Reason,
   type ReconcileAbortedSurface,
   type ReconcilePendingEmptyMessage,
   type ReloadStartedSurface,
   type RetainedWorkflowStaging,
   type Severity,
+  type StateGenerationRefusedSurface,
+  type StateGenerationSkippedSurface,
   type StatusToken,
   type StopOverrideCapSurface,
   type UsageErrorSurface,
@@ -528,6 +531,36 @@ void ({ kind: "hook-notice", text: "UserPromptSubmit says: hi" } satisfies LoadS
 void ({ kind: "reload-started" } satisfies ReloadStartedSurface);
 // @ts-expect-error RELOADCMD-D1: the reload outcome reports no counts
 void ({ kind: "reload-started", plugins: 1 } satisfies ReloadStartedSurface);
+// GEN-02: the load warning names the skipped scope and the generation it found.
+void ({
+  kind: "state-generation-skipped",
+  scope: "user",
+  found: "3",
+} satisfies StateGenerationSkippedSurface);
+void ({ kind: "state-generation-skipped", scope: "project", found: "none" } satisfies LoadSurface);
+void ({
+  kind: "state-generation-skipped",
+  scope: "user",
+  found: "3",
+  // @ts-expect-error GEN-02: the warning carries no text read from the file
+  reason: "unreadable",
+} satisfies StateGenerationSkippedSurface);
+// GEN-03: the refusal is a command outcome, not a load surface.
+void ({
+  kind: "state-generation-refused",
+  scope: "project",
+  found: "unknown",
+} satisfies StateGenerationRefusedSurface);
+void ({ kind: "state-generation-refused", scope: "user", found: "3" } satisfies RawSurface);
+// @ts-expect-error GEN-03: a refusal is not a load surface
+void ({ kind: "state-generation-refused", scope: "user", found: "3" } satisfies LoadSurface);
+void ({
+  kind: "state-generation-refused",
+  scope: "user",
+  found: "3",
+  // @ts-expect-error GEN-03: the refusal carries no text read from the file
+  reason: "unreadable",
+} satisfies StateGenerationRefusedSurface);
 void ({
   kind: "stop-override-cap",
   pluginId: "official:guard",

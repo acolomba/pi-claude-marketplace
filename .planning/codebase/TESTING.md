@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Testing Patterns
 
-**Analysis Date:** 2026-11-30
+**Analysis Date:** 2026-12-07
 
 ## Test Framework
 
@@ -192,6 +192,7 @@ npm run test:coverage:direct:all   # direct.lcov only, the gated report
 
 **Architecture Tests:**
 - `test/architecture/` — a distinct category from unit tests: source-tree grep/AST scans (`test/architecture/source-scan.ts`'s `assertNoForbiddenSurface`, `stripComments`) that assert structural invariants hold across the whole codebase, e.g. `test/architecture/reconcile-planner-purity.test.ts` (DIFF-01: the reconcile planner's comment-stripped source names no `node:fs`, `platform/git`, `gitOps`, `notify`, save, or lock surface) and `test/architecture/no-shell-out.test.ts` (D-21 / MA-7: only the whitelisted files may import `node:child_process`). It also holds the tests of the cucumber harness modules under `features/lib/`, such as `test/architecture/pi-tui-screen.test.ts`, which pins the terminal screen model in `features/lib/pi-tui.ts`. The D-v1.0-01-11 ledger-import and NFR-5 network-free rules are not tests: they are ESLint rules (BLOCK C and BLOCK F in `eslint.config.js`) that `npm run lint` reports at the offending line.
+- The reset boundary (RMV-07) is also an ESLint rule, not an architecture test: a BLOCK C zone reports at the offending import in `npm run lint` when a module outside `orchestrators/reset/` imports `orchestrators/reset/legacy/`.
 
 **Integration Tests:**
 - `test/integration/` (`npm run test:integration`) holds the cases that neither a cucumber scenario nor a unit test can observe. Put each test case where it can observe the behavior it checks:
@@ -234,4 +235,4 @@ test("concurrent writes serialize cleanly (NFR-1 -- write-file-atomic queue)", a
 
 ---
 
-*Testing analysis: 2026-11-30*
+*Testing analysis: 2026-12-07*

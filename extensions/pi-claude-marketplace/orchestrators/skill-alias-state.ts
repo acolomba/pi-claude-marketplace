@@ -50,7 +50,6 @@ import {
   frontmatterNameAliases,
   readSkillRecord,
 } from "../bridges/skills/skill-names.ts";
-import { generatedSkillName } from "../domain/name.ts";
 import { loadState } from "../persistence/state-io.ts";
 import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
@@ -125,34 +124,6 @@ interface AliasKind {
   readonly names: (entry: LoadedEntry, frontmatter: Record<string, unknown>) => readonly string[];
 }
 
-/** Removes the plugin prefix from a generated Pi skill name. */
-function skillSuffix(pluginName: string, generatedName: string): string | undefined {
-  let prefix: string;
-  try {
-    prefix = generatedSkillName(pluginName, pluginName);
-  } catch {
-    return undefined;
-  }
-
-  if (generatedName === prefix) {
-    return prefix;
-  }
-
-  return generatedName.startsWith(`${prefix}-`)
-    ? generatedName.slice(prefix.length + 1)
-    : undefined;
-}
-
-/**
- * D-CF2-02 residual: the one alias of a skill staged before install stored its
- * names, derived from its generated name with the plugin prefix cut off. Claude
- * Code has no such name; the skill keeps it until its plugin is staged again.
- */
-function legacyAliases(skill: LoadedEntry): readonly string[] {
-  const suffix = skillSuffix(skill.pluginName, skill.name);
-  return suffix === undefined ? [] : [`${skill.pluginName}:${suffix}`];
-}
-
 /**
  * D-CF2-02 / T-02-17: the stored names in the forms install writes for a skill
  * of `pluginName`: names under the plugin's own prefix, and the one bare
@@ -170,11 +141,10 @@ const SKILL_KIND: AliasKind = {
   resources: (record) => record.skills,
   stagedFile: (root, name) =>
     path.join(root, "pi-claude-marketplace", "resources", "skills", name, "SKILL.md"),
+  // RMV-04 / D-CF2-02: a staged file with no stored names claims no name.
   names: (entry, frontmatter) => {
     const record = readSkillRecord(frontmatter);
-    return record === undefined
-      ? legacyAliases(entry)
-      : installedForms(entry.pluginName, record.names);
+    return record === undefined ? [] : installedForms(entry.pluginName, record.names);
   },
 };
 
@@ -360,9 +330,8 @@ function claimedAliases(
 /**
  * D-PG6-19: the Claude-form name of each loaded bridged skill, by its generated
  * name: the first name it claims under its plugin's prefix, which is the stored
- * identity `<plugin>:<directory>`, or the legacy alias of a skill staged with
- * no record. It is the skill's own name even when another claimant took it as
- * an alias.
+ * identity `<plugin>:<directory>`. A skill staged with no record has none. It
+ * is the skill's own name even when another claimant took it as an alias.
  */
 function skillClaudeNames(claims: readonly EntryClaim[]): ReadonlyMap<string, string> {
   const skills = new Map<string, string>();

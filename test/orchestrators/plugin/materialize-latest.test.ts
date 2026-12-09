@@ -19,6 +19,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { discoveryWarning } from "../../../extensions/pi-claude-marketplace/shared/staging-warnings.ts";
@@ -68,6 +69,12 @@ function recordedPlugin(version: string, pluginRoot: string): PluginRecord {
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -96,13 +103,14 @@ async function seedRecordedPlugin(
   await writeFile(path.join(pluginRoot, "skills", "tool", "SKILL.md"), "---\nname: tool\n---\n");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "hello", source: "./plugins/hello" }] }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [{ name: "hello", source: "./plugins/hello" }],
+  });
+  await writeFile(manifestPath, catalog);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -111,6 +119,7 @@ async function seedRecordedPlugin(
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: { hello: recordedPlugin(versions.recorded, pluginRoot) },
       },
     },
@@ -195,7 +204,10 @@ test("swaps the offered version in and records it in cascade mode", async (t) =>
   assert.deepStrictEqual(state.marketplaces.mp?.plugins.hello, {
     ...recordedPlugin("1.1.0", pluginRoot),
     compatibilityBasis: "neutral",
+    hookEntries: [],
     mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
     updatedAt: "2026-01-02T00:00:00.001Z",
   });
 });
@@ -238,7 +250,10 @@ test("REI-01: a policy that does not skip the recorded revision restores its del
   assert.deepStrictEqual(state.marketplaces.mp?.plugins.hello, {
     ...recordedPlugin("1.0.0", pluginRoot),
     compatibilityBasis: "neutral",
+    hookEntries: [],
     mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
     updatedAt: "2026-01-02T00:00:00.001Z",
   });
 });

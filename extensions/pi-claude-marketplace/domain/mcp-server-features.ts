@@ -420,11 +420,11 @@ export type McpUnenforcedToolRule = "tools[].permission_policy" | "toolPermissio
 /**
  * Lists the tool permission fields a valid remote server declares, in table
  * order: `tools[].permission_policy` when a `tools` element has a
- * `permission_policy`, then `toolPermissions` when it has a key (ANAME-07,
- * AMIG-01). The server works under pi-mcp-adapter, which has no per-tool
- * rule, so these restrictions are not enforced. Whether Claude Code enforces
- * them for a plugin server is not established. Any other input, including a
- * stdio server and a remote server its schema rejects, gives `[]`.
+ * `permission_policy`, then `toolPermissions` when it has a key (ANAME-07).
+ * The server works under pi-mcp-adapter, which has no per-tool rule, so these
+ * restrictions are not enforced. Whether Claude Code enforces them for a
+ * plugin server is not established. Any other input, including a stdio server
+ * and a remote server its schema rejects, gives `[]`.
  */
 export function unenforcedToolRules(server: unknown): readonly McpUnenforcedToolRule[] {
   if (
@@ -545,7 +545,7 @@ export function checkClaudeShape(server: unknown): McpServerShape {
  * cannot honor is `blocked` with the first such feature in table order: `ws`,
  * `headersHelper`, `oauth.xaa`, then for stdio `command ~` and `args ~`
  * (AVAR-03), then `bareElicitationCapability`. `role`, `discoveryCache` and
- * the tool permission rules never block (`unenforcedToolRules`, AMIG-01), and
+ * the tool permission rules never block (`unenforcedToolRules`, ANAME-07), and
  * neither does a `~` in a remote server's `url` or `headers`, which the
  * adapter does not home-expand.
  */

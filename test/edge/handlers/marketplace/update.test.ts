@@ -316,6 +316,12 @@ async function seedMarketplace(opts: {
       provenance: "explicit",
       installedAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
+      hookEntries: [],
+      mcpServerConfigs: [],
+      mcpBundle: false,
+      dependencyDisabled: false,
+      userConfig: null,
+      compatibilityBasis: "neutral",
     };
   }
 
@@ -331,6 +337,7 @@ async function seedMarketplace(opts: {
     addedFromCwd: opts.cwd,
     manifestPath,
     marketplaceRoot: cloneDir,
+    lastSuccessfulManifest: JSON.stringify(JSON.parse(MARKETPLACE_MANIFEST)),
     plugins,
   });
   if (opts.cascades !== undefined) {

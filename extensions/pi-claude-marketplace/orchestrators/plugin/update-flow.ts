@@ -297,7 +297,7 @@ async function syncMarketplaceBySwap(args: {
     liveDir,
     backupDir: await locations.sourceBackupDir(mpName),
     stagingDir: await locations.sourceSwapStagingDir(mpName),
-    ...marketplaceRefreshPlans(source, args.gitHubSsh, { liveDir, gitOps }),
+    ...marketplaceRefreshPlans(source, args.gitHubSsh),
     surface: "marketplace",
     ...(source.ref !== undefined && { ref: source.ref }),
     gitOps,

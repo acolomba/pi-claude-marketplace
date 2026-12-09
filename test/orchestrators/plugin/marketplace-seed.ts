@@ -31,7 +31,8 @@ export async function seedMarketplaceRecord(opts: {
   );
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(manifestPath, JSON.stringify({ name: opts.marketplace, plugins: entries }));
+  const catalog = JSON.stringify({ name: opts.marketplace, plugins: entries });
+  await writeFile(manifestPath, catalog);
 
   return {
     name: opts.marketplace,
@@ -40,6 +41,7 @@ export async function seedMarketplaceRecord(opts: {
     addedFromCwd: opts.cwd,
     manifestPath,
     marketplaceRoot,
+    lastSuccessfulManifest: catalog,
     plugins: opts.plugins,
   };
 }

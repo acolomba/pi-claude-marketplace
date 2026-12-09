@@ -25,8 +25,6 @@
 // `error.message` in the projection input -- `outcome.reason` is the sole
 // field the renderer reads.
 
-import path from "node:path";
-
 import { isRenderablePluginKey } from "../../domain/dependencies.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import {
@@ -83,6 +81,14 @@ export interface OutcomeBase {
 
 export interface PluginOutcomeBase extends OutcomeBase {
   readonly plugin: string;
+  /**
+   * D-NBC-02 / DATA-01: set only by reset, when it reports a run under
+   * `--keep-data`. The row then says `data kept` after its own reasons, as
+   * uninstall's `--keep-data` row does. Present only when true (NREG-01); no
+   * producer under `orchestrators/reconcile/` sets it, so `apply`'s rows never
+   * carry it.
+   */
+  readonly dataKept?: true;
 }
 
 /** Marketplace add success outcome. */
@@ -750,6 +756,18 @@ export interface LayerMarketplaceGapOutcome {
 }
 
 /**
+ * RST-06: the base config that the reset wrote from an earlier release's state
+ * before its rebuild. `basename` names the file and never a path (T-55-02-01).
+ * The cascade renders it as the file's block header with the status `added`,
+ * which the success tally counts once.
+ */
+export interface ConfigWrittenOutcome {
+  readonly kind: "config-written";
+  readonly scope: Scope;
+  readonly basename: string;
+}
+
+/**
  * RECON-04: the per-entry outcome union consumed by
  * `buildReconcileAppliedCascade`. Single source of truth for the apply-time
  * outcomes the projection knows how to fold.
@@ -774,7 +792,8 @@ export type PerEntryOutcome =
   | PluginConvergedOutcome
   | SourceMismatchOutcome
   | InvalidBlockOutcome
-  | LayerMarketplaceGapOutcome;
+  | LayerMarketplaceGapOutcome
+  | ConfigWrittenOutcome;
 
 // ───────────────────────────────────────────────────────────────────────────
 // Throw classification and the install-outcome dependency derivation, moved
@@ -871,23 +890,6 @@ function installFailureReasonFields(
   }
 
   return { reason };
-}
-
-/**
- * S3 / PR #51: sentinel wrapping a throw originating in
- * `migrateFirstRunConfig`'s inner `saveConfig` call. The per-scope read-pass
- * catch unwraps `.configFilePath` to attribute the failure row to
- * `claude-plugins.json` (the actual failing file) rather than `state.json`.
- */
-export class MigrateConfigSaveError extends Error {
-  readonly configFilePath: string;
-  override readonly cause: unknown;
-  constructor(configFilePath: string, cause: unknown) {
-    super(`migrateFirstRunConfig saveConfig failed for "${path.basename(configFilePath)}"`);
-    this.name = "MigrateConfigSaveError";
-    this.configFilePath = configFilePath;
-    this.cause = cause;
-  }
 }
 
 /**

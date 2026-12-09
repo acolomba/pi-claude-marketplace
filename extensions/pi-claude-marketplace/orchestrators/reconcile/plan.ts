@@ -19,8 +19,7 @@
 // `isRecordedButDisabled(record)` (the single definition in
 // `persistence/state-io.ts`) reads the explicit `enabled` field and nothing
 // else. An explicit `enabled: false` -- written only by the disable
-// orchestrator -- is the sole "currently disabled" marker; absence of the
-// field after migration is treated as enabled.
+// orchestrator -- is the sole "currently disabled" marker.
 //
 // Plugin-key parser (D-01): flat-keyed plugin entries are parsed by
 // `lastIndexOf("@")` so a plugin name containing `@` (e.g.
@@ -52,6 +51,7 @@ import { ownValue } from "../../shared/own-key.ts";
 
 import { emptyReconcilePlan } from "./types.ts";
 
+import type { ConfigLoadResult } from "../../persistence/config-io.ts";
 import type { MergedConfig } from "../../persistence/config-merge.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -661,11 +661,11 @@ function claimedPluginKeys(
  * disable, and never to decide whether the hold continues.
  *
  * A record disabled WITHOUT the marker is not in this state: it is the user's
- * own disable, or a disable from before the marker existed, and it stays in the
- * bucket so the apply step reaches its ordinary already-disabled no-op.
+ * own disable, and it stays in the bucket so the apply step reaches its
+ * ordinary already-disabled no-op.
  */
 function isAlreadyDependencyDisabled(record: PluginInstallRecord): boolean {
-  return record.dependencyDisabled === true && isRecordedButDisabled(record);
+  return record.dependencyDisabled && isRecordedButDisabled(record);
 }
 
 /**
@@ -768,7 +768,7 @@ function isEligibleDependencyInstallDependent(
 
   return (
     !isRecordedButDisabled(record) ||
-    record.dependencyDisabled === true ||
+    record.dependencyDisabled ||
     exclusions.declaredEnabledKeys.has(dependentKey)
   );
 }
@@ -895,7 +895,7 @@ interface DependencyDisabledLiftExclusions {
  * lifts nothing, D-05-07).
  *
  * The apply side needs no change: the enable step re-runs the ledger's state
- * phase, which rebuilds the record without the marker.
+ * phase, which rebuilds the record with the marker written as `false`.
  */
 function buildDependencyDisabledLift(
   state: ExtensionState,
@@ -1070,4 +1070,22 @@ export function planReconcile(
     pluginsToDependencyInstall: pluginDiff.dependencyInstall,
     sourceMismatches: [...marketplaceDiff.mismatches, ...pluginDiff.dangling],
   };
+}
+
+/**
+ * D-NBC-06 / CFG-03: whether `plan` would uninstall a plugin or remove a
+ * marketplace while the scope's base config (`claude-plugins.json`) is absent.
+ * Without that file the plan reads the local config alone, so every record the
+ * local config does not declare would be removed. The read pass, `pending`, and
+ * the `autoapply` base write stop the scope on this answer, as CFG-03 stops one
+ * whose config is invalid. A plan that removes nothing runs as before.
+ */
+export function plansRemovalWithoutBaseConfig(
+  base: ConfigLoadResult,
+  plan: ReconcilePlan,
+): boolean {
+  return (
+    base.status === "absent" &&
+    (plan.pluginsToUninstall.length > 0 || plan.marketplacesToRemove.length > 0)
+  );
 }

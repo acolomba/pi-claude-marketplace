@@ -61,6 +61,7 @@ import {
   PENDING_CONTEXT,
   RECONCILE_APPLIED_CONTEXT,
 } from "../../extensions/pi-claude-marketplace/orchestrators/reconcile/reconcile.messaging.ts";
+import { RESET_APPLIED_CONTEXT } from "../../extensions/pi-claude-marketplace/orchestrators/reset/reset.messaging.ts";
 import { CENTRAL_ROW_POLICY } from "../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
 
 import { EXTENSION_ROOT_REL, ORCHESTRATORS_REL } from "./gate-targets.ts";
@@ -91,6 +92,7 @@ const DECLARED_MARKERS = {
   "PENDING_CONTEXT (reconcile/reconcile.messaging.ts)": PENDING_CONTEXT.rowPolicies,
   "RECONCILE_APPLIED_CONTEXT (reconcile/reconcile.messaging.ts)":
     RECONCILE_APPLIED_CONTEXT.rowPolicies,
+  "RESET_APPLIED_CONTEXT (reset/reset.messaging.ts)": RESET_APPLIED_CONTEXT.rowPolicies,
   "CENTRAL_ROW_POLICY (legacy notify)": CENTRAL_ROW_POLICY,
 };
 
@@ -261,6 +263,19 @@ const MARKER_POLICY_TABLE = [
       installed: { markers: true, contentReasons: true },
       "partially-installed": { markers: true, contentReasons: true },
       uninstalled: { markers: false, contentReasons: false },
+      disabled: { markers: false, contentReasons: true },
+      failed: { markers: false, contentReasons: true },
+      updated: { markers: true, contentReasons: true },
+      skipped: { markers: false, contentReasons: true },
+      "partially-upgradable": { markers: false, contentReasons: true },
+    },
+  },
+  {
+    name: "RESET_APPLIED_CONTEXT (reset/reset.messaging.ts)",
+    markers: {
+      installed: { markers: true, contentReasons: true },
+      "partially-installed": { markers: true, contentReasons: true },
+      uninstalled: { markers: false, contentReasons: true },
       disabled: { markers: false, contentReasons: true },
       failed: { markers: false, contentReasons: true },
       updated: { markers: true, contentReasons: true },

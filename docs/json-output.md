@@ -36,7 +36,7 @@ jq -c -e -s --arg invocation "$invocation_id" '
        "plugin-info-cascade", "marketplace-not-added", "reconcile-pending-empty",
        "reconcile-applied-cascade", "prune-empty", "prune-committed-warning",
        "usage-error", "usage-info", "autoapply-status", "reload-started",
-       "internal-error"] | index($kind) != null;
+       "state-generation-refused", "internal-error"] | index($kind) != null;
   [.[] | select(.type == "entry_appended")
    | .entry | select(.type == "custom" and .customType == "claude-plugin")
    | .data | select(.origin.kind == "command" and .origin.invocationId == $invocation)]
@@ -84,7 +84,7 @@ command_entries=$(jq -c -s --arg invocation "$invocation_id" '
        "plugin-info-cascade", "marketplace-not-added", "reconcile-pending-empty",
        "reconcile-applied-cascade", "prune-empty", "prune-committed-warning",
        "usage-error", "usage-info", "autoapply-status", "reload-started",
-       "internal-error"] | index($kind) != null;
+       "state-generation-refused", "internal-error"] | index($kind) != null;
   [.[] | select(.type == "entry_appended")
    | .entry | select(.type == "custom" and .customType == "claude-plugin")
    | .data | select(.origin.kind == "command" and .origin.invocationId == $invocation)]
@@ -100,7 +100,7 @@ command_entries=$(jq -c -s --arg invocation "$invocation_id" '
 ' "$input_file") || exit $?
 ```
 
-An outcome reports a command result. The fifteen kinds in `outcome` above match the extension's command-outcome classifier. An empty `cascade` counts as an outcome. `diagnostic` and lifecycle-only kinds do not. Silence, unrelated events, or only diagnostics fail with exactly `No command outcome received`.
+An outcome reports a command result. The sixteen kinds in `outcome` above match the extension's command-outcome classifier. An empty `cascade` counts as an outcome. `diagnostic` and lifecycle-only kinds do not. Silence, unrelated events, or only diagnostics fail with exactly `No command outcome received`.
 
 Unknown kinds remain in the selected data but cannot establish an outcome. Additional fields are preserved. An unfamiliar severity, a nonboolean `needsReload`, or an unsupported schema version fails with `Unsupported command envelope`. These checks cover the fields used here. They do not replace validation of the full payload against the schema.
 
@@ -178,7 +178,7 @@ Every kind includes these fields. The `internal-error` kind narrows origin and s
 | Field path      | Type              | Presence | Meaning                                                                                                                                           |
 | --------------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemaVersion` | integer `1`       | required | Payload compatibility version.                                                                                                                    |
-| `kind`          | string            | required | Payload kind from the twenty-five kind sections below.                                                                                            |
+| `kind`          | string            | required | Payload kind from the twenty-seven kind sections below.                                                                                           |
 | `origin`        | [Origin](#origin) | required | Source of this notification.                                                                                                                      |
 | `severity`      | string            | required | `info`, `warning`, or `error`, in increasing order.                                                                                               |
 | `needsReload`   | boolean           | required | Whether completed changes need a reload: `/reload` in Pi's terminal, `/claude:plugin reload` over RPC. A one-shot run loads them at its next run. |
@@ -521,9 +521,24 @@ A load pass could not refresh one scope's plugin PATH.
 
 <!-- /fields -->
 
+#### state-generation-skipped
+
+A load skipped one scope, because this release does not read that scope's `state.json`. The text names `/claude:plugin reset --scope <scope>`, which rebuilds it. For the project scope, while the user scope is of another generation too, it names `/claude:plugin reset`, because a project reset reads the user scope. When `found` is not `none`, `1`, `2`, or `3`, a newer or unknown release wrote the file, and the text first says to move `state.json` aside. Its origin is `load`, severity is always `warning`, and `needsReload` is always `false`.
+
+<!-- fields: kind:state-generation-skipped -->
+
+<!-- use: common-fields -->
+
+| Field path | Type   | Presence | Meaning                                                                                                                              |
+| ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `scope`    | Scope  | required | Scope the load skipped.                                                                                                              |
+| `found`    | string | required | The `schemaVersion` the file holds, as decimal text: `none` when the file has no `schemaVersion`, `unknown` when it is not a number. |
+
+<!-- /fields -->
+
 #### mcp-config-notices
 
-One section of facts about the MCP config files that a command or the load pass rewrote or left unchanged. Severity is always `warning`, and `needsReload` is always `false`. One operation emits one entry for each section that has a notice, in this order: `comments-dropped`, `left-unchanged`, `override-kept`, `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, `leftover-removed`, `ca-file-removed`, `option-blocked`.
+One section of facts about the MCP config files that a command or the load pass rewrote or left unchanged. Severity is always `warning`, and `needsReload` is always `false`. One operation emits one entry for each section that has a notice, in this order: `comments-dropped`, `left-unchanged`, `override-kept`, `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, `ca-file-removed`, `option-blocked`.
 
 <!-- fields: kind:mcp-config-notices -->
 
@@ -532,22 +547,6 @@ One section of facts about the MCP config files that a command or the load pass 
 | Field path | Type                                      | Presence | Meaning                                                                  |
 | ---------- | ----------------------------------------- | -------- | ------------------------------------------------------------------------ |
 | `notices`  | [MCP config notice](#mcp-config-notice)[] | required | At least one notice, all of the section's kind, each distinct line once. |
-
-<!-- /fields -->
-
-#### mcp-migration
-
-The one notice of a load pass that moved plugin MCP servers from `mcp.json` to `mcp-adapter.json`, for both scopes. Its origin is `load`. Severity is `warning` when a row stayed in `mcp.json`, a server was removed as unsupported or malformed, or a notice warns, and `info` otherwise. A load pass that has notices but no rows emits `mcp-config-notices` entries instead.
-
-<!-- fields: kind:mcp-migration -->
-
-<!-- use: common-fields -->
-
-| Field path    | Type                                      | Presence | Meaning                                                                                 |
-| ------------- | ----------------------------------------- | -------- | --------------------------------------------------------------------------------------- |
-| `needsReload` | boolean                                   | required | `true` exactly when a server moved or was removed.                                      |
-| `rows`        | [MCP migration row](#mcp-migration-row)[] | required | At least one row: moved rows, then removed rows, then rows left in `mcp.json`.          |
-| `notices`     | [MCP config notice](#mcp-config-notice)[] | required | Notices about the files the migration wrote, in section order. An empty array is valid. |
 
 <!-- /fields -->
 
@@ -587,6 +586,21 @@ What `/claude:plugin reload` reports right before Pi reloads (RELOADCMD-D1). Pi 
 <!-- fields: kind:reload-started -->
 
 <!-- use: common-fields -->
+
+<!-- /fields -->
+
+#### state-generation-refused
+
+A command refused because this release does not read one scope's `state.json`. The command changed nothing. The text names `/claude:plugin reset --scope <scope>`, which rebuilds it. For the project scope, while the user scope is of another generation too, it names `/claude:plugin reset`, because a project reset reads the user scope. When `found` is not `none`, `1`, `2`, or `3`, a newer or unknown release wrote the file, and the text first says to move `state.json` aside. Its origin is always `command`, severity is always `error`, and `needsReload` is always `false`. It is the command's outcome.
+
+<!-- fields: kind:state-generation-refused -->
+
+<!-- use: common-fields -->
+
+| Field path | Type   | Presence | Meaning                                                                                                                              |
+| ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `scope`    | Scope  | required | Scope whose `state.json` this release does not read.                                                                                 |
+| `found`    | string | required | The `schemaVersion` the file holds, as decimal text: `none` when the file has no `schemaVersion`, `unknown` when it is not a number. |
 
 <!-- /fields -->
 
@@ -796,37 +810,12 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 | ---------- | -------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `kind`     | string   | required    | McpConfigNoticeKind.                                                                                                                                                                    |
 | `scope`    | Scope    | required    | Scope of the config file.                                                                                                                                                               |
-| `file`     | string   | required    | `mcp-adapter.json`, or `mcp.json` for `comments-dropped` and `left-unchanged`.                                                                                                          |
+| `file`     | string   | required    | `mcp-adapter.json`, or `mcp.json` for a `comments-dropped` notice from `reset`.                                                                                                         |
 | `plugin`   | string   | conditional | Required for every kind except `comments-dropped` and `left-unchanged`. Plugin that provides `server`.                                                                                  |
 | `server`   | string   | conditional | Required where `plugin` is. Server key in `file`, or for `option-blocked` the server's declared name, since `file` holds no entry for it.                                               |
 | `fields`   | string[] | conditional | Required for `override-kept` and `tool-rules-unenforced`. Field names, in their file order.                                                                                             |
 | `names`    | string[] | conditional | Required for `variables-missing` and `credentials-blanked`: variable names. Required for `option-blocked`: option keys. Each in first-seen order.                                       |
 | `reason`   | string   | conditional | Required for `ca-file-removed`: McpCaFileRemovedReason, why the entry no longer holds the `caFile`. Required for `option-blocked`: McpOptionBlockedReason, why the server was left out. |
-
-<!-- /fields -->
-
-### MCP migration row
-
-`kind` selects the branch. Branch-specific fields are absent from the other branches.
-
-<!-- fields: mcp-migration-row -->
-
-| Field path    | Type            | Presence    | Meaning                                                                                                                              |
-| ------------- | --------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `kind`        | string          | required    | McpMigrationRowKind.                                                                                                                 |
-| `scope`       | Scope           | required    | Scope the row belongs to.                                                                                                            |
-| `plugin`      | string          | conditional | Required except for `stopped` and `file-unreadable`. Plugin that owns the servers.                                                   |
-| `marketplace` | string          | conditional | Required where `plugin` is. Marketplace of the plugin.                                                                               |
-| `from`        | string          | conditional | Required for `moved`. Server key in `mcp.json`.                                                                                      |
-| `to`          | string          | conditional | Required for `moved`. Server key in `mcp-adapter.json`.                                                                              |
-| `server`      | string          | conditional | Required for `removed`. Server key that was removed from `mcp.json`.                                                                 |
-| `cause`       | McpRemovalCause | conditional | Required for `removed`. Why the server was removed without a move.                                                                   |
-| `feature`     | string          | optional    | Only for `removed` with cause `unsupported-feature`. The Claude Code feature that blocks the server.                                 |
-| `detail`      | string          | conditional | Required for `stopped` and `unfinished`. Why the move stopped or did not finish. It has no absolute path.                            |
-| `servers`     | string[]        | conditional | Required for every kind except `moved`, `removed`, `stopped`, and `file-unreadable`. Server keys in `mcp.json`.                      |
-| `key`         | string          | conditional | Required for `collision`. Server key that another config source already defines.                                                     |
-| `source`      | string          | conditional | Required for `collision`. That config source, as a scope file or a home-relative path.                                               |
-| `file`        | string          | conditional | Required for `file-unreadable` (`mcp.json` or `mcp-adapter.json`) and `unfinished` (`mcp.json` or `project-scope mcp-adapter.json`). |
 
 <!-- /fields -->
 
@@ -975,15 +964,11 @@ The `McpServerStatus` tokens depend on the MCP implementation that Pi runs. pi-m
 
 `Companion`: `pi-dynamic-workflows`, `pi-mcp-adapter`, `pi-subagents`, `mcp`, `builtin mcp`.
 
-`McpConfigNoticeKind`: `comments-dropped`, `left-unchanged`, `override-kept`, `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, `leftover-removed`, `ca-file-removed`, `option-blocked`.
+`McpConfigNoticeKind`: `comments-dropped`, `left-unchanged`, `override-kept`, `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, `ca-file-removed`, `option-blocked`.
 
 `McpCaFileRemovedReason`: `not-https`, `origin-changed`, `url-unresolved`, `entry-removed`.
 
 `McpOptionBlockedReason`: `unset`, `home-path`.
-
-`McpMigrationRowKind`: `moved`, `removed`, `stopped`, `unowned`, `not-listed`, `source-unreadable`, `source-outdated`, `marketplace-unreadable`, `collision`, `file-unreadable`, `unfinished`.
-
-`McpRemovalCause`: `not-declared`, `disabled`, `unsupported-feature`, `malformed`.
 
 ## Limitations
 

@@ -1,6 +1,7 @@
 import { boundedNote, compactOutput } from "./child-output.ts";
 import { gitFailureRemedy } from "./git-failure-remedy.ts";
 import { redactCredentials } from "./redact-credentials.ts";
+import { stateGenerationRemedy } from "./state-generation-remedy.ts";
 
 import type { GitRemedyClass } from "./git-failure-remedy.ts";
 import type { ContentReason } from "./notification-types.ts";
@@ -917,6 +918,27 @@ export class StateLockHeldError extends Error {
     this.name = "StateLockHeldError";
     this.scope = scope;
     this.lockPath = lockPath;
+  }
+}
+
+/**
+ * GEN-03: the scope's `state.json` holds a generation this build does not read.
+ *
+ * `found` names the value from a closed set, the decimal text of a finite
+ * number, `none` for an absent key, or `unknown`, so no text from the file
+ * reaches a message, a payload, or a log. The message ends with the remedy
+ * the warning and the refusal give, for both scopes.
+ */
+export class StateGenerationError extends Error {
+  readonly stateJsonPath: string;
+  readonly found: string;
+  constructor(stateJsonPath: string, found: string) {
+    super(
+      `state.json at ${stateJsonPath} has an unsupported schema version. ${stateGenerationRemedy(found)}`,
+    );
+    this.name = "StateGenerationError";
+    this.stateJsonPath = stateJsonPath;
+    this.found = found;
   }
 }
 

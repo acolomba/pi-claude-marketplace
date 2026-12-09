@@ -14,6 +14,7 @@ import {
   verdictWithout,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/dependency-verdict.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import type { MarketplaceManifest } from "../../../extensions/pi-claude-marketplace/domain/manifest.ts";
 import type { DependencyDeclarationReader } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-declaration-read.ts";
@@ -52,12 +53,15 @@ function pluginRecord(seed: RecordSeed = {}): PluginRecord {
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
     resources: { workflows: [], skills: [], prompts: [], agents: [], mcpServers: [], hooks: [] },
     enabled: seed.enabled ?? true,
-    ...(seed.dependencyDisabled !== undefined && {
-      dependencyDisabled: seed.dependencyDisabled,
-    }),
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: seed.dependencyDisabled ?? false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -76,12 +80,13 @@ function marketplaceRecord(
     plugins: Object.fromEntries(
       Object.entries(plugins).map(([plugin, seed]) => [plugin, pluginRecord(seed)]),
     ),
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
   };
 }
 
 function stateOf(...marketplaces: readonly MarketplaceRecord[]): ExtensionState {
   return {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(marketplaces.map((mp) => [mp.name, mp])),
   };
 }

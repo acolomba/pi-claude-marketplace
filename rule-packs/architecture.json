@@ -15,42 +15,8 @@
       "kind": "banned-call",
       "callees": ["console.*"],
       "files": ["extensions/pi-claude-marketplace/**"],
-      "exclude": [
-        "extensions/pi-claude-marketplace/persistence/migrate.ts",
-        "extensions/pi-claude-marketplace/shared/debug-log.ts"
-      ],
+      "exclude": ["extensions/pi-claude-marketplace/shared/debug-log.ts"],
       "message": "IL-2: the extension never calls console. Route user-visible output through the shared/notification-dispatch.ts wrappers and debug output through hookDebugLog in shared/debug-log.ts."
-    },
-    {
-      "id": "migrate-console-warn-only",
-      "kind": "banned-call",
-      "callees": [
-        "console.assert",
-        "console.clear",
-        "console.context",
-        "console.count",
-        "console.countReset",
-        "console.createTask",
-        "console.debug",
-        "console.dir",
-        "console.dirxml",
-        "console.error",
-        "console.group",
-        "console.groupCollapsed",
-        "console.groupEnd",
-        "console.info",
-        "console.log",
-        "console.profile",
-        "console.profileEnd",
-        "console.table",
-        "console.time",
-        "console.timeEnd",
-        "console.timeLog",
-        "console.timeStamp",
-        "console.trace"
-      ],
-      "files": ["extensions/pi-claude-marketplace/persistence/migrate.ts"],
-      "message": "IL-3: persistence/migrate.ts may call only console.warn, for the legacy-migration save failure."
     },
     {
       "id": "debug-log-console-error-only",

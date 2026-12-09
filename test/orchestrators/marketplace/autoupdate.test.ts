@@ -10,7 +10,10 @@ import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/sou
 import { setMarketplaceAutoupdate } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/autoupdate.ts";
 import { saveConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
@@ -81,6 +84,7 @@ function marketplaceRecord(
 ): MarketplaceRecord {
   return {
     addedFromCwd: cwd,
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
     manifestPath: path.join(cwd, `${name}.marketplace.json`),
     marketplaceRoot: path.join(cwd, `${name}-root`),
     name,
@@ -96,7 +100,7 @@ async function saveMarketplaces(
 ): Promise<void> {
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(records.map((record) => [record.name, record])),
   });
 }
@@ -199,9 +203,14 @@ for (const scenario of oneRowInvocationCases) {
       const locations = locationsFor("project", cwd);
       const disabledPlugin: PluginInstallRecord = {
         compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
+        compatibilityBasis: "neutral",
+        dependencyDisabled: false,
         enabled: false,
+        hookEntries: [],
         provenance: "explicit",
         installedAt: "2026-01-01T00:00:00.000Z",
+        mcpBundle: false,
+        mcpServerConfigs: [],
         resolvedSource: "/fixture/plugins/example",
         resources: {
           agents: [],
@@ -212,6 +221,7 @@ for (const scenario of oneRowInvocationCases) {
           workflows: [],
         },
         updatedAt: "2026-01-01T00:00:00.000Z",
+        userConfig: null,
         version: "1.0.0",
       };
       await saveMarketplaces(locations, [

@@ -65,6 +65,10 @@ export interface SubcommandHandlers {
   // and `bind` on every mock, so a `SubcommandHandlers` mock could not state
   // an `apply` member.
   pluginApply: SubcommandHandler;
+  // D-NBC-01 / RST-01: `/claude:plugin reset` deletes what the extension
+  // derived for a scope and rebuilds it from the scope's config. Named
+  // `pluginReset` beside `pluginApply`, so the plugin-level handlers read alike.
+  pluginReset: SubcommandHandler;
   // AAP-04: `/claude:plugin autoapply` shows or sets the autoapply setting.
   autoapply: SubcommandHandler;
   // D-54-01 / ENBL-01..04: enable/disable commands.
@@ -102,6 +106,7 @@ export const TOP_LEVEL_SUBCOMMANDS = [
   "info",
   "pending",
   "apply",
+  "reset",
   "autoapply",
   "enable",
   "disable",
@@ -156,7 +161,7 @@ const MARKETPLACE_SPELLINGS = MARKETPLACE_VERB_ROWS.flatMap(([verb, { alias }]) 
 // RELOADCMD-D1: the top-level spellings and lines before `reload`, which a
 // host that takes no later commands leaves out of its usage.
 const SPELLINGS_BEFORE_RELOAD =
-  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|autoapply|enable|disable|import|browse";
+  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse";
 
 const USAGE_LINES_BEFORE_RELOAD = [
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope",
@@ -170,6 +175,7 @@ const USAGE_LINES_BEFORE_RELOAD = [
   "  info <plugin>@<marketplace> [--scope user|project]",
   "  pending [--scope user|project]",
   "  apply [--scope user|project]",
+  "  reset [--scope user|project] [--keep-data]",
   "  autoapply [on|off] [--scope user|project] [--local]",
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]",
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]",
@@ -237,10 +243,45 @@ function peelToken(args: string): [string, string] {
   return [trimmed.slice(0, match.index), trimmed.slice(match.index + match[0].length)];
 }
 
+/**
+ * The canonical identity of every route the router selects. `plugin` and
+ * `marketplace` name the usage errors of an unknown or missing subcommand.
+ */
+export type CommandId =
+  | "plugin"
+  | "plugin bootstrap"
+  | "plugin install"
+  | "plugin uninstall"
+  | "plugin prune"
+  | "plugin update"
+  | "plugin fetch"
+  | "plugin reinstall"
+  | "plugin list"
+  | "plugin info"
+  | "plugin pending"
+  | "plugin apply"
+  | "plugin reset"
+  | "plugin autoapply"
+  | "plugin enable"
+  | "plugin disable"
+  | "plugin import"
+  | "plugin browse"
+  | "plugin reload"
+  | "plugin help"
+  | "marketplace"
+  | "marketplace add"
+  | "marketplace remove"
+  | "marketplace list"
+  | "marketplace info"
+  | "marketplace update"
+  | "marketplace autoupdate"
+  | "marketplace noautoupdate"
+  | "marketplace help";
+
 /** One canonical identity and the executable route selected from command text. */
 export type SelectedCommandRoute =
-  | { readonly commandId: string; readonly handler: SubcommandHandler; readonly args: string }
-  | { readonly commandId: string; readonly message: string; readonly usage: string };
+  | { readonly commandId: CommandId; readonly handler: SubcommandHandler; readonly args: string }
+  | { readonly commandId: CommandId; readonly message: string; readonly usage: string };
 
 /** Executes a selected route, or selects command text for callers with a run. */
 export async function routeClaudePlugin(
@@ -258,7 +299,7 @@ export async function routeClaudePlugin(
 }
 
 interface VerbRoute {
-  readonly commandId: string;
+  readonly commandId: CommandId;
   readonly handler: keyof SubcommandHandlers;
 }
 
@@ -278,6 +319,7 @@ const TOP_LEVEL_VERB_ROUTES: ReadonlyMap<string, VerbRoute> = new Map([
   ["info", { commandId: "plugin info", handler: "pluginInfo" }],
   ["pending", { commandId: "plugin pending", handler: "pending" }],
   ["apply", { commandId: "plugin apply", handler: "pluginApply" }],
+  ["reset", { commandId: "plugin reset", handler: "pluginReset" }],
   ["autoapply", { commandId: "plugin autoapply", handler: "autoapply" }],
   ["enable", { commandId: "plugin enable", handler: "enable" }],
   ["disable", { commandId: "plugin disable", handler: "disable" }],

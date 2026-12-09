@@ -87,6 +87,7 @@ import { test, type TestContext } from "node:test";
 
 import { SCOPE_TARGET_FLAG } from "../../../../extensions/pi-claude-marketplace/edge/flag-catalog.ts";
 import { makePendingHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/pending.ts";
+import { STATE_SCHEMA_VERSION } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { NODE_GIT_PROCESS } from "../../../../extensions/pi-claude-marketplace/platform/git-process.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
@@ -257,17 +258,15 @@ test("previews a planned install of a cold git source without opening a connecti
   const workspace = await createHermeticWorkspace(t, "cold-git-source");
   const marketplaceRoot = path.join(workspace.cwd, "mp-src");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeUnder(
-    manifestPath,
-    JSON.stringify({
-      name: "mp",
-      owner: { name: "seed-owner" },
-      plugins: [
-        { name: "far", source: "https://127.0.0.1:9/far.git" },
-        { name: "near", source: "./near" },
-      ],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    owner: { name: "seed-owner" },
+    plugins: [
+      { name: "far", source: "https://127.0.0.1:9/far.git" },
+      { name: "near", source: "./near" },
+    ],
+  });
+  await writeUnder(manifestPath, catalog);
   await writeUnder(
     path.join(marketplaceRoot, "near", ".claude-plugin", "plugin.json"),
     JSON.stringify({ name: "near", version: "1.0.0" }),
@@ -276,7 +275,7 @@ test("previews a planned install of a cold git source without opening a connecti
   await writeUnder(
     path.join(workspace.projectRoot, "pi-claude-marketplace", "state.json"),
     JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -285,6 +284,7 @@ test("previews a planned install of a cold git source without opening a connecti
           addedFromCwd: workspace.cwd,
           manifestPath,
           marketplaceRoot,
+          lastSuccessfulManifest: catalog,
           plugins: {},
         },
       },

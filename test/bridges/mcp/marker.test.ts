@@ -785,7 +785,7 @@ describe("isOwnedBy", () => {
 });
 
 describe("markerOwnerOf", () => {
-  test("AMIG-01: returns the plugin and marketplace of a well-formed marker", () => {
+  test("MC-5: returns the plugin and marketplace of a well-formed marker", () => {
     // arrange
     const server = {
       command: "node",
@@ -823,7 +823,7 @@ describe("markerOwnerOf", () => {
       },
     },
   ]) {
-    test(`AMIG-01: returns no owner for ${description}`, () => {
+    test(`MC-5: returns no owner for ${description}`, () => {
       // arrange
       const expectedOwner = undefined;
 

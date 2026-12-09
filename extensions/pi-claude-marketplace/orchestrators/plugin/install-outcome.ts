@@ -465,8 +465,8 @@ interface InstallLedgerContext {
   hooksFileWritten: boolean;
   // D-100-01 / ENBL-10: the supported hook entries the hooks phase
   // materialized, carried to the state phase for the record's `hookEntries`.
-  // Stays undefined when the resolver advertises no hooks config.
-  hookEntries?: readonly HookSummaryEntry[];
+  // Stays empty when the resolver advertises no hooks config (GEN-05).
+  hookEntries: readonly HookSummaryEntry[];
   // Names captured for PluginInstallRecord.resources and reload-hint composition.
   stagedSkillNames: readonly string[];
   // D-CF4-04: the skills phase's rows, which the agents phase reads preloads from.
@@ -539,11 +539,8 @@ type InstallLedgerContextResult =
  *      commit for a git source (url / git-subdir / github) whose clone probe
  *      captured it, spelled as `shaVersion` spells it (GV-01), then the
  *      content hash (D-16-08). The full sha is recorded apart (D-77-02).
- *
- * MREC-02: the legacy MCP servers reader derives a re-resolution's version
- * here too, so it compares the version install would record.
  */
-export async function deriveInstallVersion(args: {
+async function deriveInstallVersion(args: {
   entry: PluginEntry;
   installable: MaterializablePlugin;
   marketplace: Pick<ResolveContext, "marketplaceName" | "marketplaceRoot">;
@@ -1251,6 +1248,7 @@ async function runInstallLedgerBody(
     ...(opts.resolvedVersion !== undefined && { resolvedVersion: opts.resolvedVersion }),
     pluginDataDir,
     hooksFileWritten: false,
+    hookEntries: [],
     stagedSkillNames: [],
     stagedSkillRecords: [],
     stagedCommandNames: [],
@@ -1516,20 +1514,13 @@ async function runInstallLedgerBody(
       // are tagged hygiene, so they join the commit leaks (D-PL1-02).
       collectStagingWarnings(installCtx, result.warnings);
       installCtx.mcpConfigNotices.push(...result.notices);
-      // AMIG-02: the replace removed the plugin's marked entries from the
-      // scope's mcp.json after writing mcp-adapter.json; its notices describe
-      // that later write. This phase serves install, enable, the install
-      // cascade, the reconcile install and import.
-      if (installCtx.mcpReplacement.kind === "replaced") {
-        installCtx.mcpConfigNotices.push(...installCtx.mcpReplacement.legacy.notices);
-      }
     },
-    // AFILE-04 / AMIG-02 / NFR-3: a failed install restores every file the mcp
-    // phase rewrote to its prior bytes, comments included, `mcp.json` first,
-    // instead of unstaging from the rewritten files. A restore that cannot
-    // write throws, so the ledger records the mcp rollback partial rather than
-    // reporting a clean unwind over a changed file. The handle needs no
-    // finalize on success; it is dropped with the context.
+    // AFILE-04 / NFR-3: a failed install restores `mcp-adapter.json` to its
+    // prior bytes, comments included, instead of unstaging from the rewritten
+    // file. A restore that cannot write throws, so the ledger records the mcp
+    // rollback partial rather than reporting a clean unwind over a changed
+    // file. The handle needs no finalize on success; it is dropped with the
+    // context.
     undo: async (installCtx) => {
       if (installCtx.mcpReplacement === undefined) {
         return;
@@ -1685,17 +1676,17 @@ async function runInstallLedgerBody(
           resolvedVersion: installCtx.resolvedVersion,
         }),
         // D-100-01 / ENBL-10: describe the hooks the install materialized, so
-        // a later `info` need not read the config back off disk. Omitted when
-        // the plugin declares no hooks config -- there is nothing to describe.
-        ...(installCtx.hookEntries !== undefined && { hookEntries: [...installCtx.hookEntries] }),
+        // a later `info` need not read the config back off disk. Empty when
+        // the plugin declares no hooks config (GEN-05).
+        hookEntries: [...installCtx.hookEntries],
         // MREC-01 / D-MB-04: every declared, non-malformed MCP server in its
         // Claude form, read from the resolver and never from the mcp phase's
         // substituted entries. Each config is a deep copy, so no later
         // in-memory change reaches the saved record.
         mcpServerConfigs: mcpServerConfigsOf(installCtx.resolved.declaredMcpServers),
-        // D-PG10-23: the declared options, absent when the plugin declares none.
+        // D-PG10-23: the declared options, `null` when the plugin declares none.
         ...userConfigFieldsOf(installCtx.resolved.declaredUserConfig),
-        ...(installCtx.resolved.mcpBundle === true && { mcpBundle: true }),
+        mcpBundle: installCtx.resolved.mcpBundle === true,
         compatibility: {
           // INV-1 / D-66-01 / BFILL-01: record the REAL compatibility from the
           // resolve, not a hardcoded `true`. A `--partial` install of an
@@ -1735,19 +1726,18 @@ async function runInstallLedgerBody(
         // The disable branch sets it to false; the enable branch re-runs
         // statePhase (via runInstallLedger), which resets it to true here.
         enabled: true,
-        // LOAD-02: `dependencyDisabled` is DELIBERATELY not named here, and the
-        // omission is load-bearing. This literal REBUILDS the record rather
-        // than spreading it, so a field it does not name is dropped -- and that
-        // drop IS the clear of the load-time check's marker. The enable branch
-        // reaches this phase, so a dependent whose dependency became satisfied
-        // comes back live with no marker left claiming the check still holds it
-        // down. Do not "fix" this literal by carrying the field through from
-        // `existing`: a stale marker would make the planner read a live record
-        // as one it is still responsible for. The reverse asymmetry is
-        // deliberate too -- `toDisabledRecord` (`persistence/state-io.ts`)
-        // PRESERVES the marker, because a record a user then disables is not a
-        // re-materialization, and losing it there would let a held-down record
-        // read as a disable the user asked for.
+        // LOAD-02: the literal `false` IS the clear of the load-time check's
+        // marker. This literal REBUILDS the record rather than spreading it,
+        // and the enable branch reaches this phase, so a dependent whose
+        // dependency became satisfied comes back live with no marker left
+        // claiming the check still holds it down. Do not carry the field
+        // through from `existing`: a stale marker would make the planner read
+        // a live record as one it is still responsible for. The reverse
+        // asymmetry is deliberate too -- `toDisabledRecord`
+        // (`persistence/state-io.ts`) PRESERVES the marker, because a record a
+        // user then disables is not a re-materialization, and losing it there
+        // would let a held-down record read as a disable the user asked for.
+        dependencyDisabled: false,
         // D-04-01 / ENBL-02: a KEPT record's provenance rides through the
         // enable branch, which hand-builds its options with
         // `allowExistingRecord` and never names the field -- falling back

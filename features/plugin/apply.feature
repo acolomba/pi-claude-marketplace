@@ -193,7 +193,7 @@ Feature: Plugin apply
 
   Scenario: The official fallback source is already up to date
     Given the marketplace "claude-plugins-official" is published as a dir source
-    Given an earlier version recorded the marketplace "claude-plugins-official" in the project scope
+    Given the installation record of the project scope holds the marketplace "claude-plugins-official" from its local directory
     Given a config in scope project and layer base, with these marketplaces:
       | name                    | source                               | autoupdate |
       | claude-plugins-official | anthropics/claude-plugins-official |            |

@@ -604,43 +604,6 @@ Feature: MCP server lifecycle
       """
 
   @adapter-only
-  Scenario: An entry that release 0.23.0 wrote gets the default timeout and lifecycle at the plugin's next reinstall (PG-MCP-01, PG-MCP-06, D-PG1-12, D-PG9-04)
-    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
-      """
-      {"mcpServers":{"srv":{"command":"pi-features-absent-mcp-server"}}}
-      """
-    Given the user has run "/claude:plugin install demo@fixtures --scope user"
-    Given the mcp-adapter.json file of the user scope holds the entry "plugin_demo_srv_" as release 0.23.0 wrote it
-    When the user has run "/claude:plugin reinstall demo@fixtures --scope user", which did not fail
-    Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
-      """
-      {
-        "mcpServers": {
-          "plugin_demo_srv_": {
-            "command": "pi-features-absent-mcp-server",
-            "env": {
-              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
-              "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo"
-            },
-            "directTools": "search",
-            "toolPrefix": "mcp",
-            "requestTimeoutMs": 1800000,
-            "lifecycle": "lazy-keep-alive",
-            "_piClaudeMarketplace": {
-              "plugin": "demo",
-              "marketplace": "fixtures",
-              "defaultFields": {
-                "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
-              }
-            }
-          }
-        }
-      }
-
-      """
-
-  @adapter-only
   Scenario: A protocolVersion, tasks, exposeResources, and caFile the user wrote for a plugin server survive an update that changes its url (PG-MCP-09, D-PG9-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """

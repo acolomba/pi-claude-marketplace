@@ -606,6 +606,28 @@ Feature: MCP server agent grants
       | 3    | tool result | subagent returned: agent demo:helper\npath {agent dir}/agents/pi-claude-marketplace-demo-helper.md\ndescription Reads the files it is given.\naliases pi-claude-marketplace-demo-helper\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nRead the files the task names.                                     |
 
   @own-implementation
+  Scenario: A new session after a switch to Pi's built-in MCP leaves the agents of a project scope of another generation as they are (GEN-02)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "stub"
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" granted the mcp tool "mcp__plugin_demo_stub__echo"
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user's pi settings turn off pi's built-in mcp
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    Given the files of the project scope are remembered
+    When the user restarts pi with pi's built-in mcp turned on
+    Then the session reports these results:
+      | kind                     | severity | needs reload | scope   | found                  |
+      | state-generation-skipped | warning  | false        | project | {newer schema version} |
+    Then the files of the project scope are unchanged
+
+  @own-implementation
   Scenario: A session with no mcp implementation keeps the grant an agent holds (MGRT-01)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -624,32 +646,6 @@ Feature: MCP server agent grants
       | The agent is shown. |          |                                        |
     When the user restarts pi with no mcp
     Then the session reports no results
-    When the user prompts "show the runner"
-    Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                    |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                               |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
-
-  @own-implementation
-  Scenario: An agent an earlier release installed gets Pi's built-in grant at its first built-in session (MGRT-01)
-    Given the marketplace "fixtures" is published as a dir source
-    Given the marketplace "fixtures" offers these plugins:
-      | name | version |
-      | demo | 1.0.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "stub"
-    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" granted the mcp tool "mcp__plugin_demo_stub__echo"
-    Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
-    Given the agents index of the user scope holds the rows an earlier release wrote
-    Given pi runs with the scripted model and these companions:
-      | companion    |
-      | pi-subagents |
-    Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
     When the user prompts "show the runner"
     Then the model receives these calls:
       | call | role        | text                                                                                                                                                                                                                                                                                                                                                                    |
@@ -684,7 +680,7 @@ Feature: MCP server agent grants
       | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @mcp
-  Scenario: An old MCP warning still permits a grant implementation switch
+  Scenario: An MCP implementation switch swaps an agent's grant and keeps its stored warnings
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -694,13 +690,13 @@ Feature: MCP server agent grants
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model, pi-subagents, and the mcp implementation
-    Given the installed mcp agent holds the historical warning for the other implementation
+    Given the installed mcp agent holds an mcp warning for the other implementation
     When the user restarts pi twice with this profile's mcp implementation
     Then the session reports no results
     Then the installed mcp agent and index contain the complete switched grant and warnings
 
   @mcp
-  Scenario: A current MCP warning permits the reverse implementation switch
+  Scenario: An agent whose index row holds no grant forms keeps its file and row at a switch (RMV-05)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -710,31 +706,10 @@ Feature: MCP server agent grants
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model, pi-subagents, and the mcp implementation
-    Given the installed mcp agent holds the corrected warning for the other implementation
-    When the user restarts pi twice with this profile's mcp implementation
-    Then the session reports no results
-    Then the installed mcp agent and index contain the complete switched grant and warnings
-
-  @mcp
-  Scenario Outline: A legacy implementation-less agent switches its MCP grants
-    Given the marketplace "fixtures" is published as a dir source
-    Given the marketplace "fixtures" offers these plugins:
-      | name | version |
-      | demo | 1.0.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "stub"
-    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" granted the mcp tool "mcp__plugin_demo_stub__echo"
-    Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
-    Given pi runs with the scripted model, pi-subagents, and the mcp implementation
-    Given the installed mcp agent holds the <generation> warning without implementation metadata
+    Given the installed mcp agent holds an mcp warning without implementation metadata
     When the user restarts pi twice with built-in mcp
     Then the session reports no results
-    Then the implementation-less mcp agent and index contain the complete built-in grant and warnings
-
-    Examples:
-      | generation |
-      | historical |
-      | corrected  |
+    Then the installed mcp agent file and index remain byte identical
 
   @mcp
   Scenario: A user's agent edit survives an MCP implementation switch
@@ -747,24 +722,8 @@ Feature: MCP server agent grants
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model, pi-subagents, and the mcp implementation
-    Given the installed mcp agent holds the corrected warning for the other implementation
+    Given the installed mcp agent holds an mcp warning for the other implementation
     Given the user has edited one byte of the installed mcp agent
     When the user restarts pi twice with this profile's mcp implementation
-    Then the session reports no results
-    Then the installed mcp agent file and index remain byte identical
-
-  @mcp
-  Scenario: A near-match MCP warning leaves an implementation-less agent untouched
-    Given the marketplace "fixtures" is published as a dir source
-    Given the marketplace "fixtures" offers these plugins:
-      | name | version |
-      | demo | 1.0.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "stub"
-    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" granted the mcp tool "mcp__plugin_demo_stub__echo"
-    Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
-    Given pi runs with the scripted model, pi-subagents, and the mcp implementation
-    Given the installed mcp agent holds the near warning without implementation metadata
-    When the user restarts pi twice with built-in mcp
     Then the session reports no results
     Then the installed mcp agent file and index remain byte identical

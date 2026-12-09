@@ -108,16 +108,13 @@ export interface StageAgentsInput {
    * order. The stage renders both grant forms of each agent, each over the
    * declared servers its implementation runs, writes the active
    * implementation's form (`none` writes the adapter form), and records both
-   * forms on the agent's index row when they differ. Absent means the plugin
-   * declares no MCP server: the stage renders the adapter form, maps no MCP
-   * server, and records no form.
+   * forms on the agent's index row (RMV-05). A plugin that declares no MCP
+   * server passes an empty `declaredMcpServers`.
    */
-  readonly mcpGrantForms?:
-    | {
-        readonly active: ActiveMcpImplementation;
-        readonly declaredMcpServers: Readonly<Record<string, unknown>>;
-      }
-    | undefined;
+  readonly mcpGrantForms: {
+    readonly active: ActiveMcpImplementation;
+    readonly declaredMcpServers: Readonly<Record<string, unknown>>;
+  };
   /**
    * D-CF4-04: the skills phase's recorded rows. The stage reads each row's
    * source `SKILL.md` for the skills an agent preloads. Absent leaves every

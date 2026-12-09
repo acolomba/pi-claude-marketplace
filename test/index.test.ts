@@ -58,7 +58,10 @@ import { It, mock, verify, when } from "strong-mock";
 
 import claudeMarketplaceExtension from "../extensions/pi-claude-marketplace/index.ts";
 import * as entryModule from "../extensions/pi-claude-marketplace/index.ts";
-import { loadState } from "../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  loadState,
+  STATE_SCHEMA_VERSION,
+} from "../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import {
   buildInstalledPluginRecord,
@@ -234,7 +237,7 @@ const RECONCILE_CASCADE_FOR_UNREADABLE_STATE =
   "Some operations have failed.\n\n" +
   "⊘ state.json [project] (failed) {unreadable}\n" +
   "  ⊘ state.json (failed) {unreadable}\n" +
-  "    cause: state.json at state.json has an unsupported schema version\n\n" +
+  '    cause: state.json marketplace "mp" has missing or invalid source\n\n' +
   "Reconcile: 2 failures";
 
 /** The cascade for unreadable install state in both project-first reconcile scopes. */
@@ -242,10 +245,10 @@ const RECONCILE_CASCADE_FOR_TWO_UNREADABLE_STATES =
   "Some operations have failed.\n\n" +
   "⊘ state.json [project] (failed) {unreadable}\n" +
   "  ⊘ state.json (failed) {unreadable}\n" +
-  "    cause: state.json at state.json has an unsupported schema version\n\n" +
+  '    cause: state.json marketplace "mp" has missing or invalid source\n\n' +
   "⊘ state.json [user] (failed) {unreadable}\n" +
   "  ⊘ state.json (failed) {unreadable}\n" +
-  "    cause: state.json at state.json has an unsupported schema version\n\n" +
+  '    cause: state.json marketplace "mp" has missing or invalid source\n\n' +
   "Reconcile: 4 failures";
 
 /** D-06: the pending block the load prints for a project scope whose config is invalid. */
@@ -869,7 +872,7 @@ async function seedBlockingHookPlugin(cwd: string): Promise<void> {
   await writeFile(
     path.join(extensionRoot, "state.json"),
     JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         hooks: {
           name: "hooks",
@@ -878,6 +881,7 @@ async function seedBlockingHookPlugin(cwd: string): Promise<void> {
           addedFromCwd: cwd,
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
+          lastSuccessfulManifest: JSON.stringify({ name: "hooks", plugins: [] }),
           plugins: {
             "hook-owner": {
               version: "1.0.0",
@@ -889,11 +893,18 @@ async function seedBlockingHookPlugin(cwd: string): Promise<void> {
                 agents: [],
                 mcpServers: [],
                 hooks: ["hook-owner"],
+                workflows: [],
               },
               enabled: true,
               provenance: "explicit",
               installedAt: "2026-09-08T00:00:00.000Z",
               updatedAt: "2026-09-08T00:00:00.000Z",
+              hookEntries: [],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
             },
           },
         },
@@ -942,6 +953,12 @@ async function seedPluginBinDirectory(resolvedSource: string): Promise<string> {
   return binDir;
 }
 
+/** The catalog `seedEnabledPlugin` writes, also its record's saved baseline (RMV-06). */
+const ENABLED_PLUGIN_CATALOG = JSON.stringify({
+  name: "mp",
+  plugins: [{ name: "plug", source: "./plugins/plug" }],
+});
+
 async function seedEnabledPlugin(
   cwd: string,
   resolvedSource: string,
@@ -957,15 +974,11 @@ async function seedEnabledPlugin(
   // of the ordinary one every case here is about.
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "plug", source: "./plugins/plug" }] }),
-    "utf8",
-  );
+  await writeFile(manifestPath, ENABLED_PLUGIN_CATALOG, "utf8");
   await writeFile(
     path.join(extensionRoot, "state.json"),
     JSON.stringify({
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -974,6 +987,7 @@ async function seedEnabledPlugin(
           addedFromCwd: cwd,
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
+          lastSuccessfulManifest: ENABLED_PLUGIN_CATALOG,
           plugins: {
             plug: {
               version: "1.0.0",
@@ -991,11 +1005,28 @@ async function seedEnabledPlugin(
               provenance: "explicit",
               installedAt: "2026-08-03T00:00:00.000Z",
               updatedAt: "2026-08-03T00:00:00.000Z",
+              hookEntries: [],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
               ...extra,
             },
           },
         },
       },
+    }),
+    "utf8",
+  );
+  // D-NBC-06: a load with no base config stops a scope whose plan removes the
+  // record, so the ordinary installation declares it.
+  await writeFile(
+    path.join(cwd, ".pi", "claude-plugins.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      marketplaces: { mp: { source: marketplaceRoot } },
+      plugins: { "plug@mp": {} },
     }),
     "utf8",
   );
@@ -1029,17 +1060,14 @@ async function seedEnabledPluginWithMissingDependency(
   const marketplaceRoot = path.join(cwd, "mp-src");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: "mp",
-      plugins: [
-        { name: "plug", source: "./plugins/plug", dependencies: ["helper"] },
-        { name: "helper", source: "./plugins/helper" },
-      ],
-    }),
-    "utf8",
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [
+      { name: "plug", source: "./plugins/plug", dependencies: ["helper"] },
+      { name: "helper", source: "./plugins/helper" },
+    ],
+  });
+  await writeFile(manifestPath, catalog, "utf8");
   const plugRoot = path.join(marketplaceRoot, "plugins", "plug");
   await mkdir(path.join(plugRoot, ".claude-plugin"), { recursive: true });
   await writeFile(
@@ -1058,7 +1086,7 @@ async function seedEnabledPluginWithMissingDependency(
   await writeFile(
     path.join(extensionRoot, "state.json"),
     JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -1067,16 +1095,30 @@ async function seedEnabledPluginWithMissingDependency(
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot,
+          lastSuccessfulManifest: catalog,
           plugins: {
             plug: {
               version: "1.0.0",
               resolvedSource: plugRoot,
               compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
-              resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [] },
+              resources: {
+                skills: [],
+                prompts: [],
+                agents: [],
+                mcpServers: [],
+                hooks: [],
+                workflows: [],
+              },
               enabled: true,
               provenance: "explicit",
               installedAt: "2026-08-03T00:00:00.000Z",
               updatedAt: "2026-08-03T00:00:00.000Z",
+              hookEntries: [],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
             },
           },
         },
@@ -1097,21 +1139,26 @@ async function seedEnabledPluginWithMissingDependency(
 }
 
 /**
- * Record a project-scope install state the loader refuses to read. The refusal
- * is an unsupported schema version rather than a syntax error, so the reason it
- * carries into both messages is the loader's own sentence rather than the
- * runtime's JSON parser text, which is not part of any contract.
+ * Record a project-scope install state the loader refuses to read. The state is
+ * of the current generation, and its one marketplace has no source, so the
+ * reason it carries into both messages is the loader's own sentence rather than
+ * the runtime's JSON parser text, which is not part of any contract.
  */
 async function seedUnreadableState(cwd: string): Promise<string> {
   const extensionRoot = path.join(cwd, ".pi", "pi-claude-marketplace");
   return seedUnreadableStateAt(extensionRoot);
 }
 
+/** A current-generation state whose one marketplace has no source. */
+function unreadableStateBytes(): string {
+  return JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: { mp: {} } });
+}
+
 /** Record install state the loader refuses at the given extension root. */
 async function seedUnreadableStateAt(extensionRoot: string): Promise<string> {
   await mkdir(extensionRoot, { recursive: true });
   const statePath = path.join(extensionRoot, "state.json");
-  await writeFile(statePath, JSON.stringify({ schemaVersion: 99, marketplaces: {} }), "utf8");
+  await writeFile(statePath, unreadableStateBytes(), "utf8");
   return statePath;
 }
 
@@ -1188,10 +1235,8 @@ for (const mode of ["json", "rpc"]) {
     test(`load warnings share one ${mode} run and continue after append refusal ${refusesAppend}`, async (t) => {
       // arrange
       const scope = await createHermeticScope(t, "machine-warnings");
-      const projectState = await seedUnreadableState(scope.cwd);
-      const userState = await seedUnreadableStateAt(
-        path.join(scope.agentDir, "pi-claude-marketplace"),
-      );
+      await seedUnreadableState(scope.cwd);
+      await seedUnreadableStateAt(path.join(scope.agentDir, "pi-claude-marketplace"));
       await seedPrompt(scope.cwd, "withheld.md");
       const capture = createJsonCapture();
       const loaded = await loadExtension(
@@ -1254,7 +1299,7 @@ for (const mode of ["json", "rpc"]) {
             severity: "warning",
             needsReload: false,
             scope: "user",
-            reason: `state.json at ${userState} has an unsupported schema version`,
+            reason: 'state.json marketplace "mp" has missing or invalid source',
           },
         },
         {
@@ -1266,7 +1311,7 @@ for (const mode of ["json", "rpc"]) {
             severity: "warning",
             needsReload: false,
             scope: "project",
-            reason: `state.json at ${projectState} has an unsupported schema version`,
+            reason: 'state.json marketplace "mp" has missing or invalid source',
           },
         },
       ]);
@@ -1549,7 +1594,7 @@ test("registers the slash command and the two read-only tools alongside the brid
   verifyBoundary();
 });
 
-test("constructs one runtime, completion cache and reconcile operation per extension load", async () => {
+test("constructs one runtime, completion cache, reconcile operation and reset operation per extension load", async () => {
   // arrange
   const source = await readFile(
     path.join(import.meta.dirname, "../extensions/pi-claude-marketplace/index.ts"),
@@ -1564,6 +1609,7 @@ test("constructs one runtime, completion cache and reconcile operation per exten
   const reconcileConstructions = source.match(/createApplyReconcile\(\{ loadState \}\)/g) ?? [];
   const loadConstructions =
     source.match(/createLoadReconcile\(\{ loadState \}, applyReconcile\)/g) ?? [];
+  const resetConstructions = source.match(/createResetScopes\(/g) ?? [];
 
   // act
   const hydrationConstruction = source.match(
@@ -1587,6 +1633,7 @@ test("constructs one runtime, completion cache and reconcile operation per exten
   );
   assert.deepStrictEqual(reconcileConstructions, ["createApplyReconcile({ loadState })"]);
   assert.deepStrictEqual(loadConstructions, ["createLoadReconcile({ loadState }, applyReconcile)"]);
+  assert.deepStrictEqual(resetConstructions, ["createResetScopes("]);
 });
 
 test("APL-03: the discover handler hands the load reconcile the event's cwd and no reason", async () => {
@@ -1733,7 +1780,8 @@ async function seedRecordedMcpPlugin(cwd: string): Promise<void> {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(extensionRoot, { recursive: true });
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(manifestPath, JSON.stringify({ name: "mp", plugins: [] }), "utf8");
+  const catalog = JSON.stringify({ name: "mp", plugins: [] });
+  await writeFile(manifestPath, catalog, "utf8");
   const hello = buildInstalledPluginRecord(
     { version: "1.0.0" },
     { skills: [], prompts: [], agents: [], mcpServers: ["srv"], hooks: [], workflows: [] },
@@ -1745,6 +1793,7 @@ async function seedRecordedMcpPlugin(cwd: string): Promise<void> {
     addedFromCwd: cwd,
     manifestPath,
     marketplaceRoot,
+    lastSuccessfulManifest: catalog,
     plugins: { hello },
   });
 }
@@ -1753,8 +1802,10 @@ test("ASTAT-01: /claude:plugin info shows the status pi-mcp-adapter last publish
   // arrange
   const scope = await createHermeticScope(t, "mcp-status");
   await seedRecordedMcpPlugin(scope.cwd);
-  // Each info command asks Pi once whether it trusts the project (BLT-05).
-  const first = await loadExtension(2, 2, { value: scope.cwd, reads: 2 }, 6, undefined, 2);
+  // Each info command asks Pi once whether it trusts the project (BLT-05), and
+  // reads the working directory twice: once for the GEN-03 generation check,
+  // once for the handler.
+  const first = await loadExtension(2, 2, { value: scope.cwd, reads: 4 }, 6, undefined, 2);
 
   // act
   await first.command.handler("info hello@mp --scope project", first.ctx);
@@ -1763,7 +1814,7 @@ test("ASTAT-01: /claude:plugin info shows the status pi-mcp-adapter last publish
     servers: [{ name: "plugin_hello_srv_", status: "connected" }],
   });
   await first.command.handler("info hello@mp --scope project", first.ctx);
-  const reloaded = await loadExtension(1, 1, { value: scope.cwd, reads: 1 }, 3, undefined, 1);
+  const reloaded = await loadExtension(1, 1, { value: scope.cwd, reads: 2 }, 3, undefined, 1);
   await reloaded.command.handler("info hello@mp --scope project", reloaded.ctx);
 
   // assert
@@ -1806,11 +1857,12 @@ test("keeps hook routing and command completion state inside each extension-load
   const ownerMarketplace = await seedMarketplaceSource(ownerCwd, "owned-rows", "hello");
   process.chdir(ownerCwd);
   // One probe for the command's notification run, which the add notification
-  // renders from (D-05), and one for the completion lookup.
+  // renders from (D-05), and one for the completion lookup. The add reads the
+  // working directory for the GEN-03 generation check and for its handler.
   const owner = await loadExtension(
     1,
     1 + PROBES_PER_COMPLETION,
-    { value: ownerCwd, reads: 1 },
+    { value: ownerCwd, reads: 2 },
     3,
     undefined,
     0,
@@ -2036,7 +2088,7 @@ test(
     const statePath = path.join(scope.cwd, ".pi", "pi-claude-marketplace", "state.json");
     const configPath = path.join(scope.cwd, ".pi", "claude-plugins.json");
     const expectedState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -2045,6 +2097,7 @@ test(
           addedFromCwd: scope.cwd,
           manifestPath: path.join(scope.cwd, "mp-src", ".claude-plugin", "marketplace.json"),
           marketplaceRoot: path.join(scope.cwd, "mp-src"),
+          lastSuccessfulManifest: ENABLED_PLUGIN_CATALOG,
           plugins: {
             plug: {
               version: "1.0.0",
@@ -2062,6 +2115,12 @@ test(
               provenance: "explicit",
               installedAt: "2026-08-03T00:00:00.000Z",
               updatedAt: "2026-08-03T00:00:00.000Z",
+              hookEntries: [],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
             },
           },
         },
@@ -2112,7 +2171,7 @@ test(
 test("reports the scope whose install state it cannot read once as a reconcile failure and once as a plugin PATH warning (PENV-01)", async (t) => {
   // arrange
   const scope = await createHermeticScope(t, "path-warning");
-  const statePath = await seedUnreadableState(scope.cwd);
+  await seedUnreadableState(scope.cwd);
   const { discover, ctx, notifications, verifyBoundary } = await loadExtension(
     2,
     PROBES_PER_DISCOVER,
@@ -2122,7 +2181,7 @@ test("reports the scope whose install state it cannot read once as a reconcile f
     {
       message:
         "plugin PATH not refreshed for project scope (install state unreadable): " +
-        `state.json at ${statePath} has an unsupported schema version`,
+        'state.json marketplace "mp" has missing or invalid source',
       severity: "warning",
     },
   ];
@@ -2369,7 +2428,7 @@ test("still answers when the last-ditch reconcile notification is also refused (
 test("still answers when the plugin PATH warning notification is refused (NFR-2)", async (t) => {
   // arrange
   const scope = await createHermeticScope(t, "warning-refused");
-  const statePath = await seedUnreadableState(scope.cwd);
+  await seedUnreadableState(scope.cwd);
   const { discover, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_DISCOVER,
@@ -2384,7 +2443,7 @@ test("still answers when the plugin PATH warning notification is refused (NFR-2)
     {
       message:
         "plugin PATH not refreshed for project scope (install state unreadable): " +
-        `state.json at ${statePath} has an unsupported schema version`,
+        'state.json marketplace "mp" has missing or invalid source',
       severity: "warning",
     },
   ];
@@ -2405,9 +2464,9 @@ test("attempts every skipped-scope PATH warning when every host notification thr
   const userStatePath = await seedUnreadableStateAt(
     path.join(scope.home, ".pi", "agent", "pi-claude-marketplace"),
   );
-  const invalidStateBytes = JSON.stringify({ schemaVersion: 99, marketplaces: {} });
+  const invalidStateBytes = unreadableStateBytes();
   const validStateBytes = JSON.stringify({
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {},
   });
   const staleUserBin = path.join(scope.home, "stale-user", "bin");
@@ -2428,13 +2487,13 @@ test("attempts every skipped-scope PATH warning when every host notification thr
     {
       message:
         "plugin PATH not refreshed for user scope (install state unreadable): " +
-        `state.json at ${userStatePath} has an unsupported schema version`,
+        'state.json marketplace "mp" has missing or invalid source',
       severity: "warning",
     },
     {
       message:
         "plugin PATH not refreshed for project scope (install state unreadable): " +
-        `state.json at ${projectStatePath} has an unsupported schema version`,
+        'state.json marketplace "mp" has missing or invalid source',
       severity: "warning",
     },
   ];
@@ -2576,7 +2635,7 @@ async function seedUserOptionPlugin(agentDir: string): Promise<void> {
   await writeFile(
     path.join(extensionRoot, "state.json"),
     JSON.stringify({
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           name: "mp",
@@ -2585,6 +2644,7 @@ async function seedUserOptionPlugin(agentDir: string): Promise<void> {
           addedFromCwd: agentDir,
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
+          lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
           plugins: {
             plug: {
               ...buildInstalledPluginRecord(

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, readFile, readdir, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -27,7 +27,10 @@ import {
   WorkflowsUnstageFailureError,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import * as defaultGit from "../../../extensions/pi-claude-marketplace/platform/git.ts";
 import { atomicWriteJson } from "../../../extensions/pi-claude-marketplace/shared/atomic-json.ts";
 import { McpConfigFileError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
@@ -39,7 +42,7 @@ import {
   PluginShapeError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
-import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
@@ -115,6 +118,12 @@ function pluginRecord(resources: Partial<PluginRecord["resources"]> = {}): Plugi
     provenance: "explicit",
     installedAt: "2026-08-31T12:00:00.000Z",
     updatedAt: "2026-08-31T12:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -127,6 +136,7 @@ function marketplaceRecord(name: string, scope: Scope, cwd: string): Marketplace
     manifestPath: path.join(cwd, `${name}.marketplace.json`),
     marketplaceRoot: path.join(cwd, name),
     plugins: {},
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
   };
 }
 
@@ -166,7 +176,7 @@ async function saveMarketplaces(
 ): Promise<void> {
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(records.map((record) => [record.name, record])),
   });
 }
@@ -231,6 +241,7 @@ async function seedAgent(
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   };
@@ -259,36 +270,6 @@ async function seedWorkflowEnvelope(
     }),
   );
   return target;
-}
-
-/**
- * Points the scope's legacy `mcp.json` at a file in a directory the test makes
- * read-only, so the file reads normally and an atomic write to it fails.
- * Returns the directory, which the case unlocks after acting.
- */
-async function lockLegacyMcpJson(
-  t: TestContext,
-  cwd: string,
-  locations: ScopedLocations,
-  bytes: string,
-): Promise<string> {
-  // A 0o555 directory stays writable for uid 0 with its default capabilities,
-  // so the write this helper exists to refuse would succeed. Refuse up front and
-  // name the environment.
-  if (!(await chmodDeniesThisProcess())) {
-    throw new Error(`lockLegacyMcpJson cannot deny this process. ${CHMOD_DENIAL_HINT}`);
-  }
-
-  const lockedDirectory = path.join(cwd, "locked");
-  const lockedLegacy = path.join(lockedDirectory, "mcp.json");
-  await mkdir(lockedDirectory, { recursive: true });
-  await writeFile(lockedLegacy, bytes);
-  await symlink(lockedLegacy, locations.mcpJsonPath);
-  t.after(async () => {
-    await chmod(lockedDirectory, 0o700).catch(() => undefined);
-  });
-  await chmod(lockedDirectory, 0o555);
-  return lockedDirectory;
 }
 
 async function seedFullCascade(
@@ -538,16 +519,17 @@ test("cascadeUnstagePlugin removes every recorded workflow envelope", async (t) 
   await assert.rejects(() => stat(secondPath), { code: "ENOENT" });
 });
 
-test("PI-14: cascadeUnstagePlugin drops the removed envelopes and surfaces a refusal on the former path", async (t) => {
-  // arrange -- the current envelope is removed first, then the former path
-  // refuses; the plugin record must not keep naming the envelope that is gone.
+test("PI-14: cascadeUnstagePlugin drops the removed envelopes and surfaces a refusal on a linked envelope", async (t) => {
+  // arrange -- the first recorded name finds a symbolic link at its envelope
+  // path and refuses; the envelope recorded after it is still removed, and the
+  // plugin record must not keep naming that envelope.
   const { locations } = await createProjectScope(t, "cascade-workflows-refusal");
   const currentPath = await seedWorkflowEnvelope(locations, "sample:greet");
-  const formerDirectory = locations.formerWorkflowsSavedDir ?? "";
-  await mkdir(formerDirectory, { recursive: true });
-  const linkedFormerPath = path.join(formerDirectory, "sample:greet.json");
-  await symlink(currentPath, linkedFormerPath, "file");
-  const record = pluginRecord({ workflows: ["sample:greet"] });
+  const outsidePath = path.join(locations.workflowsSavedDir, "..", "outside.json");
+  await writeFile(outsidePath, "outside bytes\n");
+  const linkedPath = path.join(locations.workflowsSavedDir, "sample:linked.json");
+  await symlink(outsidePath, linkedPath, "file");
+  const record = pluginRecord({ workflows: ["sample:linked", "sample:greet"] });
 
   // act
   const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
@@ -556,8 +538,9 @@ test("PI-14: cascadeUnstagePlugin drops the removed envelopes and surfaces a ref
   assert.equal(outcome.ok, false);
   assert.deepStrictEqual(outcome.dropped.workflows, ["sample:greet"]);
   assert.ok(!outcome.ok && outcome.cause instanceof SymlinkRefusedError);
-  assert.equal(outcome.cause.linkPath, linkedFormerPath);
+  assert.equal(outcome.cause.linkPath, linkedPath);
   await assert.rejects(() => stat(currentPath), { code: "ENOENT" });
+  assert.equal(await readFile(outsidePath, "utf8"), "outside bytes\n");
 });
 
 test("cascadeUnstagePlugin reports an empty workflows axis for an empty inventory", async (t) => {
@@ -966,90 +949,6 @@ test("AFILE-04: cascadeUnstagePlugin keeps the notice when a later slot fails", 
   );
 });
 
-test("AFILE-04: cascadeUnstagePlugin reports the adapter file's servers and notice when the legacy write fails", async (t) => {
-  // arrange
-  const { cwd, locations } = await createProjectScope(t, "cascade-mcp-legacy-write-failure");
-  await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
-  await writeFile(
-    locations.mcpAdapterJsonPath,
-    '// user note\n{"mcpServers":{"sample-server":{"command":"node","_piClaudeMarketplace":{"plugin":"sample","marketplace":"official"}}}}\n',
-  );
-  const lockedDirectory = await lockLegacyMcpJson(
-    t,
-    cwd,
-    locations,
-    '{"mcpServers":{"legacy-server":{"command":"node","_piClaudeMarketplace":{"plugin":"sample","marketplace":"official"}}}}\n',
-  );
-  const record = pluginRecord({ mcpServers: ["sample-server", "legacy-server"] });
-
-  // act
-  const { cause, ...outcome } = await cascadeUnstagePlugin("sample", "official", locations, record);
-  await chmod(lockedDirectory, 0o700);
-
-  // assert
-  assert.deepStrictEqual(outcome, {
-    ok: false,
-    dropped: {
-      skills: [],
-      commands: [],
-      agents: [],
-      hooks: ["sample"],
-      mcpServers: ["sample-server"],
-      workflows: [],
-    },
-    mcpConfigNotices: [{ kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" }],
-    writtenMcpFiles: [
-      { path: locations.mcpAdapterJsonPath, bytes: Buffer.from('{\n  "mcpServers": {}\n}\n') },
-    ],
-  });
-  const writeFailure = cause as NodeJS.ErrnoException | undefined;
-  assert.deepStrictEqual(
-    { code: writeFailure?.code, syscall: writeFailure?.syscall },
-    { code: "EACCES", syscall: "open" },
-  );
-});
-
-test("TR-03: cascadeUnstagePlugin keeps a server the unwritten legacy mcp.json still holds", async (t) => {
-  // arrange
-  const { cwd, locations } = await createProjectScope(t, "cascade-mcp-legacy-shared-name");
-  const ownedServer =
-    '{"command":"node","_piClaudeMarketplace":{"plugin":"sample","marketplace":"official"}}';
-  await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
-  await writeFile(locations.mcpAdapterJsonPath, `{"mcpServers":{"srv":${ownedServer}}}\n`);
-  const lockedDirectory = await lockLegacyMcpJson(
-    t,
-    cwd,
-    locations,
-    `{"mcpServers":{"srv":${ownedServer}}}\n`,
-  );
-  const record = pluginRecord({ mcpServers: ["srv"] });
-
-  // act
-  const { cause, ...outcome } = await cascadeUnstagePlugin("sample", "official", locations, record);
-  await chmod(lockedDirectory, 0o700);
-
-  // assert
-  assert.deepStrictEqual(outcome, {
-    ok: false,
-    dropped: {
-      skills: [],
-      commands: [],
-      agents: [],
-      hooks: ["sample"],
-      mcpServers: [],
-      workflows: [],
-    },
-    writtenMcpFiles: [
-      { path: locations.mcpAdapterJsonPath, bytes: Buffer.from('{\n  "mcpServers": {}\n}\n') },
-    ],
-  });
-  const writeFailure = cause as NodeJS.ErrnoException | undefined;
-  assert.deepStrictEqual(
-    { code: writeFailure?.code, syscall: writeFailure?.syscall },
-    { code: "EACCES", syscall: "open" },
-  );
-});
-
 test("TR-03 / ANAME-01: cascadeUnstagePlugin reports the declared names of entries under their generated keys, in record order", async (t) => {
   // arrange
   const { locations } = await createProjectScope(t, "cascade-mcp-keyed");
@@ -1080,80 +979,6 @@ test("TR-03 / ANAME-01: cascadeUnstagePlugin reports the declared names of entri
       { path: locations.mcpAdapterJsonPath, bytes: Buffer.from('{\n  "mcpServers": {}\n}\n') },
     ],
   });
-});
-
-test("TR-03 / ANAME-01: cascadeUnstagePlugin reports the declared name of a legacy mcp.json entry under that name", async (t) => {
-  // arrange
-  const { locations } = await createProjectScope(t, "cascade-mcp-legacy-raw");
-  await mkdir(path.dirname(locations.mcpJsonPath), { recursive: true });
-  await writeFile(
-    locations.mcpJsonPath,
-    '{"mcpServers":{"db":{"command":"node","_piClaudeMarketplace":{"plugin":"sample","marketplace":"official"}}}}\n',
-  );
-  const record = pluginRecord({ mcpServers: ["db"] });
-
-  // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
-
-  // assert
-  assert.deepStrictEqual(outcome, {
-    ok: true,
-    dropped: {
-      skills: [],
-      commands: [],
-      agents: [],
-      hooks: ["sample"],
-      mcpServers: ["db"],
-      workflows: [],
-    },
-    writtenMcpFiles: [
-      { path: locations.mcpJsonPath, bytes: Buffer.from('{\n  "mcpServers": {}\n}\n') },
-    ],
-  });
-});
-
-test("TR-03 / ANAME-01: cascadeUnstagePlugin maps the keys a failed legacy write still removed to declared names", async (t) => {
-  // arrange
-  const { cwd, locations } = await createProjectScope(t, "cascade-mcp-keyed-partial");
-  const ownedServer =
-    '{"command":"node","_piClaudeMarketplace":{"plugin":"sample","marketplace":"official"}}';
-  await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
-  await writeFile(
-    locations.mcpAdapterJsonPath,
-    `{"mcpServers":{"plugin_sample_db_":${ownedServer}}}\n`,
-  );
-  const lockedDirectory = await lockLegacyMcpJson(
-    t,
-    cwd,
-    locations,
-    `{"mcpServers":{"legacy":${ownedServer}}}\n`,
-  );
-  const record = pluginRecord({ mcpServers: ["db", "legacy"] });
-
-  // act
-  const { cause, ...outcome } = await cascadeUnstagePlugin("sample", "official", locations, record);
-  await chmod(lockedDirectory, 0o700);
-
-  // assert
-  assert.deepStrictEqual(outcome, {
-    ok: false,
-    dropped: {
-      skills: [],
-      commands: [],
-      agents: [],
-      hooks: ["sample"],
-      mcpServers: ["db"],
-      workflows: [],
-    },
-    writtenMcpFiles: [
-      { path: locations.mcpAdapterJsonPath, bytes: Buffer.from('{\n  "mcpServers": {}\n}\n') },
-    ],
-  });
-  const writeFailure = cause as NodeJS.ErrnoException | undefined;
-  assert.deepStrictEqual(
-    { code: writeFailure?.code, syscall: writeFailure?.syscall },
-    { code: "EACCES", syscall: "open" },
-  );
 });
 
 test("cascadeUnstagePlugin deletes the staged hooks subtree from the scope root", async (t) => {
@@ -1777,6 +1602,7 @@ test("loadVisibleMarketplaces preserves input record order in one selected scope
         manifestPath: path.join(cwd, "alpha.marketplace.json"),
         marketplaceRoot: path.join(cwd, "alpha"),
         plugins: {},
+        lastSuccessfulManifest: JSON.stringify({ name: "alpha", plugins: [] }),
       },
     },
     {
@@ -1789,6 +1615,7 @@ test("loadVisibleMarketplaces preserves input record order in one selected scope
         manifestPath: path.join(cwd, "bravo.marketplace.json"),
         marketplaceRoot: path.join(cwd, "bravo"),
         plugins: {},
+        lastSuccessfulManifest: JSON.stringify({ name: "bravo", plugins: [] }),
       },
     },
   ];
@@ -2156,6 +1983,7 @@ test("recordedManifestPath returns the manifest path the record holds", () => {
     manifestPath: "/marketplaces/tools/catalog/marketplace.json",
     marketplaceRoot: "/marketplaces/tools",
     plugins: {},
+    lastSuccessfulManifest: JSON.stringify({ name: "tools", plugins: [] }),
   } satisfies MarketplaceRecord;
 
   // act

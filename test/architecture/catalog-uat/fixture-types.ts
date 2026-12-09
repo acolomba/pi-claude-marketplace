@@ -1,13 +1,18 @@
 import type { NotificationPresentation } from "../../../extensions/pi-claude-marketplace/shared/notification-present.ts";
+import type { ResolvedRawSurface } from "../../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { NotificationMessage } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 import type { MockCtx, MockPi } from "./mock-pi.ts";
 
 /** The input and expectations every catalog fixture states. */
-interface CatalogFixtureBase {
-  readonly message: NotificationMessage;
+interface FixtureBase {
   readonly pi: MockPi;
   readonly expectedSeverity?: "warning" | "error";
+}
+
+/** A fixture whose bytes are formatted from a structured `NotificationMessage`. */
+interface CatalogFixtureBase extends FixtureBase {
+  readonly message: NotificationMessage;
 }
 
 /**
@@ -30,10 +35,26 @@ interface DispatchFixture extends CatalogFixtureBase {
 }
 
 /**
- * One programmatic input paired with an independent catalog output block. An
- * `emit` closure without its `present` hook does not type-check.
+ * A raw surface that is not a `NotificationMessage`. It always passes its
+ * severity (D-15, PMOD-01), so the fixture states it.
  */
-export type CatalogFixture = SeamFixture | DispatchFixture;
+interface RawSurfaceFixture extends FixtureBase {
+  readonly message?: never;
+  readonly expectedSeverity: "warning" | "error";
+  /** Emits the surface through its public dispatch helper. */
+  readonly emit: (ctx: MockCtx, run: NotificationRun) => void;
+  /** Resolves the same surface, so the JSON strategy converts the value the text came from. */
+  readonly present: (run: NotificationRun) => ResolvedRawSurface;
+}
+
+/**
+ * One programmatic input paired with an independent catalog output block. An
+ * `emit` closure without its `present` hook does not type-check. A raw-surface
+ * fixture carries no `NotificationMessage`: it covers a raw surface with its
+ * own catalog section, such as the state-generation warning and refusal
+ * (GEN-02, GEN-03).
+ */
+export type CatalogFixture = SeamFixture | DispatchFixture | RawSurfaceFixture;
 
 /** Catalog fixtures indexed by exact section and state names. */
 export type FixtureMap = Readonly<Record<string, Readonly<Record<string, CatalogFixture>>>>;

@@ -62,7 +62,7 @@ Feature: Plugin subagent child
       | upd@fixtures  | 1.1.0   | true    |
 
   @own-implementation
-  Scenario: A background child's load leaves a release 0.19.2 mcp.json for the next parent load to move
+  Scenario: A background child's load and the next parent load leave a release 0.19.2 mcp.json as it was (D-MB-12, RMV-03)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -117,6 +117,18 @@ Feature: Plugin subagent child
         "mcpServers": {
           "mine": {
             "command": "pi-features-users-own-mcp-server"
+          },
+          "srv": {
+            "command": "pi-features-absent-mcp-server",
+            "args": [],
+            "env": {
+              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+              "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo"
+            },
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures"
+            }
           }
         }
       }
@@ -125,28 +137,7 @@ Feature: Plugin subagent child
     Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
       """
       {
-        "mcpServers": {
-          "plugin_demo_srv_": {
-            "command": "pi-features-absent-mcp-server",
-            "args": [],
-            "env": {
-              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
-              "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo"
-            },
-            "directTools": "search",
-            "toolPrefix": "mcp",
-            "requestTimeoutMs": 1800000,
-            "lifecycle": "lazy-keep-alive",
-            "_piClaudeMarketplace": {
-              "plugin": "demo",
-              "marketplace": "fixtures",
-              "defaultFields": {
-                "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
-              }
-            }
-          }
-        }
+        "mcpServers": {}
       }
 
       """

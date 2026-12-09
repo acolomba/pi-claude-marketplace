@@ -81,13 +81,16 @@ async function loadMarketplaceEntries(cwd: string): Promise<readonly Marketplace
 }
 
 /**
- * Build the per-marketplace plugin loader the browser injects. Wraps
- * `loadPluginListPayload`, selects the matching marketplace block (falling
- * back to the first block for a synthetic `(list)` failure), and returns the
- * raw `PluginNotificationMessage` rows. The browser projects them onto its
- * display entries. The loader only reads, so it takes no notification run,
- * only the browse command's MCP implementation, whose view the rows show
- * (MREC-03).
+ * Build the per-marketplace plugin loader the browser injects. It asks
+ * `loadPluginListPayload` for the chosen marketplace in that row's own scope
+ * (SC-6 / LST-05), so the rows come from that scope's record and catalog
+ * alone and agree with the row's counts (D-BG-1201). They never include the
+ * project rows that the unfiltered list folds under a user header (D-13-17),
+ * because marketplaces render per scope on every surface except the plugin
+ * list (CMC-21). When no block matches, the loader returns no rows. The
+ * browser projects the raw `PluginNotificationMessage` rows onto its display
+ * entries. The loader only reads, so it takes no notification run, only the
+ * browse command's MCP implementation, whose view the rows show (MREC-03).
  */
 function makePluginLoader(
   ctx: ExtensionCommandContext,
@@ -98,6 +101,7 @@ function makePluginLoader(
     const payload = await loadPluginListPayload({
       ctx,
       cwd,
+      scope: mp.scope,
       marketplace: mp.name,
       mcpImplementation,
     });

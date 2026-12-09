@@ -83,10 +83,10 @@ import type {
   HookSurface,
   LoadSurface,
   McpConfigNotice,
-  McpMigrationReport,
   NotificationMessage,
   ReconcileAppliedCascadeMessage,
   RetainedWorkflowStaging,
+  StateGenerationFinding,
   UsageErrorMessage,
 } from "./notification-types.ts";
 import type { ReloadCommand } from "./session-host.ts";
@@ -122,15 +122,16 @@ function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentatio
     case "usage-info":
     case "autoapply-status":
     case "reload-started":
+    case "state-generation-refused":
     case "internal-error":
       return true;
     case "diagnostic":
     case "reconcile-aborted":
     case "plugin-path-skipped":
+    case "state-generation-skipped":
     case "async-rewake-summary":
     case "stop-override-cap":
     case "mcp-config-notices":
-    case "mcp-migration":
     case "background-update":
     case "hook-notice":
       return false;
@@ -274,6 +275,18 @@ export function notifyPluginPathSkipped(
 }
 
 /**
+ * GEN-02: reports that the load skipped the finding's scope, because its
+ * `state.json` holds a generation this build does not read, and names the reset.
+ */
+export function notifyStateGenerationSkipped(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  finding: StateGenerationFinding,
+): void {
+  emitLoadSurface(ctx, run, { ...finding, kind: "state-generation-skipped" });
+}
+
+/**
  * AUP-03 / D-PL8-10: reports the plugins a background update moved. An empty
  * list emits nothing, so no payload breaks the schema's one-row minimum.
  */
@@ -344,6 +357,19 @@ export function notifyReloadStarted(ctx: NotificationContext, run: NotificationR
 }
 
 /**
+ * GEN-03: sends the outcome of a command that refused, and changed nothing,
+ * because the finding's `state.json` holds a generation this build does not
+ * read.
+ */
+export function notifyStateGenerationRefused(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  finding: StateGenerationFinding,
+): void {
+  emitPresentation(ctx, run, resolveRawSurface({ ...finding, kind: "state-generation-refused" }));
+}
+
+/**
  * S2 / PR #51: the out-of-band seam for post-cascade hygiene warnings
  * (RAWS-02).
  *
@@ -376,13 +402,13 @@ export function notifyDiagnostic(
 }
 
 /**
- * AFILE-04 / AFILE-02 / AFILE-06 / AVAR-04 / ANAME-07 / AMIG-01 / D-PG9-14 /
- * D-PG10-21: the one surface for MCP config notices. Bridges report the facts and
+ * AFILE-04 / AFILE-02 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21:
+ * the one surface for MCP config notices. Bridges report the facts and
  * orchestrators call this after their own row. It emits one
  * `mcp-config-notices` kind per non-empty section, in section order
  * (comments-dropped, left-unchanged, override-kept, variables-missing,
- * credentials-blanked, tool-rules-unenforced, leftover-removed,
- * ca-file-removed, option-blocked), at `"warning"` severity. An empty
+ * credentials-blanked, tool-rules-unenforced, ca-file-removed,
+ * option-blocked), at `"warning"` severity. An empty
  * list emits nothing. The origin is the caller's run: a command, or the load
  * pass.
  */
@@ -394,25 +420,6 @@ export function notifyMcpConfigNotices(
   for (const surface of mcpConfigNoticeSurfaces(notices)) {
     emitPresentation(ctx, run, resolveRawSurface(surface));
   }
-}
-
-/**
- * AMIG-01 / AMIG-03 / AMIG-04: the one migration notice per reload, covering
- * both scopes, as the load-origin `mcp-migration` kind (D-14). With no row it
- * emits the notices as `notifyMcpConfigNotices` does, so a written file's
- * facts still reach the user, and with neither it emits nothing.
- */
-export function notifyMcpMigration(
-  ctx: NotificationContext,
-  run: NotificationRun,
-  report: McpMigrationReport,
-): void {
-  if (report.rows.length === 0) {
-    notifyMcpConfigNotices(ctx, run, report.notices);
-    return;
-  }
-
-  emitLoadSurface(ctx, run, { kind: "mcp-migration", rows: report.rows, notices: report.notices });
 }
 
 /**
