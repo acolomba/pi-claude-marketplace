@@ -211,10 +211,8 @@ Feature: Plugin autoapply
     Then the session reports these results:
       | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
       | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
-      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status       | reasons | scope   |
-      | fixtures         | project           | demo@fixtures | demo | will install |         | project |
       | fixtures         | project           | demo@fixtures | demo | will install |         | project |
     Then the project scope has no installed plugins
 
@@ -237,10 +235,8 @@ Feature: Plugin autoapply
     Then the session reports these results:
       | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
       | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
-      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status       | reasons | scope |
-      | fixtures         | user              | demo@fixtures | demo | will install |         | user  |
       | fixtures         | user              | demo@fixtures | demo | will install |         | user  |
     Then the user scope has no installed plugins
 
@@ -337,12 +333,9 @@ Feature: Plugin autoapply
       | reconcile-applied-cascade | info     | true         |             |                                                                   | Reconcile         | 0              | 0              | 1                   |
       | reconcile-aborted         | error    | false        |             | PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL must use the https scheme. |                   |                |                |                     |
       | cascade                   | info     | false        | true        |                                                                   | Reconcile pending | 0              | 0              | 1                   |
-      | reconcile-aborted         | error    | false        |             | PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL must use the https scheme. |                   |                |                |                     |
-      | cascade                   | info     | false        | true        |                                                                   | Reconcile pending | 0              | 0              | 1                   |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status       | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed    |         | project | 1.0.0   |
-      | fixtures         | project           | ghp@fixtures  | ghp  | will install |         | project |         |
       | fixtures         | project           | ghp@fixtures  | ghp  | will install |         | project |         |
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
