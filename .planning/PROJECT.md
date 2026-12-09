@@ -21,7 +21,7 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
-## Previous Milestone: new-backwards-compatibility -- New Backwards Compatibility (branch: features/new-backwards-compatibility, started 2026-12-05, completed 2026-12-07, PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`, no npm release yet)
+## Previous Milestone: new-backwards-compatibility -- New Backwards Compatibility (branch: features/new-backwards-compatibility, started 2026-12-05, completed 2026-12-07, PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`, released in npm 0.24.0)
 
 **Goal:** Make `claude-plugins.json` the only source of truth, so that the
 code reads only current formats, and a new `/claude:plugin reset` rebuilds
@@ -65,7 +65,7 @@ fence. The READMEs, the CHANGELOG, the decisions (D-NBC-01 to D-NBC-10),
 AGENTS.md, and the codebase map now describe it. This section is not archived
 yet: the milestone audit and its completion run on the PR branch.
 
-## Previous Milestone: system-git -- System Git (branch: features/system-git, started 2026-11-22, completed 2026-12-01, PR #342, merged to main 2026-12-01 as squash `87c4f0a3`, no npm release yet)
+## Previous Milestone: system-git -- System Git (branch: features/system-git, started 2026-11-22, completed 2026-12-01, PR #342, merged to main 2026-12-01 as squash `87c4f0a3`, released in npm 0.24.0)
 
 **Goal:** Clone and fetch marketplaces and git-source plugins with the
 system `git` binary, as Claude Code does, instead of `isomorphic-git`, so
@@ -149,7 +149,7 @@ What remains before the merge:
   then `/gsd-complete-milestone`), which archives this section.
 - Zero new SonarCloud issues on the PR before the merge.
 
-## Previous Milestone: integration-rescope -- Integration Test Rescope (branch: claude/stoic-shannon-la9q7o, started 2026-11-20, completed 2026-11-23, PR #332, merged to main 2026-11-24 as squash `22040546`, no npm release yet)
+## Previous Milestone: integration-rescope -- Integration Test Rescope (branch: claude/stoic-shannon-la9q7o, started 2026-11-20, completed 2026-11-23, PR #332, merged to main 2026-11-24 as squash `22040546`, released in npm 0.24.0)
 
 **Goal:** Every file in `test/integration/` either guards something that the
 cucumber suite and the unit tests cannot reach, or is deleted. Its
@@ -198,7 +198,7 @@ fork sends only the values the conversation does not already hold. A
 compaction's context reaches the next model call. `npm run check` passes on
 the combined tree (adapter 2285/2285, builtin 260/260, 100% direct coverage).
 
-## Previous Milestone: parity-gaps -- Claude Code Parity Gaps and Defects (branch: features/gaps, started 2026-11-11, completed 2026-11-17, PR #324, merged to main 2026-11-17 as squash `1b33c7eb`, no npm release yet)
+## Previous Milestone: parity-gaps -- Claude Code Parity Gaps and Defects (branch: features/gaps, started 2026-11-11, completed 2026-11-17, PR #324, merged to main 2026-11-17 as squash `1b33c7eb`, released in npm 0.24.0)
 
 **Goal:** Close every P0 and P1 gap that
 [docs/prd/parity-gaps-prd.md](../docs/prd/parity-gaps-prd.md) lists between
@@ -285,7 +285,7 @@ The accepted choices below apply to PG-HOOK-01/03/13. The [current hook contract
 | D-PG2-11 | Eight Stop blocks continue, ninth overrides, and native tool calls/reload reset the count. Timing moved to `agent_before_settle` (D-PG5-01); the cap environment variable stays out of scope (D-PG5-04); [Stop scenarios](../features/hook/prompt-and-stop.feature). |
 | D-PG2-12 | Visible changes have real command-hook scenarios and owner/integration tests; normal commit hooks and combined-tree gates are tracked in [validation](milestones/parity-gaps-phases/02-hook-payloads-matchers-and-stop-limit/02-VALIDATION.md). PowerShell has pure contract tests only. |
 
-## Previous Milestone: behavioral-gaps -- Behavioral Coverage Gaps (branch: features/behavioral-gaps, started 2026-11-07, completed 2026-11-08, PR #310, merged to main 2026-11-10 as squash `cfa62684`, no npm release yet)
+## Previous Milestone: behavioral-gaps -- Behavioral Coverage Gaps (branch: features/behavioral-gaps, started 2026-11-07, completed 2026-11-08, PR #310, merged to main 2026-11-10 as squash `cfa62684`, released in npm 0.24.0)
 
 **Goal:** The cucumber suite covers the user-visible behavior that the
 November 2026 coverage audit found untested, with every scenario failing
@@ -1118,10 +1118,9 @@ milestone `new-backwards-compatibility` (2026-12-07, Phases 1-7, 74 plans,
 is now the only source of truth. After an upgrade, `/claude:plugin reset`
 rebuilds every derived file from it, and a load in a scope that another
 generation wrote warns once and changes nothing. A bare `reset` resets only
-the scopes of another generation (D-NBC-11). The version stays 0.23.0 until
-the user bumps it.
+the scopes of another generation (D-NBC-11). It is released in npm 0.24.0.
 
-**Merged in PR #324 (2026-11-17, squash `1b33c7eb`), not yet released:** milestone
+**Merged in PR #324 (2026-11-17, squash `1b33c7eb`) and released in npm 0.24.0:** milestone
 `parity-gaps` (2026-11-17, Phases 1-11, 102 plans, 42/42 requirements;
 archived to `.planning/milestones/parity-gaps-*`). Plugin hooks, agents,
 workflows, MCP servers, skills, and commands now behave more like Claude Code
@@ -1133,9 +1132,9 @@ frontmatter is YAML and `Agent`, `Task`, `model: inherit`, and both tool lists
 work; workflows start by name and note agents that lose their restriction or
 are missing; `userConfig` defaults reach hooks, servers, and content; and
 typed commands and skills attach `@file` mentions and answer to their Claude
-Code names. The version stays 0.23.0 until the user bumps it.
+Code names. It is released in npm 0.24.0.
 
-**Merged in PR #310 (2026-11-10, squash `cfa62684`), not yet released:** milestone
+**Merged in PR #310 (2026-11-10, squash `cfa62684`) and released in npm 0.24.0:** milestone
 `behavioral-gaps` (2026-11-08, Phases 1-16, 36 plans, 34/34 requirements;
 archived to `.planning/milestones/behavioral-gaps-*`). Behavioral scenarios
 now cover async and `asyncRewake` hooks, `StopFailure`, `PostToolUseFailure`,
