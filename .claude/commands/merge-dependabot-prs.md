@@ -29,12 +29,12 @@ Re-derive this list at the start of every iteration, not just once — merging o
    - `gh pr checkout <PR#>`.
    - Find the failing run (`gh run list --branch <headRefName> --limit 5`, or the check's `link`) and read it: `gh run view <run-id> --log-failed`.
    - Diagnose the real cause — usually the bump changed an API, a type, or tripped a lint rule. Fix the code, not the pin: don't quietly hold the dependency back to dodge the failure. If a genuine fix isn't mechanical, stop and report this PR instead of merging a workaround.
-   - Before committing: `npm run check`, then `pre-commit run --all-files` — fix, restage, re-run until clean. Never `--no-verify`.
-   - Commit (Conventional Commits) and push to the PR branch.
+   - Before committing, run `npm run check`: a dependency bump can break anything, and the commit hook does not run the integration or cucumber suites. Then commit as `.agents/skills/committing/SKILL.md` describes, without `--no-verify`.
+   - Push to the PR branch.
    - Back to step 1.
 4. Cap at 4 fix rounds. If a round doesn't shrink the failing-check count, or a fix reappears, stop, leave this PR unmerged, and move to the next one in the queue.
 
-For a nontrivial fix, delegate the diagnose-and-fix work to a subagent (Task tool) so its transcript doesn't balloon this orchestrating conversation across a multi-PR run.
+For a nontrivial fix, delegate the diagnose-and-fix work to a subagent (Agent tool) so its transcript doesn't balloon this orchestrating conversation across a multi-PR run.
 
 ## Phase 3 — Squash-merge
 

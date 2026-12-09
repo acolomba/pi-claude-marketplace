@@ -1,6 +1,6 @@
 ---
 name: new-gsd-milestone
-description: Start a new GSD milestone labeled with a kebab-case name instead of a version number, with phase numbering restarted at 1, via GSD's /gsd-new-milestone command. Use whenever the user asks to start, open, or begin a new milestone in this repo, asks to run /gsd-new-milestone, or invokes /new-gsd-milestone <name> -- even if they don't mention naming or phase numbers, because this project never uses versioned milestones or continued phase numbering.
+description: Start a new GSD milestone labeled with a kebab-case name instead of a version number, with phase numbering restarted at 1, via GSD's /gsd-new-milestone command. Use whenever the user asks to start, open, or begin a new milestone in this repo, asks to run /gsd-new-milestone, or invokes `/new-gsd-milestone <name>` -- even if they don't mention naming or phase numbers, because this project never uses versioned milestones or continued phase numbering.
 ---
 
 # New GSD Milestone

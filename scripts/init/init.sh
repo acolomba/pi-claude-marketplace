@@ -89,8 +89,8 @@ if $tools; then
         --yes
 
     # fallow: only its skill pointers. .mcp.json starts its MCP server, the
-    # commit hook runs `npm run fallow`, and AGENTS.md keeps its task map by
-    # hand, because the guide step rewrites AGENTS.md. Before the first npm
+    # commit hook runs `npm run fallow`, and AGENTS.md points at the skill for
+    # the task map, because the guide step rewrites AGENTS.md. Before the first npm
     # install, npx fetches the version range of the devDependency
     fallow=(npx --no fallow)
     if [[ ! -x node_modules/.bin/fallow ]]; then
