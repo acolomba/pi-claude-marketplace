@@ -17,8 +17,8 @@ const EXTENSION_ROOT = path.join(REPO_ROOT, EXTENSION_ROOT_REL);
 async function importViolations(importer: string, target: string): Promise<Array<string | null>> {
   const filename = path.join(EXTENSION_ROOT, importer);
   const eslint = new ESLint({ cwd: REPO_ROOT });
-  const config = (await eslint.calculateConfigForFile(filename)) as Linter.Config;
-  const restriction = config.rules?.["import-x/no-restricted-paths"];
+  const config = await eslint.calculateConfigForFile(filename);
+  const restriction = config?.rules?.["import-x/no-restricted-paths"];
   assert.ok(restriction !== undefined);
   const specifier = path.relative(path.dirname(filename), path.join(EXTENSION_ROOT, target));
   const messages = new Linter().verify(
