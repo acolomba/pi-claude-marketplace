@@ -35,7 +35,7 @@ El comando `/claude:plugin` gestiona los mercados y complementos de Claude, como
 
 ## Requisitos previos
 
-- [Pi Coding Agent](https://pi.dev) 1.5.1 o posterior.
+- [Pi Coding Agent](https://pi.dev) 1.8.0 o posterior.
 - [Git](https://git-scm.com) 2.25 o posterior.
 - [pi-subagents](https://pi.dev/packages/pi-subagents) 0.88.1 o posterior (opcional pero recomendado; instálalo con `pi install npm:pi-subagents`)
 - [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) 7.0.1 o posterior (opcional; instálalo con `pi install npm:pi-mcp-adapter`). Admite más funciones de MCP que el MCP integrado de Pi.

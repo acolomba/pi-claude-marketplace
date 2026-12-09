@@ -29,7 +29,7 @@ last_mapped_at: 2026-10-05
 
 **Core:**
 - No web/app framework -- this is a Pi extension (library-style), not a server or SPA
-- `@earendil-works/pi-coding-agent` (peer dep `>=1.5.1`, also a dev dep) - the Pi extension host API (`ctx.ui.notify`, `resources_discover`, `session_start`, tool registration)
+- `@earendil-works/pi-coding-agent` (peer dep `>=1.8.0`, also a dev dep) - the Pi extension host API (`ctx.ui.notify`, `resources_discover`, `session_start`, tool registration)
 - `@earendil-works/pi-tui` (peer dep `*`, also a dev dep) - Pi terminal UI primitives
 - `@earendil-works/pi-ai` (exact dev dep) - the faux model provider that the cucumber harness loads
 - `pi-subagents` (optional peer dep `>=0.88.1`, D-CPR-01) - soft-dependency companion extension for agent artifact rendering; degrades gracefully when absent; a background child is detected by the `PI_SUBAGENT_CHILD=1` variable its runner sets (`platform/subagent-child.ts`, D-MB-12), and there the load and the agent grants step change no installation state; the integration tests install the declared floor, which `test/integration/optional-peer-suite-versions.json` also names (D-PG1-02), into `node_modules/.cache/optional-peers` through `scripts/install-test-peers.mjs`

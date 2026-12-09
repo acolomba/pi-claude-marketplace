@@ -4133,7 +4133,9 @@ same today. Fix: report the collected scope passes (`notifyScopePasses`)
 before rethrowing, and test an install plus an MCP move that commit before the
 throw.
 
-## DBLEMIT-01: every load row prints twice in a new session
+## ~~DBLEMIT-01: every load row prints twice in a new session~~ -- CLOSED
+
+Closed 2026-12-09 by D-PFL-01. Pi 1.6.0 and later bind the extension once on an RPC `new_session`, so a load reports each row once, and the scenarios state one pass. SSDEDUP-01 still holds the removal of the hooks bridge's SessionStart dedupe.
 
 Found in lifecycle-coverage phase 17 (notes line 151), still open at 0d04bfa6. Pi's RPC `new_session` binds the extension twice, so `resources_discover` runs twice and every row a load reports appears two times. The cucumber scenarios pin the doubled rows, for example the two identical `reconcile-applied-cascade` results in `features/plugin/reconcile.feature:132-140`. Since APL-03 a load prints the whole pending block whenever the configuration and the records differ, and the stale-declarer warning (STALE-DECLARER-01) prints in every session, so the user sees the duplicates often.
 
