@@ -26,7 +26,7 @@
 
 ## system-git System Git (Shipped: 2026-12-01)
 
-**Branch:** `features/system-git` (PR #342 open; no npm release yet; version stays 0.23.0).
+**Branch:** `features/system-git` (PR #342, merged to main 2026-12-01 as squash `87c4f0a3`; no npm release yet; version stays 0.23.0).
 
 **Phases completed:** 8 phases, 104 plans, 274 tasks
 
@@ -136,7 +136,7 @@
 
 ## integration-rescope Integration Test Rescope (Shipped: 2026-11-23)
 
-**Branch:** `claude/stoic-shannon-la9q7o` (pushed; no PR or npm release yet; version stays 0.23.0). Phase 6.1 was inserted on 2026-11-22 by user decision, to fix the `/reload` parity gap that the Phase 6 scenarios found.
+**Branch:** `claude/stoic-shannon-la9q7o` (PR #332, merged to main 2026-11-24 as squash `22040546`; no npm release yet; version stays 0.23.0). Phase 6.1 was inserted on 2026-11-22 by user decision, to fix the `/reload` parity gap that the Phase 6 scenarios found.
 
 **Phases completed:** 9 phases, 26 plans, 43 tasks
 
@@ -162,7 +162,7 @@
 
 ## parity-gaps Claude Code Parity Gaps and Defects (Shipped: 2026-11-17)
 
-**Branch:** `features/gaps` (not yet pushed, no PR or npm release; version stays 0.23.0). Phases 7 and 8 ran on `features/gaps-agents` and phases 9 and 10 on `features/gaps-mcp`, and both merged back.
+**Branch:** `features/gaps` (PR #324, merged to main 2026-11-17 as squash `1b33c7eb`; no npm release yet; version stays 0.23.0). Phases 7 and 8 ran on `features/gaps-agents` and phases 9 and 10 on `features/gaps-mcp`, and both merged back.
 
 **Phases completed:** 11 phases, 102 plans, 105 tasks
 
@@ -211,7 +211,7 @@
 
 ## behavioral-gaps Behavioral Coverage Gaps (Shipped: 2026-11-08)
 
-**Branch:** `features/behavioral-gaps` (not yet pushed, no PR or npm release yet). Phase 1 built the shared harness; fifteen stream phases then ran in parallel child sessions on local phase branches and merged back.
+**Branch:** `features/behavioral-gaps` (PR #310, merged to main 2026-11-10 as squash `cfa62684`; no npm release yet; version stays 0.23.0). Phase 1 built the shared harness; fifteen stream phases then ran in parallel child sessions on local phase branches and merged back.
 
 **Phases completed:** 16 phases, 36 plans, 34 tasks
 
@@ -246,7 +246,7 @@
 
 ## mcp-builtin MCP Built-in (Shipped: 2026-11-05)
 
-**Branch:** `features/mcp-builtin` (also pushed as `claude/lucid-pasteur-df51ms`; PR [#303](https://github.com/acolomba/pi-claude-marketplace/pull/303), version 0.23.0, not yet merged). Closed autonomously, then reviewed with the user on 2026-11-06.
+**Branch:** `features/mcp-builtin` (also pushed as `claude/lucid-pasteur-df51ms`; PR [#303](https://github.com/acolomba/pi-claude-marketplace/pull/303), merged to main 2026-11-07 as squash `450c417e`, released as npm 0.23.0). Closed autonomously, then reviewed with the user on 2026-11-06.
 
 **Phases completed:** 6 phases, 55 plans, 133 tasks
 
@@ -317,7 +317,7 @@
 
 ## component-features Component Behavioral Tests (Shipped: 2026-11-03)
 
-**Branch:** `claude/quirky-planck-hhm592` (PR [#295](https://github.com/acolomba/pi-claude-marketplace/pull/295), no npm release yet). First closed 2026-11-02, reopened the same day for the user's decisions, closed again 2026-11-03.
+**Branch:** `claude/quirky-planck-hhm592` (PR [#295](https://github.com/acolomba/pi-claude-marketplace/pull/295), merged to main 2026-11-03 as squash `bdbb5f23`, released as npm 0.22.0). First closed 2026-11-02, reopened the same day for the user's decisions, closed again 2026-11-03.
 
 **Phases completed:** 8 phases, 65 plans, 137 tasks
 
@@ -384,7 +384,7 @@
 
 ## plugin-lifecycle Marketplace and Plugin Lifecycle Backlog (Shipped: 2026-10-29)
 
-**Pull request:** #290 (open; merge date and squash SHA pending)
+**Pull request:** #290 (merged to main 2026-10-30 as squash `f2954557`, released in npm 0.21.0)
 
 **Phases completed:** 11 phases, 80 plans, 121 tasks
 
@@ -448,7 +448,7 @@
 
 ---
 
-## lifecycle-coverage -- Plugin Lifecycle Behavioral Tests (Completed: 2026-10-25 on `claude/plugin-lifecycle-coverage-b1d431`; not yet pushed, merged or released)
+## lifecycle-coverage -- Plugin Lifecycle Behavioral Tests (Completed: 2026-10-25 on `claude/plugin-lifecycle-coverage-b1d431`; merged to main 2026-10-26 as PR #274, squash `eab57d73`; released in npm 0.21.0)
 
 **Phases completed:** 30 phases (1-30), 76 plans; 104/104 requirements
 
@@ -511,7 +511,7 @@ case (D-12b, BACKLOG APPLY1-01).
 
 ---
 
-## marketplace-features -- Marketplace Behavioral Tests (Completed: 2026-10-21 on `features/cucumber-behavioral-tests`; PR #271, merged 2026-10-22, not yet released)
+## marketplace-features -- Marketplace Behavioral Tests (Completed: 2026-10-21 on `features/cucumber-behavioral-tests`; PR #271, merged 2026-10-22, released in npm 0.21.0)
 
 **Phases completed:** 14 phases (1-10, with 3.1-3.4 inserted), 82 plans, 183 tasks; 97/97 requirements
 
@@ -563,7 +563,7 @@ the behavioral job's duration are read at PR time (D-08).
 [audit](milestones/marketplace-features-MILESTONE-AUDIT.md), phase records
 under [marketplace-features-phases](milestones/marketplace-features-phases/).
 
-## json-output -- Mode-Keyed Presentation Strategies (Completed: 2026-10-11; merged to main 2026-10-11 as PR #251, squash `0e45ffd9`, not yet in an npm release)
+## json-output -- Mode-Keyed Presentation Strategies (Completed: 2026-10-11; merged to main 2026-10-11 as PR #251, squash `0e45ffd9`; released in npm 0.21.0)
 
 **Phases completed:** 9 phases (1-9), 50 plans, 72 tasks; 36/36 requirements
 
@@ -658,7 +658,7 @@ phase and quick-task records are under `.planning/milestones/mcp-4-phases/` and
 
 ---
 
-## any-git-host -- Any Git Host (Completed: 2026-09-30; merged to main 2026-09-30 via PR #221, not yet in an npm release)
+## any-git-host -- Any Git Host (Completed: 2026-09-30; merged to main 2026-09-30 via PR #221; released in npm 0.20.0)
 
 **Phases completed:** 3 phases (1-3), 11 plans, 29 tasks
 
@@ -694,7 +694,7 @@ tasks are in `.planning/milestones/ws-git-hosts-2026-10-01/`.
 
 ---
 
-## v1.20 transitive-dependencies (Completed: 2026-09-24; merged to main 2026-10-01 via PR #198, not yet in an npm release)
+## v1.20 transitive-dependencies (Completed: 2026-09-24; merged to main 2026-10-01 via PR #198; released in npm 0.20.0)
 
 **Delivered:** Dependency-aware install, load, enablement, update, uninstall,
 and standalone pruning, with bare manifest support and explicit install
@@ -740,7 +740,7 @@ records under `.planning/milestones/v1.20-phases/`.
 
 ---
 
-## workflows-replay -- Workflow Bridge Replay onto main (Completed: 2026-09-21; merged to main 2026-09-24 via PR #205, not yet in an npm release)
+## workflows-replay -- Workflow Bridge Replay onto main (Completed: 2026-09-21; merged to main 2026-09-24 via PR #205; released in npm 0.20.0)
 
 **Phases completed:** 9 phases (109-117), 39 plans, 83 tasks
 
@@ -778,7 +778,7 @@ so the next release cut from `main` includes the bridge.
 
 ---
 
-## test-backlog -- Test Backlog (Shipped: 2026-09-18, no npm release - internal quality milestone)
+## test-backlog -- Test Backlog (Shipped: 2026-09-18; merged to main 2026-09-20 as PR #202; in npm 0.19.0 - internal quality milestone)
 
 **Phases completed:** 8 phases (1-8), 65 plans, 127 tasks
 
@@ -888,7 +888,7 @@ phase directories under `test-backlog-phases/` and the eleven quick tasks under
 
 ---
 
-## refine-unit-tests -- Refine Unit Tests (Shipped: 2026-09-13, no npm release - internal quality milestone)
+## refine-unit-tests -- Refine Unit Tests (Shipped: 2026-09-13; merged to main 2026-09-13 as PR #181; in npm 0.19.0 - internal quality milestone)
 
 **Phases completed:** 9 phases (1-9), 213 plans, 412 tasks
 
@@ -959,6 +959,8 @@ type-enforces. `NEGCTL-01` is latent rather than red only because CI pins Node 2
 All nine checks pass, the SonarCloud quality gate reads `OK`, and the pull request
 carries zero open issues of any rule.
 
+**Post-close (2026-09-13):** PR #181 merged to main as squash `553513a5`.
+
 **Archive:** `.planning/milestones/refine-unit-tests-{ROADMAP,REQUIREMENTS,MILESTONE-AUDIT}.md`,
 with phase directories under `refine-unit-tests-phases/` and quick tasks under
 `refine-unit-tests-quick/`. The close first swept all 43 `.planning/quick/`
@@ -967,7 +969,7 @@ directories into that bucket, including 29 that date from June to August. Those
 `refine-unit-tests-quick/` now holds the 14 done inside this milestone's window.
 ---
 
-## v1.19 Unit Test Refactor (Shipped: 2026-09-04, no npm release - internal quality milestone)
+## v1.19 Unit Test Refactor (Shipped: 2026-09-04; merged to main 2026-09-04 as PR #167; in npm 0.18.2 - internal quality milestone)
 
 **Phases completed:** 10 phases (108-117), 220 plans, 317 tasks
 
@@ -1068,7 +1070,7 @@ bridge on main with the wiring and every test rewritten.
 
 ---
 
-## v1.17 env-parity (Shipped: 2026-08-05, target npm 0.13.0)
+## v1.17 env-parity (Shipped: 2026-08-05, npm 0.13.0)
 
 **Phases completed:** 5 phases (90-94), 9 plans, 23 tasks
 
@@ -1086,7 +1088,7 @@ bridge on main with the wiring and every test rewritten.
 
 ---
 
-## v1.16 stop-hooks (Shipped: 2026-07-31, target npm 0.12.0)
+## v1.16 stop-hooks (Shipped: 2026-07-31, npm 0.12.0)
 
 **Phases completed:** 3 phases (87-89), 11 plans, 22 tasks
 
