@@ -5145,7 +5145,9 @@ Deferred by behavioral-gaps Phase 5 (D-BG-508). Claude Code 2.1.319 uses a PreCo
 
 Noted 2026-11-08 (behavioral-gaps Phase 6, D-BG-605, P6-DC-02). Claude Code reads the variable as the SessionEnd budget and as the timeout of each SessionEnd hook that declares none. Since D-BG-604 a plugin's SessionEnd hooks get at most 1.5 s, and the user cannot raise that. A scenario needs a hook that runs longer than 1.5 s and a timed release, which the frozen fixtures do not offer.
 
-## RPCENDNOTICE-01: a startup session's SessionEnd notice can miss the RPC stream
+## ~~RPCENDNOTICE-01: a startup session's SessionEnd notice can miss the RPC stream~~ -- CLOSED
+
+Closed 2026-12-09. On Pi 1.8.0, the exit-2 scenario of `features/hook/session-end.feature` ran 57 times without its setup session and showed the notice each time: 40 runs at a load average of about 42 on 28 CPUs, and 17 runs at about 100. The one miss of 2026-11-08 was at about 115, on a Pi that still had the RPC double bind. The scenario no longer starts a setup session. If the notice misses again, reopen this item: the double bind was then not the cause.
 
 Noted 2026-11-08 (behavioral-gaps Phase 6, P6-DC-23). A SessionEnd hook-error notice from the startup session of an RPC Pi can miss the RPC stream while Pi's double bind settles; related to the Pi 1.5.0 RPC double `session_start` item in Carried Forward.
 
