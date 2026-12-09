@@ -568,6 +568,7 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261207-tja | Browse lists each scope's own plugins under its marketplace | 2026-12-08 | 608d4df5 | complete | [261207-tja-fix-list-grouping-bug-claude-plugin-list-can-show-a-project](./quick/261207-tja-fix-list-grouping-bug-claude-plugin-list-can-show-a-project/) |
 | 261207-tjc | Output catalog entries for reset and generation messages | 2026-12-08 | b81f6d35 | complete | [261207-tjc-output-catalog-entries-for-reset-and-generation-messages-add](./quick/261207-tjc-output-catalog-entries-for-reset-and-generation-messages-add/) |
 | 261207-tjd | Docs: PRD TC-9, superseded decisions, new D-NBC rows | 2026-12-08 | f971b0c8 | complete | [261207-tjd-docs-amend-prd-tc-9-docs-prd-pi-claude-marketplace-prd-md-th](./quick/261207-tjd-docs-amend-prd-tc-9-docs-prd-pi-claude-marketplace-prd-md-th/) |
+| 67 | Fix the reset race in the ssh stand-in test: wait ANSWER_WAIT_MS before host.reset() (a72ecab8, PR #356) | 2026-12-08 | a72ecab8 | — | — |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 
