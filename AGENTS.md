@@ -23,6 +23,7 @@ A fully specified edit to a few files needs no GSD command: branch, edit, commit
 ### GSD records
 
 - Prefix each `gsd-tools windows append --description` with the milestone, such as `[workflows-replay]`. Phase numbers can repeat across milestones. Do not put the milestone in `--phase` or hand-edit `.planning/WINDOWS.md`.
+- When a decision amends a constraint in `.planning/PROJECT.md`, add its ID to the constraint and put the detail in the decision row.
 - Include `## Threat Flags` in every plan `SUMMARY.md`, even when the answer is "None":
 
 ```markdown
