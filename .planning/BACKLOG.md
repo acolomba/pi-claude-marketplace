@@ -4547,7 +4547,7 @@ next install skip the package step.
 
 ## ~~SSDEDUP-01: remove the SessionStart dedupe once Pi fixes its double bind~~ -- CLOSED
 
-Closed 2026-12-09, after D-PFL-01 raised the Pi floor to 1.8.0. Pi 1.6.0 closed pi#10470, so the hooks bridge no longer drops a repeated `session_start`. The dedupe and its two cases in `test/bridges/hooks/event-router.test.ts` are removed, and `features/plugin/session-start-hooks.feature` still passes.
+Closed 2026-12-09, after D-PFL-01 raised the Pi floor to 1.8.0. Pi 1.6.0 closed pi#10470, so the hooks bridge no longer drops a repeated `session_start`. The dedupe is removed, its two cases in `test/bridges/hooks/event-router.test.ts` now expect a run for each `session_start`, and `features/plugin/session-start-hooks.feature` still passes.
 
 Added 2026-10-31. Pi's RPC `new_session`, `switch_session`, `fork`, and `clone` bind extensions twice, so one registration sees the same `session_start` twice (spike 028; upstream [earendil-works/pi#10470](https://github.com/earendil-works/pi/issues/10470), open, still present in Pi 1.4.0). The cause is in `modes/rpc/rpc-mode.js`: each of those handlers calls `rebindSession()` after the runtime's own `setRebindSession` callback has already rebound. Interactive `/new` binds once.
 
