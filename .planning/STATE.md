@@ -570,6 +570,7 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261207-tjd | Docs: PRD TC-9, superseded decisions, new D-NBC rows | 2026-12-08 | f971b0c8 | complete | [261207-tjd-docs-amend-prd-tc-9-docs-prd-pi-claude-marketplace-prd-md-th](./quick/261207-tjd-docs-amend-prd-tc-9-docs-prd-pi-claude-marketplace-prd-md-th/) |
 | 67 | Fix the reset race in the ssh stand-in test: wait ANSWER_WAIT_MS before host.reset() (a72ecab8, PR #356) | 2026-12-08 | a72ecab8 | — | — |
 | 261209-chk | Raise the Pi floor to 1.8.0 (maintainer decision D-PFL-01): peer and dev pins, lockfiles, pin tests, harness expectations, docs and changelog | 2026-12-09 | 3208d075 | complete | [261209-chk-raise-the-pi-floor-to-1-8-0-peer-pi-codi](./quick/261209-chk-raise-the-pi-floor-to-1-8-0-peer-pi-codi/) |
+| 68 | Remove the SessionStart dedupe of the hooks bridge now that the Pi floor is 1.8.0; closes SSDEDUP-01 (d6d83b69) | 2026-12-09 | d6d83b69 | — | — |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 
