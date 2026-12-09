@@ -750,7 +750,6 @@ export default tseslint.config(
       "no-console": "off",
       // Assertion checks also apply to test support that registers node:test cases.
       "sonarjs/assertions-in-tests": "error",
-      "sonarjs/no-empty-test-file": "error",
       "sonarjs/no-trivial-assertions": "error",
       "sonarjs/cognitive-complexity": "off",
       "sonarjs/no-identical-functions": "off",
@@ -758,6 +757,13 @@ export default tseslint.config(
       "sonarjs/no-nested-conditional": "off",
       "sonarjs/no-nested-template-literals": "off",
     },
+  },
+  {
+    // Only a test module must register a test. The rule reports every file
+    // under a test directory, support modules included, so it is on for the
+    // test modules alone.
+    files: ["test/**/*.test.ts"],
+    rules: { "sonarjs/no-empty-test-file": "error" },
   },
   {
     // These owners prove erased types with satisfies and @ts-expect-error.
