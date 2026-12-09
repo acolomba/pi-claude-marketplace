@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Internal: a SessionEnd hook test no longer starts an extra session first. (#360)
+
 - This extension now needs Pi 1.8.0 or newer. Update Pi first if yours is older. (#358)
 
   - In `--mode json` and RPC mode, the output now includes what the extension reports while Pi starts.
