@@ -21,7 +21,7 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
-## Previous Milestone: new-backwards-compatibility -- New Backwards Compatibility (branch: features/new-backwards-compatibility, started 2026-12-05, completed 2026-12-07, no PR or npm release yet)
+## Previous Milestone: new-backwards-compatibility -- New Backwards Compatibility (branch: features/new-backwards-compatibility, started 2026-12-05, completed 2026-12-07, PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`, no npm release yet)
 
 **Goal:** Make `claude-plugins.json` the only source of truth, so that the
 code reads only current formats, and a new `/claude:plugin reset` rebuilds
@@ -65,7 +65,7 @@ fence. The READMEs, the CHANGELOG, the decisions (D-NBC-01 to D-NBC-10),
 AGENTS.md, and the codebase map now describe it. This section is not archived
 yet: the milestone audit and its completion run on the PR branch.
 
-## Previous Milestone: system-git -- System Git (branch: features/system-git, started 2026-11-22, completed 2026-12-01, PR #342 open, no npm release yet)
+## Previous Milestone: system-git -- System Git (branch: features/system-git, started 2026-11-22, completed 2026-12-01, PR #342, merged to main 2026-12-01 as squash `87c4f0a3`, no npm release yet)
 
 **Goal:** Clone and fetch marketplaces and git-source plugins with the
 system `git` binary, as Claude Code does, instead of `isomorphic-git`, so
@@ -149,7 +149,7 @@ What remains before the merge:
   then `/gsd-complete-milestone`), which archives this section.
 - Zero new SonarCloud issues on the PR before the merge.
 
-## Previous Milestone: integration-rescope -- Integration Test Rescope (branch: claude/stoic-shannon-la9q7o, started 2026-11-20, completed 2026-11-23, no PR or npm release yet)
+## Previous Milestone: integration-rescope -- Integration Test Rescope (branch: claude/stoic-shannon-la9q7o, started 2026-11-20, completed 2026-11-23, PR #332, merged to main 2026-11-24 as squash `22040546`, no npm release yet)
 
 **Goal:** Every file in `test/integration/` either guards something that the
 cucumber suite and the unit tests cannot reach, or is deleted. Its
@@ -198,7 +198,7 @@ fork sends only the values the conversation does not already hold. A
 compaction's context reaches the next model call. `npm run check` passes on
 the combined tree (adapter 2285/2285, builtin 260/260, 100% direct coverage).
 
-## Previous Milestone: parity-gaps -- Claude Code Parity Gaps and Defects (branch: features/gaps, started 2026-11-11, completed 2026-11-17, not yet pushed, no PR or npm release yet)
+## Previous Milestone: parity-gaps -- Claude Code Parity Gaps and Defects (branch: features/gaps, started 2026-11-11, completed 2026-11-17, PR #324, merged to main 2026-11-17 as squash `1b33c7eb`, no npm release yet)
 
 **Goal:** Close every P0 and P1 gap that
 [docs/prd/parity-gaps-prd.md](../docs/prd/parity-gaps-prd.md) lists between
@@ -285,7 +285,7 @@ The accepted choices below apply to PG-HOOK-01/03/13. The [current hook contract
 | D-PG2-11 | Eight Stop blocks continue, ninth overrides, and native tool calls/reload reset the count. Timing moved to `agent_before_settle` (D-PG5-01); the cap environment variable stays out of scope (D-PG5-04); [Stop scenarios](../features/hook/prompt-and-stop.feature). |
 | D-PG2-12 | Visible changes have real command-hook scenarios and owner/integration tests; normal commit hooks and combined-tree gates are tracked in [validation](milestones/parity-gaps-phases/02-hook-payloads-matchers-and-stop-limit/02-VALIDATION.md). PowerShell has pure contract tests only. |
 
-## Previous Milestone: behavioral-gaps -- Behavioral Coverage Gaps (branch: features/behavioral-gaps, started 2026-11-07, completed 2026-11-08, not yet pushed, no PR or npm release yet)
+## Previous Milestone: behavioral-gaps -- Behavioral Coverage Gaps (branch: features/behavioral-gaps, started 2026-11-07, completed 2026-11-08, PR #310, merged to main 2026-11-10 as squash `cfa62684`, no npm release yet)
 
 **Goal:** The cucumber suite covers the user-visible behavior that the
 November 2026 coverage audit found untested, with every scenario failing
@@ -328,7 +328,7 @@ The audit reads `tech_debt` with no blockers. The D-BG decision rows below and
 the High entries of [DUBIOUS-CHOICES.md](DUBIOUS-CHOICES.md) await the user's
 review.
 
-## Previous Milestone: mcp-builtin -- MCP Built-in (branch: features/mcp-builtin, started 2026-11-04, completed 2026-11-05, PR [#303](https://github.com/acolomba/pi-claude-marketplace/pull/303), version 0.23.0, not yet merged)
+## Previous Milestone: mcp-builtin -- MCP Built-in (branch: features/mcp-builtin, started 2026-11-04, completed 2026-11-05, PR [#303](https://github.com/acolomba/pi-claude-marketplace/pull/303), merged to main 2026-11-07 as squash `450c417e`, released as npm 0.23.0)
 
 **Goal:** A plugin's MCP servers run through pi-mcp-adapter when it is
 installed and through Pi's built-in MCP when it is not. The two are equal
@@ -427,7 +427,7 @@ planned for maximum session parallelism: one child session per independent
 phase, each in its own worktree and allowed to push its own `features/mcp-builtin-*` branch to GitHub; the parent merges
 the branches into `features/mcp-builtin`.
 
-## Previous Milestone: component-features -- Component Behavioral Tests (branch: claude/quirky-planck-hhm592, started 2026-10-31, first closed 2026-11-02, reopened, completed 2026-11-03, PR [#295](https://github.com/acolomba/pi-claude-marketplace/pull/295), not yet merged, no npm release yet)
+## Previous Milestone: component-features -- Component Behavioral Tests (branch: claude/quirky-planck-hhm592, started 2026-10-31, first closed 2026-11-02, reopened, completed 2026-11-03, PR [#295](https://github.com/acolomba/pi-claude-marketplace/pull/295), merged to main 2026-11-03 as squash `bdbb5f23`, released as npm 0.22.0)
 
 **Goal:** The cucumber suite checks every bridged component kind -- skills,
 commands, agents, hooks, MCP servers, workflows -- as Pi and its companion
@@ -474,7 +474,7 @@ bug fixes it in the same phase, with Claude Code as the reference. A phase
 stops for the user only when upstream behavior contradicts a recorded
 project principle and no precedent settles it.
 
-## Previous Milestone: plugin-lifecycle -- Marketplace and Plugin Lifecycle Backlog (branch: features/plugin-lifecycle-p11, started 2026-10-26, completed 2026-10-29, PR #290, not yet merged, no npm release)
+## Previous Milestone: plugin-lifecycle -- Marketplace and Plugin Lifecycle Backlog (branch: features/plugin-lifecycle-p11, started 2026-10-26, completed 2026-10-29, PR #290, merged to main 2026-10-30 as squash `f2954557`, released in npm 0.21.0)
 
 **Goal:** Every open `BACKLOG.md` entry about the marketplace and plugin
 lifecycle is fixed, implemented, or closed with a recorded decision, with
@@ -508,7 +508,7 @@ phases, 12/12 integration groups, and 10/10 end-to-end flows pass. The audit
 status is `tech_debt` only for the accepted HOSTED-DNS-01 residual carried by
 D-PL5-31.
 
-## Previous Milestone: lifecycle-coverage -- Plugin Lifecycle Behavioral Tests (branch: claude/plugin-lifecycle-coverage-b1d431, started 2026-10-22, completed 2026-10-25, not yet pushed, no npm release)
+## Previous Milestone: lifecycle-coverage -- Plugin Lifecycle Behavioral Tests (branch: claude/plugin-lifecycle-coverage-b1d431, started 2026-10-22, completed 2026-10-25, PR #274, merged to main 2026-10-26 as squash `eab57d73`, released in npm 0.21.0)
 
 **Goal:** The cucumber suite covers every `/claude:plugin` lifecycle command,
 so a regression in plugin install, enable, update, or any other lifecycle
@@ -549,7 +549,7 @@ behavior plainly contradicts an established pi-claude-marketplace principle
 (the recorded divergences such as SC-1, D-MF-04, and the layer model) and the
 precedent of other commands does not settle which one wins.
 
-## Previous Milestone: marketplace-features -- Marketplace Behavioral Tests (branch: features/cucumber-behavioral-tests, started 2026-10-15, completed 2026-10-21, PR #271, merged 2026-10-22, no npm release)
+## Previous Milestone: marketplace-features -- Marketplace Behavioral Tests (branch: features/cucumber-behavioral-tests, started 2026-10-15, completed 2026-10-21, PR #271, merged 2026-10-22, released in npm 0.21.0)
 
 **Goal:** A cucumber suite drives every `/claude:plugin marketplace` lifecycle
 command through a real headless Pi, against local stand-ins for every source
@@ -587,7 +587,7 @@ isomorphic-git clone and fetch over HTTPS on 127.0.0.1 in about 25 lines;
 official names, hosted `marketplace.json` URLs, and `/plugin market` alias are
 out of scope (BACKLOG `MKTPAR-01`).
 
-## Previous Milestone: json-output -- Mode-Keyed Presentation Strategies (branch: features/json, started 2026-09-28, completed 2026-10-11, merged 2026-10-11 as PR #251, no npm release)
+## Previous Milestone: json-output -- Mode-Keyed Presentation Strategies (branch: features/json, started 2026-09-28, completed 2026-10-11, merged 2026-10-11 as PR #251, released in npm 0.21.0)
 
 **Goal:** `/claude:plugin` output is produced by one of two architecturally
 uniform presentation strategies selected by Pi's `ctx.mode` -- text for `tui` and
@@ -666,7 +666,7 @@ peer range stops at `^0.99.0`; 5.1.0 (2026-10-05) admits `^1.0.0`, so the floor 
 no upstream gap remains (D-04-12). 5.2.0 (2026-10-09) moves the MCP SDK to 2.3.1, which fixes
 GHSA-6qxp-vccf-f47h, so the floor is `>=5.2.0 <6` (D-07-07).
 
-## Previous Milestone: any-git-host -- Any Git Host (workstream: git-hosts, branch: features/git-hosts, completed 2026-09-30, merged via PR #221, no npm release)
+## Previous Milestone: any-git-host -- Any Git Host (workstream: git-hosts, branch: features/git-hosts, completed 2026-09-30, merged via PR #221, released in npm 0.20.0)
 
 **Goal:** Reimplement the three real defects contributor PR #153 (jstillwa) surfaced, rather than
 merge it: private repos on any git host, endpoints that answer only at the verbatim URL, and
@@ -687,7 +687,7 @@ Code marketplaces (Claude Code 2.1.274 reads neither path); the PR stays open wi
 explaining what landed. The close fixed the autoupdate cascade cloning authless (D-3-04) and
 carried the open review findings to `BACKLOG.md` GHRED-01 and GHADD-01.
 
-## Previous Milestone: v1.20 transitive-dependencies -- Dependency Provenance, Manifest Fallback and Uninstall Flags (branch: features/manifest, completed 2026-09-24, merged via PR #198 on 2026-10-01, no npm release)
+## Previous Milestone: v1.20 transitive-dependencies -- Dependency Provenance, Manifest Fallback and Uninstall Flags (branch: features/manifest, completed 2026-09-24, merged via PR #198 on 2026-10-01, released in npm 0.20.0)
 
 **Outcome:** All 12 phases, 55 plans, and 45 requirements completed. The
 milestone audit found no requirement or integration gaps; the full clean-tree
@@ -826,7 +826,7 @@ skip with a documented supersession (EDEP-03). Both cascades overwrite an
 existing `enabled: false` config entry for a re-enabled member and never add one
 (D-04-02). BACKLOG `ENBL-DEP-01` is closed; `DEPS-STATUS-01` stays open.
 
-## Previous Milestone: workflows-replay -- Workflow Bridge Replay onto main (workstream: workflows, branch: features/workflow, completed 2026-09-21, not merged, no npm release)
+## Previous Milestone: workflows-replay -- Workflow Bridge Replay onto main (workstream: workflows, branch: features/workflow, completed 2026-09-21, merged to main 2026-09-24 via PR #205, released in npm 0.20.0)
 
 **Goal:** Re-land the `workflows` component-kind bridge -- shipped on the never-merged
 `features/workflows-spike` as milestone `workflows` -- onto a main that had since admitted
@@ -851,9 +851,9 @@ the grade that holds. The close carried six decisions to `BACKLOG.md` (VSTALE-01
 RLHINT-01, PCERR-01, WSTOR-01, WPIN-01) and fixed three things on the way out: a held state lock
 reported as `unreadable` instead of `lock held` (#82), a saved-directory symlink check the staging
 root had and its sibling did not (#75), and a ledger citation the #202 merge had renumbered out from
-under phase 117. The bridge is on `features/workflow`, unmerged; nothing is released from it.
+under phase 117. The bridge merged to main on 2026-09-24 in PR #205 and is released in npm 0.20.0.
 
-## Previous Milestone: test-backlog -- Test Backlog (branch: features/test-backlog, shipped 2026-09-18, no npm release)
+## Previous Milestone: test-backlog -- Test Backlog (branch: features/test-backlog, shipped 2026-09-18, PR #202 merged 2026-09-20, in npm 0.19.0)
 
 **Goal:** Resolve the authorized test and quality backlog with measured controls,
 public-contract tests, and preserved 100% aggregate unit coverage. **Outcome:**
@@ -875,7 +875,7 @@ aggregate unit production coverage at exactly 100%.
 **Execution:** Restarted at Phase 1. Archived milestones and local changes were
 preserved. Routine decisions were authorized; no substantive product choice arose.
 
-## Previous Milestone: refine-unit-tests -- Refine Unit Tests (branch: features/refine-unit-tests, shipped 2026-09-13, no npm release)
+## Previous Milestone: refine-unit-tests -- Refine Unit Tests (branch: features/refine-unit-tests, shipped 2026-09-13, PR #181 merged 2026-09-13, in npm 0.19.0)
 
 **Goal:** Revalidate the adversarial unit-test review and related backlog against
 the post-refactor codebase, discard stale findings, and fix only issues that
@@ -892,7 +892,7 @@ still exist.
 - Reassess the seven D-116-01a direct-coverage shortfalls and preserve current
   behavior except where a confirmed production defect requires a change.
 
-## Previous Milestone: v1.19 Unit Test Refactor (branch: features/unit-test-refactor, shipped 2026-09-04, no npm release)
+## Previous Milestone: v1.19 Unit Test Refactor (branch: features/unit-test-refactor, shipped 2026-09-04, PR #167 merged 2026-09-04, in npm 0.18.2)
 
 **Goal:** Each production TypeScript module has a clear corresponding test that
 meets the TypeScript unit testing guidelines.
@@ -922,7 +922,7 @@ meets the TypeScript unit testing guidelines.
 
 **Key context:** This is a derived read-surface condition. No orphan status, orphan flag, manifest snapshot, schema migration, or new reason token is introduced; the existing `installed` / `partially-installed` statuses and the existing `{not in manifest}` / unsupported-kind reasons are composed only after a manifest loads successfully and the entry lookup misses. One additive persisted field did land: `hookEntries`, a top-level optional key on the installation record written by install / update / reinstall, so a record describes its own hooks instead of depending on a materialized file (the old file read survives as the legacy fallback). Exact unsupported details that were never persisted cannot be recovered, but their kinds remain visible from `compatibility.unsupported`. List and info stay network-free (NFR-5), and uninstall continues to use the installation record.
 
-## Previous Milestone: v1.17 env-parity — Claude Code Environment Variable Parity (branch: features/env-parity, shipped 2026-08-05, target npm 0.13.0)
+## Previous Milestone: v1.17 env-parity — Claude Code Environment Variable Parity (branch: features/env-parity, shipped 2026-08-05 as npm 0.13.0)
 
 **Goal:** Installed Claude plugins see the same environment variables, delivered the same way, as they would under Claude Code — runtime env injection for session-scoped values, install-time textual substitution for install-stable per-plugin values — across all five component surfaces (skills, commands, agents, hooks, MCP servers).
 
@@ -937,7 +937,7 @@ meets the TypeScript unit testing guidelines.
 
 **Key context:** Ground truth verified 2026-08-01 against the Claude Code v2.1.212 binary (string-literal extraction of the env-builder and substitution functions) and a live session env — not docs alone: `CLAUDE_CODE_SESSION_ID` is real but absent from current official docs; `CLAUDE_WORKING_DIR` does not exist; Claude Code's bash env does NOT carry `CLAUDE_PROJECT_DIR` (hooks/MCP only). Claude's `${VAR}` template syntax coincides with shell expansion syntax, so env-var delivery also rescues template literals used inside bash command lines. Out of scope (document-only): `${user_config.*}`/`CLAUDE_PLUGIN_OPTION_*` (needs a plugin-options feature), `CLAUDE_CODE_CHILD_SESSION` + `CLAUDE_CODE_ENTRYPOINT` (identity semantics of a different host), headersHelper vars (`CLAUDE_CODE_MCP_SERVER_NAME`/`_URL` — pi-mcp-adapter territory), `CLAUDE_EFFORT` (Pi `thinkingLevel` mapping possible but semantically approximate). Verified finding (2026-08-02): pi-mcp-adapter 2.10.0 `server-manager.ts::resolveEnv` spawns stdio servers with `{...process.env, ...interpolated(config.env)}` — full live `process.env` inheritance (config keys win; `${VAR}`/`$env:VAR` interpolation on env/cwd/headers/bearerToken, unknown var → empty string, NOT command/args), so session vars set by Phase 90 reach MCP servers spawned afterward (matching Claude Code); user-scope `CLAUDE_PROJECT_DIR` stays absent for Pi MCP servers (documented), with a spawn-order caveat and session-switch staleness recorded in DOC-06. Re-verified 2026-08-02: live Claude Code 2.1.212 session env; binary string extraction (child-env builder, MCP stdio spawn env, invoke-time content-substitution set); pi-mcp-adapter 2.10.0 source; pi-coding-agent 0.82.1 source.
 
-## Previous Milestone: v1.16 stop-hooks — Stop + StopFailure Hook Promotion (branch: features/stop-hooks, shipped 2026-07-31, target npm 0.12.0)
+## Previous Milestone: v1.16 stop-hooks — Stop + StopFailure Hook Promotion (branch: features/stop-hooks, shipped 2026-07-31 as npm 0.12.0)
 
 **Goal:** Promote Claude's `Stop` and `StopFailure` hook events into the supported bucket-A set (GitHub issue #103; retires PAYL-V2-04 + PAYL-V2-06) — one `agent_settled` dispatcher gated on the final assistant message's `stopReason`, delivering the full hook-observable Stop contract (block-to-continue re-entry, loop protections) and the observation-only StopFailure arm (closed-set error-type matcher).
 
@@ -966,7 +966,7 @@ meets the TypeScript unit testing guidelines.
 
 **Key context:** Design diagnosed in `docs/research/issue-101-skill-frontmatter-diagnosis.md`. The doc's Prevalence section is now stale — the two example skills (`stocks-murphy-technical-analysis`, `llm-wiki-scaffold`) were fixed upstream in `acolomba/claude-plugins` PR #17 (`eac8606`, folding descriptions to `>-` block scalars); the code gap remains real for any third-party plugin that ships a plain-scalar `: ` description (issue #101 is reported against another plugin). Verified inline: `parseFrontmatter` is a Pi root export since the `>=0.74.0` peer floor with byte-identical throw-on-malformed semantics; the bridge does NOT corrupt a valid `>-` source (name-rewrite touches only the `name:` line, substitution only `${…}` literals). Pi's skill loader (`core/skills.js`) reads only `name`/`description`/`disable-model-invocation` and returns `skill: null` on empty description, while the command loader (`core/prompt-templates.js`) derives name-from-filename + first-body-line description with no empty gate — the asymmetry driving the skill-synthesize-vs-command-neutralize split. "Full compliance" = observable-behavior parity (literal empty-metadata parity is impossible in Pi); `yaml` ≡ `js-yaml` failure policy treated as safe-divergent.
 
-## Previous Milestone: mcp-string-refs MCP Server String References (branch: features/mcp-string-refs, started 2026-07-22, target npm 0.11.0)
+## Previous Milestone: mcp-string-refs MCP Server String References (branch: features/mcp-string-refs, started 2026-07-22, shipped as npm 0.11.0)
 
 **Goal:** A Claude plugin that declares `mcpServers` as a string file-path reference (a path to a `.mcp.json`-shaped file inside the plugin's source dir) resolves and installs its MCP servers at parity with the inline-object form — resolved in the resolver layer so a broken reference isolates to a single `unavailable` plugin, never failing the whole marketplace read.
 
@@ -1110,7 +1110,8 @@ Four distinct categories of unsupported Claude hook events. All cause plugin `(u
 ## Current State
 
 **Completed on branch `features/new-backwards-compatibility`, PR
-[#353](https://github.com/acolomba/pi-claude-marketplace/pull/353) open:**
+[#353](https://github.com/acolomba/pi-claude-marketplace/pull/353) merged to
+main 2026-12-08 as squash `5b2a3900`:**
 milestone `new-backwards-compatibility` (2026-12-07, Phases 1-7, 74 plans,
 24/24 requirements; archived to
 `.planning/milestones/new-backwards-compatibility-*`). `claude-plugins.json`
@@ -1118,9 +1119,9 @@ is now the only source of truth. After an upgrade, `/claude:plugin reset`
 rebuilds every derived file from it, and a load in a scope that another
 generation wrote warns once and changes nothing. A bare `reset` resets only
 the scopes of another generation (D-NBC-11). The version stays 0.23.0 until
-the user bumps it. The milestone waits for the merge of the PR.
+the user bumps it.
 
-**Completed on branch `features/gaps`, not yet pushed:** milestone
+**Merged in PR #324 (2026-11-17, squash `1b33c7eb`), not yet released:** milestone
 `parity-gaps` (2026-11-17, Phases 1-11, 102 plans, 42/42 requirements;
 archived to `.planning/milestones/parity-gaps-*`). Plugin hooks, agents,
 workflows, MCP servers, skills, and commands now behave more like Claude Code
@@ -1134,7 +1135,7 @@ are missing; `userConfig` defaults reach hooks, servers, and content; and
 typed commands and skills attach `@file` mentions and answer to their Claude
 Code names. The version stays 0.23.0 until the user bumps it.
 
-**Completed on branch `features/behavioral-gaps`, not yet pushed:** milestone
+**Merged in PR #310 (2026-11-10, squash `cfa62684`), not yet released:** milestone
 `behavioral-gaps` (2026-11-08, Phases 1-16, 36 plans, 34/34 requirements;
 archived to `.planning/milestones/behavioral-gaps-*`). Behavioral scenarios
 now cover async and `asyncRewake` hooks, `StopFailure`, `PostToolUseFailure`,
@@ -1148,7 +1149,7 @@ picker's plugin counts. The adapter-profile order flakes came from Pi's
 per-process project-trust cache in the shared worker Pi and were fixed in the
 harness (`d04a5106`).
 
-**Completed on branch `features/mcp-builtin`, PR [#303](https://github.com/acolomba/pi-claude-marketplace/pull/303) open:** milestone
+**Merged in PR [#303](https://github.com/acolomba/pi-claude-marketplace/pull/303) (2026-11-07) and released as npm 0.23.0:** milestone
 `mcp-builtin` (2026-11-05, Phases 1-6, 55 plans, 31/31 requirements;
 archived to `.planning/milestones/mcp-builtin-*`). A plugin's MCP servers now
 run through pi-mcp-adapter when it is loaded and through Pi's built-in MCP
@@ -1165,7 +1166,7 @@ closed with a verification override for Phase 2. The user's review on
 batch 261106-m01 fixed what it queued; Phase 2 then re-verified `passed`
 (7/7) with 02-UAT 2/2.
 
-**Completed on branch `claude/quirky-planck-hhm592`, no PR yet:** milestone
+**Merged in PR #295 (2026-11-03) and released as npm 0.22.0:** milestone
 `component-features` (2026-11-03, Phases 1-8, 65 plans, 62/62 requirements;
 archived to `.planning/milestones/component-features-*`; first closed
 2026-11-02 and reopened for the user's decisions). The cucumber suite checks
@@ -1182,7 +1183,7 @@ workflows live in `.pi/`, and an untrusted project cannot turn on autoapply.
 Upstream fixes for Pi and pi-subagents wait on the user's forks for review.
 Audit `tech_debt`, no blockers.
 
-**Completed on PR branch; PR #290 open:** milestone `plugin-lifecycle`
+**Merged in PR #290 (2026-10-30) and released in npm 0.21.0:** milestone `plugin-lifecycle`
 (2026-10-29, Phases 1-11, 80 plans, 64/64 requirements; archived to
 `.planning/milestones/plugin-lifecycle-*`). Marketplace and plugin lifecycle
 backlog work now includes typed staging warnings across every cascade, one-run
@@ -1193,7 +1194,7 @@ installation, and the final lifecycle test/cleanup/doc sweep. The audit reads
 `tech_debt` with no blockers; HOSTED-DNS-01 remains open by recorded decision
 D-PL5-31.
 
-**Completed on a branch, unpushed:** milestone `lifecycle-coverage`
+**Merged in PR #274 (2026-10-26) and released in npm 0.21.0:** milestone `lifecycle-coverage`
 (2026-10-25, Phases 1-30, 76 plans, 104/104 requirements; archived to
 `.planning/milestones/lifecycle-coverage-*`). The cucumber suite now drives
 every `/claude:plugin` plugin lifecycle verb through a real headless Pi (825
@@ -1211,7 +1212,7 @@ archive moved their plan paths; see `MILESTONES.md`). APPLY1-01 and
 APPLYTHROW-01, carried in `BACKLOG.md`, were fixed on the branch after the
 close (APPLY1-D1).
 
-**Merged in PR #271 (2026-10-22), not yet released:** milestone `marketplace-features`
+**Merged in PR #271 (2026-10-22) and released in npm 0.21.0:** milestone `marketplace-features`
 (2026-10-21, Phases 1-10 with 3.1-3.4 inserted, 82 plans, 183 tasks, 97/97
 requirements; archived to `.planning/milestones/marketplace-features-*`). A
 cucumber suite of 433 scenarios drives every `/claude:plugin marketplace` verb
@@ -1224,7 +1225,7 @@ D-MF-06), the `#ref` shorthand (D-MF-07), C-10, and clearer git
 authentication causes. The audit reads `tech_debt` with no blockers; CI
 portability of the git host is read at PR time.
 
-**Completed on a branch, unmerged:** milestone `json-output` (2026-10-11, Phases 1-9,
+**Merged in PR #251 (2026-10-11) and released in npm 0.21.0:** milestone `json-output` (2026-10-11, Phases 1-9,
 50 plans, 72 tasks, 36/36 requirements; archived to `.planning/milestones/json-output-*`).
 `/claude:plugin` output comes from a text or a JSON presentation strategy chosen
 by `ctx.mode`. JSON and RPC consumers receive versioned, schema-valid
@@ -1244,14 +1245,14 @@ their live state in `info`. One `/reload` moves old `mcp.json` entries into the 
 re-audit passed 41/41 after Phase 8 cleared the first audit's debt. ROOTKEY-01 is carried in
 `BACKLOG.md`.
 
-**Landed on main, unreleased (workstream):** milestone `any-git-host` (2026-09-30, Phases 1-3,
+**Landed on main and released in npm 0.20.0 (workstream):** milestone `any-git-host` (2026-09-30, Phases 1-3,
 11 plans; archived to
 `.planning/milestones/ws-git-hosts-2026-10-01/milestones/any-git-host-*`). Private https
 sources authenticate on any git host from the git credential helper, credentials stay bound to
 their host across redirects, `url` sources clone at the verbatim URL, and `marketplace add`
 recovers from its own leftover clone. Merged in PR #221 (`a0d3aef1`) on 2026-09-30.
 
-**Landed on main, unreleased (workstream):** milestone `workflows-replay` (2026-09-21, Phases
+**Landed on main and released in npm 0.20.0 (workstream):** milestone `workflows-replay` (2026-09-21, Phases
 109-117, 39 plans, 83 tasks; archived to
 `.planning/milestones/ws-workflows-2026-09-27/milestones/workflows-replay-*`). The `workflows` bridge that
 shipped on the never-merged `features/workflows-spike` was replayed phase by phase onto main
@@ -1323,8 +1324,8 @@ because NFR-10 path containment now rests on an injected collaborator honoring a
 contract nothing type-enforces; and two newly promoted backlog items, `NEGCTL-01` (the
 direct-coverage negative control cannot observe its own failure signal on Node 26; latent only
 because CI pins Node 24) and `E2EIMP-01`. The stale documentation references are closed. The
-window ledger is fully disposed at `.planning/WINDOWS.md`. PR #181 is open and unmerged by
-operator decision. Workstream `milestone` (force-install closeout) remains open.
+window ledger is fully disposed at `.planning/WINDOWS.md`. PR #181 merged on 2026-09-13
+(squash `553513a5`). Workstream `milestone` (force-install closeout) remains open.
 
 ## Requirements
 
