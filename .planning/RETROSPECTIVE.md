@@ -4,7 +4,7 @@
 
 ## Milestone: new-backwards-compatibility -- New Backwards Compatibility
 
-**Completed:** 2026-12-07 on `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; no npm release yet; version stays 0.23.0)
+**Completed:** 2026-12-07 on `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0)
 **Phases:** 7 | **Plans:** 74 | **Requirements:** 24/24 | **Audit:** `tech_debt`, no blockers (integration 11/11, flows 2/2)
 
 ### What Was Built
@@ -44,7 +44,7 @@
 
 ## Milestone: system-git -- System Git
 
-**Completed:** 2026-12-01 on `features/system-git` (PR #342, merged to main 2026-12-01 as squash `87c4f0a3`; no npm release yet; version stays 0.23.0, bump declined for now)
+**Completed:** 2026-12-01 on `features/system-git` (PR #342, merged to main 2026-12-01 as squash `87c4f0a3`; released in npm 0.24.0)
 **Phases:** 8 | **Plans:** 104 | **Tasks:** 274 | **Requirements:** 35/35 | **Audit:** `tech_debt`, no blockers (integration 8/8, flows 7/7); real-host, Windows, macOS, and other-git-build checks carried to the PR as `[system-git]` windows
 
 ### What Was Built
@@ -80,7 +80,7 @@
 
 ## Milestone: integration-rescope -- Integration Test Rescope
 
-**Completed:** 2026-11-23 on `claude/stoic-shannon-la9q7o` (PR #332, merged to main 2026-11-24 as squash `22040546`; no npm release yet; version stays 0.23.0)
+**Completed:** 2026-11-23 on `claude/stoic-shannon-la9q7o` (PR #332, merged to main 2026-11-24 as squash `22040546`; released in npm 0.24.0)
 **Phases:** 9 (one inserted) | **Plans:** 26 | **Tasks:** 43 | **Requirements:** 22/22 | **Audit:** `tech_debt`, no blockers (integration 4/4, flows 3/3); seven phase reports closed with a stale-verification override
 
 ### What Was Built
@@ -123,7 +123,7 @@
 
 ## Milestone: parity-gaps -- Claude Code Parity Gaps and Defects
 
-**Completed:** 2026-11-17 on `features/gaps` (PR #324, merged to main 2026-11-17 as squash `1b33c7eb`; no npm release yet; version stays 0.23.0)
+**Completed:** 2026-11-17 on `features/gaps` (PR #324, merged to main 2026-11-17 as squash `1b33c7eb`; released in npm 0.24.0)
 **Phases:** 11 | **Plans:** 102 | **Tasks:** 105 | **Requirements:** 42/42 | **Audit:** `tech_debt`, no blockers (integration 9/9, flows 6/6); Phase 5 closed with a verification override (A9, Node 24, closes with the PR's CI); runtime UAT skipped by the user's choice
 
 ### What Was Built
@@ -164,7 +164,7 @@
 
 ## Milestone: behavioral-gaps -- Behavioral Coverage Gaps
 
-**Completed:** 2026-11-08 on `features/behavioral-gaps` (PR #310, merged to main 2026-11-10 as squash `cfa62684`; no npm release yet; version stays 0.23.0)
+**Completed:** 2026-11-08 on `features/behavioral-gaps` (PR #310, merged to main 2026-11-10 as squash `cfa62684`; released in npm 0.24.0)
 **Phases:** 16 | **Plans:** 36 | **Tasks:** 34 | **Requirements:** 34/34 | **Audit:** `tech_debt`, no blockers (integration 11/11, flows 16/16); phases 1, 4, and 6 closed with a stale-verification override
 
 ### What Was Built

@@ -2,7 +2,7 @@
 
 ## new-backwards-compatibility New Backwards Compatibility (Shipped: 2026-12-07)
 
-**Branch:** `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; no npm release yet; version stays 0.23.0).
+**Branch:** `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0).
 
 **Phases completed:** 7 phases, 74 plans
 
@@ -26,7 +26,7 @@
 
 ## system-git System Git (Shipped: 2026-12-01)
 
-**Branch:** `features/system-git` (PR #342, merged to main 2026-12-01 as squash `87c4f0a3`; no npm release yet; version stays 0.23.0).
+**Branch:** `features/system-git` (PR #342, merged to main 2026-12-01 as squash `87c4f0a3`; released in npm 0.24.0).
 
 **Phases completed:** 8 phases, 104 plans, 274 tasks
 
@@ -136,7 +136,7 @@
 
 ## integration-rescope Integration Test Rescope (Shipped: 2026-11-23)
 
-**Branch:** `claude/stoic-shannon-la9q7o` (PR #332, merged to main 2026-11-24 as squash `22040546`; no npm release yet; version stays 0.23.0). Phase 6.1 was inserted on 2026-11-22 by user decision, to fix the `/reload` parity gap that the Phase 6 scenarios found.
+**Branch:** `claude/stoic-shannon-la9q7o` (PR #332, merged to main 2026-11-24 as squash `22040546`; released in npm 0.24.0). Phase 6.1 was inserted on 2026-11-22 by user decision, to fix the `/reload` parity gap that the Phase 6 scenarios found.
 
 **Phases completed:** 9 phases, 26 plans, 43 tasks
 
@@ -162,7 +162,7 @@
 
 ## parity-gaps Claude Code Parity Gaps and Defects (Shipped: 2026-11-17)
 
-**Branch:** `features/gaps` (PR #324, merged to main 2026-11-17 as squash `1b33c7eb`; no npm release yet; version stays 0.23.0). Phases 7 and 8 ran on `features/gaps-agents` and phases 9 and 10 on `features/gaps-mcp`, and both merged back.
+**Branch:** `features/gaps` (PR #324, merged to main 2026-11-17 as squash `1b33c7eb`; released in npm 0.24.0). Phases 7 and 8 ran on `features/gaps-agents` and phases 9 and 10 on `features/gaps-mcp`, and both merged back.
 
 **Phases completed:** 11 phases, 102 plans, 105 tasks
 
@@ -211,7 +211,7 @@
 
 ## behavioral-gaps Behavioral Coverage Gaps (Shipped: 2026-11-08)
 
-**Branch:** `features/behavioral-gaps` (PR #310, merged to main 2026-11-10 as squash `cfa62684`; no npm release yet; version stays 0.23.0). Phase 1 built the shared harness; fifteen stream phases then ran in parallel child sessions on local phase branches and merged back.
+**Branch:** `features/behavioral-gaps` (PR #310, merged to main 2026-11-10 as squash `cfa62684`; released in npm 0.24.0). Phase 1 built the shared harness; fifteen stream phases then ran in parallel child sessions on local phase branches and merged back.
 
 **Phases completed:** 16 phases, 36 plans, 34 tasks
 

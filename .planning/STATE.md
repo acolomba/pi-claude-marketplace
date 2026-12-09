@@ -85,7 +85,7 @@ Last activity: 2026-12-08 — PR #353 merged to main; planning health warnings c
 ### integration-rescope closeout: `override_closeout`
 
 Completed 2026-11-23 on `claude/stoic-shannon-la9q7o` (PR #332, merged to main
-2026-11-24 as squash `22040546`; no npm release yet; version stays 0.23.0).
+2026-11-24 as squash `22040546`; released in npm 0.24.0).
 9/9 phases (`06.1/` inserted), 26 plans,
 22/22 requirements. The audit reads `tech_debt` with no blockers (integration
 4/4, flows 3/3), and `npm run check` passed at `b9c0a04` (adapter 2285/2285,
@@ -110,7 +110,7 @@ builtin 260/260, 376 direct-coverage records). The archive is
   RELOADCMD-D1) and the RPC scenarios reloading through it (261123-qrv).
 
 Completed 2026-11-17 on `features/gaps` (PR #324, merged to main 2026-11-17 as
-squash `1b33c7eb`; no npm release yet; version stays 0.23.0). 11/11 phases, 102 plans, 42/42 requirements.
+squash `1b33c7eb`; released in npm 0.24.0). 11/11 phases, 102 plans, 42/42 requirements.
 The audit reads `tech_debt` with no blockers (integration 9/9, flows 6/6), and
 `npm run check` passed at `421863f6` (adapter 2100/2100, builtin 204/204, 376
 direct-coverage records). The archive is `.planning/milestones/parity-gaps-*`,
