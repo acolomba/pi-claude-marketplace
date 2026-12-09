@@ -14,8 +14,8 @@ import {
   type ApplyReconcileOptions,
   type DeferredPinRestore,
   type DependencyDisableStamp,
-  type McpMigrationInput,
-  type McpMigrationStep,
+  type McpLoadStep,
+  type McpLoadStepInput,
   type PlannedDependencyDisable,
   type PlannedDependencyInstall,
   type PlannedMarketplaceAdd,
@@ -32,6 +32,7 @@ import {
   type ReconcilePlan,
   type ScopeReadResult,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
@@ -53,7 +54,7 @@ const uninstallPlugin = mock<UninstallPluginOperation>({
 });
 const dependencyDisableStamp: DependencyDisableStamp = () => Promise.resolve();
 const deferredPinRestore: DeferredPinRestore = () => Promise.resolve();
-const migrateMcpEntries: McpMigrationStep = () => Promise.resolve();
+const mcpLoadStep: McpLoadStep = () => Promise.resolve();
 
 const plannedMarketplaceAdd = {
   scope: "project",
@@ -193,18 +194,16 @@ void ({
   cwd: "/work/project",
   completionCache,
   hooksRouting,
-  migrateMcpEntries,
+  mcpLoadStep,
 } satisfies ApplyReconcileOptions);
 void ({
   scope: "project",
   cwd: "/work/project",
-  plan: undefined,
-  rows: [],
   notices: [],
-} satisfies McpMigrationInput);
+} satisfies McpLoadStepInput);
 
 const extensionState = {
-  schemaVersion: 2,
+  schemaVersion: STATE_SCHEMA_VERSION,
   marketplaces: {},
 } satisfies ExtensionState;
 void ({

@@ -209,18 +209,16 @@ async function seedMarketplace(
 ): Promise<void> {
   const marketplaceRoot = path.join(workspace.cwd, `${marketplace}-src`);
   await materializeMarketplaceTree(marketplaceRoot, {});
-  await writeUnder(
-    path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-    JSON.stringify({
-      name: marketplace,
-      owner: { name: "seed-owner" },
-      plugins: plugins.map((plugin) => ({
-        name: plugin,
-        source: `./${plugin}`,
-        version: "1.0.0",
-      })),
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: marketplace,
+    owner: { name: "seed-owner" },
+    plugins: plugins.map((plugin) => ({
+      name: plugin,
+      source: `./${plugin}`,
+      version: "1.0.0",
+    })),
+  });
+  await writeUnder(path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"), catalog);
   for (const plugin of plugins) {
     await writeUnder(
       path.join(marketplaceRoot, plugin, ".claude-plugin", "plugin.json"),
@@ -240,6 +238,7 @@ async function seedMarketplace(
     addedFromCwd: workspace.cwd,
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
+    lastSuccessfulManifest: catalog,
     plugins: Object.fromEntries(
       plugins.map((plugin) => [
         plugin,
@@ -643,14 +642,12 @@ test("D-18-04 / NFR-5 / SRC-01: a cold git source is a cache miss, so reinstall 
   // arrange
   const workspace = await createHermeticWorkspace(t, "cold-git-source");
   const marketplaceRoot = path.join(workspace.cwd, "mp-src");
-  await writeUnder(
-    path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-    JSON.stringify({
-      name: "mp",
-      owner: { name: "seed-owner" },
-      plugins: [{ name: "far", source: "https://127.0.0.1:9/far.git", version: "1.0.0" }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    owner: { name: "seed-owner" },
+    plugins: [{ name: "far", source: "https://127.0.0.1:9/far.git", version: "1.0.0" }],
+  });
+  await writeUnder(path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"), catalog);
   await mergeMarketplaceIntoState(path.join(workspace.projectRoot, "pi-claude-marketplace"), "mp", {
     name: "mp",
     scope: "project",
@@ -658,6 +655,7 @@ test("D-18-04 / NFR-5 / SRC-01: a cold git source is a cache miss, so reinstall 
     addedFromCwd: workspace.cwd,
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
+    lastSuccessfulManifest: catalog,
     plugins: {
       far: buildInstalledPluginRecord(
         { version: "1.0.0", resolvedSource: "https://127.0.0.1:9/far.git" },

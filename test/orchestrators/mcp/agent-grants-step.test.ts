@@ -19,6 +19,7 @@ import {
   writeAgent,
   writeIndex,
 } from "../../bridges/agents/agent-grant-seeds.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 
@@ -173,6 +174,34 @@ test("D-06: a user state.json that does not load blocks no rewrite and stays as 
   verify(ctx);
 });
 
+test("GEN-02: a project scope of another generation keeps its agent files while the user scope is rewritten", async (t) => {
+  // arrange
+  const { cwd, user, project } = await scopes(t);
+  const userRow = await seedAgent(user, "adapter");
+  await seedAgent(project, "adapter");
+  const projectStateBytes = '{"schemaVersion":99,"marketplaces":{}}\n';
+  await writeFile(project.stateJsonPath, projectStateBytes, "utf8");
+  const projectIndexBefore = await readFile(indexPath(project), "utf8");
+  const logged = captureDebugLog(t);
+  const pi = inventory();
+  const ctx = contextFor(cwd, true);
+
+  // act
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD);
+
+  // assert
+  assert.strictEqual(await readFile(agentPath(user), "utf8"), builtinBlock() + BODY);
+  assert.deepStrictEqual(await readIndexRows(user), [swappedRow(userRow, "builtin")]);
+  assert.strictEqual(await readFile(agentPath(project), "utf8"), adapterBlock() + BODY);
+  assert.strictEqual(await readFile(indexPath(project), "utf8"), projectIndexBefore);
+  assert.strictEqual(await readFile(project.stateJsonPath, "utf8"), projectStateBytes);
+  assert.deepStrictEqual(logged, [
+    "[mcp] agent grants of the project scope skipped: its state.json is of another generation",
+  ]);
+  verify(pi);
+  verify(ctx);
+});
+
 test("D-LOC-01: in a project Pi does not trust, rewrites only the user scope", async (t) => {
   // arrange
   const { cwd, user, project } = await scopes(t);
@@ -203,10 +232,8 @@ test("NFR-2: a held user-scope lock skips the user scope and still rewrites the 
   const ctx = contextFor(cwd, true);
 
   // act
-  await withLockedStateTransaction(
-    user,
-    () => agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD),
-    { persistMigration: false },
+  await withLockedStateTransaction(user, () =>
+    agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD),
   );
 
   // assert

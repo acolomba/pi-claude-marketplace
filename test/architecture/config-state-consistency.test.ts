@@ -45,6 +45,7 @@ import {
   DEFAULT_STATE,
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { createGitOpsFake } from "../platform/git-ops-fake.ts";
@@ -105,6 +106,7 @@ function pathMarketplaceRecord(name: string, cwd: string): ExtensionState["marke
     addedFromCwd: cwd,
     manifestPath: path.join(cwd, `${name}-src`, ".claude-plugin", "marketplace.json"),
     marketplaceRoot: path.join(cwd, `${name}-src`),
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
     plugins: {},
   };
 }
@@ -312,7 +314,7 @@ test("WB-01 SC#4 (bare-form autoupdate flip, 2 marketplaces): BOTH config entrie
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp1: pathMarketplaceRecord("mp1", cwd),
       mp2: pathMarketplaceRecord("mp2", cwd),
@@ -369,12 +371,13 @@ test("WB-01 SC#4 (cross-scope CMP-3 install): project-scope install via user-sco
     JSON.stringify({ name: "tool", version: "0.0.1" }),
   );
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "tool", source: "./plugins/tool" }] }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [{ name: "tool", source: "./plugins/tool" }],
+  });
+  await writeFile(manifestPath, catalog);
   await saveState(userLocations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -383,6 +386,7 @@ test("WB-01 SC#4 (cross-scope CMP-3 install): project-scope install via user-sco
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {},
       },
     },

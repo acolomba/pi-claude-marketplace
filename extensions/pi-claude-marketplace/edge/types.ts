@@ -21,6 +21,7 @@ import type {
 } from "../orchestrators/import/index.ts";
 import type { GitOps } from "../orchestrators/marketplace/shared.ts";
 import type { ApplyReconcileOptions } from "../orchestrators/reconcile/types.ts";
+import type { createResetScopes } from "../orchestrators/reset/reset.ts";
 import type { PluginUpdateFn, ScopeDependencyInstallFn } from "../orchestrators/types.ts";
 import type { McpStatusReaders } from "../platform/mcp-status.ts";
 import type { NotificationContext } from "../platform/pi-api.ts";
@@ -54,6 +55,8 @@ export interface EdgeDeps {
   ) => PluginUpdateFn;
   /** APL-01: the reconcile apply step that `/claude:plugin apply` runs. */
   readonly applyReconcile: (opts: ApplyReconcileOptions) => Promise<void>;
+  /** D-NBC-01 / RST-01: the reset operation that `/claude:plugin reset` runs. */
+  readonly resetScopes: ReturnType<typeof createResetScopes>;
   /**
    * D-PL2-09: `apply`'s missing-dependency step over one scope, which
    * `marketplace add`, `bootstrap` and `marketplace update` run

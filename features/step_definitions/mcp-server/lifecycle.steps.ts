@@ -3,9 +3,9 @@
  * across the plugin verbs that rewrite its entry, including a request timeout
  * the user wrote (D-08-01, D-08-02, D-CF6-09, D-PG1-11), the fields the user
  * wrote that beat this extension's defaults or that the closed table never
- * writes (D-PG9-03, D-PG9-05), an entry as release 0.23.0 wrote it, before
- * any default (D-PG9-04), the user's enable of a server the user had disabled,
- * and the whole mcp-adapter.json file as the user keeps it (AFILE-06, D-08-02).
+ * writes (D-PG9-03, D-PG9-05), the user's enable of a server the user had
+ * disabled, and the whole mcp-adapter.json file as the user keeps it
+ * (AFILE-06, D-08-02).
  */
 
 import assert from "node:assert/strict";
@@ -14,10 +14,7 @@ import path from "node:path";
 
 import { Given } from "@cucumber/cucumber";
 
-import {
-  writeMcpAdapterOverride,
-  writeRelease0230McpAdapterEntry,
-} from "../../lib/mcp-server-files.ts";
+import { writeMcpAdapterOverride } from "../../lib/mcp-server-files.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
 import { writeScenarioFile } from "../../lib/scenario-file.ts";
 
@@ -59,15 +56,6 @@ Given(
 
     const file = path.join(this.scopeRoot(scope), "mcp-adapter.json");
     const written = await writeMcpAdapterOverride(file, key, fields);
-    assert.strictEqual(await readFile(file, "utf8"), written);
-  },
-);
-
-Given(
-  "the mcp-adapter.json file of the {word} scope holds the entry {string} as release 0.23.0 wrote it",
-  async function (this: ScenarioWorld, scope: string, key: string) {
-    const file = path.join(this.scopeRoot(scope), "mcp-adapter.json");
-    const written = await writeRelease0230McpAdapterEntry(file, key);
     assert.strictEqual(await readFile(file, "utf8"), written);
   },
 );

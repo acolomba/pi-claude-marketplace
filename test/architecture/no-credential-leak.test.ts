@@ -44,7 +44,7 @@ import type {
  * credential-leak surfaces:
  *
  *   1. No state-write code path (persistence/state-io.ts,
- *      persistence/migrate.ts, transaction/with-state-guard.ts) references
+ *      transaction/with-state-guard.ts) references
  *      a credential field name (`password`, `access_token`, `githubToken`,
  *      `gitToken`). Tokens must remain in-memory only; no path may serialize
  *      them to state.json.
@@ -75,7 +75,6 @@ import type {
  */
 const [
   STATE_IO_FILE,
-  MIGRATE_FILE,
   WITH_STATE_GUARD_FILE,
   GIT_PLATFORM_FILE,
   MARKETPLACE_ADD_FILE,
@@ -94,7 +93,6 @@ const [
  */
 const DECLARED_MODULE_ORDER: ReadonlyArray<string> = [
   "persistence/state-io.ts",
-  "persistence/migrate.ts",
   "transaction/with-state-guard.ts",
   "platform/git.ts",
   "orchestrators/marketplace/add.ts",
@@ -107,11 +105,7 @@ const DECLARED_MODULE_ORDER: ReadonlyArray<string> = [
   "orchestrators/marketplace/submodule-step.ts",
 ];
 
-const STATE_WRITE_FILES: ReadonlyArray<string> = [
-  STATE_IO_FILE,
-  MIGRATE_FILE,
-  WITH_STATE_GUARD_FILE,
-];
+const STATE_WRITE_FILES: ReadonlyArray<string> = [STATE_IO_FILE, WITH_STATE_GUARD_FILE];
 
 const FORBIDDEN_STATE_FIELDS = /\b(password|access_token|githubToken|gitToken)\b/i;
 

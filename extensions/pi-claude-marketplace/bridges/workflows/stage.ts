@@ -7,10 +7,7 @@
 //   - Target:    <the scope's saved directory>/<plugin>:<name>.json
 //
 // For the user scope both sit under the engine's storage root; for a project
-// both sit under its `.pi/` (D-LOC-01). A project re-stage also removes the
-// previous names from the directory under the user's workflow home where an
-// earlier version placed the project's envelopes, since the engine reads that
-// one first.
+// both sit under its `.pi/` (D-LOC-01).
 //
 // Only the bundle composes that target. This file never joins a name onto the
 // saved directory itself -- it asks `locations.workflowArtifactPath(name)`,
@@ -51,7 +48,7 @@
 // envelope (`discover.ts::readScriptSource`).
 
 import { randomUUID } from "node:crypto";
-import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { WorkflowTargetOccupiedError } from "../../shared/errors-bridges.ts";
@@ -524,46 +521,11 @@ export async function commitPreparedWorkflows(
 }
 
 /**
- * The cleanup after a commit that placed every envelope: the earlier project
- * copies of the previous names, then the staging directory. Returns their
- * leak messages joined, or `undefined` when there are none.
+ * The cleanup after a commit that placed every envelope: the staging
+ * directory. Returns its leak message, or `undefined` when there is none.
  */
 async function finishCommit(prepared: PreparedWorkflowsStaged): Promise<string | undefined> {
-  const leaks = [
-    ...(await removeFormerPreviousTargets(prepared)),
-    await cleanupStaging(createRemovalOps(), prepared.stagingRoot, STAGING_LABEL),
-  ].filter((leak) => leak !== undefined);
-  return leaks.length === 0 ? undefined : leaks.join("; ");
-}
-
-/**
- * D-LOC-01: removes each previous name from the directory where an earlier
- * version placed the project's envelopes, after the commit placed the new
- * ones in the project. The engine reads that directory first, so a copy left
- * there would shadow the new envelope. Only names this plugin's record lists
- * are touched, and a name with no file there is skipped. A failure is a leak
- * message: the commit itself succeeded.
- */
-async function removeFormerPreviousTargets(
-  prepared: PreparedWorkflowsStaged,
-): Promise<readonly string[]> {
-  const leaks: string[] = [];
-  for (const name of prepared._previousNames) {
-    try {
-      // eslint-disable-next-line no-await-in-loop -- one name at a time, in record order
-      const former = await prepared.locations.formerWorkflowArtifactPath(name);
-      if (former !== undefined) {
-        // eslint-disable-next-line no-await-in-loop -- one name at a time, in record order
-        await unlink(former);
-      }
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        leaks.push(`failed to remove earlier workflow envelope of ${name}: ${errorMessage(err)}`);
-      }
-    }
-  }
-
-  return leaks;
+  return cleanupStaging(createRemovalOps(), prepared.stagingRoot, STAGING_LABEL);
 }
 
 /**

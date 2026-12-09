@@ -7,6 +7,8 @@ import {
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/index-mutation.ts";
 import { AgentOwnershipConflictError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 
+import { PLAIN_BLOCK, sameGrantForms } from "./agent-grant-seeds.ts";
+
 import type { AgentsIndexRow } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
 
 describe("partitionByOwner", () => {
@@ -25,6 +27,7 @@ describe("partitionByOwner", () => {
         droppedFields: ["permissionMode"],
         droppedTools: ["NotebookEdit"],
         warnings: ["owned first warning"],
+        ...sameGrantForms(PLAIN_BLOCK, ["owned first warning"], ["NotebookEdit"]),
       },
       {
         plugin: "other-plugin",
@@ -37,6 +40,7 @@ describe("partitionByOwner", () => {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
       {
         plugin: "target-plugin",
@@ -50,6 +54,7 @@ describe("partitionByOwner", () => {
         droppedFields: ["hooks"],
         droppedTools: [],
         warnings: ["other marketplace warning"],
+        ...sameGrantForms(PLAIN_BLOCK, ["other marketplace warning"]),
       },
       {
         plugin: "foreign-plugin",
@@ -62,6 +67,7 @@ describe("partitionByOwner", () => {
         droppedFields: [],
         droppedTools: ["Task"],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK, [], ["Task"]),
       },
       {
         plugin: "target-plugin",
@@ -74,6 +80,7 @@ describe("partitionByOwner", () => {
         droppedFields: [],
         droppedTools: [],
         warnings: ["owned second warning"],
+        ...sameGrantForms(PLAIN_BLOCK, ["owned second warning"]),
       },
       {
         plugin: "duplicate-plugin",
@@ -87,6 +94,7 @@ describe("partitionByOwner", () => {
         droppedFields: ["memory"],
         droppedTools: ["WebFetch"],
         warnings: ["duplicate name warning"],
+        ...sameGrantForms(PLAIN_BLOCK, ["duplicate name warning"], ["WebFetch"]),
       },
     ];
     const expectedPartition = {
@@ -103,6 +111,7 @@ describe("partitionByOwner", () => {
           droppedFields: ["permissionMode"],
           droppedTools: ["NotebookEdit"],
           warnings: ["owned first warning"],
+          ...sameGrantForms(PLAIN_BLOCK, ["owned first warning"], ["NotebookEdit"]),
         },
         {
           plugin: "target-plugin",
@@ -115,6 +124,7 @@ describe("partitionByOwner", () => {
           droppedFields: [],
           droppedTools: [],
           warnings: ["owned second warning"],
+          ...sameGrantForms(PLAIN_BLOCK, ["owned second warning"]),
         },
       ],
       other: [
@@ -129,6 +139,7 @@ describe("partitionByOwner", () => {
           droppedFields: [],
           droppedTools: [],
           warnings: [],
+          ...sameGrantForms(PLAIN_BLOCK),
         },
         {
           plugin: "target-plugin",
@@ -142,6 +153,7 @@ describe("partitionByOwner", () => {
           droppedFields: ["hooks"],
           droppedTools: [],
           warnings: ["other marketplace warning"],
+          ...sameGrantForms(PLAIN_BLOCK, ["other marketplace warning"]),
         },
         {
           plugin: "foreign-plugin",
@@ -154,6 +166,7 @@ describe("partitionByOwner", () => {
           droppedFields: [],
           droppedTools: ["Task"],
           warnings: [],
+          ...sameGrantForms(PLAIN_BLOCK, [], ["Task"]),
         },
         {
           plugin: "duplicate-plugin",
@@ -167,6 +180,7 @@ describe("partitionByOwner", () => {
           droppedFields: ["memory"],
           droppedTools: ["WebFetch"],
           warnings: ["duplicate name warning"],
+          ...sameGrantForms(PLAIN_BLOCK, ["duplicate name warning"], ["WebFetch"]),
         },
       ],
     } satisfies {
@@ -221,6 +235,7 @@ describe("assertAgentNamesUnclaimed", () => {
       droppedFields: [],
       droppedTools: [],
       warnings: [],
+      ...sameGrantForms(PLAIN_BLOCK),
     };
 
     // act & assert
@@ -266,6 +281,7 @@ describe("assertAgentNamesUnclaimed", () => {
         droppedFields: ["permissionMode"],
         droppedTools: [],
         warnings: ["alpha warning"],
+        ...sameGrantForms(PLAIN_BLOCK, ["alpha warning"]),
       },
       {
         plugin: "beta-plugin",
@@ -278,6 +294,7 @@ describe("assertAgentNamesUnclaimed", () => {
         droppedFields: [],
         droppedTools: ["Task"],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK, [], ["Task"]),
       },
       {
         plugin: "gamma-plugin",
@@ -291,6 +308,7 @@ describe("assertAgentNamesUnclaimed", () => {
         droppedFields: ["hooks"],
         droppedTools: ["NotebookEdit"],
         warnings: ["gamma warning"],
+        ...sameGrantForms(PLAIN_BLOCK, ["gamma warning"], ["NotebookEdit"]),
       },
     ];
     const nextNames = ["gamma-name", "unclaimed-name", "alpha-name", "beta-name"];
@@ -309,6 +327,7 @@ describe("assertAgentNamesUnclaimed", () => {
           droppedFields: ["hooks"],
           droppedTools: ["NotebookEdit"],
           warnings: ["gamma warning"],
+          ...sameGrantForms(PLAIN_BLOCK, ["gamma warning"], ["NotebookEdit"]),
         },
       },
       {
@@ -325,6 +344,7 @@ describe("assertAgentNamesUnclaimed", () => {
           droppedFields: ["permissionMode"],
           droppedTools: [],
           warnings: ["alpha warning"],
+          ...sameGrantForms(PLAIN_BLOCK, ["alpha warning"]),
         },
       },
       {
@@ -340,6 +360,7 @@ describe("assertAgentNamesUnclaimed", () => {
           droppedFields: [],
           droppedTools: ["Task"],
           warnings: [],
+          ...sameGrantForms(PLAIN_BLOCK, [], ["Task"]),
         },
       },
     ];
@@ -382,6 +403,7 @@ describe("assertAgentNamesUnclaimed", () => {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ];
     const nextNames = ["new-first-name", "new-second-name"];
@@ -410,6 +432,7 @@ describe("assertAgentNamesUnclaimed", () => {
         droppedFields: ["memory"],
         droppedTools: [],
         warnings: ["first warning"],
+        ...sameGrantForms(PLAIN_BLOCK, ["first warning"]),
       },
       {
         plugin: "last-plugin",
@@ -423,6 +446,7 @@ describe("assertAgentNamesUnclaimed", () => {
         droppedFields: [],
         droppedTools: ["WebFetch"],
         warnings: ["last warning"],
+        ...sameGrantForms(PLAIN_BLOCK, ["last warning"], ["WebFetch"]),
       },
     ];
     const nextNames = ["duplicate-name", "duplicate-name"];
@@ -441,6 +465,7 @@ describe("assertAgentNamesUnclaimed", () => {
           droppedFields: [],
           droppedTools: ["WebFetch"],
           warnings: ["last warning"],
+          ...sameGrantForms(PLAIN_BLOCK, ["last warning"], ["WebFetch"]),
         },
       },
       {
@@ -457,6 +482,7 @@ describe("assertAgentNamesUnclaimed", () => {
           droppedFields: [],
           droppedTools: ["WebFetch"],
           warnings: ["last warning"],
+          ...sameGrantForms(PLAIN_BLOCK, ["last warning"], ["WebFetch"]),
         },
       },
     ];
@@ -499,6 +525,7 @@ describe("assertAgentNamesUnclaimed", () => {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
       {
         plugin: "rival-plugin",
@@ -512,6 +539,7 @@ describe("assertAgentNamesUnclaimed", () => {
         droppedFields: ["permissionMode"],
         droppedTools: ["Task"],
         warnings: ["rival warning"],
+        ...sameGrantForms(PLAIN_BLOCK, ["rival warning"], ["Task"]),
       },
     ];
     const nextNames = ["self-name", "rival-name"];
@@ -530,6 +558,7 @@ describe("assertAgentNamesUnclaimed", () => {
           droppedFields: ["permissionMode"],
           droppedTools: ["Task"],
           warnings: ["rival warning"],
+          ...sameGrantForms(PLAIN_BLOCK, ["rival warning"], ["Task"]),
         },
       },
     ];

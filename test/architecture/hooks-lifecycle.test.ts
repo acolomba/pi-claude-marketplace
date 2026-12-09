@@ -32,6 +32,7 @@ import { createHooksHydration } from "../../extensions/pi-claude-marketplace/bri
 import { readHooksJson } from "../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { createHooksRuntime } from "../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import { HOOKS_LIFECYCLE_TARGETS, PLUGIN_ORCHESTRATORS_REL } from "./gate-targets.ts";
@@ -362,7 +363,7 @@ test("same-runtime reload makes every retained registration inert before argumen
   const reader: HooksHydrationDeps = {
     loadState(extensionRoot: string): Promise<ExtensionState> {
       readRoots.push(extensionRoot);
-      return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+      return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     },
     readHooksJson,
     readMcpServerNames: () => Promise.resolve([]),

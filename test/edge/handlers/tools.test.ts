@@ -34,12 +34,16 @@ import {
   registerListPluginsTool,
 } from "../../../extensions/pi-claude-marketplace/edge/handlers/tools.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { NODE_GIT_PROCESS } from "../../../extensions/pi-claude-marketplace/platform/git-process.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { adapterCommand, builtinMcpCommand } from "../../platform/pi-inventory-seed.ts";
 import { expectSoftDepProbes } from "../notification-boundary.ts";
 
+import type { otherGenerationScopes } from "../../../extensions/pi-claude-marketplace/orchestrators/state-generation.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type {
   CommandInventoryItem,
@@ -238,6 +242,12 @@ function installedRecord(resolvedSource: string, installed: SeededInstall): Plug
     provenance: "explicit",
     installedAt: "2026-06-17T00:00:00.000Z",
     updatedAt: "2026-06-17T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -249,22 +259,19 @@ async function layoutMarketplace(
   const marketplaceRoot = marketplaceRootIn(cwd, marketplace.name);
   const manifestPath = manifestPathIn(cwd, marketplace.name);
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: marketplace.name,
-      plugins: marketplace.plugins
-        .filter((plugin) => plugin.inManifest !== false)
-        .map((plugin) => ({
-          name: plugin.name,
-          source: plugin.source ?? `./plugins/${plugin.name}`,
-          ...(plugin.manifestVersion === undefined ? {} : { version: plugin.manifestVersion }),
-          ...(plugin.declaresUnsupported === true ? { lspServers: { ls: {} } } : {}),
-          ...(plugin.installDisabled === true ? { defaultEnabled: false } : {}),
-        })),
-    }),
-    "utf8",
-  );
+  const catalog = JSON.stringify({
+    name: marketplace.name,
+    plugins: marketplace.plugins
+      .filter((plugin) => plugin.inManifest !== false)
+      .map((plugin) => ({
+        name: plugin.name,
+        source: plugin.source ?? `./plugins/${plugin.name}`,
+        ...(plugin.manifestVersion === undefined ? {} : { version: plugin.manifestVersion }),
+        ...(plugin.declaresUnsupported === true ? { lspServers: { ls: {} } } : {}),
+        ...(plugin.installDisabled === true ? { defaultEnabled: false } : {}),
+      })),
+  });
+  await writeFile(manifestPath, catalog, "utf8");
 
   const records: Record<string, PluginRecord> = {};
   for (const plugin of marketplace.plugins) {
@@ -300,6 +307,7 @@ async function layoutMarketplace(
     addedFromCwd: cwd,
     manifestPath,
     marketplaceRoot,
+    lastSuccessfulManifest: catalog,
     plugins: records,
     ...(marketplace.lastUpdatedAt === undefined
       ? {}
@@ -324,7 +332,10 @@ async function seedScope(
 
   const locations = locationsFor(scope, cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
-  await saveState(locations.extensionRoot, { schemaVersion: 2, marketplaces: records });
+  await saveState(locations.extensionRoot, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: records,
+  });
 }
 
 const FTP_SOURCE_WITH_TOKEN = "ftp://user:ghp_abcdefghijklmnopqrstuv@git.example.com/o/r.git";
@@ -338,7 +349,7 @@ async function seedUrlSourceMarketplace(cwd: string, name: string, raw: string):
   const { extensionRoot } = locationsFor("project", cwd);
   await mkdir(extensionRoot, { recursive: true });
   await saveState(extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [name]: {
         name,
@@ -347,6 +358,7 @@ async function seedUrlSourceMarketplace(cwd: string, name: string, raw: string):
         addedFromCwd: cwd,
         manifestPath: manifestPathIn(cwd, name),
         marketplaceRoot: marketplaceRootIn(cwd, name),
+        lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
         plugins: {},
       },
     },
@@ -358,9 +370,10 @@ async function seedUrlSourceMarketplace(cwd: string, name: string, raw: string):
  *
  * `registerTool` is promised once, so a second registration or none at all
  * fails at `verifyBoundary()`. `ctx.cwd` is promised exactly as often as the
- * case's path reads it: the marketplace existence check and the payload load
- * take one read each, and a path that short-circuits before the load takes one
- * in total. `probes` soft-dependency probes are promised, each finding no
+ * case's path reads it: the GEN-03 generation check takes one read on every
+ * path, the marketplace existence check and the payload load take one read
+ * each, and a path that short-circuits before the load takes one more in
+ * total. `probes` soft-dependency probes are promised, each finding no
  * companion loaded: the marketplace tool's notification run takes one on its
  * non-empty path, the plugin tool's run takes one on every path that loads the
  * payload (MREC-03: the run names the MCP implementation the rows follow), and
@@ -481,7 +494,7 @@ describe("registerListMarketplacesTool", () => {
       registerListMarketplacesTool,
       {
         value: scope.cwd,
-        reads: 1,
+        reads: 2,
       },
     );
     const expectedResult = {
@@ -514,7 +527,7 @@ describe("registerListMarketplacesTool", () => {
       registerListMarketplacesTool,
       {
         value: scope.cwd,
-        reads: 1,
+        reads: 2,
       },
       1,
     );
@@ -569,7 +582,7 @@ describe("registerListMarketplacesTool", () => {
       ]);
       const { ctx, registration, verifyBoundary } = registerToolUnderTest(
         registerListMarketplacesTool,
-        { value: scope.cwd, reads: 1 },
+        { value: scope.cwd, reads: 2 },
         1,
       );
       const expectedResult = {
@@ -609,7 +622,7 @@ describe("registerListMarketplacesTool", () => {
     ]);
     const { ctx, registration, verifyBoundary } = registerToolUnderTest(
       registerListMarketplacesTool,
-      { value: scope.cwd, reads: 1 },
+      { value: scope.cwd, reads: 2 },
     );
     const expectedResult = {
       content: [{ type: "text", text: "No marketplaces configured." }],
@@ -642,7 +655,7 @@ describe("registerListMarketplacesTool", () => {
       registerListMarketplacesTool,
       {
         value: scope.cwd,
-        reads: 1,
+        reads: 2,
       },
       1,
     );
@@ -679,7 +692,7 @@ describe("registerListMarketplacesTool", () => {
     );
     const { ctx, registration, verifyBoundary } = registerToolUnderTest(
       registerListMarketplacesTool,
-      { value: scope.cwd, reads: 1 },
+      { value: scope.cwd, reads: 2 },
       1,
     );
     const expectedResult = {
@@ -714,7 +727,7 @@ describe("registerListMarketplacesTool", () => {
     const tornRoot = marketplaceRootIn(scope.cwd, "torn-mp");
     const { ctx, registration, verifyBoundary } = registerToolUnderTest(
       registerListMarketplacesTool,
-      { value: scope.cwd, reads: 1 },
+      { value: scope.cwd, reads: 2 },
       1,
     );
     const expectedResult = {
@@ -737,7 +750,7 @@ describe("registerListMarketplacesTool", () => {
     await seedUrlSourceMarketplace(scope.cwd, "list-mp", FTP_SOURCE_WITH_TOKEN);
     const { ctx, registration, verifyBoundary } = registerToolUnderTest(
       registerListMarketplacesTool,
-      { value: scope.cwd, reads: 1 },
+      { value: scope.cwd, reads: 2 },
     );
     const expectedResult = {
       content: [
@@ -1204,7 +1217,7 @@ describe("registerListPluginsTool", () => {
       await seedScope(scope.cwd, "project", [{ name: marketplace, plugins: [plugin] }]);
       const { ctx, registration, verifyBoundary } = registerToolUnderTest(
         registerListPluginsTool,
-        { value: scope.cwd, reads: 1 },
+        { value: scope.cwd, reads: 2 },
         1,
       );
       const expectedBlock: ExpectedMarketplaceBlock = {
@@ -1234,7 +1247,7 @@ describe("registerListPluginsTool", () => {
       await seedScope(scope.cwd, "project", [mixedMarketplace]);
       const { ctx, registration, verifyBoundary } = registerToolUnderTest(
         registerListPluginsTool,
-        { value: scope.cwd, reads: 1 },
+        { value: scope.cwd, reads: 2 },
         1,
       );
       const expectedBlock: ExpectedMarketplaceBlock = {
@@ -1277,7 +1290,7 @@ describe("registerListPluginsTool", () => {
       registerListPluginsTool,
       {
         value: scope.cwd,
-        reads: 1,
+        reads: 2,
       },
       1,
     );
@@ -1333,7 +1346,7 @@ describe("registerListPluginsTool", () => {
       registerListPluginsTool,
       {
         value: scope.cwd,
-        reads: 1,
+        reads: 2,
       },
       1,
     );
@@ -1392,7 +1405,7 @@ describe("registerListPluginsTool", () => {
       registerListPluginsTool,
       {
         value: scope.cwd,
-        reads: 1,
+        reads: 2,
       },
       1,
     );
@@ -1453,7 +1466,7 @@ describe("registerListPluginsTool", () => {
     ]);
     const { ctx, registration, verifyBoundary } = registerToolUnderTest(
       registerListPluginsTool,
-      { value: scope.cwd, reads: 1 },
+      { value: scope.cwd, reads: 2 },
       1,
     );
     const expectedResult = {
@@ -1511,7 +1524,7 @@ describe("registerListPluginsTool", () => {
         registerListPluginsTool,
         {
           value: scope.cwd,
-          reads: 1,
+          reads: 2,
         },
         1,
       );
@@ -1571,7 +1584,7 @@ describe("registerListPluginsTool", () => {
       registerListPluginsTool,
       {
         value: scope.cwd,
-        reads: 1,
+        reads: 2,
       },
       1,
     );
@@ -1603,7 +1616,7 @@ describe("registerListPluginsTool", () => {
       registerListPluginsTool,
       {
         value: scope.cwd,
-        reads: 1,
+        reads: 2,
       },
       1,
     );
@@ -1628,7 +1641,7 @@ describe("registerListPluginsTool", () => {
       registerListPluginsTool,
       {
         value: scope.cwd,
-        reads: 1,
+        reads: 2,
       },
       1,
     );
@@ -1663,7 +1676,7 @@ describe("registerListPluginsTool", () => {
       registerListPluginsTool,
       {
         value: scope.cwd,
-        reads: 2,
+        reads: 3,
       },
       1,
     );
@@ -1725,7 +1738,7 @@ describe("registerListPluginsTool", () => {
       registerListPluginsTool,
       {
         value: scope.cwd,
-        reads: 1,
+        reads: 2,
       },
       1,
     );
@@ -1777,7 +1790,7 @@ describe("registerListPluginsTool", () => {
     ]);
     const { ctx, registration, verifyBoundary } = registerToolUnderTest(registerListPluginsTool, {
       value: scope.cwd,
-      reads: 1,
+      reads: 2,
     });
     const expectedResult = {
       content: [{ type: "text", text: 'Marketplace "proj-mp" not found.' }],
@@ -1805,7 +1818,7 @@ describe("registerListPluginsTool", () => {
     const scope = await createHermeticScope(t, "marketplace-absent");
     const { ctx, registration, verifyBoundary } = registerToolUnderTest(registerListPluginsTool, {
       value: scope.cwd,
-      reads: 1,
+      reads: 2,
     });
     const expectedResult = {
       content: [{ type: "text", text: 'Marketplace "ghost-mp" not found.' }],
@@ -1844,7 +1857,7 @@ describe("registerListPluginsTool", () => {
       registerListPluginsTool,
       {
         value: scope.cwd,
-        reads: 1,
+        reads: 2,
       },
       1,
     );
@@ -1879,40 +1892,6 @@ describe("registerListPluginsTool", () => {
     verifyBoundary();
   });
 
-  test("reports a tool error when the recorded state declares an unknown schema", async (t) => {
-    // arrange
-    const scope = await createHermeticScope(t, "unreadable-state");
-    await seedScope(scope.cwd, "project", [{ name: "broken-mp", plugins: [] }]);
-    const locations = locationsFor("project", scope.cwd);
-    await writeFile(locations.stateJsonPath, JSON.stringify({ schemaVersion: 4 }), "utf8");
-    const { ctx, registration, verifyBoundary } = registerToolUnderTest(
-      registerListPluginsTool,
-      {
-        value: scope.cwd,
-        reads: 1,
-      },
-      1,
-    );
-    const expectedResult = {
-      content: [
-        {
-          type: "text",
-          text: `Failed to load plugin list: state.json at ${locations.stateJsonPath} has an unsupported schema version`,
-        },
-      ],
-      isError: true,
-      details: { marketplaces: [] },
-    };
-
-    // act
-    const listed = await registration.execute("call-1", {}, undefined, undefined, ctx);
-
-    // assert
-    assert.deepStrictEqual(listed, expectedResult);
-    assert.strictEqual(scope.gitProcessRuns(), 0);
-    verifyBoundary();
-  });
-
   test("redacts a credential in the load failure it reports", async (t) => {
     // arrange
     const scope = await createHermeticScope(t, "plugin-load-credential");
@@ -1921,7 +1900,7 @@ describe("registerListPluginsTool", () => {
       registerListPluginsTool,
       {
         value: scope.cwd,
-        reads: 1,
+        reads: 2,
       },
       1,
     );
@@ -1950,7 +1929,7 @@ describe("registerListPluginsTool", () => {
     const scope = await createHermeticScope(t, "not-found-credential");
     const { ctx, registration, verifyBoundary } = registerToolUnderTest(registerListPluginsTool, {
       value: scope.cwd,
-      reads: 1,
+      reads: 2,
     });
     const expectedResult = {
       content: [{ type: "text", text: 'Marketplace "https://***@git.example.com/o/r" not found.' }],
@@ -1979,7 +1958,7 @@ describe("registerListPluginsTool", () => {
     await seedUrlSourceMarketplace(scope.cwd, "lookup-mp", FTP_SOURCE_WITH_TOKEN);
     const { ctx, registration, verifyBoundary } = registerToolUnderTest(registerListPluginsTool, {
       value: scope.cwd,
-      reads: 1,
+      reads: 2,
     });
     const expectedResult = {
       content: [
@@ -2056,13 +2035,98 @@ describe("registerListPluginsTool", () => {
       await seedScope(scope.cwd, "project", [{ name: "sse-mp", plugins: [sseServerPlugin] }]);
       const { ctx, registration, verifyBoundary } = registerToolUnderTest(
         registerListPluginsTool,
-        { value: scope.cwd, reads: 1 },
+        { value: scope.cwd, reads: 2 },
         1,
         commands,
       );
       const expectedResult = {
         content: [{ type: "text", text: `Marketplace sse-mp (project)\n${line}` }],
         details: { marketplaces: [{ name: "sse-mp", scope: "project", plugins: [row] }] },
+      };
+
+      // act
+      const listed = await registration.execute("call-1", {}, undefined, undefined, ctx);
+
+      // assert
+      assert.deepStrictEqual(listed, expectedResult);
+      assert.strictEqual(scope.gitProcessRuns(), 0);
+      verifyBoundary();
+    });
+  }
+});
+
+// GEN-03: the generation a newer release writes, one past this build's.
+const OTHER_GENERATION = STATE_SCHEMA_VERSION + 1;
+
+/** The refusal of `scope`, whose remedy names `reset`. */
+function refusalLine({ scope, reset }: { readonly scope: Scope; readonly reset: string }): string {
+  return `${scope} scope refused: this release does not read its state.json (schema version ${OTHER_GENERATION}), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run ${reset} to rebuild it.`;
+}
+
+async function writeOtherGeneration(cwd: string, scope: Scope): Promise<void> {
+  const { extensionRoot, stateJsonPath } = locationsFor(scope, cwd);
+  await mkdir(extensionRoot, { recursive: true });
+  await writeFile(
+    stateJsonPath,
+    JSON.stringify({ schemaVersion: OTHER_GENERATION, marketplaces: {} }),
+    "utf8",
+  );
+}
+
+describe("GEN-03: the tools refuse while a scope is of another generation", () => {
+  for (const { tool, register, probes } of [
+    { tool: "pi_claude_marketplace_list", register: registerListMarketplacesTool, probes: 0 },
+    { tool: "pi_claude_marketplace_plugin_list", register: registerListPluginsTool, probes: 1 },
+  ]) {
+    // D-NBC-01: while both scopes are of another generation, the project
+    // refusal names the reset of both scopes.
+    for (const refusals of [
+      [{ scope: "project", reset: "/claude:plugin reset --scope project" }],
+      [{ scope: "user", reset: "/claude:plugin reset --scope user" }],
+      [
+        { scope: "project", reset: "/claude:plugin reset" },
+        { scope: "user", reset: "/claude:plugin reset --scope user" },
+      ],
+    ] as const) {
+      const scopes = refusals.map((refusal) => refusal.scope);
+      test(`${tool} returns the refusal of each scope of another generation, project first: ${scopes.join(" and ")}`, async (t) => {
+        // arrange
+        const scope = await createHermeticScope(t, "other-generation");
+        await Promise.all(scopes.map((other) => writeOtherGeneration(scope.cwd, other)));
+        const { ctx, registration, verifyBoundary } = registerToolUnderTest(register, {
+          value: scope.cwd,
+          reads: 1,
+        });
+        const expectedResult = {
+          content: [{ type: "text", text: refusals.map(refusalLine).join("\n") }],
+          isError: true,
+          details: { marketplaces: [] },
+        };
+
+        // act
+        const listed = await registration.execute("call-1", {}, undefined, undefined, ctx);
+
+        // assert
+        assert.deepStrictEqual(listed, expectedResult);
+        assert.strictEqual(scope.gitProcessRuns(), 0);
+        verifyBoundary();
+      });
+    }
+
+    test(`${tool} loads as before when the generation check throws (NFR-2)`, async (t) => {
+      // arrange
+      const scope = await createHermeticScope(t, "generation-check-throws");
+      const probe: typeof otherGenerationScopes = () => Promise.reject(new Error("probe failed"));
+      const { ctx, registration, verifyBoundary } = registerToolUnderTest(
+        (pi) => {
+          register(pi, probe);
+        },
+        { value: scope.cwd, reads: 2 },
+        probes,
+      );
+      const expectedResult = {
+        content: [{ type: "text", text: "No marketplaces configured." }],
+        details: { marketplaces: [] },
       };
 
       // act

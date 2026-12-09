@@ -13,7 +13,7 @@ import writeFileAtomic from "write-file-atomic";
  *   - cleans up tmp files on process crash via signal-exit hooks
  *
  * Used for the extension's own JSON files, such as those that participate in
- * `withStateGuard` (state.json, mcp.json, agents-index.json). Staging-tree
+ * `withStateGuard` (state.json, mcp-adapter.json, agents-index.json). Staging-tree
  * commits use the hand-rolled `mkdir`+`writeFile`+`rename` pattern (different
  * problem shape, EXDEV risk lives there).
  *

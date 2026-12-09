@@ -187,7 +187,7 @@ test("renders an installed row with its durable reasons and resolved markers", (
   const row = {
     status: "installed",
     name: "epsilon",
-    version: "sha-123456789abc",
+    version: "123456789abc",
     scope: "project",
     reasons: ["not in manifest", "requires pi-subagents", "requires pi-mcp-adapter"],
     description: "Installed description stays outside the command-owned row.",
@@ -202,7 +202,7 @@ test("renders an installed row with its durable reasons and resolved markers", (
   assert.deepStrictEqual(row, {
     status: "installed",
     name: "epsilon",
-    version: "sha-123456789abc",
+    version: "123456789abc",
     scope: "project",
     reasons: ["not in manifest", "requires pi-subagents", "requires pi-mcp-adapter"],
     description: "Installed description stays outside the command-owned row.",

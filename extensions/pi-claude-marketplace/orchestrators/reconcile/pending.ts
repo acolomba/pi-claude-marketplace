@@ -16,6 +16,9 @@
 // `(failed) {invalid manifest}` row for that scope and DO NOT call
 // `planReconcile` for it. Invalid input is NEVER silently coerced to empty
 // desired state (which would render as a mass-uninstall pending list).
+// D-NBC-06: an absent base config whose plan would remove something lists one
+// `(failed) {not found}` block for that scope instead of the plan, the block
+// the load and `apply` stop on.
 //
 // IL-2: exactly ONE `notify()` call per invocation -- the composer
 // accumulates per-scope plans + invalid-config rows into a single report, and
@@ -51,13 +54,8 @@
 import path from "node:path";
 
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
-import {
-  findLayerMarketplaceGaps,
-  loadMergedScopeConfig,
-  mergeScopeConfigs,
-} from "../../persistence/config-merge.ts";
+import { findLayerMarketplaceGaps, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { buildConfigFromState } from "../../persistence/migrate-config.ts";
 import { isRecordedButDisabled, loadState } from "../../persistence/state-io.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import { notify } from "../../shared/notification-dispatch.ts";
@@ -94,16 +92,17 @@ import {
   resolvePendingForceInstalls,
   type PendingInstallCandidate,
 } from "./notify.ts";
-import { planReconcile } from "./plan.ts";
+import { planReconcile, plansRemovalWithoutBaseConfig } from "./plan.ts";
 import { withMarketplaceSourceRepairs } from "./read-pass.ts";
 import {
   composeLayerMarketplaceCause,
+  composeMissingBaseConfigCause,
   PENDING_CONTEXT,
   type PendingMsg,
 } from "./reconcile.messaging.ts";
 
 import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
-import type { MergedConfig, ScopeLoadOutcome } from "../../persistence/config-merge.ts";
+import type { ScopeLoadOutcome } from "../../persistence/config-merge.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
@@ -132,34 +131,36 @@ export interface PendingReconcileOptions {
 }
 
 /**
- * CFG-03: surface an invalid config arm as a structured `(failed)
- * {invalid manifest}` marketplace row. The marketplace `name` carries the
- * file's BASENAME (never the absolute path -- information-disclosure
- * mitigation T-53-02-02).
+ * CFG-03 / D-NBC-06: surface a config that stops the scope as a structured
+ * `(failed)` marketplace row: `{invalid manifest}` for an invalid config arm,
+ * `{not found}` for an absent base config whose plan would remove something.
+ * The marketplace `name` carries the file's BASENAME (never the absolute path
+ * -- information-disclosure mitigation T-53-02-02).
  *
  * I5: only a plugin row can carry a cause, so one failed child named by the
- * basename carries the config's parse detail, with every absolute path
- * redacted (T-53-02-02). The load prints this block, so this is where its
- * invalid-config cause now appears (D-06).
+ * basename carries the detail, with every absolute path redacted
+ * (T-53-02-02). The load prints this block, so this is where its config cause
+ * appears (D-06).
  */
 function buildInvalidConfigBlock(
   scope: Scope,
   filePath: string,
   detail: string,
+  reason: "invalid manifest" | "not found",
 ): MarketplaceRows<PendingMsg> {
   const name = path.basename(filePath);
   return {
     name,
     scope,
     status: "failed",
-    reasons: ["invalid manifest"],
-    // D-03: an invalid-config pending block -> error.
+    reasons: [reason],
+    // D-03: a config pending block -> error.
     severity: "error",
     plugins: [
       {
         status: "failed",
         name,
-        reasons: ["invalid manifest"],
+        reasons: [reason],
         cause: new Error(redactAbsolutePaths(detail)),
         severity: "error",
         needsReload: false,
@@ -204,7 +205,7 @@ function invalidConfigBlocks(
 ): MarketplaceRows<PendingMsg>[] {
   return [outcome.base, outcome.local].flatMap((result) =>
     result.status === "invalid"
-      ? [buildInvalidConfigBlock(scope, result.filePath, result.error)]
+      ? [buildInvalidConfigBlock(scope, result.filePath, result.error, "invalid manifest")]
       : [],
   );
 }
@@ -212,23 +213,17 @@ function invalidConfigBlocks(
 /**
  * LAYER-06 / D-MF-03: one failed block per layer that declares a plugin whose
  * marketplace only the other layer declares. It runs on the readable layers
- * only, after `invalidConfigBlocks` found none.
- *
- * MIG-01 (DIFF-01): when the base config is absent, the load's first-run
- * migration writes it from state before its own check, so this check reads
- * the same `buildConfigFromState` projection the planner reads
- * (`mergedViewForPlanning`). Pending then reports the error the next load
+ * only, after `invalidConfigBlocks` found none. An absent layer declares
+ * nothing, as the read pass reads it, so pending reports the error the load
  * stops on.
  */
 function layerMarketplaceGapBlocks(
   scope: Scope,
   loc: ScopedLocations,
   outcome: ScopeLoadOutcome,
-  state: ExtensionState,
 ): MarketplaceRows<PendingMsg>[] {
   const local = outcome.local.status === "valid" ? outcome.local.config : {};
-  const base =
-    outcome.base.status === "valid" ? outcome.base.config : buildConfigFromState(state, local);
+  const base = outcome.base.status === "valid" ? outcome.base.config : {};
   return findLayerMarketplaceGaps(base, local).map((gap) =>
     buildLayerGapBlock(
       scope,
@@ -254,30 +249,31 @@ function narrowStateLoadFailReason(err: unknown): ContentReason {
   return narrowProbeError(err);
 }
 
-/**
- * MIG-01 pre-migration window (DIFF-01): pick the merged desired-state view
- * the planner runs against. When the BASE config file is ABSENT, the apply
- * path migrates FIRST inside its lock (apply.ts::readPassForScope step 1
- * writes the `buildConfigFromState` projection to `claude-plugins.json`, then
- * plans against the merged view). A pending-list that planned against the raw
- * merged view (absent base == empty desired state) would render a misleading
- * mass-uninstall plan for a populated state. Mirror the post-migration
- * merged view READ-ONLY instead: plan against the PURE
- * `buildConfigFromState` projection merged with the local arm -- no write,
- * no migration side effect (NFR-5 read-surface discipline). The projection
- * leaves out what the local config declares, as the migration does (FIX-02),
- * so pending and the load plan the same view. A pristine
- * scope (empty state) projects an empty config, so the empty-advisory
- * behavior is unchanged; an invalid base/local arm never reaches this
- * helper (CFG-03 abort happens first).
- */
-function mergedViewForPlanning(outcome: ScopeLoadOutcome, state: ExtensionState): MergedConfig {
-  if (outcome.base.status !== "absent") {
-    return outcome.merged;
-  }
+/** FSTAT-06: where a recorded marketplace keeps its clone and its manifest. */
+interface RecordedMarketplaceLocation {
+  readonly marketplaceRoot: string;
+  readonly marketplaceSource: unknown;
+  readonly manifestPath: string;
+}
 
-  const local = outcome.local.status === "valid" ? outcome.local.config : {};
-  return mergeScopeConfigs(buildConfigFromState(state, local), local);
+/**
+ * FSTAT-06: the clone root and manifest path of each marketplace `state`
+ * records, keyed by `<scope> <marketplace>` so the same name in both scopes
+ * stays apart. Only RECORDED marketplaces are reachable -- a same-run
+ * marketplace add is not yet cloned, so its installs stay `(will install)`.
+ */
+function recordedMarketplaceLocations(
+  scope: Scope,
+  state: ExtensionState,
+): (readonly [string, RecordedMarketplaceLocation])[] {
+  return Object.entries(state.marketplaces).map(([mpName, record]) => [
+    `${scope} ${mpName}`,
+    {
+      marketplaceRoot: record.marketplaceRoot,
+      marketplaceSource: record.source,
+      manifestPath: record.manifestPath,
+    },
+  ]);
 }
 
 /**
@@ -385,19 +381,7 @@ export async function composePendingReport(opts: {
 }): Promise<PendingReport> {
   const plans: ReconcilePlan[] = [];
   const invalidBlocks: MarketplaceRows<PendingMsg>[] = [];
-  // FSTAT-06: the recorded marketplace clone roots + manifest paths, keyed by
-  // `(scope, marketplace)`, so the will-partially-install preview can locate a
-  // planned install candidate's on-disk manifest entry and resolve it
-  // no-network. Only RECORDED marketplaces are reachable -- a same-run
-  // marketplace add is not yet cloned, so its installs stay `(will install)`.
-  const recordedMarketplaces = new Map<
-    string,
-    {
-      readonly marketplaceRoot: string;
-      readonly marketplaceSource: unknown;
-      readonly manifestPath: string;
-    }
-  >();
+  const recordedLocations: (readonly [string, RecordedMarketplaceLocation])[] = [];
   const recordedVersions: (readonly [string, string])[] = [];
   const afterInstalls: CascadeStep[] = [];
   const refusedCopies: PluginDeclarerUnreadableOutcome[] = [];
@@ -448,26 +432,11 @@ export async function composePendingReport(opts: {
 
     // LAYER-06: a layer that declares a plugin without its marketplace stops
     // the scope as an invalid layer config does, so nothing is planned for it.
-    const gapBlocks = layerMarketplaceGapBlocks(scope, loc, outcome, state);
+    const gapBlocks = layerMarketplaceGapBlocks(scope, loc, outcome);
     if (gapBlocks.length > 0) {
       invalidBlocks.push(...gapBlocks);
       continue;
     }
-
-    // FSTAT-06: record this scope's marketplace clone roots + manifest paths so
-    // the will-partially-install preview can resolve a planned install candidate
-    // no-network (NFR-5). Keyed by `(scope, marketplace)` to disambiguate the
-    // same marketplace name across scopes.
-    for (const [mpName, record] of Object.entries(state.marketplaces)) {
-      recordedMarketplaces.set(`${scope} ${mpName}`, {
-        marketplaceRoot: record.marketplaceRoot,
-        marketplaceSource: record.source,
-        manifestPath: record.manifestPath,
-      });
-    }
-
-    // PRN-02: each `will uninstall` row names the recorded version.
-    recordedVersions.push(...recordedVersionEntries(scope, state));
 
     // D-21 / LOAD-01: the verdict `apply`'s read pass computes, so the
     // dependency buckets fill and the LOAD-02 lift proposes no enable the check
@@ -476,15 +445,33 @@ export async function composePendingReport(opts: {
     // eslint-disable-next-line no-await-in-loop -- at most two scopes, one declaration walk each
     const firstVerdict = await buildScopeSatisfactionVerdict({ state, locations: loc });
 
-    // MIG-01 pre-migration window (DIFF-01): plan against what the next
-    // load's reconcile would actually see (the apply path migrates first),
-    // not against an absent-as-empty merged view -- see mergedViewForPlanning.
-    const view = mergedViewForPlanning(outcome, state);
     // D-08 / D-21: the verdict over the scope as the plan's toggles leave it,
     // as `apply`'s read pass takes it.
+    const view = outcome.merged;
     const planFor = (from: ScopeSatisfactionVerdict): ReconcilePlan =>
       withMarketplaceSourceRepairs(view, state, planReconcile(view, state, scope, from));
     const firstPlan = planFor(firstVerdict);
+    // D-NBC-06: the read pass stops a scope whose base config is absent while
+    // its plan removes something, so pending lists that block, not the plan.
+    if (plansRemovalWithoutBaseConfig(outcome.base, firstPlan)) {
+      invalidBlocks.push(
+        buildInvalidConfigBlock(
+          scope,
+          loc.baseConfigJsonPath,
+          composeMissingBaseConfigCause(scope),
+          "not found",
+        ),
+      );
+      continue;
+    }
+
+    // FSTAT-06: record this scope's marketplace clone roots + manifest paths so
+    // the will-partially-install preview can resolve a planned install candidate
+    // no-network (NFR-5).
+    recordedLocations.push(...recordedMarketplaceLocations(scope, state));
+    // PRN-02: each `will uninstall` row names the recorded version.
+    recordedVersions.push(...recordedVersionEntries(scope, state));
+
     // eslint-disable-next-line no-await-in-loop -- at most two scopes, one second walk each
     const verdict = await verdictAfterToggles({ state, locations: loc }, firstVerdict, {
       enable: firstPlan.pluginsToEnable,
@@ -585,6 +572,7 @@ export async function composePendingReport(opts: {
   // delegates the resolve to resolvePendingForceInstalls (which owns the
   // resolveStrict call). An unrecorded marketplace or a missing manifest entry
   // yields no candidate, leaving the row a plain `(will install)`.
+  const recordedMarketplaces = new Map(recordedLocations);
   const locateCandidate = async (
     install: PlannedPluginInstall,
   ): Promise<PendingInstallCandidate | undefined> => {
@@ -658,16 +646,30 @@ export function notifyPendingReport(
 }
 
 /**
- * AAP-04 / D-03: sends the failed block of each invalid config the way the
- * load and `pending` print it, so `autoapply` fails closed with the same rows.
+ * AAP-04 / D-03: sends the failed block of each config that stops the scope
+ * the way the load and `pending` print it, so `autoapply` fails closed with
+ * the same rows. A config's reason is `invalid manifest` unless it says
+ * otherwise (`not found` for D-NBC-06).
  */
 export function notifyInvalidConfigs(
   ctx: NotificationContext,
   run: NotificationRun,
-  invalid: readonly { readonly scope: Scope; readonly filePath: string; readonly error: string }[],
+  invalid: readonly {
+    readonly scope: Scope;
+    readonly filePath: string;
+    readonly error: string;
+    readonly reason?: "invalid manifest" | "not found";
+  }[],
 ): void {
   const blocks = invalid
-    .map((config) => buildInvalidConfigBlock(config.scope, config.filePath, config.error))
+    .map((config) =>
+      buildInvalidConfigBlock(
+        config.scope,
+        config.filePath,
+        config.error,
+        config.reason ?? "invalid manifest",
+      ),
+    )
     .sort((a, b) => compareByNameThenScope(a, b));
   notifyWithContext(ctx, run, PENDING_CONTEXT, blocks, undefined, "plural");
 }

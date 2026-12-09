@@ -23,11 +23,7 @@ import path from "node:path";
 
 import { type DataTable, Given } from "@cucumber/cucumber";
 
-import {
-  recordEarlierVersionCloneUrl,
-  recordEarlierVersionMarketplace,
-  recordedMarketplace,
-} from "../../lib/earlier-version-state.ts";
+import { recordedMarketplace, recordLocalMarketplace } from "../../lib/earlier-version-state.ts";
 import {
   offerGitPlugins,
   ownRepositoryEntry,
@@ -368,15 +364,15 @@ Given(
 );
 
 Given(
-  "an earlier version recorded the marketplace {string} in the {word} scope",
-  async function (this: ScenarioWorld, name: string, scope: string) {
+  "the installation record of the {word} scope holds the marketplace {string} from its local directory",
+  async function (this: ScenarioWorld, scope: string, name: string) {
     const published = this.requirePublished(name);
     if (published.kind !== "dir") {
       assert.fail(`the marketplace ${name} is published as a ${published.kind} source, not dir`);
     }
 
     const scopeRoot = this.scopeRoot(scope);
-    const record = await recordEarlierVersionMarketplace({
+    const record = await recordLocalMarketplace({
       scopeRoot,
       scope,
       projectDir: this.tokens.projectDir,
@@ -384,20 +380,6 @@ Given(
       published,
     });
     assert.deepStrictEqual(await recordedMarketplace(scopeRoot, name), record);
-  },
-);
-
-Given(
-  "an earlier version recorded the clone url of the marketplace {string} in the {word} scope as {string}",
-  async function (this: ScenarioWorld, name: string, scope: string, url: string) {
-    const scopeRoot = this.scopeRoot(scope);
-    const source = await recordEarlierVersionCloneUrl({
-      scopeRoot,
-      name,
-      url: expandTokens(url, this.tokens),
-    });
-    const record = await recordedMarketplace(scopeRoot, name);
-    assert.deepStrictEqual(Reflect.get(Object(record), "source"), source);
   },
 );
 

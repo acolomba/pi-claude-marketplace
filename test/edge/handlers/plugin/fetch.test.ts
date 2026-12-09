@@ -110,19 +110,16 @@ async function seedMarketplace(
   const marketplaceRoot = path.join(workspace.cwd, `${marketplace}-src`);
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: marketplace,
-      owner: { name: "seed-owner" },
-      plugins: plugins.map((plugin) => ({
-        name: plugin,
-        source: `./${plugin}`,
-        version: "1.0.0",
-      })),
-    }),
-    "utf8",
-  );
+  const catalog = JSON.stringify({
+    name: marketplace,
+    owner: { name: "seed-owner" },
+    plugins: plugins.map((plugin) => ({
+      name: plugin,
+      source: `./${plugin}`,
+      version: "1.0.0",
+    })),
+  });
+  await writeFile(manifestPath, catalog, "utf8");
   await mergeMarketplaceIntoState(path.join(scopeRoot, "pi-claude-marketplace"), marketplace, {
     name: marketplace,
     scope,
@@ -130,6 +127,7 @@ async function seedMarketplace(
     addedFromCwd: workspace.cwd,
     manifestPath,
     marketplaceRoot,
+    lastSuccessfulManifest: catalog,
     plugins: {},
   });
 }

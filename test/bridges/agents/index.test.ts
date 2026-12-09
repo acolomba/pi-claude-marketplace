@@ -54,8 +54,6 @@ void ({} satisfies { readonly retired?: AgentsBarrel.PreparedAgentsStaged });
 void ({} satisfies { readonly retired?: typeof AgentsBarrel.GENERATED_AGENT_PREFIX });
 // @ts-expect-error the barrel keeps the current marker in its defining module
 void ({} satisfies { readonly retired?: typeof AgentsBarrel.GENERATED_AGENT_MARKER });
-// @ts-expect-error the barrel keeps the legacy marker private to its detector
-void ({} satisfies { readonly retired?: typeof AgentsBarrel.GENERATED_AGENT_MARKER_LEGACY });
 
 describe("abortPreparedAgents", () => {
   test("re-exports the defining binding", () => {

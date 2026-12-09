@@ -1,16 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  stat,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -40,7 +30,7 @@ import { createCompletionCache } from "../../../extensions/pi-claude-marketplace
 import { AgentTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { PluginUpdateConcurrencyError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
-import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 
@@ -126,6 +116,7 @@ async function seedLegacyAgentUpdate(t: TestContext, coexist: boolean) {
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(PLAIN_BLOCK),
   };
   const oldIndex = {
     schemaVersion: 1,
@@ -142,6 +133,7 @@ async function seedLegacyAgentUpdate(t: TestContext, coexist: boolean) {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   };
@@ -238,6 +230,7 @@ async function assertAgentsMigrated(params: {
     const agentSourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
     const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
     const sourceBytes = `---\nname: ${agent.sourceName}\ndescription: ${agent.description}\ntools: Read,Grep\n---\n\n${agent.body}`;
+    const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${agentSourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
     expectedEntries.push({
       plugin: "hello",
       marketplace: "mp",
@@ -249,11 +242,9 @@ async function assertAgentsMigrated(params: {
       droppedFields: [],
       droppedTools: [],
       warnings: [],
+      ...sameGrantForms(frontmatter),
     });
-    assert.strictEqual(
-      await readFile(targetPath, "utf8"),
-      `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${agentSourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\n${agent.body}`,
-    );
+    assert.strictEqual(await readFile(targetPath, "utf8"), `${frontmatter}\n${agent.body}`);
   }
 
   assert.deepStrictEqual(JSON.parse(await readFile(locations.agentsIndexPath, "utf8")), {
@@ -268,7 +259,10 @@ async function assertAgentsMigrated(params: {
     resolvedSource: pluginRoot,
     compatibility: { installable: true, notes: [], supported: ["agents"], unsupported: [] },
     compatibilityBasis: "neutral",
+    hookEntries: [],
     mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
     resources: {
       skills: [],
       prompts: [],
@@ -441,7 +435,7 @@ const PREVIOUS_MCP_SERVER_CONFIGS = [{ name: "old", config: { command: "old-serv
  */
 async function seedMcpRecordUpdate(
   cwd: string,
-  previous: { readonly mcpBundle?: true; readonly compatibilityBasis?: "neutral" },
+  previous: { readonly mcpBundle?: true },
   declaration: { readonly mcpJson: object; readonly manifestServers?: unknown },
 ): Promise<ThreePhaseArgsBase & { readonly cascade: true }> {
   const marketplaceRoot = path.join(cwd, "mp-src");
@@ -471,10 +465,6 @@ async function seedMcpRecordUpdate(
   record.mcpServerConfigs = PREVIOUS_MCP_SERVER_CONFIGS;
   if (previous.mcpBundle === true) {
     record.mcpBundle = true;
-  }
-
-  if (previous.compatibilityBasis !== undefined) {
-    record.compatibilityBasis = previous.compatibilityBasis;
   }
 
   await saveState(args.locations.extensionRoot, state);
@@ -589,11 +579,7 @@ test("D-P3-12: a --partial update of a record that already drops its sse server 
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-view-already-degraded-");
   const args = {
-    ...(await seedMcpRecordUpdate(
-      cwd,
-      { compatibilityBasis: "neutral" },
-      { mcpJson: { events: SSE_SERVER } },
-    )),
+    ...(await seedMcpRecordUpdate(cwd, {}, { mcpJson: { events: SSE_SERVER } })),
     mcpImplementation: "builtin" as const,
   };
   const state = await loadState(args.locations.extensionRoot);
@@ -614,73 +600,6 @@ test("D-P3-12: a --partial update of a record that already drops its sse server 
       partialDegrade: "partialDegrade" in outcome ? outcome.partialDegrade : undefined,
     },
     { partition: "updated", partialDegrade: { kinds: ["mcpServers"], newlyDegraded: false } },
-  );
-});
-
-test("D-MB-06: a --partial update of an unreadable legacy sse record under Pi's built-in MCP reports the degrade as not new", async (t) => {
-  // arrange
-  const { cwd } = await createHermeticEnvironment(t, "update-swap-view-legacy-unreadable-");
-  const args = {
-    ...(await seedMcpRecordUpdate(cwd, {}, { mcpJson: { events: SSE_SERVER } })),
-    mcpImplementation: "builtin" as const,
-  };
-  const state = await loadState(args.locations.extensionRoot);
-  const installed = state.marketplaces.mp?.plugins.hello;
-  assert.ok(installed !== undefined);
-  delete installed.mcpServerConfigs;
-  installed.resources.mcpServers = ["events"];
-  await saveState(args.locations.extensionRoot, state);
-  const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args, partial: true });
-  assert.ok(!("partition" in preflight));
-
-  // act
-  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
-
-  // assert
-  assert.deepStrictEqual(
-    {
-      partition: outcome.partition,
-      partialDegrade: "partialDegrade" in outcome ? outcome.partialDegrade : undefined,
-    },
-    { partition: "updated", partialDegrade: { kinds: ["mcpServers"], newlyDegraded: false } },
-  );
-});
-
-test("D-MB-06 / SEV-03: a --partial update of an unreadable legacy stdio record that adds a server only the adapter blocks reports a new degrade under pi-mcp-adapter", async (t) => {
-  // arrange
-  const { cwd } = await createHermeticEnvironment(t, "update-swap-view-legacy-adapter-");
-  const args = {
-    ...(await seedMcpRecordUpdate(
-      cwd,
-      {},
-      {
-        mcpJson: {
-          tools: { command: "node" },
-          asker: { command: "node", bareElicitationCapability: true },
-        },
-      },
-    )),
-    mcpImplementation: "adapter" as const,
-  };
-  const state = await loadState(args.locations.extensionRoot);
-  const installed = state.marketplaces.mp?.plugins.hello;
-  assert.ok(installed !== undefined);
-  delete installed.mcpServerConfigs;
-  installed.resources.mcpServers = ["tools"];
-  await saveState(args.locations.extensionRoot, state);
-  const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args, partial: true });
-  assert.ok(!("partition" in preflight));
-
-  // act
-  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
-
-  // assert
-  assert.deepStrictEqual(
-    {
-      partition: outcome.partition,
-      partialDegrade: "partialDegrade" in outcome ? outcome.partialDegrade : undefined,
-    },
-    { partition: "updated", partialDegrade: { kinds: ["mcpServers"], newlyDegraded: true } },
   );
 });
 
@@ -714,7 +633,7 @@ test("D-P3-12: a degrading swap whose prepared state no longer records the marke
   assert.strictEqual(await readFile(args.locations.stateJsonPath, "utf8"), before);
 });
 
-test("MREC-01: a swap to a version without a bundle drops the recorded bundle flag", async (t) => {
+test("MREC-01: a swap to a version without a bundle records no bundle", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-bundle-drop-");
   const args = await seedMcpRecordUpdate(
@@ -734,12 +653,12 @@ test("MREC-01: a swap to a version without a bundle drops the recorded bundle fl
     {
       partition: outcome.partition,
       mcpServerConfigs: record?.mcpServerConfigs,
-      hasBundleFlag: record !== undefined && Object.hasOwn(record, "mcpBundle"),
+      mcpBundle: record?.mcpBundle,
     },
     {
       partition: "updated",
       mcpServerConfigs: [{ name: "server1", config: { command: "node", args: ["s.js"] } }],
-      hasBundleFlag: false,
+      mcpBundle: false,
     },
   );
 });
@@ -843,7 +762,7 @@ test("D-PG10-15: an all-success swap records the options the new version declare
   );
 });
 
-test("D-PG10-15: a swap to a version that declares no options removes the recorded options", async (t) => {
+test("D-PG10-15: a swap to a version that declares no options records null options", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-options-drop-");
   const args = await seedOptionsUpdate(
@@ -857,9 +776,60 @@ test("D-PG10-15: a swap to a version that declares no options removes the record
 
   // assert
   assert.deepStrictEqual(
-    { partition, hasUserConfig: record !== undefined && Object.hasOwn(record, "userConfig") },
-    { partition: "updated", hasUserConfig: false },
+    { partition, userConfig: record?.userConfig },
+    { partition: "updated", userConfig: null },
   );
+});
+
+test("GEN-05: an all-success swap to a version that declares nothing saves a record that loads back complete", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-01-02T00:00:00.000Z") });
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-complete-record-");
+  const marketplaceRoot = path.join(cwd, "mp-src");
+  await seedPathMarketplace({
+    cwd,
+    marketplaceRoot,
+    marketplaceName: "mp",
+    manifestPlugins: { hello: { version: "2.0.0", hasSkill: false } },
+    installedVersions: { hello: "1.0.0" },
+  });
+  const args = cascadeSwapArgs(cwd);
+  const state = await loadState(args.locations.extensionRoot);
+  const seeded = state.marketplaces.mp?.plugins.hello;
+  assert.ok(seeded !== undefined);
+  Object.assign(seeded, {
+    hookEntries: [{ event: "Stop" }],
+    mcpServerConfigs: PREVIOUS_MCP_SERVER_CONFIGS,
+    mcpBundle: true,
+    userConfig: { mode: MODE_OPTION },
+    dependencyDisabled: false,
+  });
+  await saveState(args.locations.extensionRoot, state);
+  const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args });
+  assert.ok(!("partition" in preflight));
+
+  // act
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+  assert.strictEqual(outcome.partition, "updated");
+  assert.deepStrictEqual(record, {
+    version: "2.0.0",
+    resolvedSource: path.join(marketplaceRoot, "plugins", "hello"),
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
+    dependencyDisabled: false,
+    compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
+    compatibilityBasis: "neutral",
+    resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
+    enabled: true,
+    provenance: "explicit",
+    installedAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-02T00:00:00.001Z",
+  });
 });
 
 /** Swaps `hello` to 2.0.0, which ships a hook, and returns the options of its routing entries. */
@@ -1123,14 +1093,16 @@ test("D-PG10-23: a failed swap keeps the previous options beside the intent mark
   );
 });
 
-test("D-P3-02: an all-success swap of a legacy record records the neutral verdict with its basis", async (t) => {
+test("D-P3-02: a failed swap keeps the neutral basis beside the intent mark", async (t) => {
   // arrange
-  const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-basis-");
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-basis-failure-");
   const args = await seedMcpRecordUpdate(
     cwd,
     {},
-    { mcpJson: { asker: { command: "node", bareElicitationCapability: true } } },
+    { mcpJson: { server1: { command: "node", args: ["s.js"] } } },
   );
+  await mkdir(args.locations.skillsTargetDir, { recursive: true });
+  await writeFile(path.join(args.locations.skillsTargetDir, "hello-tool"), "old-resource-tree");
   const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args });
   assert.ok(!("partition" in preflight));
 
@@ -1142,55 +1114,12 @@ test("D-P3-02: an all-success swap of a legacy record records the neutral verdic
   assert.deepStrictEqual(
     {
       partition: outcome.partition,
-      version: record?.version,
-      compatibility: record?.compatibility,
+      notes: record?.compatibility.notes,
       compatibilityBasis: record?.compatibilityBasis,
     },
-    {
-      partition: "updated",
-      version: "2.0.0",
-      compatibility: { installable: true, notes: [], supported: ["skills"], unsupported: [] },
-      compatibilityBasis: "neutral",
-    },
+    { partition: "failed", notes: ["update-in-progress"], compatibilityBasis: "neutral" },
   );
 });
-
-for (const { previous, kept } of [
-  { previous: { compatibilityBasis: "neutral" }, kept: "neutral" },
-  { previous: {}, kept: undefined },
-] as const) {
-  test(`D-P3-02: a failed swap keeps ${kept === undefined ? "no basis on a legacy record" : "the neutral basis"} beside the intent mark`, async (t) => {
-    // arrange
-    const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-basis-failure-");
-    const args = await seedMcpRecordUpdate(cwd, previous, {
-      mcpJson: { server1: { command: "node", args: ["s.js"] } },
-    });
-    await mkdir(args.locations.skillsTargetDir, { recursive: true });
-    await writeFile(path.join(args.locations.skillsTargetDir, "hello-tool"), "old-resource-tree");
-    const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args });
-    assert.ok(!("partition" in preflight));
-
-    // act
-    const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
-
-    // assert
-    const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
-    assert.deepStrictEqual(
-      {
-        partition: outcome.partition,
-        notes: record?.compatibility.notes,
-        compatibilityBasis: record?.compatibilityBasis,
-        hasCompatibilityBasis: record !== undefined && Object.hasOwn(record, "compatibilityBasis"),
-      },
-      {
-        partition: "failed",
-        notes: ["update-in-progress"],
-        compatibilityBasis: kept,
-        hasCompatibilityBasis: kept !== undefined,
-      },
-    );
-  });
-}
 
 /** Same-revision knobs (a reinstall's): neither the version nor the sha moves. */
 const SAME_REVISION_POLICY = {
@@ -1425,6 +1354,7 @@ async function seedUserEditedAgentUpdate(t: TestContext) {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   });
@@ -1479,10 +1409,8 @@ test("D-18-15: an overwrite policy commits over a previous agent file a user edi
       },
     ],
   });
-  assert.strictEqual(
-    await readFile(target, "utf8"),
-    `---\nname: hello:bot\ndescription: Agent from hello plugin\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - source description was missing or empty -- using fallback\n---\n\nBody.\n`,
-  );
+  const frontmatter = `---\nname: hello:bot\ndescription: Agent from hello plugin\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - source description was missing or empty -- using fallback\n---\n`;
+  assert.strictEqual(await readFile(target, "utf8"), `${frontmatter}\nBody.\n`);
   assert.deepStrictEqual(JSON.parse(await readFile(args.locations.agentsIndexPath, "utf8")), {
     schemaVersion: 1,
     agents: [
@@ -1499,6 +1427,9 @@ test("D-18-15: an overwrite policy commits over a previous agent file a user edi
         droppedFields: [],
         droppedTools: [],
         warnings: ["source description was missing or empty -- using fallback"],
+        ...sameGrantForms(frontmatter, [
+          "source description was missing or empty -- using fallback",
+        ]),
       },
     ],
   });
@@ -1509,7 +1440,10 @@ test("D-18-15: an overwrite policy commits over a previous agent file a user edi
     resolvedSource: pluginRoot,
     compatibility: { installable: true, notes: [], supported: ["agents"], unsupported: [] },
     compatibilityBasis: "neutral",
+    hookEntries: [],
     mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
     updatedAt: "2026-01-02T00:00:00.001Z",
   });
 });
@@ -2700,7 +2634,7 @@ const LEGACY_MCP_JSON_TEXT = `{
 }
 `;
 
-test("AMIG-02: a swap removes the plugin's marked mcp.json entries after the MCP commit and reports them after the stage notices", async () => {
+test("RMV-03: a swap leaves the plugin's marked mcp.json entries unchanged and reports the stage notices alone", async () => {
   await withHermeticHome(async () => {
     // arrange
     const cwd = await mkdtemp(path.join(tmpdir(), "update-swap-amig02-"));
@@ -2725,90 +2659,9 @@ test("AMIG-02: a swap removes the plugin's marked mcp.json entries after the MCP
         declaresMcp: { kind: "mcp", runEvery: "both" },
         constraint: undefined,
         declaresWorkflows: false,
-        mcpConfigNotices: [
-          PROJECT_COMMENTS_DROPPED,
-          { kind: "comments-dropped", scope: "project", file: "mcp.json" },
-        ],
-      });
-      assert.strictEqual(
-        await readFile(locations.mcpJsonPath, "utf8"),
-        '{\n  "mcpServers": {\n    "other": {\n      "command": "y"\n    }\n  }\n}\n',
-      );
-    } finally {
-      await rm(cwd, { recursive: true, force: true });
-    }
-  });
-});
-
-test("AMIG-02: a legacy removal that fails records an mcp phase failure and keeps both entries", async (t) => {
-  // A 0o555 directory stays writable for uid 0 with its default capabilities,
-  // so the removal would succeed.
-  if (!(await chmodDeniesThisProcess())) {
-    throw new Error(`this case cannot deny this process. ${CHMOD_DENIAL_HINT}`);
-  }
-
-  await withHermeticHome(async () => {
-    // arrange
-    const cwd = await mkdtemp(path.join(tmpdir(), "update-swap-amig02-failed-"));
-    try {
-      const { locations, pluginRoot, args } = await prepareMcpUpdate(cwd, COMMENTED_ADAPTER_TEXT);
-      const lockedDirectory = path.join(cwd, "locked");
-      await mkdir(lockedDirectory);
-      await writeFile(path.join(lockedDirectory, "mcp.json"), LEGACY_MCP_JSON_TEXT);
-      await symlink(path.join(lockedDirectory, "mcp.json"), locations.mcpJsonPath);
-      t.after(async () => {
-        await chmod(lockedDirectory, 0o700).catch(() => undefined);
-      });
-      await chmod(lockedDirectory, 0o555);
-      const preflight = await preflightOf(args);
-
-      // act
-      const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
-      await chmod(lockedDirectory, 0o700);
-
-      // assert
-      assert.ok(outcome.partition === "failed");
-      const failureMsg = outcome.phaseFailures?.[0]?.msg ?? "";
-      assert.match(failureMsg, /^EACCES: permission denied, open '.*\/locked\/mcp\.json\.\d+'$/);
-      assert.deepStrictEqual(outcome, {
-        partition: "failed",
-        name: "hello",
-        fromVersion: "1.0.0",
-        toVersion: "2.0.0",
-        notes: [
-          'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.',
-          `mcp: ${failureMsg}`,
-        ],
-        reasons: ["rollback partial"],
-        phaseFailures: [{ phase: "mcp", msg: failureMsg }],
-        declaresAgents: false,
-        declaresMcp: false,
-        declaresWorkflows: false,
         mcpConfigNotices: [PROJECT_COMMENTS_DROPPED],
       });
       assert.strictEqual(await readFile(locations.mcpJsonPath, "utf8"), LEGACY_MCP_JSON_TEXT);
-      assert.deepStrictEqual(JSON.parse(await readFile(locations.mcpAdapterJsonPath, "utf8")), {
-        mcpServers: {
-          mine: { command: "my-server" },
-          plugin_hello_server1_: {
-            command: "node",
-            args: ["s.js"],
-            env: {
-              CLAUDE_PLUGIN_ROOT: pluginRoot,
-              CLAUDE_PLUGIN_DATA: path.join(locations.dataRoot, "mp", "hello"),
-            },
-            directTools: "search",
-            toolPrefix: "mcp",
-            requestTimeoutMs: 1800000,
-            lifecycle: "lazy-keep-alive",
-            _piClaudeMarketplace: {
-              plugin: "hello",
-              marketplace: "mp",
-              defaultFields: { requestTimeoutMs: 1800000, lifecycle: "lazy-keep-alive" },
-            },
-          },
-        },
-      });
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -3148,7 +3001,8 @@ async function seedEarlierOrdinaryAgentUpdate(t: TestContext, prefix: string) {
   const pluginRoot = path.join(marketplaceRoot, "plugins", "hello");
   const sourcePath = path.join(pluginRoot, "agents", "bot.md");
   const target = path.join(locations.agentsDir, "pi-claude-marketplace-hello-bot.md");
-  const earlierBytes = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nasync: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\nBody.\n`;
+  const earlierFrontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nasync: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  const earlierBytes = `${earlierFrontmatter}\nBody.\n`;
   await mkdir(locations.agentsDir, { recursive: true });
   await writeFile(target, earlierBytes);
   const earlierRow = {
@@ -3162,6 +3016,7 @@ async function seedEarlierOrdinaryAgentUpdate(t: TestContext, prefix: string) {
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...sameGrantForms(earlierFrontmatter),
   };
   const indexBytes = JSON.stringify({ schemaVersion: 1, agents: [earlierRow] });
   await writeFile(locations.agentsIndexPath, indexBytes);
@@ -3188,10 +3043,8 @@ async function assertOrdinaryAgentRegenerated(
   fixture: Awaited<ReturnType<typeof seedEarlierOrdinaryAgentUpdate>>,
 ): Promise<void> {
   const { args, sourcePath, target } = fixture;
-  assert.strictEqual(
-    await readFile(target, "utf8"),
-    `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\nBody.\n`,
-  );
+  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  assert.strictEqual(await readFile(target, "utf8"), `${frontmatter}\nBody.\n`);
   assert.deepStrictEqual(JSON.parse(await readFile(args.locations.agentsIndexPath, "utf8")), {
     schemaVersion: 1,
     agents: [
@@ -3208,6 +3061,7 @@ async function assertOrdinaryAgentRegenerated(
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(frontmatter),
       },
     ],
   });
@@ -3224,7 +3078,10 @@ function ordinaryAgentRecord(
     resolvedSource: fixture.pluginRoot,
     compatibility: { installable: true, notes: [], supported: ["agents"], unsupported: [] },
     compatibilityBasis: "neutral",
+    hookEntries: [],
     mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
     updatedAt,
   };
 }
@@ -3309,6 +3166,7 @@ test("D-PG3-03 / NFR-3: an update whose workflows commit fails keeps its intent 
         supported: [],
         unsupported: [],
       },
+      hookEntries: [],
       updatedAt: "2026-01-02T00:00:00.001Z",
     },
   );

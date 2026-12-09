@@ -15,10 +15,10 @@
 //      nothing, so a scope with nothing to rewrite never takes the lock and
 //      a scope with no index stays absent. It reads each candidate's file and
 //      counts the row only when the locked pass would change it: the file
-//      passes containment and starts with a stored block, or is a legacy file
-//      that translates. A row the locked pass leaves (an edited, missing, or
-//      foreign file, a malformed stored form, or any row of an index with a
-//      corrupt row) would otherwise take the lock again at every load.
+//      passes containment and starts with a stored block. A row the locked
+//      pass leaves (an edited, missing, or foreign file, a malformed stored
+//      form, or any row of an index with a corrupt row) would otherwise take
+//      the lock again at every load.
 //   2. `rewriteAgentGrantForms` runs under the caller's state lock (this
 //      bridge cannot take it) and calls the caller's `assertLockHeld` before
 //      each rename and before the index save, so a lock lost on the way
@@ -29,9 +29,10 @@
 //      inside `<scopeRoot>/agents/` and is named `<generatedName>.md`. Both
 //      stored forms must carry the `---` frame and the generated marker before
 //      the recorded one is matched or the active one written (AG-4). Rows
-//      arrive as `AgentsIndexRow` (AGENTIDXFORM-01), so a row that records an
-//      implementation stores that implementation's form. A row whose pair the
-//      load could not read arrives without stored forms.
+//      arrive as `AgentsIndexRow` (AGENTIDXFORM-01), so every row records an
+//      implementation and stores that implementation's form. A row whose pair
+//      the load could not read is an AG-4 corruption, so its scope is left
+//      (T-04-13). A row whose two stored blocks are the same is no swap.
 //   4. A file is rewritten only when it starts with the recorded block byte
 //      for byte; a file that starts with the active block only gets its row
 //      fixed; anything else (edited by the user, missing, foreign) is left
@@ -41,10 +42,10 @@
 //      target (NFR-1), never as a temporary file inside the watched agents
 //      folder. The index is saved last, so a failure before the save heals at
 //      the next load.
-//   6. A row written before the index stored forms (P4-DC-06) gets its forms
-//      from `legacy-grant-form.ts` under the lock, then the same swap; a
-//      translation that gives up records the adapter form only, so the row
-//      is not retried at every load.
+//   6. A row that stores no grant forms is never translated (RMV-05): the
+//      load drops it as a corruption, so its file and its scope's other rows
+//      stay as they are, and only `reset` rebuilds an index an earlier
+//      release wrote.
 //   7. Silent: the locked pass debug-logs every row it leaves, and
 //      `needsAgentGrantRewrite` debug-logs a candidate whose target fails
 //      containment or whose file it cannot read. Both write on the `mcp`
@@ -64,9 +65,7 @@ import { errorMessage, StateLockCompromisedError } from "../../shared/errors.ts"
 import { cleanupStaging } from "../../shared/fs-utils.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 
-import { deriveLegacyGrantForms } from "./legacy-grant-form.ts";
 import { GENERATED_AGENT_MARKER } from "./marker.ts";
-import { isMcpAsyncWarning } from "./mcp-async-warning.ts";
 
 import type { McpImplementationId } from "../../domain/mcp-implementation.ts";
 import type { AgentGrantForm, AgentsIndexRow } from "../../persistence/agents-index-io.ts";
@@ -94,20 +93,27 @@ interface FormSwap {
 /**
  * The swap when the row stores the active form. AG-11 / GRANTFORMGAP-01: a
  * row may store no form for the active implementation; it then has no swap.
+ * RMV-05: neither has a row whose two blocks are the same, so its file and
+ * row stay as they are.
  */
 function swapTo(
   recorded: AgentGrantForm,
   active: AgentGrantForm | undefined,
 ): FormSwap | undefined {
-  return active === undefined ? undefined : { recorded, active };
+  if (active === undefined || active.frontmatter === recorded.frontmatter) {
+    return undefined;
+  }
+
+  return { recorded, active };
 }
 
 /**
  * A row's stored forms when the row records another form than `active` and
- * stores the active one. The recorded form is always stored (AGENTIDXFORM-01).
+ * stores a different active one. The recorded form is always stored
+ * (AGENTIDXFORM-01).
  */
 function storedSwap(row: AgentsIndexRow, active: McpImplementationId): FormSwap | undefined {
-  if (row.mcpImplementation === undefined || row.mcpImplementation === active) {
+  if (row.mcpImplementation === active) {
     return undefined;
   }
 
@@ -117,23 +123,6 @@ function storedSwap(row: AgentsIndexRow, active: McpImplementationId): FormSwap 
     case "builtin":
       return swapTo(row.mcpForms.builtin, row.mcpForms.adapter);
   }
-}
-
-/**
- * P4-DC-06: a row written before the index stored forms, under Pi's built-in
- * MCP. Its file holds the adapter form, and every such agent with MCP grants
- * carries the adapter async warning, so no file is read before the lock.
- */
-function isLegacyCandidate(row: AgentsIndexRow, active: McpImplementationId): boolean {
-  return (
-    active === "builtin" &&
-    row.mcpImplementation === undefined &&
-    row.warnings.some((warning) => isMcpAsyncWarning(warning, "adapter"))
-  );
-}
-
-function isCandidate(row: AgentsIndexRow, active: McpImplementationId): boolean {
-  return storedSwap(row, active) !== undefined || isLegacyCandidate(row, active);
 }
 
 /** AG-4: a block this bridge wrote opens and closes with `---` and carries the marker. */
@@ -184,16 +173,8 @@ function hasCorruptRow(locations: ScopedLocations, corruptions: readonly string[
   return true;
 }
 
-/**
- * Whether the locked pass changes this candidate's row given its file text:
- * a file that starts with a stored block, or a legacy file that translates.
- */
-function changesRow(row: AgentsIndexRow, active: McpImplementationId, text: string): boolean {
-  const swap = storedSwap(row, active);
-  if (swap === undefined) {
-    return deriveLegacyGrantForms(text, row) !== undefined;
-  }
-
+/** Whether the locked pass changes a candidate's row: its file starts with a stored block. */
+function changesRow(swap: FormSwap, text: string): boolean {
   const held = heldForm(swap, text);
   return held === "recorded" || held === "active";
 }
@@ -208,13 +189,14 @@ async function isRewritable(
   row: AgentsIndexRow,
   active: McpImplementationId,
 ): Promise<boolean> {
-  if (!isCandidate(row, active)) {
+  const swap = storedSwap(row, active);
+  if (swap === undefined) {
     return false;
   }
 
   try {
     await assertRowContained(locations, row);
-    return changesRow(row, active, await readFile(row.targetPath, "utf8"));
+    return changesRow(swap, await readFile(row.targetPath, "utf8"));
   } catch (err) {
     hookDebugLog(
       `agent ${row.generatedName}: grant rewrite check skipped: ${errorMessage(err)}`,
@@ -227,9 +209,8 @@ async function isRewritable(
 /**
  * MGRT-01: true when the locked pass would change some row of the scope's
  * agents index: a row that records another grant form than `active`, stores
- * the active one, and whose file starts with a stored block, or a legacy row
- * whose file a built-in session translates (P4-DC-06). Reads without the
- * lock; a missing index is no work, and nothing is created.
+ * the active one, and whose file starts with a stored block. Reads without
+ * the lock; a missing index is no work, and nothing is created.
  */
 export async function needsAgentGrantRewrite(
   locations: ScopedLocations,
@@ -306,37 +287,14 @@ async function swapFile(
   return rowForActive(row, run.active, swap);
 }
 
-/**
- * P4-DC-06: a legacy row gets its forms from its file's text, then the same
- * swap to the built-in form. A translation that gives up records the adapter
- * form only, so the row is not a candidate again.
- */
-async function translateLegacyFile(
+/** Rewrites one candidate row after containment; throws when containment or the read fails. */
+async function rewriteCandidate(
   run: RewriteRun,
   row: AgentsIndexRow,
-  text: string,
+  swap: FormSwap,
 ): Promise<AgentsIndexRow> {
-  const recorded = deriveLegacyGrantForms(text, row);
-  if (recorded === undefined) {
-    hookDebugLog(`agent ${row.generatedName}: the legacy file is not a generated agent`, "mcp");
-    return row;
-  }
-
-  const swap = storedSwap(recorded, "builtin");
-  if (swap === undefined) {
-    hookDebugLog(`agent ${row.generatedName}: no exact built-in translation`, "mcp");
-    return recorded;
-  }
-
-  return swapFile(run, recorded, swap, text);
-}
-
-/** Rewrites one candidate row after containment; throws when containment or the read fails. */
-async function rewriteCandidate(run: RewriteRun, row: AgentsIndexRow): Promise<AgentsIndexRow> {
   await assertRowContained(run.locations, row);
-  const text = await readFile(row.targetPath, "utf8");
-  const swap = storedSwap(row, run.active);
-  return swap === undefined ? translateLegacyFile(run, row, text) : swapFile(run, row, swap, text);
+  return swapFile(run, row, swap, await readFile(row.targetPath, "utf8"));
 }
 
 /**
@@ -344,12 +302,13 @@ async function rewriteCandidate(run: RewriteRun, row: AgentsIndexRow): Promise<A
  * lost state lock ends the pass instead (D-06).
  */
 async function rewriteRow(run: RewriteRun, row: AgentsIndexRow): Promise<AgentsIndexRow> {
-  if (!isCandidate(row, run.active)) {
+  const swap = storedSwap(row, run.active);
+  if (swap === undefined) {
     return row;
   }
 
   try {
-    return await rewriteCandidate(run, row);
+    return await rewriteCandidate(run, row, swap);
   } catch (err) {
     if (err instanceof StateLockCompromisedError) {
       throw err;

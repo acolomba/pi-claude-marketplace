@@ -13,6 +13,8 @@ import {
 } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 
+import { PLAIN_BLOCK, sameGrantForms } from "./agent-grant-seeds.ts";
+
 import type { AgentsIndex } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-schema.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { TestContext } from "node:test";
@@ -48,6 +50,7 @@ async function seedIndexRow(
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   };
@@ -165,6 +168,7 @@ test("refuses a foreign index claim with no target file in both preview and stag
       pluginDataDir: path.join(locations.dataRoot, "catalog", "acme"),
       agentsDirs: [agentsDir],
       options: undefined,
+      mcpGrantForms: { active: "none", declaredMcpServers: {} },
     }),
     assertOwnershipRefusal,
   );

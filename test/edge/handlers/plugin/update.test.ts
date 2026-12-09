@@ -254,6 +254,12 @@ function seededRecord(plugin: SeededPlugin): Record<string, unknown> {
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -275,15 +281,12 @@ async function seedMarketplace(opts: {
   const marketplaceRoot = path.join(opts.workspace.cwd, `${opts.marketplace}-src-${opts.scope}`);
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: opts.marketplace,
-      owner: { name: "seed-owner" },
-      plugins: opts.plugins.map((p) => ({ name: p.name, source: `./plugins/${p.name}` })),
-    }),
-    "utf8",
-  );
+  const catalog = JSON.stringify({
+    name: opts.marketplace,
+    owner: { name: "seed-owner" },
+    plugins: opts.plugins.map((p) => ({ name: p.name, source: `./plugins/${p.name}` })),
+  });
+  await writeFile(manifestPath, catalog, "utf8");
   const plugins: Record<string, unknown> = {};
   for (const plugin of opts.plugins) {
     await seedPluginTree(marketplaceRoot, plugin, opts.sourceVersion);
@@ -300,6 +303,7 @@ async function seedMarketplace(opts: {
       addedFromCwd: opts.workspace.cwd,
       manifestPath,
       marketplaceRoot,
+      lastSuccessfulManifest: catalog,
       plugins,
     },
   );

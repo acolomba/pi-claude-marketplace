@@ -1034,7 +1034,7 @@ function recordedSourcePin(record: {
  * NOT delete the record, because the record is what owns those artifacts.
  *
  * The state phase inside `runInstallLedger` rebuilds the record from a fresh
- * object literal that never names `dependencyDisabled` (LOAD-02 / D-06-02),
+ * object literal that writes `dependencyDisabled: false` (LOAD-02 / D-06-02),
  * so a member re-enabled through this phase has the LOAD-02 consequence
  * marker (`dependencyDisabled`) cleared in the same write with no code of its
  * own needed here.

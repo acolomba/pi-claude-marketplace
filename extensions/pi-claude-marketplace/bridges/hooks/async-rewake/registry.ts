@@ -961,16 +961,15 @@ async function reapOrphan(tableEntry: PidTableEntry, probes: OrphanProbes): Prom
 
 /**
  * SIGKILLs the process group an orphan leads, so the kill also reaches what
- * the hook's shell started (../process-group.ts). A process that leads no
- * group, such as one an earlier release spawned in Pi's group, gets the kill
- * alone.
+ * the hook's shell started (../process-group.ts). Its callers kill only a
+ * process whose marker names the recorded dispatch, which they read on Linux
+ * alone; off Windows every async hook is spawned `detached` and starts as a
+ * group leader. A marked process that no longer leads a group, because it
+ * moved itself with setpgid, is left alone, and its row stays until it exits
+ * (D-62-05).
  */
 function killOrphanGroup(pid: number, probes: OrphanProbes): void {
-  try {
-    probes.killProbe(-pid, "SIGKILL");
-  } catch {
-    probes.killProbe(pid, "SIGKILL");
-  }
+  probes.killProbe(-pid, "SIGKILL");
 }
 
 // ──────────────────────────────────────────────────────────────────────────

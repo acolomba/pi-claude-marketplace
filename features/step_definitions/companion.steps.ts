@@ -1,8 +1,9 @@
 /**
  * @fileoverview Steps about the companion extensions of a profile Pi:
  * starting it with the companions a scenario names (HAR-01, D-CF1-15), in a
- * trusted or an untrusted project (D-CF1-07, HAR-06), and starting it as a
- * pi-subagents background child with no companion (D-BG-10).
+ * trusted or an untrusted project (D-CF1-07, HAR-06), in a subdirectory of the
+ * project whose name the scenario chooses, and starting it as a pi-subagents
+ * background child with no companion (D-BG-10).
  *
  * Each companion loads from the `pi.extensions` entry of its package in the
  * optional peer cache, at the declared floor. A companion that loaded lists
@@ -30,17 +31,23 @@ import type { ScenarioWorld } from "../support/world.ts";
 const UNTRUSTED_START_TIMEOUT_MS = 2 * PROFILE_PI_START_TIMEOUT_MS;
 
 // Starts the profile Pi with the companions `table` names, trusting the
-// project or not, and asserts that each companion loaded. The world loads
-// them in a fixed order, whatever order the table names them in (HAR-01).
+// project or not, in `workingSubdirectory` of the project when one is named,
+// and asserts that each companion loaded. The world loads them in a fixed
+// order, whatever order the table names them in (HAR-01).
 async function startWithCompanions(
   world: ScenarioWorld,
   table: DataTable,
   trust: "trusted" | "untrusted",
+  workingSubdirectory?: string,
 ): Promise<void> {
   const [header, ...rows] = table.raw();
   assert.deepStrictEqual(header, ["companion"]);
   const names = rows.map(([name]) => parseCompanionName(name ?? ""));
-  await world.usePiWithProfile({ companions: names, trust });
+  await world.usePiWithProfile({
+    companions: names,
+    trust,
+    ...(workingSubdirectory === undefined ? {} : { workingSubdirectory }),
+  });
   const { response } = await world.pi.request({ type: "get_commands" });
   const commands = listedCommands(response);
   const companions = await Promise.all(names.map((name) => resolveCompanion(name)));
@@ -71,6 +78,15 @@ Given(
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, table: DataTable) {
     await startWithCompanions(this, table, "trusted");
+  },
+);
+
+// The subdirectory holds no trust-requiring resource, so Pi trusts it.
+Given(
+  "pi runs in the project subdirectory {string} with the scripted model and these companions:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, name: string, table: DataTable) {
+    await startWithCompanions(this, table, "trusted", name);
   },
 );
 

@@ -49,6 +49,12 @@ function pluginRecord(overrides: PluginRecordOverrides = {}): PluginInstallRecor
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     ...overrides,
   };
 }
@@ -112,6 +118,7 @@ async function installedEnvironment(testContext: TestContext): Promise<Installed
       addedFromCwd: environment.cwd,
       manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
       marketplaceRoot,
+      lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
       plugins: { [plugin]: record },
     }),
     mcpImplementation: "adapter",
@@ -649,40 +656,6 @@ test("VER-01: an undeclared git plugin whose warm mirror moved to a new commit l
   });
 });
 
-test("GV-02: an undeclared git plugin recorded as sha- at its warm mirror's commit lists as installed", async (testContext) => {
-  // arrange
-  const composeInstalledListRow = await loadComposeInstalledListRow();
-  const environment = await installedEnvironment(testContext);
-  const { head } = await seedWarmMirror(locationsFor("project", environment.cwd), WARM_URL, {
-    name: "warm-plugin",
-  });
-  const entry: ManifestPluginEntry = { name: "warm-plugin", source: WARM_URL };
-  const recordedVersion = `sha-${head.slice(0, 12)}`;
-
-  // act
-  const row = await composeInstalledListRow({
-    ...environment,
-    pluginName: "warm-plugin",
-    pluginScope: "project",
-    marketplaceScope: "project",
-    marketplace: environment.marketplaceFor(pluginRecord({ version: recordedVersion }), {
-      plugin: "warm-plugin",
-      scope: "project",
-    }),
-    lookup: { kind: "declared", entry },
-  });
-
-  // assert
-  assert.deepStrictEqual(row, {
-    status: "installed",
-    name: "warm-plugin",
-    dependencies: [],
-    version: recordedVersion,
-    severity: "info",
-    needsReload: false,
-  });
-});
-
 test("a git plugin with no mirror and no entry version lists as installed", async (testContext) => {
   // arrange
   const composeInstalledListRow = await loadComposeInstalledListRow();
@@ -746,6 +719,74 @@ test("GV-01: a pinned plugin directory entry with no mirror matches its record's
     version: "1.0.0-0123456789ab",
     severity: "info",
     needsReload: false,
+  });
+});
+
+test("GV-01: a plugin directory entry pinned at the commit its record holds lists as installed, though the record's version lacks the pin", async (testContext) => {
+  // arrange
+  const composeInstalledListRow = await loadComposeInstalledListRow();
+  const environment = await installedEnvironment(testContext);
+  const pin = "0123456789abcdef0123456789abcdef01234567";
+  const entry: ManifestPluginEntry = {
+    name: "cold-plugin",
+    source: { source: "url", url: WARM_URL, sha: pin },
+    version: "1.0.0",
+  };
+
+  // act
+  const row = await composeInstalledListRow({
+    ...environment,
+    pluginName: "cold-plugin",
+    pluginScope: "project",
+    marketplaceScope: "project",
+    marketplace: environment.marketplaceFor(pluginRecord({ version: "1.0.0", resolvedSha: pin }), {
+      plugin: "cold-plugin",
+      scope: "project",
+      name: "anthropic-plugin-directory",
+    }),
+    lookup: { kind: "declared", entry },
+  });
+
+  // assert
+  assert.deepStrictEqual(row, {
+    status: "installed",
+    name: "cold-plugin",
+    dependencies: [],
+    version: "1.0.0",
+    severity: "info",
+    needsReload: false,
+  });
+});
+
+test("GV-01: a plugin directory entry pinned at another commit than its record holds lists as upgradable", async (testContext) => {
+  // arrange
+  const composeInstalledListRow = await loadComposeInstalledListRow();
+  const environment = await installedEnvironment(testContext);
+  const entry: ManifestPluginEntry = {
+    name: "cold-plugin",
+    source: { source: "url", url: WARM_URL, sha: "0123456789abcdef0123456789abcdef01234567" },
+    version: "1.0.0",
+  };
+
+  // act
+  const row = await composeInstalledListRow({
+    ...environment,
+    pluginName: "cold-plugin",
+    pluginScope: "project",
+    marketplaceScope: "project",
+    marketplace: environment.marketplaceFor(
+      pluginRecord({ version: "1.0.0", resolvedSha: "fedcba9876543210fedcba9876543210fedcba98" }),
+      { plugin: "cold-plugin", scope: "project", name: "anthropic-plugin-directory" },
+    ),
+    lookup: { kind: "declared", entry },
+  });
+
+  // assert
+  assert.deepStrictEqual(row, {
+    status: "upgradable",
+    name: "cold-plugin",
+    reasons: [],
+    version: "1.0.0",
   });
 });
 
@@ -1031,47 +1072,6 @@ for (const { mcpImplementation, expectedRow } of [
     assert.deepStrictEqual(row, expectedRow);
   });
 }
-
-test("D-P3-10: an installed row over a record whose staged server is a ws server carries no MCP dependency", async (testContext) => {
-  // arrange
-  const composeInstalledListRow = await loadComposeInstalledListRow();
-  const environment = await installedEnvironment(testContext);
-  const record: PluginInstallRecord = {
-    ...pluginRecord({
-      resources: {
-        agents: [],
-        hooks: [],
-        mcpServers: ["live"],
-        prompts: [],
-        skills: [],
-        workflows: [],
-      },
-    }),
-    resolvedSource: path.join(environment.marketplaceRoot, "alpha"),
-    mcpServerConfigs: [{ name: "live", config: { type: "ws", url: "wss://mcp.example.com/ws" } }],
-  };
-
-  // act
-  const row = await composeInstalledListRow({
-    ...environment,
-    pluginName: "alpha",
-    pluginScope: "user",
-    marketplaceScope: "user",
-    marketplace: environment.marketplaceFor(record),
-    lookup: { kind: "declared", entry: manifestEntry() },
-  });
-
-  // assert
-  assert.deepStrictEqual(row, {
-    status: "installed",
-    name: "alpha",
-    dependencies: [],
-    version: "1.0.0",
-    description: "Alpha plugin.",
-    severity: "info",
-    needsReload: false,
-  });
-});
 
 test("D-P3-10 / D-MB-07: an installed row under Pi's built-in MCP carries the server the adapter did not stage", async (testContext) => {
   // arrange

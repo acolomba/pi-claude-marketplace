@@ -1,14 +1,22 @@
 /**
  * @fileoverview Pins the run-token projections of a cause chain entry: the
  * `{uuid}` and `{clone key}` tokens that stand for a clone's random staging
- * folder and a plugin mirror's key, the recorded error token of a dropped
- * connection, and the `{git output}` token that stands for git's own output.
+ * folder and a plugin mirror's key, the recorded error tokens of a dropped
+ * connection and of a refused `mcp-adapter.json` write, the `{git output}`
+ * token that stands for git's own output, and the `{newer schema version}`
+ * token of a `found` field and of the generation a warning or refusal text
+ * names.
  */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { projectGitOutputLines, projectTokens } from "../../features/lib/run-tokens.ts";
+import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  MCP_ADAPTER_WRITE_ERROR_TOKEN,
+  projectGitOutputLines,
+  projectTokens,
+} from "../../features/lib/run-tokens.ts";
 
 import type { RunTokens } from "../../features/lib/run-tokens.ts";
 
@@ -25,6 +33,50 @@ function runTokens(overrides: Partial<RunTokens> = {}): RunTokens {
     ...overrides,
   };
 }
+
+test("GEN-02: projects a found generation one past this build's as the newer schema version", () => {
+  // arrange
+  const newer = String(STATE_SCHEMA_VERSION + 1);
+
+  // act
+  const projected = projectTokens("found", newer, runTokens());
+
+  // assert
+  assert.strictEqual(projected, "{newer schema version}");
+});
+
+test("GEN-02: keeps any other found generation, and the newer one under another key", () => {
+  // arrange
+  const newer = String(STATE_SCHEMA_VERSION + 1);
+
+  // act
+  const projected = [
+    projectTokens("found", String(STATE_SCHEMA_VERSION), runTokens()),
+    projectTokens("found", "999", runTokens()),
+    projectTokens("tallyFailures", newer, runTokens()),
+  ];
+
+  // assert
+  assert.deepStrictEqual(projected, [String(STATE_SCHEMA_VERSION), "999", newer]);
+});
+
+test("GEN-02: projects the newer generation a text names, and no other number", () => {
+  // arrange
+  const newer = STATE_SCHEMA_VERSION + 1;
+  const text =
+    `user scope skipped: this release does not read its state.json (schema version ${newer}). ` +
+    `Not schema version ${newer}0, schema version ${STATE_SCHEMA_VERSION}, or ${newer} alone.`;
+
+  // act
+  const projected = projectTokens("", text, runTokens());
+
+  // assert
+  assert.strictEqual(
+    projected,
+    "user scope skipped: this release does not read its state.json (schema version {newer schema version}). " +
+      `Not schema version ${newer}0, schema version ${STATE_SCHEMA_VERSION}, or ${newer} alone.`,
+  );
+});
 
 test("projects a lowercase UUID in a cause chain entry, one that starts with a digit included", () => {
   // arrange
@@ -101,6 +153,28 @@ test("projects the recorded words of a dropped connection in any key", () => {
     projected,
     "fatal: unable to access 'https://{git host}/acme/tools.git/': {dropped connection error}",
   );
+});
+
+test("D-PG10-25: projects a refused mcp-adapter.json write cut to its file with any temporary number", () => {
+  // arrange
+  const tokens = runTokens({
+    errors: new Map([
+      [
+        MCP_ADAPTER_WRITE_ERROR_TOKEN,
+        "EACCES: permission denied, open '/sandbox/project/.pi/mcp-adapter.json.1'",
+      ],
+    ]),
+  });
+
+  // act
+  const projected = projectTokens(
+    "causeChain",
+    "EACCES: permission denied, open 'mcp-adapter.json.3570111672'",
+    tokens,
+  );
+
+  // assert
+  assert.strictEqual(projected, MCP_ADAPTER_WRITE_ERROR_TOKEN);
 });
 
 test("reads git's output in a cause chain entry as the git output token", () => {

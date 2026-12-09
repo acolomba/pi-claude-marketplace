@@ -735,16 +735,13 @@ void (true satisfies IsExact<
   never
 >);
 
-// D-04-03: schemaVersion 3 IS an on-disk migration, and it is the whole of it:
-// a required `provenance` field that `ensurePluginProvenance` fills with its
-// truthful default ("explicit") on every record that lacks it, before
-// validation runs. A fourth member means another such migration and lands
-// here deliberately, with its own fill and its own default stated.
-void (true satisfies IsExact<ExtensionState["schemaVersion"], 1 | 2 | 3>);
+// GEN-01: a record carries the one generation this build reads and writes.
+// Raising it is a deliberate edit here.
+void (true satisfies IsExact<ExtensionState["schemaVersion"], 4>);
 
 test("COMPAT-01: the default state declares the current schema version", () => {
   // arrange
-  const expected = 3;
+  const expected = 4;
 
   // act
   const declaredSchemaVersion = DEFAULT_STATE.schemaVersion;
@@ -753,6 +750,6 @@ test("COMPAT-01: the default state declares the current schema version", () => {
   assert.strictEqual(
     declaredSchemaVersion,
     expected,
-    "COMPAT-01 / D-04-03: a first-load state.json is written at schemaVersion 3, the version the provenance migration introduced.",
+    "COMPAT-01 / GEN-01: a first-load state.json is written at schemaVersion 4, the one generation this build reads and writes.",
   );
 });

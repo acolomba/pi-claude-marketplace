@@ -95,7 +95,7 @@
 // outcome owned by test/orchestrators/plugin/list-flow.test.ts.
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import https from "node:https";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -228,6 +228,7 @@ async function recordMarketplace(
     addedFromCwd: workspace.cwd,
     manifestPath,
     marketplaceRoot,
+    lastSuccessfulManifest: await readFile(manifestPath, "utf8"),
     plugins,
   });
 }

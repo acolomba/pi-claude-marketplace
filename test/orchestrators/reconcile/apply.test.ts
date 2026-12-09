@@ -72,10 +72,13 @@ import { createPluginTransportContext } from "../../../extensions/pi-claude-mark
 import { createUninstallOperation } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import {
   createApplyReconcile,
+  createRebuildScopePass,
   createScopeDependencyInstall,
+  reportApplyPasses,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts";
 import { buildScopeSatisfactionVerdict } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/dependency-verdict.ts";
 import { planReconcile } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/plan.ts";
+import { RECONCILE_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/reconcile.messaging.ts";
 import { emptyReconcilePlan } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import { loadConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import { mergeScopeConfigs } from "../../../extensions/pi-claude-marketplace/persistence/config-merge.ts";
@@ -83,6 +86,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
@@ -111,10 +115,13 @@ import type { ParsedSource } from "../../../extensions/pi-claude-marketplace/dom
 import type { PluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type { GitOps } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type * as ApplyOrchestrator from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts";
-import type { ReconcileStateReader } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/read-pass.ts";
+import type {
+  ReconcileStateReader,
+  ScopePassAccumulators,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/read-pass.ts";
 import type {
   ApplyReconcileOptions,
-  McpMigrationStep,
+  McpLoadStep,
   ReconcilePlan,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import type {
@@ -550,12 +557,15 @@ function pluginRecord(seed: RecordSeed): PluginRecord {
       workflows: [],
     },
     enabled: seed.enabled ?? true,
-    ...(seed.dependencyDisabled !== undefined && {
-      dependencyDisabled: seed.dependencyDisabled,
-    }),
     provenance: "explicit",
     installedAt: RECORDED_AT,
     updatedAt: RECORDED_AT,
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: seed.dependencyDisabled ?? false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -609,6 +619,7 @@ function marketplaceRecord(options: {
     manifestPath: options.manifestPath,
     marketplaceRoot: options.marketplaceRoot,
     plugins: { ...(options.plugins ?? {}) },
+    lastSuccessfulManifest: JSON.stringify({ name: options.marketplace, plugins: [] }),
   };
 }
 
@@ -637,7 +648,7 @@ async function seedLayerScope(
   await writeUnder(project.baseConfigJsonPath, layers.base(marketplaceRoot));
   await writeUnder(project.localConfigJsonPath, layers.local(marketplaceRoot));
   await seedState(project, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: marketplaceRecord({
         cwd,
@@ -805,7 +816,7 @@ async function seedCommentedAdapterScope(
     ]),
   );
   await seedState(project, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: marketplaceRecord({
         cwd,
@@ -867,7 +878,12 @@ test("apply.ts exposes the reconcile factories and no composed value", async () 
   const exportNames = Object.keys(applyModule);
 
   // assert
-  assert.deepStrictEqual(exportNames, ["createApplyReconcile", "createScopeDependencyInstall"]);
+  assert.deepStrictEqual(exportNames, [
+    "createApplyReconcile",
+    "createRebuildScopePass",
+    "createScopeDependencyInstall",
+    "reportApplyPasses",
+  ]);
 });
 
 describe("applyReconcile", () => {
@@ -910,7 +926,7 @@ describe("applyReconcile", () => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "invalid-base");
     const seeded: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "should-stay": marketplaceRecord({
           cwd,
@@ -1006,7 +1022,7 @@ describe("applyReconcile", () => {
     );
     await writeUnder(user.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await seedState(user, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "user-mp": marketplaceRecord({
           cwd,
@@ -1070,7 +1086,7 @@ describe("applyReconcile", () => {
         }),
       );
       await seedState(project, {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {},
       });
       const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
@@ -1117,9 +1133,9 @@ describe("applyReconcile", () => {
       project.baseConfigJsonPath,
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } } }),
     );
-    await seedState(project, { schemaVersion: 3, marketplaces: {} });
+    await seedState(project, { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     const competingState: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1159,7 +1175,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     const unreachable = new GitCommandError(
@@ -1214,7 +1230,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1266,10 +1282,10 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
-  test("APPLYTHROW-01: an invalid GitHub base address stops the pass after a removal and an MCP move, and both are reported before the throw", async (t) => {
+  test("APPLYTHROW-01 / IL-2: an invalid GitHub base address stops the pass after a removal, and the MCP load step's notice and the removal are reported before the throw", async (t) => {
     // arrange: the removal of `mp` runs before the add of `remote-mp`, whose
-    // clone fails on the variable, so the pass throws after the removal and
-    // the MCP move have committed.
+    // clone fails on the variable, so the pass throws after the MCP load step
+    // and the removal have committed.
     const { cwd, project } = await createHermeticScopes(t, "apply-throw");
     const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
       hello: { skill: "clean" },
@@ -1279,7 +1295,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { "remote-mp": { source: "acme/remote" } } }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1294,14 +1310,11 @@ describe("applyReconcile", () => {
         }),
       },
     });
-    const migrateMcpEntries: McpMigrationStep = async (input) => {
-      input.rows.push({
-        kind: "moved",
+    const mcpLoadStep: McpLoadStep = async (input) => {
+      input.notices.push({
+        kind: "comments-dropped",
         scope: input.scope,
-        plugin: "hello",
-        marketplace: "mp",
-        from: "srv",
-        to: "plugin_hello_srv_",
+        file: "mcp-adapter.json",
       });
       await Promise.resolve();
     };
@@ -1323,22 +1336,13 @@ describe("applyReconcile", () => {
       cwd,
       scope: "project",
       gitOps,
-      migrateMcpEntries,
+      mcpLoadStep,
     });
 
     // assert
     await assert.rejects(pass, (err: unknown) => err === invalid);
     assert.deepStrictEqual(notifications, [
-      {
-        message:
-          "Plugin MCP servers moved from mcp.json to mcp-adapter.json.\n" +
-          "\n" +
-          "Moved to mcp-adapter.json:\n" +
-          "  srv -> plugin_hello_srv_ (hello) [project]\n" +
-          "The new names reset what pi-mcp-adapter keeps for each server name: sign in again to servers that use OAuth, and approve project servers again. Until you reload, pi-mcp-adapter can still show the old names.\n" +
-          "/reload to pick up changes",
-        severity: "info",
-      },
+      COMMENTS_REMOVED_NOTICE,
       {
         message:
           "● mp [project] (removed)\n" +
@@ -1360,7 +1364,7 @@ describe("applyReconcile", () => {
       project.baseConfigJsonPath,
       configBytes({ marketplaces: { "remote-mp": { source: "acme/remote" } } }),
     );
-    await seedState(project, { schemaVersion: 3, marketplaces: {} });
+    await seedState(project, { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     const invalid = new InvalidGitHubBaseUrlError(
       "PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL",
       "scheme",
@@ -1395,7 +1399,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1474,7 +1478,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1538,7 +1542,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1606,7 +1610,7 @@ describe("applyReconcile", () => {
       "orphan",
     ]);
     assert.equal(afterSecond.marketplaces["mp"]?.plugins["keeper"]?.enabled, true);
-    assert.equal(afterSecond.marketplaces["mp"]?.plugins["keeper"]?.dependencyDisabled, undefined);
+    assert.equal(afterSecond.marketplaces["mp"]?.plugins["keeper"]?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -1623,7 +1627,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1691,7 +1695,7 @@ describe("applyReconcile", () => {
       pluginRoot: path.join(marketplaceRoot, "plugins", "keeper"),
     });
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1709,7 +1713,7 @@ describe("applyReconcile", () => {
       },
     });
     const competingState: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1790,7 +1794,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1850,7 +1854,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -1912,7 +1916,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2075,7 +2079,7 @@ describe("applyReconcile", () => {
       skills: ["kept-tool"],
     });
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2194,7 +2198,7 @@ describe("applyReconcile", () => {
         configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
       );
       await seedState(project, {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: marketplaceRecord({
             cwd,
@@ -2269,7 +2273,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2334,7 +2338,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2386,7 +2390,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2460,7 +2464,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2528,7 +2532,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2590,7 +2594,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2655,7 +2659,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2731,7 +2735,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2784,7 +2788,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "canonical-name": marketplaceRecord({
           cwd,
@@ -2835,8 +2839,8 @@ describe("applyReconcile", () => {
       marketplaces: { "declared-name": { source: source.marketplaceRoot } },
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
-    const initialState = {
-      schemaVersion: 3 as const,
+    const initialState: ExtensionState = {
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         zeta: marketplaceRecord({
           cwd,
@@ -2895,7 +2899,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -2959,7 +2963,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3021,7 +3025,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3073,7 +3077,7 @@ describe("applyReconcile", () => {
         }),
       );
       await seedState(project, {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: marketplaceRecord({
             cwd,
@@ -3190,7 +3194,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3284,7 +3288,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3340,7 +3344,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3409,7 +3413,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3486,7 +3490,7 @@ describe("applyReconcile", () => {
         }),
       );
       await seedState(project, {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: marketplaceRecord({
             cwd,
@@ -3542,7 +3546,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3639,7 +3643,7 @@ describe("applyReconcile", () => {
         }),
       );
       await seedState(project, {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           mp: marketplaceRecord({
             cwd,
@@ -3690,7 +3694,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3763,7 +3767,7 @@ describe("applyReconcile", () => {
       supported: ["skills"],
     });
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3883,7 +3887,7 @@ describe("applyReconcile", () => {
       }),
     );
     const seeded: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -3941,7 +3945,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4019,7 +4023,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4089,7 +4093,7 @@ describe("applyReconcile", () => {
     await writeUnder(project.baseConfigJsonPath, baseBytes);
     await writeUnder(project.localConfigJsonPath, localBytes);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         tools: marketplaceRecord({
           cwd,
@@ -4149,7 +4153,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         tools: marketplaceRecord({
           cwd,
@@ -4206,7 +4210,7 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "claude-plugins-official": marketplaceRecord({
           cwd,
@@ -4248,12 +4252,12 @@ describe("applyReconcile", () => {
     });
     await writeUnder(project.baseConfigJsonPath, projectConfig);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(user.baseConfigJsonPath, userConfig);
     await seedState(user, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(path.join(project.scopeRoot, "unrelated.txt"), "project bytes\n");
@@ -4285,7 +4289,7 @@ describe("applyReconcile", () => {
     assert.equal(projectUpdatedAt >= startedAt && projectUpdatedAt <= completedAt, true);
     assert.equal(userUpdatedAt >= startedAt && userUpdatedAt <= completedAt, true);
     assert.deepStrictEqual(projectState, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "p-mp": {
           ...marketplaceRecord({
@@ -4302,7 +4306,7 @@ describe("applyReconcile", () => {
       },
     });
     assert.deepStrictEqual(userState, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "u-mp": {
           ...marketplaceRecord({
@@ -4353,7 +4357,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { "remote-mp": { source: "acme/proj" } } }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(
@@ -4361,7 +4365,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { "remote-mp": { source: "acme/user" } } }),
     );
     await seedState(user, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     const { gitOps, clonedUrls } = createRemoteGitOps({
@@ -4413,7 +4417,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
@@ -4451,7 +4455,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { "p-mp": { source: projectSource.marketplaceRoot } } }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(
@@ -4459,7 +4463,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { "u-mp": { source: userSource.marketplaceRoot } } }),
     );
     const userState: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     };
     await seedState(user, userState);
@@ -4493,7 +4497,7 @@ describe("applyReconcile", () => {
     const declaration = configBytes({ marketplaces: {}, plugins: {} });
     await writeUnder(project.baseConfigJsonPath, declaration);
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     const stateBytes = await readFile(project.stateJsonPath, "utf8");
@@ -4536,7 +4540,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       // D-13: an old stamp gates nothing and stays as written.
       lastReconciledExtensionVersion: "0.0.0",
       marketplaces: {
@@ -4639,7 +4643,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4688,7 +4692,7 @@ describe("applyReconcile", () => {
     const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {});
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4738,7 +4742,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4813,7 +4817,7 @@ describe("applyReconcile", () => {
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await writeUnder(user.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     const projectRecorded: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4826,7 +4830,7 @@ describe("applyReconcile", () => {
       },
     };
     const userRecorded: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -4950,7 +4954,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
     );
     const competingState: ExtensionState = {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5006,7 +5010,7 @@ describe("applyReconcile", () => {
     );
     const declaration = await readFile(project.baseConfigJsonPath, "utf8");
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5074,7 +5078,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5136,7 +5140,7 @@ describe("applyReconcile", () => {
     ]);
     const record = await recordFor(project, "mp", "deploy-kit");
     assert.equal(record?.enabled, false);
-    assert.equal(Object.hasOwn(record ?? {}, "dependencyDisabled"), false);
+    assert.equal(record?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -5156,7 +5160,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5208,7 +5212,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5250,7 +5254,7 @@ describe("applyReconcile", () => {
     ]);
     const record = await recordFor(project, "mp", "deploy-kit");
     assert.equal(record?.enabled, false);
-    assert.equal(Object.hasOwn(record ?? {}, "dependencyDisabled"), false);
+    assert.equal(record?.dependencyDisabled, false);
     assert.equal(await readFile(project.stateJsonPath, "utf8"), stateBytes);
     assert.equal((await stat(project.stateJsonPath)).mtimeMs, stateModifiedAt);
     assert.deepStrictEqual(clonedUrls(), []);
@@ -5273,7 +5277,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5305,10 +5309,8 @@ describe("applyReconcile", () => {
     // assert
     const record = await recordFor(project, "mp", "deploy-kit");
     assert.equal(record?.enabled, true);
-    // A key-presence check, not a truthiness one: the contract is that the
-    // marker is GONE, and a key left behind set to false would read as a
-    // record this check is still responsible for.
-    assert.equal(Object.hasOwn(record ?? {}, "dependencyDisabled"), false);
+    // The re-materialized record clears the marker to the literal `false`.
+    assert.equal(record?.dependencyDisabled, false);
     assert.deepStrictEqual(notifications, [
       {
         message:
@@ -5347,7 +5349,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         [directory]: marketplaceRecord({
           cwd,
@@ -5416,7 +5418,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5500,7 +5502,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5583,7 +5585,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5672,7 +5674,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5726,9 +5728,9 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(
       {
         alfaEnabled: alfa?.enabled,
-        alfaMarked: Object.hasOwn(alfa ?? {}, "dependencyDisabled"),
+        alfaMarked: alfa?.dependencyDisabled,
         bravoEnabled: bravo?.enabled,
-        bravoMarked: Object.hasOwn(bravo ?? {}, "dependencyDisabled"),
+        bravoMarked: bravo?.dependencyDisabled,
       },
       { alfaEnabled: true, alfaMarked: false, bravoEnabled: true, bravoMarked: false },
     );
@@ -5759,7 +5761,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5815,7 +5817,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5873,7 +5875,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5918,7 +5920,7 @@ describe("applyReconcile", () => {
     ]);
     const record = await recordFor(project, "mp", "deploy-kit");
     assert.equal(record?.enabled, true);
-    assert.equal(Object.hasOwn(record ?? {}, "dependencyDisabled"), false);
+    assert.equal(record?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -5945,7 +5947,7 @@ describe("applyReconcile", () => {
     );
     const declaration = await readFile(project.baseConfigJsonPath, "utf8");
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -5992,7 +5994,7 @@ describe("applyReconcile", () => {
     assert.equal(secretsVault?.enabled, true);
     const deployKit = await recordFor(project, "mp", "deploy-kit");
     assert.equal(deployKit?.enabled, true);
-    assert.equal(Object.hasOwn(deployKit ?? {}, "dependencyDisabled"), false);
+    assert.equal(deployKit?.dependencyDisabled, false);
     assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), declaration);
     assert.equal(await pathExists(project.localConfigJsonPath), false);
     assert.deepStrictEqual(clonedUrls(), []);
@@ -6017,7 +6019,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6081,7 +6083,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6169,7 +6171,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6230,7 +6232,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6278,7 +6280,7 @@ describe("applyReconcile", () => {
     ]);
     const deployKit = await recordFor(project, "mp", "deploy-kit");
     assert.equal(deployKit?.enabled, true);
-    assert.equal(Object.hasOwn(deployKit ?? {}, "dependencyDisabled"), false);
+    assert.equal(deployKit?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -6298,7 +6300,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6342,7 +6344,7 @@ describe("applyReconcile", () => {
     ]);
     const deployKit = await recordFor(project, "mp", "deploy-kit");
     assert.equal(deployKit?.enabled, true);
-    assert.equal(Object.hasOwn(deployKit ?? {}, "dependencyDisabled"), false);
+    assert.equal(deployKit?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -6372,7 +6374,7 @@ describe("applyReconcile", () => {
       "---\nname: app-tool\ndescription: installed app\n---\n",
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6435,9 +6437,9 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(
       {
         appEnabled: app?.enabled,
-        appMarked: Object.hasOwn(app ?? {}, "dependencyDisabled"),
+        appMarked: app?.dependencyDisabled,
         libEnabled: lib?.enabled,
-        libMarked: Object.hasOwn(lib ?? {}, "dependencyDisabled"),
+        libMarked: lib?.dependencyDisabled,
       },
       { appEnabled: true, appMarked: false, libEnabled: true, libMarked: false },
     );
@@ -6460,7 +6462,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6556,7 +6558,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6623,7 +6625,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6688,7 +6690,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6755,7 +6757,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6828,7 +6830,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6904,7 +6906,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -6951,7 +6953,7 @@ describe("applyReconcile", () => {
     assert.equal(helper?.provenance, "dependency");
     const deployKit = await recordFor(project, "mp", "deploy-kit");
     assert.equal(deployKit?.enabled, true);
-    assert.equal(Object.hasOwn(deployKit ?? {}, "dependencyDisabled"), false);
+    assert.equal(deployKit?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -6971,7 +6973,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7040,7 +7042,7 @@ describe("applyReconcile", () => {
     assert.equal(secretsVault?.provenance, "dependency");
     const deployKit = await recordFor(project, "mp", "deploy-kit");
     assert.equal(deployKit?.enabled, true);
-    assert.equal(Object.hasOwn(deployKit ?? {}, "dependencyDisabled"), false);
+    assert.equal(deployKit?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -7071,7 +7073,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7129,8 +7131,8 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(
       records.map((record) => [record?.enabled, record?.dependencyDisabled]),
       [
-        [true, undefined],
-        [true, undefined],
+        [true, false],
+        [true, false],
         [false, true],
       ],
     );
@@ -7153,7 +7155,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7210,7 +7212,7 @@ describe("applyReconcile", () => {
     assert.ok(message.includes("state.json (failed)"));
     const deployKit = await recordFor(project, "mp", "deploy-kit");
     assert.equal(deployKit?.enabled, true);
-    assert.equal(Object.hasOwn(deployKit ?? {}, "dependencyDisabled"), false);
+    assert.equal(deployKit?.dependencyDisabled, false);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -7232,7 +7234,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7292,7 +7294,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7338,7 +7340,7 @@ describe("applyReconcile", () => {
       ["app", "core", "vault"].map((plugin) => recordFor(project, "mp", plugin)),
     );
     assert.deepStrictEqual(
-      records.map((record) => [record?.enabled, Object.hasOwn(record ?? {}, "dependencyDisabled")]),
+      records.map((record) => [record?.enabled, record?.dependencyDisabled]),
       [
         [true, false],
         [true, false],
@@ -7364,7 +7366,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7445,7 +7447,7 @@ describe("applyReconcile", () => {
         }),
       );
       await seedState(project, {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           alpha: marketplaceRecord({
             cwd,
@@ -7570,7 +7572,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         alpha: marketplaceRecord({
           cwd,
@@ -7589,7 +7591,7 @@ describe("applyReconcile", () => {
       },
     });
     await seedState(user, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         beta: marketplaceRecord({
           cwd,
@@ -7676,7 +7678,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7750,7 +7752,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -7818,7 +7820,7 @@ describe("applyReconcile", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -8381,9 +8383,9 @@ describe("applyReconcile", () => {
     ]);
     verifyBoundary();
   });
-  test("AMIG-01: the MCP move runs once per scope after the read pass and before the plan is applied", async (t) => {
+  test("D-PG10-25: the MCP load step runs once per scope after the read pass and before the plan is applied", async (t) => {
     // arrange
-    const { cwd, project } = await createHermeticScopes(t, "mcp-move-position");
+    const { cwd, project } = await createHermeticScopes(t, "mcp-step-position");
     const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
       gone: { skill: "clean" },
     });
@@ -8392,7 +8394,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -8411,11 +8413,10 @@ describe("applyReconcile", () => {
     const completionCache = createCompletionCache();
     const uninstallPlugin = t.mock.fn(createUninstallOperation(hooksRouting, completionCache));
     const calls: unknown[] = [];
-    const migrateMcpEntries: McpMigrationStep = async (input) => {
+    const mcpLoadStep: McpLoadStep = async (input) => {
       const state = await loadState(locationsFor(input.scope, cwd).extensionRoot);
       calls.push({
         scope: input.scope,
-        plannedUninstalls: input.plan?.pluginsToUninstall.map((planned) => planned.plugin),
         recorded: Object.keys(state.marketplaces["mp"]?.plugins ?? {}),
         uninstallsBefore: uninstallPlugin.mock.callCount(),
       });
@@ -8433,7 +8434,7 @@ describe("applyReconcile", () => {
       hooksRouting,
       completionCache,
       uninstallPlugin,
-      migrateMcpEntries,
+      mcpLoadStep,
     });
 
     // assert
@@ -8449,18 +8450,8 @@ describe("applyReconcile", () => {
       },
     ]);
     assert.deepStrictEqual(calls, [
-      {
-        scope: "project",
-        plannedUninstalls: ["gone"],
-        recorded: ["gone"],
-        uninstallsBefore: 0,
-      },
-      {
-        scope: "user",
-        plannedUninstalls: undefined,
-        recorded: [],
-        uninstallsBefore: 1,
-      },
+      { scope: "project", recorded: ["gone"], uninstallsBefore: 0 },
+      { scope: "user", recorded: [], uninstallsBefore: 1 },
     ]);
     assert.deepStrictEqual(
       uninstallPlugin.mock.calls.map(
@@ -8471,17 +8462,17 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
-  test("AMIG-01: the MCP move runs with no plan when the scope's configuration is invalid", async (t) => {
+  test("CFG-03 / D-PG10-25: the MCP load step runs when the scope's configuration is invalid", async (t) => {
     // arrange
-    const { cwd, project } = await createHermeticScopes(t, "mcp-move-invalid-config");
+    const { cwd, project } = await createHermeticScopes(t, "mcp-step-invalid-config");
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(project.baseConfigJsonPath, "{");
     const calls: unknown[] = [];
-    const migrateMcpEntries: McpMigrationStep = async (input) => {
-      calls.push({ scope: input.scope, plan: input.plan });
+    const mcpLoadStep: McpLoadStep = async (input) => {
+      calls.push(input.scope);
       await Promise.resolve();
     };
 
@@ -8495,7 +8486,7 @@ describe("applyReconcile", () => {
       cwd,
       scope: "project",
       gitOps,
-      migrateMcpEntries,
+      mcpLoadStep,
     });
 
     // assert
@@ -8512,17 +8503,17 @@ describe("applyReconcile", () => {
         severity: "error",
       },
     ]);
-    assert.deepStrictEqual(calls, [{ scope: "project", plan: undefined }]);
+    assert.deepStrictEqual(calls, ["project"]);
     verifyBoundary();
   });
 
-  test("AMIG-01: the MCP move does not run for a scope whose read pass threw", async (t) => {
+  test("WR-01 / D-PG10-25: the MCP load step does not run for a scope whose read pass threw", async (t) => {
     // arrange
-    const { cwd, project } = await createHermeticScopes(t, "mcp-move-read-pass-threw");
+    const { cwd, project } = await createHermeticScopes(t, "mcp-step-read-pass-threw");
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
     await writeUnder(project.stateJsonPath, "{ not json");
     const calls: unknown[] = [];
-    const migrateMcpEntries: McpMigrationStep = async (input) => {
+    const mcpLoadStep: McpLoadStep = async (input) => {
       calls.push(input.scope);
       await Promise.resolve();
     };
@@ -8537,7 +8528,7 @@ describe("applyReconcile", () => {
       cwd,
       scope: "project",
       gitOps,
-      migrateMcpEntries,
+      mcpLoadStep,
     });
 
     // assert
@@ -8558,9 +8549,9 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
-  test("NFR-2: a throwing MCP move becomes one warning notice before the cascade, which still follows", async (t) => {
+  test("NFR-2 / D-PG10-25: a throwing MCP step becomes a failed mcp-adapter.json block in the cascade, and the apply goes on", async (t) => {
     // arrange
-    const { cwd, project } = await createHermeticScopes(t, "mcp-move-throws");
+    const { cwd, project } = await createHermeticScopes(t, "mcp-step-throws");
     const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
       gone: { skill: "clean" },
     });
@@ -8569,7 +8560,7 @@ describe("applyReconcile", () => {
       configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: {} }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -8584,12 +8575,15 @@ describe("applyReconcile", () => {
         }),
       },
     });
-    const migrateMcpEntries: McpMigrationStep = async () => {
+    const mcpLoadStep: McpLoadStep = async () => {
       await Promise.resolve();
-      throw new Error(`cannot read ${path.join(cwd, ".pi", "mcp.json")}`);
+      throw Object.assign(
+        new Error(`EACCES: permission denied, open '${project.mcpAdapterJsonPath}'`),
+        { code: "EACCES" },
+      );
     };
 
-    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
     const { gitOps } = createOfflineGitOps();
 
     // act
@@ -8599,27 +8593,26 @@ describe("applyReconcile", () => {
       cwd,
       scope: "project",
       gitOps,
-      migrateMcpEntries,
+      mcpLoadStep,
     });
 
     // assert
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "Plugin MCP servers in mcp.json need attention.\n" +
+          "Some operations have failed.\n" +
           "\n" +
-          "Left in mcp.json:\n" +
-          "  The project-scope move stopped: cannot read mcp.json. The next /reload tries again.",
-        severity: "warning",
-      },
-      {
-        message:
+          "⊘ mcp-adapter.json [project] (failed) {permission denied}\n" +
+          "  ⊘ mcp-adapter.json (failed) {permission denied}\n" +
+          "    cause: EACCES: permission denied, open 'mcp-adapter.json'\n" +
+          "\n" +
           "● mp [project]\n" +
           "  ○ gone v1.0.0 (uninstalled)\n" +
           "\n" +
-          "Reconcile: 1 success\n" +
+          "Reconcile: 2 failures, 1 success\n" +
           "\n" +
           "/reload to pick up changes",
+        severity: "error",
       },
     ]);
     assert.deepStrictEqual(
@@ -8629,22 +8622,19 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
-  test("AMIG-03 / D-08: the migration notice precedes the apply-empty advisory when reconcile has no outcome", async (t) => {
+  test("D-08 / D-PG10-25: the MCP load step's notices precede the apply-empty advisory", async (t) => {
     // arrange
-    const { cwd, project } = await createHermeticScopes(t, "mcp-move-alone");
+    const { cwd, project } = await createHermeticScopes(t, "mcp-step-alone");
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces: {} }));
-    const migrateMcpEntries: McpMigrationStep = async (input) => {
-      input.rows.push({
-        kind: "moved",
+    const mcpLoadStep: McpLoadStep = async (input) => {
+      input.notices.push({
+        kind: "comments-dropped",
         scope: input.scope,
-        plugin: "hello",
-        marketplace: "mp",
-        from: "srv",
-        to: "plugin_hello_srv_",
+        file: "mcp-adapter.json",
       });
       await Promise.resolve();
     };
@@ -8659,23 +8649,11 @@ describe("applyReconcile", () => {
       cwd,
       scope: "project",
       gitOps,
-      migrateMcpEntries,
+      mcpLoadStep,
     });
 
     // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message:
-          "Plugin MCP servers moved from mcp.json to mcp-adapter.json.\n" +
-          "\n" +
-          "Moved to mcp-adapter.json:\n" +
-          "  srv -> plugin_hello_srv_ (hello) [project]\n" +
-          "The new names reset what pi-mcp-adapter keeps for each server name: sign in again to servers that use OAuth, and approve project servers again. Until you reload, pi-mcp-adapter can still show the old names.\n" +
-          "/reload to pick up changes",
-        severity: "info",
-      },
-      APPLY_EMPTY_NOTICE,
-    ]);
+    assert.deepStrictEqual(notifications, [COMMENTS_REMOVED_NOTICE, APPLY_EMPTY_NOTICE]);
     verifyBoundary();
   });
 });
@@ -8758,7 +8736,7 @@ async function seedConvergenceScope(
     }),
   );
   await seedState(project, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: marketplaceRecord({
         cwd,
@@ -9236,9 +9214,9 @@ describe("applyReconcile catalog convergence", () => {
       },
     ]);
     assert.deepStrictEqual(await recordStates(project, ["alib", "bapp", "cdep"]), [
-      ["2.0.0", true, undefined],
-      ["2.0.0", true, undefined],
-      ["1.0.0", true, undefined],
+      ["2.0.0", true, false],
+      ["2.0.0", true, false],
+      ["1.0.0", true, false],
     ]);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
@@ -9331,10 +9309,10 @@ describe("applyReconcile catalog convergence", () => {
       },
     ]);
     assert.deepStrictEqual(await recordStates(project, ["alib", "xapp", "ycore", "cdep"]), [
-      ["2.0.0", true, undefined],
-      ["1.0.0", true, undefined],
-      ["1.0.0", true, undefined],
-      ["1.0.0", true, undefined],
+      ["2.0.0", true, false],
+      ["1.0.0", true, false],
+      ["1.0.0", true, false],
+      ["1.0.0", true, false],
     ]);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
@@ -9368,9 +9346,9 @@ describe("applyReconcile catalog convergence", () => {
       },
     ]);
     assert.deepStrictEqual(await recordStates(project, ["alib", "bapp", "cdep"]), [
-      ["2.0.0", true, undefined],
-      ["2.0.0", true, undefined],
-      ["1.0.0", true, undefined],
+      ["2.0.0", true, false],
+      ["2.0.0", true, false],
+      ["1.0.0", true, false],
     ]);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
@@ -9413,7 +9391,7 @@ describe("applyReconcile catalog convergence", () => {
     ]);
     assert.deepStrictEqual(await recordStates(project, ["alib", "ycore", "cdep"]), [
       ["1.0.0", false, true],
-      ["1.0.0", true, undefined],
+      ["1.0.0", true, false],
       [undefined, undefined, undefined],
     ]);
     assert.deepStrictEqual(clonedUrls(), []);
@@ -9936,33 +9914,6 @@ describe("applyReconcile catalog convergence", () => {
     verifyBoundary();
   });
 
-  test("MREC-01: a legacy held-down record whose enable fails after its pin refresh stays without recorded MCP servers", async (t) => {
-    // arrange -- `widget` 1.1.0 declares the `echo` server; the record predates the field
-    const { cwd, project, marketplaceRoot } = await seedConvergenceScope(t, "deferred-mcp-legacy", {
-      ...coShippedSeed({ enabled: false, dependencyDisabled: true }),
-      trees: { widget: { skill: "clean", mcpServer: true }, zcore: { skill: "clean" } },
-    });
-    await declareEnabled(project, cwd, ["widget", "zcore"]);
-    await unreadableSkill(marketplaceRoot, "widget");
-    const before = await recordFor(project, "mp", "widget");
-    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-    const { gitOps } = createOfflineGitOps();
-
-    // act
-    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message:
-          "A plugin operation has failed.\n\n● mp [project]\n  ● zcore v1.0.0 → v2.0.0 (updated)\n  ⊘ widget v1.0.0 → v1.1.0 (failed) {unreadable}\n\nReconcile: 1 failure, 1 success\n\n/reload to pick up changes",
-        severity: "error",
-      },
-    ]);
-    assert.deepStrictEqual(await recordFor(project, "mp", "widget"), before);
-    verifyBoundary();
-  });
-
   for (const { title, label, recorded } of [
     {
       title:
@@ -9974,9 +9925,9 @@ describe("applyReconcile catalog convergence", () => {
     },
     {
       title:
-        "D-PG10-15: a legacy held-down record whose enable fails after its pin refresh stays without recorded options",
-      label: "deferred-options-legacy",
-      recorded: undefined,
+        "D-PG10-15: a held-down record whose enable fails after its pin refresh gets back its null options",
+      label: "deferred-options-null",
+      recorded: null,
     },
   ]) {
     test(title, async (t) => {
@@ -10004,13 +9955,11 @@ describe("applyReconcile catalog convergence", () => {
           },
         }),
       );
-      if (recorded !== undefined) {
-        const seeded = await loadState(project.extensionRoot);
-        const seededWidget = seeded.marketplaces.mp?.plugins.widget;
-        assert.ok(seededWidget !== undefined);
-        seededWidget.userConfig = recorded;
-        await saveState(project.extensionRoot, seeded);
-      }
+      const seeded = await loadState(project.extensionRoot);
+      const seededWidget = seeded.marketplaces.mp?.plugins.widget;
+      assert.ok(seededWidget !== undefined);
+      seededWidget.userConfig = recorded;
+      await saveState(project.extensionRoot, seeded);
 
       await unreadableSkill(marketplaceRoot, "widget");
       const before = await recordFor(project, "mp", "widget");
@@ -10313,7 +10262,7 @@ describe("applyReconcile catalog convergence", () => {
           "/reload to pick up changes",
       },
     ]);
-    assert.deepStrictEqual(await recordStates(project, ["widget"]), [["1.1.0", true, undefined]]);
+    assert.deepStrictEqual(await recordStates(project, ["widget"]), [["1.1.0", true, false]]);
     verifyBoundary();
   });
 
@@ -10383,8 +10332,8 @@ describe("applyReconcile catalog convergence", () => {
         },
       ],
       expectedStates: [
-        ["1.1.0", true, undefined],
-        ["2.0.0", true, undefined],
+        ["1.1.0", true, false],
+        ["2.0.0", true, false],
       ],
     },
     {
@@ -10395,7 +10344,7 @@ describe("applyReconcile catalog convergence", () => {
       expectedNotifications: SPLIT_MOVE_DECLINED,
       expectedStates: [
         ["1.0.0", false, true],
-        ["1.0.0", true, undefined],
+        ["1.0.0", true, false],
       ],
     },
     {
@@ -10406,7 +10355,7 @@ describe("applyReconcile catalog convergence", () => {
       expectedNotifications: SPLIT_MOVE_DECLINED,
       expectedStates: [
         ["1.0.0", false, true],
-        ["1.0.0", true, undefined],
+        ["1.0.0", true, false],
       ],
     },
     {
@@ -10421,9 +10370,9 @@ describe("applyReconcile catalog convergence", () => {
         },
       ],
       expectedStates: [
-        ["1.1.0", true, undefined],
-        ["2.0.0", true, undefined],
-        ["1.0.0", true, undefined],
+        ["1.1.0", true, false],
+        ["2.0.0", true, false],
+        ["1.0.0", true, false],
       ],
     },
     {
@@ -10434,8 +10383,8 @@ describe("applyReconcile catalog convergence", () => {
       expectedNotifications: SPLIT_MOVE_DECLINED_AFTER_INSTALL,
       expectedStates: [
         ["1.0.0", false, true],
-        ["1.0.0", true, undefined],
-        ["1.0.0", true, undefined],
+        ["1.0.0", true, false],
+        ["1.0.0", true, false],
       ],
     },
     {
@@ -10446,8 +10395,8 @@ describe("applyReconcile catalog convergence", () => {
       expectedNotifications: SPLIT_MOVE_DECLINED_AFTER_INSTALL,
       expectedStates: [
         ["1.0.0", false, true],
-        ["1.0.0", true, undefined],
-        ["1.0.0", true, undefined],
+        ["1.0.0", true, false],
+        ["1.0.0", true, false],
       ],
     },
   ] as const) {
@@ -11292,7 +11241,7 @@ describe("createScopeDependencyInstall", () => {
     assert.equal(await pathExists(project.stateJsonPath), false);
   });
 
-  test("reports nothing for a scope whose config is invalid", async (t) => {
+  test("CFG-03: reports apply's failed row for a scope whose config is invalid and installs nothing", async (t) => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "scope-step-invalid-config");
     await writeUnder(project.baseConfigJsonPath, "{");
@@ -11301,7 +11250,50 @@ describe("createScopeDependencyInstall", () => {
     const scopeInstall = await runStep(scopeDependencyInstall(), cwd, () => true);
 
     // assert
-    assert.deepStrictEqual(scopeInstall, { rows: [], mcpConfigNotices: [] });
+    const [row, ...rest] = scopeInstall.rows;
+    assert.deepStrictEqual(rest, []);
+    assert.equal(row?.status, "failed");
+    const { cause, ...fields } = row;
+    assert.deepStrictEqual(fields, {
+      status: "failed",
+      name: "claude-plugins.json",
+      reasons: ["invalid manifest"],
+      severity: "error",
+      needsReload: false,
+    });
+    assert.match(cause?.message ?? "", /^JSON parse failed: /);
+    assert.deepStrictEqual(scopeInstall.mcpConfigNotices, []);
+  });
+
+  test("D-NBC-06: reports the missing base config's failed row and leaves the selected dependency uninstalled", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeployKitScope(t, "scope-step-missing-base", {
+      "deploy-kit": { dependencies: ["secrets-vault"], skill: "clean" },
+      "secrets-vault": { skill: "clean" },
+    });
+    await rm(project.baseConfigJsonPath);
+
+    // act
+    const scopeInstall = await runStep(scopeDependencyInstall(), cwd, () => true);
+
+    // assert
+    assert.deepStrictEqual(scopeInstall, {
+      rows: [
+        {
+          status: "failed",
+          name: "claude-plugins.json",
+          reasons: ["not found"],
+          cause: new Error(
+            "The base config (claude-plugins.json) is missing, so applying the configs would remove plugins or marketplaces that state.json records. Nothing was changed. Restore claude-plugins.json, or run /claude:plugin reset --scope project --keep-data to write it from state.json.",
+          ),
+          severity: "error",
+          needsReload: false,
+        },
+      ],
+      mcpConfigNotices: [],
+    });
+    assert.equal(await recordFor(project, "mp", "secrets-vault"), undefined);
+    assert.equal(await pathExists(project.baseConfigJsonPath), false);
   });
 
   test("D-PL2-11: a refused install reports the failed row apply reports, with its cause", async (t) => {
@@ -11495,7 +11487,7 @@ async function seedGitHubPluginScope(
     }),
   );
   await seedState(project, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: marketplaceRecord({
         cwd,
@@ -11689,7 +11681,7 @@ describe("D-SG-18 / D-SG-22: apply's plugin transport context", () => {
       }),
     );
     await seedState(project, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: marketplaceRecord({
           cwd,
@@ -11796,6 +11788,357 @@ describe("D-SG-18 / D-SG-22: apply's plugin transport context", () => {
       },
       { made: 0, probes: 1, rows: ["secrets-vault@mp failed", "secrets-vault@mp failed"] },
     );
+    verifyBoundary();
+  });
+});
+
+// ─── D-NBC-04: the reset command's rebuild pass and its report ──────────────
+
+interface DeclaredScope {
+  readonly cwd: string;
+  readonly project: ScopedLocations;
+  /** The bytes of `claude-plugins.json` as written. */
+  readonly baseBytes: string;
+}
+
+/**
+ * A project scope whose base config declares the path marketplace `mp` and
+ * `declared`, and whose state records `mp` with the `recorded` plugins.
+ */
+async function seedDeclaredScope(
+  t: TestContext,
+  label: string,
+  trees: Readonly<Record<string, PluginTree>>,
+  declared: Readonly<Record<string, { readonly enabled?: boolean }>>,
+  recorded: Readonly<Record<string, Omit<RecordSeed, "pluginRoot">>> = {},
+): Promise<DeclaredScope> {
+  const { cwd, project } = await createHermeticScopes(t, label);
+  const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(
+    cwd,
+    "mp-src",
+    "mp",
+    trees,
+  );
+  const baseBytes = configBytes({
+    marketplaces: { mp: { source: marketplaceRoot } },
+    plugins: declared,
+  });
+  await writeUnder(project.baseConfigJsonPath, baseBytes);
+  await seedState(project, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      mp: marketplaceRecord({
+        cwd,
+        scope: "project",
+        marketplace: "mp",
+        rawSource: marketplaceRoot,
+        manifestPath,
+        marketplaceRoot,
+        plugins: Object.fromEntries(
+          Object.entries(recorded).map(([plugin, record]) => [
+            plugin,
+            pluginRecord({ ...record, pluginRoot: path.join(marketplaceRoot, "plugins", plugin) }),
+          ]),
+        ),
+      }),
+    },
+  });
+  return { cwd, project, baseBytes };
+}
+
+/** Empty accumulators, as the reset command opens them for its rebuild. */
+function rebuildAccumulators(): ScopePassAccumulators {
+  return { outcomes: [], mcpLoadStepNotices: [] };
+}
+
+/**
+ * Runs the rebuild pass over the project scope of `cwd` with an offline git
+ * edge and a transport context whose probe refuses, and returns what it
+ * collected. The boundary states no emission, so any notify fails the case.
+ */
+async function rebuildProjectScope(cwd: string): Promise<ScopePassAccumulators> {
+  const accumulators = rebuildAccumulators();
+  const { ctx, verifyBoundary } = createNotificationBoundary(0);
+  const rebuildScope = createRebuildScopePass({ loadState });
+  await rebuildScope(
+    {
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      gitOps: createOfflineGitOps().gitOps,
+      completionCache: createCompletionCache(),
+      hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      transportContext: countingTransportContext({ count: 0 }, () =>
+        Promise.reject(new Error(PROBE_REFUSED)),
+      ),
+    },
+    "project",
+    accumulators,
+  );
+  verifyBoundary();
+  return accumulators;
+}
+
+/** reconcile's own row policies under the reset command's label. */
+const RESET_LABELLED_CONTEXT = {
+  Messaging: { label: "Reset" },
+  rowPolicies: RECONCILE_APPLIED_CONTEXT.rowPolicies,
+};
+
+describe("createRebuildScopePass", () => {
+  test("RST-07: a bare entry whose manifest defaults to disabled installs enabled, keeps the config bytes, and notifies nothing", async (t) => {
+    // arrange
+    const { cwd, project, baseBytes } = await seedDeclaredScope(
+      t,
+      "rebuild-bare",
+      { quiet: { entryDefaultEnabled: false, skill: "clean" } },
+      { "quiet@mp": {} },
+    );
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators, {
+      outcomes: [
+        {
+          kind: "plugin-installed",
+          scope: "project",
+          marketplace: "mp",
+          plugin: "quiet",
+          version: "1.0.0",
+          dependencies: [],
+        },
+      ],
+      mcpLoadStepNotices: [],
+    });
+    assert.equal((await recordFor(project, "mp", "quiet"))?.enabled, true);
+    assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), baseBytes);
+    assert.equal(await pathExists(project.localConfigJsonPath), false);
+  });
+  test("RST-03: an unrecorded plugin declared disabled comes back disabled with one plain disabled row", async (t) => {
+    // arrange
+    const { cwd, project, baseBytes } = await seedDeclaredScope(
+      t,
+      "rebuild-declared-disabled",
+      { quiet: { skill: "clean" } },
+      { "quiet@mp": { enabled: false } },
+    );
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators.outcomes, [
+      {
+        kind: "plugin-disabled",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "quiet",
+        version: "1.0.0",
+      },
+    ]);
+    assert.equal((await recordFor(project, "mp", "quiet"))?.enabled, false);
+    assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), baseBytes);
+    assert.equal(await pathExists(project.localConfigJsonPath), false);
+  });
+
+  test("RST-03: a recorded plugin declared disabled is left to the toggle step", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "rebuild-declared-disabled-recorded",
+      { quiet: { skill: "clean" } },
+      { "quiet@mp": { enabled: false } },
+      { quiet: { enabled: false } },
+    );
+    const recordBefore = await recordFor(project, "mp", "quiet");
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators.outcomes, []);
+    assert.deepStrictEqual(await recordFor(project, "mp", "quiet"), recordBefore);
+  });
+
+  test("RST-03: a declared disabled plugin the catalog does not offer reports apply's install failure", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "rebuild-declared-disabled-missing",
+      { quiet: { skill: "clean" } },
+      { "ghost@mp": { enabled: false } },
+    );
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators.outcomes, [
+      {
+        kind: "plugin-install-failed",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "ghost",
+        reason: "not in manifest",
+      },
+    ]);
+    assert.equal(await recordFor(project, "mp", "ghost"), undefined);
+  });
+
+  test("RST-03 / D-09-07: a declared disabled dependency the cascade installs ends disabled, holding its dependent down", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "rebuild-declared-disabled-dependency",
+      {
+        "deploy-kit": { dependencies: ["secrets-vault"], skill: "clean" },
+        "secrets-vault": { skill: "clean" },
+      },
+      { "deploy-kit@mp": {}, "secrets-vault@mp": { enabled: false } },
+    );
+
+    // act
+    const accumulators = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepStrictEqual(accumulators.outcomes, [
+      {
+        kind: "plugin-installed",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "deploy-kit",
+        version: "1.0.0",
+        dependencies: [],
+      },
+      {
+        kind: "plugin-disabled",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "secrets-vault",
+        version: "1.0.0",
+      },
+      {
+        kind: "plugin-dependency-disabled",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "deploy-kit",
+        version: "1.0.0",
+        reasons: ["dependency unsatisfied"],
+        cause: new Error('Enable "secrets-vault@mp" or uninstall "deploy-kit@mp"'),
+      },
+    ]);
+    assert.deepStrictEqual(
+      {
+        deployKit: (await recordFor(project, "mp", "deploy-kit"))?.enabled,
+        secretsVault: (await recordFor(project, "mp", "secrets-vault"))?.enabled,
+      },
+      { deployKit: false, secretsVault: false },
+    );
+  });
+
+  test("RST-03: the apply command leaves an unrecorded plugin declared disabled uninstalled", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "apply-declared-disabled",
+      { quiet: { skill: "clean" } },
+      { "quiet@mp": { enabled: false } },
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcile({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      gitOps: createOfflineGitOps().gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [APPLY_EMPTY_NOTICE]);
+    assert.equal(await recordFor(project, "mp", "quiet"), undefined);
+    verifyBoundary();
+  });
+});
+
+describe("reportApplyPasses", () => {
+  test("D-NBC-04: sends the cascade under the caller's label, then the caller's notices before the carried ones", () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+    const accumulators = rebuildAccumulators();
+    accumulators.outcomes.push({
+      kind: "mp-added",
+      scope: "project",
+      marketplace: "mp",
+      mcpConfigNotices: [{ kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" }],
+    });
+
+    // act
+    const reported = reportApplyPasses({ ctx, run: runWithNothingLoaded() }, accumulators, {
+      context: RESET_LABELLED_CONTEXT,
+      mcpConfigNotices: [{ kind: "comments-dropped", scope: "user", file: "mcp-adapter.json" }],
+    });
+
+    // assert
+    assert.equal(reported, true);
+    assert.deepStrictEqual(notifications, [
+      { message: "● mp [project] (added)\n\nReset: 1 success" },
+      {
+        message:
+          "MCP config comments removed.\n" +
+          "\n" +
+          "The user-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.\n" +
+          "The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
+        severity: "warning",
+      },
+    ]);
+    verifyBoundary();
+  });
+
+  test("RST-06: reports the written config as an added header that counts once, with no notice", () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const accumulators = rebuildAccumulators();
+    accumulators.outcomes.push({
+      kind: "config-written",
+      scope: "project",
+      basename: "claude-plugins.json",
+    });
+
+    // act
+    const reported = reportApplyPasses({ ctx, run: runWithNothingLoaded() }, accumulators, {
+      context: RESET_LABELLED_CONTEXT,
+      mcpConfigNotices: [],
+    });
+
+    // assert
+    assert.equal(reported, true);
+    assert.deepStrictEqual(notifications, [
+      { message: "● claude-plugins.json [project] (added)\n\nReset: 1 success" },
+    ]);
+    verifyBoundary();
+  });
+
+  test("RECON-05: no outcome reports nothing, not even the caller's notices", () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+
+    // act
+    const reported = reportApplyPasses(
+      { ctx, run: runWithNothingLoaded() },
+      rebuildAccumulators(),
+      {
+        context: RESET_LABELLED_CONTEXT,
+        mcpConfigNotices: [{ kind: "comments-dropped", scope: "user", file: "mcp-adapter.json" }],
+      },
+    );
+
+    // assert
+    assert.equal(reported, false);
+    assert.deepStrictEqual(notifications, []);
     verifyBoundary();
   });
 });

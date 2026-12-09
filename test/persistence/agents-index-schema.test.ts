@@ -18,6 +18,14 @@ type IsExact<Actual, Expected> = [Actual] extends [Expected]
     : false
   : false;
 
+/** RMV-05: the grant pair every row stores; here the held adapter form alone (AG-11). */
+const GRANT_PAIR: Pick<AgentsIndexEntry, "mcpImplementation" | "mcpForms"> = {
+  mcpImplementation: "adapter",
+  mcpForms: {
+    adapter: { frontmatter: "---\nname: typed\n---\n", warnings: [], droppedTools: [] },
+  },
+};
+
 void ({
   plugin: "typed-plugin",
   marketplace: "typed-marketplace",
@@ -30,6 +38,7 @@ void ({
   droppedFields: ["permissionMode"],
   droppedTools: ["NotebookEdit"],
   warnings: ["unsupported tool dropped"],
+  ...GRANT_PAIR,
 } satisfies AgentsIndexEntry);
 
 void ({
@@ -46,6 +55,7 @@ void ({
       droppedFields: [],
       droppedTools: [],
       warnings: [],
+      ...GRANT_PAIR,
     },
   ],
 } satisfies AgentsIndex);
@@ -56,6 +66,10 @@ void (2 satisfies AgentsIndex["schemaVersion"]);
 void ({} satisfies Pick<AgentsIndexEntry, "generatedName">);
 // @ts-expect-error the optional original model is a string when present
 void (42 satisfies AgentsIndexEntry["originalModel"]);
+// @ts-expect-error RMV-05: every row records the grant form its file holds
+void ({} satisfies Pick<AgentsIndexEntry, "mcpImplementation">);
+// @ts-expect-error RMV-05: every row stores its grant forms
+void ({} satisfies Pick<AgentsIndexEntry, "mcpForms">);
 // MGRT-01: a row's grant form names exactly the MCP implementations.
 void (true satisfies IsExact<
   NonNullable<AgentsIndexEntry["mcpImplementation"]>,
@@ -73,6 +87,7 @@ const MGRT_ROW = {
   droppedFields: [],
   droppedTools: [],
   warnings: ["builtin warning"],
+  ...GRANT_PAIR,
 } as const;
 
 const ADAPTER_FORM = {
@@ -102,6 +117,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
       droppedFields: ["permissionMode"],
       droppedTools: ["NotebookRead"],
       warnings: ["unsupported field dropped"],
+      ...GRANT_PAIR,
     };
 
     // act
@@ -109,6 +125,17 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
 
     // assert
     assert.strictEqual(isAccepted, true);
+  });
+
+  test("RMV-05: rejects a complete row without its grant pair", () => {
+    // arrange
+    const { mcpImplementation: _implementation, mcpForms: _forms, ...entry } = MGRT_ROW;
+
+    // act
+    const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check(entry);
+
+    // assert
+    assert.strictEqual(isAccepted, false);
   });
 
   test("accepts a complete row without the optional original model", () => {
@@ -124,6 +151,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
       droppedFields: [],
       droppedTools: [],
       warnings: [],
+      ...GRANT_PAIR,
     };
 
     // act
@@ -147,6 +175,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...GRANT_PAIR,
       },
     },
     {
@@ -162,6 +191,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...GRANT_PAIR,
       },
     },
     {
@@ -177,6 +207,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...GRANT_PAIR,
       },
     },
     {
@@ -191,6 +222,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...GRANT_PAIR,
       },
     },
     {
@@ -206,6 +238,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...GRANT_PAIR,
       },
     },
     {
@@ -221,6 +254,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...GRANT_PAIR,
       },
     },
     {
@@ -236,6 +270,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...GRANT_PAIR,
       },
     },
     {
@@ -251,6 +286,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
         droppedFields: "permissionMode",
         droppedTools: [],
         warnings: [],
+        ...GRANT_PAIR,
       },
     },
     {
@@ -266,6 +302,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
         droppedFields: [],
         droppedTools: "NotebookEdit",
         warnings: [],
+        ...GRANT_PAIR,
       },
     },
     {
@@ -281,6 +318,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
         droppedFields: [],
         droppedTools: [],
         warnings: "unsupported field dropped",
+        ...GRANT_PAIR,
       },
     },
     {
@@ -297,6 +335,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...GRANT_PAIR,
       },
     },
   ]) {
@@ -393,6 +432,7 @@ describe("AGENTS_INDEX_VALIDATOR", () => {
           droppedFields: ["color"],
           droppedTools: ["WebSearch"],
           warnings: ["unsupported model mapped"],
+          ...GRANT_PAIR,
         },
         {
           plugin: "delta-plugin",
@@ -405,6 +445,7 @@ describe("AGENTS_INDEX_VALIDATOR", () => {
           droppedFields: [],
           droppedTools: [],
           warnings: [],
+          ...GRANT_PAIR,
         },
       ],
     };
@@ -480,6 +521,7 @@ describe("AGENTS_INDEX_VALIDATOR", () => {
           sourcePath: "/plugins/incomplete-plugin/agents/reviewer.md",
           targetPath: "/scope/agents/incomplete-reviewer.md",
           sourceHash: "incomplete-source-hash",
+          ...GRANT_PAIR,
           droppedFields: [],
           droppedTools: [],
           warnings: [],

@@ -199,6 +199,16 @@ function withUnreadableCwd(
   });
 }
 
+/** The catalog `mp` publishes, also each seeded record's saved baseline. */
+const MP_CATALOG = JSON.stringify({
+  name: "mp",
+  owner: { name: "seed-owner" },
+  plugins: [
+    { name: "alpha", source: "./alpha", version: "1.0.0" },
+    { name: "beta", source: "./beta", version: "1.0.0" },
+  ],
+});
+
 /**
  * The marketplace tree the enable branch's ledger reads back through the cached
  * manifest, so a re-enable resolves its plugin root without a network read.
@@ -209,14 +219,7 @@ async function materializeSource(workspace: HermeticWorkspace): Promise<void> {
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   await writeFile(
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-    JSON.stringify({
-      name: "mp",
-      owner: { name: "seed-owner" },
-      plugins: [
-        { name: "alpha", source: "./alpha", version: "1.0.0" },
-        { name: "beta", source: "./beta", version: "1.0.0" },
-      ],
-    }),
+    MP_CATALOG,
     "utf8",
   );
   for (const plugin of ["alpha", "beta"]) {
@@ -250,6 +253,7 @@ async function seedScope(
     addedFromCwd: workspace.cwd,
     manifestPath: path.join(workspace.cwd, "mp-src", ".claude-plugin", "marketplace.json"),
     marketplaceRoot: path.join(workspace.cwd, "mp-src"),
+    lastSuccessfulManifest: MP_CATALOG,
     plugins: {
       alpha: buildInstalledPluginRecord(
         { version: "1.0.0", disabled, resolvedSource: "./alpha" },

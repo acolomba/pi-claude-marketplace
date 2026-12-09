@@ -28,6 +28,7 @@ import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { createGitOpsFake } from "../platform/git-ops-fake.ts";
@@ -55,6 +56,12 @@ function pluginRecord(provenance: "explicit" | "dependency", skill: string) {
     provenance,
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral" as const,
   };
 }
 
@@ -63,16 +70,14 @@ async function seedScope(scope: Scope, cwd: string): Promise<ExtensionState> {
   const marketplaceRoot = path.join(locations.extensionRoot, "sources", "mp");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: "mp",
-      plugins: [
-        { name: "app", version: "1.0.0", source: "./plugins/app" },
-        { name: "orphan", version: "1.0.0", source: "./plugins/orphan" },
-      ],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [
+      { name: "app", version: "1.0.0", source: "./plugins/app" },
+      { name: "orphan", version: "1.0.0", source: "./plugins/orphan" },
+    ],
+  });
+  await writeFile(manifestPath, catalog);
   for (const name of ["app", "orphan"]) {
     const pluginManifest = path.join(
       marketplaceRoot,
@@ -89,7 +94,7 @@ async function seedScope(scope: Scope, cwd: string): Promise<ExtensionState> {
   }
 
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -98,6 +103,7 @@ async function seedScope(scope: Scope, cwd: string): Promise<ExtensionState> {
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {
           app: pluginRecord("explicit", "app-skill"),
           orphan: pluginRecord("dependency", "orphan-skill"),
@@ -150,6 +156,9 @@ function registeredCommand(cwd: string) {
         }),
       applyReconcile: (): Promise<void> => {
         throw new Error("standalone prune must not run a reconcile apply");
+      },
+      resetScopes: (): Promise<void> => {
+        throw new Error("standalone prune must not run a reset");
       },
       installMissingDependencies: (): Promise<never> => {
         throw new Error("standalone prune must not run the missing-dependency step");

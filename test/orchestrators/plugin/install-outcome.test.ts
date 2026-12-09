@@ -18,6 +18,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   AgentTargetOccupiedError,
@@ -43,6 +44,7 @@ import {
   SymlinkRefusedError,
 } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { runPhases } from "../../../extensions/pi-claude-marketplace/transaction/phase-ledger.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { initGitTestCheckout } from "../../platform/git-test-repository.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { createRemovalOpsFake } from "../../platform/removal-ops-fake.ts";
@@ -187,13 +189,11 @@ async function seedPlugin(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
     JSON.stringify({ name: pluginName, version: "0.0.1", ...options.pluginJson }),
   );
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: marketplaceName,
-      plugins: [{ name: pluginName, source: options.gitSource ?? "./plugins/empty" }],
-    }),
-  );
+  const manifestText = JSON.stringify({
+    name: marketplaceName,
+    plugins: [{ name: pluginName, source: options.gitSource ?? "./plugins/empty" }],
+  });
+  await writeFile(manifestPath, manifestText);
   await writeComponents(pluginRoot, options.components ?? {});
   if (options.hooksJson !== undefined) {
     await mkdir(path.join(pluginRoot, "hooks"), { recursive: true });
@@ -211,7 +211,7 @@ async function seedPlugin(
   }
 
   const state: ExtensionState = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [marketplaceName]: {
         name: marketplaceName,
@@ -220,6 +220,7 @@ async function seedPlugin(
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: manifestText,
         plugins:
           options.preinstalled === true
             ? {
@@ -244,6 +245,12 @@ async function seedPlugin(
                   provenance: "explicit",
                   installedAt: "2026-01-01T00:00:00.000Z",
                   updatedAt: "2026-01-01T00:00:00.000Z",
+                  hookEntries: [],
+                  mcpServerConfigs: [],
+                  mcpBundle: false,
+                  dependencyDisabled: false,
+                  userConfig: null,
+                  compatibilityBasis: "neutral",
                 },
               }
             : {},
@@ -255,7 +262,7 @@ async function seedPlugin(
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, { ...state, marketplaces: { ...state.marketplaces } });
   if (scope === "user") {
-    return { pluginRoot, state: { marketplaces: {}, schemaVersion: 2 } };
+    return { pluginRoot, state: { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION } };
   }
 
   return { pluginRoot, state: await loadState(locations.extensionRoot) };
@@ -265,7 +272,7 @@ test("returns the marketplace-absent discriminant without mutating state", async
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-absent-");
   const locations = locationsFor("project", environment.cwd);
-  const state: ExtensionState = { marketplaces: {}, schemaVersion: 2 };
+  const state: ExtensionState = { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION };
 
   // act
   const ledgerOutcome = await runInstallLedger(state, locations, {
@@ -282,7 +289,7 @@ test("returns the marketplace-absent discriminant without mutating state", async
 
   // assert
   assert.deepStrictEqual(ledgerOutcome, { kind: "marketplace-absent" });
-  assert.deepStrictEqual(state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("projects the complete empty-plugin summary and preserves a caller pin", async (t) => {
@@ -412,6 +419,12 @@ test("captures the resolved version when a concurrent record aborts state commit
     resolvedSource: "/raced/plugin",
     resources: { agents: [], hooks: [], mcpServers: [], prompts: [], skills: [], workflows: [] },
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     version: "raced",
   };
   let pluginReads = 0;
@@ -541,13 +554,17 @@ test("preserves installedAt while replacing an existing disabled record", async 
   assert.deepStrictEqual(seeded.state.marketplaces.marketplace?.plugins.empty, {
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
     compatibilityBasis: "neutral",
+    dependencyDisabled: false,
     enabled: true,
+    hookEntries: [],
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
+    mcpBundle: false,
     mcpServerConfigs: [],
     resolvedSource: seeded.pluginRoot,
     resources: { agents: [], hooks: [], mcpServers: [], prompts: [], skills: [], workflows: [] },
     updatedAt: seeded.state.marketplaces.marketplace?.plugins.empty?.updatedAt,
+    userConfig: null,
     version: "0.0.1",
   });
   assert.notEqual(
@@ -579,12 +596,12 @@ test("LOAD-02: re-materializing a held-down record drops the dependency marker",
     env: {},
   });
 
-  // assert -- a key-presence check, because the contract is that the state
-  // phase never NAMES the field, not that it writes a falsy one.
+  // assert -- the state phase writes the literal `false`, never the value
+  // carried from the existing record.
   assert.equal(ledgerOutcome.kind, "installed");
   const record = seeded.state.marketplaces.marketplace?.plugins.empty;
   assert.equal(record?.enabled, true);
-  assert.equal(Object.hasOwn(record ?? {}, "dependencyDisabled"), false);
+  assert.strictEqual(record?.dependencyDisabled, false);
 });
 
 /**
@@ -769,6 +786,12 @@ test("a failed workflows removal during rollback surfaces as its own partial rat
     resolvedSource: "/raced/plugin",
     resources: { agents: [], hooks: [], mcpServers: [], prompts: [], skills: [], workflows: [] },
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     version: "raced",
   };
   let pluginReads = 0;
@@ -844,14 +867,13 @@ test("a failed workflows removal during rollback surfaces as its own partial rat
   assert.match(partial.cause.message, /^empty:delta: /);
 });
 
-test("PI-14: a workflows undo that meets a symlink on the former path rethrows the containment refusal unwrapped", async (t) => {
+test("PI-14: a workflows undo that meets a symlink on the envelope path rethrows the containment refusal unwrapped", async (t) => {
   // arrange -- the state commit fails after the workflows phase placed its
-  // envelope, and a symlink then appears at the envelope's former path.
+  // envelope, and a symlink then takes the envelope's place.
   const environment = await createHermeticEnvironment(t, "install-outcome-workflows-undo-link-");
   const seeded = await seedPlugin(environment.cwd, { components: { workflows: ["delta"] } });
   const locations = locationsFor("project", environment.cwd);
-  const formerDirectory = locations.formerWorkflowsSavedDir ?? "";
-  const linkedFormerPath = path.join(formerDirectory, "empty:delta.json");
+  const linkedPath = await locations.workflowArtifactPath("empty:delta");
   const capture: InstallFailureCapture = { rollbackPartials: [], version: undefined };
   const transaction: InstallLedgerTransaction = {
     runPhases: <C>(phases: readonly Phase<C>[], ctx: C) =>
@@ -862,8 +884,8 @@ test("PI-14: a workflows undo that meets a symlink on the former path rethrows t
               ...phase,
               do: async (c) => {
                 await phase.do(c);
-                await mkdir(formerDirectory, { recursive: true });
-                await symlink("/nonexistent-decoy", linkedFormerPath);
+                await rm(linkedPath);
+                await symlink("/nonexistent-decoy", linkedPath);
               },
             };
           }
@@ -885,13 +907,13 @@ test("PI-14: a workflows undo that meets a symlink on the former path rethrows t
     transaction,
   );
 
-  // assert -- bare class, not the wrapper, and the current envelope is gone
+  // assert -- bare class, not the wrapper, and the refused link stays in place
   await assert.rejects(operation, (error: unknown) => {
     assert.ok(error instanceof SymlinkRefusedError);
-    assert.strictEqual(error.linkPath, linkedFormerPath);
+    assert.strictEqual(error.linkPath, linkedPath);
     return true;
   });
-  assert.deepStrictEqual(await readdir(locations.workflowsSavedDir), []);
+  assert.deepStrictEqual(await readdir(locations.workflowsSavedDir), ["empty:delta.json"]);
   assert.deepStrictEqual(capture.rollbackPartials, []);
 });
 
@@ -1513,6 +1535,7 @@ test("CMP-3 / LAYER-07: an add that records another marketplace name fails befor
           addedFromCwd: environment.cwd,
           manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: cloneDir,
+          lastSuccessfulManifest: JSON.stringify({ name: "renamed", plugins: [] }),
           plugins: {},
         };
         return Promise.resolve({ name: "renamed", cloneDir });
@@ -1562,7 +1585,7 @@ test("CMP-3 / LAYER-07: an add that throws propagates its error and writes no pr
 
   // assert
   await assert.rejects(operation, (error: unknown) => error === addError);
-  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
   assert.deepStrictEqual(addedMarketplaces, []);
   assert.equal(transaction.runPhases.mock.callCount(), 0);
 });
@@ -1591,7 +1614,7 @@ test("CMP-3 / WR-04: an add failure the add classifies carries its reason and a 
     );
     return true;
   });
-  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("CMP-3 / D-SG-31: an add that meets an authentication challenge carries its reason, remedy, and git's output", async (t) => {
@@ -1642,7 +1665,7 @@ test("CMP-3 / D-SG-31: an add that meets an authentication challenge carries its
     );
     return true;
   });
-  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("CMP-3 / LAYER-07: a user record whose source the add refuses fails as an unsupported source", async (t) => {
@@ -1671,7 +1694,7 @@ test("CMP-3 / LAYER-07: a user record whose source the add refuses fails as an u
     );
     return true;
   });
-  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("CMP-3 / LAYER-07: a plugin the user record's manifest does not list fails before the add", async (t) => {
@@ -1699,7 +1722,7 @@ test("CMP-3 / LAYER-07: a plugin the user record's manifest does not list fails 
     });
     return true;
   });
-  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("CMP-3 / LAYER-07: an install with no list of added marketplaces still installs through the add", async (t) => {
@@ -1881,6 +1904,7 @@ test("AS-7: a retired foreign agent target is preserved while a distinct agent i
           droppedFields: [],
           droppedTools: [],
           warnings: [],
+          ...sameGrantForms(PLAIN_BLOCK),
         },
       ],
     }),
@@ -2234,7 +2258,7 @@ test("MREC-01 / D-MB-04: records every declared server in its Claude form and le
         { name: "local", config: declaredServers.local },
         { name: "live", config: declaredServers.live },
       ],
-      mcpBundle: undefined,
+      mcpBundle: false,
       compatibilityBasis: "neutral",
       stagedMcpServerNames: ["local"],
       resolvedDeclared: declaredServers,
@@ -2331,12 +2355,54 @@ test("D-PG10-23: records a declared empty userConfig as an empty object", async 
   assert.deepStrictEqual(record?.userConfig, {});
 });
 
-test("D-PG10-14: records no userConfig field for a plugin that declares no options", async (t) => {
+test("D-PG10-14: records null options for a plugin that declares no options", async (t) => {
   // act
   const { record } = await installDeclaring(t, {});
 
   // assert
-  assert.strictEqual(Object.hasOwn(record ?? {}, "userConfig"), false);
+  assert.strictEqual(record?.userConfig, null);
+});
+
+test("GEN-05: an install of a plugin that declares nothing saves a record that loads back complete", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-complete-record-");
+  const seeded = await seedPlugin(environment.cwd);
+  const locations = locationsFor("project", environment.cwd);
+  const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
+    ctx: notificationContext(),
+    run: runWithNothingLoaded(),
+    cwd: environment.cwd,
+    marketplace: "marketplace",
+    plugin: "empty",
+    scope: "project",
+    consentView: "none",
+    removalOps: createRemovalOps(),
+    env: {},
+  });
+  assert.ok(ledgerOutcome.kind === "installed");
+
+  // act
+  await saveState(locations.extensionRoot, seeded.state);
+  const loaded = await loadState(locations.extensionRoot);
+
+  // assert
+  const record = loaded.marketplaces.marketplace?.plugins.empty;
+  assert.deepStrictEqual(record, {
+    version: "0.0.1",
+    resolvedSource: seeded.pluginRoot,
+    hookEntries: [],
+    mcpServerConfigs: [],
+    userConfig: null,
+    mcpBundle: false,
+    compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
+    compatibilityBasis: "neutral",
+    resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
+    enabled: true,
+    dependencyDisabled: false,
+    provenance: "explicit",
+    installedAt: record?.installedAt,
+    updatedAt: record?.updatedAt,
+  });
 });
 
 /** The staged text after the last frontmatter fence. */
@@ -3331,7 +3397,10 @@ test("AFILE-04: a later-phase failure restores the commented mcp-adapter.json by
   assert.equal(seeded.state.marketplaces.marketplace?.plugins.empty, undefined);
 });
 
-/** AMIG-02: a commented legacy mcp.json holding the plugin's marked entry and a foreign one. */
+/**
+ * RMV-03: a commented release 0.19.2 mcp.json holding the plugin's marked
+ * entry and a foreign one, which an install leaves byte for byte.
+ */
 const COMMENTED_LEGACY_MCP_BYTES = `{
   // released build
   "mcpServers": {
@@ -3341,7 +3410,7 @@ const COMMENTED_LEGACY_MCP_BYTES = `{
 }
 `;
 
-test("AMIG-02: a plugin with a commented legacy entry installs, and its MCP notices end with the mcp.json comments-dropped notice", async (t) => {
+test("RMV-03: an install over a commented mcp.json reports only the adapter file's notice and leaves mcp.json byte for byte", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-mcp-legacy-");
   const seeded = await seedPlugin(environment.cwd, {
@@ -3369,15 +3438,11 @@ test("AMIG-02: a plugin with a commented legacy entry installs, and its MCP noti
   assert.ok(ledgerOutcome.kind === "installed");
   assert.deepStrictEqual(ledgerOutcome.summary.mcpConfigNotices, [
     { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
-    { kind: "comments-dropped", scope: "project", file: "mcp.json" },
   ]);
-  assert.strictEqual(
-    await readFile(locations.mcpJsonPath, "utf8"),
-    '{\n  "mcpServers": {\n    "other": {\n      "command": "y"\n    }\n  }\n}\n',
-  );
+  assert.strictEqual(await readFile(locations.mcpJsonPath, "utf8"), COMMENTED_LEGACY_MCP_BYTES);
 });
 
-test("AMIG-02: a later-phase failure restores mcp.json and mcp-adapter.json byte for byte", async (t) => {
+test("RMV-03 / NFR-3: a later-phase failure leaves mcp.json and restores mcp-adapter.json byte for byte", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-mcp-legacy-restore-");
   const seeded = await seedPlugin(environment.cwd, {
@@ -3610,7 +3675,7 @@ test("ANAME-03: an install whose two servers share one key refuses before any wr
   assert.equal(seeded.state.marketplaces.marketplace?.plugins.empty, undefined);
 });
 
-/** A full 40-hex commit id, so the `sha-<12hex>` derivation has real bytes to cut. */
+/** A full 40-hex commit id, so the 12-hex commit version (GV-01) has real bytes to cut. */
 const RESOLVED_SHA = "0123456789abcdef0123456789abcdef01234567";
 
 test("PURL-09 / VER-01 / D-77-02: a git-source install takes its root from the clone probe and its declared version", async (t) => {
@@ -4151,21 +4216,21 @@ test("UPD-DEP-D1: previewInstall reads a marketplace only the user scope records
     previewInstall(seeded.state, locations, projectInstallOptions(environment.cwd)),
     PluginShapeError,
   );
-  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(seeded.state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("UPD-DEP-D1: previewInstall leaves a marketplace neither scope records to the ledger", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-preview-absent-");
   const locations = locationsFor("project", environment.cwd);
-  const state: ExtensionState = { marketplaces: {}, schemaVersion: 2 };
+  const state: ExtensionState = { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION };
 
   // act
   const commit = await previewInstall(state, locations, projectInstallOptions(environment.cwd));
 
   // assert
   assert.strictEqual(commit, undefined);
-  assert.deepStrictEqual(state, { marketplaces: {}, schemaVersion: 2 });
+  assert.deepStrictEqual(state, { marketplaces: {}, schemaVersion: STATE_SCHEMA_VERSION });
 });
 
 test("D-PL4-01: previewInstall answers the commit a git source's preflight resolved", async (t) => {
