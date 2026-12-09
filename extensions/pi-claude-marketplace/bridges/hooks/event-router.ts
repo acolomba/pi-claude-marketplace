@@ -1480,9 +1480,8 @@ async function runCompactionSessionStart(
 /**
  * The `session_compact` callback (D-CF5-04, D-CF5-05): one compaction runs
  * SessionStart with `source: "compact"` to completion and then PostCompact,
- * as upstream in main sessions. Child sessions dispatch neither event. The
- * compaction SessionStart never passes the SSDEDUP-01 guard of
- * `session_start`, so each main-session compaction runs it again. The
+ * as upstream in main sessions. Child sessions dispatch neither event. Each
+ * main-session compaction runs SessionStart again. The
  * SessionStart context is steered into the run when the retry after an
  * overflow compaction (`willRetry`) or the next model call after a
  * compaction between two turns reads the steer first, as
@@ -1679,24 +1678,10 @@ async function registerHooksBridgeWith(
         pi,
         opts.executor,
       );
-      // Pi's RPC session replacement (new_session, switch_session, fork,
-      // clone) binds extensions twice, so this registration sees the same
-      // session_start twice (earendil-works/pi#10470). Claude Code runs
-      // SessionStart once per session, so a repeat of the last event for the
-      // same session id and Pi reason is dropped (SSDEDUP-01). The key keeps
-      // Pi's raw reason, and the compaction SessionStart never passes here
-      // (D-CF5-05).
-      let lastSessionStart: string | undefined = undefined;
       const processStartedAt = opts.processStartedAt ?? performance.timeOrigin;
       return async (event, ctx) => {
         try {
           requireNotificationMode(ctx.mode);
-          const sessionStart = `${ctx.sessionManager.getSessionId()}\u0000${event.reason}`;
-          if (sessionStart === lastSessionStart) {
-            return;
-          }
-
-          lastSessionStart = sessionStart;
           try {
             await hydrateProjectScopeForCwdWith(
               reader,

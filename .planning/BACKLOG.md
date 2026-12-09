@@ -4133,7 +4133,9 @@ same today. Fix: report the collected scope passes (`notifyScopePasses`)
 before rethrowing, and test an install plus an MCP move that commit before the
 throw.
 
-## DBLEMIT-01: every load row prints twice in a new session
+## ~~DBLEMIT-01: every load row prints twice in a new session~~ -- CLOSED
+
+Closed 2026-12-09 by D-PFL-01. Pi 1.6.0 and later bind the extension once on an RPC `new_session`, so a load reports each row once, and the scenarios state one pass. SSDEDUP-01 still holds the removal of the hooks bridge's SessionStart dedupe.
 
 Found in lifecycle-coverage phase 17 (notes line 151), still open at 0d04bfa6. Pi's RPC `new_session` binds the extension twice, so `resources_discover` runs twice and every row a load reports appears two times. The cucumber scenarios pin the doubled rows, for example the two identical `reconcile-applied-cascade` results in `features/plugin/reconcile.feature:132-140`. Since APL-03 a load prints the whole pending block whenever the configuration and the records differ, and the stale-declarer warning (STALE-DECLARER-01) prints in every session, so the user sees the duplicates often.
 
@@ -4543,7 +4545,9 @@ reconcile, and reinstall rows carry the note only (09-RESEARCH.md section 7).
 Found by the Phase 9 review (WR-03): a kept clone's old node_modules made the
 next install skip the package step.
 
-## SSDEDUP-01: remove the SessionStart dedupe once Pi fixes its double bind
+## ~~SSDEDUP-01: remove the SessionStart dedupe once Pi fixes its double bind~~ -- CLOSED
+
+Closed 2026-12-09, after D-PFL-01 raised the Pi floor to 1.8.0. Pi 1.6.0 closed pi#10470, so the hooks bridge no longer drops a repeated `session_start`. The dedupe is removed, its two cases in `test/bridges/hooks/event-router.test.ts` now expect a run for each `session_start`, and `features/plugin/session-start-hooks.feature` still passes.
 
 Added 2026-10-31. Pi's RPC `new_session`, `switch_session`, `fork`, and `clone` bind extensions twice, so one registration sees the same `session_start` twice (spike 028; upstream [earendil-works/pi#10470](https://github.com/earendil-works/pi/issues/10470), open, still present in Pi 1.4.0). The cause is in `modes/rpc/rpc-mode.js`: each of those handlers calls `rebindSession()` after the runtime's own `setRebindSession` callback has already rebound. Interactive `/new` binds once.
 
@@ -5144,6 +5148,8 @@ Noted 2026-11-08 (behavioral-gaps Phase 6, D-BG-605, P6-DC-02). Claude Code read
 ## RPCENDNOTICE-01: a startup session's SessionEnd notice can miss the RPC stream
 
 Noted 2026-11-08 (behavioral-gaps Phase 6, P6-DC-23). A SessionEnd hook-error notice from the startup session of an RPC Pi can miss the RPC stream while Pi's double bind settles; related to the Pi 1.5.0 RPC double `session_start` item in Carried Forward.
+
+Update (2026-12-09): Pi 1.6.0 removed the double bind, and the floor is now Pi 1.8.0 (D-PFL-01), so the suspected cause is gone. Nobody ran the exit-2 scenario of `features/hook/session-end.feature` without its setup session since then, so the item stays open until a run under load shows the notice is reliable.
 
 ## ~~PRUNECFG-01: a pruned disabled dependency keeps its `enabled: false` declaration~~ -- CLOSED
 

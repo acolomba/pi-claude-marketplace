@@ -57,8 +57,9 @@ const SUPPORTED_SOURCE_FIELDS = new Set([
  * AG-7 / D-CF4-07 as amended by D-PG1-15: Claude Code's model aliases,
  * keyed lower-case, mapped to the first-party models they select. `best`
  * selects opus, as upstream's `best:"opus"` does. `claude-fable-5-2` needs
- * Pi 1.5.1, the peer floor. `opusplan` runs a subagent on sonnet, because its
- * plan-mode upgrade to opus applies only to a session that inherits it.
+ * Pi 1.5.1 or later, which the peer floor guarantees. `opusplan` runs a
+ * subagent on sonnet, because its plan-mode upgrade to opus applies only to
+ * a session that inherits it.
  * D-PG1-04: pi-subagents 0.87.0+ keeps a provider-qualified ID on that
  * provider, while a bare ID resolves in the session registry with its provider
  * preferred.

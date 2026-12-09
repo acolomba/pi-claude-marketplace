@@ -36,9 +36,9 @@ function resolvePeerFloor(): PiRuntime {
       "name" in manifest,
   );
   assert.strictEqual(manifest.name, "@earendil-works/pi-coding-agent");
-  assert.strictEqual(manifest.version, "1.5.1");
+  assert.strictEqual(manifest.version, "1.8.0");
   const runtime = resolvePiRuntime(fixtureRoot);
-  assert.strictEqual(runtime.version, "1.5.1");
+  assert.strictEqual(runtime.version, "1.8.0");
   const relativeCli = path.relative(realpathSync(packageRoot), realpathSync(runtime.cliPath));
   assert.ok(
     relativeCli.length > 0 &&
@@ -96,12 +96,26 @@ function assertListOutcome(run: JsonOutputRun): number {
   return outcomes.length;
 }
 
+// Pi 1.6.0 and later subscribe the output before they bind the extensions, so
+// the entries that session_start and resources_discover handlers append stream
+// in JSON and RPC mode.
 function assertStartupProof(run: JsonOutputRun): void {
   const entries = streamedEntries(run);
   assert.deepStrictEqual(
-    entries.filter((entry) => entry.customType === "runtime-startup"),
-    [],
+    entries.filter((entry) => entry.customType === "runtime-startup").map((entry) => entry.data),
+    STARTUP_MARKERS,
   );
+  const lastStartup = entries.map((entry) => entry.customType).lastIndexOf("runtime-startup");
+  const firstCommandOutput = entries.findIndex((entry) => {
+    if (entry.customType !== "claude-plugin") {
+      return false;
+    }
+
+    assert.ok(PAYLOAD_VALIDATOR.Check(entry.data), JSON.stringify(entry.data));
+    return entry.data.origin.kind === "command";
+  });
+  assert.ok(firstCommandOutput >= 0, "No command outcome received");
+  assert.ok(lastStartup < firstCommandOutput);
   assert.deepStrictEqual(
     entries.filter((entry) => entry.customType === "runtime-proof").map((entry) => entry.data),
     [{ origin: "command", markers: STARTUP_MARKERS }],
@@ -135,7 +149,7 @@ for (const { label, resolveRuntime } of [
     );
   });
 
-  test(`${label} keeps startup markers in memory outside the JSON stream`, async (t) => {
+  test(`${label} streams startup markers in JSON mode and keeps them in memory`, async (t) => {
     // arrange
     const runtime = resolveRuntime();
 
@@ -151,11 +165,11 @@ for (const { label, resolveRuntime } of [
     const outcomes = assertListOutcome(run);
     assertStartupProof(run);
     t.diagnostic(
-      `${label}: Pi ${run.version}; json; exit ${run.exitCode}; ${outcomes} validated outcomes; both startup markers observed before streamed proof`,
+      `${label}: Pi ${run.version}; json; exit ${run.exitCode}; ${outcomes} validated outcomes; both startup markers streamed before the command output`,
     );
   });
 
-  test(`${label} retrieves unstreamed startup markers with RPC get_entries`, async (t) => {
+  test(`${label} streams startup markers over RPC and retrieves them with get_entries`, async (t) => {
     // arrange
     const runtime = resolveRuntime();
 
@@ -171,7 +185,7 @@ for (const { label, resolveRuntime } of [
     const outcomes = assertListOutcome(run);
     assertStartupProof(run);
     t.diagnostic(
-      `${label}: Pi ${run.version}; rpc; exit ${run.exitCode}; ${outcomes} validated outcomes; both startup markers observed before streamed proof`,
+      `${label}: Pi ${run.version}; rpc; exit ${run.exitCode}; ${outcomes} validated outcomes; both startup markers streamed before the command output`,
     );
     const response = run.records.find(
       (record) => record.type === "response" && record.id === "entries",
