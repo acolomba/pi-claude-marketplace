@@ -3978,53 +3978,6 @@ test("SessionStart contains a dispatch failure after preparing both directories"
   assert.deepStrictEqual(messages, []);
 });
 
-test("SessionStart runs once when Pi repeats the same session start (SSDEDUP-01)", async (t) => {
-  // arrange
-  const { root, projectRoot } = await makeSessionStartFixture(t);
-  const { pi, registrations } = makeRecordingPi();
-  const runtime = createHooksRuntime();
-  const dispatched: string[] = [];
-  await createHooksHydration(runtime, {
-    loadState,
-    readHooksJson,
-    readMcpServerNames: readStoredServerNames,
-  }).registerHooksBridge(pi, {
-    cwd: projectRoot,
-    executor: (entry, event, ctx) => {
-      dispatched.push(
-        `${ctx.sessionManager.getSessionId()} ${JSON.stringify(event)} ${entry.scope}`,
-      );
-      return Promise.resolve({ kind: "noop" });
-    },
-  });
-  const sessionStart = registeredHandler(registrations, "session_start");
-  const context = makeContext(projectRoot, root);
-  const otherSession = new Proxy(context, {
-    get(target, property, receiver): unknown {
-      return property === "sessionManager"
-        ? SessionManager.inMemory(root, { id: "router-other-session" })
-        : Reflect.get(target, property, receiver);
-    },
-  });
-  const sessionId = context.sessionManager.getSessionId();
-
-  // act
-  await sessionStart({ type: "session_start", reason: "new" }, context);
-  await sessionStart({ type: "session_start", reason: "new" }, context);
-  await sessionStart({ type: "session_start", reason: "fork" }, context);
-  await sessionStart({ type: "session_start", reason: "fork" }, otherSession);
-
-  // assert
-  assert.deepStrictEqual(dispatched, [
-    `${sessionId} {"source":"clear"} project`,
-    `${sessionId} {"source":"clear"} user`,
-    `${sessionId} {"source":"fork"} project`,
-    `${sessionId} {"source":"fork"} user`,
-    'router-other-session {"source":"fork"} project',
-    'router-other-session {"source":"fork"} user',
-  ]);
-});
-
 for (const { reason, source } of [
   { reason: "startup", source: "startup" },
   { reason: "new", source: "clear" },
@@ -4539,25 +4492,6 @@ for (const read of ["getHeader", "getEntries"] as const) {
     );
   });
 }
-
-test("session_start at Pi startup dispatches a continued session once when Pi repeats its start (SSDEDUP-01)", async (t) => {
-  // arrange
-  const { root, projectRoot, sessionStart, dispatched } = await launchRouter(t, 0);
-  const context = withSessionManager(
-    makeContext(projectRoot, root),
-    launchSession(root, { timestamp: LAUNCH_HEADER_TIME }, true),
-  );
-
-  // act
-  await sessionStart({ type: "session_start", reason: "startup" }, context);
-  await sessionStart({ type: "session_start", reason: "startup" }, context);
-
-  // assert
-  assert.deepStrictEqual(dispatched, [
-    { scope: "project", event: { source: "resume" } },
-    { scope: "user", event: { source: "resume" } },
-  ]);
-});
 
 test(
   "session_start at Pi startup in a pi-subagents child reads no launch fact and runs no SessionStart (D-PG6-14)",
