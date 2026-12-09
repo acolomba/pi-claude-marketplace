@@ -147,7 +147,6 @@
     ]
   },
   "includeEntryExports": true,
-  "usedClassMembers": [{ "extends": "World", "members": ["*"] }],
   "rules": {
     "private-type-leaks": "error",
     "unused-dev-dependencies": "error",

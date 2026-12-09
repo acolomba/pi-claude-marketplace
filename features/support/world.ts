@@ -21,6 +21,8 @@
  * in the same sandbox.
  */
 
+// fallow-ignore-file unused-class-member -- cucumber calls each step function with the scenario world as `this`, and fallow does not credit a member use through `this` outside the class body.
+
 import assert from "node:assert/strict";
 import {
   lstat,
