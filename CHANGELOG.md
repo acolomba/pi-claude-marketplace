@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The upgrade warning and the command refusals now name `/claude:plugin reset --keep-data`, so a user who follows them keeps the data of every plugin.
 - Internal: a test of the ssh stand-in no longer fails at random. (#356)
 
 ## [0.24.0] - 2026-12-08

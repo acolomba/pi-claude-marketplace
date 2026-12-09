@@ -160,7 +160,7 @@ Feature: Plugin state generation
     Then pi's terminal shows this result of the command:
       """
       Warning: project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset
-      --scope project to rebuild it.
+      --scope project --keep-data to rebuild it.
 
       Reloaded keybindings, extensions, skills, prompts, themes, and context files
       """
@@ -173,7 +173,7 @@ Feature: Plugin state generation
     Then pi's terminal shows this result of the command:
       """
       Warning: project scope skipped: this release does not read its state.json (schema version {newer schema version}). A newer or unknown
-      release wrote it: move state.json aside, then run /claude:plugin reset --scope project to rebuild it.
+      release wrote it: move state.json aside, then run /claude:plugin reset --scope project --keep-data to rebuild it.
 
       Reloaded keybindings, extensions, skills, prompts, themes, and context files
       """
@@ -198,10 +198,10 @@ Feature: Plugin state generation
     Then pi's terminal shows this result of the command:
       """
       Warning: project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset
-      to rebuild it.
+      --keep-data to rebuild it.
 
       Warning: user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset
-      --scope user to rebuild it.
+      --scope user --keep-data to rebuild it.
 
       Reloaded keybindings, extensions, skills, prompts, themes, and context files
       """
