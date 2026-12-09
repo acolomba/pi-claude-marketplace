@@ -8,8 +8,8 @@
 //
 // The one contract `EdgeDeps` carries is its required-versus-optional split:
 // the completion cache, the MCP status reader, the git/update operations, the
-// reconcile apply step and the missing-dependency step are required, while
-// `importClaudeSettings` is optional. The hooks runtime stays at its direct
+// reconcile apply step, the reset operation, and the missing-dependency step
+// are required, while `importClaudeSettings` is optional. The hooks runtime stays at its direct
 // root-to-bridge boundary because edge cannot import bridge contracts.
 // D-116-12: this owner does NOT enumerate the member set and does NOT assert the
 // module's export surface. A test observes shape; whether a member is READ
@@ -73,6 +73,9 @@ const mcpStatus = { adapter: noSnapshot, builtin: noSnapshot } satisfies McpStat
 
 const applyReconcile = (_opts: ApplyReconcileOptions): Promise<void> => Promise.resolve();
 
+const resetScopes = (_opts: Parameters<EdgeDeps["resetScopes"]>[0]): Promise<void> =>
+  Promise.resolve();
+
 const installMissingDependencies = (() =>
   Promise.resolve({ rows: [], mcpConfigNotices: [] })) satisfies ScopeDependencyInstallFn;
 
@@ -102,6 +105,7 @@ function proveEdgeDepsShape(completionCache: CompletionCache): void {
     gitOps,
     installMissingDependencies,
     mcpStatus,
+    resetScopes,
   } satisfies EdgeDeps);
   void ({
     applyReconcile,
@@ -111,6 +115,7 @@ function proveEdgeDepsShape(completionCache: CompletionCache): void {
     importClaudeSettings,
     installMissingDependencies,
     mcpStatus,
+    resetScopes,
   } satisfies EdgeDeps);
 
   // @ts-expect-error the edge dependency bundle carries all required members
@@ -122,6 +127,7 @@ function proveEdgeDepsShape(completionCache: CompletionCache): void {
     completionCache,
     installMissingDependencies,
     mcpStatus,
+    resetScopes,
     // @ts-expect-error the edge dependency bundle always carries its git operations
   } satisfies EdgeDeps);
 
@@ -131,6 +137,7 @@ function proveEdgeDepsShape(completionCache: CompletionCache): void {
     gitOps,
     installMissingDependencies,
     mcpStatus,
+    resetScopes,
     // @ts-expect-error the edge dependency bundle always carries its plugin update run factory
   } satisfies EdgeDeps);
 
@@ -140,6 +147,7 @@ function proveEdgeDepsShape(completionCache: CompletionCache): void {
     gitOps,
     installMissingDependencies,
     mcpStatus,
+    resetScopes,
     // @ts-expect-error the edge dependency bundle always carries its completion cache
   } satisfies EdgeDeps);
 
@@ -149,6 +157,7 @@ function proveEdgeDepsShape(completionCache: CompletionCache): void {
     completionCache,
     gitOps,
     installMissingDependencies,
+    resetScopes,
     // @ts-expect-error the edge dependency bundle always carries its MCP status readers
   } satisfies EdgeDeps);
 
@@ -160,6 +169,7 @@ function proveEdgeDepsShape(completionCache: CompletionCache): void {
     installMissingDependencies,
     // @ts-expect-error the MCP status member is the reader pair of both implementations (MSEL-01)
     mcpStatus: noSnapshot,
+    resetScopes,
   } satisfies EdgeDeps);
 
   void ({
@@ -168,6 +178,7 @@ function proveEdgeDepsShape(completionCache: CompletionCache): void {
     gitOps,
     installMissingDependencies,
     mcpStatus,
+    resetScopes,
     // @ts-expect-error the edge dependency bundle always carries its reconcile apply step (APL-01)
   } satisfies EdgeDeps);
 
@@ -177,7 +188,18 @@ function proveEdgeDepsShape(completionCache: CompletionCache): void {
     completionCache,
     gitOps,
     mcpStatus,
+    resetScopes,
     // @ts-expect-error the edge dependency bundle always carries its missing-dependency step (D-PL2-09)
+  } satisfies EdgeDeps);
+
+  void ({
+    applyReconcile,
+    beginPluginUpdateRun,
+    completionCache,
+    gitOps,
+    installMissingDependencies,
+    mcpStatus,
+    // @ts-expect-error the edge dependency bundle always carries its reset operation (RST-01)
   } satisfies EdgeDeps);
 
   const applyWithWrongParameter = (_scope: string): Promise<void> => Promise.resolve();
@@ -188,6 +210,7 @@ function proveEdgeDepsShape(completionCache: CompletionCache): void {
     gitOps,
     installMissingDependencies,
     mcpStatus,
+    resetScopes,
     // @ts-expect-error the reconcile apply step takes the reconcile apply options bundle
     applyReconcile: applyWithWrongParameter,
   } satisfies EdgeDeps);
@@ -202,6 +225,7 @@ function proveEdgeDepsShape(completionCache: CompletionCache): void {
     gitOps,
     installMissingDependencies,
     mcpStatus,
+    resetScopes,
     // @ts-expect-error the import hook takes the import orchestrator's options bundle
     importClaudeSettings: importWithWrongParameter,
   } satisfies EdgeDeps);
@@ -216,6 +240,7 @@ function proveEdgeDepsShape(completionCache: CompletionCache): void {
     gitOps,
     installMissingDependencies,
     mcpStatus,
+    resetScopes,
     // @ts-expect-error the import hook resolves the import orchestrator's execution result
     importClaudeSettings: importWithWrongReturn,
   } satisfies EdgeDeps);
@@ -238,6 +263,8 @@ function proveEdgeDepsReadonly(deps: EdgeDeps, completionCache: CompletionCache)
   deps.applyReconcile = applyReconcile;
   // @ts-expect-error the injected missing-dependency step is readonly
   deps.installMissingDependencies = installMissingDependencies;
+  // @ts-expect-error the injected reset operation is readonly
+  deps.resetScopes = resetScopes;
 }
 
 void proveEdgeDepsReadonly;

@@ -11,11 +11,11 @@ import {
   cascadeDisabledOutcome,
   dependencyDisabledOutcome,
   installFailedOutcomes,
-  MigrateConfigSaveError,
   sourceMismatchOutcomeSubject,
   sourceMismatchOutcomes,
   stagingDiagnosticsOf,
   withMoveClone,
+  type ConfigWrittenOutcome,
   type InvalidBlockOutcome,
   type LayerMarketplaceGapOutcome,
   type MpAddedOutcome,
@@ -259,6 +259,16 @@ void ({
   basename: "claude-plugins.local.json",
   cause: new Error("the local layer declares alpha@mp without its marketplace"),
 } satisfies LayerMarketplaceGapOutcome);
+void ({
+  kind: "config-written",
+  scope: "project",
+  basename: "claude-plugins.json",
+} satisfies ConfigWrittenOutcome);
+void ({
+  kind: "config-written",
+  scope: "project",
+  basename: "claude-plugins.json",
+} satisfies PerEntryOutcome);
 void ({
   kind: "plugin-converged",
   scope: "project",
@@ -522,6 +532,17 @@ void ({
   basename: "claude-plugins.local.json",
   // @ts-expect-error a layer marketplace gap always carries the cause that names the repair
 } satisfies LayerMarketplaceGapOutcome);
+void ({
+  kind: "config-written",
+  scope: "project",
+  // @ts-expect-error a written config always names its file by basename (RST-06)
+} satisfies ConfigWrittenOutcome);
+void ({
+  kind: "config-written",
+  scope: "project",
+  // @ts-expect-error a written config uses basename instead of a marketplace field
+  marketplace: "claude-plugins.json",
+} satisfies ConfigWrittenOutcome);
 void ({
   // @ts-expect-error per-entry outcomes reject unknown discriminants
   kind: "plugin-updated",
@@ -947,39 +968,6 @@ describe("classifyOrchestratorThrow", () => {
 
     // assert
     assert.strictEqual(reason, "unreadable");
-  });
-});
-
-describe("MigrateConfigSaveError", () => {
-  test("preserves the failing config path and errno cause while naming only the basename", () => {
-    // arrange
-    const cause = Object.assign(new Error("permission denied"), { code: "EACCES" });
-    const configFilePath = "/work/project/.pi/claude-plugins.json";
-
-    // act
-    const error = new MigrateConfigSaveError(configFilePath, cause);
-
-    // assert
-    assert.deepStrictEqual(
-      {
-        isError: error instanceof Error,
-        isMigrateConfigSaveError: error instanceof MigrateConfigSaveError,
-        name: error.name,
-        message: error.message,
-        configFilePath: error.configFilePath,
-        cause: error.cause,
-        causeCode: (error.cause as NodeJS.ErrnoException).code,
-      },
-      {
-        isError: true,
-        isMigrateConfigSaveError: true,
-        name: "MigrateConfigSaveError",
-        message: 'migrateFirstRunConfig saveConfig failed for "claude-plugins.json"',
-        configFilePath: "/work/project/.pi/claude-plugins.json",
-        cause,
-        causeCode: "EACCES",
-      },
-    );
   });
 });
 

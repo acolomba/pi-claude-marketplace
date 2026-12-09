@@ -21,6 +21,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { listLocalTags } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
 import {
@@ -144,18 +145,16 @@ async function seedMarketplace(
     );
   }
 
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: MARKETPLACE,
-      plugins: pluginNames.map((name) => ({
-        name,
-        // The ENTRY decides where a constrained member's tags are read from; a
-        // dependency declaration can name a version and never a source.
-        source: gitSourced.includes(name) ? GIT_SOURCE_URL : `./plugins/${name}`,
-      })),
-    }),
-  );
+  const manifestText = JSON.stringify({
+    name: MARKETPLACE,
+    plugins: pluginNames.map((name) => ({
+      name,
+      // The ENTRY decides where a constrained member's tags are read from; a
+      // dependency declaration can name a version and never a source.
+      source: gitSourced.includes(name) ? GIT_SOURCE_URL : `./plugins/${name}`,
+    })),
+  });
+  await writeFile(manifestPath, manifestText);
 
   // TAGS-01: a path-source member's constraint resolves against its
   // marketplace clone's own local tags, so the fixture marketplace is a real
@@ -170,7 +169,7 @@ async function seedMarketplace(
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [MARKETPLACE]: {
         name: MARKETPLACE,
@@ -179,6 +178,7 @@ async function seedMarketplace(
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: manifestText,
         plugins: Object.fromEntries(
           preinstalled.map((name) => [
             name,
@@ -200,6 +200,12 @@ async function seedMarketplace(
               provenance: "explicit",
               installedAt: "2026-01-01T00:00:00.000Z",
               updatedAt: "2026-01-01T00:00:00.000Z",
+              hookEntries: [],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
             },
           ]),
         ),
@@ -726,7 +732,7 @@ test("a member whose marketplace is absent reports the marketplace, not a plugin
   // marketplace. The closure exempts the root from the marketplace guard, which
   // is what routes the miss here rather than into a closure failure.
   const environment = await createHermeticEnvironment(t, "install-cascade-mp-absent-");
-  const state: ExtensionState = { schemaVersion: 2, marketplaces: {} };
+  const state: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
   const locations = locationsFor("project", environment.cwd);
 
   // act
@@ -743,7 +749,7 @@ test("a member whose marketplace is absent reports the marketplace, not a plugin
 
   // assert
   assert.deepStrictEqual(cascade, { kind: "marketplace-absent" });
-  assert.deepStrictEqual(state, { schemaVersion: 2, marketplaces: {} });
+  assert.deepStrictEqual(state, { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
 });
 
 test("RESV-06 / D-03-07 a failing member restores the whole two-scope footprint", async (t) => {
@@ -2194,20 +2200,18 @@ test("TAGS-02 / D-07-07 a path-source member whose marketplace root is not a git
   }
 
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: MARKETPLACE,
-      plugins: [
-        { name: "bar", source: "./plugins/bar" },
-        { name: "foo", source: "./plugins/foo" },
-      ],
-    }),
-  );
+  const manifestText = JSON.stringify({
+    name: MARKETPLACE,
+    plugins: [
+      { name: "bar", source: "./plugins/bar" },
+      { name: "foo", source: "./plugins/foo" },
+    ],
+  });
+  await writeFile(manifestPath, manifestText);
   const locations = locationsFor("project", environment.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [MARKETPLACE]: {
         name: MARKETPLACE,
@@ -2216,6 +2220,7 @@ test("TAGS-02 / D-07-07 a path-source member whose marketplace root is not a git
         addedFromCwd: environment.cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: manifestText,
         plugins: {},
       },
     },
@@ -4167,9 +4172,9 @@ for (const { label, declared, recorded, expectedRange } of [
     expectedRange: "^1.0.0",
   },
   {
-    label: "a git-sha recorded version that normalizes to nothing",
+    label: "a commit recorded version that normalizes to nothing",
     declared: "^1.0.0",
-    recorded: "sha-0123456789ab",
+    recorded: "0123456789ab",
     expectedRange: "^1.0.0",
   },
 ]) {

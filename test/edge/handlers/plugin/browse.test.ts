@@ -69,6 +69,7 @@ async function createHermeticScope(t: TestContext, name: string): Promise<Hermet
 function marketplaceRecordIn(
   root: string,
   marketplaceName: string,
+  catalog: string,
   plugins: MarketplaceRecord["plugins"] = {},
 ): MarketplaceRecord {
   const marketplaceRoot = path.join(root, "marketplaces", marketplaceName);
@@ -79,6 +80,7 @@ function marketplaceRecordIn(
     addedFromCwd: root,
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
+    lastSuccessfulManifest: catalog,
     plugins,
   };
 }
@@ -90,7 +92,6 @@ async function seedMarketplace(
   persistMarketplace: PersistMarketplace = mergeMarketplaceIntoState,
 ): Promise<void> {
   const locations = locationsFor("project", cwd);
-  const record = marketplaceRecordIn(cwd, marketplaceName, plugins);
   const manifest = {
     name: marketplaceName,
     plugins: Object.entries(plugins).map(([name, plugin]) => ({
@@ -99,9 +100,11 @@ async function seedMarketplace(
       version: plugin.version,
     })),
   };
+  const catalog = JSON.stringify(manifest);
+  const record = marketplaceRecordIn(cwd, marketplaceName, catalog, plugins);
   await mkdir(locations.extensionRoot, { recursive: true });
   await mkdir(path.dirname(record.manifestPath), { recursive: true });
-  await writeFile(record.manifestPath, JSON.stringify(manifest), "utf8");
+  await writeFile(record.manifestPath, catalog, "utf8");
   await persistMarketplace(locations.extensionRoot, marketplaceName, record);
 }
 

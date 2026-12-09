@@ -544,7 +544,7 @@ Marketplaces can declare remote plugins hosted in a different Git repository. Yo
 /claude:plugin list --remote
 ```
 
-This extension fetches remote plugin repositories only when needed. So `/claude:plugin info` does not resolve their components. To fetch the repository of one plugin, pass the `--fetch` option.
+This extension fetches remote plugin repositories only when needed. So `/claude:plugin info` does not resolve the components of a remote plugin that is not installed. To fetch the repository of one plugin, pass the `--fetch` option.
 
 ```text
 /claude:plugin info 2crunch-api-security-testing@claude-plugins-official --fetch
@@ -590,6 +590,23 @@ By default, the import adds each marketplace and plugin to the same scope it has
 ```
 
 The import skips plugins that Pi cannot install because of unsupported components. It shows a warning for each one.
+
+### Reset
+
+Reset builds a scope again from its config files. Run it after an extension upgrade that changes how the extension represents plugin components, or when the extension's files are corrupt. Reset deletes everything that the extension built for the scope, then adds every marketplace and plugin that the scope's config files declare. Your own agents, MCP servers, and workflows stay.
+
+```text
+/claude:plugin reset
+/reload
+```
+
+After an upgrade that needs reset, each load shows a warning, and the other `/claude:plugin` commands refuse until you run it. With no `--scope`, reset runs on the scopes that show the warning, or on both scopes when none does. To reset one scope, add `--scope user` or `--scope project`.
+
+Reset also deletes the data of every plugin, and it asks for no confirmation. To keep the data, add `--keep-data`:
+
+```text
+/claude:plugin reset --keep-data
+```
 
 ## Contributing
 

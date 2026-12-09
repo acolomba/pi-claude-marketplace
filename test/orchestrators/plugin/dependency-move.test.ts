@@ -23,6 +23,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { serializeCauseChain } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -70,6 +71,12 @@ function recordedPlugin(version: string, pluginRoot: string, enabled = true): Pl
     provenance: "dependency",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -93,14 +100,15 @@ async function seedDependency(
   await writeFile(path.join(pluginRoot, "skills", "tool", "SKILL.md"), "---\nname: tool\n---\n");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "zcore", source: "./plugins/zcore" }] }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [{ name: "zcore", source: "./plugins/zcore" }],
+  });
+  await writeFile(manifestPath, catalog);
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -109,6 +117,7 @@ async function seedDependency(
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {
           zcore: recordedPlugin(versions.recorded, pluginRoot, versions.enabled ?? true),
         },
@@ -587,7 +596,10 @@ describe("runDependencyMove", () => {
     assert.deepStrictEqual(state.marketplaces.mp?.plugins.zcore, {
       ...recordedPlugin("2.0.0", pluginRoot),
       compatibilityBasis: "neutral",
+      hookEntries: [],
       mcpServerConfigs: [],
+      mcpBundle: false,
+      userConfig: null,
       updatedAt: "2026-01-02T00:00:00.001Z",
     });
   });

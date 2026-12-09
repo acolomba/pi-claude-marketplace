@@ -1,11 +1,10 @@
 // The single module that finds the Pi CLI this repository runs. Every
 // caller that launches Pi -- the e2e runtime-smoke helper
-// (test/e2e/pi-runtime-smoke.ts), the live-UAT canaries
-// (test/live-uat/manifest-absence-canary.mjs, test/live-uat/mcp-adapter-canary.mjs)
-// and scripts/pi.sh -- resolves through `resolvePiRuntime` and then runs
-// `process.execPath` (or `node`) with the returned `cliPath` as its first
-// argument. None of them look up a `pi` on PATH, NODE_PATH, Node's global
-// folders, or npm's bin-link shim.
+// (test/e2e/pi-runtime-smoke.ts), the live-UAT canary
+// (test/live-uat/manifest-absence-canary.mjs) and scripts/pi.sh -- resolves
+// through `resolvePiRuntime` and then runs `process.execPath` (or `node`) with
+// the returned `cliPath` as its first argument. None of them look up a `pi`
+// on PATH, NODE_PATH, Node's global folders, or npm's bin-link shim.
 //
 // The lookup reads the installed package's own `package.json` directly
 // instead of resolving it through `require.resolve`, because the package

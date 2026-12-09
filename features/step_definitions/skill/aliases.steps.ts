@@ -1,10 +1,16 @@
 /**
- * @fileoverview Steps about typing a bridged skill's aliases in Pi's terminal UI.
+ * @fileoverview Steps about a bridged skill's aliases: a staged skill whose
+ * stored names a user removed by hand, and typing an alias in Pi's terminal UI.
  */
 
-import { When } from "@cucumber/cucumber";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+import { Given, When } from "@cucumber/cucumber";
 
 import { lastScriptReply, sendTerminalTurn } from "../../lib/scripted-model/terminal-turn.ts";
+import { isStoredNamesLine, removeStoredSkillNames } from "../../lib/skill-files.ts";
 import { readLogLengths } from "../../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
@@ -17,6 +23,25 @@ const COMPLETION_MS = 10_000;
 
 // A turn of the scripted model makes no request; it settles in well under this.
 const TUI_TURN_MS = 30_000;
+
+// RMV-04: a staged skill whose frontmatter lost the names install stored, as a
+// hand edit or a file staged before install stored them leaves it.
+Given(
+  "the staged skill {string} of the {word} scope holds no stored names",
+  async function (this: ScenarioWorld, name: string, scope: string): Promise<void> {
+    const file = path.join(
+      this.scopeRoot(scope),
+      "pi-claude-marketplace",
+      "resources",
+      "skills",
+      name,
+      "SKILL.md",
+    );
+    await removeStoredSkillNames(file);
+    const lines = (await readFile(file, "utf8")).split("\n");
+    assert.deepStrictEqual(lines.filter(isStoredNamesLine), []);
+  },
+);
 
 // D-CF2-05: the whole TUI turn lives in this one step, so the session never
 // outlives it in module state; its release stops the TUI's process group.

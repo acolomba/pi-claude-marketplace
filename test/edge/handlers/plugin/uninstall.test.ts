@@ -277,6 +277,7 @@ async function seedInstalledPlugin(
     addedFromCwd: workspace.cwd,
     manifestPath: alphaManifestPath(workspace),
     marketplaceRoot: path.join(workspace.cwd, "alpha-src"),
+    lastSuccessfulManifest: JSON.stringify({ name: "alpha", plugins: [] }),
     plugins: {
       demo: buildInstalledPluginRecord({ version: "1.0.0" }, emptyResources()),
       ...(withOrphanedDependency && {

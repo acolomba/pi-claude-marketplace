@@ -279,6 +279,7 @@ for (const label of ["command-severity", "command-exit-status", "needs-reload"])
       "diagnostic",
       "reconcile-aborted",
       "plugin-path-skipped",
+      "state-generation-skipped",
       "async-rewake-summary",
       "stop-override-cap",
       "hook-notice",
@@ -450,6 +451,7 @@ for (const kind of [
   "usage-info",
   "autoapply-status",
   "reload-started",
+  "state-generation-refused",
   "internal-error",
 ]) {
   test(`the preparation recognizes the ${kind} outcome kind`, async (t) => {

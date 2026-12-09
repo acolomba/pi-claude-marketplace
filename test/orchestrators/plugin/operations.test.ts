@@ -31,6 +31,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { StateLockHeldError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -132,9 +133,10 @@ function marketplaceOnlyState(opts: {
   readonly marketplace: string;
   readonly manifestPath: string;
   readonly marketplaceRoot: string;
+  readonly catalog: string;
 }): ExtensionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.marketplace]: {
         name: opts.marketplace,
@@ -143,6 +145,7 @@ function marketplaceOnlyState(opts: {
         addedFromCwd: opts.cwd,
         manifestPath: opts.manifestPath,
         marketplaceRoot: opts.marketplaceRoot,
+        lastSuccessfulManifest: opts.catalog,
         plugins: {},
       },
     },
@@ -182,19 +185,17 @@ async function seedHooksDeclaringPlugin(opts: {
   }
 
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: marketplace,
-      plugins: [{ name: plugin, source: `./plugins/${plugin}` }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: marketplace,
+    plugins: [{ name: plugin, source: `./plugins/${plugin}` }],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(
     locations.extensionRoot,
-    marketplaceOnlyState({ cwd, marketplace, manifestPath, marketplaceRoot }),
+    marketplaceOnlyState({ cwd, marketplace, manifestPath, marketplaceRoot, catalog }),
   );
 }
 
@@ -220,19 +221,17 @@ async function seedWarmPinnedPlugin(opts: {
   const marketplaceRoot = path.join(cwd, "mp-src");
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: marketplace,
-      plugins: [{ name: plugin, source: { source: "url", url: cloneUrl, sha } }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: marketplace,
+    plugins: [{ name: plugin, source: { source: "url", url: cloneUrl, sha } }],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(
     locations.extensionRoot,
-    marketplaceOnlyState({ cwd, marketplace, manifestPath, marketplaceRoot }),
+    marketplaceOnlyState({ cwd, marketplace, manifestPath, marketplaceRoot, catalog }),
   );
 
   const cloneDir = await locations.pluginCloneDir(pluginCloneKey(cloneUrl, sha));
@@ -249,10 +248,11 @@ async function seedOrphanForPrune(scope: Scope, cwd: string): Promise<ExtensionS
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const pluginRoot = path.join(marketplaceRoot, "plugins", "orphan");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({ name: "mp", plugins: [{ name: "orphan", source: "./plugins/orphan" }] }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [{ name: "orphan", source: "./plugins/orphan" }],
+  });
+  await writeFile(manifestPath, catalog);
   await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
   await writeFile(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
@@ -262,7 +262,7 @@ async function seedOrphanForPrune(scope: Scope, cwd: string): Promise<ExtensionS
   await mkdir(path.dirname(skillPath), { recursive: true });
   await writeFile(skillPath, "---\nname: orphan-skill\n---\nbody\n");
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -271,6 +271,7 @@ async function seedOrphanForPrune(scope: Scope, cwd: string): Promise<ExtensionS
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {
           orphan: {
             version: "1.0.0",
@@ -288,6 +289,12 @@ async function seedOrphanForPrune(scope: Scope, cwd: string): Promise<ExtensionS
             provenance: "dependency",
             installedAt: "2026-01-01T00:00:00.000Z",
             updatedAt: "2026-01-01T00:00:00.000Z",
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },
@@ -485,6 +492,9 @@ test("WR-03: installPlugin of a hooks-declaring plugin rebuilds the routing tabl
     },
     hookEntries: [{ event: "PreToolUse", matcher: "" }],
     mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
+    dependencyDisabled: false,
     enabled: true,
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
@@ -749,7 +759,6 @@ test("constructs the converge operation without using its owners or starting asy
 async function installHooksDeclaringPlugin(
   t: TestContext,
   prefix: string,
-  commandName?: string,
 ): Promise<{
   readonly cwd: string;
   readonly runtime: ReturnType<typeof createHooksRuntime>;
@@ -768,7 +777,6 @@ async function installHooksDeclaringPlugin(
     hooksJson: {
       PreToolUse: [{ matcher: "", hooks: [{ type: "command", command: "echo hello" }] }],
     },
-    ...(commandName !== undefined && { commandName }),
   });
   const { ctx, run } = makeCtx();
   await createInstallOperation(
@@ -839,6 +847,9 @@ test("setPluginEnabled(false) unstages the artifacts, flips durable state and dr
     },
     hookEntries: [{ event: "PreToolUse", matcher: "" }],
     mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
+    dependencyDisabled: false,
     enabled: false,
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
@@ -961,6 +972,9 @@ test("reinstallPlugin replaces the staged artifacts in place and re-routes the p
     },
     hookEntries: [{ event: "PreToolUse", matcher: "" }],
     mcpServerConfigs: [],
+    mcpBundle: false,
+    userConfig: null,
+    dependencyDisabled: false,
     enabled: true,
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
@@ -1141,14 +1155,24 @@ test("fetchPlugins answers a warm pinned source from the bound status capability
 
 // INFO-02 / D-100-01: the composed info command runs against the real
 // read-only filesystem capability this module binds. BOTH members are
-// exercised by one installed plugin that declares a command and a hooks
-// config: the hook summary comes from `readTextFile` over `hooks.json`, and
-// the command inventory from `listDirectory` over the plugin's `commands/`
-// directory, which is why the fixture declares one.
+// exercised by one plugin that is not installed and declares a command and a
+// hooks config: the hook summary comes from `readTextFile` over `hooks.json`,
+// and the command inventory from `listDirectory` over the plugin's
+// `commands/` directory, which is why the fixture declares one. An installed
+// plugin would list what its record holds instead (RMV-04).
 
-test("getPluginInfo reports the installed plugin through the bound reader capability", async (t) => {
+test("getPluginInfo reports an available plugin through the bound reader capability", async (t) => {
   // arrange
-  const { cwd } = await installHooksDeclaringPlugin(t, "info-operation-", "c1");
+  const { cwd } = await createHermeticEnvironment(t, "info-operation-");
+  await seedHooksDeclaringPlugin({
+    cwd,
+    marketplace: "mp",
+    plugin: "p1",
+    hooksJson: {
+      PreToolUse: [{ matcher: "", hooks: [{ type: "command", command: "echo hello" }] }],
+    },
+    commandName: "c1",
+  });
   const { ctx, run, notifications } = makeCtx();
 
   // act
@@ -1168,7 +1192,7 @@ test("getPluginInfo reports the installed plugin through the bound reader capabi
     {
       message: [
         "● mp [project] <no autoupdate>",
-        "  ● p1 v0.0.1 (installed)",
+        "  ○ p1 v0.0.1 (available)",
         "    commands: c1",
         "    hooks:",
         "      PreToolUse()",

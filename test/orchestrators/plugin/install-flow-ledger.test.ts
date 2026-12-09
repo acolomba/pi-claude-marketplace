@@ -40,6 +40,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { McpServerCollisionError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
@@ -63,6 +64,7 @@ import {
   type Phase,
 } from "../../../extensions/pi-claude-marketplace/transaction/phase-ledger.ts";
 import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
@@ -817,14 +819,15 @@ async function seedPathMarketplaceWithPlugin(opts: {
     ],
   };
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeFile(manifestPath, JSON.stringify(manifest));
+  const catalog = JSON.stringify(manifest);
+  await writeFile(manifestPath, catalog);
 
   // Seed state with the marketplace record.
   const locations = locationsFor(scope, cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
 
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [marketplaceName]: {
         name: marketplaceName,
@@ -838,6 +841,7 @@ async function seedPathMarketplaceWithPlugin(opts: {
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins:
           opts.preInstall === true
             ? {
@@ -862,6 +866,12 @@ async function seedPathMarketplaceWithPlugin(opts: {
                   provenance: "explicit",
                   installedAt: "2026-01-01T00:00:00.000Z",
                   updatedAt: "2026-01-01T00:00:00.000Z",
+                  hookEntries: [],
+                  mcpServerConfigs: [],
+                  mcpBundle: false,
+                  dependencyDisabled: false,
+                  userConfig: null,
+                  compatibilityBasis: "neutral",
                 },
               }
             : {},
@@ -892,6 +902,12 @@ async function seedPathMarketplaceWithPlugin(opts: {
           provenance: "explicit",
           installedAt: "2026-01-01T00:00:00.000Z",
           updatedAt: "2026-01-01T00:00:00.000Z",
+          hookEntries: [],
+          mcpServerConfigs: [],
+          mcpBundle: false,
+          dependencyDisabled: false,
+          userConfig: null,
+          compatibilityBasis: "neutral",
         },
       },
     });
@@ -1302,6 +1318,7 @@ test("AGENT-01: fresh install preserves prefixed and unprefixed agent identities
         const sourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
         const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
         const sourceBytes = `---\nname: ${agent.sourceName}\ndescription: ${agent.description}\ntools: Read,Grep\n---\n\n${agent.body}`;
+        const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
         expectedEntries.push({
           plugin: "hello",
           marketplace: "mp",
@@ -1313,11 +1330,9 @@ test("AGENT-01: fresh install preserves prefixed and unprefixed agent identities
           droppedFields: [],
           droppedTools: [],
           warnings: [],
+          ...sameGrantForms(frontmatter),
         });
-        assert.strictEqual(
-          await readFile(targetPath, "utf8"),
-          `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n\n${agent.body}`,
-        );
+        assert.strictEqual(await readFile(targetPath, "utf8"), `${frontmatter}\n${agent.body}`);
       }
 
       assert.deepStrictEqual(JSON.parse(await readFile(locations.agentsIndexPath, "utf8")), {
@@ -3157,6 +3172,7 @@ test("D-102-02 / NFR-3: a disable cascade that throws reports failure and leaves
               droppedFields: [],
               droppedTools: [],
               warnings: [],
+              ...sameGrantForms(PLAIN_BLOCK),
             },
           ],
         }),
@@ -4061,6 +4077,33 @@ async function writeCommentedProjectAdapterFile(cwd: string): Promise<void> {
   );
 }
 
+/**
+ * AFILE-04 / AFILE-06: writes a commented project mcp-adapter.json holding a
+ * user override with an env field under hello's `server1` key. Returns its path.
+ */
+async function writeCommentedProjectOverrideFile(cwd: string): Promise<string> {
+  const adapterPath = path.join(cwd, ".pi", "mcp-adapter.json");
+  await mkdir(path.dirname(adapterPath), { recursive: true });
+  await writeFile(
+    adapterPath,
+    '{\n  // mine\n  "mcpServers": { "plugin_hello_server1_": { "disabled": true, "env": { "STUB_TOKEN": "stub-secret" } } }\n}\n',
+  );
+  return adapterPath;
+}
+
+/** AFILE-06: the override of `writeCommentedProjectOverrideFile`, written back without its comment. */
+const RESTORED_OVERRIDE_BYTES = `{
+  "mcpServers": {
+    "plugin_hello_server1_": {
+      "disabled": true,
+      "env": {
+        "STUB_TOKEN": "stub-secret"
+      }
+    }
+  }
+}
+`;
+
 test("AFILE-04: install over a commented mcp-adapter.json shows the comments-removed notice once", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-afile04-"));
@@ -4594,9 +4637,10 @@ test("AFILE-04: an install that lands disabled reports the notices of both its s
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-afile04-landed-disabled-"));
     try {
-      // arrange -- the stage rewrites the commented mcp-adapter.json, and the
-      // disable cascade then removes the plugin's own entry from the commented
-      // legacy mcp.json, which the stage leaves alone.
+      // arrange -- the stage rewrites the commented mcp-adapter.json and keeps
+      // the user's override, and the disable cascade then writes the override
+      // back, so its override-restored notice cancels the stage's override-kept
+      // notice.
       await seedPathMarketplaceWithPlugin({
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
@@ -4605,12 +4649,7 @@ test("AFILE-04: an install that lands disabled reports the notices of both its s
         mcpServers: { server1: { command: "node", args: ["server.js"] } },
         entryDefaultEnabled: false,
       });
-      await writeCommentedProjectAdapterFile(cwd);
-      const legacyPath = path.join(cwd, ".pi", "mcp.json");
-      await writeFile(
-        legacyPath,
-        '// legacy note\n{"mcpServers":{"server1":{"command":"node","_piClaudeMarketplace":{"plugin":"hello","marketplace":"mp"}}}}\n',
-      );
+      const adapterPath = await writeCommentedProjectOverrideFile(cwd);
       const { ctx, run, notifications } = makeCtx({
         mcpImplementation: "adapter",
       });
@@ -4638,11 +4677,10 @@ test("AFILE-04: an install that lands disabled reports the notices of both its s
           severity: "warning",
           message:
             "MCP config comments removed.\n\n" +
-            "The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.\n" +
-            "The project-scope mcp.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
+            "The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
         },
       ]);
-      assert.equal(await readFile(legacyPath, "utf8"), '{\n  "mcpServers": {}\n}\n');
+      assert.equal(await readFile(adapterPath, "utf8"), RESTORED_OVERRIDE_BYTES);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -4925,11 +4963,7 @@ test("AFILE-04: an install that lands disabled and whose state save fails report
         mcpServers: { server1: { command: "node", args: ["server.js"] } },
         entryDefaultEnabled: false,
       });
-      await writeCommentedProjectAdapterFile(cwd);
-      await writeFile(
-        path.join(cwd, ".pi", "mcp.json"),
-        '// legacy note\n{"mcpServers":{"server1":{"command":"node","_piClaudeMarketplace":{"plugin":"hello","marketplace":"mp"}}}}\n',
-      );
+      const adapterPath = await writeCommentedProjectOverrideFile(cwd);
       const installPlugin = refusingSaveInstall(owner);
       const { ctx, run, notifications } = makeCtx({
         mcpImplementation: "adapter",
@@ -4960,10 +4994,10 @@ test("AFILE-04: an install that lands disabled and whose state save fails report
           severity: "warning",
           message:
             "MCP config comments removed.\n\n" +
-            "The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.\n" +
-            "The project-scope mcp.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
+            "The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
         },
       ]);
+      assert.equal(await readFile(adapterPath, "utf8"), RESTORED_OVERRIDE_BYTES);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -6235,6 +6269,7 @@ test("AS-7: retired foreign agent target is preserved while a distinct new agent
               droppedFields: [],
               droppedTools: [],
               warnings: [],
+              ...sameGrantForms(PLAIN_BLOCK),
             },
           ],
         }),
@@ -6379,6 +6414,7 @@ function stubMarketplaceAdd(options: {
         addedFromCwd: args.cwd,
         manifestPath,
         marketplaceRoot: options.cloneDir,
+        lastSuccessfulManifest: await readFile(manifestPath, "utf8"),
         plugins: {},
       };
       options.afterRecord?.(args.state);
@@ -7506,6 +7542,158 @@ test("DFEN-04 / D-04-02: an orchestrated cascade whose root lands disabled decla
   });
 });
 
+// ───────────────────────────────────────────────────────────────────────────
+// D-NBC-04 / RST-07: `honorDeclaredDisabled` lands a declared `enabled: false`
+// root disabled through DFEN-04's disable cascade and writes no config.
+// ───────────────────────────────────────────────────────────────────────────
+
+interface DeclaredLanding {
+  readonly outcome: unknown;
+  readonly recordedEnabled: boolean | undefined;
+  readonly base: string | undefined;
+  readonly local: string | undefined;
+}
+
+/** The bytes of `filePath`, or `undefined` when it does not exist. */
+async function bytesOrAbsent(filePath: string): Promise<string | undefined> {
+  return (await pathExists(filePath)) ? readFile(filePath, "utf8") : undefined;
+}
+
+/**
+ * Seeds `hello@mp` (manifest default disabled) under a project scope, writes
+ * the given config layers, runs one orchestrated install with
+ * `honorDeclaredDisabled`, and reads back the outcome, the record, and both
+ * config files.
+ */
+async function installHonoringDeclaration(
+  installPlugin: InstallTestOwner["installPlugin"],
+  layers: { readonly base?: string; readonly local?: string },
+  options: { readonly local?: boolean },
+): Promise<DeclaredLanding> {
+  const cwd = await mkdtemp(path.join(tmpdir(), "install-honor-declared-"));
+  try {
+    const locations = locationsFor("project", cwd);
+    await seedPathMarketplaceWithPlugin({
+      cwd,
+      entryDefaultEnabled: false,
+      marketplaceRoot: path.join(cwd, "mp-src"),
+      marketplaceName: "mp",
+      pluginName: "hello",
+      skills: [{ sourceName: "tool" }],
+    });
+    if (layers.base !== undefined) {
+      await writeFile(locations.baseConfigJsonPath, layers.base);
+    }
+
+    if (layers.local !== undefined) {
+      await writeFile(locations.localConfigJsonPath, layers.local);
+    }
+
+    const { ctx, run } = makeCtx();
+    const outcome = await installPlugin({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      marketplace: "mp",
+      plugin: "hello",
+      notifications: { mode: "orchestrated" },
+      honorDeclaredDisabled: true,
+      ...options,
+    });
+    return {
+      outcome,
+      recordedEnabled: (await loadState(locations.extensionRoot)).marketplaces["mp"]?.plugins[
+        "hello"
+      ]?.enabled,
+      base: await bytesOrAbsent(locations.baseConfigJsonPath),
+      local: await bytesOrAbsent(locations.localConfigJsonPath),
+    };
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+}
+
+const DISABLED_DECLARATION = '{"schemaVersion":1,"plugins":{"hello@mp":{"enabled":false}}}\n';
+const BARE_DECLARATION = '{"schemaVersion":1,"plugins":{"hello@mp":{}}}\n';
+
+test("D-NBC-04 / RST-03: an install that honors a declared disabled entry lands disabled and writes no config", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    // arrange
+    const layers = { base: DISABLED_DECLARATION };
+
+    // act
+    const landing = await installHonoringDeclaration(installPlugin, layers, {});
+
+    // assert
+    assert.deepStrictEqual(landing, {
+      outcome: {
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        landedDisabled: true,
+        resourcesChanged: false,
+        status: "installed",
+        version: "0.0.1",
+      },
+      recordedEnabled: false,
+      base: DISABLED_DECLARATION,
+      local: undefined,
+    });
+  });
+});
+
+test("D-NBC-04 / RST-07: with --local the local layer's disabled entry wins and neither file changes", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    // arrange
+    const layers = { base: BARE_DECLARATION, local: DISABLED_DECLARATION };
+
+    // act
+    const landing = await installHonoringDeclaration(installPlugin, layers, { local: true });
+
+    // assert
+    assert.deepStrictEqual(landing, {
+      outcome: {
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        landedDisabled: true,
+        resourcesChanged: false,
+        status: "installed",
+        version: "0.0.1",
+      },
+      recordedEnabled: false,
+      base: BARE_DECLARATION,
+      local: DISABLED_DECLARATION,
+    });
+  });
+});
+
+test("D-NBC-04: a bare entry lands enabled when no default-enabled stamp is asked for", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    // arrange
+    const layers = { base: BARE_DECLARATION };
+
+    // act
+    const landing = await installHonoringDeclaration(installPlugin, layers, {});
+
+    // assert
+    assert.deepStrictEqual(landing, {
+      outcome: {
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        resourcesChanged: true,
+        status: "installed",
+        version: "0.0.1",
+      },
+      recordedEnabled: true,
+      base: BARE_DECLARATION,
+      local: undefined,
+    });
+  });
+});
+
 test("CMP-3 / D-03-08: a project install off a user-scope marketplace resolves a same-marketplace dependency", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-cmp3-dep-"));
@@ -8424,6 +8612,7 @@ test("Orchestrated-agent-foreign: agentForeignFailures -> postCommitWarnings has
               droppedFields: [],
               droppedTools: [],
               warnings: [],
+              ...sameGrantForms(PLAIN_BLOCK),
             },
           ],
         }),
@@ -8936,7 +9125,7 @@ test("D-04-01: a cascade records its root as explicit and its dependency as a de
 
       // assert
       assert.deepStrictEqual(await readPersistedProvenance(locations.stateJsonPath, "mp"), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         provenance: { hello: "explicit", "some-other-plugin": "dependency" },
       });
     } finally {
@@ -8972,7 +9161,7 @@ test("D-04-01: a plugin declaring no dependencies records its single member as e
 
       // assert
       assert.deepStrictEqual(await readPersistedProvenance(locations.stateJsonPath, "mp"), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         provenance: { hello: "explicit" },
       });
     } finally {
@@ -12090,25 +12279,23 @@ async function seedGitSourceMarketplace(opts: {
     );
   }
 
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: opts.marketplaceName,
-      plugins: [
-        { name: opts.pluginName, source: opts.source },
-        ...dependents.map((dependent) => ({
-          name: dependent.name,
-          source: `./plugins/${dependent.name}`,
-          dependencies: [{ name: opts.pluginName, version: dependent.range }],
-        })),
-      ],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: opts.marketplaceName,
+    plugins: [
+      { name: opts.pluginName, source: opts.source },
+      ...dependents.map((dependent) => ({
+        name: dependent.name,
+        source: `./plugins/${dependent.name}`,
+        dependencies: [{ name: opts.pluginName, version: dependent.range }],
+      })),
+    ],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor(scope, opts.cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   const state: ExtensionState = {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [opts.marketplaceName]: {
         name: opts.marketplaceName,
@@ -12117,6 +12304,7 @@ async function seedGitSourceMarketplace(opts: {
         addedFromCwd: opts.cwd,
         manifestPath,
         marketplaceRoot: opts.marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: {},
       },
     },
@@ -14784,10 +14972,13 @@ test("install forwards explicit map-model and version-pin entrypoint options", a
         {
           compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
           compatibilityBasis: "neutral",
+          dependencyDisabled: false,
           enabled: true,
+          hookEntries: [],
           provenance: "explicit",
           installedAt: (await loadState(locationsFor("project", cwd).extensionRoot)).marketplaces.mp
             ?.plugins.plain?.installedAt,
+          mcpBundle: false,
           mcpServerConfigs: [],
           resolvedSource: pluginRoot,
           resources: {
@@ -14800,6 +14991,7 @@ test("install forwards explicit map-model and version-pin entrypoint options", a
           },
           updatedAt: (await loadState(locationsFor("project", cwd).extensionRoot)).marketplaces.mp
             ?.plugins.plain?.updatedAt,
+          userConfig: null,
           version: "pinned-by-entrypoint",
         },
       );
@@ -17051,7 +17243,7 @@ test("MISS-01 / D-09-05: the entry point installs the missing dependency and its
         ["some-other-plugin@mp", "secrets-vault@mp"],
       );
       assert.deepStrictEqual(await readPersistedProvenance(locations.stateJsonPath, "mp"), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         provenance: { "secrets-vault": "dependency", "some-other-plugin": "dependency" },
       });
       const after = await loadState(locations.extensionRoot);
@@ -17542,6 +17734,12 @@ test("D-09-04: the entry point walks with disabled records as walls", async () =
         provenance: "dependency",
         installedAt: "2026-01-01T00:00:00.000Z",
         updatedAt: "2026-01-01T00:00:00.000Z",
+        hookEntries: [],
+        mcpServerConfigs: [],
+        mcpBundle: false,
+        dependencyDisabled: false,
+        userConfig: null,
+        compatibilityBasis: "neutral",
       };
       await saveState(locations.extensionRoot, seeded);
       const { ctx, run } = makeCtx();
@@ -17787,6 +17985,12 @@ function raceRecordAtStateCommit(
     resolvedSource: "/raced/plugin",
     resources: { agents: [], hooks: [], mcpServers: [], prompts: [], skills: [], workflows: [] },
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     version: "raced",
   };
   let reads = 0;

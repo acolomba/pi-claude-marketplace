@@ -18,10 +18,11 @@ import {
   notifyBackgroundUpdate,
   notifyDiagnostic,
   notifyMcpConfigNotices,
-  notifyMcpMigration,
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
+  notifyStateGenerationRefused,
+  notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
   notifyUsageError,
   notifyAutoapplyStatus,
@@ -539,6 +540,13 @@ for (const { kind, outcome, emit } of [
     },
   },
   {
+    kind: "state-generation-refused",
+    outcome: true,
+    emit: (ctx, run) => {
+      notifyStateGenerationRefused(ctx, run, { scope: "project", found: "3" });
+    },
+  },
+  {
     kind: "internal-error",
     outcome: true,
     emit: (ctx, run) => {
@@ -568,6 +576,13 @@ for (const { kind, outcome, emit } of [
     },
   },
   {
+    kind: "state-generation-skipped",
+    outcome: false,
+    emit: (ctx, run) => {
+      notifyStateGenerationSkipped(ctx, run, { scope: "user", found: "3" });
+    },
+  },
+  {
     kind: "async-rewake-summary",
     outcome: false,
     emit: (ctx, run) => {
@@ -588,16 +603,6 @@ for (const { kind, outcome, emit } of [
       notifyMcpConfigNotices(ctx, run, [
         { kind: "left-unchanged", scope: "user", file: "mcp.json" },
       ]);
-    },
-  },
-  {
-    kind: "mcp-migration",
-    outcome: false,
-    emit: (ctx, run) => {
-      notifyMcpMigration(ctx, run, {
-        rows: [{ kind: "stopped", scope: "user", detail: "locked" }],
-        notices: [],
-      });
     },
   },
   {
@@ -3730,7 +3735,7 @@ test("D-77-01 / PURL-09 notify renders single-version sha row as v#<7hex> via re
             severity: "info",
             needsReload: true,
             name: "commit-commands",
-            version: "sha-2ea95f857031",
+            version: "2ea95f857031",
             dependencies: [],
           },
         ],
@@ -6020,7 +6025,7 @@ test("notify renders a central remote row without inferred reasons", (t) => {
       {
         name: "official",
         scope: "user",
-        plugins: [{ status: "remote", name: "alpha", version: "sha-abcdef012345" }],
+        plugins: [{ status: "remote", name: "alpha", version: "abcdef012345" }],
       },
     ],
   } satisfies NotificationMessage;
@@ -7293,13 +7298,6 @@ test("AFILE-04: notices of every kind send one warning per kind in section order
   // act
   notifyMcpConfigNotices(ctx, runWithNothingLoaded(), [
     {
-      kind: "leftover-removed",
-      scope: "user",
-      file: "mcp-adapter.json",
-      plugin: "hello",
-      server: "srv",
-    },
-    {
       kind: "tool-rules-unenforced",
       scope: "user",
       file: "mcp-adapter.json",
@@ -7363,10 +7361,6 @@ test("AFILE-04: notices of every kind send one warning per kind in section order
         'MCP server tool rules not enforced.\n\nServer "plugin_hello_srv_" from hello in the user-scope mcp-adapter.json declares tool permission rules that pi-mcp-adapter does not enforce: toolPermissions. Its tools run without these rules.',
         "warning",
       ],
-      [
-        'Old MCP server settings removed.\n\nRemoved "srv" from the user-scope mcp-adapter.json: pi-mcp-adapter had written it under the old name of a server from hello, for example for /mcp-adapter disable, and it no longer applies.',
-        "warning",
-      ],
     ],
   );
 });
@@ -7425,216 +7419,6 @@ for (const mode of ["json", "rpc"]) {
     capture.assertValid();
   });
 }
-
-test("AMIG-03: a report with no row and no notice sends nothing", (t) => {
-  // arrange
-  const ctx = createContext(t);
-
-  // act
-  notifyMcpMigration(ctx, runWithNothingLoaded(), { rows: [], notices: [] });
-
-  // assert
-  assert.equal(ctx.ui.notify.mock.callCount(), 0);
-});
-
-test("AMIG-03: a report with notices but no row sends each notice section as its own warning", (t) => {
-  // arrange
-  const ctx = createContext(t);
-
-  // act
-  notifyMcpMigration(ctx, runWithNothingLoaded(), {
-    rows: [],
-    notices: [
-      {
-        kind: "variables-missing",
-        scope: "user",
-        file: "mcp-adapter.json",
-        plugin: "hello",
-        server: "plugin_hello_srv_",
-        names: ["DD_SITE"],
-      },
-    ],
-  });
-
-  // assert
-  assert.deepStrictEqual(
-    ctx.ui.notify.mock.calls.map((call) => call.arguments),
-    [
-      [
-        'MCP server variables not set.\n\nServer "plugin_hello_srv_" from hello in the user-scope mcp-adapter.json uses environment variables that were not set at install: DD_SITE.',
-        "warning",
-      ],
-    ],
-  );
-});
-
-test("AMIG-03: a report with rows sends one notice with the reload hint at its severity", (t) => {
-  // arrange
-  const ctx = createContext(t);
-
-  // act
-  notifyMcpMigration(ctx, runWithNothingLoaded(), {
-    rows: [
-      {
-        kind: "removed",
-        scope: "project",
-        plugin: "hello",
-        marketplace: "mp",
-        server: "gone",
-        cause: "not-declared",
-      },
-    ],
-    notices: [],
-  });
-
-  // assert
-  assert.deepStrictEqual(
-    ctx.ui.notify.mock.calls.map((call) => call.arguments),
-    [
-      [
-        "Plugin MCP servers removed from mcp.json.\n\nRemoved from mcp.json:\n  gone (hello) [project] hello no longer declares it.\n/reload to pick up changes",
-        "info",
-      ],
-    ],
-  );
-});
-
-for (const mode of ["json", "rpc"]) {
-  test(`AMIG-03: a migration report appends one load-origin mcp-migration entry in ${mode}`, () => {
-    // arrange
-    const capture = createJsonCapture();
-    const ctx = {
-      mode,
-      hasUI: mode === "tui" || mode === "rpc",
-      get ui() {
-        return capture.ui;
-      },
-    };
-    const run: NotificationRun = {
-      origin: { kind: "load" },
-      softDeps: {
-        piSubagentsLoaded: false,
-        mcpImplementation: "none",
-        workflowEngineLoaded: false,
-      },
-      entrySink: capture.entrySink,
-    };
-
-    // act
-    notifyMcpMigration(ctx, run, {
-      rows: [
-        { kind: "stopped", scope: "user", detail: "state.json is locked" },
-        {
-          kind: "moved",
-          scope: "project",
-          plugin: "acme",
-          marketplace: "mp",
-          from: "srv",
-          to: "plugin_acme_srv_",
-        },
-      ],
-      notices: [{ kind: "comments-dropped", scope: "project", file: "mcp.json" }],
-    });
-
-    // assert
-    assert.deepStrictEqual(capture.entries, [
-      {
-        customType: "claude-plugin",
-        payload: {
-          schemaVersion: 1,
-          kind: "mcp-migration",
-          origin: { kind: "load" },
-          severity: "warning",
-          needsReload: true,
-          rows: [
-            {
-              kind: "moved",
-              scope: "project",
-              plugin: "acme",
-              marketplace: "mp",
-              from: "srv",
-              to: "plugin_acme_srv_",
-            },
-            { kind: "stopped", scope: "user", detail: "state.json is locked" },
-          ],
-          notices: [{ kind: "comments-dropped", scope: "project", file: "mcp.json" }],
-        },
-      },
-    ]);
-    capture.assertValid();
-  });
-}
-
-test("PMOD-04: a credential in a server name and a migration detail is redacted in text and JSON", (t) => {
-  // arrange
-  const ctx = createContext(t);
-  const capture = createJsonCapture();
-  const jsonContext = {
-    mode: "json",
-    hasUI: false,
-    get ui() {
-      return capture.ui;
-    },
-  };
-  const report = {
-    rows: [
-      {
-        kind: "unfinished",
-        scope: "user",
-        plugin: "hello",
-        marketplace: "mp",
-        servers: ["https://u:tok@h/srv"],
-        file: "mcp.json",
-        detail: "write https://u:tok@h/d failed",
-      },
-    ],
-    notices: [],
-  } as const;
-
-  // act
-  notifyMcpMigration(ctx, runWithNothingLoaded(), report);
-  notifyMcpMigration(
-    jsonContext,
-    { ...runWithNothingLoaded(), entrySink: capture.entrySink },
-    report,
-  );
-
-  // assert
-  assert.deepStrictEqual(
-    ctx.ui.notify.mock.calls.map((call) => call.arguments),
-    [
-      [
-        "Plugin MCP servers in mcp.json need attention.\n\nLeft in mcp.json:\n  https://***@h/srv (hello) [user] The new entries are written, but mcp.json could not be updated: write https://***@h/d failed. The next /reload finishes the move.",
-        "warning",
-      ],
-    ],
-  );
-  assert.deepStrictEqual(capture.entries, [
-    {
-      customType: "claude-plugin",
-      payload: {
-        schemaVersion: 1,
-        kind: "mcp-migration",
-        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
-        severity: "warning",
-        needsReload: false,
-        rows: [
-          {
-            kind: "unfinished",
-            scope: "user",
-            plugin: "hello",
-            marketplace: "mp",
-            servers: ["https://***@h/srv"],
-            file: "mcp.json",
-            detail: "write https://***@h/d failed",
-          },
-        ],
-        notices: [],
-      },
-    },
-  ]);
-  capture.assertValid();
-});
 
 test("usage info dispatch preserves usage message at info severity", (t) => {
   // arrange
@@ -7704,6 +7488,109 @@ test("RELOADCMD-D1: reload-started appends the command's outcome over rpc", () =
         kind: "reload-started",
         severity: "info",
         needsReload: false,
+      },
+    },
+  ]);
+  capture.assertValid();
+  assert.deepStrictEqual(run.commandState, {
+    hasOutcome: true,
+    needsReload: false,
+    settled: false,
+    delivery: "open",
+  });
+});
+
+test("GEN-03: notifyStateGenerationRefused emits one error naming the scope and its reset", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyStateGenerationRefused(ctx, runWithNothingLoaded(), { scope: "user", found: "none" });
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "user scope refused: this release does not read its state.json (schema version none), so nothing was changed. Run /claude:plugin reset --scope user to rebuild it.",
+        "error",
+      ],
+    ],
+  );
+});
+
+test("GEN-03 / D-NBC-01: a project refusal marked for both scopes names the reset of both scopes, and json carries only its scope and value", (t) => {
+  // arrange
+  const ctx = createContext(t);
+  const capture = createJsonCapture();
+  const jsonRun = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const jsonCtx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const finding = { scope: "project", found: "3", bothScopes: true } as const;
+
+  // act
+  notifyStateGenerationRefused(ctx, runWithNothingLoaded(), finding);
+  notifyStateGenerationRefused(jsonCtx, jsonRun, finding);
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset to rebuild it.",
+        "error",
+      ],
+    ],
+  );
+  assert.deepStrictEqual(
+    capture.entries.map((entry) => entry.payload),
+    [
+      {
+        schemaVersion: 1,
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        kind: "state-generation-refused",
+        severity: "error",
+        needsReload: false,
+        scope: "project",
+        found: "3",
+      },
+    ],
+  );
+  capture.assertValid();
+});
+
+test("GEN-03: a state-generation refusal is the command's outcome in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+
+  // act
+  notifyStateGenerationRefused(ctx, run, { scope: "project", found: "unknown" });
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        kind: "state-generation-refused",
+        severity: "error",
+        needsReload: false,
+        scope: "project",
+        found: "unknown",
       },
     },
   ]);
@@ -7841,6 +7728,66 @@ test("notifyPluginPathSkipped emits the skipped scope and reason at warning seve
       ],
     ],
   );
+});
+
+test("GEN-02: notifyStateGenerationSkipped emits one warning naming the scope and its reset", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyStateGenerationSkipped(ctx, runWithNothingLoaded(), { scope: "project", found: "3" });
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope project to rebuild it.",
+        "warning",
+      ],
+    ],
+  );
+});
+
+test("GEN-02: notifyStateGenerationSkipped appends one load-origin entry in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run: NotificationRun = {
+    origin: { kind: "load" },
+    softDeps: {
+      piSubagentsLoaded: false,
+      mcpImplementation: "none",
+      workflowEngineLoaded: false,
+    },
+    entrySink: capture.entrySink,
+  };
+
+  // act
+  notifyStateGenerationSkipped(ctx, run, { scope: "user", found: "none" });
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "load" },
+        kind: "state-generation-skipped",
+        severity: "warning",
+        needsReload: false,
+        scope: "user",
+        found: "none",
+      },
+    },
+  ]);
+  capture.assertValid();
 });
 
 test("context dispatch preserves ordered rows and stamped reload hint", (t) => {

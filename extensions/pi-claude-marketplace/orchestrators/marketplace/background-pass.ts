@@ -184,7 +184,7 @@ function isAutoupdateOn(outcome: ScopeLoadOutcome, name: string): boolean {
 async function autoupdateMarketplaces(scope: Scope, cwd: string): Promise<readonly string[]> {
   try {
     const locations = locationsFor(scope, cwd);
-    const state = await loadState(locations.extensionRoot, { persistMigration: false });
+    const state = await loadState(locations.extensionRoot);
     const outcome = await loadMergedScopeConfig(locations);
     return Object.keys(state.marketplaces).filter((name) => isAutoupdateOn(outcome, name));
   } catch (err: unknown) {

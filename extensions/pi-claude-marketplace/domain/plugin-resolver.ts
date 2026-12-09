@@ -811,7 +811,6 @@ function materializableViewFor(
         notes: resolved.notes,
         unsupported: resolved.unsupported,
       },
-      compatibilityBasis: "neutral",
     },
     {
       kind: "recorded",

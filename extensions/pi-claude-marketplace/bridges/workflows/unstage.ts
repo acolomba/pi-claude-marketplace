@@ -13,11 +13,6 @@
 // envelope lives outside every scope root, so no scope-root cleanup will ever
 // find it.
 //
-// D-LOC-01: a project-scope name is also removed from the directory where an
-// earlier version placed the project's envelopes, under the user's workflow
-// home, which the engine reads before the in-project one. A name counts as
-// removed when either copy was removed.
-//
 // Two failure policies, split by class rather than by position: an ordinary
 // per-name failure accumulates into `failed[]` and the loop carries on
 // (WLIF-03), while a containment refusal is raised to the caller (PI-14). The
@@ -26,17 +21,10 @@
 // wrapped in `WorkflowsUnstageRefusedError`, which carries the names already
 // removed so the caller can record them as dropped.
 //
-// `removedNames` and `failed[]` are disjoint. A name is in `removedNames` only
-// when no copy of it is known to remain: if the current envelope was unlinked
-// and the former copy then failed to unlink, the former copy is still
-// executable code, so the name is reported as failed alone. Callers treat
-// `removedNames` as "gone everywhere" (the cascade's `dropped` list) and
-// `failed` as "something is left behind", and a name cannot be both. One
-// exception: when the current envelope was removed and the former path is
-// then refused, the name is in `removedNames` although the refused former
-// copy is left in place. A retry would refuse the same path again, so the
-// refusal itself is the failure the user sees, and the record stops naming
-// an envelope this extension can no longer reach.
+// `removedNames` and `failed[]` are disjoint: a name is in `removedNames` when
+// its envelope was unlinked, and in `failed[]` when the unlink failed. Callers
+// treat `removedNames` as "gone" (the cascade's `dropped` list) and `failed` as
+// "something is left behind".
 
 import { unlink } from "node:fs/promises";
 
@@ -53,24 +41,19 @@ import type {
 /**
  * Removes `target` and reports whether it was there. ENOENT means the file is
  * already gone (a prior failed install never finished its commit, or a
- * repeated call), so the unlink is idempotent; `undefined` names no file. Any
- * other error propagates.
+ * repeated call), so the unlink is idempotent. Any other error propagates.
  */
-async function unlinkIfPresent(target: string | undefined): Promise<boolean> {
-  if (target === undefined) {
-    return false;
-  }
+function unlinkIfPresent(target: string): Promise<boolean> {
+  return unlink(target).then(
+    () => true,
+    (err: unknown) => {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        return false;
+      }
 
-  try {
-    await unlink(target);
-    return true;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return false;
-    }
-
-    throw err;
-  }
+      throw err;
+    },
+  );
 }
 
 /**
@@ -88,9 +71,6 @@ export async function unstagePluginWorkflows(
   let refusal: PathContainmentError | undefined;
 
   for (const name of input.previousWorkflowNames) {
-    // Set once the current envelope is gone, so the catch below can tell a
-    // name that lost its current copy from one that lost nothing.
-    let removedCurrent = false;
     try {
       // The bundle's composer runs assertSafeName + assertPathInside itself, so
       // there is no second containment check at this call site. It sits inside
@@ -101,18 +81,8 @@ export async function unstagePluginWorkflows(
       // time.
       // eslint-disable-next-line no-await-in-loop -- `refusal ??=` keeps the first refusal in name order
       const target = await input.locations.workflowArtifactPath(name);
-      // The current envelope is unlinked BEFORE the former path is composed.
-      // The former composer can refuse (a symlink or containment error in the
-      // legacy chain), and a refusal there must not leave the valid current
-      // envelope behind, still executable.
       // eslint-disable-next-line no-await-in-loop -- `refusal ??=` keeps the first refusal in name order
-      removedCurrent = await unlinkIfPresent(target);
-
-      // eslint-disable-next-line no-await-in-loop -- `refusal ??=` keeps the first refusal in name order
-      const former = await input.locations.formerWorkflowArtifactPath(name);
-      // eslint-disable-next-line no-await-in-loop -- `refusal ??=` keeps the first refusal in name order
-      const removedThere = await unlinkIfPresent(former);
-      if (removedCurrent || removedThere) {
+      if (await unlinkIfPresent(target)) {
         removed.push(name);
       }
     } catch (err) {
@@ -132,21 +102,13 @@ export async function unstagePluginWorkflows(
         // The FIRST refusal is the one raised -- every later one is reached
         // only by continuing past it.
         refusal ??= err;
-        // The refusal ends this name's work, but the current envelope is
-        // already gone and the former path was never reached to hold it back.
-        if (removedCurrent) {
-          removed.push(name);
-        }
-
         continue;
       }
 
       // WLIF-03: accumulate rather than throw. A throw at the first bad name
       // would abandon every later envelope -- executable files left behind,
       // and the caller told nothing about them. The loop continues so the
-      // caller learns the full picture in one pass. `removed` is pushed only
-      // at the end of the try, so a name that reaches here is in `failed`
-      // alone even when its current envelope was already removed.
+      // caller learns the full picture in one pass.
       failed.push({ name, reason: errorMessage(err) });
     }
   }

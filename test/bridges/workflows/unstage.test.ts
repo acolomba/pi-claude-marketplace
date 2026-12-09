@@ -240,34 +240,6 @@ test("raises the first symlinked target after removing the names after it", asyn
   assert.strictEqual(await readFile(outsideEnvelopePath, "utf8"), "outside bytes\n");
 });
 
-test("D-LOC-01: removes a project name from the former saved directory under the workflow home too", async (t) => {
-  // arrange
-  const { savedDirectory, locations } = await createWorkflowScope(t, "workflows-unstage-former-");
-  const formerDirectory = locations.formerWorkflowsSavedDir ?? "";
-  await mkdir(formerDirectory, { recursive: true });
-  await writeFile(path.join(formerDirectory, "acme:deploy.json"), '{"name":"acme:deploy"}\n');
-  await writeFile(path.join(formerDirectory, "other:keep.json"), '{"name":"other:keep"}\n');
-  await writeFile(path.join(savedDirectory, "acme:status.json"), '{"name":"acme:status"}\n');
-  await writeFile(path.join(formerDirectory, "acme:status.json"), '{"name":"acme:status"}\n');
-
-  // act
-  const unstagedWorkflows = await unstagePluginWorkflows({
-    locations,
-    previousWorkflowNames: ["acme:deploy", "acme:status"],
-  });
-
-  // assert
-  assert.deepStrictEqual(unstagedWorkflows, {
-    removedNames: ["acme:deploy", "acme:status"],
-    warnings: [],
-    failed: [],
-  });
-  assert.deepStrictEqual(
-    { saved: await readdir(savedDirectory), former: await readdir(formerDirectory) },
-    { saved: [], former: ["other:keep.json"] },
-  );
-});
-
 test("removes a user name from the user saved directory alone", async (t) => {
   // arrange
   const { locations: projectLocations } = await createWorkflowScope(t, "workflows-unstage-user-");
@@ -288,58 +260,4 @@ test("removes a user name from the user saved directory alone", async (t) => {
     failed: [],
   });
   assert.deepStrictEqual(await readdir(locations.workflowsSavedDir), []);
-});
-
-test("removes the current envelope and still raises a refusal on the former path", async (t) => {
-  // arrange
-  const { savedDirectory, locations } = await createWorkflowScope(t, "workflows-unstage-former-r-");
-  const formerDirectory = locations.formerWorkflowsSavedDir ?? "";
-  await mkdir(formerDirectory, { recursive: true });
-  const outsideEnvelopePath = path.join(formerDirectory, "..", "outside.json");
-  await writeFile(outsideEnvelopePath, "outside bytes\n");
-  const linkedFormerTarget = path.join(formerDirectory, "acme:deploy.json");
-  await symlink(outsideEnvelopePath, linkedFormerTarget, "file");
-  await writeFile(path.join(savedDirectory, "acme:deploy.json"), '{"name":"acme:deploy"}\n');
-
-  // act
-  const error = await unstagePluginWorkflows({
-    locations,
-    previousWorkflowNames: ["acme:deploy"],
-  }).then(
-    () => undefined,
-    (reason: unknown) => reason,
-  );
-
-  // assert
-  assert.ok(error instanceof WorkflowsUnstageRefusedError);
-  assert.ok(error.cause instanceof SymlinkRefusedError);
-  assert.strictEqual(error.cause.linkPath, linkedFormerTarget);
-  // The current envelope is gone, so the refusal carries its name.
-  assert.deepStrictEqual(error.removedNames, ["acme:deploy"]);
-  assert.deepStrictEqual(await readdir(savedDirectory), []);
-  assert.strictEqual(await readFile(outsideEnvelopePath, "utf8"), "outside bytes\n");
-});
-
-test("reports a name whose former copy cannot be unlinked as failed alone", async (t) => {
-  // arrange -- a directory at the former path makes its unlink fail with a
-  // non-ENOENT error after the current envelope was removed.
-  const { savedDirectory, locations } = await createWorkflowScope(t, "workflows-unstage-split-");
-  const formerDirectory = locations.formerWorkflowsSavedDir ?? "";
-  await mkdir(path.join(formerDirectory, "acme:deploy.json"), { recursive: true });
-  await writeFile(path.join(savedDirectory, "acme:deploy.json"), '{"name":"acme:deploy"}\n');
-  await writeFile(path.join(savedDirectory, "acme:status.json"), '{"name":"acme:status"}\n');
-
-  // act
-  const unstagedWorkflows = await unstagePluginWorkflows({
-    locations,
-    previousWorkflowNames: ["acme:deploy", "acme:status"],
-  });
-
-  // assert
-  assert.deepStrictEqual(await readdir(savedDirectory), []);
-  assert.deepStrictEqual(unstagedWorkflows.removedNames, ["acme:status"]);
-  assert.deepStrictEqual(
-    unstagedWorkflows.failed.map((failure) => failure.name),
-    ["acme:deploy"],
-  );
 });

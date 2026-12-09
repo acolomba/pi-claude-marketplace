@@ -21,7 +21,10 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-bindings.ts";
 import { freshDependencyMoveMemos } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-move.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { DependencyCascadeError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { withExistingScopeLock } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
@@ -64,6 +67,12 @@ function pluginRecord(version: string, resolvedSource = "/work/mp/plugins/p"): P
     provenance: "dependency",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -74,7 +83,7 @@ function gitRecord(clone: string): PluginRecord {
 
 function stateWith(plugins: Record<string, PluginRecord>): ExtensionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -83,6 +92,7 @@ function stateWith(plugins: Record<string, PluginRecord>): ExtensionState {
         addedFromCwd: "/work",
         manifestPath: "/work/mp/.claude-plugin/marketplace.json",
         marketplaceRoot: "/work/mp",
+        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
         plugins,
       },
     },
@@ -200,7 +210,10 @@ describe("dependencyMoveContext", () => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "dependency-bindings-keep-");
     const locations = locationsFor("project", cwd);
-    await saveState(locations.extensionRoot, { schemaVersion: 2, marketplaces: {} });
+    await saveState(locations.extensionRoot, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {},
+    });
     await mkdir(path.join(locations.pluginClonesDir, "replaced"), { recursive: true });
     const context = dependencyMoveContext({
       owners: {
@@ -343,7 +356,10 @@ describe("planCloneSweep", () => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "dependency-bindings-sweep-fail-");
     const locations = locationsFor("project", cwd);
-    await saveState(locations.extensionRoot, { schemaVersion: 2, marketplaces: {} });
+    await saveState(locations.extensionRoot, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {},
+    });
     const sweep = await planCloneSweep(locations, new Set());
     await rm(locations.pluginClonesDir, { recursive: true, force: true });
     await writeFile(locations.pluginClonesDir, "not a directory");

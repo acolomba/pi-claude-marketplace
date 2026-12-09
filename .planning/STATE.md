@@ -1,40 +1,40 @@
 ---
 gsd_state_version: "1.0"
-milestone: system-git
+milestone: new-backwards-compatibility
+milestone_name: New Backwards Compatibility
 status: Awaiting next milestone
-stopped_at: Milestone system-git complete; PR #342 open
-last_updated: "2026-12-05T14:57:45.000Z"
-last_activity: 2026-12-04
-last_activity_desc: Milestone system-git completed and archived
-state_head: b363062f75be5367815457c080549ded39fd8eb8
-milestone_name: System Git
-current_phase: 8
+stopped_at: Milestone new-backwards-compatibility closed; PR #353 merged to main
+last_updated: "2026-12-08T23:54:47.000Z"
+last_activity: 2026-12-08
+last_activity_desc: PR #353 merged to main; planning health warnings cleared
+state_head: 5b2a3900be55dca14bcb996b930259f5481fedf2
 progress:
-  total_phases: 8
-  completed_phases: 8
-  total_plans: 104
-  completed_plans: 104
+  total_phases: 7
+  completed_phases: 7
+  total_plans: 74
+  completed_plans: 74
   percent: 100
+current_phase: null
+current_phase_name: null
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-01 after the system-git milestone completed)
+See: `.planning/PROJECT.md` (updated 2026-12-05 when the new-backwards-compatibility milestone started)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Planning the next milestone (`/gsd-new-milestone`); the system-git branch awaits its pull request
+**Current focus:** Milestone new-backwards-compatibility complete; awaiting the next milestone
 
 ## Current Position
 
-Phase: Milestone system-git complete
+Phase: Milestone new-backwards-compatibility complete
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-05 - Completed quick task 261205-c3g: Keep docs and comments about the present
-
+Status: Awaiting next milestone; PR #353 merged to main 2026-12-08 (squash `5b2a3900`)
+Last activity: 2026-12-08 — PR #353 merged to main; planning health warnings cleared
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
 
@@ -84,8 +84,9 @@ Last activity: 2026-12-05 - Completed quick task 261205-c3g: Keep docs and comme
 
 ### integration-rescope closeout: `override_closeout`
 
-Completed 2026-11-23 on `claude/stoic-shannon-la9q7o` (pushed, no PR or npm
-release; version stays 0.23.0). 9/9 phases (Phase 6.1 inserted), 26 plans,
+Completed 2026-11-23 on `claude/stoic-shannon-la9q7o` (PR #332, merged to main
+2026-11-24 as squash `22040546`; released in npm 0.24.0).
+9/9 phases (`06.1/` inserted), 26 plans,
 22/22 requirements. The audit reads `tech_debt` with no blockers (integration
 4/4, flows 3/3), and `npm run check` passed at `b9c0a04` (adapter 2285/2285,
 builtin 260/260, 376 direct-coverage records). The archive is
@@ -96,7 +97,7 @@ builtin 260/260, 376 direct-coverage records). The archive is
   phases edited files they cover; the gate above ran after those edits.
   Known verification overrides: 7 newly acknowledged (stale only), 18 carried
   forward. The open-artifact audit was clear.
-- For the PR: the three Phase 6.1 CHANGELOG parent lines (Blockers/Concerns),
+- For the PR: the three `06.1/` CHANGELOG parent lines (Blockers/Concerns),
   the version bump offer, and the accepted fallow `weakened-tests` finding on
   `standalone-prune`.
 - Nyquist validation: all nine phases validated on 2026-11-24 (no gaps in 01
@@ -108,8 +109,8 @@ builtin 260/260, 376 direct-coverage records). The archive is
   and by quick batch 261123-qrt: `/claude:plugin reload` (261123-qru,
   RELOADCMD-D1) and the RPC scenarios reloading through it (261123-qrv).
 
-Completed 2026-11-17 on `features/gaps` (not yet pushed, no PR or npm
-release; version stays 0.23.0). 11/11 phases, 102 plans, 42/42 requirements.
+Completed 2026-11-17 on `features/gaps` (PR #324, merged to main 2026-11-17 as
+squash `1b33c7eb`; released in npm 0.24.0). 11/11 phases, 102 plans, 42/42 requirements.
 The audit reads `tech_debt` with no blockers (integration 9/9, flows 6/6), and
 `npm run check` passed at `421863f6` (adapter 2100/2100, builtin 204/204, 376
 direct-coverage records). The archive is `.planning/milestones/parity-gaps-*`,
@@ -388,7 +389,7 @@ is cut from `main` next carries workflows by construction.
 
 ### test-backlog closeout: `override_closeout`
 
-Shipped 2026-09-18, no npm release. All eight phases read `status: passed`
+Shipped 2026-09-18; merged to main 2026-09-20 as PR #202; in npm 0.19.0. All eight phases read `status: passed`
 (5/5, 4/4, 18/18, 7/7, 10/10, 2/2, 8/8, 7/7); the audit is `tech_debt` with no
 blockers (requirements 18/18, phases 8/8, integration 9/9, flows 2/2). Two
 override reasons, neither an outcome failure:
@@ -446,6 +447,7 @@ Items acknowledged and deferred at milestone close, most recent first.
 
 | Category       | Item                                                                                                                                                                                          | Status          | Deferred At          | Milestone |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------- | --------- |
+| quick_tasks | 261207-tjb: remove the unreachable earlier-release agent conversion (precondition failed: the paths are the ordinary agent regeneration; nothing executed) | acknowledged — dropped by the user | 2026-12-08 | new-backwards-compatibility |
 | verification_gaps | 01, 02, 03, 04, 05, 06, 06.1 VERIFICATION.md: `stale` digests only (later phases edited covered files); combined-tree gate passed at `b9c0a04` | acknowledged | 2026-11-23 | integration-rescope |
 | verification_gaps | 05/05-VERIFICATION.md: `human_needed`, A9 (start-failure notice not run on Node 24; closes with the PR's CI `behavioral` job) | acknowledged | 2026-11-17 | parity-gaps |
 | seeds | SEED-261107-kax: review the structure of skills, injected skills, and GSD capabilities | dormant -- pending upstream open-gsd/gsd-core#4649 | 2026-11-17 | parity-gaps |
@@ -560,6 +562,13 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261204-bt6 | D-SKN-01: name a plugin skill in Pi from its frontmatter name | 2026-12-04 | dc13c204c | complete | [261204-bt6-name-a-plugin-skill-in-pi-from-its-front](./quick/261204-bt6-name-a-plugin-skill-in-pi-from-its-front/) |
 | 261204-d4s | D-MSN-01: show each MCP server in info under the active MCP implementation's name | 2026-12-04 | ef18c0eda | complete | [261204-d4s-show-each-mcp-server-in-info-under-the-a](./quick/261204-d4s-show-each-mcp-server-in-info-under-the-a/) |
 | 261205-c3g | Keep docs and comments about the present | 2026-12-05 | b363062f7 | complete | [261205-c3g-keep-docs-and-comments-about-the-present](./quick/261205-c3g-keep-docs-and-comments-about-the-present/) |
+| 261207-tj7 | Bare reset resets only the scopes of another generation | 2026-12-08 | 3b9bf0d7 | complete | [261207-tj7-bare-reset-resets-only-old-scopes-a-claude-plugin-reset-with](./quick/261207-tj7-bare-reset-resets-only-old-scopes-a-claude-plugin-reset-with/) |
+| 261207-tj8 | Always export CLAUDE_PROJECT_DIR (Claude Code parity) | 2026-12-08 | fb3df9f6 | complete | [261207-tj8-always-export-claude-project-dir-claude-code-parity-remove-t](./quick/261207-tj8-always-export-claude-project-dir-claude-code-parity-remove-t/) |
+| 261207-tj9 | Reset rows say data kept with --keep-data | 2026-12-08 | 67cfeb0e | complete | [261207-tj9-reset-rows-say-data-kept-with-claude-plugin-reset-keep-data](./quick/261207-tj9-reset-rows-say-data-kept-with-claude-plugin-reset-keep-data/) |
+| 261207-tja | Browse lists each scope's own plugins under its marketplace | 2026-12-08 | 608d4df5 | complete | [261207-tja-fix-list-grouping-bug-claude-plugin-list-can-show-a-project](./quick/261207-tja-fix-list-grouping-bug-claude-plugin-list-can-show-a-project/) |
+| 261207-tjc | Output catalog entries for reset and generation messages | 2026-12-08 | b81f6d35 | complete | [261207-tjc-output-catalog-entries-for-reset-and-generation-messages-add](./quick/261207-tjc-output-catalog-entries-for-reset-and-generation-messages-add/) |
+| 261207-tjd | Docs: PRD TC-9, superseded decisions, new D-NBC rows | 2026-12-08 | f971b0c8 | complete | [261207-tjd-docs-amend-prd-tc-9-docs-prd-pi-claude-marketplace-prd-md-th](./quick/261207-tjd-docs-amend-prd-tc-9-docs-prd-pi-claude-marketplace-prd-md-th/) |
+| 67 | Fix the reset race in the ssh stand-in test: wait ANSWER_WAIT_MS before host.reset() (a72ecab8, PR #356) | 2026-12-08 | a72ecab8 | — | — |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 
@@ -641,6 +650,7 @@ continuity is preserved in `inputs/test-backlog/PRE-MILESTONE-STATE.md` and
 archived milestone artifacts.
 
 ## Operator Next Steps
+
 
 
 - Start the next milestone with /gsd-new-milestone
@@ -1192,6 +1202,16 @@ in the phase deferred items. The milestone remains open for audit and archival.
 
 ### Roadmap Evolution
 
+- new-backwards-compatibility roadmap created 2026-12-05 (phase numbers
+  reset to 1), from the REQUIREMENTS.md inventory with no research: Phase 1
+  (Reset Command), 2 (Reset for Earlier Releases), 3 (Generation Stamp), 4
+  (Load Without Migrations), 5 (Complete Records), 6 (Legacy Fence), 7
+  (Documentation). `reset` comes before every removal because it is the
+  only remedy once the migration code is gone. RMV-01 sits in Phase 3
+  because reading one generation leaves `persistence/migrate.ts`
+  unreachable; GEN-05 sits with RMV-04 and RMV-05 in Phase 5, because
+  required record fields make the readers' fallbacks dead. Phases run one
+  at a time; 4 and 5 share `update-swap.ts` and the MCP bridge.
 - system-git roadmap created 2026-11-22 (phase numbers reset to 1), in
   SUMMARY.md's eight-phase order with no change: Phase 1 (Harness on System
   Git), 2 (Git Process Seam and Typed Failures), 3 (System Git Transport and
@@ -1299,16 +1319,16 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
   and CI logs its git version (SG-HRN-04).
 - [system-git] Phase 1 measures the request-table re-baseline (estimated at
   79 tables in 20 feature files) that Phase 3 carries out.
-- [integration-rescope] CHANGELOG parent line for the milestone PR (Phase 6.1, HKRL-03, `c93f75f`/`996f933`): "A plugin's `SessionStart` context now reaches the next model call after a compaction in the middle of a run or after a context overflow."
-- [integration-rescope] CHANGELOG parent line for the milestone PR (Phase 6.1, HKRL-02, `66219fb`): "A resumed or forked session no longer shows a plugin's `SessionStart` context twice; only context that changed is added."
-- [integration-rescope] Phase 8 planned and checked (5 plans, 2 waves); decision-coverage gate overridden after the plan checker confirmed coverage. Wave 1 runs beside Phase 6.1's gap planning on disjoint files; 08-05 waits for Phase 6.1 to complete.
+- [integration-rescope] CHANGELOG parent line for the milestone PR (`06.1/`, HKRL-03, `c93f75f`/`996f933`): "A plugin's `SessionStart` context now reaches the next model call after a compaction in the middle of a run or after a context overflow."
+- [integration-rescope] CHANGELOG parent line for the milestone PR (`06.1/`, HKRL-02, `66219fb`): "A resumed or forked session no longer shows a plugin's `SessionStart` context twice; only context that changed is added."
+- [integration-rescope] Phase 8 planned and checked (5 plans, 2 waves); decision-coverage gate overridden after the plan checker confirmed coverage. Wave 1 runs beside `06.1/`'s gap planning on disjoint files; 08-05 waits for `06.1/` to complete.
 - [integration-rescope] CHANGELOG parent line for the milestone PR (quick task 261123-jdc, HOOKLATESS-01, `962e8a5`/`efeb21e`): "In print, JSON, and RPC mode, a plugin that `autoapply` installs or enables as Pi starts now runs its `SessionStart` hooks in that session."
 - [integration-rescope] CHANGELOG parent line for the milestone PR (quick task 261123-gti, HOOKASYNCRESUME-01, `c099652`): "An `async` `SessionStart` hook's unchanged answer no longer reaches the model again each time you resume or fork the session."
 - [integration-rescope] CHANGELOG parent line for the milestone PR (quick task 261123-qru, RELOADCMD-D1, `5ec2fdf`/`9b7efc1`/`0fa3804`): "`/claude:plugin reload` now reloads Pi, also over RPC, where Pi has no `/reload`. Reload hints and refusals name the command your host offers, and a one-shot run shows none."
-- [integration-rescope] CHANGELOG parent line for the milestone PR (Phase 6.1, HKRL-01, `b116f4f`): "A Pi `/reload` before your first prompt no longer drops the context that a plugin's `SessionStart` hook added at startup."
+- [integration-rescope] CHANGELOG parent line for the milestone PR (`06.1/`, HKRL-01, `b116f4f`): "A Pi `/reload` before your first prompt no longer drops the context that a plugin's `SessionStart` hook added at startup."
 - [integration-rescope] Parity question for the user at milestone end: HOOKLATESS-01 (BACKLOG) — Claude Code 2.1.296 runs SessionStart in headless mode for a plugin that loads after the session starts; the bridge does not.
-- [integration-rescope] Phase 6.1 (inserted, HKRL-01, user decision 2026-11-22: fix the /reload parity gap in this milestone) planned and checked: design A (SessionStart context sent as a hidden session message); runs beside Phase 7's review loop on disjoint files. Assumption-delta fired on "another"/"additional" (false positives). Decision-coverage gate overridden after the plan checker confirmed coverage, as in earlier phases.
-- [integration-rescope] Phase 7 planning: decision-coverage gate `could-not-parse` (bracket-named decisions); proceeded by override after the plan checker confirmed coverage. Assumption-delta fired on "fallback" (false positive, `no-change`). Phase 6.1 (inserted, HKRL-01) is planned beside it on disjoint files.
+- [integration-rescope] `06.1/` (inserted, HKRL-01, user decision 2026-11-22: fix the /reload parity gap in this milestone) planned and checked: design A (SessionStart context sent as a hidden session message); runs beside Phase 7's review loop on disjoint files. Assumption-delta fired on "another"/"additional" (false positives). Decision-coverage gate overridden after the plan checker confirmed coverage, as in earlier phases.
+- [integration-rescope] Phase 7 planning: decision-coverage gate `could-not-parse` (bracket-named decisions); proceeded by override after the plan checker confirmed coverage. Assumption-delta fired on "fallback" (false positive, `no-change`). `06.1/` (inserted, HKRL-01) is planned beside it on disjoint files.
 - [integration-rescope] HOOK-E2E-04 parity (user decision 2026-11-22: research upstream first): the integration case `hooks-additionalcontext-end-to-end.test.ts` HOOK-E2E-04 is restored until Claude Code's `/reload-plugins` behavior for buffered SessionStart context is known; the scenario at `features/hook/additional-context.feature:230` pins today's documented drop meanwhile.
 - [integration-rescope] Phase 6 planning: decision-coverage gate `could-not-parse` (bracket-named decisions); proceeded by override after the plan checker confirmed coverage. Assumption-delta fired on "additional" (file name, false positive, `no-change`). Research found the async.feature:261 flake cause (ESRCH in `features/lib/hook-files.ts`, a zombie hook under PID 1) and a partial-line race in `features/lib/turn-records.ts`; plan 06-01 fixes both. Open parity question for the user at milestone end: whether Claude Code keeps SessionStart context across `/reload-plugins` (HOOK-E2E-04 pins today's documented drop). A planning commit title (`965c0ec`) names the milestone, against the committing skill; history is not rewritten.
 - [integration-rescope] Phase 5 gate: `features/hook/async.feature:261` ("A plain async hook runs past its declared timeout") failed in its After hook (`scenario releases failed`, `features/support/world.ts:1053`) in 2 of 4 full adapter runs on 8f1a87b, and passed alone (4/4), with its feature (3/3), and in an instrumented full run. Cause not captured; candidates: `pi.stop()` or the scenario cwd removal while the timed-out hook still runs. Input for Phase 6 (Hooks). The gate verdict on 8f1a87b is composed: check:static and direct coverage (p5d), test:unpaired and test:integration (p5e), adapter 2259/2259 (instrumented run, release message only), builtin 260/260.
@@ -1412,9 +1432,9 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-11-28T13:25:28.136Z
-Stopped at: Phase 8 complete — all phases complete
-Resume file: .planning/phases/06-failure-message-parity/06-CONTEXT.md
+Last session: 2026-12-08T23:54:47.000Z
+Stopped at: Milestone new-backwards-compatibility closed; PR #353 merged to main
+Resume file: None
 
 ### Phase 2 completion-helper notes
 

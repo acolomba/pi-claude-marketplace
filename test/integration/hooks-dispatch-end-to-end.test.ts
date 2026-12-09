@@ -27,6 +27,7 @@ import { recordedMcpServerNames } from "../../extensions/pi-claude-marketplace/o
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { withHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
@@ -55,7 +56,7 @@ function makeMockPi(): { pi: ExtensionAPI; registrations: CapturedRegistration[]
 
 function buildStateWithHooksPlugin(scope: "user" | "project", pluginId: string): ExtensionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       "claude-plugins-official": {
         name: "claude-plugins-official",
@@ -64,6 +65,7 @@ function buildStateWithHooksPlugin(scope: "user" | "project", pluginId: string):
         addedFromCwd: "/tmp",
         manifestPath: "/tmp/test-source/.claude-plugin/marketplace.json",
         marketplaceRoot: "/tmp/test-source",
+        lastSuccessfulManifest: JSON.stringify({ name: "claude-plugins-official", plugins: [] }),
         plugins: {
           [pluginId]: {
             version: "1.0.0",
@@ -86,6 +88,12 @@ function buildStateWithHooksPlugin(scope: "user" | "project", pluginId: string):
             provenance: "explicit",
             installedAt: "2026-06-17T00:00:00Z",
             updatedAt: "2026-06-17T00:00:00Z",
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },

@@ -37,6 +37,7 @@ import {
   parseFlagNames,
   passThroughFlagNames,
   PRUNE_FLAG,
+  RESET_KEEP_DATA_FLAG,
   SCOPE_TARGET_FLAG,
   type CatalogVerb,
 } from "../../extensions/pi-claude-marketplace/edge/flag-catalog.ts";
@@ -65,6 +66,7 @@ const EXPECTED_CATALOG_VERBS = [
   "disable",
   "pending",
   "apply",
+  "reset",
   "autoapply",
   "import",
   "bootstrap",
@@ -230,6 +232,25 @@ test("WR-01 / D-05-10: KEEP_DATA_FLAG and PRUNE_FLAG are the very names uninstal
   // assert
   assert.deepStrictEqual(passThroughNames, expectedPassThroughNames);
   assert.deepStrictEqual(parseNames, new Set([KEEP_DATA_FLAG, PRUNE_FLAG, SCOPE_TARGET_FLAG]));
+});
+
+test("WR-01 / D-NBC-01: RESET_KEEP_DATA_FLAG is the one name reset passes through and completes with reset's wording", () => {
+  // arrange
+  const expectedPassThroughNames = [RESET_KEEP_DATA_FLAG];
+  const expectedEntries = [
+    {
+      name: RESET_KEEP_DATA_FLAG,
+      description: "Keep the scope's plugin data; data/_shared is always kept",
+    },
+  ];
+
+  // act
+  const passThroughNames = passThroughFlagNames("reset");
+  const entries = completionFlagEntries("reset");
+
+  // assert
+  assert.deepStrictEqual(passThroughNames, expectedPassThroughNames);
+  assert.deepStrictEqual(entries, expectedEntries);
 });
 
 test("passThroughFlagNames keeps the remaining parse-accepted flags in catalog declaration order", () => {

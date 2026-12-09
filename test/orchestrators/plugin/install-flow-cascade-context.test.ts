@@ -33,6 +33,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   DEFAULT_STATE,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
@@ -90,8 +91,9 @@ async function seedCatalogRecord(
   catalog: Record<string, unknown>,
 ): Promise<MarketplaceRecord> {
   const record = await seedMarketplaceRecord({ cwd, marketplace, plugins: {}, scope: "project" });
-  await writeFile(record.manifestPath, JSON.stringify({ name: marketplace, ...catalog }));
-  return record;
+  const manifestText = JSON.stringify({ name: marketplace, ...catalog });
+  await writeFile(record.manifestPath, manifestText);
+  return { ...record, lastSuccessfulManifest: manifestText };
 }
 
 function emptyCapture(): InstallFailureCapture {
@@ -397,7 +399,7 @@ test("settles saved marketplaces in list order", async () => {
 test("collects each installed plugin key", () => {
   // arrange
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -406,6 +408,7 @@ test("collects each installed plugin key", () => {
         addedFromCwd: "/project",
         manifestPath: "/project/mp/.claude-plugin/marketplace.json",
         marketplaceRoot: "/project/mp",
+        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
         plugins: {
           app: {
             version: "1.0.0",
@@ -428,6 +431,12 @@ test("collects each installed plugin key", () => {
             },
             installedAt: "2026-01-01T00:00:00.000Z",
             updatedAt: "2026-01-01T00:00:00.000Z",
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },
@@ -474,7 +483,7 @@ async function authorizationFixture(
 ): Promise<{ cwd: string; state: ExtensionState }> {
   const cwd = await temporaryCwd(t, "install-cascade-authorize-");
   const record = await seedCatalogRecord(cwd, "source", catalog);
-  return { cwd, state: { schemaVersion: 3, marketplaces: { source: record } } };
+  return { cwd, state: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: { source: record } } };
 }
 
 test("authorizes a dependency declared from its own marketplace without reading a policy", async (t) => {
@@ -651,7 +660,10 @@ test("builds shared cascade options with both tag probes", async (t) => {
     plugins: {},
     scope: "project",
   });
-  const state: ExtensionState = { schemaVersion: 3, marketplaces: { mp: record } };
+  const state: ExtensionState = {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: { mp: record },
+  };
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, state);

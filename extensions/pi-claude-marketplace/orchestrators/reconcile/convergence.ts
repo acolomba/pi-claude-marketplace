@@ -26,12 +26,17 @@ import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { parsePluginSource } from "../../domain/source.ts";
-import { declaredVersionWithPin, isSameVersion, shaVersion } from "../../domain/version.ts";
+import {
+  declaredVersionWithPin,
+  holdsListedDirectoryPin,
+  isSameVersion,
+  shaVersion,
+} from "../../domain/version.ts";
 import { atCatalogVersion, isRecordedButDisabled } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { ownValue } from "../../shared/own-key.ts";
-import { legacyServersSourceFor } from "../mcp/recorded-servers.ts";
+import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 import { admitResolvedVersion, foldDeclaredConstraint } from "../plugin/constraint-fold.ts";
 import {
   installedCopyReadOptions,
@@ -219,6 +224,12 @@ function stateAsPlanLeavesIt(state: ExtensionState, plan: ReconcilePlan): Extens
 const PLANNED_INSTALL_RECORD: PluginRecord = Object.freeze({
   version: "",
   resolvedSource: "",
+  hookEntries: [],
+  mcpServerConfigs: [],
+  mcpBundle: false,
+  dependencyDisabled: false,
+  userConfig: null,
+  compatibilityBasis: "neutral",
   compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
   resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
   enabled: true,
@@ -381,7 +392,10 @@ function coldGitOffer(
 /**
  * D-10 / GIT-01: a cached git tree moves when its version or commit differs.
  * The plugin root is not compared: an unpinned source answers with the
- * mirror, while the record names its per-commit copy.
+ * mirror, while the record names its per-commit copy. A plugin directory
+ * plugin that the catalog lists at the commit its record holds keeps its
+ * revision, because `update` and `apply` count it up to date (GV-01); only a
+ * grown supported set moves it.
  */
 async function gitOffer(
   source: GitBackedSource,
@@ -390,8 +404,9 @@ async function gitOffer(
   record: PluginRecord,
   marketplace: OfferMarketplace,
 ): Promise<Offer | undefined> {
+  const heldPin = holdsListedDirectoryPin(source, marketplace.marketplaceName, record.resolvedSha);
   if (candidate.kind === "cold" || candidate.resolvedSha === undefined) {
-    return coldGitOffer(source, entry, record, marketplace.marketplaceName);
+    return heldPin ? undefined : coldGitOffer(source, entry, record, marketplace.marketplaceName);
   }
 
   if (candidate.resolved.state === "unavailable") {
@@ -403,7 +418,7 @@ async function gitOffer(
   return {
     toVersion,
     toCommit: resolvedSha,
-    revisionChanged: !isSameRevision(record, toVersion, resolvedSha),
+    revisionChanged: !heldPin && !isSameRevision(record, toVersion, resolvedSha),
     resolved,
   };
 }
@@ -489,11 +504,11 @@ async function recordMove(
   }
 
   const { effective, recorded } = await readRecordMcpVerdict(
-    legacyServersSourceFor(input.locations, mp, plugin),
+    recordedServersSourceFor(input.locations, mp, plugin),
     input.mcpImplementation,
   );
   const { consent, excused } = candidateDrops(
-    degradeBaselineOf(effective, recorded, record, input.mcpImplementation),
+    degradeBaselineOf(effective, recorded),
     resolved,
     input.mcpImplementation,
   );
@@ -941,7 +956,7 @@ function independentlyDisabledKeys(state: ExtensionState): ReadonlySet<string> {
   const keys = new Set<string>();
   for (const marketplace of Object.values(state.marketplaces)) {
     for (const [name, record] of Object.entries(marketplace.plugins)) {
-      if (isRecordedButDisabled(record) && record.dependencyDisabled !== true) {
+      if (isRecordedButDisabled(record) && !record.dependencyDisabled) {
         keys.add(`${name}@${marketplace.name}`);
       }
     }
@@ -1108,7 +1123,7 @@ export interface MoveCascade {
 
 function isDependencyHeld(state: ExtensionState, op: PlannedPluginEnable): boolean {
   const record = ownValue(ownValue(state.marketplaces, op.marketplace)?.plugins, op.plugin);
-  return record?.dependencyDisabled === true && isRecordedButDisabled(record);
+  return record !== undefined && record.dependencyDisabled && isRecordedButDisabled(record);
 }
 
 /**

@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Technology Stack
 
-**Analysis Date:** 2026-11-30
+**Analysis Date:** 2026-12-07
 
 ## Languages
 
@@ -43,13 +43,13 @@ last_mapped_at: 2026-10-05
 
 **Build/Dev:**
 - No bundler/build step -- TypeScript is type-checked only (`tsc --noEmit`); Node runs `.ts` sources natively
-- `eslint` with flat config (`eslint.config.js`; `npm run lint` passes `--max-warnings 0` and covers `extensions test features scripts eslint.config.js`), including the architecture-boundary rules (BLOCK C) and the NFR-5 git-surface rules (BLOCK F); the output and import bans live in the fallow rule pack
+- `eslint` with flat config (`eslint.config.js`; `npm run lint` passes `--max-warnings 0` and covers `extensions test features scripts eslint.config.js`), including the architecture-boundary rules (BLOCK C), the NFR-5 git-surface rules (BLOCK F), whose zones include the reset boundary: only `orchestrators/reset/` may import `orchestrators/reset/legacy/` (RMV-07, D-NBC-13). The output and import bans live in the fallow rule pack
 - `prettier` for formatting (`npm run format` / `format:check`)
 - `fallow` (exact pin) - whole-graph static analysis (`.fallowrc.json`). `npm run fallow` first fails on any rule-pack `WARN` that `fallow rule-pack test` prints, then chains its subcommands, each `--fail-on-issues --format human`:
   - `fallow dead-code` (entry `extensions/pi-claude-marketplace/index.ts`, the one `entry` in `.fallowrc.json`, which has no `ignoreExports` key), scoped to production reachability by `production.deadCode`
   - `fallow dead-code --no-production --circular-deps --re-export-cycles`, which carries the two cycle classes across `test/` and `scripts/`
   - `fallow health` (`maxCyclomatic: 20`, `maxCognitive: 15`, plus `maxCrap: 0`, which switches CRAP OFF -- see the CRAP note in TESTING.md before touching it)
-  - `.fallowrc.json` also loads `rulePacks: ["rule-packs/architecture.json"]` (rules: `no-stdio`, `no-console`, `migrate-console-warn-only`, `debug-log-console-error-only`, `notify-chokepoint`, `pi-peer-chokepoint`, `isomorphic-git-chokepoint`, `proper-lockfile-chokepoint`, `write-file-atomic-chokepoint`, `child-process-chokepoint`, `no-network-modules`, `fetch-chokepoint`) enforcing output and import chokepoints
+  - `.fallowrc.json` also loads `rulePacks: ["rule-packs/architecture.json"]` (rules: `no-stdio`, `no-console`, `debug-log-console-error-only`, `notify-chokepoint`, `pi-peer-chokepoint`, `isomorphic-git-chokepoint`, `proper-lockfile-chokepoint`, `write-file-atomic-chokepoint`, `child-process-chokepoint`, `no-network-modules`, `fetch-chokepoint`) enforcing output and import chokepoints
   - `fallow dupes` (it fails on every clone group, so `.fallowrc.json` sets no `duplicates.threshold` and no `duplicates.ignoredClones` entry; reviewed clone groups carry inline `fallow-ignore-next-line code-duplication` markers)
   - `.fallowrc.json`'s `boundaries` block defines the architecture zones (`entry`, `edge`, `orchestrators`, `bridges-agents`, `bridges-commands`, `bridges-mcp`, `bridges-skills`, `bridges-hooks`, `bridges-workflows`, `domain`, `transaction`, `persistence`, `platform`, `shared`) with an explicit allow-list of legal import edges between zones -- finer-grained than the ESLint `no-restricted-paths` gate and the only mechanism enforcing that cross-bridge imports (e.g. `bridges-agents` -> `bridges-commands`) are forbidden. `rulePacks` loads `rule-packs/architecture.json`, the call and import bans for `extensions/pi-claude-marketplace/**` (stdio, console, direct `ctx.ui.notify`, the Pi peer, `isomorphic-git`, `proper-lockfile`, `write-file-atomic`, network modules, and `fetch`), each limited to its sanctioned files and reported as `policy-violation`. The `isomorphic-git` ban has no sanctioned file (D-SG-01)
   - CI runs a separate `fallow-audit` job (`.github/workflows/lint.yml`) using the vendor action `fallow-rs/fallow` with `command: audit`, `format: github-annotations` -- this gates PRs on newly-introduced findings only, distinct from the full `npm run fallow` gate that `npm run check` runs. The job installs the npm dependencies first, and it fails on a `warn` verdict or a degraded analysis as well as on `fail`
@@ -60,7 +60,7 @@ last_mapped_at: 2026-10-05
 **Critical:**
 - System git (not an npm package) - the one git transport. Every git operation in `extensions/pi-claude-marketplace/platform/git.ts`, the functions that `DEFAULT_GIT_OPS` binds to the `GitOps` interface (clone, the SHA fetch, checkout, ref reads, `ls-remote`) runs the user's own `git` from PATH through `platform/git-process.ts`, with no fallback (D-SG-01, SG-TRN-01). A clone has one of three shapes. A plugin mirror of a `github` or `url` source is `--depth 1 --recurse-submodules --shallow-submodules`, its per-commit copy fills its submodules from the mirror's module stores with no network, and only a copy whose stores lack a commit runs `submodule update --init --recursive --depth 1` (D-SG-36); a `git-subdir` mirror and a commit-pinned plugin keep `--no-recurse-submodules` (C5). A marketplace clone is `--depth 1 --no-recurse-submodules`, then the D-SG-39 step fetches only the submodules that hold its plugin files, with `submodule update --init --recursive --depth 1 -- <paths>`. A marketplace pinned to a commit id clones its whole history with `--no-checkout --no-recurse-submodules --origin origin` and `--filter=blob:none` when the URL accepts it, fetches its branches and tags into `refs/marketplace-pin/*`, checks that one holds the commit, and writes the tree with `read-tree -u --reset HEAD`, which fetches files on demand, before the D-SG-39 step (D-SG-40). The commit check of D-SG-36 runs after every submodule fill. `-c submodule.recurse=false` stays on every command. A missing git fails as `{git missing}`. `isomorphic-git` is not a dependency, and the rule pack bans it in every extension file. The same module starts the user's own `ssh` (looked up in the absolute PATH entries only) for two fixed launches: the `ssh -T git@github.com` probe of a GitHub clone (TCP 22, 3 seconds) and the `ssh -G git@github.com` settings read of a plugin clone (SG-SSH-02, D-SG-18). A missing ssh starts nothing, and the probe then reads as not configured
 - `typebox` (also a peer dep `*`) - runtime schema validation and discriminated-union modeling (e.g. `installable: true | false`)
-- `write-file-atomic` - atomic JSON writes for `state.json`, `mcp.json`, `agents-index.json` (`atomicWriteJson`), and atomic text writes for saved hook output (`atomicWriteText`), both in `shared/atomic-json.ts`
+- `write-file-atomic` - atomic JSON writes for `state.json`, `mcp-adapter.json`, and `agents-index.json` (`atomicWriteJson`), plus the `mcp.json` that only reset rewrites, to remove the entries an earlier release marked (RST-05), and atomic text writes for saved hook output (`atomicWriteText`), both in `shared/atomic-json.ts`
 - `proper-lockfile` - cross-process file locking for `withStateGuard` concurrent-write detection
 
 **Infrastructure:**
@@ -117,4 +117,4 @@ The workflow files in `.github/workflows/`:
 
 ---
 
-*Stack analysis: 2026-11-30*
+*Stack analysis: 2026-12-07*

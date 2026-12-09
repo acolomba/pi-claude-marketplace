@@ -3,9 +3,9 @@
 // STATE_SCHEMA (ST-1, ST-2, ST-3) + loadState (ST-4..6 funneling) +
 // saveState (NFR-1 / AS-1 via atomicWriteJson).
 //
-// ENOENT and missing/empty marketplaces map are treated identically as
-// DEFAULT_STATE. Per ST-6, source records flow through
-// pathSource/githubSource at load time -- the SAME factories used at
+// A missing file reads as DEFAULT_STATE. GEN-01 / RMV-01: a read accepts only
+// the current generation and writes nothing. Per ST-6, source records flow
+// through pathSource/githubSource at load time -- the SAME factories used at
 // marketplace-add parse time.
 //
 // Per D-09, state shape nests plugins under their owning
@@ -22,7 +22,6 @@
 // (assertPathInside applied at read site). This layer loads the value
 // verbatim.
 
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -34,17 +33,21 @@ import { parseUserConfig, resolveOptions, type ResolvedOptions } from "../domain
 import { withoutTagCommit } from "../domain/version.ts";
 import { atomicWriteJson } from "../shared/atomic-json.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
-import { errorMessage } from "../shared/errors.ts";
+import { errorMessage, StateGenerationError } from "../shared/errors.ts";
 
-import { migrateLegacyMarketplaceRecords, persistMigratedState } from "./migrate.ts";
-
-import type {
-  GitHubSource,
-  HostedManifestSource,
-  ParsedSource,
-  UrlSource,
-} from "../domain/source.ts";
+import type { GitHubSource, HostedManifestSource, UrlSource } from "../domain/source.ts";
 import type { UserConfigSchema } from "../domain/user-config.ts";
+
+/**
+ * GEN-05 / D-PG10-25: a stored JSON value that the schema checks loosely,
+ * because its reader validates it again. Its static type leaves out
+ * `undefined`: a JSON write drops a key that holds it, and the record would
+ * then fail the next load.
+ */
+const STORED_JSON_VALUE_SCHEMA = Type.Unsafe<
+  // eslint-disable-next-line @typescript-eslint/no-generated-empty-object-type -- every value but undefined
+  NonNullable<unknown> | null
+>(Type.Unknown());
 
 /**
  * D-100-01 / D-100-02 / ENBL-11: one persisted hook entry -- the event name
@@ -74,24 +77,17 @@ const PERSISTED_HOOK_ENTRY_SCHEMA = Type.Object({
  * HOOK-02 / D-57-01: `resources.hooks` is REQUIRED (string[]). It holds
  * the plugin's hooks-container-dir generatedName per D-57-03 (zero or one
  * entry; mirrors the skills/prompts/agents/mcpServers generatedName
- * discipline -- state.json never holds absolute paths). The migration is
- * additive: `ensurePluginResources` in persistence/migrate.ts fills
- * `hooks: []` before validation runs, so v1.0..v1.12 state.json files
- * load cleanly.
+ * discipline -- state.json never holds absolute paths).
  *
- * ENBL-02: `enabled: boolean` is REQUIRED (schemaVersion 2+). The migration
- * fills `enabled: true` for all existing records via `ensurePluginEnabled`
- * before validation runs, so v1.0..v1.13 state.json files load cleanly.
- * `enabled: false` is the sole disable marker; `true` means active.
+ * ENBL-02: `enabled: boolean` is REQUIRED. `enabled: false` is the sole
+ * disable marker; `true` means active.
  *
- * D-04-01 / D-04-03: `provenance` is REQUIRED (schemaVersion 3+) and states
- * how the plugin got here -- `"explicit"` when the user named it, `"dependency"`
- * when another plugin's declaration pulled it in. The migration fills
- * `"explicit"` for every record that lacks the field via
- * `ensurePluginProvenance` before validation runs, so schemaVersion 1 and 2
- * state.json files load cleanly. `"explicit"` is the truthful default rather
- * than a guess: no released build ran a dependency cascade, so every record a
- * released build wrote is a plugin the user asked for by name.
+ * D-04-01: `provenance` is REQUIRED and states how the plugin got here --
+ * `"explicit"` when the user named it, `"dependency"` when another plugin's
+ * declaration pulled it in.
+ *
+ * RMV-01: a record without `resources.hooks`, `enabled`, or `provenance` does
+ * not load; no read fills a missing member.
  *
  * COMPAT-01: the public PluginInstallRecord type and saved records expose the
  * compatibility contract; the schema remains this module's validation boundary.
@@ -101,27 +97,20 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   resolvedSource: Type.String(),
   // D-77-02 / PURL-09: the full 40-hex resolved commit sha for git-source
   // installs. OPTIONAL and additive -- NO schemaVersion bump (mirrors the
-  // lastReconciledExtensionVersion precedent), so a legacy record without it
-  // loads unchanged and absence needs no migrate fill. Git-source-only:
+  // lastReconciledExtensionVersion precedent), so a record without it loads
+  // unchanged. Git-source-only:
   // path/github-name installs omit it. Reinstall uses THIS full sha as its
   // re-clone checkout pin; clone GC presence-checks it to derive live keys.
   resolvedSha: Type.Optional(Type.String()),
   // GV-01: the semver of the release tag a dependency's version range selected,
   // which Claude Code records as `resolvedVersion` beside a `version` that
   // carries the tag's commit. OPTIONAL and additive -- NO schemaVersion bump
-  // (the resolvedSha precedent). Absent when no range selected a tag, and on a
-  // record written before GV-01, whose `version` is the tag's semver itself.
+  // (the resolvedSha precedent). Absent when no range selected a tag.
   resolvedVersion: Type.Optional(Type.String()),
   // D-100-01 / ENBL-10: the supported hook entries the install materialized.
-  // OPTIONAL and additive -- NO schemaVersion bump (the resolvedSha
-  // precedent), so a legacy record without it loads unchanged and absence
-  // needs no migrate fill.
-  //
-  // ABSENCE MEANS "this record predates the key": the reader falls through to
-  // the materialized-file read. That is a DIFFERENT fact from a present empty
-  // array, which means "this plugin declares no supported hooks" -- a
-  // completed answer carrying zero entries. Records self-heal on the next
-  // install, update, reinstall or enable; there is no backfill (D-100-09).
+  // REQUIRED (GEN-05): every install writes it, `[]` for a plugin that
+  // declares no supported hook, and a record without it fails validation
+  // (fail closed).
   //
   // Two payload boundaries, both enforced by PERSISTED_HOOK_ENTRY_SCHEMA
   // above: the entries are the SUPPORTED subset only (D-100-02), and no
@@ -130,61 +119,51 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   //
   // Named for the entries themselves because `resources.hooks` already holds
   // a different fact -- the hooks CONTAINER slug.
-  hookEntries: Type.Optional(Type.Array(PERSISTED_HOOK_ENTRY_SCHEMA)),
+  hookEntries: Type.Array(PERSISTED_HOOK_ENTRY_SCHEMA),
   // LOAD-02 / D-06-01: the record is disabled as a CONSEQUENCE of a
   // declaration the load-time check found unsatisfied, not by a user choice.
-  // OPTIONAL and additive -- NO schemaVersion bump (the resolvedSha /
-  // hookEntries precedent), so a legacy record without it loads unchanged and
-  // absence needs no migrate fill.
+  // REQUIRED (GEN-05): every install writes it, and a record without it fails
+  // validation (fail closed).
   //
-  // ABSENCE MEANS "not currently held down by the check". It is never a claim
+  // `false` means "not currently held down by the check". It is never a claim
   // that the check ran and found nothing: the verdict is re-derived live on
   // every reconcile pass, and this boolean only answers whether the record is
   // held down right now. A widening into a reason enum would make it a durable
   // claim about WHY, which nothing keeps honest.
-  dependencyDisabled: Type.Optional(Type.Boolean()),
+  dependencyDisabled: Type.Boolean(),
   // MREC-01 / D-MB-04: every declared, non-malformed MCP server of the
   // version this record names, in D-CF6-01 merge order, each as the plugin
   // declared it, before plugin-variable substitution, the servers the adapter
-  // blocks included. OPTIONAL and additive -- NO schemaVersion bump (the
-  // resolvedSha precedent), so a legacy record without it loads unchanged and
-  // absence needs no migrate fill.
-  //
-  // ABSENCE MEANS "this record predates the key", never "no servers": the
-  // reader re-resolves the declaration read-only. A present empty array means
-  // the plugin declares no non-malformed server. A value never holds a
-  // substituted variable, an environment value, or an absolute host path.
-  mcpServerConfigs: Type.Optional(
-    Type.Array(Type.Object({ name: Type.String(), config: Type.Unknown() })),
+  // blocks included. REQUIRED (GEN-05): every install writes it, `[]` for a
+  // plugin that declares no non-malformed server, and a record without it
+  // fails validation (fail closed), never a record to re-resolve. A value
+  // never holds a substituted variable, an environment value, or an absolute
+  // host path.
+  mcpServerConfigs: Type.Array(
+    Type.Object({ name: Type.String(), config: STORED_JSON_VALUE_SCHEMA }),
   ),
   // D-PG10-23 / D-PG10-14: the plugin's `userConfig` as it declared it, after
   // the resolver parsed it, so a reader of options needs no manifest read. It
-  // holds the declared schema only, never a value a user typed. OPTIONAL and
-  // additive -- NO schemaVersion bump (the resolvedSha precedent), so a legacy
-  // record without it loads unchanged and absence needs no migrate fill.
+  // holds the declared schema only, never a value a user typed. REQUIRED
+  // (GEN-05): every install writes it, and a record without it fails
+  // validation (fail closed).
   //
-  // ABSENCE MEANS the plugin declares no options, or the record predates the
-  // key; either reads as no options until a restage writes it (D-PG10-15). A
-  // present empty object means the plugin declares `userConfig: {}`. The value
-  // stays unknown here because a project record is a file a repository can
-  // commit: its reader validates it again.
-  userConfig: Type.Optional(Type.Unknown()),
-  // MREC-01: the plugin references a `.mcpb` or `.dxt` bundle, a block that
-  // no recorded server represents and that no MCP implementation runs.
-  // OPTIONAL and additive -- NO schemaVersion bump (the resolvedSha
-  // precedent). Absence means no bundle was read, or the record predates the
-  // key.
-  mcpBundle: Type.Optional(Type.Literal(true)),
-  // MREC-01: `"neutral"` marks a `compatibility` whose
-  // `mcpServers` kind stands only for an implementation-independent block (a
-  // bundle). OPTIONAL and additive -- NO schemaVersion bump (the resolvedSha
-  // precedent). ABSENCE MEANS `compatibility` carries pi-mcp-adapter's
-  // verdict, as every record written before the neutral producer does.
-  //
-  // The basis describes the `compatibility` beside it. So every write that
-  // replaces or changes `compatibility` also writes the basis:
-  // `replaceCompatibility` takes it as an argument and writes both together.
-  compatibilityBasis: Type.Optional(Type.Literal("neutral")),
+  // `null` means the plugin declares no options, and a present empty object
+  // that it declares `userConfig: {}`. The value stays unknown here because a
+  // project record is a file a repository can commit: its reader validates it
+  // again (D-PG10-25).
+  userConfig: STORED_JSON_VALUE_SCHEMA,
+  // MREC-01: whether the plugin references a `.mcpb` or `.dxt` bundle, a
+  // block that no recorded server represents and that no MCP implementation
+  // runs. REQUIRED (GEN-05): every install writes it, `false` when no bundle
+  // was read, and a record without it fails validation (fail closed).
+  mcpBundle: Type.Boolean(),
+  // MREC-01: the basis of the `compatibility` beside it. REQUIRED (GEN-05)
+  // and always `"neutral"`, so `compatibility` never holds the verdict of one
+  // MCP implementation: its `mcpServers` kind stands only for an
+  // implementation-independent block (a bundle). `replaceCompatibility`
+  // writes the basis with every compatibility.
+  compatibilityBasis: Type.Literal("neutral"),
   compatibility: Type.Object({
     installable: Type.Boolean(),
     notes: Type.Array(Type.String()),
@@ -282,8 +261,7 @@ export function toDisabledRecord<R extends PluginInstallRecord["resources"]>(
  *
  * The `resources.*` arrays are not read either: emptiness is a consequence of
  * disabling, never the marker (a hooks-only plugin is legitimately installed
- * with four empty arrays, and the transient post-migration shape is enabled
- * with five).
+ * with four empty arrays).
  *
  * Structural parameter so every caller's record view satisfies it directly.
  */
@@ -314,25 +292,26 @@ export function rangeVersionOf(record: {
  */
 export function mcpServerConfigsOf(
   declared: Readonly<Record<string, unknown>>,
-): NonNullable<PluginInstallRecord["mcpServerConfigs"]> {
+): PluginInstallRecord["mcpServerConfigs"] {
   return Object.entries(declared).map(([name, config]) => ({
     name,
-    config: structuredClone(config),
+    config: structuredClone(config) ?? null,
   }));
 }
 
 /**
  * D-PG10-23: the `userConfig` field to write for a resolver's declared
  * options: a deep copy, so no later in-memory change reaches the saved
- * record, and no field when the plugin declares none. `Object.entries` and
+ * record, and `null` when the plugin declares none (D-PG10-14, GEN-05), which
+ * stays distinct from a declared `userConfig: {}`. `Object.entries` and
  * `Object.fromEntries` read and define own keys, so an option named
  * `__proto__` stays an option.
  */
 export function userConfigFieldsOf(
   declared: UserConfigSchema | undefined,
-): Pick<PluginInstallRecord, "userConfig"> {
+): Required<Pick<PluginInstallRecord, "userConfig">> {
   if (declared === undefined) {
-    return {};
+    return { userConfig: null };
   }
 
   return {
@@ -344,14 +323,14 @@ export function userConfigFieldsOf(
 
 /**
  * D-PG10-25: why a record's stored `userConfig` does not parse, or `undefined`
- * for a record whose options read (none stored included). It parses the value
+ * for a record whose options read (`null` included). It parses the value
  * again with the manifest parser, because a project record is a file a
  * repository can commit.
  */
 export function unreadableUserConfigOf(
   record: Pick<PluginInstallRecord, "userConfig">,
 ): string | undefined {
-  if (record.userConfig === undefined) {
+  if (record.userConfig === null) {
     return undefined;
   }
 
@@ -360,7 +339,8 @@ export function unreadableUserConfigOf(
 }
 
 /**
- * D-PG10-23: the one reader of a record's `userConfig`. D-PG10-25: a stored
+ * D-PG10-23: the one reader of a record's `userConfig`; `null` reads as no
+ * options (D-PG10-14). D-PG10-25: a stored
  * value that does not parse is logged and reads as declared options with no
  * values, marked `unreadable`, so every option-dependent part fails closed:
  * the built-in MCP leaves out each server that names an option, no option
@@ -371,7 +351,7 @@ export function unreadableUserConfigOf(
 export function recordedOptionsOf(
   record: Pick<PluginInstallRecord, "userConfig">,
 ): ResolvedOptions {
-  if (record.userConfig === undefined) {
+  if (record.userConfig === null) {
     return resolveOptions(undefined);
   }
 
@@ -387,33 +367,26 @@ export function recordedOptionsOf(
 /**
  * D-PG10-15 / D-PG10-23: replaces a record's `userConfig` with `fields`, which
  * `userConfigFieldsOf` gives, so a restage to a version that declares no
- * options removes it.
+ * options records `null` (GEN-05).
  */
 export function replaceUserConfig(
   record: Pick<PluginInstallRecord, "userConfig">,
-  fields: Pick<PluginInstallRecord, "userConfig">,
+  fields: Required<Pick<PluginInstallRecord, "userConfig">>,
 ): void {
-  delete record.userConfig;
-  Object.assign(record, fields);
+  record.userConfig = fields.userConfig;
 }
 
 /**
- * MREC-01: replaces a record's `compatibility` and its `compatibilityBasis` in
- * one call, because the basis describes the `compatibility` beside it. A
- * `basis` of `"neutral"` marks the verdict as the neutral one; `undefined`
- * removes the basis, which marks an adapter-basis verdict.
+ * MREC-01: replaces a record's `compatibility` and writes the neutral
+ * `compatibilityBasis` beside it in one call, because the basis describes the
+ * `compatibility` beside it.
  */
 export function replaceCompatibility(
   record: Pick<PluginInstallRecord, "compatibility" | "compatibilityBasis">,
   compatibility: PluginInstallRecord["compatibility"],
-  basis: PluginInstallRecord["compatibilityBasis"],
 ): void {
   record.compatibility = compatibility;
-  if (basis === undefined) {
-    delete record.compatibilityBasis;
-  } else {
-    record.compatibilityBasis = basis;
-  }
+  record.compatibilityBasis = "neutral";
 }
 
 /**
@@ -448,24 +421,28 @@ const MARKETPLACE_RECORD_SCHEMA = Type.Object({
   manifestPath: Type.String(),
   marketplaceRoot: Type.String(),
   lastUpdatedAt: Type.Optional(Type.String()),
-  // Comparison metadata from the last successful add or refresh, never a source.
-  lastSuccessfulManifest: Type.Optional(Type.String()),
+  // Comparison metadata, never a source. Every add and refresh writes it, so a
+  // record without it is malformed.
+  lastSuccessfulManifest: Type.String(),
   // SPLIT-01 / D-12: `autoupdate` field REMOVED from MARKETPLACE_RECORD_SCHEMA.
-  // It lives in CONFIG_SCHEMA (per-marketplace config entry) now. Legacy
-  // state.json that still has the field loads cleanly via typebox's lenient
-  // default; the D-13-gated scrub in migrate.ts removes it post-migration.
+  // It lives in CONFIG_SCHEMA (per-marketplace config entry) now.
   plugins: Type.Record(Type.String(), PLUGIN_INSTALL_RECORD_SCHEMA),
 });
 
 /**
- * ST-1: state.json shape. schemaVersion 1 is the pre-ENBL-02 shape (no
- * `enabled` field on plugin records); schemaVersion 2 is the ENBL-02 shape
- * (`enabled: boolean` required); schemaVersion 3 is the D-04-03 shape
- * (`provenance` required). The union lets loadState accept all three during
- * the migration cycle; `persistMigratedState` always writes schemaVersion 3.
+ * GEN-01: the generation of every file the extension derives in a scope. This
+ * build reads and writes only this value. `agents-index.json` keeps its own
+ * constant `schemaVersion: 1`; a change to any derived format raises this
+ * value instead.
+ */
+export const STATE_SCHEMA_VERSION = 4;
+
+/**
+ * ST-1 / GEN-01: state.json shape. `schemaVersion` is the one generation this
+ * build reads and writes.
  */
 const STATE_SCHEMA = Type.Object({
-  schemaVersion: Type.Union([Type.Literal(1), Type.Literal(2), Type.Literal(3)]),
+  schemaVersion: Type.Literal(STATE_SCHEMA_VERSION),
   // BFILL-02 / D-68-01: the last extension version that reconciled this state.
   // OPTIONAL and additive -- NO schemaVersion bump, so an old doc without it
   // loads unchanged. D-13: nothing gates on it and nothing writes it;
@@ -480,9 +457,9 @@ export type ExtensionState = Type.Static<typeof STATE_SCHEMA>;
 /** JIT-compiled validator (D-07). */
 const STATE_VALIDATOR = Compile(STATE_SCHEMA);
 
-/** First-load default (ENOENT and empty treated identically). */
+/** GEN-04: what a missing state.json reads as. */
 export const DEFAULT_STATE: ExtensionState = Object.freeze({
-  schemaVersion: 3,
+  schemaVersion: STATE_SCHEMA_VERSION,
   marketplaces: {},
 });
 
@@ -505,9 +482,8 @@ function firstValidationErrorDetail(first: {
  * Any other parse is a corrupt record.
  *
  * The raw text goes through the url object form, which reads only URL
- * schemes. D-PL5-04 reads a string URL whose path ends in `.json` as a
- * hosted catalog, and a url record written before that rule must keep
- * loading as the git source it names.
+ * schemes: the stored kind decides, so a url record whose path ends in
+ * `.json` stays the git source it names (D-PL5-04).
  */
 function revalidateStoredUrlSource(mpName: string, raw: string): UrlSource | GitHubSource {
   const parsedSrc = parsePluginSource({ kind: "url", url: raw });
@@ -533,28 +509,8 @@ function revalidateStoredHostedSource(mpName: string, raw: string): HostedManife
   throw new Error(`state.json marketplace "${mpName}" has an invalid hosted source: ${raw}`);
 }
 
-/**
- * A legacy string source. It predates the hosted kind, so a URL to a `.json`
- * file in one is the git source it was when it was recorded.
- */
-function revalidateStoredStringSource(mpName: string, src: string): ParsedSource {
-  const parsedSrc = parsePluginSource(src);
-  if (parsedSrc.kind === "unknown") {
-    throw new Error(
-      `state.json marketplace "${mpName}" has unclassifiable source: ${parsedSrc.reason}`,
-    );
-  }
-
-  return parsedSrc.kind === "hosted" ? revalidateStoredUrlSource(mpName, src) : parsedSrc;
-}
-
 function normalizeStoredSource(mpName: string, mp: Record<string, unknown>): void {
   const src = mp.source;
-
-  if (typeof src === "string") {
-    mp.source = revalidateStoredStringSource(mpName, src);
-    return;
-  }
 
   if (typeof src !== "object" || src === null) {
     throw new Error(`state.json marketplace "${mpName}" has missing or invalid source`);
@@ -577,21 +533,44 @@ function normalizeStoredSource(mpName: string, mp: Record<string, unknown>): voi
 }
 
 /**
- * ST-1, ST-4, ST-5, ST-6: load + migrate + revalidate state.json.
- *
- * Returns DEFAULT_STATE on ENOENT. Throws on any other I/O
- * error or on post-migration schema validation failure (caller logs and
- * surfaces).
- *
- * By default, migrated state persists in the background via
- * persistMigratedState; this function does NOT await it. Pass
- * `persistMigration: false` for a read-only snapshot. The IL-3 sanctioned
- * warn site in migrate.ts handles persist failures.
+ * GEN-03: the generation a parsed `state.json` names, from a closed set: the
+ * decimal text of a finite number, `none` when the root has no
+ * `schemaVersion`, or `unknown` for any other value, so no text from the file
+ * reaches a message. Reset's reader renders a value the same way (D-NBC-05).
  */
-export async function loadState(
-  extensionRoot: string,
-  options: { readonly persistMigration?: boolean } = {},
-): Promise<ExtensionState> {
+export function storedGeneration(root: Readonly<Record<string, unknown>>): string {
+  if (!Object.hasOwn(root, "schemaVersion")) {
+    return "none";
+  }
+
+  const value = root.schemaVersion;
+  return typeof value === "number" && Number.isFinite(value) ? String(value) : "unknown";
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Throws the unreadable failure for the first validator error of `value`. */
+function assertStateShape(stateJsonPath: string, value: unknown): asserts value is ExtensionState {
+  const [validationError] = STATE_VALIDATOR.Errors(value);
+  if (validationError !== undefined) {
+    throw new Error(
+      `state.json at ${stateJsonPath} failed schema validation: ${firstValidationErrorDetail(validationError)}`,
+    );
+  }
+}
+
+/**
+ * ST-1, ST-6, GEN-01, GEN-04, RMV-01: read and revalidate state.json.
+ *
+ * A missing file reads as the current generation with no marketplaces. A
+ * document of any other generation, an absent `schemaVersion` included, throws
+ * `StateGenerationError`. A root that is not a plain object, and a document of
+ * the current generation that does not match the schema, are unreadable. Any
+ * other I/O error throws. The read writes nothing.
+ */
+export async function loadState(extensionRoot: string): Promise<ExtensionState> {
   const stateJsonPath = stateJsonPathFor(extensionRoot);
 
   let raw: string;
@@ -600,7 +579,7 @@ export async function loadState(
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       // Missing file -> default state (NOT throw).
-      return { schemaVersion: 3, marketplaces: {} };
+      return { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
     }
 
     throw new Error(`Failed to read ${stateJsonPath}: ${errorMessage(err)}`, { cause: err });
@@ -615,85 +594,48 @@ export async function loadState(
     });
   }
 
-  const parsedRecord =
-    typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined;
-  if (
-    parsedRecord !== undefined &&
-    Object.hasOwn(parsedRecord, "schemaVersion") &&
-    parsedRecord.schemaVersion !== 1 &&
-    parsedRecord.schemaVersion !== 2 &&
-    parsedRecord.schemaVersion !== 3
-  ) {
-    throw new Error(`state.json at ${stateJsonPath} has an unsupported schema version`);
+  // D-NBC-05: a root that is not an object is unreadable, not another
+  // generation, because reset cannot read it either.
+  if (!isPlainObject(parsed)) {
+    assertStateShape(stateJsonPath, parsed);
   }
 
-  // ST-4 / ST-5 / D-13: normalize legacy records. The third argument is the
-  // D-13 ORDERING RAIL gate: the `autoupdate` scrub fires only when the
-  // scope's `claude-plugins.json` already exists, preserving the legacy
-  // field on the first load before the first-run migration has
-  // captured it. The gate predicate lives HERE (not inside the migrator) so
-  // `migrateLegacyMarketplaceRecords` stays a pure function with no hidden
-  // I/O, and the D-13 gate decision is visible at the load seam where the
-  // path is derived. The SYNC `existsSync` probe is taken once, before the
-  // fully-synchronous migrate call, so the gate cannot race the in-memory
-  // transform. `extensionRoot` is `<scopeRoot>/pi-claude-marketplace`, so
-  // `path.dirname(extensionRoot)` is `<scopeRoot>` and the config sits as a
-  // sibling at `<scopeRoot>/claude-plugins.json` -- this matches the
-  // `locationsFor` construction in `persistence/locations.ts` byte-for-byte
-  // (pinned by a drift-guard test in test/persistence/state-io.test.ts).
-  // We do NOT import `locationsFor` here because the external
-  // `loadState` keeps the extension-root path contract for orchestrator callers.
-  const baseConfigJsonPath = path.join(path.dirname(extensionRoot), "claude-plugins.json");
-  const scrubAutoupdate = existsSync(baseConfigJsonPath);
-  const { marketplaces, mutated } = migrateLegacyMarketplaceRecords(
-    parsed,
-    extensionRoot,
-    scrubAutoupdate,
-  );
+  if (parsed.schemaVersion !== STATE_SCHEMA_VERSION) {
+    throw new StateGenerationError(stateJsonPath, storedGeneration(parsed));
+  }
 
   // ST-6: revalidate stored source records through the SAME factories used at
-  // parse time. Three legal storage shapes:
-  //   1. raw string -> classify via parsePluginSource
-  //   2. ParsedSource object -> revalidate via pathSource/githubSource
-  //   3. unknown-kind object (forward-compat / NFR-12) -> accept verbatim
-  for (const [mpName, mp] of Object.entries(marketplaces)) {
-    normalizeStoredSource(mpName, mp);
+  // parse time. Two legal storage shapes:
+  //   1. ParsedSource object -> revalidate via pathSource/githubSource
+  //   2. unknown-kind object (forward-compat / NFR-12) -> accept verbatim
+  // A `marketplaces` member or entry that is not an object is left for the
+  // validator.
+  const marketplaces = parsed.marketplaces;
+  if (isPlainObject(marketplaces)) {
+    for (const [mpName, mp] of Object.entries(marketplaces)) {
+      if (isPlainObject(mp)) {
+        normalizeStoredSource(mpName, mp);
+      }
+    }
   }
 
   // BFILL-02 / D-68-01 / D-13: thread the optional stamp from the parsed root
-  // onto the rebuilt object. The normalization rebuilds { schemaVersion,
-  // marketplaces } and would otherwise SILENTLY DROP this top-level field, so a
-  // file that carries it would lose it on the next save. Only a string is
-  // carried through; a non-string or absent stamp is ignored.
-  const reconciliationStamp = parsedRecord?.lastReconciledExtensionVersion;
+  // onto the rebuilt object. The rebuild keeps { schemaVersion, marketplaces }
+  // and would otherwise SILENTLY DROP this top-level field, so a file that
+  // carries it would lose it on the next save. Only a string is carried
+  // through; a non-string or absent stamp is ignored.
+  const reconciliationStamp = parsed.lastReconciledExtensionVersion;
   const normalized: unknown =
     typeof reconciliationStamp === "string"
       ? {
-          schemaVersion: 3,
+          schemaVersion: STATE_SCHEMA_VERSION,
           lastReconciledExtensionVersion: reconciliationStamp,
           marketplaces,
         }
-      : { schemaVersion: 3, marketplaces };
+      : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces };
 
-  const [validationError] = STATE_VALIDATOR.Errors(normalized);
-  if (validationError !== undefined) {
-    throw new Error(
-      `state.json at ${stateJsonPath} failed schema validation: ${firstValidationErrorDetail(validationError)}`,
-    );
-  }
-
-  // No schema issues proves the normalized JSON has the public state shape.
-  const state = normalized as ExtensionState;
-
-  // ST-4 best-effort async save -- fire-and-forget; the IL-3 sanctioned warn
-  // in persistMigratedState handles failure. Preview explicitly suppresses it.
-  if (mutated && options.persistMigration !== false) {
-    void persistMigratedState(stateJsonPath, state);
-  }
-
-  return state;
+  assertStateShape(stateJsonPath, normalized);
+  return normalized;
 }
 
 /**
@@ -701,10 +643,13 @@ export async function loadState(
  *
  * Asserts the in-memory state matches the schema before writing -- a
  * caller bug (e.g. mutating a record into an invalid shape) surfaces
- * here instead of producing a corrupt state.json on disk.
+ * here instead of producing a corrupt state.json on disk. It checks the value
+ * after a JSON round trip, which is what the next load reads: a key that
+ * holds `undefined` is dropped by the write, so it fails here (GEN-05).
  */
 export async function saveState(extensionRoot: string, state: ExtensionState): Promise<void> {
-  const [validationError] = STATE_VALIDATOR.Errors(state);
+  const written = JSON.stringify(state);
+  const [validationError] = STATE_VALIDATOR.Errors(JSON.parse(written));
   if (validationError !== undefined) {
     throw new Error(
       `saveState refused: in-memory state failed schema validation: ${firstValidationErrorDetail(validationError)}`,

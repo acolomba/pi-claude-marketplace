@@ -10,20 +10,22 @@
  *
  * Another rewrites the whole file into the shape that a named release
  * persisted, from that release's schema in the repository's history, and one
- * gives the file a schema version newer than this release reads. Every writer
- * takes the scope root its caller names, which lies in the scenario's sandbox.
+ * gives the file a schema version newer than this release reads. That one
+ * adds one to the extension's own generation constant, so it stays newer than
+ * the build under test (GEN-01). Every writer takes the scope root its caller
+ * names, which lies in the scenario's sandbox.
  */
 
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+
 import { isPlainObject } from "./field-rows.ts";
 import { writeLayerMarketplaces } from "./layer-config.ts";
 
 import type { PathPublication } from "./published-marketplace.ts";
-
-const STATE_SCHEMA_VERSION = 3;
 
 /** The scope's installation record file under `scopeRoot`. */
 function stateFilePath(scopeRoot: string): string {
@@ -50,12 +52,13 @@ function objectMember(holder: Record<string, unknown>, member: string): Record<s
 }
 
 /**
- * Records the dir marketplace `published` as `name` in the scope at
- * `scopeRoot`, added from `projectDir`, the way an earlier version's
- * `marketplace add` recorded it, and declares it in the scope's base config.
- * Returns the record it wrote.
+ * Records the dir marketplace `published` as `name` in the current-generation
+ * state file of the scope at `scopeRoot`, added from `projectDir`, and declares
+ * it in the scope's base config. `marketplace add` refuses a reserved name for
+ * such a source, so this is how a scenario holds a record under a name Claude
+ * Code refuses. Returns the record it wrote.
  */
-export async function recordEarlierVersionMarketplace(args: {
+export async function recordLocalMarketplace(args: {
   readonly scopeRoot: string;
   readonly scope: string;
   readonly projectDir: string;
@@ -73,6 +76,9 @@ export async function recordEarlierVersionMarketplace(args: {
     manifestPath: published.manifestPath,
     marketplaceRoot: published.root,
     plugins: {},
+    lastSuccessfulManifest: JSON.stringify(
+      JSON.parse(await readFile(published.manifestPath, "utf8")),
+    ),
   };
   const marketplaces = { ...objectMember(state, "marketplaces"), [name]: record };
   await mkdir(path.dirname(stateFile), { recursive: true });
@@ -85,31 +91,6 @@ export async function recordEarlierVersionMarketplace(args: {
     { name, entry: { source: published.root } },
   ]);
   return record;
-}
-
-/**
- * Rewrites the url source of the marketplace `name` in the scope's `state.json`
- * under `scopeRoot` to name `url`, the way an earlier version recorded a url
- * marketplace whose clone URL ends in `.json`. The checkout and every other
- * member of the record stay as they were. Returns the source it wrote.
- */
-export async function recordEarlierVersionCloneUrl(args: {
-  readonly scopeRoot: string;
-  readonly name: string;
-  readonly url: string;
-}): Promise<unknown> {
-  const { scopeRoot, name, url } = args;
-  const stateFile = stateFilePath(scopeRoot);
-  const state = await readObject(stateFile);
-  const marketplaces = objectMember(state, "marketplaces");
-  const record = jsonObject(marketplaces[name], `the record of the marketplace ${name}`);
-  const source = { ...objectMember(record, "source"), kind: "url", raw: url, url };
-  await writeFile(
-    stateFile,
-    `${JSON.stringify({ ...state, marketplaces: { ...marketplaces, [name]: { ...record, source } } }, null, 2)}\n`,
-  );
-
-  return source;
 }
 
 /** The record of the marketplace `name` in the scope's `state.json` under `scopeRoot`. */
@@ -221,6 +202,36 @@ const RELEASE_SHAPES: ReadonlyMap<string, ReleaseShape> = new Map([
       resources: RESOURCES_WITH_HOOKS,
     },
   ],
+  [
+    "0.23.0",
+    {
+      schemaVersion: 3,
+      beforeConfig: false,
+      file: {
+        required: ["schemaVersion", "marketplaces"],
+        optional: ["lastReconciledExtensionVersion"],
+      },
+      marketplace: {
+        ...MARKETPLACE,
+        optional: [...MARKETPLACE.optional, "lastSuccessfulManifest"],
+      },
+      source: PATH_SOURCE,
+      plugin: {
+        required: [...PLUGIN_BEFORE_ENABLED.required, "enabled", "provenance"],
+        optional: [
+          "resolvedSha",
+          "resolvedVersion",
+          "hookEntries",
+          "dependencyDisabled",
+          "mcpServerConfigs",
+          "mcpBundle",
+          "compatibilityBasis",
+        ],
+      },
+      compatibility: COMPATIBILITY,
+      resources: { required: [...RESOURCES_WITH_HOOKS.required, "workflows"], optional: [] },
+    },
+  ],
 ]);
 
 // The members of `holder` that `members` names, in their order in `holder`.
@@ -326,6 +337,9 @@ function releaseMarketplace(
  *   hold no `enabled`; commit `222a7344` (ENBL-02) ended that shape.
  * - `0.19.2` is the last release of schema version 2, whose plugin records
  *   hold no `provenance`; commit `8b6ac3bc` (schema version 3) ended it.
+ * - `0.23.0` is the last release with migration code, of schema version 3.
+ *   Its plugin records hold no `userConfig`, which commit `1b33c7eb`
+ *   (D-PG10-23) added after it.
  *
  * Only the record is rewritten. The installed artifacts stay where today's
  * install put them, which is not always where the release put them.

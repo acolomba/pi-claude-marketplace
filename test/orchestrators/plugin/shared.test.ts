@@ -49,7 +49,10 @@ import {
   type CrossScopePluginResolution,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/shared.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   CrossPluginConflictError,
   DependencyDeclarationsUnreadableError,
@@ -105,6 +108,12 @@ function makePluginRecord(opts: {
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-02T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -120,6 +129,7 @@ function makeMarketplaceRecord(
     addedFromCwd: "/workspace",
     manifestPath: `/workspace/${name}/.claude-plugin/marketplace.json`,
     marketplaceRoot: `/workspace/${name}`,
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
     plugins,
   };
 }
@@ -131,7 +141,7 @@ function makeState(
   >,
 ): ExtensionState {
   return {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(
       Object.entries(marketplaces).map(([name, marketplace]) => [
         name,
@@ -145,7 +155,7 @@ function makeState(
 function unknownSourceState(): ExtensionState {
   const record = makeMarketplaceRecord("mp", "project", {});
   return {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: { ...record, source: { kind: "unknown", reason: "a future source kind" } },
     },
@@ -212,7 +222,7 @@ async function saveToolsScope(args: {
     ]),
   );
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       tools: {
         ...makeMarketplaceRecord("tools", "project", plugins),
@@ -231,7 +241,7 @@ async function saveScopedState(
   const locations = locationsFor(scope, cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(
       Object.entries(marketplaces).map(([name, plugins]) => [
         name,
@@ -829,7 +839,10 @@ describe("resolveInstallMarketplaceSource", () => {
     // arrange
     await withTempScopes(async ({ cwd }) => {
       const sourceRecord = makeMarketplaceRecord("mp", "project", {});
-      const targetState: ExtensionState = { schemaVersion: 1, marketplaces: { mp: sourceRecord } };
+      const targetState: ExtensionState = {
+        schemaVersion: STATE_SCHEMA_VERSION,
+        marketplaces: { mp: sourceRecord },
+      };
 
       // act
       const source = await resolveInstallMarketplaceSource({
@@ -847,7 +860,7 @@ describe("resolveInstallMarketplaceSource", () => {
   test("does not fall back across scopes for a user-target install", async () => {
     // arrange
     await withTempScopes(async ({ cwd }) => {
-      const targetState: ExtensionState = { schemaVersion: 1, marketplaces: {} };
+      const targetState: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 
       // act
       const source = await resolveInstallMarketplaceSource({
@@ -867,7 +880,7 @@ describe("resolveInstallMarketplaceSource", () => {
     await withTempScopes(async ({ cwd }) => {
       await saveScopedState(cwd, "user", { mp: {} });
       const sourceRecord = makeMarketplaceRecord("mp", "user", {});
-      const targetState: ExtensionState = { schemaVersion: 1, marketplaces: {} };
+      const targetState: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 
       // act
       const source = await resolveInstallMarketplaceSource({
@@ -885,7 +898,7 @@ describe("resolveInstallMarketplaceSource", () => {
   test("returns undefined when neither scope has the marketplace", async () => {
     // arrange
     await withTempScopes(async ({ cwd }) => {
-      const targetState: ExtensionState = { schemaVersion: 1, marketplaces: {} };
+      const targetState: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 
       // act
       const source = await resolveInstallMarketplaceSource({
@@ -907,7 +920,7 @@ describe("collectInstallReachableMarketplaces", () => {
     await withTempScopes(async ({ cwd }) => {
       await saveScopedState(cwd, "user", { "user-only": {}, shared: {} });
       const targetState: ExtensionState = {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           "project-only": makeMarketplaceRecord("project-only", "project", {}),
           shared: makeMarketplaceRecord("shared", "project", {}),
@@ -935,7 +948,7 @@ describe("collectInstallReachableMarketplaces", () => {
     await withTempScopes(async ({ cwd }) => {
       await saveScopedState(cwd, "project", { "project-only": {} });
       const targetState: ExtensionState = {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: { "user-only": makeMarketplaceRecord("user-only", "user", {}) },
       };
 
@@ -1903,7 +1916,7 @@ describe("writeAdoptingConfigEntries", () => {
       };
       const record = makeMarketplaceRecord("mp", "project", {});
       const state: ExtensionState = {
-        schemaVersion: 1,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: { mp: { ...record, source: githubSource("acme/mp") } },
       };
 
@@ -3032,14 +3045,6 @@ describe("isSameRevision", () => {
       expected: false,
     },
     {
-      title: "GV-02: a legacy sha- version at the same commit is the same revision",
-      recordVersion: "sha-aaaaaaaaaaaa",
-      recordSha: "a".repeat(40),
-      toVersion: "aaaaaaaaaaaa",
-      resolvedSha: "a".repeat(40),
-      expected: true,
-    },
-    {
       title: "D-16-09: a sha on one side only is a new revision",
       toVersion: "1.2.3",
       resolvedSha: "b".repeat(40),
@@ -3088,16 +3093,6 @@ describe("isSameRevision", () => {
       expected: true,
     },
     {
-      title:
-        "GV-02: after a tag search, a legacy sha- version at the same commit is the same revision",
-      recordVersion: "sha-aaaaaaaaaaaa",
-      recordSha: "a".repeat(40),
-      toVersion: "aaaaaaaaaaaa",
-      resolvedSha: "a".repeat(40),
-      searched: true,
-      expected: true,
-    },
-    {
       title: "GV-01: at a release tag, the same tag version and commit are the same revision",
       recordVersion: "1.2.3-aaaaaaaaaaaa",
       recordSha: "a".repeat(40),
@@ -3109,13 +3104,13 @@ describe("isSameRevision", () => {
     },
     {
       title:
-        "GV-02: at a release tag, a record holding the tag's semver as its version is the same revision",
+        "GV-01: at a release tag, a record holding only the tag's semver as its version is not the same revision",
       recordVersion: "1.2.3",
       recordSha: "a".repeat(40),
       toVersion: "1.2.3-aaaaaaaaaaaa",
       resolvedSha: "a".repeat(40),
       resolvedVersion: "1.2.3",
-      expected: true,
+      expected: false,
     },
     {
       title: "GV-01: at a release tag, another tag version at the same commit is a new revision",

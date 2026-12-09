@@ -9,6 +9,7 @@ import { probeDependencyTags } from "../../../extensions/pi-claude-marketplace/o
 import { probeMarketplaceTags } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/marketplace-tag-probe.ts";
 import { evaluateUpdateConstraint } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-constraint-gate.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   DependencyDeclarationsUnreadableError,
   StateLockHeldError,
@@ -42,6 +43,12 @@ function pluginRecord(overrides: Partial<PluginStateRecord> = {}): PluginStateRe
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     ...overrides,
   };
 }
@@ -57,11 +64,12 @@ function stateOf(marketplaces: Record<string, Record<string, PluginStateRecord>>
       addedFromCwd: "/cwd",
       manifestPath: "/cwd/mp/.claude-plugin/marketplace.json",
       marketplaceRoot: "/cwd/mp",
+      lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
       plugins,
     };
   }
 
-  return { schemaVersion: 2, marketplaces: built };
+  return { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: built };
 }
 
 function dependency(
@@ -214,7 +222,7 @@ describe("evaluateUpdateConstraint", () => {
     const root = await mkdtemp(path.join(tmpdir(), "update-constraint-empty-"));
     t.after(() => rm(root, { recursive: true, force: true }));
     const locations = locationsFor("project", root);
-    const state: ExtensionState = { schemaVersion: 2, marketplaces: {} };
+    const state: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 
     // act
     const verdict = await evaluateUpdateConstraint(options({ state, locations }));
@@ -905,17 +913,15 @@ describe("evaluateUpdateConstraint", () => {
     const marketplaceRoot = path.join(root, "mp");
     const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
     await mkdir(path.dirname(manifestPath), { recursive: true });
-    await writeFile(
-      manifestPath,
-      JSON.stringify({
-        name: "mp",
-        plugins: [
-          { name: "app", source: "./plugins/app" },
-          { name: "kit", source: "./plugins/kit", dependencies: ["target@^2.0.0"] },
-          { name: "target", source: "./plugins/target", version: "2.0.0" },
-        ],
-      }),
-    );
+    const catalog = JSON.stringify({
+      name: "mp",
+      plugins: [
+        { name: "app", source: "./plugins/app" },
+        { name: "kit", source: "./plugins/kit", dependencies: ["target@^2.0.0"] },
+        { name: "target", source: "./plugins/target", version: "2.0.0" },
+      ],
+    });
+    await writeFile(manifestPath, catalog);
     const appClone = path.join(locations.pluginClonesDir, "acme-app", "0123456");
     await mkdir(path.join(appClone, ".claude-plugin"), { recursive: true });
     await writeFile(
@@ -923,12 +929,13 @@ describe("evaluateUpdateConstraint", () => {
       JSON.stringify({ name: "app", dependencies: ["target@^1.0.0"] }),
     );
     const state: ExtensionState = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         mp: {
           ...stateOf({ mp: {} }).marketplaces.mp!,
           manifestPath,
           marketplaceRoot,
+          lastSuccessfulManifest: catalog,
           plugins: {
             app: pluginRecord({
               resolvedSource: appClone,

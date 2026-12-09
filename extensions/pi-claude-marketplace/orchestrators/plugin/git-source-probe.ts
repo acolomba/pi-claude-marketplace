@@ -112,31 +112,19 @@ async function anchorSubdir(
 
 /**
  * MIRR-05: the source's URL-keyed mirror when it is present, materialized
- * with the sha `readHead` reads from its checked-out HEAD, or undefined when
- * it is absent or `readHead` gives no sha.
+ * with the sha read from its checked-out HEAD, or undefined when it is absent.
  */
 async function probeMirror(
   locations: ScopedLocations,
   source: GitBackedSource,
   cloneUrl: string,
-  readHead: (mirrorDir: string) => Promise<string | undefined>,
 ): Promise<GitPluginRootResult | undefined> {
   const mirrorDir = await locations.pluginCloneDir(pluginMirrorKey(cloneUrl));
   if (!(await pathExists(mirrorDir))) {
     return undefined;
   }
 
-  const sha = await readHead(mirrorDir);
-  return sha === undefined ? undefined : anchorSubdir(source, mirrorDir, sha);
-}
-
-/** The mirror's HEAD sha, or undefined when it cannot be read (D-08-05). */
-async function readUsableMirrorSha(mirrorDir: string): Promise<string | undefined> {
-  try {
-    return await readMirrorHeadSha(mirrorDir);
-  } catch {
-    return undefined;
-  }
+  return anchorSubdir(source, mirrorDir, await readMirrorHeadSha(mirrorDir));
 }
 
 /** The clone keyed on `sha`: materialized when it is present, else `not-cached`. */
@@ -193,40 +181,11 @@ export function makePresenceProbe(
     // the HEAD sha read off disk; a cold one -> not-cached (the arm rendered
     // `(remote)` downstream). Read surfaces read the mirror but never refresh.
     if (source.sha === undefined) {
-      const mirror = await probeMirror(locations, source, cloneUrl, readMirrorHeadSha);
+      const mirror = await probeMirror(locations, source, cloneUrl);
       return mirror ?? { kind: "not-cached" };
     }
 
     return probeShaClone(locations, source, cloneUrl, source.sha);
-  };
-}
-
-/**
- * AMIG-01 / NFR-5: the reload migration's source choice, with `not-cached` in
- * place of a clone, so the migration stays offline.
- * It reads the per-commit copy at the install record's sha (GIT-01), never
- * the manifest's `source.sha`, which can differ from it after a marketplace
- * update. A record made before unpinned installs had their own copy names the
- * URL-keyed mirror instead, so an unpinned source with no copy reads a present
- * mirror whose HEAD is the recorded sha. A mirror whose HEAD cannot be read
- * counts as moved (D-08-05); any other mirror failure, such as a containment
- * refusal (NFR-10), propagates. Every read is a path check or a file read: it
- * never creates a directory and never spawns git.
- */
-export function makeRecordedShaPresenceProbe(
-  locations: ScopedLocations,
-  recordedSha: string,
-): (source: GitBackedSource) => Promise<GitPluginRootResult> {
-  return async (source): Promise<GitPluginRootResult> => {
-    const cloneUrl = canonicalCloneUrl(source);
-    const copy = await probeShaClone(locations, source, cloneUrl, recordedSha);
-    if (copy.kind !== "not-cached" || source.sha !== undefined) {
-      return copy;
-    }
-
-    const readRecordedHead = async (mirrorDir: string): Promise<string | undefined> =>
-      (await readUsableMirrorSha(mirrorDir)) === recordedSha ? recordedSha : undefined;
-    return (await probeMirror(locations, source, cloneUrl, readRecordedHead)) ?? copy;
   };
 }
 

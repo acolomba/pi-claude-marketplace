@@ -665,22 +665,3 @@ Feature: Plugin prune
       | tools            | project           | free@tools | free | uninstalled | dependency pruned | project | 1.3.0   |                                           |                 |       |                  |
       | tools            | project           | mid@tools  | mid  | failed      | permission denied | project | 1.1.0   | {read-only skill directory removal error} | false           |       |                  |
     Then the prune has left no backup in the project scope
-
-  Scenario: Previewing a prune of a record an earlier release wrote lists nothing and changes no file (D-04-03)
-    Given the marketplace "tools" is published as a dir source
-    Given the marketplace "tools" offers these plugins with dependencies:
-      | name | version | dependencies |
-      | app  | 1.0.0   | lib          |
-      | lib  | 1.2.0   |              |
-    Given the marketplace "tools" is added to the user scope
-    Given the user has run "/claude:plugin install app@tools --scope user"
-    Given the user has run "/claude:plugin uninstall app@tools --scope user"
-    Given the installation record of the user scope is rewritten as release "0.19.2" wrote it
-    Given the files of the user scope are remembered
-    When the user runs "/claude:plugin prune --dry-run"
-    Then the result has these fields:
-      | kind         | prune-empty |
-      | severity     | info        |
-      | needs reload | false       |
-      | scope        | user        |
-    Then the files of the user scope are unchanged

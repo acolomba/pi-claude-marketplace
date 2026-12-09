@@ -129,6 +129,9 @@ function registerImportCommand(cwd: string, gitOps: GitOps) {
       applyReconcile: (): Promise<void> => {
         throw new Error("import must not run a reconcile apply");
       },
+      resetScopes: (): Promise<void> => {
+        throw new Error("import must not run a reset");
+      },
       installMissingDependencies: createScopeDependencyInstall(
         { loadState },
         { hooksRouting, completionCache },

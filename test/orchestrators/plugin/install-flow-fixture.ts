@@ -22,6 +22,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { runPhases } from "../../../extensions/pi-claude-marketplace/transaction/phase-ledger.ts";
@@ -281,18 +282,20 @@ export async function seedCatalogScope(
   const cwd = await mkdtemp(path.join(root, "install-upd-dep-"));
   const marketplaceRoot = path.join(cwd, "mp-src");
   await publishCatalog(marketplaceRoot, plugins);
+  const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
         scope: "project",
         source: pathSource("./mp-src"),
         addedFromCwd: cwd,
-        manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+        manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: await readFile(manifestPath, "utf8"),
         plugins: {},
       },
     },
