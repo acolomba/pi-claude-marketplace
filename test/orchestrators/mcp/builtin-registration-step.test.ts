@@ -9,6 +9,7 @@ import {
   builtinRegistrationStep,
   resyncBuiltinRegistrations,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/builtin-registration-step.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   builtinRegistrationRefused,
   builtinServerOwner,
@@ -67,13 +68,13 @@ function installRecord(
     provenance: "explicit",
     installedAt: "2026-11-04T00:00:00.000Z",
     updatedAt: "2026-11-04T00:00:00.000Z",
+    hookEntries: [],
     mcpServerConfigs: servers,
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
-}
-
-function legacyRecord(resolvedSource: string): PluginInstallRecord {
-  const { mcpServerConfigs: _servers, ...record } = installRecord(resolvedSource);
-  return record;
 }
 
 /** A session with the local marketplace `mp` under `{root}/marketplaces/mp`, holding `demo`. */
@@ -132,7 +133,7 @@ async function writeState(
 ): Promise<void> {
   const { marketplaceRoot } = shape;
   await writeJson(path.join(fixture.roots[scope], "state.json"), {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -141,6 +142,7 @@ async function writeState(
         addedFromCwd: fixture.environment.cwd,
         manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot,
+        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
         plugins,
       },
     },
@@ -581,7 +583,7 @@ describe("builtinRegistrationStep", () => {
 
     // assert
     assert.deepStrictEqual(logged, [
-      "[mcp] MCP servers of the project scope not registered: state.json at state.json has an unsupported schema version",
+      "[mcp] MCP servers of the project scope not registered: state.json at state.json has an unsupported schema version. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset to rebuild it.",
     ]);
     verify(pi);
     verify(ctx);
@@ -601,7 +603,7 @@ describe("builtinRegistrationStep", () => {
 
     // assert
     assert.deepStrictEqual(logged, [
-      "[mcp] MCP servers of the user scope not registered: state.json at state.json has an unsupported schema version",
+      "[mcp] MCP servers of the user scope not registered: state.json at state.json has an unsupported schema version. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset to rebuild it.",
     ]);
     verify(pi);
     verify(ctx);
@@ -686,7 +688,7 @@ describe("builtinRegistrationStep", () => {
     verify(ctx);
   });
 
-  test("MREC-02: an unreadable legacy record still unregisters its live servers", async (t) => {
+  test("UF-1: an uncontained record still unregisters its live servers", async (t) => {
     // arrange
     noteBuiltinServerOwners(
       new Map([
@@ -699,8 +701,9 @@ describe("builtinRegistrationStep", () => {
     });
     const fixture = await session(t);
     captureDebugLog(t);
-    await writeManifest(fixture, []);
-    await writeState(fixture, "user", { demo: legacyRecord(fixture.pluginRoot) });
+    await writeState(fixture, "user", {
+      demo: installRecord(path.join(fixture.environment.root, "outside", "demo")),
+    });
     const ctx = sessionContext(fixture, false);
     const pi = mock<PiMcpRegistry>({ exactParams: true, name: "MCP registry" });
     when(() => pi.getMcpServers()).thenReturn([listedServer("plugin_demo_stub")]);
@@ -717,48 +720,7 @@ describe("builtinRegistrationStep", () => {
     verify(ctx);
   });
 
-  test("MREC-02: a legacy record registers the servers the legacy reader re-resolves", async (t) => {
-    // arrange
-    const fixture = await session(t);
-    await writeManifest(fixture, [{ name: "demo", source: "./plugins/demo", version: "1.0.0" }]);
-    await writeJson(path.join(fixture.pluginRoot, ".mcp.json"), {
-      mcpServers: { stub: STUB_SERVER },
-    });
-    await writeState(fixture, "user", { demo: legacyRecord(fixture.pluginRoot) });
-    const ctx = sessionContext(fixture, false);
-    const pi = emptyRegistry();
-    when(() => {
-      pi.registerMcpServer("plugin_demo_stub", stubConfig(fixture, "user", fixture.pluginRoot));
-    }).thenReturn(undefined);
-
-    // act & assert
-    await assert.doesNotReject(builtinRegistrationStep({ pi, ctx, snapshot: runOf("builtin") }));
-    verify(pi);
-    verify(ctx);
-  });
-
-  test("MREC-02: a legacy record whose servers are unreadable registers nothing and is logged", async (t) => {
-    // arrange
-    const fixture = await session(t);
-    const logged = captureDebugLog(t);
-    await writeManifest(fixture, []);
-    await writeState(fixture, "user", { demo: legacyRecord(fixture.pluginRoot) });
-    const ctx = sessionContext(fixture, false);
-    const pi = emptyRegistry();
-
-    // act
-    await builtinRegistrationStep({ pi, ctx, snapshot: runOf("builtin") });
-
-    // assert
-    assert.deepStrictEqual(logged, [
-      "[mcp] recorded MCP servers unreadable: cannot read the MCP servers of demo@mp: not-in-manifest",
-      "[mcp] MCP servers of demo@mp not registered: its servers are unreadable",
-    ]);
-    verify(pi);
-    verify(ctx);
-  });
-
-  test("MREC-02: a record with an empty server list registers nothing and reads no declaration", async (t) => {
+  test("MREC-01: a record with an empty server list registers nothing", async (t) => {
     // arrange
     const fixture = await session(t);
     const logged = captureDebugLog(t);

@@ -18,6 +18,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
@@ -66,7 +67,7 @@ async function seedScope(
   readonly data: Readonly<Record<string, string>>;
 }> {
   const locations = locationsFor(scope, cwd);
-  const state: ExtensionState = { schemaVersion: 3, marketplaces: {} };
+  const state: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
   const skills: Record<string, string> = {};
   const data: Record<string, string> = {};
   for (const [marketplace, plugins] of Object.entries(marketplaces)) {
@@ -109,17 +110,25 @@ async function seedScope(
         provenance: seed.provenance ?? "explicit",
         installedAt: "2026-01-01T00:00:00.000Z",
         updatedAt: "2026-01-01T00:00:00.000Z",
+        hookEntries: [],
+        mcpServerConfigs: [],
+        mcpBundle: false,
+        dependencyDisabled: false,
+        userConfig: null,
+        compatibilityBasis: "neutral",
       };
     }
 
     await mkdir(path.dirname(manifestPath), { recursive: true });
-    await writeFile(manifestPath, JSON.stringify({ name: marketplace, plugins: entries }));
+    const catalog = JSON.stringify({ name: marketplace, plugins: entries });
+    await writeFile(manifestPath, catalog);
     state.marketplaces[marketplace] = {
       name: marketplace,
       scope,
       source: pathSource(`./${marketplace}`),
       addedFromCwd: cwd,
       manifestPath,
+      lastSuccessfulManifest: catalog,
       marketplaceRoot,
       plugins: records,
     };
@@ -158,7 +167,7 @@ async function seedRecord(scope: Scope, cwd: string, manifestText: string): Prom
   await mkdir(path.dirname(manifestPath), { recursive: true });
   await writeFile(manifestPath, manifestText);
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -166,6 +175,7 @@ async function seedRecord(scope: Scope, cwd: string, manifestText: string): Prom
         source: pathSource("./mp"),
         addedFromCwd: cwd,
         manifestPath,
+        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
         marketplaceRoot,
         plugins: {
           orphan: {
@@ -184,6 +194,12 @@ async function seedRecord(scope: Scope, cwd: string, manifestText: string): Prom
             provenance: "dependency",
             installedAt: "2026-01-01T00:00:00.000Z",
             updatedAt: "2026-01-01T00:00:00.000Z",
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },
@@ -249,60 +265,6 @@ test("removes an orphan from the default user scope and reports it", async () =>
       {
         message:
           "● mp [user]\n  ○ orphan v1.0.0 (uninstalled) {dependency pruned}\n\n/reload to pick up changes",
-      },
-    ]);
-  });
-});
-
-test("prunes legacy state with one durable save", async () => {
-  await withHermeticEnvironment("prune-owner-legacy-save-", async ({ cwd }) => {
-    // arrange
-    await seedRecord(
-      "project",
-      cwd,
-      JSON.stringify({ name: "mp", plugins: [{ name: "orphan", source: "./orphan" }] }),
-    );
-    const locations = locationsFor("project", cwd);
-    const current = await loadState(locations.extensionRoot);
-    const legacy = {
-      schemaVersion: 1,
-      marketplaces: {
-        mp: {
-          name: "mp",
-          scope: "project",
-          source: "./mp",
-          addedFromCwd: cwd,
-          plugins: current.marketplaces.mp?.plugins,
-        },
-      },
-    };
-    await writeFile(locations.stateJsonPath, JSON.stringify(legacy));
-    let saves = 0;
-    const transaction: UninstallTransaction = {
-      ...REAL_UNINSTALL_TRANSACTION,
-      withLockedStateTransaction: (target, run, dependencies) => {
-        assert.strictEqual(dependencies?.persistMigration, false);
-        return withLockedStateTransaction(target, run, {
-          ...dependencies,
-          saveState: async (root, state) => {
-            saves += 1;
-            await saveState(root, state);
-          },
-        });
-      },
-    };
-    const { ctx, notifications } = makeCtx(cwd);
-
-    // act
-    await prune(transaction)({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
-
-    // assert
-    assert.deepStrictEqual((await loadState(locations.extensionRoot)).marketplaces.mp?.plugins, {});
-    assert.equal(saves, 1);
-    assert.deepStrictEqual(notifications, [
-      {
-        message:
-          "● mp [project]\n  ○ orphan v1.0.0 (uninstalled) {dependency pruned}\n\n/reload to pick up changes",
       },
     ]);
   });
@@ -374,7 +336,10 @@ test("reports an empty project sweep without saving state", async () => {
   await withHermeticEnvironment("prune-owner-empty-", async ({ cwd }) => {
     // arrange
     const locations = locationsFor("project", cwd);
-    await saveState(locations.extensionRoot, { schemaVersion: 3, marketplaces: {} });
+    await saveState(locations.extensionRoot, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {},
+    });
     const before = await readFile(locations.stateJsonPath);
     const { ctx, notifications } = makeCtx(cwd);
 
@@ -661,7 +626,10 @@ test("actual prune reports a held lock without changing state", async () => {
   await withHermeticEnvironment("prune-owner-held-lock-", async ({ cwd }) => {
     // arrange
     const locations = locationsFor("user", cwd);
-    await saveState(locations.extensionRoot, { schemaVersion: 3, marketplaces: {} });
+    await saveState(locations.extensionRoot, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {},
+    });
     const stateBefore = await readFile(locations.stateJsonPath);
     const release = await lockfile.lock(locations.extensionRoot, {
       lockfilePath: locations.stateLockFile,
@@ -1212,10 +1180,10 @@ test("a concurrent MCP edit survives failed save with its original in recovery b
     ) as { entries: Array<{ phase: string; root: string; target: string; backup: string | null }> };
     assert.deepStrictEqual(
       manifest.entries.filter((entry) => entry.phase === "mcp adapter"),
-      [{ phase: "mcp adapter", root: ".", target: "mcp-adapter.json", backup: "4" }],
+      [{ phase: "mcp adapter", root: ".", target: "mcp-adapter.json", backup: "3" }],
     );
     assert.deepStrictEqual(
-      await readFile(path.join(locations.extensionRoot, "prune-backup-ABC123", "4")),
+      await readFile(path.join(locations.extensionRoot, "prune-backup-ABC123", "3")),
       originalMcp,
     );
     assert.deepStrictEqual(
@@ -1764,7 +1732,7 @@ async function seedMcpOrphan(cwd: string, adapter: string | Buffer): Promise<Sco
     mp: { orphan: { provenance: "dependency" } },
   });
   await rm(path.dirname(fixture.skills["orphan@mp"] ?? ""), { recursive: true });
-  const seeded = await loadState(locations.extensionRoot, { persistMigration: false });
+  const seeded = await loadState(locations.extensionRoot);
   const marketplace = seeded.marketplaces["mp"];
   const orphan = marketplace?.plugins["orphan"];
   assert.ok(marketplace && orphan);
@@ -1821,8 +1789,9 @@ test("NFR-3: a rolled-back prune restores its own mcp-adapter.json rewrite byte-
         backups: (await readdir(locations.extensionRoot)).filter((name) =>
           name.startsWith("prune-backup-"),
         ),
-        recordedServers: (await loadState(locations.extensionRoot, { persistMigration: false }))
-          .marketplaces["mp"]?.plugins["orphan"]?.resources.mcpServers,
+        recordedServers: (await loadState(locations.extensionRoot)).marketplaces["mp"]?.plugins[
+          "orphan"
+        ]?.resources.mcpServers,
       },
       {
         adapter: originalAdapter,
@@ -1888,8 +1857,9 @@ test("NFR-3: a rolled-back prune restores the plugin entry that keeps a user ove
         backups: (await readdir(locations.extensionRoot)).filter((name) =>
           name.startsWith("prune-backup-"),
         ),
-        recordedServers: (await loadState(locations.extensionRoot, { persistMigration: false }))
-          .marketplaces["mp"]?.plugins["orphan"]?.resources.mcpServers,
+        recordedServers: (await loadState(locations.extensionRoot)).marketplaces["mp"]?.plugins[
+          "orphan"
+        ]?.resources.mcpServers,
       },
       {
         adapter: originalAdapter,

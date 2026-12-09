@@ -24,7 +24,10 @@ import {
   UPDATE_MATERIALIZATION,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import {
   makeCtx,
@@ -134,7 +137,10 @@ describe("missing dependency transaction", () => {
       t.after(() => rm(cwd, { recursive: true, force: true }));
       const locations = locationsFor("project", cwd);
       await mkdir(locations.extensionRoot, { recursive: true });
-      await saveState(locations.extensionRoot, { schemaVersion: 3, marketplaces: {} });
+      await saveState(locations.extensionRoot, {
+        schemaVersion: STATE_SCHEMA_VERSION,
+        marketplaces: {},
+      });
       const install = createInstallMissingDependencyLedger(
         owner.transaction,
         owner.hooksRouting,

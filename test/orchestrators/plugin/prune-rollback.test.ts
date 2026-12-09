@@ -22,8 +22,12 @@ import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/sou
 import { preparePruneRollback } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/prune-rollback.ts";
 import { saveAgentsIndex } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { PathContainmentError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
@@ -60,6 +64,12 @@ function member(locations: ScopedLocations): IndexedRecord {
     provenance: "dependency",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
   const marketplace: ExtensionState["marketplaces"][string] = {
     name: "mp",
@@ -67,6 +77,7 @@ function member(locations: ScopedLocations): IndexedRecord {
     source: pathSource("./mp"),
     addedFromCwd: locations.scopeRoot,
     manifestPath: path.join(locations.extensionRoot, "sources", "mp", "marketplace.json"),
+    lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
     marketplaceRoot: path.join(locations.extensionRoot, "sources", "mp"),
     plugins: { orphan: record },
   };
@@ -82,7 +93,7 @@ async function seed(locations: ScopedLocations): Promise<{
 }> {
   const orphan = member(locations);
   await saveState(locations.extensionRoot, {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: { mp: orphan.marketplace },
   });
   const skill = path.join(locations.skillsTargetDir, "orphan-skill", "SKILL.md");
@@ -108,10 +119,11 @@ async function seed(locations: ScopedLocations): Promise<{
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   });
-  await writeFile(locations.mcpJsonPath, '{ "mcpServers": { "orphan": 1 } }\n');
+  await writeFile(locations.mcpAdapterJsonPath, '{ "mcpServers": { "orphan": 1 } }\n');
   return { member: orphan, skill, command, agent, hook };
 }
 
@@ -133,6 +145,7 @@ async function saveOutsideAgentIndex(locations: ScopedLocations, cwd: string): P
         droppedFields: [],
         droppedTools: [],
         warnings: [],
+        ...sameGrantForms(PLAIN_BLOCK),
       },
     ],
   });
@@ -170,7 +183,11 @@ test("missing directories retain recovery backups while files and state restore"
     const locations = locationsFor("project", cwd);
     const fixture = await seed(locations);
     const paths = [fixture.command, fixture.agent];
-    const metadata = [locations.agentsIndexPath, locations.mcpJsonPath, locations.stateJsonPath];
+    const metadata = [
+      locations.agentsIndexPath,
+      locations.mcpAdapterJsonPath,
+      locations.stateJsonPath,
+    ];
     const before = await Promise.all([...paths, ...metadata].map((target) => readFile(target)));
     const rollback = await preparePruneRollback(locations, [fixture.member], restoreOps);
 
@@ -387,7 +404,7 @@ test("an in-place edit to a restored file cannot change its retained backup", as
       },
     });
     await rm(fixture.command);
-    await writeFile(locations.mcpJsonPath, "independent metadata\n");
+    await writeFile(locations.mcpAdapterJsonPath, "independent metadata\n");
 
     // act
     const failures = await rollback.rollback();
@@ -395,7 +412,7 @@ test("an in-place edit to a restored file cannot change its retained backup", as
     // assert
     assert.deepStrictEqual(
       failures.map(({ phase }) => phase),
-      ["mcp"],
+      ["mcp adapter"],
     );
     assert.deepStrictEqual(await readFile(fixture.command), independent);
     assert.deepStrictEqual(
@@ -578,10 +595,10 @@ test("rollback preserves absent artifacts and independent metadata created after
     await rm(fixture.command);
     await rm(path.dirname(fixture.hook), { recursive: true });
     await rm(locations.agentsIndexPath);
-    await rm(locations.mcpJsonPath);
+    await rm(locations.mcpAdapterJsonPath);
     await rm(locations.stateJsonPath);
     const rollback = await preparePruneRollback(locations, [fixture.member], restoreOps);
-    await writeFile(locations.mcpJsonPath, "new mcp\n");
+    await writeFile(locations.mcpAdapterJsonPath, "new mcp\n");
     await writeFile(locations.stateJsonPath, "new state\n");
 
     // act
@@ -590,7 +607,7 @@ test("rollback preserves absent artifacts and independent metadata created after
     // assert
     assert.deepStrictEqual(
       failures.map(({ phase }) => phase),
-      ["mcp"],
+      ["mcp adapter"],
     );
     for (const target of [
       fixture.command,
@@ -601,7 +618,7 @@ test("rollback preserves absent artifacts and independent metadata created after
       await assert.rejects(stat(target), { code: "ENOENT" });
     }
 
-    assert.equal(await readFile(locations.mcpJsonPath, "utf8"), "new mcp\n");
+    assert.equal(await readFile(locations.mcpAdapterJsonPath, "utf8"), "new mcp\n");
     assert.deepStrictEqual(
       (await readdir(locations.extensionRoot)).filter((name) => name.startsWith("prune-backup-")),
       [rollback.backupName],
@@ -893,8 +910,8 @@ test("metadata restore failure keeps backups and still restores state last", asy
     const rollback = await preparePruneRollback(locations, [fixture.member], restoreOps);
     const outside = path.join(cwd, "outside.json");
     await writeFile(outside, "outside bytes\n");
-    await rm(locations.mcpJsonPath);
-    await symlink(outside, locations.mcpJsonPath);
+    await rm(locations.mcpAdapterJsonPath);
+    await symlink(outside, locations.mcpAdapterJsonPath);
     await writeFile(locations.stateJsonPath, "changed\n");
 
     // act
@@ -903,7 +920,7 @@ test("metadata restore failure keeps backups and still restores state last", asy
     // assert
     assert.deepStrictEqual(
       failures.map(({ phase }) => phase),
-      ["mcp"],
+      ["mcp adapter"],
     );
     assert.deepStrictEqual(await readFile(locations.stateJsonPath), originalState);
     assert.equal(await readFile(outside, "utf8"), "outside bytes\n");
@@ -920,11 +937,11 @@ test("shared MCP edit after unstage stays current and retains its original backu
     // arrange
     const locations = locationsFor("project", cwd);
     const fixture = await seed(locations);
-    const originalMcp = await readFile(locations.mcpJsonPath);
+    const originalMcp = await readFile(locations.mcpAdapterJsonPath);
     const originalState = await readFile(locations.stateJsonPath);
     const rollback = await preparePruneRollback(locations, [fixture.member], restoreOps);
-    await writeFile(locations.mcpJsonPath, '{ "mcpServers": {} }\n');
-    await writeFile(locations.mcpJsonPath, '{ "mcpServers": { "independent": 1 } }\n');
+    await writeFile(locations.mcpAdapterJsonPath, '{ "mcpServers": {} }\n');
+    await writeFile(locations.mcpAdapterJsonPath, '{ "mcpServers": { "independent": 1 } }\n');
     await writeFile(locations.stateJsonPath, "failed save\n");
 
     // act
@@ -933,10 +950,10 @@ test("shared MCP edit after unstage stays current and retains its original backu
     // assert
     assert.deepStrictEqual(
       failures.map(({ phase }) => phase),
-      ["mcp"],
+      ["mcp adapter"],
     );
     assert.equal(
-      await readFile(locations.mcpJsonPath, "utf8"),
+      await readFile(locations.mcpAdapterJsonPath, "utf8"),
       '{ "mcpServers": { "independent": 1 } }\n',
     );
     assert.deepStrictEqual(await readFile(locations.stateJsonPath), originalState);
@@ -947,51 +964,25 @@ test("shared MCP edit after unstage stays current and retains its original backu
   });
 });
 
-test("MCP edit before unstage observation stays current and retains its backup", async () => {
-  await withHermeticEnvironment("prune-rollback-mcp-before-mark-", async ({ cwd }) => {
-    // arrange
-    const locations = locationsFor("project", cwd);
-    const fixture = await seed(locations);
-    const original = await readFile(locations.mcpJsonPath);
-    const rollback = await preparePruneRollback(locations, [fixture.member], restoreOps);
-    const independent = Buffer.from('{ "mcpServers": { "orphan": 1, "independent": 2 } }\n');
-    await writeFile(locations.mcpJsonPath, independent);
-
-    // act
-    const failures = await rollback.rollback();
-
-    // assert
-    assert.deepStrictEqual(
-      failures.map(({ phase }) => phase),
-      ["mcp"],
-    );
-    assert.deepStrictEqual(await readFile(locations.mcpJsonPath), independent);
-    assert.deepStrictEqual(
-      await readFile(path.join(locations.extensionRoot, rollback.backupName, "5")),
-      original,
-    );
-  });
-});
-
 test("MCP edit during rollback observation remains current with recovery backup", async () => {
   await withHermeticEnvironment("prune-rollback-mcp-read-race-", async ({ cwd }) => {
     // arrange
     const locations = locationsFor("project", cwd);
     const fixture = await seed(locations);
-    const original = await readFile(locations.mcpJsonPath);
+    const original = await readFile(locations.mcpAdapterJsonPath);
     const independent = Buffer.from('{ "mcpServers": { "independent": 2 } }\n');
     let injected = false;
     const ops = {
       ...restoreOps,
       afterMetadataRead: async (target: string): Promise<void> => {
-        if (target === locations.mcpJsonPath && !injected) {
+        if (target === locations.mcpAdapterJsonPath && !injected) {
           injected = true;
           await writeFile(target, independent);
         }
       },
     };
     const rollback = await preparePruneRollback(locations, [fixture.member], ops);
-    await writeFile(locations.mcpJsonPath, '{ "mcpServers": {} }\n');
+    await writeFile(locations.mcpAdapterJsonPath, '{ "mcpServers": {} }\n');
 
     // act
     const failures = await rollback.rollback();
@@ -1000,9 +991,9 @@ test("MCP edit during rollback observation remains current with recovery backup"
     assert.equal(injected, true);
     assert.deepStrictEqual(
       failures.map(({ phase }) => phase),
-      ["mcp"],
+      ["mcp adapter"],
     );
-    assert.deepStrictEqual(await readFile(locations.mcpJsonPath), independent);
+    assert.deepStrictEqual(await readFile(locations.mcpAdapterJsonPath), independent);
     assert.deepStrictEqual(
       await readFile(path.join(locations.extensionRoot, rollback.backupName, "5")),
       original,
@@ -1044,10 +1035,10 @@ test("metadata directory collision leaves the directory and its backup intact", 
     // arrange
     const locations = locationsFor("project", cwd);
     const fixture = await seed(locations);
-    const originalMcp = await readFile(locations.mcpJsonPath);
+    const originalMcp = await readFile(locations.mcpAdapterJsonPath);
     const rollback = await preparePruneRollback(locations, [fixture.member], restoreOps);
-    await rm(locations.mcpJsonPath);
-    await mkdir(locations.mcpJsonPath);
+    await rm(locations.mcpAdapterJsonPath);
+    await mkdir(locations.mcpAdapterJsonPath);
 
     // act
     const failures = await rollback.rollback();
@@ -1055,9 +1046,9 @@ test("metadata directory collision leaves the directory and its backup intact", 
     // assert
     assert.deepStrictEqual(
       failures.map(({ phase }) => phase),
-      ["mcp"],
+      ["mcp adapter"],
     );
-    assert.equal((await stat(locations.mcpJsonPath)).isDirectory(), true);
+    assert.equal((await stat(locations.mcpAdapterJsonPath)).isDirectory(), true);
     assert.deepStrictEqual(
       await readFile(path.join(locations.extensionRoot, rollback.backupName, "5")),
       originalMcp,
@@ -1070,9 +1061,9 @@ test("missing shared metadata keeps its original recovery backup", async () => {
     // arrange
     const locations = locationsFor("project", cwd);
     const fixture = await seed(locations);
-    const original = await readFile(locations.mcpJsonPath);
+    const original = await readFile(locations.mcpAdapterJsonPath);
     const rollback = await preparePruneRollback(locations, [fixture.member], restoreOps);
-    await rm(locations.mcpJsonPath);
+    await rm(locations.mcpAdapterJsonPath);
 
     // act
     const failures = await rollback.rollback();
@@ -1080,9 +1071,9 @@ test("missing shared metadata keeps its original recovery backup", async () => {
     // assert
     assert.deepStrictEqual(
       failures.map(({ phase }) => phase),
-      ["mcp"],
+      ["mcp adapter"],
     );
-    await assert.rejects(stat(locations.mcpJsonPath), { code: "ENOENT" });
+    await assert.rejects(stat(locations.mcpAdapterJsonPath), { code: "ENOENT" });
     assert.deepStrictEqual(
       await readFile(path.join(locations.extensionRoot, rollback.backupName, "5")),
       original,
@@ -1095,7 +1086,7 @@ test("a damaged metadata backup is reported without replacing the live document"
     // arrange
     const locations = locationsFor("project", cwd);
     const fixture = await seed(locations);
-    const original = await readFile(locations.mcpJsonPath);
+    const original = await readFile(locations.mcpAdapterJsonPath);
     const rollback = await preparePruneRollback(locations, [fixture.member], restoreOps);
     const backup = path.join(locations.extensionRoot, rollback.backupName, "5");
     await rm(backup);
@@ -1107,9 +1098,9 @@ test("a damaged metadata backup is reported without replacing the live document"
     // assert
     assert.deepStrictEqual(
       failures.map(({ phase }) => phase),
-      ["mcp"],
+      ["mcp adapter"],
     );
-    assert.deepStrictEqual(await readFile(locations.mcpJsonPath), original);
+    assert.deepStrictEqual(await readFile(locations.mcpAdapterJsonPath), original);
     assert.equal((await stat(backup)).isDirectory(), true);
   });
 });
@@ -1119,6 +1110,7 @@ test("AFILE-01: a missing adapter file stays absent after rollback", async () =>
     // arrange
     const locations = locationsFor("project", cwd);
     const fixture = await seed(locations);
+    await rm(locations.mcpAdapterJsonPath);
     const rollback = await preparePruneRollback(locations, [fixture.member], restoreOps);
 
     // act
@@ -1151,7 +1143,7 @@ test("AFILE-01: an adapter edit during rollback stays current with its original 
     );
     assert.deepStrictEqual(await readFile(locations.mcpAdapterJsonPath), independent);
     assert.deepStrictEqual(
-      await readFile(path.join(locations.extensionRoot, rollback.backupName, "6")),
+      await readFile(path.join(locations.extensionRoot, rollback.backupName, "5")),
       original,
     );
   });
@@ -1179,35 +1171,24 @@ test("AFILE-01: a byte-identical adapter file restores cleanly", async () => {
   });
 });
 
-test("NFR-3: MCP config files holding the recorded unstage bytes restore from their backups", async () => {
+test("NFR-3: an adapter file holding the recorded unstage bytes restores from its backup", async () => {
   await withHermeticEnvironment("prune-rollback-own-write-", async ({ cwd }) => {
     // arrange
     const locations = locationsFor("project", cwd);
     const fixture = await seed(locations);
     const originalAdapter = Buffer.from('// user note\n{ "mcpServers": { "orphan": 1 } }\n');
     await writeFile(locations.mcpAdapterJsonPath, originalAdapter);
-    const originalLegacy = await readFile(locations.mcpJsonPath);
     const rollback = await preparePruneRollback(locations, [fixture.member], restoreOps);
     const ownBytes = Buffer.from('{\n  "mcpServers": {}\n}\n');
     await writeFile(locations.mcpAdapterJsonPath, ownBytes);
-    await writeFile(locations.mcpJsonPath, ownBytes);
-    rollback.recordMcpWrites([
-      { path: locations.mcpAdapterJsonPath, bytes: ownBytes },
-      { path: locations.mcpJsonPath, bytes: ownBytes },
-    ]);
+    rollback.recordMcpWrites([{ path: locations.mcpAdapterJsonPath, bytes: ownBytes }]);
 
     // act
     const failures = await rollback.rollback();
 
     // assert
     assert.deepStrictEqual(failures, []);
-    assert.deepStrictEqual(
-      {
-        adapter: await readFile(locations.mcpAdapterJsonPath),
-        legacy: await readFile(locations.mcpJsonPath),
-      },
-      { adapter: originalAdapter, legacy: originalLegacy },
-    );
+    assert.deepStrictEqual(await readFile(locations.mcpAdapterJsonPath), originalAdapter);
     assert.deepStrictEqual(
       (await readdir(locations.extensionRoot)).filter((name) => name.startsWith("prune-backup-")),
       [],
@@ -1286,7 +1267,7 @@ test("PRUNECFG-01 / NFR-3: a config layer that another writer changed after the 
     assert.deepStrictEqual(
       {
         live: await readFile(locations.baseConfigJsonPath),
-        backup: await readFile(path.join(locations.extensionRoot, rollback.backupName, "8")),
+        backup: await readFile(path.join(locations.extensionRoot, rollback.backupName, "7")),
       },
       { live: independent, backup: original },
     );
@@ -1316,9 +1297,9 @@ test("PRUNECFG-01: the recovery manifest lists both config layers after the stat
         phase: "state",
         root: "pi-claude-marketplace",
         target: "state.json",
-        backup: "7",
+        backup: "6",
       },
-      { phase: "config", root: ".", target: "claude-plugins.json", backup: "8" },
+      { phase: "config", root: ".", target: "claude-plugins.json", backup: "7" },
       { phase: "local config", root: ".", target: "claude-plugins.local.json", backup: null },
     ]);
     assert.deepStrictEqual(failures, []);
@@ -1355,7 +1336,7 @@ test("NFR-3: an adapter edit after the recorded unstage write stays current with
     );
     assert.deepStrictEqual(await readFile(locations.mcpAdapterJsonPath), independent);
     assert.deepStrictEqual(
-      await readFile(path.join(locations.extensionRoot, rollback.backupName, "6")),
+      await readFile(path.join(locations.extensionRoot, rollback.backupName, "5")),
       original,
     );
   });
@@ -1426,7 +1407,7 @@ test("NFR-3: an adapter edit after the rollback reads the recorded unstage write
     );
     assert.deepStrictEqual(await readFile(locations.mcpAdapterJsonPath), independent);
     assert.deepStrictEqual(
-      await readFile(path.join(locations.extensionRoot, rollback.backupName, "6")),
+      await readFile(path.join(locations.extensionRoot, rollback.backupName, "5")),
       original,
     );
     assert.deepStrictEqual(
@@ -1469,15 +1450,15 @@ test("NFR-3: a failed restore write leaves the adapter file in place and keeps i
     assert.deepStrictEqual(
       {
         live: await readFile(locations.mcpAdapterJsonPath),
-        backup: await readFile(path.join(locations.extensionRoot, rollback.backupName, "6")),
+        backup: await readFile(path.join(locations.extensionRoot, rollback.backupName, "5")),
         entriesAtWrite: [...entriesAtWrite].sort(),
         entriesAfter: (await readdir(configDirectory)).sort(),
       },
       {
         live: ownBytes,
         backup: original,
-        entriesAtWrite: ["agents", "mcp-adapter.json", "mcp.json", "pi-claude-marketplace"],
-        entriesAfter: ["agents", "mcp-adapter.json", "mcp.json", "pi-claude-marketplace"],
+        entriesAtWrite: ["agents", "mcp-adapter.json", "pi-claude-marketplace"],
+        entriesAfter: ["agents", "mcp-adapter.json", "pi-claude-marketplace"],
       },
     );
   });
@@ -1518,9 +1499,9 @@ test("NFR-3: an adapter removed after the rollback reads the recorded unstage wr
     assert.deepStrictEqual(
       {
         entries: (await readdir(path.dirname(locations.mcpAdapterJsonPath))).sort(),
-        backup: await readFile(path.join(locations.extensionRoot, rollback.backupName, "6")),
+        backup: await readFile(path.join(locations.extensionRoot, rollback.backupName, "5")),
       },
-      { entries: ["agents", "mcp.json", "pi-claude-marketplace"], backup: original },
+      { entries: ["agents", "pi-claude-marketplace"], backup: original },
     );
   });
 });
@@ -1561,7 +1542,7 @@ test("NFR-3: an adapter replaced by a directory during the last byte check is re
       {
         adapterIsDirectory: (await lstat(locations.mcpAdapterJsonPath)).isDirectory(),
         adapterEntries: await readdir(locations.mcpAdapterJsonPath),
-        backup: await readFile(path.join(locations.extensionRoot, rollback.backupName, "6")),
+        backup: await readFile(path.join(locations.extensionRoot, rollback.backupName, "5")),
       },
       { adapterIsDirectory: true, adapterEntries: [], backup: original },
     );
@@ -1592,7 +1573,7 @@ test("NFR-3: a read error other than a vanished or replaced adapter propagates f
     assert.deepStrictEqual(
       {
         live: await readFile(locations.mcpAdapterJsonPath),
-        backup: await readFile(path.join(locations.extensionRoot, rollback.backupName, "6")),
+        backup: await readFile(path.join(locations.extensionRoot, rollback.backupName, "5")),
       },
       { live: ownBytes, backup: original },
     );
@@ -1637,7 +1618,7 @@ test("NFR-3: a symlink swapped in after the rollback reads the recorded unstage 
     assert.deepStrictEqual(
       {
         outside: await readFile(outside),
-        backup: await readFile(path.join(locations.extensionRoot, rollback.backupName, "6")),
+        backup: await readFile(path.join(locations.extensionRoot, rollback.backupName, "5")),
       },
       { outside: ownBytes, backup: original },
     );
@@ -1835,7 +1816,7 @@ test("NFR-3: a refused snapshot with an absent backup root rethrows the refusal"
     const locations = locationsFor("project", cwd);
     const orphan = member(locations);
     await saveState(locations.extensionRoot, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: { mp: orphan.marketplace },
     });
     const outside = await saveOutsideAgentIndex(locations, cwd);

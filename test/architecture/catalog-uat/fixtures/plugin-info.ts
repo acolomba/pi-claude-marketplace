@@ -337,26 +337,6 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
-    "state-only-installed-hooks-degraded": {
-      pi: piWithBothLoaded(),
-      message: {
-        kind: "plugin-info",
-        marketplaceName: "mp",
-        marketplaceScope: "user",
-        marketplaceDetails: { autoupdate: false },
-        plugin: {
-          status: "installed",
-          name: "alpha",
-          version: "1.0.0",
-          reasons: ["not in manifest", "source missing"],
-          componentsResolved: true,
-          components: {
-            skills: ["alpha-skill"],
-          },
-        },
-      },
-    },
-
     // ENBL-16 / ENBL-17: a recorded-but-disabled record the manifest no longer
     // declares. `status: "disabled"` on a `PluginInfoRow` is what the reroute
     // added: the row travels the shared block builder, so it carries the
@@ -863,23 +843,6 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
             },
           },
         ],
-      },
-    },
-
-    "components-not-resolved": {
-      pi: piWithBothLoaded(),
-      message: {
-        kind: "plugin-info",
-        marketplaceName: "remote-mp",
-        marketplaceScope: "user",
-        marketplaceDetails: { autoupdate: false },
-        plugin: {
-          status: "installed",
-          name: "remote-plugin",
-          version: "1.0.0",
-          description: "Remote plugin sourced from an external npm package.",
-          componentsResolved: false,
-        },
       },
     },
 

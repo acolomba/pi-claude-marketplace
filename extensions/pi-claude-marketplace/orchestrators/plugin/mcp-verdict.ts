@@ -8,17 +8,11 @@
 // P3-DC-24: a record whose servers cannot be read keeps the stored adapter
 // reading: its staged servers, which only the adapter was asked to run.
 //
-// Pure: it does no I/O. It must never import `mcp-verdict-read.ts` or
-// `recorded-servers.ts`, which reach `install-outcome.ts`, so any module
-// may import it without closing a cycle.
+// Pure: it does no I/O.
 
 import { profileFor } from "../../domain/mcp-implementation.ts";
 
-import type {
-  ActiveMcpImplementation,
-  McpImplementationId,
-  RecordedMcpServers,
-} from "../../domain/mcp-implementation.ts";
+import type { McpImplementationId, RecordedMcpServers } from "../../domain/mcp-implementation.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
 import type { McpDependency, RunEvery } from "../../shared/concerns/soft-dep.ts";
 
@@ -85,44 +79,33 @@ export interface RecordDegradeBaseline {
 
 /**
  * D-P3-13: reads the degrade baseline of `plugin`'s record in `marketplace`
- * under one implementation, offline. The update preflight takes it as a port,
- * because it cannot import the record read without closing an import cycle.
+ * under one implementation, offline. The update preflight takes it as a port.
  */
 export type RecordDegradeBaselineReader = (
-  record: PluginInstallRecord,
   marketplace: ExtensionState["marketplaces"][string],
   plugin: string,
 ) => Promise<RecordDegradeBaseline>;
 
 /**
- * The baseline of a record's effective verdict, read under `active` from the
- * servers `recorded` holds. An unreadable record's stored verdict counts as
- * read when it is the active implementation's own verdict: a record without a
- * basis holds pi-mcp-adapter's verdict (P1-DC-02), which is exact under the
- * adapter, so no switch can explain a drop it does not make (D-MB-06).
+ * The baseline of a record's effective verdict, read from the servers
+ * `recorded` holds. It is readable when the servers could be read.
  */
 export function degradeBaselineOf(
   effective: { readonly unsupported: readonly string[] },
   recorded: Pick<RecordedMcpServers, "kind">,
-  record: Pick<PluginInstallRecord, "compatibilityBasis">,
-  active: ActiveMcpImplementation,
 ): RecordDegradeBaseline {
-  const storedIsActive = record.compatibilityBasis === undefined && active === "adapter";
-  return {
-    unsupported: effective.unsupported,
-    readable: recorded.kind !== "unreadable" || storedIsActive,
-  };
+  return { unsupported: effective.unsupported, readable: recorded.kind !== "unreadable" };
 }
 
 /**
  * D-P3-12 / D-P3-13 / D-MB-06: the kinds a candidate drops that the installed
  * record does not, both read under the active implementation. `view` is the
  * candidate's view under that implementation and `neutral` its neutral
- * resolution. A record whose servers cannot be read keeps its stored verdict
- * (MREC-02). Unless that verdict is the active implementation's own, it does
- * not say which servers the active implementation drops, so an `mcpServers`
- * drop the neutral resolution does not make is not counted: a switch of
- * implementation alone never makes a new degrade.
+ * resolution. A record whose servers cannot be read, because its plugin root
+ * is outside its sources, keeps its stored verdict (UF-1). That verdict is
+ * neutral, so it does not say which servers the active implementation drops,
+ * and an `mcpServers` drop the neutral resolution does not make is not
+ * counted: a switch of implementation alone never makes a new degrade.
  */
 export function newlyDroppedKinds(
   view: { readonly unsupported: readonly string[] },

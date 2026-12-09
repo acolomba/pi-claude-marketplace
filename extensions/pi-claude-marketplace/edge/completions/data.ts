@@ -39,10 +39,15 @@
 //                  known plugin.
 
 import { ManifestSoftFailError } from "../../shared/completion-cache.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
+import { errorMessage } from "../../shared/errors.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { SCOPES } from "../../shared/types.ts";
 
-import type { LocationsResolverLike } from "../../orchestrators/edge-deps.ts";
+import type {
+  LocationsResolverLike,
+  MarketplaceStateRecordLike,
+} from "../../orchestrators/edge-deps.ts";
 import type { CompletionCache, PluginIndexRow } from "../../shared/completion-cache.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
@@ -130,8 +135,9 @@ export type PluginRefCompletionMode =
  *
  * The two rebuild-callback resolvers (loadStateForScope,
  * loadManifestForMarketplace) MUST throw to signal failure -- the cache layer
- * uses ManifestSoftFailError as the soft-fail discriminator (TC-8); any
- * other thrown error propagates verbatim (TC-9: state.json errors surface).
+ * uses ManifestSoftFailError as the soft-fail discriminator (TC-8). A
+ * loadStateForScope failure leaves that scope out of the completions (TC-9 as
+ * amended by NFR-2, see `scopeMarketplaces`).
  *
  * Declared once in `orchestrators/edge-deps.ts` as `LocationsResolverLike`,
  * which is what `makeLocationsResolver` returns. BLOCK C forbids
@@ -247,16 +253,34 @@ export function getMarketplaceCompletions(
 
 // ---------------------------------------------------------------------------
 // Rebuild closures (private). Wrap manifest failures in ManifestSoftFailError
-// for TC-8; state.json failures propagate verbatim (TC-9).
+// for TC-8; a state.json failure leaves its scope out (TC-9, amended).
 // ---------------------------------------------------------------------------
+
+/**
+ * The marketplaces `scope` records, or none when its `state.json` does not
+ * load (TC-9 as amended by NFR-2). Pi starts each completion lookup without
+ * awaiting it, so a rejection is an uncaught error that ends the Pi process.
+ * A scope whose state does not load, such as one of another generation
+ * (GEN-02), therefore offers no completion, and the other scope still offers
+ * its own. The command the user then runs reports the state.
+ */
+async function scopeMarketplaces(
+  resolver: LocationsResolver,
+  scope: Scope,
+): Promise<Readonly<Record<string, MarketplaceStateRecordLike>>> {
+  try {
+    return (await resolver.loadStateForScope(scope)).marketplaces;
+  } catch (err) {
+    hookDebugLog(`${scope} scope offers no completion: ${errorMessage(err)}`, "completions");
+    return {};
+  }
+}
 
 async function rebuildNamesForScope(
   resolver: LocationsResolver,
   scope: Scope,
 ): Promise<readonly string[]> {
-  // State.json errors propagate -- TC-9.
-  const state = await resolver.loadStateForScope(scope);
-  return Object.keys(state.marketplaces);
+  return Object.keys(await scopeMarketplaces(resolver, scope));
 }
 
 async function rebuildPluginIndex(
@@ -285,8 +309,8 @@ async function rebuildPluginIndex(
 // ---------------------------------------------------------------------------
 
 /**
- * Union of marketplace names visible from user + project scopes (deduped).
- * State.json errors from either scope propagate (TC-9).
+ * Union of marketplace names visible from user + project scopes (deduped). A
+ * scope whose state.json does not load adds no name (TC-9, amended).
  *
  * Marketplace-name completion reads state directly instead of trusting the
  * optimization cache. The cache has no TTL, and stale marketplace-name files
@@ -349,8 +373,8 @@ async function installedNamesInTarget(
   targetScope: Scope,
   marketplace: string,
 ): Promise<ReadonlySet<string>> {
-  const state = await resolver.loadStateForScope(targetScope);
-  const plugins = ownValue(state.marketplaces, marketplace)?.plugins ?? {};
+  const marketplaces = await scopeMarketplaces(resolver, targetScope);
+  const plugins = ownValue(marketplaces, marketplace)?.plugins ?? {};
   return new Set(Object.keys(plugins));
 }
 

@@ -19,7 +19,6 @@ import type {
   CloneTransportNote,
   MarketplaceDetails,
   MarketplaceInfoMessage,
-  McpMigrationRow,
   McpServerSummaryEntry,
   PendingPluginStatus,
   PluginInfoComponentsResolved,
@@ -169,28 +168,15 @@ function wirePresentation(
 
 /**
  * D-01 / D-02: the payload of one resolved raw surface. Its severity comes from
- * `RAW_SURFACE_SEVERITY`, the table the text strategy reads (PMOD-01), except
- * the migration notice's, which resolve decides. The migration notice needs a
- * reload when resolve says so, and the background update notice always does
- * (D-PL8-11); every other raw kind never does. A raw kind carries no
- * `summary`; the rewake summary is copied verbatim into `text` (D-08).
+ * `RAW_SURFACE_SEVERITY`, the table the text strategy reads (PMOD-01). The
+ * background update notice always needs a reload (D-PL8-11); every other raw
+ * kind never does. A raw kind carries no `summary`; the rewake summary is
+ * copied verbatim into `text` (D-08).
  */
 function wireRawSurface(
   surface: ResolvedRawSurface,
   origin: NotificationOrigin,
 ): Type.Static<typeof NOTIFICATION_PAYLOAD_SCHEMA> {
-  if (surface.kind === "mcp-migration") {
-    return {
-      schemaVersion: 1,
-      kind: surface.kind,
-      origin: wireOrigin(origin),
-      severity: surface.severity,
-      needsReload: surface.needsReload,
-      rows: surface.rows.map((row) => wireMigrationRow(row)),
-      notices: surface.notices.map((notice) => wireNotice(notice)),
-    };
-  }
-
   const envelope = {
     schemaVersion: 1,
     origin: wireOrigin(origin),
@@ -230,6 +216,9 @@ function wireRawSurface(
       return { ...envelope, kind: surface.kind, causeMessage: surface.causeMessage };
     case "plugin-path-skipped":
       return { ...envelope, kind: surface.kind, scope: surface.scope, reason: surface.reason };
+    case "state-generation-skipped":
+    case "state-generation-refused":
+      return { ...envelope, kind: surface.kind, scope: surface.scope, found: surface.found };
     case "mcp-config-notices":
       return {
         ...envelope,
@@ -273,8 +262,6 @@ function wireNotice(notice: RenderedMcpConfigNotice) {
     case "variables-missing":
     case "credentials-blanked":
       return { kind: notice.kind, ...wireNoticeSubject(notice), names: [...notice.names] };
-    case "leftover-removed":
-      return { kind: notice.kind, ...wireNoticeSubject(notice) };
     case "ca-file-removed":
       return { kind: notice.kind, ...wireNoticeSubject(notice), reason: notice.reason };
     case "option-blocked":
@@ -289,54 +276,6 @@ function wireNotice(notice: RenderedMcpConfigNotice) {
 
 function wireNoticeSubject(notice: Extract<RenderedMcpConfigNotice, { readonly plugin: string }>) {
   return { scope: notice.scope, file: notice.file, plugin: notice.plugin, server: notice.server };
-}
-
-/** AMIG-03: one migration row, field by field. */
-function wireMigrationRow(row: McpMigrationRow) {
-  switch (row.kind) {
-    case "moved":
-      return {
-        kind: row.kind,
-        scope: row.scope,
-        plugin: row.plugin,
-        marketplace: row.marketplace,
-        from: row.from,
-        to: row.to,
-      };
-    case "removed":
-      return {
-        kind: row.kind,
-        scope: row.scope,
-        plugin: row.plugin,
-        marketplace: row.marketplace,
-        server: row.server,
-        cause: row.cause,
-        ...(row.feature === undefined ? {} : { feature: row.feature }),
-      };
-    case "stopped":
-      return { kind: row.kind, scope: row.scope, detail: row.detail };
-    case "file-unreadable":
-      return { kind: row.kind, scope: row.scope, file: row.file };
-    case "collision":
-      return { kind: row.kind, ...wireRowOwner(row), key: row.key, source: row.source };
-    case "unfinished":
-      return { kind: row.kind, ...wireRowOwner(row), file: row.file, detail: row.detail };
-    case "unowned":
-    case "not-listed":
-    case "source-unreadable":
-    case "source-outdated":
-    case "marketplace-unreadable":
-      return { kind: row.kind, ...wireRowOwner(row) };
-  }
-}
-
-function wireRowOwner(row: Extract<McpMigrationRow, { readonly servers: readonly string[] }>) {
-  return {
-    scope: row.scope,
-    plugin: row.plugin,
-    marketplace: row.marketplace,
-    servers: [...row.servers],
-  };
 }
 
 /** D-04: the cascade payload, with its advisory lines and retained workflows. */

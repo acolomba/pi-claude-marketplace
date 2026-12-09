@@ -16,7 +16,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { saveConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 
@@ -42,6 +45,8 @@ export interface SeededRecordInput {
   readonly unsupported?: readonly string[];
   readonly resolvedSource?: string;
   readonly hookEntries?: readonly Record<string, unknown>[];
+  /** The stored server configs (`mcpServerConfigs`); defaults to none. */
+  readonly mcpServerConfigs?: readonly Record<string, unknown>[];
   /**
    * D-04-01: how the plugin got here. Defaults to `"explicit"` -- a plugin the
    * user named -- because that is what every seeded record here describes; a
@@ -51,8 +56,10 @@ export interface SeededRecordInput {
 }
 
 /**
- * Build one persisted plugin install record. The caller supplies the resolved
- * `resources` because each suite's default inventory contract differs.
+ * Build one persisted plugin install record, complete with the empty value of
+ * each field a plugin that declares nothing records (GEN-05). The caller
+ * supplies the resolved `resources` because each suite's default inventory
+ * contract differs.
  */
 export function buildInstalledPluginRecord(
   info: SeededRecordInput,
@@ -62,9 +69,12 @@ export function buildInstalledPluginRecord(
   return {
     version: info.version,
     resolvedSource: info.resolvedSource ?? "./placeholder",
-    ...(info.hookEntries !== undefined && {
-      hookEntries: info.hookEntries.map((e) => ({ ...e })),
-    }),
+    hookEntries: (info.hookEntries ?? []).map((e) => ({ ...e })),
+    mcpServerConfigs: (info.mcpServerConfigs ?? []).map((c) => ({ ...c })),
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     compatibility: {
       installable: unsupported.length === 0,
       notes: [],
@@ -98,7 +108,7 @@ export async function mergeMarketplaceIntoState(
   }
 
   await saveState(extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: { ...existing.marketplaces, [mpName]: record },
   } as unknown as Parameters<typeof saveState>[1]);
 }

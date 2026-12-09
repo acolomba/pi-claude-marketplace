@@ -29,6 +29,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { InvalidGitHubBaseUrlError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -249,6 +250,7 @@ async function seedMarketplace(
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
     plugins: {},
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
   });
   if (autoupdate !== undefined) {
     await seedAutoupdateConfig(locations, name, autoupdate);
@@ -282,20 +284,19 @@ async function seedRealCascade(cwd: string): Promise<void> {
   const marketplace = state.marketplaces.alpha;
   assert.ok(marketplace);
   await mkdir(path.dirname(marketplace.manifestPath), { recursive: true });
-  await writeFile(
-    marketplace.manifestPath,
-    JSON.stringify({
-      name: "alpha",
-      owner: { name: "test" },
-      plugins: [{ name: "one", source: "./one" }],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "alpha",
+    owner: { name: "test" },
+    plugins: [{ name: "one", source: "./one" }],
+  });
+  await writeFile(marketplace.manifestPath, catalog);
   await saveState(locations.extensionRoot, {
     ...state,
     marketplaces: {
       ...state.marketplaces,
       alpha: {
         ...marketplace,
+        lastSuccessfulManifest: catalog,
         plugins: {
           one: {
             version: "1.0.0",
@@ -313,6 +314,12 @@ async function seedRealCascade(cwd: string): Promise<void> {
               hooks: [],
               workflows: [],
             },
+            hookEntries: [],
+            mcpServerConfigs: [],
+            mcpBundle: false,
+            dependencyDisabled: false,
+            userConfig: null,
+            compatibilityBasis: "neutral",
           },
         },
       },
@@ -819,7 +826,8 @@ async function seedGitHubMarketplace(cwd: string): Promise<void> {
   const cloneDir = await locations.sourceCloneDir("tools");
   const manifestPath = path.join(cloneDir, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(manifestPath, JSON.stringify(toolsCatalog([])));
+  const catalog = JSON.stringify(toolsCatalog([]));
+  await writeFile(manifestPath, catalog);
   await mergeMarketplaceIntoState(locations.extensionRoot, "tools", {
     name: "tools",
     scope: "project",
@@ -828,6 +836,7 @@ async function seedGitHubMarketplace(cwd: string): Promise<void> {
     manifestPath,
     marketplaceRoot: cloneDir,
     plugins: {},
+    lastSuccessfulManifest: catalog,
   });
   await seedAutoupdateConfig(locations, "tools", true);
 }
@@ -1028,7 +1037,7 @@ test("skips a scope whose install state cannot be read", async (t) => {
   await mkdir(projectRoot, { recursive: true });
   await writeFile(
     path.join(projectRoot, "state.json"),
-    JSON.stringify({ schemaVersion: 99, marketplaces: {} }),
+    JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION + 1, marketplaces: {} }),
   );
   const lines = observeDebugLog(t);
   const { calls, deps } = createPassUnderTest({});
@@ -1041,7 +1050,7 @@ test("skips a scope whose install state cannot be read", async (t) => {
   assert.deepStrictEqual(updatedTargets(calls), ["gamma [user]"]);
   assert.deepStrictEqual(lines, [
     "[autoupdate] background update skipped the project scope: " +
-      "state.json at state.json has an unsupported schema version",
+      "state.json at state.json has an unsupported schema version. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset to rebuild it.",
   ]);
 });
 
@@ -1595,7 +1604,7 @@ test("D-PL8-15: a runtime stopped during the project scope reads nothing of the 
   await mkdir(userRoot, { recursive: true });
   await writeFile(
     path.join(userRoot, "state.json"),
-    JSON.stringify({ schemaVersion: 99, marketplaces: {} }),
+    JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION + 1, marketplaces: {} }),
   );
   const lines = observeDebugLog(t);
   let stopped = false;

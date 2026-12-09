@@ -544,7 +544,7 @@ Los mercados pueden declarar complementos remotos alojados en un repositorio Git
 /claude:plugin list --remote
 ```
 
-Esta extensión obtiene los repositorios de complementos remotos solo cuando es necesario. Por eso, `/claude:plugin info` no resuelve sus componentes. Para obtener el repositorio de un complemento, pasa la opción `--fetch`.
+Esta extensión obtiene los repositorios de complementos remotos solo cuando es necesario. Por eso, `/claude:plugin info` no resuelve los componentes de un complemento remoto que no está instalado. Para obtener el repositorio de un complemento, pasa la opción `--fetch`.
 
 ```text
 /claude:plugin info 2crunch-api-security-testing@claude-plugins-official --fetch
@@ -590,6 +590,23 @@ Por defecto, la importación agrega cada mercado y complemento al mismo ámbito 
 ```
 
 La importación omite los complementos que Pi no puede instalar debido a componentes no compatibles. Muestra una advertencia por cada uno.
+
+### Restablecer
+
+Reset vuelve a crear un ámbito a partir de sus archivos de configuración. Ejecútalo después de una actualización de la extensión que cambia cómo la extensión representa los componentes de los complementos, o cuando los archivos de la extensión están dañados. Reset elimina todo lo que la extensión creó para el ámbito y luego agrega todos los mercados y complementos que declaran los archivos de configuración del ámbito. Tus propios agentes, servidores MCP y flujos de trabajo se conservan.
+
+```text
+/claude:plugin reset
+/reload
+```
+
+Después de una actualización que necesita reset, cada carga muestra una advertencia, y los demás comandos `/claude:plugin` se rechazan hasta que lo ejecutes. Sin `--scope`, reset se ejecuta en los ámbitos que muestran la advertencia, o en los dos ámbitos cuando ninguno la muestra. Para restablecer un solo ámbito, agrega `--scope user` o `--scope project`.
+
+Reset también elimina los datos de todos los complementos y no pide confirmación. Para conservar los datos, agrega `--keep-data`:
+
+```text
+/claude:plugin reset --keep-data
+```
 
 ## Contribuir
 

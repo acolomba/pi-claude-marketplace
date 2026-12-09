@@ -565,6 +565,8 @@ describe("SshGitHost answers to Claude Code's probe", () => {
     const window = await host.mark();
     const { child, exited } = startHeldProbe(t, host);
     const launch = await firstLaunchSince(host, window);
+    // The stub records its launch before it reads the hosts that reset() clears.
+    await delay(ANSWER_WAIT_MS);
 
     // act & assert
     await assert.rejects(

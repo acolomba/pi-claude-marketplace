@@ -1,15 +1,15 @@
 import { appendHooksBlock } from "./concerns/hooks.ts";
 import { formatCauseChain } from "./errors.ts";
-import { composeMcpConfigNoticesText, composeMcpMigrationText } from "./notification-mcp.ts";
+import { composeMcpConfigNoticesText } from "./notification-mcp.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { tallyCategory } from "./notification-summary.ts";
+import { stateGenerationRemedy } from "./state-generation-remedy.ts";
 
 import type { SerializedCauseChain } from "./errors.ts";
 import type {
   ResolvedEnvelope,
   ResolvedFailure,
   ResolvedMarketplace,
-  ResolvedMcpMigration,
   ResolvedRawSurface,
   ResolvedRow,
   ResolvedTally,
@@ -41,6 +41,7 @@ import type {
   Reason,
   ReconcilePendingEmptyMessage,
   Severity,
+  StateGenerationFinding,
   VersionCommits,
 } from "./notification-types.ts";
 import type { ReloadCommand } from "./session-host.ts";
@@ -333,19 +334,18 @@ function formatHashVersionForDisplay(v: string): string {
 /**
  * Anchored-exact match for a persisted git-source commit version: the
  * `<12hex>` Claude Code records, with the `-<8hex>` path hash of a
- * `git-subdir` source (GV-01), or the `sha-<12hex>` a record written before
- * GV-01 holds. The shape `domain/version.ts::shaVersion` produces, kept local
- * to the renderer tier (shared/ must not import domain/), mirroring
- * `looksLikeHashVersion` above. Group 1 is the commit.
+ * `git-subdir` source (GV-01). The shape `domain/version.ts::shaVersion`
+ * produces, kept local to the renderer tier (shared/ must not import
+ * domain/), mirroring `looksLikeHashVersion` above. Group 1 is the commit.
  */
-const SHA_VERSION_DISPLAY_RE = /^(?:sha-)?([0-9a-f]{12})(?:-[0-9a-f]{8})?$/;
+const SHA_VERSION_DISPLAY_RE = /^([0-9a-f]{12})(?:-[0-9a-f]{8})?$/;
 
 /**
  * PURL-09 / GV-01: render a persisted git-source commit version to the same
- * compact git-style short SHA as the hash-version arm: `2ea95f857031`,
- * `2ea95f857031-3989e95a`, and `sha-2ea95f857031` all render `#2ea95f8` (the
- * first 7 of the commit's 12 hex chars). Returns WITHOUT the `v` prefix --
- * `renderVersion` prepends it, yielding `v#2ea95f8`. A non-sha string passes
+ * compact git-style short SHA as the hash-version arm: `2ea95f857031` and
+ * `2ea95f857031-3989e95a` both render `#2ea95f8` (the first 7 of the
+ * commit's 12 hex chars). Returns WITHOUT the `v` prefix -- `renderVersion`
+ * prepends it, yielding `v#2ea95f8`. A non-sha string passes
  * through UNCHANGED so hash-versions and SemVer are untouched. Renderer-only:
  * persistence keeps the recorded form.
  */
@@ -917,6 +917,8 @@ export function renderReconcilePendingEmpty(
       return "Pending: /claude:plugin apply has nothing to change.";
     case "apply":
       return "Apply: nothing to change.";
+    case "reset":
+      return "Reset: nothing to change.";
   }
 }
 
@@ -1429,31 +1431,33 @@ function composeBackgroundUpdateText(
   return reload === undefined ? updated : `${updated} · Run ${reload} to apply`;
 }
 
+/** GEN-02 / GEN-03: the finding's remedy, which names the reset of both scopes when the finding says so. */
+function findingRemedy(finding: StateGenerationFinding): string {
+  return stateGenerationRemedy(
+    finding.found,
+    finding.bothScopes === true ? undefined : finding.scope,
+  );
+}
+
 /**
- * AMIG-03: the migration notice, whose reload hint is its last line when the
- * host has a reload command to name (RELOADCMD-D1).
+ * GEN-03: the one text of a refusal over a `state.json` this build does not
+ * read, so the command and the LLM tools say the same words.
  */
-function mcpMigrationArguments(
-  surface: ResolvedMcpMigration,
-  reload: ReloadCommand | undefined,
-): NotifyArguments {
-  const text = composeMcpMigrationText(surface.rows, surface.notices, reload);
-  const trailer = reloadHintTrailer(surface.needsReload, reload);
-  return [trailer === "" ? text : `${text}\n${trailer}`, surface.severity];
+export function stateGenerationRefusalText(finding: StateGenerationFinding): string {
+  return `${finding.scope} scope refused: this release does not read its state.json (schema version ${finding.found}), so nothing was changed. ${findingRemedy(finding)}`;
 }
 
 /**
  * D-15: formats one resolved raw surface as its notify arguments. Every raw kind
- * passes its severity explicitly, read from `RAW_SURFACE_SEVERITY` (PMOD-01) or,
- * for the migration notice, from its resolved severity, so each emitting arm
- * yields two arguments.
+ * passes its severity explicitly, read from `RAW_SURFACE_SEVERITY` (PMOD-01),
+ * so each emitting arm yields two arguments.
  * `undefined` means nothing is emitted. The diagnostic arm reads the line count
  * and the async-rewake arm reads the summary length, so only a zero-length line
  * list or summary is a no-op (D-05, D-08); the hook-notice arm reads its text
  * length the same way (D-CF5-14). `reload-started` emits nothing too
  * (RELOADCMD-D1). Producer strings pass through verbatim. `reload` is the
- * host's reload command, which the migration notice and the background update
- * name, and which a one-shot run lacks (RELOADCMD-D1).
+ * host's reload command, which the background update names, and which a
+ * one-shot run lacks (RELOADCMD-D1).
  */
 export function formatRawSurface(
   surface: ResolvedRawSurface,
@@ -1491,13 +1495,19 @@ export function formatRawSurface(
         `plugin PATH not refreshed for ${surface.scope} scope (install state unreadable): ${surface.reason}`,
         RAW_SURFACE_SEVERITY[surface.kind],
       ];
+    case "state-generation-skipped":
+      // GEN-02: the warning names the reset; it needs no reload.
+      return [
+        `${surface.scope} scope skipped: this release does not read its state.json (schema version ${surface.found}). ${findingRemedy(surface)}`,
+        RAW_SURFACE_SEVERITY[surface.kind],
+      ];
+    case "state-generation-refused":
+      return [stateGenerationRefusalText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
     case "mcp-config-notices":
       return [
         composeMcpConfigNoticesText(surface.section, surface.notices),
         RAW_SURFACE_SEVERITY[surface.kind],
       ];
-    case "mcp-migration":
-      return mcpMigrationArguments(surface, reload);
     case "background-update":
       return [
         composeBackgroundUpdateText(surface.plugins, reload),

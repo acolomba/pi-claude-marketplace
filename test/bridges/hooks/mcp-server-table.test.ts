@@ -8,13 +8,14 @@ import {
   type McpServerNamesReader,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-server-table.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 type StoredPlugin = ExtensionState["marketplaces"][string]["plugins"][string];
 
-function storedPlugin(servers: readonly string[] | undefined, enabled = true): StoredPlugin {
+function storedPlugin(servers: readonly string[], enabled = true): StoredPlugin {
   return {
     version: "1.0.0",
     resolvedSource: "/plugins/demo",
@@ -24,9 +25,12 @@ function storedPlugin(servers: readonly string[] | undefined, enabled = true): S
     provenance: "explicit",
     installedAt: "2026-11-14T10:00:00.000Z",
     updatedAt: "2026-11-14T10:00:00.000Z",
-    ...(servers === undefined
-      ? {}
-      : { mcpServerConfigs: servers.map((name) => ({ name, config: { command: "stub" } })) }),
+    hookEntries: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
+    mcpServerConfigs: servers.map((name) => ({ name, config: { command: "stub" } })),
   };
 }
 
@@ -41,13 +45,14 @@ function scopeState(
     addedFromCwd: "/workspace",
     manifestPath: "/catalog/.claude-plugin/marketplace.json",
     marketplaceRoot: "/catalog",
+    lastSuccessfulManifest: JSON.stringify({ name: `${scope}-catalog`, plugins: [] }),
     plugins,
   };
 }
 
 function stateOf(...marketplaces: ExtensionState["marketplaces"][string][]): ExtensionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(
       marketplaces.map((marketplace) => [marketplace.name, marketplace]),
     ),
@@ -103,18 +108,6 @@ describe("mcpServerEntries", () => {
     assert.deepStrictEqual(reader.reads, [
       { scope: "user", marketplace: "user-catalog", plugin: "demo" },
     ]);
-  });
-
-  test("MREC-02: names the servers the reader re-resolves for a record written before mcpServerConfigs", async () => {
-    // arrange
-    const state = stateOf(scopeState("user", { demo: storedPlugin(undefined) }));
-    const reader = namesReader(["stub"]);
-
-    // act
-    const entries = await mcpServerEntries(state, USER_LOCATIONS, reader.read);
-
-    // assert
-    assert.deepStrictEqual(entries, [demoStubEntry()]);
   });
 
   test("keeps a `-` and a `.` of the server name in the name it sends", async () => {

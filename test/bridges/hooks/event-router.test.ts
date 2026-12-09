@@ -43,6 +43,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
@@ -218,7 +219,7 @@ test(
     const userMarketplaceRoot = path.join(root, "marketplaces", "user-catalog");
     const projectMarketplaceRoot = path.join(root, "marketplaces", "project-catalog");
     const userState = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "user-catalog": {
           name: "user-catalog",
@@ -227,6 +228,7 @@ test(
           addedFromCwd: projectRoot,
           manifestPath: path.join(userMarketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: userMarketplaceRoot,
+          lastSuccessfulManifest: JSON.stringify({ name: "user-catalog", plugins: [] }),
           plugins: {
             "user-plugin": {
               version: "1.0.0",
@@ -244,13 +246,19 @@ test(
               provenance: "explicit",
               installedAt: "2026-08-31T10:00:00.000Z",
               updatedAt: "2026-08-31T10:00:00.000Z",
+              hookEntries: [{ event: "SessionStart" }, { event: "Stop" }],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
             },
           },
         },
       },
     } satisfies ExtensionState;
     const projectState = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         "project-catalog": {
           name: "project-catalog",
@@ -263,6 +271,7 @@ test(
           addedFromCwd: projectRoot,
           manifestPath: path.join(projectMarketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: projectMarketplaceRoot,
+          lastSuccessfulManifest: JSON.stringify({ name: "project-catalog", plugins: [] }),
           plugins: {
             "project-plugin": {
               version: "1.0.0",
@@ -280,6 +289,12 @@ test(
               provenance: "explicit",
               installedAt: "2026-08-31T10:00:00.000Z",
               updatedAt: "2026-08-31T10:00:00.000Z",
+              hookEntries: [{ event: "PreToolUse", matcher: "" }],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
             },
           },
         },
@@ -490,6 +505,7 @@ test(
     });
     await unlinkPidTable(userLocations);
     const persistedOrphan = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+      detached: process.platform !== "win32",
       env: allowlistedEnvironment([], {
         PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH: "router-persisted-orphan",
       }),
@@ -694,6 +710,7 @@ test(
 );
 
 type StoredPlugin = ExtensionState["marketplaces"][string]["plugins"][string];
+type StoredHookEntry = NonNullable<StoredPlugin["hookEntries"]>[number];
 
 interface RecordedRegistration {
   readonly event: string;
@@ -717,9 +734,18 @@ function makeConfig(
   return config;
 }
 
+/**
+ * The record entry of one staged hook group: a tool event carries its matcher,
+ * `""` when the group names none, and any other event carries no matcher.
+ */
+function hookEntry(event: "PreToolUse" | "SessionStart", matcher = ""): StoredHookEntry {
+  return event === "PreToolUse" ? { event, matcher } : { event };
+}
+
 function makeStoredPlugin(input: {
   readonly root: string;
   readonly hooks: readonly string[];
+  readonly hookEntries?: readonly StoredHookEntry[];
   readonly enabled?: boolean;
 }): StoredPlugin {
   return {
@@ -738,6 +764,12 @@ function makeStoredPlugin(input: {
     provenance: "explicit",
     installedAt: "2026-08-31T10:00:00.000Z",
     updatedAt: "2026-08-31T10:00:00.000Z",
+    hookEntries: [...(input.hookEntries ?? [])],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -750,7 +782,7 @@ function makeScopeState(input: {
   const marketplace = input.marketplace ?? "catalog";
   const marketplaceRoot = path.join(input.cwd, `${marketplace}-source`);
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       [marketplace]: {
         name: marketplace,
@@ -759,6 +791,7 @@ function makeScopeState(input: {
         addedFromCwd: input.cwd,
         manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot,
+        lastSuccessfulManifest: JSON.stringify({ name: marketplace, plugins: [] }),
         plugins: input.plugins,
       },
     },
@@ -824,6 +857,7 @@ async function makeProjectHookFixture(
         owner: makeStoredPlugin({
           root: path.join(root, "plugins", "owner"),
           hooks: ["owner-hooks"],
+          hookEntries: [hookEntry(event)],
         }),
       },
     }),
@@ -895,7 +929,11 @@ async function makeSessionStartFixture(t: TestContext): Promise<{
         scope,
         cwd: projectRoot,
         plugins: {
-          session: makeStoredPlugin({ root: path.join(root, scope), hooks: ["session-hooks"] }),
+          session: makeStoredPlugin({
+            root: path.join(root, scope),
+            hooks: ["session-hooks"],
+            hookEntries: [hookEntry("SessionStart")],
+          }),
         },
       }),
     );
@@ -971,7 +1009,7 @@ function readStoredServerNames(
 /** An empty-state reader, so registration hydrates without touching disk state. */
 const EMPTY_STATE_READER: HooksHydrationDeps = {
   loadState(): Promise<ExtensionState> {
-    return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+    return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
   },
   readHooksJson,
   readMcpServerNames: readStoredServerNames,
@@ -2538,6 +2576,7 @@ test(
         disabled: makeStoredPlugin({
           root: path.join(root, "plugins", "disabled"),
           hooks: ["disabled-hooks"],
+          hookEntries: [hookEntry("PreToolUse")],
           enabled: false,
         }),
         empty: makeStoredPlugin({
@@ -2560,6 +2599,11 @@ test(
         valid: makeStoredPlugin({
           root: path.join(root, "plugins", "valid"),
           hooks: ["valid-hooks-a", "valid-hooks-b"],
+          hookEntries: [
+            hookEntry("PreToolUse"),
+            hookEntry("PreToolUse"),
+            hookEntry("SessionStart"),
+          ],
         }),
       },
     });
@@ -2571,11 +2615,12 @@ test(
         foreign: makeStoredPlugin({
           root: path.join(root, "plugins", "foreign"),
           hooks: ["foreign-hooks"],
+          hookEntries: [hookEntry("PreToolUse")],
         }),
       },
     });
     const state = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: { ...projectState.marketplaces, ...foreignState.marketplaces },
     } satisfies ExtensionState;
     for (const slug of [
@@ -2758,7 +2803,7 @@ test(
           return Promise.reject(new Error("factory project state refused"));
         }
 
-        return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+        return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
@@ -2817,7 +2862,7 @@ test("same-runtime registration invalidates an earlier callback before lazy hydr
   const hydrationReader: HooksHydrationDeps = {
     loadState(extensionRoot: string): Promise<ExtensionState> {
       readRoots.push(extensionRoot);
-      return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+      return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     },
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
@@ -2870,7 +2915,7 @@ test(
       "utf8",
     );
     const staleState = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         stale: {
           name: "stale",
@@ -2879,6 +2924,7 @@ test(
           addedFromCwd: projectRoot,
           manifestPath: path.join(root, "marketplace", ".claude-plugin", "marketplace.json"),
           marketplaceRoot: path.join(root, "marketplace"),
+          lastSuccessfulManifest: JSON.stringify({ name: "stale", plugins: [] }),
           plugins: {
             "stale-owner": {
               version: "1.0.0",
@@ -2896,6 +2942,12 @@ test(
               provenance: "explicit",
               installedAt: "2026-09-08T00:00:00.000Z",
               updatedAt: "2026-09-08T00:00:00.000Z",
+              hookEntries: [{ event: "PreToolUse", matcher: "" }],
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
             },
           },
         },
@@ -2912,7 +2964,7 @@ test(
           });
         }
 
-        return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+        return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
@@ -2955,7 +3007,7 @@ test(
         return Promise.resolve(
           extensionRoot === fixture.locations.extensionRoot
             ? fixture.state
-            : { schemaVersion: 2, marketplaces: {} },
+            : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
         );
       },
       readHooksJson,
@@ -3014,7 +3066,7 @@ test("runtime hydration stops before mirroring when registration advances its ge
         return releaseRead.promise.then(() => fixture.state);
       }
 
-      return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+      return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     },
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
@@ -3055,7 +3107,7 @@ test(
           return releaseRead.promise.then(() => fixture.state);
         }
 
-        return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+        return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
@@ -3092,7 +3144,7 @@ test("project hydration parses a plugin's hooks.json into the parsed-config cach
       return Promise.resolve(
         extensionRoot === fixture.locations.extensionRoot
           ? fixture.state
-          : { schemaVersion: 2, marketplaces: {} },
+          : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
       );
     },
     readHooksJson,
@@ -3134,6 +3186,7 @@ test("D-PG10-23 project hydration caches the options its record holds", async (t
         ...makeStoredPlugin({
           root: path.join(fixture.root, "plugins", "owner"),
           hooks: ["owner-hooks"],
+          hookEntries: [hookEntry("PreToolUse")],
         }),
         userConfig,
       },
@@ -3147,7 +3200,7 @@ test("D-PG10-23 project hydration caches the options its record holds", async (t
       Promise.resolve(
         extensionRoot === fixture.locations.extensionRoot
           ? state
-          : { schemaVersion: 2, marketplaces: {} },
+          : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
       ),
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
@@ -3167,7 +3220,7 @@ function fixtureStateReader(fixture: ProjectHookFixture): HooksHydrationDeps {
       return Promise.resolve(
         extensionRoot === fixture.locations.extensionRoot
           ? fixture.state
-          : { schemaVersion: 2, marketplaces: {} },
+          : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
       );
     },
     readHooksJson,
@@ -3243,7 +3296,7 @@ test("D-LOC-01 readAndCachePluginHooks caches a project config once the hydrate 
   const fixture = await makeProjectHookFixture(t, "trusted-project-read", "PreToolUse");
   const runtime = createHooksRuntime();
   await createHooksHydration(runtime, {
-    loadState: () => Promise.resolve({ schemaVersion: 2, marketplaces: {} }),
+    loadState: () => Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
   }).hydrateProjectScopeForCwd(fixture.projectRoot, true);
@@ -3296,7 +3349,7 @@ test("project hydration stops before parsing a plugin's hooks.json read under a 
       return Promise.resolve(
         extensionRoot === fixture.locations.extensionRoot
           ? fixture.state
-          : { schemaVersion: 2, marketplaces: {} },
+          : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
       );
     },
     readMcpServerNames: readStoredServerNames,
@@ -3354,7 +3407,7 @@ test(
         return Promise.resolve(
           extensionRoot === fixture.locations.extensionRoot
             ? fixture.state
-            : { schemaVersion: 2, marketplaces: {} },
+            : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
         );
       },
       readHooksJson,
@@ -3406,7 +3459,7 @@ test("separate runtimes keep their current callbacks live and route through thei
   const { root } = await createHermeticEnvironment(t, "hooks-router-runtime-isolation-");
   const reader: HooksHydrationDeps = {
     loadState(): Promise<ExtensionState> {
-      return Promise.resolve({ schemaVersion: 2, marketplaces: {} });
+      return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
     },
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
@@ -4709,10 +4762,12 @@ test(
         beta: makeStoredPlugin({
           root: path.join(root, "plugins", "beta"),
           hooks: ["beta-hooks"],
+          hookEntries: [hookEntry("SessionStart")],
         }),
         alpha: makeStoredPlugin({
           root: path.join(root, "plugins", "alpha"),
           hooks: ["alpha-hooks"],
+          hookEntries: [hookEntry("SessionStart")],
         }),
       },
     });
@@ -4834,6 +4889,7 @@ test("D-LOC-01 session_start in a project Pi does not trust runs no project Sess
         alpha: makeStoredPlugin({
           root: path.join(root, "plugins", "alpha"),
           hooks: ["alpha-hooks"],
+          hookEntries: [hookEntry("SessionStart")],
         }),
       },
     }),
@@ -6192,7 +6248,11 @@ test(
           scope,
           cwd: root,
           plugins: {
-            [scope]: makeStoredPlugin({ root: path.join(root, scope), hooks: [`${scope}-hooks`] }),
+            [scope]: makeStoredPlugin({
+              root: path.join(root, scope),
+              hooks: [`${scope}-hooks`],
+              hookEntries: [hookEntry("PreToolUse", "Bash")],
+            }),
           },
         }),
       );
@@ -6487,7 +6547,10 @@ test("a load names the user scope's plugin MCP servers, also of a plugin with no
   const reader = mcpStateReader(
     new Map([
       [locationsFor("user", root).extensionRoot, mcpServerState("user", root, "demo")],
-      [locationsFor("project", root).extensionRoot, { schemaVersion: 2, marketplaces: {} }],
+      [
+        locationsFor("project", root).extensionRoot,
+        { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
+      ],
     ]),
   );
 
@@ -6510,7 +6573,10 @@ test("a load whose user state fails to load names no user server (D-PG6-07)", as
   runtime.setMcpServers("user", [MCP_SERVER_ENTRY]);
   const reader = mcpStateReader(
     new Map([
-      [locationsFor("project", root).extensionRoot, { schemaVersion: 2, marketplaces: {} }],
+      [
+        locationsFor("project", root).extensionRoot,
+        { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
+      ],
     ]),
   );
 
@@ -6637,7 +6703,10 @@ test("a refresh changes no server table when a server read advances the generati
     ...mcpStateReader(
       new Map([
         [locationsFor("user", root).extensionRoot, mcpServerState("user", root, "demo")],
-        [locationsFor("project", root).extensionRoot, { schemaVersion: 2, marketplaces: {} }],
+        [
+          locationsFor("project", root).extensionRoot,
+          { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
+        ],
       ]),
     ),
     readMcpServerNames(): Promise<readonly string[]> {

@@ -114,6 +114,23 @@ Feature: Skill aliases
       | call | role | text           |
       | 1    | user | /demo:tool Ada |
 
+  Scenario: A skill whose staged file holds no stored names gets no alias (RMV-04)
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "greet" described as "Greets a person by name." with this body:
+      """
+      Greet the person named in the arguments.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the staged skill "demo-greet" of the project scope holds no stored names
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/demo:greet Ada"
+    Then the model receives these calls:
+      | call | role | text            |
+      | 1    | user | /demo:greet Ada |
+
   Scenario: A skill answers to its plugin and directory name
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "demo-tool" described as "Runs the tool." with this body:
       """

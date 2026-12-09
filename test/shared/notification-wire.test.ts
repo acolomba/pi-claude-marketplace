@@ -482,7 +482,7 @@ test("rejects an async-rewake-summary payload that carries summary", () => {
   assert.strictEqual(valid, false);
 });
 
-const HOOK_NOTICE_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[21];
+const HOOK_NOTICE_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[20];
 
 function hookNoticePayload(): Record<string, unknown> {
   return {
@@ -526,7 +526,7 @@ test("D-CF5-14: rejects a hook-notice payload that carries summary in place of t
   assert.strictEqual(valid, false);
 });
 
-const RELOAD_STARTED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[22];
+const RELOAD_STARTED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[21];
 
 function reloadStartedPayload(): Record<string, unknown> {
   return {
@@ -562,6 +562,89 @@ test("RELOADCMD-D1: rejects a reload-started payload that carries a field beyond
   // assert
   assert.deepStrictEqual(errors, [
     { keyword: "boolean", instancePath: "/plugins" },
+    { keyword: "additionalProperties", instancePath: "" },
+  ]);
+  assert.strictEqual(valid, false);
+});
+
+const STATE_GENERATION_SKIPPED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[22];
+
+function stateGenerationSkippedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "load" },
+    kind: "state-generation-skipped",
+    severity: "warning",
+    needsReload: false,
+    scope: "project",
+    found: "3",
+  };
+}
+
+test("GEN-02: accepts a load-origin state-generation-skipped payload", () => {
+  // arrange
+  const payload = stateGenerationSkippedPayload();
+
+  // act
+  const errors = leafErrors(STATE_GENERATION_SKIPPED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, []);
+  assert.strictEqual(valid, true);
+});
+
+test("GEN-02: rejects a state-generation-skipped payload with an empty found value", () => {
+  // arrange
+  const payload = { ...stateGenerationSkippedPayload(), found: "" };
+
+  // act
+  const errors = leafErrors(STATE_GENERATION_SKIPPED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, [{ keyword: "minLength", instancePath: "/found" }]);
+  assert.strictEqual(valid, false);
+});
+
+const STATE_GENERATION_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[23];
+
+function stateGenerationRefusedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "command", commandId: "plugin install", invocationId: "install-run" },
+    kind: "state-generation-refused",
+    severity: "error",
+    needsReload: false,
+    scope: "user",
+    found: "none",
+  };
+}
+
+test("GEN-03: accepts a command-origin state-generation-refused payload", () => {
+  // arrange
+  const payload = stateGenerationRefusedPayload();
+
+  // act
+  const errors = leafErrors(STATE_GENERATION_REFUSED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, []);
+  assert.strictEqual(valid, true);
+});
+
+test("GEN-03: rejects a state-generation-refused payload that carries a reason", () => {
+  // arrange
+  const payload = { ...stateGenerationRefusedPayload(), reason: "unreadable" };
+
+  // act
+  const errors = leafErrors(STATE_GENERATION_REFUSED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, [
+    { keyword: "boolean", instancePath: "/reason" },
     { keyword: "additionalProperties", instancePath: "" },
   ]);
   assert.strictEqual(valid, false);
@@ -666,38 +749,6 @@ for (const { title, notices, expectedValid } of [
   test(`AFILE-04: ${title}`, () => {
     // act
     const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(mcpConfigNoticesPayload(notices));
-
-    // assert
-    assert.strictEqual(valid, expectedValid);
-  });
-}
-
-for (const { title, cause, expectedValid } of [
-  {
-    title: "accepts a removed row with a closed-set cause",
-    cause: "malformed",
-    expectedValid: true,
-  },
-  {
-    title: "rejects a removed row whose cause is outside its closed set",
-    cause: "gone",
-    expectedValid: false,
-  },
-]) {
-  test(`AMIG-03: ${title}`, () => {
-    // arrange
-    const payload = {
-      schemaVersion: 1,
-      origin: { kind: "load" },
-      kind: "mcp-migration",
-      severity: "warning",
-      needsReload: true,
-      rows: [{ kind: "removed", scope: "user", plugin: "p", marketplace: "m", server: "s", cause }],
-      notices: [],
-    };
-
-    // act
-    const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
 
     // assert
     assert.strictEqual(valid, expectedValid);

@@ -166,6 +166,7 @@ async function recordedPluginOf(
 const RELEASE_SCHEMA_VERSIONS: ReadonlyMap<string, number> = new Map([
   ["0.6.0", 1],
   ["0.19.2", 2],
+  ["0.23.0", 3],
 ]);
 
 // The JSON object the scope's installation record file holds.
@@ -311,6 +312,14 @@ Given(
               droppedFields: [],
               droppedTools: [],
               warnings: [],
+              mcpImplementation: "adapter",
+              mcpForms: {
+                adapter: {
+                  frontmatter: "---\nname: foreign\n---\n",
+                  warnings: [],
+                  droppedTools: [],
+                },
+              },
             },
           ],
         },
@@ -395,6 +404,18 @@ Given(
     }));
     const record = await readPluginRecord(scopeRoot, pluginId);
     assert.strictEqual(record.userConfig, "token=secret");
+  },
+);
+
+Given(
+  "the installation record of the plugin {string} in the {word} scope lacks its {string} member",
+  async function (this: ScenarioWorld, pluginId: string, scope: string, member: string) {
+    const scopeRoot = this.scopeRoot(scope);
+    assert.strictEqual(Object.hasOwn(await readPluginRecord(scopeRoot, pluginId), member), true);
+    await rewritePluginRecord(scopeRoot, pluginId, (record) =>
+      Object.fromEntries(Object.entries(record).filter(([name]) => name !== member)),
+    );
+    assert.strictEqual(Object.hasOwn(await readPluginRecord(scopeRoot, pluginId), member), false);
   },
 );
 
@@ -558,6 +579,14 @@ Then(
       recorded.map((plugin) => plugin.id),
       [],
     );
+  },
+);
+
+Then(
+  "the installation record of the {word} scope has schema version {int}",
+  async function (this: ScenarioWorld, scope: string, schemaVersion: number) {
+    const state = await readRecordFile(this, scope);
+    assert.strictEqual(Reflect.get(state, "schemaVersion"), schemaVersion);
   },
 );
 

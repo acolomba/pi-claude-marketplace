@@ -372,9 +372,9 @@ export const PLUGIN_LIST_FIXTURES: FixtureMap = {
       },
     },
 
-    // D-77-01 / PURL-09: a persisted git-source `sha-<12hex>` version renders as
-    // the git-style short SHA on a list-surface inventory row
-    // (`sha-a1b2c3d4e5f6` -> `v#a1b2c3d`).
+    // D-77-01 / PURL-09: a persisted git-source `<12hex>` version renders as the
+    // git-style short SHA on a list-surface inventory row
+    // (`a1b2c3d4e5f6` -> `v#a1b2c3d`).
     "sha-version-list": {
       pi: piWithBothLoaded(),
       message: {
@@ -388,7 +388,7 @@ export const PLUGIN_LIST_FIXTURES: FixtureMap = {
                 severity: "info",
                 needsReload: false,
                 name: "git-plugin",
-                version: "sha-a1b2c3d4e5f6",
+                version: "a1b2c3d4e5f6",
                 dependencies: [],
               },
             ],

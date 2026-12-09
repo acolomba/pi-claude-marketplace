@@ -80,7 +80,6 @@ import {
   abortPreparedMcp,
   commitPreparedMcp,
   prepareStageMcpServers,
-  removeLegacyMcpEntries,
 } from "../../bridges/mcp/index.ts";
 import {
   abortPreparedSkills,
@@ -131,7 +130,7 @@ import {
   withStateGuard,
   type LockedStateTransactionDeps,
 } from "../../transaction/with-state-guard.ts";
-import { legacyServersSourceFor } from "../mcp/recorded-servers.ts";
+import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 
 import { discoverGeneratedNames } from "./discover-names.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
@@ -784,21 +783,16 @@ async function markUpdateInProgress(
       sRecord.updatedAt = nextUpdateStamp(sRecord.updatedAt);
 
       // MREC-01 / D-P3-02: the intent mark changes only the notes of the
-      // verdict it carries forward, so the record keeps its basis: a neutral
-      // record stays neutral, and a legacy record keeps no basis.
-      replaceCompatibility(
-        sRecord,
-        {
-          installable: false,
-          notes: [UPDATE_IN_PROGRESS_NOTE],
-          // Carry forward from EXISTING sRecord, NOT from
-          // preflight.installable -- the pre-update arrays are the truthful
-          // view during the intent-mark window.
-          supported: [...sRecord.compatibility.supported],
-          unsupported: [...sRecord.compatibility.unsupported],
-        },
-        sRecord.compatibilityBasis,
-      );
+      // verdict it carries forward, and the record keeps its neutral basis.
+      replaceCompatibility(sRecord, {
+        installable: false,
+        notes: [UPDATE_IN_PROGRESS_NOTE],
+        // Carry forward from EXISTING sRecord, NOT from
+        // preflight.installable -- the pre-update arrays are the truthful
+        // view during the intent-mark window.
+        supported: [...sRecord.compatibility.supported],
+        unsupported: [...sRecord.compatibility.unsupported],
+      });
 
       // CR-02: `resources.workflows` is the ONE inventory this window widens, to
       // the union of the names already recorded and the names about to be
@@ -856,15 +850,18 @@ type PluginStateRecord = PluginPreflight["record"];
  * failed slot never rolls back a sibling's inventory. The commands ->
  * prompts asymmetry is per TR-03.
  *
- * LIFE-01 / WR-03: the hooks slug is gated the same way. On hooks success
- * the slug follows version B's declaration (present when
+ * LIFE-01 / WR-03: the hooks slug is gated the same way, on the hooks
+ * commit's own verdict: `hookEntries` is undefined exactly when that commit
+ * threw, which is also the one place a hooks failure is recorded. On hooks
+ * success the slug follows version B's declaration (present when
  * `hooksConfigPath !== undefined`, empty when version B dropped hooks); on
  * hooks failure neither the slug nor the description moves, because the
  * truthful view is "we did not complete the swap".
  *
  * D-100-01 / ENBL-10: the record's hook description moves with the slug,
  * under the same guard and in the same direction, so the record never names
- * hooks the current version no longer declares.
+ * hooks the current version no longer declares, and an empty list records a
+ * version B that declares none (GEN-05).
  */
 function applyPerBridgeResources(
   sRecord: PluginStateRecord,
@@ -873,6 +870,7 @@ function applyPerBridgeResources(
     readonly handles: PrepHandles;
     readonly failedPhases: ReadonlySet<Phase3Phase>;
     readonly installable: MaterializablePlugin;
+    /** The hooks commit's entries, or undefined when that commit threw. */
     readonly hookEntries: readonly HookSummaryEntry[] | undefined;
     /**
      * CR-03: the PRE-update inventory, read off `preflight.record`. The record
@@ -902,13 +900,9 @@ function applyPerBridgeResources(
     sRecord.resources.mcpServers = handles.mcp.result.recorded.map((r) => r.generatedName);
   }
 
-  if (!failedPhases.has("hooks")) {
+  if (hookEntries !== undefined) {
     sRecord.resources.hooks = installable.hooksConfigPath === undefined ? [] : [plugin];
-    if (hookEntries === undefined) {
-      delete sRecord.hookEntries;
-    } else {
-      sRecord.hookEntries = [...hookEntries];
-    }
+    sRecord.hookEntries = [...hookEntries];
   }
 
   // CR-03: the ONE arm whose failure branch is not a no-op, and the narrow half
@@ -949,27 +943,19 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
   const { installable, toVersion, resolvedSha } = preflight;
   sRecord.version = toVersion;
   // MREC-01 / D-P3-02: the swap records the neutral verdict for `toVersion`.
-  replaceCompatibility(
-    sRecord,
-    {
-      installable: installable.state === "installable",
-      notes: [...installable.notes],
-      supported: [...installable.supported],
-      unsupported: [...installable.unsupported],
-    },
-    "neutral",
-  );
+  replaceCompatibility(sRecord, {
+    installable: installable.state === "installable",
+    notes: [...installable.notes],
+    supported: [...installable.supported],
+    unsupported: [...installable.unsupported],
+  });
   // MREC-01 / D-MB-04: the declared MCP servers of `toVersion`, written
   // beside `compatibility` so a failed update keeps the previous servers next
   // to the intent mark.
   sRecord.mcpServerConfigs = mcpServerConfigsOf(installable.declaredMcpServers);
   // D-PG10-15: the options `toVersion` declares, written beside it too.
   replaceUserConfig(sRecord, userConfigFieldsOf(installable.declaredUserConfig));
-  if (installable.mcpBundle === true) {
-    sRecord.mcpBundle = true;
-  } else {
-    delete sRecord.mcpBundle;
-  }
+  sRecord.mcpBundle = installable.mcpBundle === true;
 
   sRecord.resolvedSource = installable.pluginRoot;
   // PURL-06 / D-78-01: write the git-source commit identity so the
@@ -1049,8 +1035,9 @@ async function refreshHooksCacheAfterUpdate(
  * 1. PER-BRIDGE (independent across bridges): for each of skills /
  *    commands / agents / mcp, if `!failedPhases.has(bridge)` then write
  *    `sRecord.resources.<schemaField> = handles.<bridge>.result.recorded
- *    .map(r => r.generatedName)`. Hooks follows the same
- *    `!failedPhases.has("hooks")` gate but writes `sRecord.resources.hooks`
+ *    .map(r => r.generatedName)`. Hooks gates on the hooks commit's own
+ *    verdict, `hookEntries !== undefined`, which fails exactly when
+ *    `failedPhases.has("hooks")` holds, and writes `sRecord.resources.hooks`
  *    and `sRecord.hookEntries` from `installable.hooksConfigPath` /
  *    `hookEntries` instead (see `applyPerBridgeResources`). SC#2: do NOT
  *    gate per-bridge writes on `phase3aFailures.length === 0`; the
@@ -1149,24 +1136,23 @@ async function finalizeUpdateRecord(
  *
  * WR-01: `removeHookConfig()` (version B drops hooks) is non-atomic --
  * `rm({recursive, force})` can throw partway and leave the hooks subtree
- * partially deleted. The `failedPhases.has("hooks")` guard at finalize
+ * partially deleted. The hooks guard at finalize (`hookEntries` undefined)
  * preserves the OLD `resources.hooks` inventory in state.json, keeping the
  * truthful "swap incomplete" view. The /reload routing table points at the
  * partially-deleted file until the user runs reinstall
  * (RECOVERY_PLUGIN_REINSTALL_PREFIX hint).
  *
  * Returns the supported hook entries version B materialized (D-100-01 /
- * ENBL-10), or undefined when version B declares no hooks -- which is the
- * signal to clear the record's description.
+ * ENBL-10); an empty list means version B declares no hooks (GEN-05).
  */
 async function commitUpdateHooks(
   args: ThreePhaseArgs,
   installable: PluginPreflight["installable"],
-): Promise<readonly HookSummaryEntry[] | undefined> {
+): Promise<readonly HookSummaryEntry[]> {
   if (installable.hooksConfigPath === undefined) {
     // Version B has no hooks: remove any stale file from version A.
     await removeHookConfig({ locations: args.locations, pluginName: args.plugin });
-    return undefined;
+    return [];
   }
 
   const raw = await readFile(
@@ -1279,10 +1265,8 @@ async function commitUpdateWorkflows(prepared: PreparedWorkflowsStaging): Promis
  * independently atomic at the OS level (rename for skills/commands/agents/
  * workflows, atomicWriteJson for mcp, write-or-remove for hooks).
  *
- * AMIG-02: right after the MCP commit writes `mcp-adapter.json`, the plugin's
- * marked entries leave the scope's `mcp.json`. Update has no rollback, so a
- * removal that throws is an `mcp` failure that keeps the new entry and the
- * legacy one; the next reload or a reinstall finishes the move.
+ * RMV-03: the MCP commit writes `mcp-adapter.json` alone and never the
+ * scope's `mcp.json`, where only `reset` removes what earlier releases left.
  *
  * D-18-15: `overwrite` reaches the agents commit only, as RINST-01 shipped.
  * Skills and commands already replace a stray target; the workflows commit
@@ -1296,6 +1280,7 @@ async function commitUpdatePhase3a(
   overwrite: boolean,
 ): Promise<{
   readonly failures: UpdatePhase3Failure[];
+  /** The hooks commit's entries, or undefined when that commit threw. */
   readonly hookEntries: readonly HookSummaryEntry[] | undefined;
   /**
    * CR-03 / WR-01: what the workflows commit reported. The record write is the
@@ -1303,9 +1288,7 @@ async function commitUpdatePhase3a(
    */
   readonly workflows: WorkflowsCommitReport;
   /**
-   * AFILE-04 / AMIG-02: the MCP commit's file notices, then the legacy
-   * removal's; empty when the commit threw, the commit's alone when the
-   * removal threw.
+   * AFILE-04: the MCP commit's file notices; empty when the commit threw.
    */
   readonly mcpConfigNotices: readonly McpConfigNotice[];
 }> {
@@ -1381,12 +1364,6 @@ async function commitUpdatePhase3a(
   try {
     await commitPreparedMcp(handles.mcp);
     mcpConfigNotices = handles.mcp.result.notices;
-    const legacy = await removeLegacyMcpEntries({
-      locations: args.locations,
-      pluginName: args.plugin,
-      marketplaceName: args.marketplace,
-    });
-    mcpConfigNotices = [...mcpConfigNotices, ...legacy.notices];
   } catch (err) {
     failures.push({ phase: "mcp", msg: errorMessage(err), cause: err as Error });
   }
@@ -1562,7 +1539,7 @@ export async function swapPluginUpdate(
   // Bridge prepare* writes only under <extensionRoot>/<bridge>-staging/<uuid>/.
   // Sequential ordering -- skills -> commands -> agents -> mcp -> workflows --
   // matches D-03 PU-1 order, but mcp's "prepare" is in-memory only (it
-  // materializes the merged doc; commit writes mcp.json atomically).
+  // materializes the merged doc; commit writes mcp-adapter.json atomically).
   //
   // PI-6 cross-plugin guard: re-check generated names against the SAME-SCOPE
   // state EXCLUDING this plugin's currently-recorded resources.
@@ -1823,13 +1800,13 @@ async function partialDegradeOf(
   }
 
   const { effective, recorded } = await readRecordMcpVerdict(
-    legacyServersSourceFor(args.locations, marketplace, args.plugin),
+    recordedServersSourceFor(args.locations, marketplace, args.plugin),
     args.mcpImplementation,
   );
   const newlyDropped = newlyDroppedKinds(
     view,
     preflight.installable,
-    degradeBaselineOf(effective, recorded, preflight.record, args.mcpImplementation),
+    degradeBaselineOf(effective, recorded),
   );
   return {
     kinds: [...view.unsupported],

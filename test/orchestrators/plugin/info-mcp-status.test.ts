@@ -68,6 +68,12 @@ function installRecord(mcpServers: readonly string[]): PluginInstallRecord {
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   } satisfies PluginInstallRecord;
 }
 
@@ -87,8 +93,7 @@ function answering(answer: ReturnType<McpStatusReader["lookup"]>): McpStatusLook
 type ServersPort = Parameters<typeof withMcpServerStatus>[4];
 
 /** MSEL-01: the port for the adapter and `none` cases, whose stamp never reads it. */
-const notRead: ServersPort = () =>
-  Promise.resolve<RecordedMcpServers>({ kind: "unreadable", reason: "read-failed" });
+const notRead: ServersPort = () => Promise.resolve<RecordedMcpServers>({ kind: "unreadable" });
 
 for (const { answer, token } of [
   { answer: "connected", token: "connected" },
@@ -451,7 +456,7 @@ function builtinRecord(servers: readonly string[]): PluginInstallRecord {
   return { ...installRecord([]), mcpServerConfigs: serverConfigs(servers) };
 }
 
-/** MREC-02: a recorded-servers port that answers `servers` as the record's own. */
+/** MREC-01: a recorded-servers port that answers `servers` as the record's own. */
 function recording(servers: readonly string[]): ServersPort {
   return () =>
     Promise.resolve<RecordedMcpServers>({
@@ -576,7 +581,7 @@ test("BLT-05: under builtin every server the record's servers read names is stam
   );
 });
 
-test("MREC-02: under builtin each server the record's servers read names is stamped, one install did not write included", async (t) => {
+test("MREC-01: under builtin each server the record's servers read names is stamped, one install did not write included", async (t) => {
   // arrange
   const { lookup } = await builtinLookup(t, answeringReader("connected"));
   const block = infoBlock("installed", [
@@ -586,7 +591,7 @@ test("MREC-02: under builtin each server the record's servers read names is stam
   ]);
   const readServers = (() =>
     Promise.resolve<RecordedMcpServers>({
-      kind: "re-resolved",
+      kind: "recorded",
       servers: serverConfigs(["api", "elicit"]),
       bundle: false,
     })) satisfies ServersPort;
@@ -611,15 +616,12 @@ test("MREC-02: under builtin each server the record's servers read names is stam
   );
 });
 
-test("MREC-02: under builtin, when the record's servers cannot be read, the servers install wrote are stamped", async (t) => {
+test("UF-1: under builtin, when the record's plugin root is outside its sources, the servers install wrote are stamped", async (t) => {
   // arrange
   const { lookup } = await builtinLookup(t, answeringReader("not-connected"));
   const block = infoBlock("installed", [{ name: "plugin:alpha:api" }, { name: "plugin:alpha:db" }]);
   const readServers = (() =>
-    Promise.resolve<RecordedMcpServers>({
-      kind: "unreadable",
-      reason: "read-failed",
-    })) satisfies ServersPort;
+    Promise.resolve<RecordedMcpServers>({ kind: "unreadable" })) satisfies ServersPort;
 
   // act
   const stamped = await withMcpServerStatus(
@@ -640,7 +642,7 @@ test("MREC-02: under builtin, when the record's servers cannot be read, the serv
   );
 });
 
-test("MREC-02: under builtin the servers are read from the row's own record", async (t) => {
+test("MREC-01: under builtin the servers are read from the row's own record", async (t) => {
   // arrange
   const record = installRecord(["api"]);
   const readServers = mock<ServersPort>({ exactParams: true, name: "recorded servers" });

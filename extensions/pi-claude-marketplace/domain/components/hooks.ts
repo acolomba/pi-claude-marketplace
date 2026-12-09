@@ -29,7 +29,7 @@
 // `dropped: readonly DroppedHook[]`).
 // `hookDebugLog` is the OBS-01 debug-output seam (imported from
 // shared/debug-log.ts); env-gated on `PI_CLAUDE_MARKETPLACE_DEBUG === "1"`,
-// the sanctioned IL-2 / IL-3 escape lives at the seam's canonical home and
+// the sanctioned IL-2 escape (OBS-01) lives at the seam's canonical home and
 // no console.* call survives in this file.
 //
 // HOOK-03 / LIFE-01: `parseHooksConfig` accepts TWO wire shapes -- the

@@ -32,6 +32,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { listRemotes } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
@@ -1297,7 +1298,7 @@ test("MA-13 / WR-03: a leftover without the ownership marker refuses as stale cl
     assert.strictEqual(await pathExists(path.join(finalDir, ".leftover-sentinel")), true);
     assert.strictEqual(await pathExists(path.join(finalDir, OWNERSHIP_MARKER)), false);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
   });
@@ -1358,7 +1359,7 @@ test("NFR-10: a staging clone whose .git is a symlink refuses the marker write",
     );
     assert.deepStrictEqual(await readdir(outside), []);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     assert.strictEqual(
@@ -1607,7 +1608,7 @@ for (const { title, config } of LEFTOVER_ORIGIN_CONFIGS) {
       ]);
       assert.strictEqual(await readFile(configPath, "utf8"), config);
       assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {},
       });
     });
@@ -1648,7 +1649,7 @@ test("MA-13 / RECON-03: orchestrated mode reports a leftover whose origin sectio
     assert.deepStrictEqual(notifications, []);
     assert.strictEqual(await readFile(configPath, "utf8"), ORIGIN_WITHOUT_URL_CONFIG);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
   });
@@ -1792,7 +1793,7 @@ for (const { kind, faultStaging } of [
       // assert
       assert.deepStrictEqual(notifications, [UNREMOVABLE_LEFTOVER_NOTIFICATION]);
       assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {},
       });
       assert.strictEqual(await pathExists(path.join(finalDir, ".leftover-sentinel")), true);
@@ -1837,7 +1838,7 @@ test("MA-14: orchestrated mode carries the leftover cleanup failure in the cause
     });
     assert.deepStrictEqual(notifications, []);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     assert.strictEqual(await pathExists(path.join(finalDir, ".leftover-sentinel")), true);
@@ -1882,7 +1883,7 @@ test("MA-14: orchestrated mode joins both cleanup failures behind one Error.caus
     });
     assert.deepStrictEqual(notifications, []);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     assert.strictEqual(await pathExists(path.join(finalDir, ".leftover-sentinel")), true);
@@ -2075,7 +2076,7 @@ test("MPA-01 / D-PL5-28: a constructor marketplace an earlier version recorded i
     // arrange
     const marketplaceRoot = await writeNamedPathMarketplace(cwd, "constructor");
     await saveState(locations.extensionRoot, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         constructor: {
           name: "constructor",
@@ -2085,6 +2086,7 @@ test("MPA-01 / D-PL5-28: a constructor marketplace an earlier version recorded i
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
           plugins: {},
+          lastSuccessfulManifest: JSON.stringify({ name: "constructor", plugins: [] }),
         },
       },
     });
@@ -2431,7 +2433,7 @@ test("classifies a malformed manifest through a staging-cleanup leak and preserv
       state.cloneCalls[0]?.dir === undefined ? "" : path.basename(state.cloneCalls[0].dir),
     ]);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
   });
@@ -2547,7 +2549,7 @@ for (const source of [
         resolveRefCalls: [],
       });
       assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {},
       });
     });
@@ -2887,7 +2889,7 @@ test("SG-PIN-01: an add of a commit no branch or tag holds renders {source missi
       },
     ]);
     assert.deepStrictEqual(await scopeLeftovers(locations), {
-      state: { schemaVersion: 3, marketplaces: {} },
+      state: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
       config: false,
       sources: [],
       staging: [],
@@ -2929,7 +2931,7 @@ test("SG-PIN-01: an add of a commit id git refuses renders {unsupported source} 
       },
     ]);
     assert.deepStrictEqual(await scopeLeftovers(locations), {
-      state: { schemaVersion: 3, marketplaces: {} },
+      state: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
       config: false,
       sources: [],
       staging: [],
@@ -3056,7 +3058,7 @@ test("normalizes a non-Error config-write throw after a path mutation", async (t
       resolveRefCalls: [],
     });
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
   });
@@ -3249,7 +3251,7 @@ test("D-03-INV :: add invalidates marketplace-names cache for the new scope", as
     assert.deepStrictEqual(
       { ...persisted, marketplaces: { "valid-marketplace": stableRecord } },
       {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {
           "valid-marketplace": {
             name: "valid-marketplace",
@@ -3456,7 +3458,7 @@ test("does not invalidate when source validation fails before commit", async () 
 
     assert.deepStrictEqual(recorder.calls, []);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
     assert.deepStrictEqual(await loadConfig(locations.baseConfigJsonPath), {
@@ -3571,7 +3573,7 @@ test("keeps a committed path add successful when post-commit mirror seeding cann
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
     const combinedStateAndManifest = {
-      schemaVersion: 2,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
       name: "state-backed-marketplace",
       plugins: [],
@@ -4107,7 +4109,7 @@ test("orchestrated mode normalizes a non-Error opaque failure without mutation",
       resolveRefCalls: [],
     });
     assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
   });
@@ -4237,7 +4239,7 @@ test(
         resolveRefCalls: [],
       });
       assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {},
       });
     });
@@ -4315,7 +4317,7 @@ test(
         false,
       );
       assert.deepStrictEqual(await loadState(locations.extensionRoot), {
-        schemaVersion: 3,
+        schemaVersion: STATE_SCHEMA_VERSION,
         marketplaces: {},
       });
     });
@@ -4690,7 +4692,7 @@ test("LAYER-01: declares a marketplace the scope records but no layer declares, 
     // arrange
     const marketplaceRoot = await writeNamedPathMarketplace(cwd, "tools");
     await saveState(locations.extensionRoot, {
-      schemaVersion: 3,
+      schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
         tools: {
           name: "tools",
@@ -4700,6 +4702,7 @@ test("LAYER-01: declares a marketplace the scope records but no layer declares, 
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
           plugins: {},
+          lastSuccessfulManifest: JSON.stringify({ name: "tools", plugins: [] }),
         },
       },
     });
@@ -4782,6 +4785,12 @@ const INSTALLED_HELLO: ExtensionState["marketplaces"][string]["plugins"][string]
   provenance: "explicit",
   installedAt: "2026-08-31T12:00:00.000Z",
   updatedAt: "2026-08-31T12:00:00.000Z",
+  hookEntries: [],
+  mcpServerConfigs: [],
+  mcpBundle: false,
+  dependencyDisabled: false,
+  userConfig: null,
+  compatibilityBasis: "neutral",
 };
 
 /**
@@ -5218,12 +5227,18 @@ type ReplacedPlugin = ReplacedRecord["plugins"][string];
 function replacedPlugin(name: string): ReplacedPlugin {
   return {
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
+    compatibilityBasis: "neutral",
+    dependencyDisabled: false,
     enabled: true,
+    hookEntries: [],
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
+    mcpBundle: false,
+    mcpServerConfigs: [],
     resolvedSource: `/marketplaces/plugins/${name}`,
     resources: { agents: [], hooks: [], mcpServers: [], prompts: [], skills: [], workflows: [] },
     updatedAt: "2026-01-01T00:00:00.000Z",
+    userConfig: null,
     version: "1.0.0",
   };
 }
@@ -5249,7 +5264,7 @@ async function seedPathRecord(
   root: string,
 ): Promise<ExtensionState> {
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       tools: {
         name: "tools",
@@ -5259,6 +5274,7 @@ async function seedPathRecord(
         manifestPath: path.join(root, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: root,
         plugins: replacedPlugins(),
+        lastSuccessfulManifest: JSON.stringify({ name: "tools", plugins: [] }),
       },
     },
   };
@@ -5279,7 +5295,7 @@ async function seedGithubRecord(
   await mkdir(cloneDir, { recursive: true });
   await writeFile(path.join(cloneDir, ".old-clone-sentinel"), "old");
   const state: ExtensionState = {
-    schemaVersion: 3,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       "valid-marketplace": {
         name: "valid-marketplace",
@@ -5289,6 +5305,7 @@ async function seedGithubRecord(
         manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: cloneDir,
         plugins: replacedPlugins(),
+        lastSuccessfulManifest: JSON.stringify({ name: "valid-marketplace", plugins: [] }),
       },
     },
   };
@@ -7579,7 +7596,7 @@ for (const { title, marker } of [
         {
           sentinel: true,
           staging: [],
-          state: { schemaVersion: 3, marketplaces: {} },
+          state: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
           config: false,
         },
       );
@@ -7591,7 +7608,7 @@ test("D-PL5-20: addMarketplaceToState returns the download directory of a hosted
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
     const { hostedManifestFetch } = createHostedManifestFetch();
-    const snapshot: ExtensionState = { schemaVersion: 3, marketplaces: {} };
+    const snapshot: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 
     // act
     const added = await addMarketplaceToState({
@@ -7627,7 +7644,7 @@ for (const { answer, clone } of [
       const { gitOps } = createGitOps({
         fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
       });
-      const snapshot: ExtensionState = { schemaVersion: 3, marketplaces: {} };
+      const snapshot: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 
       // act
       const added = await addMarketplaceToState({
@@ -7662,7 +7679,7 @@ async function scopeLeftovers(locations: ScopedLocations): Promise<unknown> {
 }
 
 const NOTHING_LEFT = {
-  state: { schemaVersion: 3, marketplaces: {} },
+  state: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
   config: false,
   sources: [],
   staging: [],

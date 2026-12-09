@@ -4,7 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { workflowProjectKey } from "../../extensions/pi-claude-marketplace/domain/workflow-project-key.ts";
 import {
   type ScopedLocations,
   locationsFor,
@@ -39,7 +38,6 @@ const LOCATION_KEYS = [
   "marketplaceNamesCacheFile",
   "workflowsHomeDir",
   "workflowsSavedDir",
-  "formerWorkflowsSavedDir",
   "workflowsStagingDir",
   "pluginDataDir",
   "marketplaceDataDir",
@@ -52,7 +50,6 @@ const LOCATION_KEYS = [
   "pluginCloneBackupDir",
   "pluginCacheFile",
   "workflowArtifactPath",
-  "formerWorkflowArtifactPath",
 ] as const;
 
 function fixedLocationBundle(locations: ScopedLocations) {
@@ -683,23 +680,12 @@ test("derives every user-scope workflows path from the home directory", async (t
 
 test("D-LOC-01 keeps every project-scope workflows path inside the project", async (t) => {
   // arrange
-  const home = await hermeticHome(t, "project-values");
+  await hermeticHome(t, "project-values");
   const projectDirectory = await temporaryDirectory(t, "project-cwd");
   const scopeRoot = path.join(projectDirectory, ".pi");
-  // The project key is obtained from its own module rather than transcribed:
-  // this case asserts where the key LANDS, and the derivation itself is pinned
-  // by a literal parity table in that module's own owner test.
   const expectedProjectValues = {
     workflowsHomeDir: scopeRoot,
     workflowsSavedDir: path.join(scopeRoot, "workflows", "saved"),
-    formerWorkflowsSavedDir: path.join(
-      home,
-      ".pi",
-      "workflows",
-      "projects",
-      workflowProjectKey(projectDirectory),
-      "saved",
-    ),
     workflowsStagingDir: path.join(scopeRoot, "pi-claude-marketplace", "workflows-staging"),
   };
 
@@ -711,26 +697,9 @@ test("D-LOC-01 keeps every project-scope workflows path inside the project", asy
     {
       workflowsHomeDir: locations.workflowsHomeDir,
       workflowsSavedDir: locations.workflowsSavedDir,
-      formerWorkflowsSavedDir: locations.formerWorkflowsSavedDir,
       workflowsStagingDir: locations.workflowsStagingDir,
     },
     expectedProjectValues,
-  );
-});
-
-test("D-LOC-01 gives the user scope no former saved directory", async (t) => {
-  // arrange
-  await hermeticHome(t, "user-former");
-  const projectDirectory = await temporaryDirectory(t, "user-former-cwd");
-  const locations = locationsFor("user", projectDirectory);
-
-  // act
-  const formerPath = await locations.formerWorkflowArtifactPath("acme:deploy");
-
-  // assert
-  assert.deepStrictEqual(
-    { formerWorkflowsSavedDir: locations.formerWorkflowsSavedDir, formerPath },
-    { formerWorkflowsSavedDir: undefined, formerPath: undefined },
   );
 });
 
@@ -761,7 +730,7 @@ test("WPTH-05 keeps the user staging directory outside every scope and extension
   );
 });
 
-test("roots every user workflows path under PI_CODING_AGENT_DIR when it is set, and the former project one", async (t) => {
+test("roots every user workflows path under PI_CODING_AGENT_DIR when it is set", async (t) => {
   // arrange
   await hermeticHome(t, "agent-dir-values");
   const agentDirectory = await temporaryDirectory(t, "agent-dir");
@@ -772,17 +741,10 @@ test("roots every user workflows path under PI_CODING_AGENT_DIR when it is set, 
     workflowsHomeDir: workflowsHome,
     workflowsSavedDir: path.join(workflowsHome, "saved"),
     workflowsStagingDir: path.join(workflowsHome, ".pi-claude-marketplace-staging"),
-    formerProjectSavedDir: path.join(
-      workflowsHome,
-      "projects",
-      workflowProjectKey(projectDirectory),
-      "saved",
-    ),
   };
 
   // act
   const userLocations = locationsFor("user", projectDirectory);
-  const projectLocations = locationsFor("project", projectDirectory);
 
   // assert
   assert.deepStrictEqual(
@@ -790,7 +752,6 @@ test("roots every user workflows path under PI_CODING_AGENT_DIR when it is set, 
       workflowsHomeDir: userLocations.workflowsHomeDir,
       workflowsSavedDir: userLocations.workflowsSavedDir,
       workflowsStagingDir: userLocations.workflowsStagingDir,
-      formerProjectSavedDir: projectLocations.formerWorkflowsSavedDir,
     },
     expectedValues,
   );
@@ -820,34 +781,6 @@ for (const scope of ["user", "project"] as const) {
     );
   });
 }
-
-test("composes a former workflow artifact path of a project from a safe generated name", async (t) => {
-  // arrange
-  const home = await hermeticHome(t, "former-artifact-path");
-  const projectDirectory = await temporaryDirectory(t, "former-artifact-cwd");
-  const expectedPath = path.join(
-    home,
-    ".pi",
-    "workflows",
-    "projects",
-    workflowProjectKey(projectDirectory),
-    "saved",
-    "acme:deploy.json",
-  );
-  const locations = locationsFor("project", projectDirectory);
-
-  // act
-  const formerPath = await locations.formerWorkflowArtifactPath("acme:deploy");
-  const unsafePath = locations.formerWorkflowArtifactPath("../escape");
-
-  // assert
-  assert.strictEqual(formerPath, expectedPath);
-  await assert.rejects(unsafePath, {
-    name: "Error",
-    message:
-      'formerWorkflowArtifactPath workflow name "../escape" "../escape" must not contain path separators.',
-  });
-});
 
 test("composes a workflow artifact path from a safe generated name", async (t) => {
   // arrange

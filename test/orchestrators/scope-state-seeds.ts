@@ -3,6 +3,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+
 import type {
   ExtensionState,
   PluginInstallRecord,
@@ -18,6 +20,12 @@ export function pluginRecord(resolvedSource: string, enabled: boolean): PluginIn
     provenance: "explicit",
     installedAt: "2026-08-31T00:00:00.000Z",
     updatedAt: "2026-08-31T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
   };
 }
 
@@ -34,6 +42,7 @@ export function marketplaceRecord(
     addedFromCwd: sourceRoot,
     manifestPath: path.join(sourceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot: sourceRoot,
+    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
     plugins,
   };
 }
@@ -44,7 +53,7 @@ export function stateFor(
   plugins: Record<string, PluginInstallRecord>,
 ): ExtensionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       catalog: marketplaceRecord("catalog", scope, sourceRoot, plugins),
     },

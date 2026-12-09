@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
@@ -71,37 +71,6 @@ async function writeSource(filePath: string, text: string): Promise<void> {
 async function fileIdentity(filePath: string): Promise<readonly bigint[]> {
   const stats = await stat(filePath, { bigint: true });
   return [stats.ino, stats.mtimeNs];
-}
-
-/**
- * Points `filePath` at a readable file inside a directory the test makes
- * read-only, so the file reads normally and an atomic write to it fails.
- * Returns the directory, which the case unlocks after acting.
- */
-async function lockedLink(
-  t: TestContext,
-  cwd: string,
-  filePath: string,
-  bytes: string,
-): Promise<string> {
-  // A 0o555 directory stays writable for uid 0 with its default capabilities,
-  // so the write this helper exists to refuse would succeed. Refuse up front and
-  // name the environment.
-  if (!(await chmodDeniesThisProcess())) {
-    throw new Error(`lockedLink cannot deny this process. ${CHMOD_DENIAL_HINT}`);
-  }
-
-  const lockedDirectory = path.join(cwd, "locked");
-  const target = path.join(lockedDirectory, path.basename(filePath));
-  await mkdir(lockedDirectory, { recursive: true });
-  await writeFile(target, bytes, "utf8");
-  await mkdir(path.dirname(filePath), { recursive: true });
-  await symlink(target, filePath);
-  t.after(async () => {
-    await chmod(lockedDirectory, 0o700).catch(() => undefined);
-  });
-  await chmod(lockedDirectory, 0o555);
-  return lockedDirectory;
 }
 
 /**
@@ -214,35 +183,13 @@ const ACME_ONLY_BYTES = `{
 }
 `;
 
-/** The entry `prepareAcme` stages under `plugin_acme_server_`. */
-const ACME_ENTRY = {
-  url: "https://acme.example/mcp",
-  directTools: "search",
-  toolPrefix: "mcp",
-  requestTimeoutMs: 300000,
-  _piClaudeMarketplace: {
-    plugin: "acme",
-    marketplace: "catalog",
-    defaultFields: { requestTimeoutMs: 300000 },
-  },
-};
-
-/** A commented legacy mcp.json holding acme's marked `srv` and `tool` and a foreign entry. */
+/** A commented release 0.19.2 mcp.json holding acme's marked `srv` and `tool` and a foreign entry. */
 const LEGACY_ACME_TEXT = `{
   // released build
   "mcpServers": {
     "srv": { "url": "https://old.example/mcp", "_piClaudeMarketplace": { "plugin": "acme", "marketplace": "catalog" } },
     "mine": { "command": "my-server" },
     "tool": { "command": "t", "_piClaudeMarketplace": { "plugin": "acme", "marketplace": "catalog" } }
-  }
-}
-`;
-
-const EMPTIED_LEGACY_ACME_TEXT = `{
-  "mcpServers": {
-    "mine": {
-      "command": "my-server"
-    }
   }
 }
 `;
@@ -258,7 +205,7 @@ const PROJECT_LEFTOVERS_TEXT = `{
 }
 `;
 
-/** Seeds a user-scope acme legacy entry pair and the project file holding its old-name copies. */
+/** Seeds a user-scope mcp.json holding acme's marked entries and a commented project file. */
 async function seedUserLegacy(
   cwd: string,
 ): Promise<{ user: ReturnType<typeof locationsFor>; project: ReturnType<typeof locationsFor> }> {
@@ -3245,259 +3192,6 @@ describe("prepareStageMcpServers", () => {
     assert.strictEqual(storedBytes, expectedBytes);
   });
 
-  test("AMIG-01: drops a same-scope leftover from the next doc and reports it after the tool-rules notices", async (t) => {
-    // arrange
-    const { cwd, locations } = await createProjectScope(t, "mcp-stage-leftover-");
-    await writeSource(locations.mcpJsonPath, LEGACY_ACME_TEXT);
-    await writeSource(
-      locations.mcpAdapterJsonPath,
-      '{"mcpServers":{"srv":{"disabled":true},"keep":{"command":"k"},"tool":{"command":"t","directTools":false}}}\n',
-    );
-
-    // act
-    const prepared = await prepareStageMcpServers({
-      locations,
-      cwd,
-      marketplaceName: "catalog",
-      pluginName: "acme",
-      pluginRoot: path.join(cwd, "plugins", "acme"),
-      pluginData: path.join(cwd, "data", "acme"),
-      env: {},
-      options: undefined,
-      servers: {
-        server: { type: "http", url: "https://acme.example/mcp", toolPermissions: { drop: "ask" } },
-      },
-    });
-
-    // assert
-    assert.deepStrictEqual(prepared, {
-      kind: "staged",
-      locations,
-      stagedNames: ["server"],
-      result: {
-        stagedNames: ["server"],
-        recorded: [
-          {
-            generatedName: "server",
-            sourcePath: "acme#mcpServers",
-            targetPath: locations.mcpAdapterJsonPath,
-          },
-        ],
-        warnings: [],
-        notices: [
-          {
-            kind: "tool-rules-unenforced",
-            scope: "project",
-            file: "mcp-adapter.json",
-            plugin: "acme",
-            server: "plugin_acme_server_",
-            fields: ["toolPermissions"],
-          },
-          {
-            kind: "leftover-removed",
-            scope: "project",
-            file: "mcp-adapter.json",
-            plugin: "acme",
-            server: "srv",
-          },
-          {
-            kind: "leftover-removed",
-            scope: "project",
-            file: "mcp-adapter.json",
-            plugin: "acme",
-            server: "tool",
-          },
-        ],
-      },
-      _nextDoc: { mcpServers: { keep: { command: "k" }, plugin_acme_server_: ACME_ENTRY } },
-      _legacy: { pluginName: "acme", marketplaceName: "catalog", names: ["srv", "tool"] },
-    });
-  });
-
-  test("AMIG-01: keeps a same-scope stub whose old name a project .mcp.json still defines and reports nothing", async (t) => {
-    // arrange
-    const { cwd, locations } = await createProjectScope(t, "mcp-stage-live-stub-");
-    await writeSource(locations.mcpJsonPath, LEGACY_ACME_TEXT);
-    await writeSource(locations.mcpAdapterJsonPath, '{"mcpServers":{"srv":{"disabled":true}}}\n');
-    await writeSource(path.join(cwd, ".mcp.json"), '{"mcpServers":{"srv":{"command":"gh"}}}\n');
-
-    // act
-    const prepared = await prepareAcme(locations, cwd);
-
-    // assert
-    assert.ok(prepared.kind === "staged");
-    assert.deepStrictEqual(
-      { nextDoc: prepared._nextDoc, notices: prepared.result.notices },
-      {
-        nextDoc: {
-          mcpServers: { srv: { disabled: true }, plugin_acme_server_: ACME_ENTRY },
-        },
-        notices: [],
-      },
-    );
-  });
-
-  test("AMIG-01: removes a same-scope panel copy even when a project .mcp.json defines its old name", async (t) => {
-    // arrange
-    const { cwd, locations } = await createProjectScope(t, "mcp-stage-live-panel-");
-    await writeSource(locations.mcpJsonPath, LEGACY_ACME_TEXT);
-    await writeSource(
-      locations.mcpAdapterJsonPath,
-      '{"mcpServers":{"srv":{"command":"s","directTools":"search"}}}\n',
-    );
-    await writeSource(path.join(cwd, ".mcp.json"), '{"mcpServers":{"srv":{"command":"gh"}}}\n');
-
-    // act
-    const prepared = await prepareAcme(locations, cwd);
-
-    // assert
-    assert.ok(prepared.kind === "staged");
-    assert.deepStrictEqual(
-      {
-        nextDoc: prepared._nextDoc,
-        removed: prepared.result.notices.filter((notice) => notice.kind === "leftover-removed"),
-      },
-      {
-        nextDoc: { mcpServers: { plugin_acme_server_: ACME_ENTRY } },
-        removed: [
-          {
-            kind: "leftover-removed",
-            scope: "project",
-            file: "mcp-adapter.json",
-            plugin: "acme",
-            server: "srv",
-          },
-        ],
-      },
-    );
-  });
-
-  test("AMIG-01: keeps a same-scope marker-less full definition without directTools under an old name and reports nothing", async (t) => {
-    // arrange
-    const { cwd, locations } = await createProjectScope(t, "mcp-stage-own-server-");
-    await writeSource(locations.mcpJsonPath, LEGACY_ACME_TEXT);
-    await writeSource(
-      locations.mcpAdapterJsonPath,
-      '{"mcpServers":{"srv":{"command":"node","args":["mine.js"]}}}\n',
-    );
-
-    // act
-    const prepared = await prepareAcme(locations, cwd);
-
-    // assert
-    assert.ok(prepared.kind === "staged");
-    assert.deepStrictEqual(
-      { nextDoc: prepared._nextDoc, notices: prepared.result.notices },
-      {
-        nextDoc: {
-          mcpServers: {
-            srv: { command: "node", args: ["mine.js"] },
-            plugin_acme_server_: ACME_ENTRY,
-          },
-        },
-        notices: [],
-      },
-    );
-  });
-
-  test("AMIG-01: a user-scope stage leaves the project mcp-adapter.json stubs to the reload move", async (t) => {
-    // arrange
-    const { cwd } = await createHermeticEnvironment(t, "mcp-stage-user-project-");
-    const { user } = await seedUserLegacy(cwd);
-
-    // act
-    const prepared = await prepareAcme(user, cwd);
-
-    // assert
-    assert.ok(prepared.kind === "staged");
-    assert.deepStrictEqual(
-      {
-        nextDoc: prepared._nextDoc,
-        legacy: prepared._legacy,
-        notices: prepared.result.notices,
-      },
-      {
-        nextDoc: { mcpServers: { plugin_acme_server_: ACME_ENTRY } },
-        legacy: { pluginName: "acme", marketplaceName: "catalog", names: ["srv", "tool"] },
-        notices: [],
-      },
-    );
-  });
-
-  test("AMIG-01: a plugin with no servers but legacy names stages with no target doc and keeps a commented file's comments", async (t) => {
-    // arrange
-    const { cwd, locations } = await createProjectScope(t, "mcp-stage-legacy-only-");
-    await writeSource(locations.mcpJsonPath, LEGACY_ACME_TEXT);
-    await writeSource(
-      locations.mcpAdapterJsonPath,
-      '// mine\n{"mcpServers":{"other":{"command":"o"}}}\n',
-    );
-
-    // act
-    const prepared = await prepareStageMcpServers({
-      locations,
-      cwd,
-      marketplaceName: "catalog",
-      pluginName: "acme",
-      pluginRoot: path.join(cwd, "plugins", "acme"),
-      pluginData: path.join(cwd, "data", "acme"),
-      env: {},
-      options: undefined,
-      servers: {},
-    });
-
-    // assert
-    assert.deepStrictEqual(prepared, {
-      kind: "staged",
-      locations,
-      stagedNames: [],
-      result: { stagedNames: [], recorded: [], warnings: [], notices: [] },
-      _legacy: { pluginName: "acme", marketplaceName: "catalog", names: ["srv", "tool"] },
-    });
-  });
-
-  test("AMIG-01: a plugin with no servers drops its leftovers from a commented file and reports both", async (t) => {
-    // arrange
-    const { cwd, locations } = await createProjectScope(t, "mcp-stage-legacy-only-leftover-");
-    await writeSource(locations.mcpJsonPath, LEGACY_ACME_TEXT);
-    await writeSource(
-      locations.mcpAdapterJsonPath,
-      '// mine\n{"mcpServers":{"srv":{"disabled":true},"other":{"command":"o"}}}\n',
-    );
-
-    // act
-    const prepared = await prepareStageMcpServers({
-      locations,
-      cwd,
-      marketplaceName: "catalog",
-      pluginName: "acme",
-      pluginRoot: path.join(cwd, "plugins", "acme"),
-      pluginData: path.join(cwd, "data", "acme"),
-      env: {},
-      options: undefined,
-      servers: {},
-    });
-
-    // assert
-    assert.ok(prepared.kind === "staged");
-    assert.deepStrictEqual(
-      { nextDoc: prepared._nextDoc, notices: prepared.result.notices },
-      {
-        nextDoc: { mcpServers: { other: { command: "o" } } },
-        notices: [
-          { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
-          {
-            kind: "leftover-removed",
-            scope: "project",
-            file: "mcp-adapter.json",
-            plugin: "acme",
-            server: "srv",
-          },
-        ],
-      },
-    );
-  });
-
   test("D-PG10-21: leaves out a server that names an option with no value, and stages, records, and reports the others", async (t) => {
     // arrange
     const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-blocked-");
@@ -3522,7 +3216,7 @@ describe("prepareStageMcpServers", () => {
     assert.ok(prepared.kind === "staged");
     assert.deepStrictEqual(
       {
-        keys: Object.keys(prepared._nextDoc?.mcpServers ?? {}),
+        keys: Object.keys(prepared._nextDoc.mcpServers ?? {}),
         stagedNames: prepared.result.stagedNames,
         recorded: prepared.result.recorded.map(({ generatedName }) => generatedName),
         notices: prepared.result.notices,
@@ -3789,7 +3483,7 @@ describe("prepareStageMcpServers", () => {
 
     // assert
     assert.ok(prepared.kind === "staged");
-    const servers = prepared._nextDoc?.mcpServers as Record<string, Record<string, unknown>>;
+    const servers = prepared._nextDoc.mcpServers as Record<string, Record<string, unknown>>;
     assert.deepStrictEqual(
       { caFile: servers.plugin_acme_remote_?.caFile, notices: prepared.result.notices },
       { caFile: "/etc/pki/user/ca-bundle.pem", notices: [] },
@@ -3821,7 +3515,7 @@ describe("prepareStageMcpServers", () => {
 
     // assert
     assert.ok(prepared.kind === "staged");
-    const servers = prepared._nextDoc?.mcpServers as Record<string, Record<string, unknown>>;
+    const servers = prepared._nextDoc.mcpServers as Record<string, Record<string, unknown>>;
     assert.strictEqual(servers.plugin_acme_remote_?.auth, "oauth");
   });
 });
@@ -3916,7 +3610,7 @@ describe("commitPreparedMcp", () => {
     assert.strictEqual(await pathExists(locations.mcpAdapterJsonPath), false);
   });
 
-  test("AMIG-01: skips a rewrite whose bytes equal the file's, so the file keeps its inode and mtime", async (t) => {
+  test("MC-6 / NFR-3: skips a rewrite whose bytes equal the file's, so the file keeps its inode and mtime", async (t) => {
     // arrange
     const { cwd, locations } = await createProjectScope(t, "mcp-stage-commit-same-bytes-");
     await commitPreparedMcp(await prepareAcme(locations, cwd));
@@ -3931,7 +3625,7 @@ describe("commitPreparedMcp", () => {
     assert.deepStrictEqual(await fileIdentity(locations.mcpAdapterJsonPath), before);
   });
 
-  test("AMIG-01: writes only the target and never touches mcp.json or the project file", async (t) => {
+  test("RMV-03: writes only the target and never touches mcp.json or the project file", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "mcp-stage-commit-user-");
     const { user, project } = await seedUserLegacy(cwd);
@@ -4073,11 +3767,7 @@ describe("replacePreparedMcp", () => {
     const storedBytes = await readFile(locations.mcpAdapterJsonPath, "utf8");
 
     // assert
-    assert.deepStrictEqual(replacement, {
-      kind: "replaced",
-      prepared,
-      legacy: { removedNames: [], notices: [], written: [] },
-    });
+    assert.deepStrictEqual(replacement, { kind: "replaced", prepared });
     assert.strictEqual(storedBytes, expectedBytes);
   });
 
@@ -4122,34 +3812,13 @@ describe("replacePreparedMcp", () => {
     );
   });
 
-  test("AMIG-02: writes the target, then removes the legacy entries, and leaves the project file", async (t) => {
+  test("removes the mcp-adapter.json it failed to create and rethrows the write failure", async (t) => {
     // arrange
-    const { cwd } = await createHermeticEnvironment(t, "mcp-replace-legacy-");
-    const { user, project } = await seedUserLegacy(cwd);
-    const prepared = await prepareAcme(user, cwd);
+    if (!(await chmodDeniesThisProcess())) {
+      throw new Error(`the write failure cannot be provoked. ${CHMOD_DENIAL_HINT}`);
+    }
 
-    // act
-    const replacement = await replacePreparedMcp(prepared);
-
-    // assert
-    assert.deepStrictEqual(replacement, {
-      kind: "replaced",
-      prepared,
-      legacy: {
-        removedNames: ["srv", "tool"],
-        notices: [{ kind: "comments-dropped", scope: "user", file: "mcp.json" }],
-        written: [{ path: user.mcpJsonPath, bytes: Buffer.from(EMPTIED_LEGACY_ACME_TEXT) }],
-      },
-    });
-    assert.strictEqual(await readFile(user.mcpAdapterJsonPath, "utf8"), ACME_ONLY_BYTES);
-    assert.strictEqual(await readFile(project.mcpAdapterJsonPath, "utf8"), PROJECT_LEFTOVERS_TEXT);
-    assert.strictEqual(await readFile(user.mcpJsonPath, "utf8"), EMPTIED_LEGACY_ACME_TEXT);
-  });
-
-  test("AMIG-01: a plugin with no servers removes its legacy entries and creates no mcp-adapter.json", async (t) => {
-    // arrange
-    const { cwd, locations } = await createProjectScope(t, "mcp-replace-legacy-only-");
-    await writeSource(locations.mcpJsonPath, LEGACY_ACME_TEXT);
+    const { cwd, locations } = await createProjectScope(t, "mcp-replace-write-failure-");
     const prepared = await prepareStageMcpServers({
       locations,
       cwd,
@@ -4159,65 +3828,37 @@ describe("replacePreparedMcp", () => {
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
       options: undefined,
-      servers: {},
+      servers: { server: { command: "node" } },
     });
+    const parentDirectory = path.dirname(locations.mcpAdapterJsonPath);
+    await mkdir(parentDirectory, { recursive: true });
+    await chmod(parentDirectory, 0o555);
+
+    // act
+    const failure = await replacePreparedMcp(prepared).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    await chmod(parentDirectory, 0o755);
+
+    // assert
+    assert.ok(failure instanceof Error);
+    assert.equal(failure instanceof ManualRecoveryError, false);
+    assert.equal((failure as NodeJS.ErrnoException).code, "EACCES");
+    assert.strictEqual(await pathExists(locations.mcpAdapterJsonPath), false);
+  });
+
+  test("RMV-03: replaces the target and leaves the scope's mcp.json byte for byte", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "mcp-replace-legacy-");
+    const { user, project } = await seedUserLegacy(cwd);
+    const prepared = await prepareAcme(user, cwd);
 
     // act
     const replacement = await replacePreparedMcp(prepared);
 
     // assert
-    assert.deepStrictEqual(replacement, {
-      kind: "replaced",
-      prepared,
-      legacy: {
-        removedNames: ["srv", "tool"],
-        notices: [{ kind: "comments-dropped", scope: "project", file: "mcp.json" }],
-        written: [{ path: locations.mcpJsonPath, bytes: Buffer.from(EMPTIED_LEGACY_ACME_TEXT) }],
-      },
-    });
-    assert.strictEqual(await pathExists(locations.mcpAdapterJsonPath), false);
-  });
-
-  test("AMIG-02: a legacy step that fails restores the target and rethrows", async (t) => {
-    // arrange
-    const { cwd } = await createHermeticEnvironment(t, "mcp-replace-legacy-fails-");
-    const { user, project } = await seedUserLegacy(cwd);
-    const prepared = await prepareAcme(user, cwd);
-    await rm(user.mcpJsonPath);
-    await mkdir(user.mcpJsonPath);
-
-    // act & assert
-    await assert.rejects(replacePreparedMcp(prepared), (error: unknown) => {
-      assert.ok(!(error instanceof ManualRecoveryError));
-      assert.strictEqual((error as NodeJS.ErrnoException).code, "EISDIR");
-      return true;
-    });
-    assert.strictEqual(await pathExists(user.mcpAdapterJsonPath), false);
-    assert.strictEqual(await readFile(project.mcpAdapterJsonPath, "utf8"), PROJECT_LEFTOVERS_TEXT);
-  });
-
-  test("AMIG-02: a legacy removal whose mcp.json restore leaks leaves the adapter file as written", async (t) => {
-    // arrange
-    const { cwd } = await createHermeticEnvironment(t, "mcp-replace-legacy-leak-");
-    const user = locationsFor("user", cwd);
-    const project = locationsFor("project", cwd);
-    await writeSource(project.mcpAdapterJsonPath, PROJECT_LEFTOVERS_TEXT);
-    const lockedDirectory = await lockedLink(t, cwd, user.mcpJsonPath, LEGACY_ACME_TEXT);
-    const prepared = await prepareAcme(user, cwd);
-
-    // act & assert
-    await assert.rejects(replacePreparedMcp(prepared), (error: unknown) => {
-      assert.ok(error instanceof ManualRecoveryError);
-      assert.strictEqual(error.leaks.length, 1);
-      assert.match(
-        error.leaks[0] ?? "",
-        new RegExp(
-          `^failed to restore mcp\\.json at ${user.mcpJsonPath.replaceAll(".", "\\.")}: EACCES: permission denied`,
-        ),
-      );
-      return true;
-    });
-    await chmod(lockedDirectory, 0o700);
+    assert.deepStrictEqual(replacement, { kind: "replaced", prepared });
     assert.strictEqual(await readFile(user.mcpAdapterJsonPath, "utf8"), ACME_ONLY_BYTES);
     assert.strictEqual(await readFile(project.mcpAdapterJsonPath, "utf8"), PROJECT_LEFTOVERS_TEXT);
     assert.strictEqual(await readFile(user.mcpJsonPath, "utf8"), LEGACY_ACME_TEXT);
@@ -4247,6 +3888,33 @@ describe("rollbackMcpReplacement", () => {
     // assert
     assert.deepStrictEqual(leaks, []);
     assert.strictEqual(Object.isFrozen(leaks), true);
+  });
+
+  test("leaves mcp-adapter.json in place when the replacement found its bytes already there", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-rollback-unchanged-");
+    const prepared = await prepareStageMcpServers({
+      locations,
+      cwd,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      pluginRoot: path.join(cwd, "plugins", "acme"),
+      pluginData: path.join(cwd, "data", "acme"),
+      env: {},
+      options: undefined,
+      servers: { server: { command: "node" } },
+    });
+    await replacePreparedMcp(prepared);
+    const stagedBytes = await readFile(locations.mcpAdapterJsonPath, "utf8");
+    const replacement = await replacePreparedMcp(prepared);
+
+    // act
+    const leaks = await rollbackMcpReplacement(replacement);
+
+    // assert
+    assert.deepStrictEqual(leaks, []);
+    assert.strictEqual(Object.isFrozen(leaks), true);
+    assert.strictEqual(await readFile(locations.mcpAdapterJsonPath, "utf8"), stagedBytes);
   });
 
   test("removes mcp-adapter.json when replacement created the document", async (t) => {
@@ -4366,49 +4034,6 @@ describe("rollbackMcpReplacement", () => {
     ]);
     assert.strictEqual(Object.isFrozen(leaks), true);
     assert.strictEqual(await readFile(parentDirectory, "utf8"), "blocks-directory-creation");
-  });
-
-  test("AMIG-02: restores mcp.json and the target to their exact prior bytes", async (t) => {
-    // arrange
-    const { cwd } = await createHermeticEnvironment(t, "mcp-rollback-legacy-");
-    const { user, project } = await seedUserLegacy(cwd);
-    const targetBytes = '{\n  // user\n  "mcpServers": { "foreign": { "command": "f" } }\n}\n';
-    await writeSource(user.mcpAdapterJsonPath, targetBytes);
-    const replacement = await replacePreparedMcp(await prepareAcme(user, cwd));
-
-    // act
-    const leaks = await rollbackMcpReplacement(replacement);
-
-    // assert
-    assert.deepStrictEqual(leaks, []);
-    assert.strictEqual(await readFile(user.mcpJsonPath, "utf8"), LEGACY_ACME_TEXT);
-    assert.strictEqual(await readFile(project.mcpAdapterJsonPath, "utf8"), PROJECT_LEFTOVERS_TEXT);
-    assert.strictEqual(await readFile(user.mcpAdapterJsonPath, "utf8"), targetBytes);
-  });
-
-  test("AMIG-02: when mcp.json cannot be restored the adapter file keeps the new entries and the leak names mcp.json", async (t) => {
-    // arrange
-    const { cwd } = await createHermeticEnvironment(t, "mcp-rollback-legacy-leak-");
-    const { user, project } = await seedUserLegacy(cwd);
-    const replacement = await replacePreparedMcp(await prepareAcme(user, cwd));
-    await rm(user.mcpJsonPath);
-    const lockedDirectory = await lockedLink(t, cwd, user.mcpJsonPath, EMPTIED_LEGACY_ACME_TEXT);
-
-    // act
-    const leaks = await rollbackMcpReplacement(replacement);
-    await chmod(lockedDirectory, 0o700);
-
-    // assert
-    assert.strictEqual(leaks.length, 1);
-    assert.match(
-      leaks[0] ?? "",
-      new RegExp(
-        `^failed to restore mcp\\.json at ${user.mcpJsonPath.replaceAll(".", "\\.")}: EACCES: permission denied`,
-      ),
-    );
-    assert.strictEqual(await readFile(user.mcpAdapterJsonPath, "utf8"), ACME_ONLY_BYTES);
-    assert.strictEqual(await readFile(project.mcpAdapterJsonPath, "utf8"), PROJECT_LEFTOVERS_TEXT);
-    assert.strictEqual(await readFile(user.mcpJsonPath, "utf8"), EMPTIED_LEGACY_ACME_TEXT);
   });
 
   test("rejects a replacement handle this module did not make", async (t) => {

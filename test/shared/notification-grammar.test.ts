@@ -15,8 +15,8 @@ import {
   renderPruneCommittedWarning,
   renderPruneEmpty,
   renderReconcilePendingEmpty,
+  stateGenerationRefusalText,
 } from "../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
-import { composeMcpMigrationText } from "../../extensions/pi-claude-marketplace/shared/notification-mcp.ts";
 import { shouldEmitReloadHint } from "../../extensions/pi-claude-marketplace/shared/notification-summary.ts";
 
 import type { NotifyArguments } from "../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
@@ -1456,6 +1456,7 @@ for (const { message, reason, expected } of [
 for (const { command, expected } of [
   { command: "pending", expected: "Pending: /claude:plugin apply has nothing to change." },
   { command: "apply", expected: "Apply: nothing to change." },
+  { command: "reset", expected: "Reset: nothing to change." },
 ] as const) {
   test(`D-08 / D-14: renders the reconcile-pending-empty body line for ${command}`, () => {
     // arrange
@@ -1644,7 +1645,6 @@ for (const { name, version, expected } of [
   { name: "omits an empty version", version: "", expected: "" },
   { name: "renders a semantic version", version: "1.2.3", expected: "v1.2.3" },
   { name: "shortens an exact hash version", version: "hash-0123456789ab", expected: "v#0123456" },
-  { name: "shortens a legacy sha version", version: "sha-abcdef012345", expected: "v#abcdef0" },
   { name: "GV-01: shortens a commit version", version: "abcdef012345", expected: "v#abcdef0" },
   {
     name: "GV-01: shortens a git-subdir commit version",
@@ -1672,14 +1672,14 @@ for (const { name, version, expected } of [
     expected: "vhash-0123456789AB",
   },
   {
-    name: "preserves an eleven-digit sha-like version",
-    version: "sha-abcdef01234",
-    expected: "vsha-abcdef01234",
+    name: "preserves an eleven-digit commit-like version",
+    version: "abcdef01234",
+    expected: "vabcdef01234",
   },
   {
-    name: "preserves a thirteen-digit sha-like version",
-    version: "sha-abcdef0123456",
-    expected: "vsha-abcdef0123456",
+    name: "preserves a thirteen-digit commit-like version",
+    version: "abcdef0123456",
+    expected: "vabcdef0123456",
   },
 ] as const) {
   test(name, () => {
@@ -1798,8 +1798,8 @@ test("NREG-01: an updated row without commits keeps the plain sha arrow", () => 
     {
       status: "updated",
       name: "ghp",
-      from: "sha-aaaaaaaaaaaa",
-      to: "sha-bbbbbbbbbbbb",
+      from: "aaaaaaaaaaaa",
+      to: "bbbbbbbbbbbb",
       reasons: [],
       severity: "info",
       needsReload: true,
@@ -2146,54 +2146,6 @@ for (const { reload, expectedText } of [
   });
 }
 
-for (const { reload, expectedTail } of [
-  { reload: "/reload", expectedTail: "\n/reload to pick up changes" },
-  { reload: "/claude:plugin reload", expectedTail: "\n/claude:plugin reload to pick up changes" },
-  { reload: undefined, expectedTail: "" },
-] as const) {
-  test(`formatRawSurface ends a migration notice that needs a reload for ${String(reload)} (RELOADCMD-D1)`, () => {
-    // act
-    const notifyArguments = formatRawSurface(
-      {
-        kind: "mcp-migration",
-        rows: [
-          {
-            kind: "moved",
-            scope: "user",
-            plugin: "acme",
-            marketplace: "mp",
-            from: "srv",
-            to: "plugin_acme_srv_",
-          },
-        ],
-        notices: [],
-        severity: "info",
-        needsReload: true,
-      },
-      reload,
-    );
-
-    // assert
-    assert.deepStrictEqual(notifyArguments, [
-      `${composeMcpMigrationText(
-        [
-          {
-            kind: "moved",
-            scope: "user",
-            plugin: "acme",
-            marketplace: "mp",
-            from: "srv",
-            to: "plugin_acme_srv_",
-          },
-        ],
-        [],
-        reload,
-      )}${expectedTail}`,
-      "info",
-    ]);
-  });
-}
-
 test("formatEnvelopeArguments returns an info body byte for byte as its only argument", () => {
   // arrange
   const body = "● official [user]\n  alpha (installed)";
@@ -2423,6 +2375,20 @@ const RAW_SURFACE_ROWS: {
       "warning",
     ],
   },
+  "state-generation-skipped": {
+    surface: { kind: "state-generation-skipped", scope: "user", found: "3" },
+    expectedArguments: [
+      "user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user to rebuild it.",
+      "warning",
+    ],
+  },
+  "state-generation-refused": {
+    surface: { kind: "state-generation-refused", scope: "project", found: "3" },
+    expectedArguments: [
+      "project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset --scope project to rebuild it.",
+      "error",
+    ],
+  },
   "usage-error": {
     surface: {
       kind: "usage-error",
@@ -2474,28 +2440,6 @@ const RAW_SURFACE_ROWS: {
     expectedArguments: [
       "MCP config left unchanged.\n\nThe user-scope mcp.json is not a valid MCP config, so it was left unchanged. Fix it before you install or update a plugin that has MCP servers.",
       "warning",
-    ],
-  },
-  "mcp-migration": {
-    surface: {
-      kind: "mcp-migration",
-      rows: [
-        {
-          kind: "removed",
-          scope: "project",
-          plugin: "hello",
-          marketplace: "mp",
-          server: "gone",
-          cause: "not-declared",
-        },
-      ],
-      notices: [],
-      severity: "info",
-      needsReload: true,
-    },
-    expectedArguments: [
-      "Plugin MCP servers removed from mcp.json.\n\nRemoved from mcp.json:\n  gone (hello) [project] hello no longer declares it.\n/reload to pick up changes",
-      "info",
     ],
   },
   "background-update": {
@@ -2701,16 +2645,28 @@ for (const { title, surface, expectedArguments } of [
   },
   {
     title:
-      "ends a migration notice that needs no reload without the hint, at its resolved severity",
-    surface: {
-      kind: "mcp-migration",
-      rows: [{ kind: "stopped", scope: "user", detail: "state.json is locked" }],
-      notices: [],
-      severity: "warning",
-      needsReload: false,
-    },
+      "names the project scope and its reset in a skipped-generation warning with no schema version (GEN-02)",
+    surface: { kind: "state-generation-skipped", scope: "project", found: "none" },
     expectedArguments: [
-      "Plugin MCP servers in mcp.json need attention.\n\nLeft in mcp.json:\n  The user-scope move stopped: state.json is locked. The next /reload tries again.",
+      "project scope skipped: this release does not read its state.json (schema version none). Run /claude:plugin reset --scope project to rebuild it.",
+      "warning",
+    ],
+  },
+  {
+    title:
+      "moves state.json aside before the reset in a skipped-generation warning for a newer generation (GEN-02)",
+    surface: { kind: "state-generation-skipped", scope: "user", found: "5" },
+    expectedArguments: [
+      "user scope skipped: this release does not read its state.json (schema version 5). A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user to rebuild it.",
+      "warning",
+    ],
+  },
+  {
+    title:
+      "names the reset of both scopes in a project warning while the user scope is of another generation too (D-NBC-01)",
+    surface: { kind: "state-generation-skipped", scope: "project", found: "3", bothScopes: true },
+    expectedArguments: [
+      "project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset to rebuild it.",
       "warning",
     ],
   },
@@ -2741,6 +2697,38 @@ for (const { title, surface, expectedArguments } of [
 
     // assert
     assert.deepStrictEqual(notifyArguments, expectedNotifyArguments);
+  });
+}
+
+for (const { finding, expected } of [
+  {
+    finding: { scope: "user", found: "none" },
+    expected:
+      "user scope refused: this release does not read its state.json (schema version none), so nothing was changed. Run /claude:plugin reset --scope user to rebuild it.",
+  },
+  {
+    finding: { scope: "project", found: "unknown" },
+    expected:
+      "project scope refused: this release does not read its state.json (schema version unknown), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope project to rebuild it.",
+  },
+  {
+    finding: { scope: "user", found: "5" },
+    expected:
+      "user scope refused: this release does not read its state.json (schema version 5), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user to rebuild it.",
+  },
+  {
+    finding: { scope: "project", found: "3", bothScopes: true },
+    expected:
+      "project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset to rebuild it.",
+  },
+] as const) {
+  const both = "bothScopes" in finding ? " of both scopes" : "";
+  test(`stateGenerationRefusalText names the ${finding.scope} scope, schema version ${finding.found}, and the reset${both} (GEN-03)`, () => {
+    // act
+    const text = stateGenerationRefusalText(finding);
+
+    // assert
+    assert.strictEqual(text, expected);
   });
 }
 

@@ -38,10 +38,11 @@ import {
   notifyDiagnostic,
   notifyHookNotice,
   notifyMcpConfigNotices,
-  notifyMcpMigration,
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
+  notifyStateGenerationRefused,
+  notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
   notifyUsageError,
   notifyUsageInfo,
@@ -132,6 +133,8 @@ const CATALOG_COMMANDS = new Map([
   ["/claude:plugin info <plugin>@<marketplace>", "plugin info"],
   ["/claude:plugin pending", "plugin pending"],
   ["/claude:plugin apply", "plugin apply"],
+  ["/claude:plugin reset", "plugin reset"],
+  ["state-generation-refused", "plugin install"],
   ["/claude:plugin marketplace remove <name>", "marketplace remove"],
   ["/claude:plugin marketplace update [<name>]", "marketplace update"],
   ["/claude:plugin enable <plugin>@<marketplace>", "plugin enable"],
@@ -141,7 +144,10 @@ const CATALOG_COMMANDS = new Map([
 ]);
 
 function catalogOrigin(example: CatalogExample): NotificationOrigin {
-  if (example.section === "reconcile-applied-cascade") {
+  if (
+    example.section === "reconcile-applied-cascade" ||
+    example.section === "state-generation-skipped"
+  ) {
     return { kind: "load" };
   }
 
@@ -169,18 +175,23 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
   "stop-override-cap": { kind: "hook" },
   "reconcile-aborted": { kind: "load" },
   "plugin-path-skipped": { kind: "load" },
+  "state-generation-skipped": { kind: "load" },
   "mcp-config-notices": {
     kind: "command",
     commandId: "plugin install",
     invocationId: "raw-mcp-config-notices",
   },
-  "mcp-migration": { kind: "load" },
   "background-update": { kind: "load" },
   "hook-notice": { kind: "hook" },
   "reload-started": {
     kind: "command",
     commandId: "plugin reload",
     invocationId: "raw-reload-started",
+  },
+  "state-generation-refused": {
+    kind: "command",
+    commandId: "plugin install",
+    invocationId: "raw-state-generation-refused",
   },
 };
 
@@ -223,6 +234,7 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
     scope: "user",
     reason: "EACCES: permission denied, open '/home/user/.pi/agent/bin'",
   },
+  "state-generation-skipped": { kind: "state-generation-skipped", scope: "project", found: "3" },
   "mcp-config-notices": {
     kind: "mcp-config-notices",
     section: "variables-missing",
@@ -236,20 +248,6 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
         names: ["DD_SITE"],
       },
     ],
-  },
-  "mcp-migration": {
-    kind: "mcp-migration",
-    rows: [
-      {
-        kind: "moved",
-        scope: "user",
-        plugin: "acme",
-        marketplace: "official",
-        from: "slack",
-        to: "plugin_acme_slack_",
-      },
-    ],
-    notices: [],
   },
   "background-update": {
     kind: "background-update",
@@ -265,13 +263,14 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
   },
   "hook-notice": { kind: "hook-notice", text: "UserPromptSubmit says: remember the tests" },
   "reload-started": { kind: "reload-started" },
+  "state-generation-refused": { kind: "state-generation-refused", scope: "user", found: "none" },
 };
 
-/** The message the byte contract notifies for `fixture`, with the list label it injects. */
-function catalogMessage(section: string, fixture: CatalogFixture): NotificationMessage {
-  return section === "/claude:plugin list" && "marketplaces" in fixture.message
-    ? { ...fixture.message, label: "Plugin list", cardinality: "plural" as const }
-    : fixture.message;
+/** The message the byte contract notifies for a fixture `message`, with the list label it injects. */
+function catalogMessage(section: string, message: NotificationMessage): NotificationMessage {
+  return section === "/claude:plugin list" && "marketplaces" in message
+    ? { ...message, label: "Plugin list", cardinality: "plural" as const }
+    : message;
 }
 
 /** Presents one catalog example through its fixture's own notification run. */
@@ -284,7 +283,9 @@ function presentExample(example: CatalogExample, fixtures: FixtureMap): Presente
   const origin = catalogOrigin(example);
   const run = openNotificationRun(fixture.pi, origin);
   const source =
-    fixture.present?.(run) ?? presentNotification(run, catalogMessage(example.section, fixture));
+    fixture.present === undefined
+      ? presentNotification(run, catalogMessage(example.section, fixture.message))
+      : fixture.present(run);
   verifyPi(fixture.pi);
   return {
     section: example.section,
@@ -337,11 +338,11 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
     case "plugin-path-skipped":
       notifyPluginPathSkipped(ctx, run, surface.scope, surface.reason);
       return;
+    case "state-generation-skipped":
+      notifyStateGenerationSkipped(ctx, run, surface);
+      return;
     case "mcp-config-notices":
       notifyMcpConfigNotices(ctx, run, surface.notices);
-      return;
-    case "mcp-migration":
-      notifyMcpMigration(ctx, run, { rows: surface.rows, notices: surface.notices });
       return;
     case "background-update":
       notifyBackgroundUpdate(ctx, run, surface.plugins);
@@ -351,6 +352,9 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       return;
     case "reload-started":
       notifyReloadStarted(ctx, run);
+      return;
+    case "state-generation-refused":
+      notifyStateGenerationRefused(ctx, run, surface);
       return;
   }
 }
@@ -496,7 +500,7 @@ function realPayloads(): {
   }));
 }
 
-test("WIRE-02: the retained inventory and separate command error cover all 24 kinds", () => {
+test("WIRE-02: the retained inventory and separate command error cover every kind", () => {
   // arrange
   const error = resolveCommandError(new Error("operation failed"), false);
   const origin = {
@@ -521,7 +525,6 @@ test("WIRE-02: the retained inventory and separate command error cover all 24 ki
     "marketplace-info-cascade",
     "marketplace-not-added",
     "mcp-config-notices",
-    "mcp-migration",
     "plugin-info",
     "plugin-info-cascade",
     "plugin-path-skipped",
@@ -531,11 +534,13 @@ test("WIRE-02: the retained inventory and separate command error cover all 24 ki
     "reconcile-applied-cascade",
     "reconcile-pending-empty",
     "reload-started",
+    "state-generation-refused",
+    "state-generation-skipped",
     "stop-override-cap",
     "usage-error",
     "usage-info",
   ]);
-  assert.strictEqual(PRESENTED.length, 349);
+  assert.strictEqual(PRESENTED.length, 360);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));
@@ -726,7 +731,7 @@ for (const mode of ["json", "rpc"] as const) {
       if (presented.fixture.emit !== undefined) {
         presented.fixture.emit(ctx, run);
       } else {
-        notify(ctx, run, catalogMessage(presented.section, presented.fixture));
+        notify(ctx, run, catalogMessage(presented.section, presented.fixture.message));
       }
 
       emitted.push({
@@ -749,7 +754,7 @@ for (const mode of ["json", "rpc"] as const) {
 
     const emittedKeys = emitted.flatMap(({ key, payloads }) => payloads.map(() => key));
     assert.deepStrictEqual(emittedKeys, tupleKeys(EXAMPLES));
-    assert.strictEqual(new Set(emittedKeys).size, 336);
+    assert.strictEqual(new Set(emittedKeys).size, 346);
     assert.deepStrictEqual(
       capture.entries.map(({ customType }) => customType),
       EXAMPLES.map(() => "claude-plugin"),
@@ -890,8 +895,14 @@ test("JOUT-02 control: a cascade payload carrying a raw-only member fails", () =
 });
 
 test("WIRE-05: a structured payload carries summary exactly when it is warning or error", () => {
-  // arrange
-  const structured = realPayloads().filter(({ key }) => !key.startsWith(`${RAW_SECTION}::`));
+  // arrange: every presentation carries `envelope`, and a raw surface, which
+  // has no summary at any severity, carries none.
+  const structured = PRESENTED.filter(({ source }) => "envelope" in source).map(
+    ({ section, state, source, origin }) => ({
+      key: tupleKey(section, state),
+      payload: toWirePayload(source, origin),
+    }),
+  );
 
   // act
   const mismatched = structured
@@ -923,7 +934,7 @@ test("WIRE-05: noOp appears on exactly the two update no-op payloads", () => {
 test("JOUT-02 control: an emit fixture without its present hook does not type-check", () => {
   // arrange
   const seamFixture = FIXTURES["/claude:plugin update"]?.["all-up-to-date-noop"];
-  assert.ok(seamFixture?.emit !== undefined);
+  assert.ok(seamFixture?.emit !== undefined && seamFixture.message !== undefined);
 
   // act
   // @ts-expect-error -- an `emit` closure must state the presentation its bytes come from.

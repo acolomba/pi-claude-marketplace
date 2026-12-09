@@ -23,6 +23,7 @@ import {
 import { buildScopeSatisfactionVerdict } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/dependency-verdict.ts";
 import { emptyReconcilePlan } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -103,7 +104,8 @@ async function stageMarketplace(
 ): Promise<Omit<MarketplaceRecord, "plugins">> {
   const marketplaceRoot = marketplaceRootOf(fixture, marketplace);
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  await writeUnder(manifestPath, JSON.stringify({ name: marketplace, plugins: entries }));
+  const catalog = JSON.stringify({ name: marketplace, plugins: entries });
+  await writeUnder(manifestPath, catalog);
   return {
     name: marketplace,
     scope: "project",
@@ -111,10 +113,13 @@ async function stageMarketplace(
     addedFromCwd: fixture.cwd,
     manifestPath,
     marketplaceRoot,
+    lastSuccessfulManifest: catalog,
   };
 }
 
-function pluginRecord(resolvedSource: string, overrides: Partial<PluginRecord> = {}): PluginRecord {
+type RecordOverrides = Partial<PluginRecord>;
+
+function pluginRecord(resolvedSource: string, overrides: RecordOverrides = {}): PluginRecord {
   return {
     version: "1.0.0",
     resolvedSource,
@@ -124,13 +129,19 @@ function pluginRecord(resolvedSource: string, overrides: Partial<PluginRecord> =
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     ...overrides,
   };
 }
 
 function stateOf(...marketplaces: readonly MarketplaceRecord[]): ExtensionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: Object.fromEntries(marketplaces.map((mp) => [mp.name, mp])),
   };
 }
@@ -139,7 +150,7 @@ function stateOf(...marketplaces: readonly MarketplaceRecord[]): ExtensionState 
 async function stageDemo(
   fixture: Fixture,
   offered: string,
-  record: Partial<PluginRecord> = {},
+  record: RecordOverrides = {},
 ): Promise<ExtensionState> {
   const mp = await stageMarketplace(fixture, "tools", [{ name: "demo", source: "./demo" }]);
   const root = path.join(mp.marketplaceRoot, "demo");
@@ -1494,7 +1505,7 @@ async function stageMcpServers(root: string, servers: Record<string, unknown>): 
 }
 
 /** A record that stored the neutral verdict of a plugin with `servers` (D-P3-02). */
-function neutralMcpRecord(servers: Record<string, unknown>): Partial<PluginRecord> {
+function neutralMcpRecord(servers: Record<string, object>): Partial<PluginRecord> {
   return {
     compatibilityBasis: "neutral",
     compatibility: { installable: true, notes: [], supported: ["mcpServers"], unsupported: [] },
@@ -1610,28 +1621,45 @@ test("D-12 / D-P3-13: a record partial for a component Pi cannot load moves with
   assert.deepStrictEqual(plan, { moves: [demoMove({ partial: true })], holds: [], declines: [] });
 });
 
-/**
- * A record a released build wrote for a plugin that staged `servers`: no
- * basis and no server configs, so its servers are read by re-resolving the
- * catalog, which refuses once the catalog version moved (MREC-02).
- */
-function legacyMcpRecord(servers: readonly string[]): Partial<PluginRecord> {
+/** A record that staged and recorded `servers`. */
+function recordedMcpRecord(servers: Record<string, object>): RecordOverrides {
   return {
     resources: {
       skills: [],
       prompts: [],
       agents: [],
-      mcpServers: [...servers],
+      mcpServers: Object.keys(servers),
       hooks: [],
       workflows: [],
     },
+    mcpServerConfigs: Object.entries(servers).map(([name, config]) => ({ name, config })),
   };
 }
 
-test("D-MB-06 / D-P3-13: an unreadable legacy sse record moves partial without consent under Pi's built-in MCP", async (t) => {
+/**
+ * The state `stageDemo` stages, with the marketplace record `tools` naming
+ * the user scope. The project scope's locations then own none of its plugin
+ * roots, so each record's servers read as unreadable and its stored verdict
+ * stands (UF-1, NFR-10).
+ */
+async function stageUncontainedDemo(
+  fixture: Fixture,
+  offered: string,
+  record: RecordOverrides,
+): Promise<ExtensionState> {
+  const tools = (await stageDemo(fixture, offered, record)).marketplaces.tools;
+  assert.ok(tools !== undefined);
+  return stateOf({ ...tools, scope: "user" });
+}
+
+test("UF-1 / D-MB-06 / D-P3-13: an uncontained sse record moves partial without consent under Pi's built-in MCP", async (t) => {
   // arrange
-  const fixture = await createFixture(t, "legacy-sse-builtin");
-  const state = await stageDemo(fixture, "1.1.0", legacyMcpRecord(["events"]));
+  const fixture = await createFixture(t, "uncontained-sse-builtin");
+  const state = await stageUncontainedDemo(
+    fixture,
+    "1.1.0",
+    recordedMcpRecord({ events: SSE_SERVER }),
+  );
   await stageMcpServers(path.join(marketplaceRootOf(fixture, "tools"), "demo"), {
     events: SSE_SERVER,
   });
@@ -1652,10 +1680,14 @@ test("D-MB-06 / D-P3-13: an unreadable legacy sse record moves partial without c
   });
 });
 
-test("D-MB-06 / D-P3-13: an unreadable legacy record still needs consent for a server no implementation runs", async (t) => {
+test("UF-1 / D-MB-06 / D-P3-13: an uncontained record still needs consent for a server no implementation runs", async (t) => {
   // arrange
-  const fixture = await createFixture(t, "legacy-ws-builtin");
-  const state = await stageDemo(fixture, "1.1.0", legacyMcpRecord(["tools"]));
+  const fixture = await createFixture(t, "uncontained-ws-builtin");
+  const state = await stageUncontainedDemo(
+    fixture,
+    "1.1.0",
+    recordedMcpRecord({ tools: STDIO_SERVER }),
+  );
   await stageMcpServers(path.join(marketplaceRootOf(fixture, "tools"), "demo"), {
     tools: STDIO_SERVER,
     live: { type: "ws", url: "ws://127.0.0.1:9/ws" },
@@ -1667,39 +1699,6 @@ test("D-MB-06 / D-P3-13: an unreadable legacy record still needs consent for a s
     state,
     locations: fixture.locations,
     mcpImplementation: "builtin",
-  });
-
-  // assert
-  assert.deepStrictEqual(plan, {
-    moves: [],
-    holds: [],
-    declines: [
-      {
-        scope: "project",
-        marketplace: "tools",
-        plugin: "demo",
-        version: "1.0.0",
-        unsupported: ["mcpServers"],
-      },
-    ],
-  });
-});
-
-test("D-MB-06 / D-P3-13: under pi-mcp-adapter, an unreadable legacy record needs consent for a server only the adapter blocks", async (t) => {
-  // arrange
-  const fixture = await createFixture(t, "legacy-asker-adapter");
-  const state = await stageDemo(fixture, "1.1.0", legacyMcpRecord(["tools"]));
-  await stageMcpServers(path.join(marketplaceRootOf(fixture, "tools"), "demo"), {
-    tools: STDIO_SERVER,
-    asker: { command: "node", bareElicitationCapability: true },
-  });
-
-  // act
-  const plan = await plannedMoves({
-    scope: "project",
-    state,
-    locations: fixture.locations,
-    mcpImplementation: "adapter",
   });
 
   // assert
@@ -1808,24 +1807,28 @@ for (const { title, mcpImplementation, servers, expectedPlan } of [
 
 for (const { title, servers, expectedPlan } of [
   {
-    // The stored verdict is not the neutral one, but the neutral view drops
+    // The stored verdict stands, but the view with no implementation drops
     // nothing, so the move is not partial.
     title:
-      "D-MB-06 / D-P3-13: with no MCP implementation, an unreadable legacy record moves without consent for a server only pi-mcp-adapter blocks",
+      "UF-1 / D-MB-06 / D-P3-13: with no MCP implementation, an uncontained record moves without consent for a server only pi-mcp-adapter blocks",
     servers: { asker: ELICITATION_SERVER },
     expectedPlan: { moves: [demoMove()], holds: [], declines: [] },
   },
   {
     title:
-      "D-MB-06 / D-P3-13: with no MCP implementation, an unreadable legacy record still needs consent for a server neither implementation runs",
+      "UF-1 / D-MB-06 / D-P3-13: with no MCP implementation, an uncontained record still needs consent for a server neither implementation runs",
     servers: { live: WS_SERVER },
     expectedPlan: DEMO_MCP_DECLINE,
   },
 ] as const) {
   test(title, async (t) => {
     // arrange
-    const fixture = await createFixture(t, "legacy-none");
-    const state = await stageDemo(fixture, "1.1.0", legacyMcpRecord(["tools"]));
+    const fixture = await createFixture(t, "uncontained-none");
+    const state = await stageUncontainedDemo(
+      fixture,
+      "1.1.0",
+      recordedMcpRecord({ tools: STDIO_SERVER }),
+    );
     await stageMcpServers(path.join(marketplaceRootOf(fixture, "tools"), "demo"), {
       tools: STDIO_SERVER,
       ...servers,
@@ -1946,6 +1949,96 @@ for (const { title, recorded, offered } of NOT_GROWN) {
     assert.deepStrictEqual(plan, { moves: [], holds: [], declines: [] });
   });
 }
+
+const PLUGIN_DIRECTORY = "anthropic-plugin-directory";
+
+/**
+ * The plugin directory lists `demo` 1.0.0 pinned at the commit its record
+ * holds, and the record's version, written while the catalog listed it
+ * unpinned, lacks the pin.
+ */
+async function stageDirectoryDemoAtRecordedPin(fixture: Fixture): Promise<ExtensionState> {
+  const mp = await stageMarketplace(fixture, PLUGIN_DIRECTORY, [
+    {
+      name: "demo",
+      source: { source: "url", url: DEMO_URL, sha: RECORDED_COMMIT },
+      version: "1.0.0",
+    },
+  ]);
+  const copy = await demoCopy(fixture, RECORDED_COMMIT);
+  return stateOf({
+    ...mp,
+    plugins: { demo: pluginRecord(copy, { resolvedSha: RECORDED_COMMIT }) },
+  });
+}
+
+test("GV-01: with no cached tree, a plugin directory entry pinned at the commit its record holds is not a move", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "directory-cold-held");
+  const state = await stageDirectoryDemoAtRecordedPin(fixture);
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepStrictEqual(plan, { moves: [], holds: [], declines: [] });
+});
+
+test("GV-01: a cached copy of a plugin directory entry pinned at the commit its record holds is not a move", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "directory-warm-held");
+  await stagePlugin(await demoCopy(fixture, RECORDED_COMMIT), "1.0.0");
+  const state = await stageDirectoryDemoAtRecordedPin(fixture);
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepStrictEqual(plan, { moves: [], holds: [], declines: [] });
+});
+
+test("GV-01 / BFILL-01: a grown plugin directory copy at the commit its record holds is a growth-only move", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "directory-warm-grown");
+  const copy = await demoCopy(fixture, RECORDED_COMMIT);
+  await stagePlugin(copy, "1.0.0");
+  await stageComponents(copy, ["skills"]);
+  const state = await stageDirectoryDemoAtRecordedPin(fixture);
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepStrictEqual(plan, {
+    moves: [
+      demoMove({
+        marketplace: PLUGIN_DIRECTORY,
+        toVersion: `1.0.0-${RECORDED_COMMIT.slice(0, 12)}`,
+        fromCommit: RECORDED_COMMIT,
+        toCommit: RECORDED_COMMIT,
+        revisionChanged: false,
+        grew: true,
+      }),
+    ],
+    holds: [],
+    declines: [],
+  });
+});
 
 test("D-10 / WCONV-01: a grown set whose candidate would drop components is declined for a clean record", async (t) => {
   // arrange
@@ -2558,6 +2651,7 @@ function appAndCore(core: Partial<PluginRecord> = {}): ExtensionState {
     addedFromCwd: "/work",
     manifestPath: "/work/tools/.claude-plugin/marketplace.json",
     marketplaceRoot: "/work/tools",
+    lastSuccessfulManifest: JSON.stringify({ name: "tools", plugins: [] }),
     plugins: {
       app: pluginRecord("/work/tools/app"),
       core: pluginRecord("/work/tools/core", core),

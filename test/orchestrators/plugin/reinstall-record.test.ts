@@ -6,6 +6,7 @@ import {
   reinstallOutcomeFromRun,
   reinstallReasonsFromError,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/reinstall-record.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   CleanupContextError,
   DependencyDeclarationsUnreadableError,
@@ -44,13 +45,19 @@ function oldRecord(overrides: Partial<PluginInstallRecord> = {}): PluginInstallR
     provenance: "explicit",
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-02T00:00:00.000Z",
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     ...overrides,
   };
 }
 
 function stateWith(record: PluginInstallRecord): ExtensionState {
   return {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       market: {
         name: "market",
@@ -58,6 +65,7 @@ function stateWith(record: PluginInstallRecord): ExtensionState {
         source: { kind: "path", path: "/market" },
         addedFromCwd: "/workspace",
         manifestPath: "/market/marketplace.json",
+        lastSuccessfulManifest: JSON.stringify({ name: "market", plugins: [] }),
         marketplaceRoot: "/market",
         plugins: { plugin: record },
       },

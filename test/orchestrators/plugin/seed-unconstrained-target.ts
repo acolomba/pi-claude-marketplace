@@ -22,7 +22,10 @@ import path from "node:path";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { saveState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -33,6 +36,12 @@ function installedRecord(resolvedSource: string): PluginStateRecord {
   return {
     version: "1.0.0",
     resolvedSource,
+    hookEntries: [],
+    mcpServerConfigs: [],
+    mcpBundle: false,
+    dependencyDisabled: false,
+    userConfig: null,
+    compatibilityBasis: "neutral",
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
     resources: { workflows: [], skills: [], prompts: [], agents: [], mcpServers: [], hooks: [] },
     enabled: true,
@@ -62,21 +71,19 @@ export async function seedUnconstrainedTarget(prefix: string): Promise<Unconstra
 
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(
-    manifestPath,
-    JSON.stringify({
-      name: "mp",
-      plugins: [
-        { name: "alpha", source: "./plugins/alpha" },
-        { name: "beta", source: "./plugins/beta", dependencies: ["gamma"] },
-      ],
-    }),
-  );
+  const catalog = JSON.stringify({
+    name: "mp",
+    plugins: [
+      { name: "alpha", source: "./plugins/alpha" },
+      { name: "beta", source: "./plugins/beta", dependencies: ["gamma"] },
+    ],
+  });
+  await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", cwd);
   await mkdir(locations.extensionRoot, { recursive: true });
   await saveState(locations.extensionRoot, {
-    schemaVersion: 2,
+    schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
@@ -85,6 +92,7 @@ export async function seedUnconstrainedTarget(prefix: string): Promise<Unconstra
         addedFromCwd: cwd,
         manifestPath,
         marketplaceRoot,
+        lastSuccessfulManifest: catalog,
         plugins: { alpha: installedRecord(alphaRoot), beta: installedRecord(betaRoot) },
       },
     },

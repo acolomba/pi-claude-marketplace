@@ -34,11 +34,10 @@
 // `profileFor("builtin").serverName(plugin, server)`, which has no trailing
 // `_`, and the stamped servers are the record's servers as
 // `recordedMcpServers` reads them for the registration step, the ones the
-// adapter blocks included. Info hands in that read as a port. For a record
-// that predates `mcpServerConfigs`, they are the servers the legacy reader
-// re-resolves (MREC-02). When the read answers `unreadable`, the step
-// registers none of them, and the stamped servers are the ones install wrote,
-// `resources.mcpServers`.
+// adapter blocks included (MREC-01). Info hands in that read as a port. When
+// the read answers `unreadable`, because the record's plugin root is outside
+// its sources (UF-1), the step registers none of them, and the stamped
+// servers are the ones install wrote, `resources.mcpServers`.
 //
 // BLT-05: under `builtin` the stamps run in a fixed order. A project row
 // reads `project not trusted` while Pi does not trust the project (D-MB-09).
@@ -170,7 +169,8 @@ function stampAdapterEntries(
   });
 }
 
-// MREC-02: the servers a record lists for Pi's built-in MCP, by declared name.
+// MREC-01: the servers a record lists for Pi's built-in MCP, by declared name:
+// its stored servers, or for an uncontained record the ones install wrote (UF-1).
 function builtinRecordedServers(
   record: PluginInstallRecord,
   recorded: RecordedMcpServers,
@@ -276,9 +276,10 @@ async function stampBuiltinEntries(
  * stamped. `projectRecord` is the same plugin's installation record in the
  * project scope; under pi-mcp-adapter it decides which servers of a user row
  * the project entry overrides. Under Pi's built-in MCP the registration
- * step's own decision does. `readServers` reads one record's MCP servers as
- * the registration step reads them (MREC-02); it is called only under Pi's
- * built-in MCP. The input is never mutated, and the row status, reasons and
+ * step's own decision does. `readServers` reads one record's stored MCP
+ * servers as the registration step reads them (MREC-01); an uncontained
+ * record stamps the servers install wrote (UF-1). It is called only under
+ * Pi's built-in MCP. The input is never mutated, and the row status, reasons and
  * severity are left as they are.
  */
 export async function withMcpServerStatus(

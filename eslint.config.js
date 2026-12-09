@@ -294,6 +294,13 @@ const IMPORT_DIRECTION_ZONES = [
     from: MARKETPLACE_LEDGERS,
     message: "D-v1.0-01-11: marketplace ledger modules must not import each other.",
   },
+  {
+    // RMV-07: the readers of what earlier releases wrote belong to reset alone.
+    target:
+      "./extensions/pi-claude-marketplace/{*.ts,!(orchestrators)/**,orchestrators/{*.ts,!(reset)/**}}",
+    from: "./extensions/pi-claude-marketplace/orchestrators/reset/legacy",
+    message: "RMV-07: only orchestrators/reset/ may import orchestrators/reset/legacy/.",
+  },
 ];
 
 /** BLOCK C: D-PL9-10, the package runner zone. */
@@ -529,11 +536,10 @@ export default tseslint.config(
     },
   },
   {
-    // IL-2 / IL-3 / OBS-01: the fallow rule pack (rule-packs/architecture.json)
-    // owns console discipline in the extension. It bans every console call
-    // except the console.warn in persistence/migrate.ts and the console.error
-    // in shared/debug-log.ts, and it holds each of those files to that one
-    // method. The base no-console warning would flag both sanctioned calls.
+    // IL-2 / OBS-01: the fallow rule pack (rule-packs/architecture.json) owns
+    // console discipline in the extension. It bans every console call except
+    // the console.error in shared/debug-log.ts, and it holds that file to that
+    // one method. The base no-console warning would flag the sanctioned call.
     files: ["extensions/pi-claude-marketplace/**/*.ts"],
     rules: { "no-console": "off" },
   },
@@ -744,7 +750,6 @@ export default tseslint.config(
       "no-console": "off",
       // Assertion checks also apply to test support that registers node:test cases.
       "sonarjs/assertions-in-tests": "error",
-      "sonarjs/no-empty-test-file": "error",
       "sonarjs/no-trivial-assertions": "error",
       "sonarjs/cognitive-complexity": "off",
       "sonarjs/no-identical-functions": "off",
@@ -752,6 +757,13 @@ export default tseslint.config(
       "sonarjs/no-nested-conditional": "off",
       "sonarjs/no-nested-template-literals": "off",
     },
+  },
+  {
+    // Only a test module must register a test. The rule reports every file
+    // under a test directory, support modules included, so it is on for the
+    // test modules alone.
+    files: ["test/**/*.test.ts"],
+    rules: { "sonarjs/no-empty-test-file": "error" },
   },
   {
     // These owners prove erased types with satisfies and @ts-expect-error.

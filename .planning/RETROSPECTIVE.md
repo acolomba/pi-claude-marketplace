@@ -2,9 +2,49 @@
 
 *A living document updated after each milestone. Lessons feed forward into future planning.*
 
+## Milestone: new-backwards-compatibility -- New Backwards Compatibility
+
+**Completed:** 2026-12-07 on `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0)
+**Phases:** 7 | **Plans:** 74 | **Requirements:** 24/24 | **Audit:** `tech_debt`, no blockers (integration 11/11, flows 2/2)
+
+### What Was Built
+
+- `/claude:plugin reset [--scope user|project] [--keep-data]` deletes the derived files of a scope and rebuilds them from the scope's config through `apply`'s step code. It reports one `Reset` cascade, then the `/reload` hint.
+- Reset also reads what earlier releases wrote: it writes a missing `claude-plugins.json` from old records, removes the marked `mcp.json` entries, the former saved workflows, and the pre-0.10 agent files.
+- `state.json` now carries one generation (`schemaVersion` 4). A load warns once for each scope of another generation and leaves it alone, and every command except `reset`, `help`, and `reload` refuses.
+- The conversion code is gone: migration, legacy readers, and the fallbacks for optional record fields. A lint zone lets only reset import its readers of what earlier releases wrote.
+- Docs and codebase maps describe the new model.
+- After the archive and before the PR, a quick batch made a bare `reset` reset only the scopes of another generation (D-NBC-11), always exported `CLAUDE_PROJECT_DIR` (D-NBC-12), added `{data kept}` to reset rows, made `browse` list each scope's own plugins, and added output-catalog entries and the PRD TC-9 amendment. The PR review added three scenarios and small style fixes.
+
+### What Worked
+
+- **A sandboxed run in real Pi before the audit.** It found two High bugs that the unit tests and scenarios had missed: argument completion crashed Pi in an old scope, and a bare `reset` failed the project rebuild when both scopes were old.
+- **Reset ran last on the old formats.** Phases 1 and 2 built reset and its legacy readers first, so Phases 3 to 6 could delete the conversion code with one place left that reads old data.
+- **Scenarios that fail without the change.** Thirteen scenarios pin the exact text a user reads for an old scope, each red on the tree before the generation flip.
+- **A written list of unsure decisions.** The decisions file kept each autonomous choice with its alternative, so the user could review them in one pass after the run.
+
+### What Was Inefficient
+
+- **Skipped plan checks and audits.** The plan checker was skipped for Phases 2 and 3 to save a long re-plan, and Phase 1 closed without its Nyquist and security audits.
+- **A flaky architecture test under load** (`ssh-git-host`) failed two of three local `npm run check` runs and had to be re-run.
+- **Review-driven rework after the archive.** The bare-`reset` default, the `CLAUDE_PROJECT_DIR` guard, and the output catalog were decided or finished after the milestone closed, so the archive needed a consistency sweep at PR time.
+- **A damaged `node_modules` in the main worktree** gave false ESLint and cucumber failures until the package was reinstalled.
+
+### Patterns Established
+
+- **One reader of old data.** Only reset's legacy readers may know what earlier releases wrote, and a lint rule enforces it.
+- **Generation gate at the edge.** One gate checks both scopes before any handler runs, with a short exempt list, instead of a check in each orchestrator.
+- **Fail closed on unreadable old state.** Reset refuses the scope and names the file to move aside, rather than skipping and carrying on.
+
+### Key Lessons
+
+- Run the real-Pi UAT before the audit, not after a green gate: gates and scenarios did not see either High bug.
+- A command's default scope is a user-facing decision. Ask for it during discuss, because changing it after the archive cost a quick batch and a decision row.
+- Closing a milestone before the PR is open leaves the PR number, the merge date, and late quick tasks to record. Run the consistency sweep when the PR opens.
+
 ## Milestone: system-git -- System Git
 
-**Completed:** 2026-12-01 on `features/system-git` (PR #342 open, no npm release yet; version stays 0.23.0, bump declined for now)
+**Completed:** 2026-12-01 on `features/system-git` (PR #342, merged to main 2026-12-01 as squash `87c4f0a3`; released in npm 0.24.0)
 **Phases:** 8 | **Plans:** 104 | **Tasks:** 274 | **Requirements:** 35/35 | **Audit:** `tech_debt`, no blockers (integration 8/8, flows 7/7); real-host, Windows, macOS, and other-git-build checks carried to the PR as `[system-git]` windows
 
 ### What Was Built
@@ -40,7 +80,7 @@
 
 ## Milestone: integration-rescope -- Integration Test Rescope
 
-**Completed:** 2026-11-23 on `claude/stoic-shannon-la9q7o` (pushed, no PR or npm release yet; version stays 0.23.0)
+**Completed:** 2026-11-23 on `claude/stoic-shannon-la9q7o` (PR #332, merged to main 2026-11-24 as squash `22040546`; released in npm 0.24.0)
 **Phases:** 9 (one inserted) | **Plans:** 26 | **Tasks:** 43 | **Requirements:** 22/22 | **Audit:** `tech_debt`, no blockers (integration 4/4, flows 3/3); seven phase reports closed with a stale-verification override
 
 ### What Was Built
@@ -83,7 +123,7 @@
 
 ## Milestone: parity-gaps -- Claude Code Parity Gaps and Defects
 
-**Completed:** 2026-11-17 on `features/gaps` (not yet pushed, no PR or npm release; version stays 0.23.0)
+**Completed:** 2026-11-17 on `features/gaps` (PR #324, merged to main 2026-11-17 as squash `1b33c7eb`; released in npm 0.24.0)
 **Phases:** 11 | **Plans:** 102 | **Tasks:** 105 | **Requirements:** 42/42 | **Audit:** `tech_debt`, no blockers (integration 9/9, flows 6/6); Phase 5 closed with a verification override (A9, Node 24, closes with the PR's CI); runtime UAT skipped by the user's choice
 
 ### What Was Built
@@ -124,7 +164,7 @@
 
 ## Milestone: behavioral-gaps -- Behavioral Coverage Gaps
 
-**Completed:** 2026-11-08 on `features/behavioral-gaps` (not yet pushed, no PR or npm release yet)
+**Completed:** 2026-11-08 on `features/behavioral-gaps` (PR #310, merged to main 2026-11-10 as squash `cfa62684`; released in npm 0.24.0)
 **Phases:** 16 | **Plans:** 36 | **Tasks:** 34 | **Requirements:** 34/34 | **Audit:** `tech_debt`, no blockers (integration 11/11, flows 16/16); phases 1, 4, and 6 closed with a stale-verification override
 
 ### What Was Built
@@ -164,7 +204,7 @@
 
 ## Milestone: mcp-builtin -- MCP Built-in
 
-**Completed:** 2026-11-05 on `features/mcp-builtin` (PR [#303](https://github.com/acolomba/pi-claude-marketplace/pull/303), version 0.23.0, not yet merged; closed autonomously, reviewed with the user on 2026-11-06)
+**Completed:** 2026-11-05 on `features/mcp-builtin` (PR [#303](https://github.com/acolomba/pi-claude-marketplace/pull/303), merged to main 2026-11-07 as squash `450c417e`, released as npm 0.23.0; closed autonomously, reviewed with the user on 2026-11-06)
 **Phases:** 6 | **Plans:** 55 | **Tasks:** 133 | **Requirements:** 31/31 | **Audit:** `tech_debt`, no blockers (integration 9/9, flows 8/8); Phase 2 closed with a verification override
 
 ### What Was Built
@@ -208,7 +248,7 @@
 
 ## Milestone: component-features -- Component Behavioral Tests
 
-**Completed:** 2026-11-03 on `claude/quirky-planck-hhm592` (first closed 2026-11-02, reopened the same day; PR [#295](https://github.com/acolomba/pi-claude-marketplace/pull/295), no npm release yet)
+**Completed:** 2026-11-03 on `claude/quirky-planck-hhm592` (first closed 2026-11-02, reopened the same day; PR [#295](https://github.com/acolomba/pi-claude-marketplace/pull/295), merged to main 2026-11-03 as squash `bdbb5f23`, released as npm 0.22.0)
 **Phases:** 8 | **Plans:** 65 | **Tasks:** 137 | **Requirements:** 62/62 | **Audit:** `tech_debt`, no blockers (integration 6/6, flows 5/5)
 
 ### What Was Built
@@ -256,7 +296,7 @@
 
 ## Milestone: plugin-lifecycle -- Marketplace and Plugin Lifecycle Backlog
 
-**Completed:** 2026-10-29 on `features/plugin-lifecycle-p11` (PR #290, not yet merged, no npm release)
+**Completed:** 2026-10-29 on `features/plugin-lifecycle-p11` (PR #290, merged to main 2026-10-30 as squash `f2954557`, released in npm 0.21.0)
 **Phases:** 11 | **Plans:** 80 | **Tasks:** 121 | **Requirements:** 64/64 | **Audit:** `tech_debt`, no blockers (integration 12/12, flows 10/10)
 
 ### What Was Built
@@ -299,7 +339,7 @@
 
 ## Milestone: lifecycle-coverage -- Plugin Lifecycle Behavioral Tests
 
-**Completed:** 2026-10-25 on `claude/plugin-lifecycle-coverage-b1d431` (not yet pushed, no npm release)
+**Completed:** 2026-10-25 on `claude/plugin-lifecycle-coverage-b1d431` (PR #274, merged to main 2026-10-26 as squash `eab57d73`, released in npm 0.21.0)
 **Phases:** 30 | **Plans:** 76 | **Requirements:** 104/104 | **Audit:** `tech_debt`, no blockers (integration 8/8, flows 8/8); override close (24 phase digests stale from post-verification doc edits)
 
 ### What Was Built
@@ -333,7 +373,7 @@
 
 ## Milestone: marketplace-features -- Marketplace Behavioral Tests (PR #271)
 
-**Completed:** 2026-10-21 on `features/cucumber-behavioral-tests` (not yet merged, no npm release)
+**Completed:** 2026-10-21 on `features/cucumber-behavioral-tests` (PR #271, merged to main 2026-10-22 as squash `5c367803`, released in npm 0.21.0)
 **Phases:** 14 (1-10, with 3.1-3.4 inserted) | **Plans:** 82 | **Tasks:** 183 | **Requirements:** 97/97 | **Audit:** `tech_debt`, no blockers (integration 9/9, flows 5/6); override close (one deferred todo)
 
 ### What Was Built
@@ -367,7 +407,7 @@
 
 ## Milestone: json-output -- Mode-Keyed Presentation Strategies
 
-**Completed:** 2026-10-11 on `features/json` (not yet merged, no npm release)
+**Completed:** 2026-10-11 on `features/json` (PR #251, merged to main 2026-10-11 as squash `0e45ffd9`, released in npm 0.21.0)
 **Phases:** 9 (1-9) | **Plans:** 50 | **Tasks:** 72 | **Requirements:** 36/36 | **Audit:** `tech_debt`, no blockers (15/15 seams, 8/8 flows); override close (phases 1-7 digests stale by 08 D-12)
 
 ### What Was Built
@@ -437,7 +477,7 @@
 
 ## Milestone: any-git-host -- Any Git Host
 
-**Completed:** 2026-09-30 on `features/git-hosts` (workstream `git-hosts`; merged to main in PR #221 as `a0d3aef1`, no npm release yet)
+**Completed:** 2026-09-30 on `features/git-hosts` (workstream `git-hosts`; merged to main in PR #221 as `a0d3aef1`, released in npm 0.20.0)
 **Phases:** 3 (1-3) | **Plans:** 11 | **Tasks:** 29 | **Requirements:** 10/10 | **Audit:** passed (no blockers; 3/3 phases, 10/10 wired, 5/5 flows) -- first `tech_debt`; the review debt (GHRED-01, GHADD-01) was closed in PR #231
 
 ### What Was Built
@@ -468,7 +508,7 @@
 
 ## Milestone: workflows-replay -- Workflow Bridge Replay onto main
 
-**Completed:** 2026-09-21 on `features/workflow` (workstream `workflows`; unmerged, no npm release yet)
+**Completed:** 2026-09-21 on `features/workflow` (workstream `workflows`; merged to main 2026-09-24 via PR #205, released in npm 0.20.0)
 **Phases:** 9 (109-117) | **Plans:** 39 | **Tasks:** 83 | **Requirements:** 46/46 | **Tests:** 7,178 unit + 36 integration, 0 failures at close | **Audit:** tech_debt (no blockers; 9/9 phases, integration clean, 4/4 flows) -- debt cleared or carried before the archive
 
 ### What Was Built
@@ -506,7 +546,7 @@
 - Notable: the close's four parallel sonnet re-verifications took 6-7 minutes each and ~90-175k tokens apiece; the one gaps-only re-run took 2 minutes. The full `npm run check` chain is ~15 minutes and was run once, detached.
 ## Milestone: v1.20 transitive-dependencies
 
-**Completed:** 2026-09-24; merged to main 2026-10-01 via PR #198 (no npm release)
+**Completed:** 2026-09-24; merged to main 2026-10-01 via PR #198 (released in npm 0.20.0)
 **Phases:** 12 | **Plans:** 55 | **Tasks:** 94 | **Requirements:** 45/45
 **Gate:** 7,760 unit tests, 63 integration tests, 100% aggregate production
 coverage in a clean checkout; audit `tech_debt`, one deferred live UAT subcase
@@ -565,7 +605,7 @@ coverage in a clean checkout; audit `tech_debt`, one deferred live UAT subcase
 
 ## Milestone: test-backlog -- Test Backlog
 
-**Shipped:** 2026-09-18 (no npm release -- internal quality milestone)
+**Shipped:** 2026-09-18 (merged to main 2026-09-20 as PR #202; in npm 0.19.0 -- internal quality milestone)
 **Phases:** 8 (1-8) | **Plans:** 65 | **Tasks:** 127 | **Requirements:** 18/18 | **Tests:** 6,900 unit + 32 integration + 14 e2e, 0 failures | **Audit:** tech_debt (no blockers; 8/8 phases, 9/9 integration paths, 2/2 flows)
 
 ### What Was Built
@@ -605,7 +645,7 @@ coverage in a clean checkout; audit `tech_debt`, one deferred live UAT subcase
 
 ## Milestone: refine-unit-tests -- Refine Unit Tests
 
-**Shipped:** 2026-09-13 (no npm release -- internal quality milestone)
+**Shipped:** 2026-09-13 (merged to main 2026-09-13 as PR #181; in npm 0.19.0 -- internal quality milestone)
 **Phases:** 9 (1-9) | **Plans:** 213 | **Tasks:** 412 | **Requirements:** 30/30 | **Tests:** 5,971 unit + 32 integration, 0 failures | **Audit:** tech_debt (no blockers; 9/9 phases, 6/6 integration seams) | **Sonar:** 0 open issues on PR #181, down from 38
 
 ### What Was Built
@@ -648,7 +688,7 @@ coverage in a clean checkout; audit `tech_debt`, one deferred live UAT subcase
 
 ## Milestone: v1.19 -- Unit Test Refactor
 
-**Shipped:** 2026-09-04 (no npm release -- internal quality milestone)
+**Shipped:** 2026-09-04 (merged to main 2026-09-04 as PR #167; in npm 0.18.2 -- internal quality milestone)
 **Phases:** 10 (108-117) | **Plans:** 220 | **Tasks:** 317 | **Requirements:** 48/48 | **Tests:** 5,144 unit across 295 suites + 31 integration, 0 failures on BOTH Node v22.22.2 and v26.8.1 | **Audit:** tech_debt (no blockers; 10/10 phases, 5/5 integration seams, all ten phases `nyquist_compliant: true`)
 
 ### What Was Built
@@ -787,7 +827,7 @@ coverage in a clean checkout; audit `tech_debt`, one deferred live UAT subcase
 
 ## Milestone: v1.17 -- env-parity
 
-**Shipped:** 2026-08-05 (target npm 0.13.0; release pending PR #115 merge)
+**Shipped:** 2026-08-05 (npm 0.13.0; PR #115 merged 2026-08-05)
 **Phases:** 5 (90-94) | **Plans:** 9 | **Tasks:** 23 | **Requirements:** 14/14 (SENV-01..03, PENV-01, HENV-01/02, MENV-01..04, SUB-01/02, DOC-06/07) | **Tests:** full unit suite green + live-Pi UAT on all five phases | **Audit:** passed (9/9 integration seams, 5/5 E2E flows)
 
 ### What Was Built
@@ -828,7 +868,7 @@ coverage in a clean checkout; audit `tech_debt`, one deferred live UAT subcase
 
 ## Milestone: v1.16 -- stop-hooks
 
-**Shipped:** 2026-07-31 (target npm 0.12.0; release pending)
+**Shipped:** 2026-07-31 (npm 0.12.0; PR #109 merged 2026-07-31)
 **Phases:** 3 (87-89) | **Plans:** 11 | **Tasks:** 22 | **Requirements:** 15/15 (ADMIT-01/02, FLOOR-01, STOP-01..07, SFAIL-01..03, DOC-04/05) | **Tests:** full unit suite green (~3144) + 85 targeted dispatcher tests + live-Pi canary UAT 4/4
 
 ### What Was Built

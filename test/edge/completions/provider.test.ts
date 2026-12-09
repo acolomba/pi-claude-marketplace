@@ -265,6 +265,7 @@ test("TC-1 offers the whole top-level vocabulary at an empty prefix, in declarat
     { label: "info", value: "info " },
     { label: "pending", value: "pending " },
     { label: "apply", value: "apply " },
+    { label: "reset", value: "reset " },
     { label: "autoapply", value: "autoapply " },
     { label: "enable", value: "enable " },
     { label: "disable", value: "disable " },
@@ -287,6 +288,7 @@ test("TC-1 offers reload beside reinstall (RELOADCMD-D1)", async (t) => {
   // assert
   assert.deepStrictEqual(suggestions, [
     { label: "reinstall", value: "reinstall " },
+    { label: "reset", value: "reset " },
     { label: "reload", value: "reload " },
   ]);
 });
@@ -592,6 +594,24 @@ test("TC-3 offers only scope and preview flags for standalone prune", async (t) 
       label: "--dry-run",
       value: "prune --dry-run ",
       description: "Preview dependency plugins that prune would remove",
+    },
+  ]);
+});
+
+test("TC-3 offers the scope and keep-data flags for reset (RST-01)", async (t) => {
+  // arrange
+  const { completionCache, resolver } = await seedResolver(t, "flags-reset");
+
+  // act
+  const suggestions = await getArgumentCompletions("reset -", resolver, completionCache);
+
+  // assert
+  assert.deepStrictEqual(suggestions, [
+    { label: "--scope", value: "reset --scope ", description: "Scope: user or project" },
+    {
+      label: "--keep-data",
+      value: "reset --keep-data ",
+      description: "Keep the scope's plugin data; data/_shared is always kept",
     },
   ]);
 });

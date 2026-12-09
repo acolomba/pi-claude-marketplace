@@ -96,6 +96,7 @@ export function hasInvalidConfigLayer(outcome: ScopeLoadOutcome): boolean {
  * The outer maps are built through a `Map`, and the base entry is read back
  * from it, so a JSON key such as `__proto__` stays an own entry.
  */
+// fallow-ignore-next-line unused-export -- loadMergedScopeConfig below composes it in production, and the planner and config tests build merged configs with it.
 export function mergeScopeConfigs(base: ScopeConfig, local: ScopeConfig): MergedConfig {
   const baseMps = base.marketplaces ?? {};
   const localMps = local.marketplaces ?? {};
