@@ -25,6 +25,8 @@
  * resource, and a Pi that serves the next scenario must be a new process.
  */
 
+// fallow-ignore-file unused-class-member -- step definitions and harness modules reach an instance through a scenario world field or an interface type, and fallow does not resolve such a receiver to this class.
+
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";

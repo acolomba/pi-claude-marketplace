@@ -12,6 +12,8 @@
  * the tarball the registry serves. This module registers nothing.
  */
 
+// fallow-ignore-file unused-class-member -- step definitions and harness modules reach an instance through a scenario world field or an interface type, and fallow does not resolve such a receiver to this class.
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
