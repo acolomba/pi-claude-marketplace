@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Internal: a test of the ssh stand-in no longer fails at random. (#356)
+
 ## [0.24.0] - 2026-12-08
 
 - New `/claude:plugin reset [--scope user|project] [--keep-data]` deletes what the extension built for a scope and builds it again from the scope's config files. After you upgrade, run it in your first session, then `/reload`. (#353)
