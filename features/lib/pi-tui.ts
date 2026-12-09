@@ -6,6 +6,8 @@
  * cleanup. It deliberately does not parse the RPC JSON protocol.
  */
 
+// fallow-ignore-file unused-class-member -- step definitions and harness modules reach an instance through a scenario world field or an interface type, and fallow does not resolve such a receiver to this class.
+
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 

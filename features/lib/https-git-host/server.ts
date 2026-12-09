@@ -19,6 +19,8 @@
  * host with no arm and no file.
  */
 
+// fallow-ignore-file unused-class-member -- step definitions and harness modules reach an instance through a scenario world field or an interface type, and fallow does not resolve such a receiver to this class.
+
 import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
