@@ -2710,7 +2710,9 @@ The cross-extension contract (#443 / #453) was read at changelog and export
 level only, not at the event-contract level. "Declined" therefore rests on the
 persistence argument, which holds regardless of what that contract says.
 
-## FLOOR-01: bank pi 0.84.3 (#8424) as floor-bump justification, do not bump for it alone
+## ~~FLOOR-01: bank pi 0.84.3 (#8424) as floor-bump justification, do not bump for it alone~~ -- CLOSED
+
+Closed 2026-12-12 by the amendment of D-PFL-01. Every Pi that this extension supports has the 0.84.3 fix, because the floor passed 0.84.3 with D-PG1-15 (Pi 1.5.1) and is now Pi 1.9.1.
 
 Surfaced by the upstream release review covering 2026-08-18..2026-08-25.
 

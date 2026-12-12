@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- This extension now needs Pi 1.9.1 or newer. Update Pi first if yours is older.
+
+  - Under Pi's built-in MCP, a plugin tool with a parameter name that model providers reject no longer makes every request fail.
+  - Under Pi's built-in MCP, `/reload` and exit no longer hang on a plugin stdio server whose launcher exited but left a process running.
+
 - Internal: a SessionEnd hook test no longer starts an extra session first. (#360)
 
 - This extension now needs Pi 1.8.0 or newer. Update Pi first if yours is older. (#358)
