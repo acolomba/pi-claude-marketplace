@@ -171,11 +171,13 @@ const ACME_ONLY_BYTES = `{
       "directTools": "search",
       "toolPrefix": "mcp",
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         }
       }
     }
@@ -275,10 +277,15 @@ describe("prepareStageMcpServers", () => {
           toolPrefix: "mcp",
           requestTimeoutMs: 1800000,
           lifecycle: "lazy-keep-alive",
+          openUi: false,
           _piClaudeMarketplace: {
             plugin: "acme",
             marketplace: "catalog",
-            defaultFields: { requestTimeoutMs: 1800000, lifecycle: "lazy-keep-alive" },
+            defaultFields: {
+              requestTimeoutMs: 1800000,
+              lifecycle: "lazy-keep-alive",
+              openUi: false,
+            },
           },
         },
       },
@@ -628,11 +635,13 @@ describe("prepareStageMcpServers", () => {
         '      "directTools": "search",',
         '      "toolPrefix": "mcp",',
         '      "requestTimeoutMs": 300000,',
+        '      "openUi": false,',
         '      "_piClaudeMarketplace": {',
         '        "plugin": "acme",',
         '        "marketplace": "catalog",',
         '        "defaultFields": {',
-        '          "requestTimeoutMs": 300000',
+        '          "requestTimeoutMs": 300000,',
+        '          "openUi": false',
         "        }",
         "      }",
         "    }",
@@ -790,10 +799,11 @@ describe("prepareStageMcpServers", () => {
           directTools: "search",
           toolPrefix: "mcp",
           requestTimeoutMs: 300000,
+          openUi: false,
           _piClaudeMarketplace: {
             plugin: "acme",
             marketplace: "catalog",
-            defaultFields: { requestTimeoutMs: 300000 },
+            defaultFields: { requestTimeoutMs: 300000, openUi: false },
           },
         },
       },
@@ -846,10 +856,11 @@ describe("prepareStageMcpServers", () => {
           directTools: "search",
           toolPrefix: "mcp",
           requestTimeoutMs: 300000,
+          openUi: false,
           _piClaudeMarketplace: {
             plugin: "acme",
             marketplace: "catalog",
-            defaultFields: { requestTimeoutMs: 300000 },
+            defaultFields: { requestTimeoutMs: 300000, openUi: false },
           },
         },
       },
@@ -1240,11 +1251,13 @@ describe("prepareStageMcpServers", () => {
       "toolPrefix": "mcp",
       "disabled": true,
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         },
         "keptOverride": {
           "disabled": true
@@ -1295,12 +1308,14 @@ describe("prepareStageMcpServers", () => {
       "disabled": true,
       "requestTimeoutMs": 1800000,
       "lifecycle": "lazy-keep-alive",
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
           "requestTimeoutMs": 1800000,
-          "lifecycle": "lazy-keep-alive"
+          "lifecycle": "lazy-keep-alive",
+          "openUi": false
         },
         "keptOverride": {
           "disabled": true,
@@ -1353,11 +1368,13 @@ describe("prepareStageMcpServers", () => {
       "toolPrefix": "mcp",
       "disabled": true,
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         },
         "keptOverride": {
           "disabled": true
@@ -1394,11 +1411,13 @@ describe("prepareStageMcpServers", () => {
       "toolPrefix": "mcp",
       "disabled": true,
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         },
         "keptOverride": {
           "disabled": true,
@@ -1504,10 +1523,11 @@ describe("prepareStageMcpServers", () => {
           disabled: false,
           trace: true,
           requestTimeoutMs: 300000,
+          openUi: false,
           _piClaudeMarketplace: {
             plugin: "acme",
             marketplace: "catalog",
-            defaultFields: { requestTimeoutMs: 300000 },
+            defaultFields: { requestTimeoutMs: 300000, openUi: false },
             keptOverride: { disabled: false },
           },
         },
@@ -1553,10 +1573,11 @@ describe("prepareStageMcpServers", () => {
           toolPrefix: "mcp",
           approveTools: ["read"],
           requestTimeoutMs: 300000,
+          openUi: false,
           _piClaudeMarketplace: {
             plugin: "acme",
             marketplace: "catalog",
-            defaultFields: { requestTimeoutMs: 300000 },
+            defaultFields: { requestTimeoutMs: 300000, openUi: false },
           },
         },
       },
@@ -1595,10 +1616,11 @@ describe("prepareStageMcpServers", () => {
             directTools: "search",
             toolPrefix: "mcp",
             requestTimeoutMs: 300000,
+            openUi: false,
             _piClaudeMarketplace: {
               plugin: "acme",
               marketplace: "catalog",
-              defaultFields: { requestTimeoutMs: 300000 },
+              defaultFields: { requestTimeoutMs: 300000, openUi: false },
             },
           },
         },
@@ -1659,11 +1681,13 @@ describe("prepareStageMcpServers", () => {
       "toolPrefix": "mcp",
       "disabled": true,
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         },
         "keptOverride": {
           "disabled": true,
@@ -1716,11 +1740,13 @@ describe("prepareStageMcpServers", () => {
       "directTools": "search",
       "toolPrefix": "mcp",
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         }
       }
     }
@@ -1753,12 +1779,16 @@ describe("prepareStageMcpServers", () => {
       "directTools": "search",
       "toolPrefix": "mcp",
       "disabled": true,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "pluginSetFields": [
           "requestTimeoutMs"
         ],
+        "defaultFields": {
+          "openUi": false
+        },
         "keptOverride": {
           "requestTimeoutMs": 5000,
           "disabled": true
@@ -1921,11 +1951,13 @@ describe("prepareStageMcpServers", () => {
       "directTools": "search",
       "toolPrefix": "mcp",
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         }
       }
     }
@@ -1959,11 +1991,13 @@ describe("prepareStageMcpServers", () => {
       "toolPrefix": "mcp",
       "disabled": true,
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         }
       }
     }
@@ -1999,11 +2033,13 @@ describe("prepareStageMcpServers", () => {
       "toolPrefix": "mcp",
       "disabled": true,
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         },
         "keptOverride": {
           "disabled": true
@@ -2083,10 +2119,15 @@ describe("prepareStageMcpServers", () => {
           toolPrefix: "mcp",
           requestTimeoutMs: 1800000,
           lifecycle: "lazy-keep-alive",
+          openUi: false,
           _piClaudeMarketplace: {
             plugin: "acme",
             marketplace: "catalog",
-            defaultFields: { requestTimeoutMs: 1800000, lifecycle: "lazy-keep-alive" },
+            defaultFields: {
+              requestTimeoutMs: 1800000,
+              lifecycle: "lazy-keep-alive",
+              openUi: false,
+            },
           },
         },
       },
@@ -2153,10 +2194,15 @@ describe("prepareStageMcpServers", () => {
           toolPrefix: "mcp",
           requestTimeoutMs: 1800000,
           lifecycle: "lazy-keep-alive",
+          openUi: false,
           _piClaudeMarketplace: {
             plugin: "hello",
             marketplace: "catalog",
-            defaultFields: { requestTimeoutMs: 1800000, lifecycle: "lazy-keep-alive" },
+            defaultFields: {
+              requestTimeoutMs: 1800000,
+              lifecycle: "lazy-keep-alive",
+              openUi: false,
+            },
           },
         },
       },
@@ -2745,10 +2791,11 @@ describe("prepareStageMcpServers", () => {
           directTools: "search",
           toolPrefix: "mcp",
           requestTimeoutMs: 300000,
+          openUi: false,
           _piClaudeMarketplace: {
             plugin: "hello",
             marketplace: "catalog",
-            defaultFields: { requestTimeoutMs: 300000 },
+            defaultFields: { requestTimeoutMs: 300000, openUi: false },
           },
         },
       },
@@ -2789,11 +2836,13 @@ describe("prepareStageMcpServers", () => {
       "directTools": "search",
       "toolPrefix": "mcp",
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         }
       }
     },
@@ -2802,11 +2851,13 @@ describe("prepareStageMcpServers", () => {
       "directTools": "search",
       "toolPrefix": "mcp",
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         }
       }
     }
@@ -2914,11 +2965,13 @@ describe("prepareStageMcpServers", () => {
       "directTools": "search",
       "toolPrefix": "mcp",
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         }
       }
     }
@@ -3072,11 +3125,13 @@ describe("prepareStageMcpServers", () => {
       "directTools": "search",
       "toolPrefix": "mcp",
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         }
       }
     }
@@ -3137,11 +3192,13 @@ describe("prepareStageMcpServers", () => {
       "directTools": "search",
       "toolPrefix": "mcp",
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         }
       }
     }
@@ -3172,11 +3229,13 @@ describe("prepareStageMcpServers", () => {
       "directTools": "search",
       "toolPrefix": "mcp",
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         }
       }
     }
@@ -3560,12 +3619,14 @@ describe("commitPreparedMcp", () => {
       "toolPrefix": "mcp",
       "requestTimeoutMs": 1800000,
       "lifecycle": "lazy-keep-alive",
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
           "requestTimeoutMs": 1800000,
-          "lifecycle": "lazy-keep-alive"
+          "lifecycle": "lazy-keep-alive",
+          "openUi": false
         }
       }
     }
@@ -3749,12 +3810,14 @@ describe("replacePreparedMcp", () => {
       "toolPrefix": "mcp",
       "requestTimeoutMs": 1800000,
       "lifecycle": "lazy-keep-alive",
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "acme",
         "marketplace": "catalog",
         "defaultFields": {
           "requestTimeoutMs": 1800000,
-          "lifecycle": "lazy-keep-alive"
+          "lifecycle": "lazy-keep-alive",
+          "openUi": false
         }
       }
     }

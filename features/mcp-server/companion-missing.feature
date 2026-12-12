@@ -98,11 +98,11 @@ Feature: MCP server companion missing
     When pi-mcp-adapter finishes listing the tools of the stub mcp server "stub" of the plugin "demo"
     When the user prompts "call the stub"
     Then the stub mcp server "stub" of the plugin "demo" receives these messages:
-      | kind         | method                    | params                                                                                                                                                                                                                                                          |
-      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}},"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
-      | notification | notifications/initialized |                                                                                                                                                                                                                                                                 |
-      | request      | tools/list                |                                                                                                                                                                                                                                                                 |
-      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 1}","progressToken":2}}                                                                                                                                             |
+      | kind         | method                    | params                                                                                                                                                                  |
+      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
+      | notification | notifications/initialized |                                                                                                                                                                         |
+      | request      | tools/list                |                                                                                                                                                                         |
+      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 1}","progressToken":2}}                                                     |
     Then the model receives these calls:
       | call | role        | text                                                                        |
       | 1    | user        | call the stub                                                               |

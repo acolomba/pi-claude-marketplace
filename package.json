@@ -63,7 +63,7 @@
     "@earendil-works/pi-tui": "*",
     "@quintinshaw/pi-dynamic-workflows": ">=3.15.0",
     "pi-mcp-adapter": ">=7.0.1",
-    "pi-subagents": ">=0.88.1",
+    "pi-subagents": ">=0.89.2",
     "typebox": "*"
   },
   "peerDependenciesMeta": {

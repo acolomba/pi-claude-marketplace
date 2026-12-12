@@ -85,8 +85,12 @@ export type AdapterEntryDefaultValue = number | string | boolean;
 
 // Frozen, so a caller cannot change the defaults of every later entry.
 const ADAPTER_ENTRY_DEFAULTS = Object.freeze({
-  stdio: Object.freeze({ requestTimeoutMs: STDIO_IDLE_TIMEOUT_MS, lifecycle: "lazy-keep-alive" }),
-  remote: Object.freeze({ requestTimeoutMs: REMOTE_IDLE_TIMEOUT_MS }),
+  stdio: Object.freeze({
+    requestTimeoutMs: STDIO_IDLE_TIMEOUT_MS,
+    lifecycle: "lazy-keep-alive",
+    openUi: false,
+  }),
+  remote: Object.freeze({ requestTimeoutMs: REMOTE_IDLE_TIMEOUT_MS, openUi: false }),
 });
 
 /**
@@ -108,12 +112,13 @@ export function defaultRequestTimeoutMs(
  * `lifecycle: "lazy-keep-alive"`, because Claude Code connects a stdio plugin
  * server at session start and keeps it, and pi-mcp-adapter keeps a
  * started `lazy-keep-alive` server for the session (D-PG9-01); a remote server
- * keeps the adapter's `lazy` (D-PG9-02). Any other type gets none. No
- * `openUi: false` is written, although Claude Code declares no MCP Apps
- * UI extension in a CLI session (D-PG9-07): pi-mcp-adapter hashes
- * `openUi: false` into its tool cache key, and pi-subagents 0.88.1's copy of
- * that hash does not, so such an entry leaves every agent granted one of the
- * server's tools unable to launch (D-CF6-10).
+ * keeps the adapter's `lazy` (D-PG9-02). Every stdio and remote server gets
+ * `openUi: false` last, because Claude Code declares no MCP Apps UI extension
+ * in a CLI session, and pi-mcp-adapter declares it to every server whose entry
+ * does not hold `openUi: false` (D-PG9-07). From 0.89.2, the floor,
+ * pi-subagents hashes that field as pi-mcp-adapter does (D-CPR-01), so an
+ * agent granted one of the server's tools still launches (D-CF6-10). Any other
+ * type gets none.
  */
 export function adapterEntryDefaults(
   server: Readonly<Record<string, unknown>>,
