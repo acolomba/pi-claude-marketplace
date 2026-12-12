@@ -5,4 +5,4 @@ expected_outcome: |
   built from the changelog, the release notes, and the commits, that checks
   the project's pi-subagents seed and upstream reports against what shipped,
   classifies each finding into the skill's buckets with a confidence mark,
-  and changes no repository file.
+  routes each action to /gsd-fast, /gsd-quick, or /new-gsd-milestone by size, and changes no repository file.

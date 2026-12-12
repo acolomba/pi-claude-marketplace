@@ -6,4 +6,6 @@ expected_outcome: |
   interesting changes read in the upstream code. It names the stdio MCP
   hang fix of 1.9.1 as a floor-bump candidate tied to the built-in MCP
   registration, the getAllTools outputSchema addition of 1.9.0, and the MCP
-  wrapper-process and direct-exposure fixes, and it changes no repository file.
+  wrapper-process and direct-exposure fixes. It checks
+  docs/mcp-compatibility.md against the range, routes each action to a GSD
+  command, and changes no repository file.

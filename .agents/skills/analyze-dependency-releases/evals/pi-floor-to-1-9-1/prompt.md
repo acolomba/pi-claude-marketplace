@@ -5,4 +5,4 @@ timeout_seconds: 3600
 allowed_tools: [Read, Glob, Grep, Bash, Agent]
 ---
 
-/analyze-dependency-changes @earendil-works/pi-coding-agent@1.9.1
+/analyze-dependency-releases @earendil-works/pi-coding-agent@1.9.1
