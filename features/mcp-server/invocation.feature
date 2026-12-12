@@ -25,11 +25,11 @@ Feature: MCP server invocation
       | Done. |      |                                                                    |
     When the user prompts "call the stub"
     Then the stub mcp server "stub" of the plugin "demo" receives these messages:
-      | kind         | method                    | params                                                                                                                                                                                                                                                          |
-      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}},"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
-      | notification | notifications/initialized |                                                                                                                                                                                                                                                                 |
-      | request      | tools/list                |                                                                                                                                                                                                                                                                 |
-      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 1}","progressToken":2}}                                                                                                                                             |
+      | kind         | method                    | params                                                                                                                                                                  |
+      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
+      | notification | notifications/initialized |                                                                                                                                                                         |
+      | request      | tools/list                |                                                                                                                                                                         |
+      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 1}","progressToken":2}}                                                     |
     Then the model receives these calls:
       | call | role        | text                                                                        |
       | 1    | user        | call the stub                                                               |
@@ -155,11 +155,11 @@ Feature: MCP server invocation
       | 3    | assistant   | tool call mcp__plugin_demo_stub__echo {"text":"direct"}                       |
       | 3    | tool result | mcp__plugin_demo_stub__echo returned: echo:direct                             |
     Then the stub mcp server "stub" of the plugin "demo" receives these messages:
-      | kind         | method                    | params                                                                                                                                                                                                                                                          |
-      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}},"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
-      | notification | notifications/initialized |                                                                                                                                                                                                                                                                 |
-      | request      | tools/list                |                                                                                                                                                                                                                                                                 |
-      | request      | tools/call                | {"name":"echo","arguments":{"text":"direct"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 2}","progressToken":2}}                                                                                                                                           |
+      | kind         | method                    | params                                                                                                                                                                  |
+      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
+      | notification | notifications/initialized |                                                                                                                                                                         |
+      | request      | tools/list                |                                                                                                                                                                         |
+      | request      | tools/call                | {"name":"echo","arguments":{"text":"direct"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 2}","progressToken":2}}                                                   |
 
   @adapter-only
   Scenario: A call to a tool the plugin's server does not list is never sent to the server
@@ -186,10 +186,10 @@ Feature: MCP server invocation
       | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_stub__missing","args":{"text":"ping"}}                                    |
       | 2    | tool result | mcp returned: no tool mcp__plugin_demo_stub__missing\nserver plugin_demo_stub_ tools: mcp__plugin_demo_stub__echo |
     Then the stub mcp server "stub" of the plugin "demo" receives these messages:
-      | kind         | method                    | params                                                                                                                                                                                                                                                          |
-      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}},"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
-      | notification | notifications/initialized |                                                                                                                                                                                                                                                                 |
-      | request      | tools/list                |                                                                                                                                                                                                                                                                 |
+      | kind         | method                    | params                                                                                                                                                                  |
+      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
+      | notification | notifications/initialized |                                                                                                                                                                         |
+      | request      | tools/list                |                                                                                                                                                                         |
 
   @builtin-only
   Scenario: A search for a tool the plugin's server does not list loads nothing and sends the server no call (BLT-01)

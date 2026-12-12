@@ -37,12 +37,14 @@ Feature: MCP server configuration
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           },
@@ -51,11 +53,13 @@ Feature: MCP server configuration
             "directTools": "search",
             "toolPrefix": "mcp",
             "requestTimeoutMs": 300000,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "requestTimeoutMs": 300000
+                "requestTimeoutMs": 300000,
+                "openUi": false
               }
             }
           }
@@ -90,12 +94,14 @@ Feature: MCP server configuration
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           },
@@ -109,12 +115,14 @@ Feature: MCP server configuration
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           },
@@ -124,11 +132,13 @@ Feature: MCP server configuration
             "directTools": "search",
             "toolPrefix": "mcp",
             "requestTimeoutMs": 300000,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "requestTimeoutMs": 300000
+                "requestTimeoutMs": 300000,
+                "openUi": false
               }
             }
           },
@@ -137,11 +147,13 @@ Feature: MCP server configuration
             "directTools": "search",
             "toolPrefix": "mcp",
             "requestTimeoutMs": 300000,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "requestTimeoutMs": 300000
+                "requestTimeoutMs": 300000,
+                "openUi": false
               }
             }
           }
@@ -606,11 +618,11 @@ Feature: MCP server configuration
       | Done. |      |                                                                   |
     When the user prompts "call the stub"
     Then the stub mcp server "root" of the plugin "{home}/marketplaces/fixtures/plugins/demo" receives these messages:
-      | kind         | method                    | params                                                                                                                                                                                                                                                          |
-      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}},"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_root_","version":"1.0.0"}} |
-      | notification | notifications/initialized |                                                                                                                                                                                                                                                                 |
-      | request      | tools/list                |                                                                                                                                                                                                                                                                 |
-      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 1}","progressToken":2}}                                                                                                                                             |
+      | kind         | method                    | params                                                                                                                                                                  |
+      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_root_","version":"1.0.0"}} |
+      | notification | notifications/initialized |                                                                                                                                                                         |
+      | request      | tools/list                |                                                                                                                                                                         |
+      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 1}","progressToken":2}}                                                     |
     Then the model receives these calls:
       | call | role        | text                                                                        |
       | 1    | user        | call the stub                                                               |
@@ -766,12 +778,14 @@ Feature: MCP server configuration
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -808,11 +822,13 @@ Feature: MCP server configuration
             "directTools": "search",
             "toolPrefix": "mcp",
             "requestTimeoutMs": 300000,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "requestTimeoutMs": 300000
+                "requestTimeoutMs": 300000,
+                "openUi": false
               }
             }
           }
@@ -866,12 +882,14 @@ Feature: MCP server configuration
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -913,11 +931,13 @@ Feature: MCP server configuration
             "directTools": "search",
             "toolPrefix": "mcp",
             "requestTimeoutMs": 300000,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "requestTimeoutMs": 300000
+                "requestTimeoutMs": 300000,
+                "openUi": false
               }
             }
           }

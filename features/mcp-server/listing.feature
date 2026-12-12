@@ -35,10 +35,10 @@ Feature: MCP server listing
       | 1    | pi_claude_marketplace_list, pi_claude_marketplace_plugin_list                              |
       | 2    | mcp__plugin_demo_stub__echo, pi_claude_marketplace_list, pi_claude_marketplace_plugin_list |
     Then the stub mcp server "stub" of the plugin "demo" receives these messages:
-      | kind         | method                    | params                                                                                                                                                                                                                                                          |
-      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}},"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
-      | notification | notifications/initialized |                                                                                                                                                                                                                                                                 |
-      | request      | tools/list                |                                                                                                                                                                                                                                                                 |
+      | kind         | method                    | params                                                                                                                                                                  |
+      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
+      | notification | notifications/initialized |                                                                                                                                                                         |
+      | request      | tools/list                |                                                                                                                                                                         |
 
   @builtin-only
   Scenario: A search through pi's tool search activates the plugin's tool under Claude Code's name (BLT-01)

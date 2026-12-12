@@ -62,8 +62,12 @@ describe("adapterEntryDefaults", () => {
   const stdioDefaults = [
     ["requestTimeoutMs", 1_800_000],
     ["lifecycle", "lazy-keep-alive"],
+    ["openUi", false],
   ];
-  const remoteDefaults = [["requestTimeoutMs", 300_000]];
+  const remoteDefaults = [
+    ["requestTimeoutMs", 300_000],
+    ["openUi", false],
+  ];
   for (const { title, server, defaults } of [
     {
       title: "D-PG9-01: a server without a type stays for the session",
@@ -119,10 +123,7 @@ describe("adapterEntryDefaults", () => {
     );
   });
 
-  // pi-mcp-adapter hashes `openUi: false` into its tool cache key and
-  // pi-subagents' copy of that hash does not, so an entry holding it
-  // leaves an agent granted the server's tools unable to launch (D-CF6-10).
-  test("D-PG9-07: no transport's defaults hold openUi", () => {
+  test("D-PG9-07: every stdio and remote server's defaults hold openUi false", () => {
     // arrange
     const servers = [
       {},
@@ -137,7 +138,7 @@ describe("adapterEntryDefaults", () => {
 
     // assert
     assert.deepStrictEqual(
-      defaults.map((entryDefaults) => Object.hasOwn(entryDefaults, "openUi")),
+      defaults.map((entryDefaults) => entryDefaults["openUi"]),
       [false, false, false, false, false],
     );
   });

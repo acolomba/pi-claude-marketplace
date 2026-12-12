@@ -11,9 +11,10 @@
 // `settings.toolPrefix` says (ANAME-01). The user's own fields carry over from
 // the entry it replaces (AFILE-06), except a carried field the plugin's entry
 // sets, which belongs to the plugin (ANAME-07). This extension's defaults
-// (`requestTimeoutMs`, `lifecycle`) fill only what neither the plugin nor the
-// user set (D-PG1-11, D-PG9-01), and a user `idleTimeout` also counts as the
-// user's `lifecycle` (D-PG9-15); the MC-5 marker goes last.
+// (`requestTimeoutMs`, `lifecycle`, and `openUi`) fill only what neither the
+// plugin nor the user set (D-PG1-11, D-PG9-01, D-PG9-07), and a user
+// `idleTimeout` also counts as the user's `lifecycle` (D-PG9-15); the MC-5
+// marker goes last.
 // It names the fields the plugin set and the defaults this extension wrote,
 // which a restage computes again and never carries (D-PG1-13, D-PG9-03), and
 // may keep the user override the entry replaced, verbatim and inert

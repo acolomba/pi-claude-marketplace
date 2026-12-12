@@ -16,10 +16,10 @@ Feature: MCP server lifecycle
   (D-PG1-11 to D-PG1-13). They also show the
   `lifecycle: "lazy-keep-alive"` default of a stdio server, which keeps it
   connected for the session as Claude Code does, and which a restage writes
-  again as the extension's own (D-PG9-01, D-PG9-03, D-PG9-04). No `openUi`
-  default is written, because pi-subagents 0.88.1 does not hash it as
-  pi-mcp-adapter 7.0.1 does, and an entry holding it stops an agent granted
-  the server's tools from launching (D-PG9-07, D-CF6-10). Beside the
+  again as the extension's own (D-PG9-01, D-PG9-03, D-PG9-04). Every stdio
+  and remote server also gets the `openUi: false` default, so pi-mcp-adapter
+  declares no MCP Apps UI to the server, as in a Claude Code CLI session
+  (D-PG9-07). Beside the
   request-timeout scenarios, the scenarios of D-PG9-03 and D-PG9-05 show that
   a value the user wrote beats this extension's defaults and survives an
   update and a reinstall; Pi's built-in MCP reads none of these fields from
@@ -145,11 +145,11 @@ Feature: MCP server lifecycle
       | Done. |      |                                                                    |
     When the user prompts "call the stub"
     Then the stub mcp server "stub" of the plugin "demo" receives these messages:
-      | kind         | method                    | params                                                                                                                                                                                                                                                          |
-      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}},"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
-      | notification | notifications/initialized |                                                                                                                                                                                                                                                                 |
-      | request      | tools/list                |                                                                                                                                                                                                                                                                 |
-      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 1}","progressToken":2}}                                                                                                                                             |
+      | kind         | method                    | params                                                                                                                                                                  |
+      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
+      | notification | notifications/initialized |                                                                                                                                                                         |
+      | request      | tools/list                |                                                                                                                                                                         |
+      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 1}","progressToken":2}}                                                     |
     Then the model receives these calls:
       | call | role        | text                                                                        |
       | 1    | user        | call the stub                                                               |
@@ -209,11 +209,11 @@ Feature: MCP server lifecycle
       | Done. |      |                                                                    |
     When the user prompts "call the stub"
     Then the stub mcp server "stub" of the plugin "demo" receives these messages:
-      | kind         | method                    | params                                                                                                                                                                                                                                                          |
-      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}},"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
-      | notification | notifications/initialized |                                                                                                                                                                                                                                                                 |
-      | request      | tools/list                |                                                                                                                                                                                                                                                                 |
-      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 1}","progressToken":2}}                                                                                                                                             |
+      | kind         | method                    | params                                                                                                                                                                  |
+      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
+      | notification | notifications/initialized |                                                                                                                                                                         |
+      | request      | tools/list                |                                                                                                                                                                         |
+      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 1}","progressToken":2}}                                                     |
     Then the model receives these calls:
       | call | role        | text                                                                        |
       | 1    | user        | call the stub                                                               |
@@ -272,11 +272,11 @@ Feature: MCP server lifecycle
       | Done. |      |                                                                    |
     When the user prompts "call the stub"
     Then the stub mcp server "stub" of the plugin "demo" receives these messages:
-      | kind         | method                    | params                                                                                                                                                                                                                                                          |
-      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}},"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
-      | notification | notifications/initialized |                                                                                                                                                                                                                                                                 |
-      | request      | tools/list                |                                                                                                                                                                                                                                                                 |
-      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 1}","progressToken":2}}                                                                                                                                             |
+      | kind         | method                    | params                                                                                                                                                                  |
+      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"sampling":{},"roots":{},"elicitation":{"form":{}}},"clientInfo":{"name":"pi-mcp-plugin_demo_stub_","version":"1.0.0"}} |
+      | notification | notifications/initialized |                                                                                                                                                                         |
+      | request      | tools/list                |                                                                                                                                                                         |
+      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"pi-mcp-adapter/toolCallId":"{tool call 1}","progressToken":2}}                                                     |
     Then the model receives these calls:
       | call | role        | text                                                                        |
       | 1    | user        | call the stub                                                               |
@@ -437,11 +437,13 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "requestTimeoutMs": 45000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           },
@@ -458,12 +460,14 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -496,11 +500,13 @@ Feature: MCP server lifecycle
             "directTools": "search",
             "toolPrefix": "mcp",
             "requestTimeoutMs": 300000,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "requestTimeoutMs": 300000
+                "requestTimeoutMs": 300000,
+                "openUi": false
               }
             }
           }
@@ -550,6 +556,7 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
@@ -589,12 +596,14 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -635,11 +644,13 @@ Feature: MCP server lifecycle
             "exposeResources": false,
             "caFile": "/etc/pki/user/ca-bundle.pem",
             "requestTimeoutMs": 300000,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "requestTimeoutMs": 300000
+                "requestTimeoutMs": 300000,
+                "openUi": false
               }
             }
           }
@@ -673,11 +684,13 @@ Feature: MCP server lifecycle
             "exposeResources": false,
             "caFile": "/etc/pki/user/ca-bundle.pem",
             "requestTimeoutMs": 300000,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "requestTimeoutMs": 300000
+                "requestTimeoutMs": 300000,
+                "openUi": false
               }
             }
           }
@@ -715,11 +728,13 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "caFile": "/etc/pki/user/ca-bundle.pem",
             "requestTimeoutMs": 300000,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "requestTimeoutMs": 300000
+                "requestTimeoutMs": 300000,
+                "openUi": false
               }
             }
           }
@@ -767,12 +782,14 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -810,11 +827,13 @@ Feature: MCP server lifecycle
             "directTools": "search",
             "toolPrefix": "mcp",
             "requestTimeoutMs": 300000,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "requestTimeoutMs": 300000
+                "requestTimeoutMs": 300000,
+                "openUi": false
               }
             }
           }
@@ -884,12 +903,14 @@ Feature: MCP server lifecycle
             "tasks": true,
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -956,12 +977,14 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -1006,11 +1029,13 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "idleTimeout": 5,
             "requestTimeoutMs": 1800000,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "requestTimeoutMs": 1800000
+                "requestTimeoutMs": 1800000,
+                "openUi": false
               }
             }
           },
@@ -1027,12 +1052,14 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -1067,11 +1094,13 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "idleTimeout": 0,
             "requestTimeoutMs": 1800000,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "requestTimeoutMs": 1800000
+                "requestTimeoutMs": 1800000,
+                "openUi": false
               }
             }
           }
@@ -1150,12 +1179,14 @@ Feature: MCP server lifecycle
             "disabled": true,
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               },
               "keptOverride": {
                 "disabled": true,
@@ -1252,12 +1283,14 @@ Feature: MCP server lifecycle
             "disabled": true,
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               },
               "keptOverride": {
                 "disabled": true,
@@ -1320,12 +1353,14 @@ Feature: MCP server lifecycle
             "disabled": true,
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               },
               "keptOverride": {
                 "disabled": true,
@@ -1379,12 +1414,14 @@ Feature: MCP server lifecycle
             "disabled": true,
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               },
               "keptOverride": {
                 "disabled": true,
@@ -1510,12 +1547,14 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               },
               "keptOverride": {
                 "env": {
@@ -1596,6 +1635,7 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "disabled": true,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
@@ -1603,7 +1643,8 @@ Feature: MCP server lifecycle
                 "requestTimeoutMs"
               ],
               "defaultFields": {
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               },
               "keptOverride": {
                 "disabled": true
@@ -1675,12 +1716,16 @@ Feature: MCP server lifecycle
             "directTools": "search",
             "toolPrefix": "mcp",
             "disabled": true,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "pluginSetFields": [
                 "requestTimeoutMs"
               ],
+              "defaultFields": {
+                "openUi": false
+              },
               "keptOverride": {
                 "requestTimeoutMs": 5000,
                 "disabled": true
@@ -1930,12 +1975,14 @@ Feature: MCP server lifecycle
             "trace": true,
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -2149,12 +2196,14 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -2207,12 +2256,14 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -2294,12 +2345,14 @@ Feature: MCP server lifecycle
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
