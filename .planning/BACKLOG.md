@@ -2674,6 +2674,16 @@ Code seams: `docs/research/claude-hooks-vs-pi-events.md` (the bucket-B
 paragraph at ~line 308), `docs/hooks-compatibility.md` (the `SubagentStart` /
 `SubagentStop` row at line 23).
 
+**Updated 2026-12-12** (upstream release review). pi-subagents 0.90.0
+(nicobailon/pi-subagents#3318, commit 66e64869) emits
+`task:subagent:lifecycle` for a foreground single run too, so the sync lane
+now has a start and a stop signal. It covers single runs only: a chain or a
+parallel run emits none. The payload holds no transcript and no last
+message, so `SubagentStop`'s `agent_transcript_path` and
+`last_assistant_message` still need another source. The qualifier changes:
+the sync claim is now true for single runs and false for chain and parallel
+runs. Read in the release notes and the commit, not run.
+
 ## RTREG-01: runtime agent and MCP registration evaluated and declined
 
 Surfaced across two upstream release reviews (2026-08-18..08-25 and
@@ -4952,6 +4962,8 @@ Noted 2026-11-05 (mcp-builtin, P2-DC-08, D-MB-19, BLT-04). When an `mcp.json` en
 Noted 2026-11-05 (mcp-builtin, 02-08 item 4 (d)). Plugin MCP tools under Pi's built-in MCP reach the model through Pi's `tool_search`. When a user turns `tool_search` off, the model cannot find those tools. The milestone deferred this because no requirement covers it. Candidate direction: detect at registration that `tool_search` is off and register the plugin tools with direct exposure, or document the requirement.
 
 **Out of date 2026-11-15** (parity-gaps Phase 11, 11-06). With `tool_search` off, a `codemode` script can still call the plugin tools once the user turns `codemode` on. Pi reaches a tool with `deferred` exposure through `tool_search` or through `codemode`, and it turns `codemode` on by itself only for a server with `codemode` exposure. This extension registers plugin servers as deferred, so the user must turn `codemode` on, for example with `"defaultTools": ["+codemode"]`. Source: `docs/mcp.md` of the installed Pi 1.5.0. This is unmeasured: it was read in the docs, and no scenario calls a plugin tool from a `codemode` script. The candidate direction changes: the fallback question is now whether to register the plugin tools with direct exposure or to document that the user turns `codemode` on.
+
+**Updated 2026-12-12** (upstream release review). Pi 1.9.0 (earendil-works/pi commit 41579bb07) lists the deferred plugin namespaces in the `codemode` section of the system prompt, so a model with `codemode` on can find the plugin tools without `tool_search`. `codemode` still has `defaultActive: false`, so the user must still turn it on, and the fallback question above is unchanged. Read in the commit, not run.
 
 ## BLTOWNER-01: tell another extension's same-name built-in registration apart in `info`
 
