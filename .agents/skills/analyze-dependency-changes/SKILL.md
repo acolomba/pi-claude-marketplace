@@ -1,12 +1,12 @@
 ---
-name: dependency-changelogs
+name: analyze-dependency-changes
 description: Read the changelogs, release notes, and commits of Pi and the companion extensions between our declared floor and their latest release, and report what can break us visibly or silently, which fixes warrant a floor bump or let us drop a workaround, and which features unblock planned work. Invoke manually; not automatic.
 argument-hint: "[package[@version] ...] (defaults to every dependency below, up to its latest release)"
 disable-model-invocation: true
 allowed-tools: Bash, Read, Grep, Glob, Agent, mcp__codegraph__codegraph_explore
 ---
 
-# Dependency changelogs
+# Analyze dependency changes
 
 Report what changed in our runtime dependencies since the versions we declare, measured against how this extension uses them. This skill reads and reports. It does not edit code, `package.json`, or planning records: the user decides what to act on.
 
@@ -63,7 +63,7 @@ Start one `general-purpose` subagent for each package with a non-empty range, al
 - its range: the floor tag and the target tag;
 - the absolute path of its clone;
 - the workaround and blocked-work list from step 2, as plain text;
-- the instruction to follow the **Per-package analysis** section of `.agents/skills/dependency-changelogs/SKILL.md` for that one package, to change no file in this repository, and to return findings only.
+- the instruction to follow the **Per-package analysis** section of `.agents/skills/analyze-dependency-changes/SKILL.md` for that one package, to change no file in this repository, and to return findings only.
 
 Do not repeat a subagent's work in the main session while it runs.
 

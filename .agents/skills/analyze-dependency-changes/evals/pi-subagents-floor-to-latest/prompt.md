@@ -5,4 +5,4 @@ timeout_seconds: 3600
 allowed_tools: [Read, Glob, Grep, Bash, Agent]
 ---
 
-/dependency-changelogs pi-subagents
+/analyze-dependency-changes pi-subagents
