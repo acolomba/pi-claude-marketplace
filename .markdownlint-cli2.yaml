@@ -9,3 +9,8 @@ config:
     siblings_only: true
   # trailing punctuation allowed in headings
   MD026: false
+
+# skill test cases: their format is fixed by the eval runner (frontmatter, then
+# plain text), so they have no heading
+ignores:
+  - ".agents/skills/*/evals/**"
