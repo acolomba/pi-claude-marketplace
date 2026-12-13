@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- This extension now needs Pi 1.9.1 or newer, and pi-subagents 0.89.2 or newer if you use it. Update them first if yours are older.
+- This extension now needs Pi 1.9.1 or newer, and pi-subagents 0.89.2 or newer if you use it. Update them first if yours are older. (#362)
 
   - Under Pi's built-in MCP, a plugin tool with a parameter name that model providers reject no longer makes every request fail.
   - Under Pi's built-in MCP, `/reload` and exit no longer hang on a plugin stdio server whose launcher exited but left a process running.
