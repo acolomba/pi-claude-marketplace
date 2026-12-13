@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Internal: a registration test no longer hangs at random, and the coverage check now stops a stuck test after 5 minutes and names it.
+
 - Internal: a SessionEnd hook test no longer starts an extra session first. (#360)
 
 - This extension now needs Pi 1.8.0 or newer. Update Pi first if yours is older. (#358)
