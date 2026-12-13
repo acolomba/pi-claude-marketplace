@@ -2,7 +2,7 @@
 
 Patch: no patch exists; this report is not filed.
 Repository: https://github.com/QuintinShaw/pi-dynamic-workflows
-Package version: 3.15.0 installed and 3.15.2 read as source, 2026-11-13; 3.15.1 measured by spike S4 with Pi 1.5.2, 2026-11-11.
+Package version: 3.15.0 installed and 3.15.2 read as source, 2026-11-13; 3.16.1 read as source, 2026-12-12; 3.15.1 measured by spike S4 with Pi 1.5.2, 2026-11-11.
 
 ## Problem: a read-only agent type holds bash, edit, and write
 
@@ -12,14 +12,14 @@ A workflow script can run an agent with `agent(prompt, { agentType })`. The agen
 
 In `src/agent.ts`, the child session is built in this order:
 
-| Step                                                                                               | 3.15.0 | 3.15.1 | 3.15.2 |
-| -------------------------------------------------------------------------------------------------- | ------ | ------ | ------ |
-| `applyToolPolicy(` filters `[...baseTools, ...(options.tools ?? [])]` into `customTools`           | 1210   | 1210   | 1211   |
-| `if (childCodemode) {`, the only branch that adds policy-filtered names to `excludedTools`         | 1247   | 1247   | 1248   |
-| `excludedTools.push(...policyTools.filter((tool) => !permitsChildTool(tool.name))...)`             | 1260   | 1260   | 1261   |
-| `excludedTools.push(...[...deniedToolNames].filter(...))`, the denied names                        | 1262   | 1262   | 1263   |
+| Step                                                                                               | 3.15.0 | 3.15.1 | 3.15.2 | 3.16.1 |
+| -------------------------------------------------------------------------------------------------- | ------ | ------ | ------ | ------ |
+| `applyToolPolicy(` filters `[...baseTools, ...(options.tools ?? [])]` into `customTools`           | 1210   | 1210   | 1211   | 1217   |
+| `if (childCodemode) {`, the only branch that adds policy-filtered names to `excludedTools`         | 1247   | 1247   | 1248   | 1254   |
+| `excludedTools.push(...policyTools.filter((tool) => !permitsChildTool(tool.name))...)`             | 1260   | 1260   | 1261   | 1267   |
+| `excludedTools.push(...[...deniedToolNames].filter(...))`, the denied names                        | 1262   | 1262   | 1263   | 1269   |
 
-The codemode branch's own comment states the gap: "Pi creates core tools independently of customTools. Deny policy-filtered names at its registry boundary so codemode cannot rediscover them." Outside that branch, `excludedTools` holds only the engine's own exclusions, and it reaches Pi as `excludeTools: excludedTools` (line 1448 at 3.15.0). 3.15.0 was read from the installed package. 3.15.1 and 3.15.2 were read from the published tarballs.
+The codemode branch's own comment states the gap: "Pi creates core tools independently of customTools. Deny policy-filtered names at its registry boundary so codemode cannot rediscover them." Outside that branch, `excludedTools` holds only the engine's own exclusions, and it reaches Pi as `excludeTools: excludedTools` (line 1448 at 3.15.0, line 1464 at 3.16.1). 3.15.0 was read from the installed package. 3.15.1, 3.15.2, and 3.16.1 were read from the published tarballs.
 
 ### Measured tool list
 
@@ -40,7 +40,7 @@ Until the engine applies the policy in every mode, pi-claude-marketplace notes a
 ```markdown
 An agent type's `tools` and `disallowedTools` filter only the engine's custom tools. Pi creates its built-in tools independently, so a child session keeps the built-ins that Pi's default tool set gives it unless `providerMiddlewareExtensions` lists `builtin:codemode`.
 
-In 3.15.2, `src/agent.ts:1211` applies `applyToolPolicy` to `customTools`. Only the `if (childCodemode) {` branch at `src/agent.ts:1248` adds the policy-filtered names and the denied names to `excludedTools` (lines 1261 and 1263). The code is the same in 3.15.0 and 3.15.1, one line earlier.
+In 3.16.1, `src/agent.ts:1217` applies `applyToolPolicy` to `customTools`. Only the `if (childCodemode) {` branch at `src/agent.ts:1254` adds the policy-filtered names and the denied names to `excludedTools` (lines 1267 and 1269). The code is the same in 3.15.0 through 3.15.2, at earlier lines.
 
 Measured on 3.15.1 with Pi 1.5.2: a child whose agent type allows only `read` has `read`, `bash`, `edit`, and `write` active. A child whose agent type denies `bash` keeps `bash`. The exclusion list holds only `workflow` and `workflow_control`.
 

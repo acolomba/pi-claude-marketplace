@@ -52,12 +52,14 @@ Feature: MCP server options
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -98,12 +100,14 @@ Feature: MCP server options
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -151,12 +155,14 @@ Feature: MCP server options
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -204,12 +210,14 @@ Feature: MCP server options
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -260,12 +268,14 @@ Feature: MCP server options
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -540,13 +550,15 @@ Feature: MCP server options
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "disabled": true,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               },
               "withheld": {}
             }
@@ -602,12 +614,14 @@ Feature: MCP server options
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -661,12 +675,14 @@ Feature: MCP server options
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
@@ -721,12 +737,14 @@ Feature: MCP server options
             "toolPrefix": "mcp",
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           },
@@ -739,11 +757,13 @@ Feature: MCP server options
             "directTools": "search",
             "toolPrefix": "mcp",
             "requestTimeoutMs": 300000,
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
-                "requestTimeoutMs": 300000
+                "requestTimeoutMs": 300000,
+                "openUi": false
               }
             }
           }

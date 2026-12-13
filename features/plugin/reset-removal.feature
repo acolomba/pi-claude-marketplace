@@ -115,12 +115,14 @@ Feature: Plugin reset removal
             "disabled": true,
             "requestTimeoutMs": 1800000,
             "lifecycle": "lazy-keep-alive",
+            "openUi": false,
             "_piClaudeMarketplace": {
               "plugin": "demo",
               "marketplace": "fixtures",
               "defaultFields": {
                 "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive"
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
               }
             }
           }
