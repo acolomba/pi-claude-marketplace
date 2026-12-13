@@ -1,0 +1,5 @@
+# The eval runner fixes the shape of these files: a settings block, then the
+# prompt as the user types it, or the grader's statement. A heading would
+# become part of the prompt or the statement, so MD041 does not apply here.
+config:
+  MD041: false
