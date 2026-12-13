@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Internal: a registration test no longer hangs at random, and the coverage check now stops a stuck test after 5 minutes and names it.
+- Internal: a registration test no longer hangs at random, and the coverage check now stops a stuck test after 5 minutes and names it. (#364)
 
 - Internal: a SessionEnd hook test no longer starts an extra session first. (#360)
 
