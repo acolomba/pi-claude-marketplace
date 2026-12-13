@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- The upgrade warning and the command refusals now name `/claude:plugin reset --keep-data`, so a user who follows them keeps the data of every plugin.
+- The upgrade warning and the command refusals now name `/claude:plugin reset --keep-data`, so a user who follows them keeps the data of every plugin. (#363)
 
 - Internal: a SessionEnd hook test no longer starts an extra session first. (#360)
 
