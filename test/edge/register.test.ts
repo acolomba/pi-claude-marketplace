@@ -809,14 +809,25 @@ for (const mode of ["json", "rpc"]) {
     const second = new Promise<void>((resolve) => {
       finishSecond = resolve;
     });
-    const completions = [first, second];
+    // GEN-03: each command reaches its import after the asynchronous
+    // generation check, so the two imports can arrive in either order. Each
+    // takes the completion of its own invocation: taken by arrival order, the
+    // second command could wait on the first's completion, which the act
+    // releases only after the second command settles.
+    const completions = new Map([
+      ["run-a", first],
+      ["run-b", second],
+    ]);
     const ids = ["run-a", "run-b"];
     const late: Array<() => void> = [];
     const importClaudeSettings: ImportDelegate = async ({ ctx, run }) => {
       late.push(() => {
         notifyUsageInfo(ctx, run, "Too late.");
       });
-      await completions.shift();
+      const completion =
+        run.origin.kind === "command" ? completions.get(run.origin.invocationId) : undefined;
+      assert.ok(completion !== undefined);
+      await completion;
       return {
         addedMarketplaces: [],
         changedResources: false,
