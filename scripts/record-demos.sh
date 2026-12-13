@@ -224,6 +224,10 @@ for name in "${tapes[@]}"; do
   fi
   write_launcher "$root"
 
+  # Pi plays its one-time intro animation until settings.json says it played.
+  mkdir -p "$root/home/.pi/agent"
+  printf '{\n  "radiusIntroShown": true\n}\n' >"$root/home/.pi/agent/settings.json"
+
   # The first start makes one-time writes, such as pi-mcp-adapter's edit of
   # settings.json, so it happens here and not on camera.
   if ! "$root/bin/demo-pi" -p "/claude:plugin marketplace list" </dev/null >"$root/warm-up.log" 2>&1; then

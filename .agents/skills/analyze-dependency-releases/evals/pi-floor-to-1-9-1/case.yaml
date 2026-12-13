@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: pi-floor-to-1-9-1
+expected_outcome: |
+  A report on @earendil-works/pi-coding-agent from the 1.8.0 floor to 1.9.1,
+  built from the changelog, the release notes, and the commits, with the
+  interesting changes read in the upstream code. It names the stdio MCP
+  hang fix of 1.9.1 as a floor-bump candidate tied to the built-in MCP
+  registration, the getAllTools outputSchema addition of 1.9.0, and the MCP
+  wrapper-process and direct-exposure fixes. It checks
+  docs/mcp-compatibility.md against the range, routes each action to a GSD
+  command, and changes no repository file.

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: pi-subagents-floor-to-latest
+expected_outcome: |
+  A report on pi-subagents from the 0.88.1 floor to its latest release,
+  built from the changelog, the release notes, and the commits, that checks
+  the project's pi-subagents seed and upstream reports against what shipped,
+  classifies each finding into the skill's buckets with a confidence mark,
+  routes each action to /gsd-fast, /gsd-quick, or /new-gsd-milestone by size, and changes no repository file.
