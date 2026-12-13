@@ -2674,6 +2674,16 @@ Code seams: `docs/research/claude-hooks-vs-pi-events.md` (the bucket-B
 paragraph at ~line 308), `docs/hooks-compatibility.md` (the `SubagentStart` /
 `SubagentStop` row at line 23).
 
+**Updated 2026-12-12** (upstream release review). pi-subagents 0.90.0
+(nicobailon/pi-subagents#3318, commit 66e64869) emits
+`task:subagent:lifecycle` for a foreground single run too, so the sync lane
+now has a start and a stop signal. It covers single runs only: a chain or a
+parallel run emits none. The payload holds no transcript and no last
+message, so `SubagentStop`'s `agent_transcript_path` and
+`last_assistant_message` still need another source. The qualifier changes:
+the sync claim is now true for single runs and false for chain and parallel
+runs. Read in the release notes and the commit, not run.
+
 ## RTREG-01: runtime agent and MCP registration evaluated and declined
 
 Surfaced across two upstream release reviews (2026-08-18..08-25 and
@@ -2710,7 +2720,9 @@ The cross-extension contract (#443 / #453) was read at changelog and export
 level only, not at the event-contract level. "Declined" therefore rests on the
 persistence argument, which holds regardless of what that contract says.
 
-## FLOOR-01: bank pi 0.84.3 (#8424) as floor-bump justification, do not bump for it alone
+## ~~FLOOR-01: bank pi 0.84.3 (#8424) as floor-bump justification, do not bump for it alone~~ -- CLOSED
+
+Closed 2026-12-12 by the amendment of D-PFL-01. Every Pi that this extension supports has the 0.84.3 fix, because the floor passed 0.84.3 with D-PG1-15 (Pi 1.5.1) and is now Pi 1.9.1.
 
 Surfaced by the upstream release review covering 2026-08-18..2026-08-25.
 
@@ -4951,6 +4963,8 @@ Noted 2026-11-05 (mcp-builtin, 02-08 item 4 (d)). Plugin MCP tools under Pi's bu
 
 **Out of date 2026-11-15** (parity-gaps Phase 11, 11-06). With `tool_search` off, a `codemode` script can still call the plugin tools once the user turns `codemode` on. Pi reaches a tool with `deferred` exposure through `tool_search` or through `codemode`, and it turns `codemode` on by itself only for a server with `codemode` exposure. This extension registers plugin servers as deferred, so the user must turn `codemode` on, for example with `"defaultTools": ["+codemode"]`. Source: `docs/mcp.md` of the installed Pi 1.5.0. This is unmeasured: it was read in the docs, and no scenario calls a plugin tool from a `codemode` script. The candidate direction changes: the fallback question is now whether to register the plugin tools with direct exposure or to document that the user turns `codemode` on.
 
+**Updated 2026-12-12** (upstream release review). Pi 1.9.0 (earendil-works/pi commit 41579bb07) lists the deferred plugin namespaces in the `codemode` section of the system prompt, so a model with `codemode` on can find the plugin tools without `tool_search`. `codemode` still has `defaultActive: false`, so the user must still turn it on, and the fallback question above is unchanged. Read in the commit, not run.
+
 ## BLTOWNER-01: tell another extension's same-name built-in registration apart in `info`
 
 Noted 2026-11-05 (mcp-builtin, P2-DC-46, D-MB-29). When another extension registers a built-in MCP server under the name of a plugin server first, `info` cannot tell that registration from this extension's own. D-MB-29 records it as a gap. The fix needs this extension's own `extensionPath`, so it changes the parameter of the built-in status reader (`createBuiltinMcpStatusReader`), which this milestone froze. Candidate direction: pass the extension's path to the reader and compare it with the source of the registration.
@@ -5485,7 +5499,9 @@ Noted 2026-11-15 (parity-gaps, Phase 8, 08-REVIEW.md IN3-01 and IN3-02).
 
 Noted 2026-11-14 (parity-gaps, Phase 9, D-PG9-08). Trigger: a published pi-mcp-adapter release with a per-server sampling switch. The request is drafted in `.planning/upstream/pi-mcp-adapter-per-server-sampling.md`, and the maintainer has not filed it yet. Under 7.0.1 every plugin server gets `sampling: {}` whenever the global `settings.sampling` allows it. The work it unlocks: raise or gate the pi-mcp-adapter floor on that release, write the switch on every plugin entry as a recorded default, as the stdio `lifecycle` default is written, and drop the sampling divergence from `docs/mcp-compatibility.md`.
 
-## MCPOPENUI-01: write the `openUi: false` default once pi-subagents hashes `openUi`
+## ~~MCPOPENUI-01: write the `openUi: false` default once pi-subagents hashes `openUi`~~ -- CLOSED
+
+Closed 2026-12-12 by the amendments of D-CPR-01 and D-PG9-07. pi-subagents 0.89.2 hashes `openUi: false` as pi-mcp-adapter 7.0.1 does (nicobailon/pi-subagents#3311), and the floor is now 0.89.2. So every stdio and remote plugin server entry gets `openUi: false`, and `docs/mcp-compatibility.md` no longer lists the UI-extension divergence. The test this entry cites, `test/integration/pi-subagents-child-identity.test.ts`, was removed by #332. The granted agents of `features/plugin/subagent-child.feature` and `features/agent/frontmatter.feature` now show that the agents launch with the default.
 
 Noted 2026-11-14 (parity-gaps, Phase 9, D-PG9-07 amendment). Trigger: a pi-subagents release whose `computeMcpServerHash` includes `openUi`, as pi-mcp-adapter 7.0.1's `computeServerHash` does, and a floor raised to it. pi-subagents 0.88.1 omits it, so an entry with `openUi: false` makes background MCP grants fail (`test/integration/pi-subagents-child-identity.test.ts`). The upstream request is the maintainer's to file. The work it unlocks: write `openUi: false` on every plugin entry as a recorded default and drop the UI-extension divergence from `docs/mcp-compatibility.md`.
 

@@ -1,21 +1,21 @@
 ---
 gsd_state_version: "1.0"
 milestone: new-backwards-compatibility
-milestone_name: New Backwards Compatibility
 status: Awaiting next milestone
-stopped_at: Milestone new-backwards-compatibility closed; PR #353 merged to main
-last_updated: "2026-12-08T23:54:47.000Z"
-last_activity: 2026-12-09
-last_activity_desc: Completed quick task 261209-chk: raise the Pi floor to 1.8.0
-state_head: 5b2a3900be55dca14bcb996b930259f5481fedf2
+stopped_at: Milestone new-backwards-compatibility closed; PR
+last_updated: "2026-12-12T23:21:15.724Z"
+last_activity: 2026-12-12
+last_activity_desc: "Completed quick task 261209-chk: raise the Pi floor to 1.8.0"
+state_head: d1295758af5f24cc8692a945439e01927078843f
+milestone_name: New Backwards Compatibility
+current_phase: null
+current_phase_name: null
 progress:
   total_phases: 7
   completed_phases: 7
   total_plans: 74
   completed_plans: 74
   percent: 100
-current_phase: null
-current_phase_name: null
 ---
 
 # Project State
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: Milestone new-backwards-compatibility complete
 Plan: —
 Status: Awaiting next milestone; PR #353 merged to main 2026-12-08 (squash `5b2a3900`)
-Last activity: 2026-12-09 — Completed quick task 261209-chk: raise the Pi floor to 1.8.0
+Last activity: 2026-12-12 — Completed quick task 261212-n4t: Raise the pi-subagents floor to 0.89.2 and write openUi false on every plugin server entry
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
 
@@ -572,6 +572,9 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261209-chk | Raise the Pi floor to 1.8.0 (maintainer decision D-PFL-01): peer and dev pins, lockfiles, pin tests, harness expectations, docs and changelog | 2026-12-09 | 3208d075 | complete | [261209-chk-raise-the-pi-floor-to-1-8-0-peer-pi-codi](./quick/261209-chk-raise-the-pi-floor-to-1-8-0-peer-pi-codi/) |
 | 68 | Remove the SessionStart dedupe of the hooks bridge now that the Pi floor is 1.8.0; closes SSDEDUP-01 (d6d83b69) | 2026-12-09 | d6d83b69 | — | — |
 | 69 | Drop the setup session of the exit-2 SessionEnd scenario after 57 clean runs under load; closes RPCENDNOTICE-01 (9dbf2c10) | 2026-12-09 | 9dbf2c10 | — | — |
+| 261212-ef8 | Raise the Pi floor from 1.8.0 to 1.9.1 | 2026-12-12 | 49f855be | — | [261212-ef8-raise-the-pi-floor-from-1-8-0-to-1-9-1](./quick/261212-ef8-raise-the-pi-floor-from-1-8-0-to-1-9-1/) |
+| 261212-n42 | Investigate pi-subagents registerRequiredChildExtensions for foreground children (report only) | 2026-12-12 | b9561c9a | complete | [261212-n42-investigate-pi-subagents-registerrequire](./quick/261212-n42-investigate-pi-subagents-registerrequire/) |
+| 261212-n4t | Raise the pi-subagents floor to 0.89.2 and write openUi false on every plugin server entry | 2026-12-12 | d1295758 | — | [261212-n4t-raise-the-pi-subagents-floor-to-0-89-2-a](./quick/261212-n4t-raise-the-pi-subagents-floor-to-0-89-2-a/) |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 

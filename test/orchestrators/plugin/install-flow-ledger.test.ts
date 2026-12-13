@@ -205,10 +205,15 @@ for (const orchestrated of [false, true]) {
               },
               requestTimeoutMs: 1800000,
               lifecycle: "lazy-keep-alive",
+              openUi: false,
               _piClaudeMarketplace: {
                 marketplace: "mp",
                 plugin: "zzz",
-                defaultFields: { requestTimeoutMs: 1800000, lifecycle: "lazy-keep-alive" },
+                defaultFields: {
+                  requestTimeoutMs: 1800000,
+                  lifecycle: "lazy-keep-alive",
+                  openUi: false,
+                },
               },
             },
           },
@@ -3455,12 +3460,14 @@ test("AFILE-01: install writes the plugin's marked entries into project mcp-adap
       "toolPrefix": "mcp",
       "requestTimeoutMs": 1800000,
       "lifecycle": "lazy-keep-alive",
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "hello",
         "marketplace": "mp",
         "defaultFields": {
           "requestTimeoutMs": 1800000,
-          "lifecycle": "lazy-keep-alive"
+          "lifecycle": "lazy-keep-alive",
+          "openUi": false
         }
       }
     }
@@ -3530,12 +3537,14 @@ test("ANAME-01: install writes Claude Code server keys that the global toolPrefi
       "toolPrefix": "mcp",
       "requestTimeoutMs": 1800000,
       "lifecycle": "lazy-keep-alive",
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "my.plugin",
         "marketplace": "mp",
         "defaultFields": {
           "requestTimeoutMs": 1800000,
-          "lifecycle": "lazy-keep-alive"
+          "lifecycle": "lazy-keep-alive",
+          "openUi": false
         }
       }
     },
@@ -3549,12 +3558,14 @@ test("ANAME-01: install writes Claude Code server keys that the global toolPrefi
       "toolPrefix": "mcp",
       "requestTimeoutMs": 1800000,
       "lifecycle": "lazy-keep-alive",
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "my.plugin",
         "marketplace": "mp",
         "defaultFields": {
           "requestTimeoutMs": 1800000,
-          "lifecycle": "lazy-keep-alive"
+          "lifecycle": "lazy-keep-alive",
+          "openUi": false
         }
       }
     }
@@ -3643,12 +3654,16 @@ test("ANAME-07 / D-08-04: install writes Claude servers through the closed adapt
       "requestTimeoutMs": 90000,
       "directTools": true,
       "toolPrefix": "mcp",
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "hello",
         "marketplace": "mp",
         "pluginSetFields": [
           "requestTimeoutMs"
-        ]
+        ],
+        "defaultFields": {
+          "openUi": false
+        }
       }
     },
     "plugin_hello_local_": {
@@ -3665,12 +3680,14 @@ test("ANAME-07 / D-08-04: install writes Claude servers through the closed adapt
       "toolPrefix": "mcp",
       "requestTimeoutMs": 1800000,
       "lifecycle": "lazy-keep-alive",
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "hello",
         "marketplace": "mp",
         "defaultFields": {
           "requestTimeoutMs": 1800000,
-          "lifecycle": "lazy-keep-alive"
+          "lifecycle": "lazy-keep-alive",
+          "openUi": false
         }
       }
     }
@@ -3788,12 +3805,14 @@ test("ANAME-07: --partial installs every server except the blocked one", async (
       "toolPrefix": "mcp",
       "requestTimeoutMs": 1800000,
       "lifecycle": "lazy-keep-alive",
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "hello",
         "marketplace": "mp",
         "defaultFields": {
           "requestTimeoutMs": 1800000,
-          "lifecycle": "lazy-keep-alive"
+          "lifecycle": "lazy-keep-alive",
+          "openUi": false
         }
       }
     }
@@ -3987,11 +4006,13 @@ for (const { title, descriptions, description } of [
       "directTools": "search",
       "toolPrefix": "mcp",
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "hello",
         "marketplace": "mp",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         }
       }
     },
@@ -4001,11 +4022,13 @@ for (const { title, descriptions, description } of [
       "directTools": "search",
       "toolPrefix": "mcp",
       "requestTimeoutMs": 300000,
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "hello",
         "marketplace": "mp",
         "defaultFields": {
-          "requestTimeoutMs": 300000
+          "requestTimeoutMs": 300000,
+          "openUi": false
         }
       }
     }

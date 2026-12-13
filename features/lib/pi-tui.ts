@@ -8,10 +8,14 @@
 
 // fallow-ignore-file unused-class-member -- step definitions and harness modules reach an instance through a scenario world field or an interface type, and fallow does not resolve such a receiver to this class.
 
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { killProcessGroup, piArguments, resolveRpcSandbox, rpcChildEnvironment } from "./pi-rpc.ts";
+import { readTextIfPresent } from "./turn-records.ts";
 
 import type { RpcGitEnvironment, RpcSandbox } from "./pi-rpc.ts";
 import type { ChildProcessByStdio } from "node:child_process";
@@ -65,6 +69,21 @@ export interface PiTuiReadiness {
 }
 
 type TuiChild = ChildProcessByStdio<Writable, Readable, Readable>;
+
+// From Pi 1.9.1, a fullscreen Pi whose user settings lack `radiusIntroShown`
+// plays the Pi-to-Radius animation in an overlay that takes the keyboard until
+// it is dismissed. The sandbox's agent directory is new in each scenario, so
+// the harness marks the animation as played, keeping every other setting.
+async function markRadiusIntroShown(agentDir: string): Promise<void> {
+  const file = path.join(agentDir, "settings.json");
+  const found = await readTextIfPresent(file);
+  const settings: unknown = found === undefined ? {} : JSON.parse(found);
+  assert.ok(
+    typeof settings === "object" && settings !== null && !Array.isArray(settings),
+    `${file} holds no settings object`,
+  );
+  await writeFile(file, `${JSON.stringify({ ...settings, radiusIntroShown: true }, null, 2)}\n`);
+}
 
 function controlSequenceEnd(text: string, start: number): number {
   for (let index = start; index < text.length; index += 1) {
@@ -409,6 +428,7 @@ export class PiTuiSession {
   /** Spawns the bridge after applying the RPC harness's containment checks. */
   static async start(options: PiTuiOptions): Promise<PiTuiSession> {
     const sandbox = await resolveRpcSandbox(options.sandbox);
+    await markRadiusIntroShown(sandbox.agentDir);
 
     options.signal?.throwIfAborted();
     const piCommand = [

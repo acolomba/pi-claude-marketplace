@@ -14108,10 +14108,15 @@ test("AFILE-06: a disabled plugin MCP server stays disabled through update", asy
             disabled: true,
             requestTimeoutMs: 1800000,
             lifecycle: "lazy-keep-alive",
+            openUi: false,
             _piClaudeMarketplace: {
               plugin: "hello",
               marketplace: "mp",
-              defaultFields: { requestTimeoutMs: 1800000, lifecycle: "lazy-keep-alive" },
+              defaultFields: {
+                requestTimeoutMs: 1800000,
+                lifecycle: "lazy-keep-alive",
+                openUi: false,
+              },
             },
           },
         },
@@ -14191,12 +14196,16 @@ test("ANAME-06: update writes the new version's description and timeout", async 
       "description": "New",
       "directTools": "search",
       "toolPrefix": "mcp",
+      "openUi": false,
       "_piClaudeMarketplace": {
         "plugin": "hello",
         "marketplace": "mp",
         "pluginSetFields": [
           "requestTimeoutMs"
-        ]
+        ],
+        "defaultFields": {
+          "openUi": false
+        }
       }
     }
   }
@@ -14287,10 +14296,12 @@ test("ANAME-07: a plugin-set timeout wins over a carried override and a dropped 
             directTools: "search",
             toolPrefix: "mcp",
             disabled: true,
+            openUi: false,
             _piClaudeMarketplace: {
               plugin: "hello",
               marketplace: "mp",
               pluginSetFields: ["requestTimeoutMs"],
+              defaultFields: { openUi: false },
             },
           },
         },
@@ -14303,10 +14314,11 @@ test("ANAME-07: a plugin-set timeout wins over a carried override and a dropped 
             toolPrefix: "mcp",
             disabled: true,
             requestTimeoutMs: 300000,
+            openUi: false,
             _piClaudeMarketplace: {
               plugin: "hello",
               marketplace: "mp",
-              defaultFields: { requestTimeoutMs: 300000 },
+              defaultFields: { requestTimeoutMs: 300000, openUi: false },
             },
           },
         },
