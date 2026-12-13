@@ -21,8 +21,15 @@
 // retires each inode from the namespace -- rename a fresh FIFO over the path
 // -- while it still holds that inode open for write. The paired reader keeps
 // its fd and still gets its payload; nothing can reopen the retired inode, so
-// its EOF is guaranteed and payload k reaches read k, whatever the scheduler
-// does. Nothing here polls, sleeps, or retries.
+// payload k reaches read k, whatever the scheduler does.
+//
+// macOS can lose the EOF itself: now and then a reader that got its whole
+// payload stays blocked in read() after the last writer closed, so readFile
+// never returns. The server therefore keeps a hard link to each paired inode
+// and, after closing it, checks with a non-blocking write-open whether a
+// reader still holds it. While one does, it opens and closes the write end
+// again, which delivers EOF again and writes no data. ENXIO means the reader
+// closed, and the server removes the link. That check is the one poll here.
 //
 // An orchestrator that reads MORE times than there are payloads does not
 // hang: the last handoff installs a regular file holding OVER_READ_SENTINEL
@@ -75,10 +82,12 @@ export const OVER_READ_SENTINEL =
 const SERVER_SOURCE = `
   import { execFileSync } from "node:child_process";
   import { constants } from "node:fs";
-  import { open, rename, writeFile } from "node:fs/promises";
+  import { link, open, rename, unlink, writeFile } from "node:fs/promises";
   import path from "node:path";
+  import { setTimeout as delay } from "node:timers/promises";
 
-  const { O_WRONLY } = constants;
+  const { O_NONBLOCK, O_WRONLY } = constants;
+  const EOF_RESEND_MS = 25;
   const fifoPath = process.env.PI_CM_FIFO_PATH;
   const payloads = JSON.parse(process.env.PI_CM_FIFO_PAYLOADS);
   let served = 0;
@@ -121,7 +130,39 @@ const SERVER_SOURCE = `
 
   await announce("ready");
 
+  // One hidden hard link per paired inode, made while the inode still sits at
+  // the state path, so the server can reach it after the rename retires it.
+  const links = payloads.map((_, index) =>
+    path.join(path.dirname(fifoPath), \`.state-fifo-paired-\${index}\`),
+  );
+
+  // Re-sends EOF on a retired inode while a reader still holds it open, then
+  // removes the link. O_NONBLOCK makes the write-open fail with ENXIO at once
+  // when no reader holds the FIFO, instead of waiting for one.
+  const finishReader = async (linkPath) => {
+    for (;;) {
+      let handle;
+      try {
+        handle = await open(linkPath, O_WRONLY | O_NONBLOCK);
+      } catch (error) {
+        if (error.code === "ENXIO") {
+          break;
+        }
+
+        throw error;
+      }
+
+      await handle.close();
+      await delay(EOF_RESEND_MS);
+    }
+
+    await unlink(linkPath);
+  };
+  const finishing = [];
+
   for (const payload of payloads) {
+    await link(fifoPath, links[served]);
+
     // Bare O_WRONLY, never "w": "w" carries O_CREAT, which would silently put
     // a regular file at a missing path and dissolve the barrier, where a bare
     // O_WRONLY makes that case a loud ENOENT.
@@ -137,10 +178,12 @@ const SERVER_SOURCE = `
 
     await handle.writeFile(payload);
     await handle.close();
+    finishing.push(finishReader(links[served]));
     served += 1;
     await announce(\`served:\${served}\`);
   }
 
+  await Promise.all(finishing);
   clearTimeout(watchdog);
   process.disconnect?.();
 `;
