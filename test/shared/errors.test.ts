@@ -2476,13 +2476,13 @@ describe("StateGenerationError", () => {
     {
       name: "an earlier release's generation names the reset",
       found: "3",
-      remedy: "Run /claude:plugin reset to rebuild it.",
+      remedy: "Run /claude:plugin reset --keep-data to rebuild it.",
     },
     {
       name: "a newer generation moves state.json aside before the reset",
       found: "5",
       remedy:
-        "A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset to rebuild it.",
+        "A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --keep-data to rebuild it.",
     },
   ]) {
     test(`exposes the state file and the generation it found: ${name}`, () => {

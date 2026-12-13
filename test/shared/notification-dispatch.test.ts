@@ -7512,7 +7512,7 @@ test("GEN-03: notifyStateGenerationRefused emits one error naming the scope and 
     ctx.ui.notify.mock.calls.map((call) => call.arguments),
     [
       [
-        "user scope refused: this release does not read its state.json (schema version none), so nothing was changed. Run /claude:plugin reset --scope user to rebuild it.",
+        "user scope refused: this release does not read its state.json (schema version none), so nothing was changed. Run /claude:plugin reset --scope user --keep-data to rebuild it.",
         "error",
       ],
     ],
@@ -7542,7 +7542,7 @@ test("GEN-03 / D-NBC-01: a project refusal marked for both scopes names the rese
     ctx.ui.notify.mock.calls.map((call) => call.arguments),
     [
       [
-        "project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset to rebuild it.",
+        "project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset --keep-data to rebuild it.",
         "error",
       ],
     ],
@@ -7742,7 +7742,7 @@ test("GEN-02: notifyStateGenerationSkipped emits one warning naming the scope an
     ctx.ui.notify.mock.calls.map((call) => call.arguments),
     [
       [
-        "project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope project to rebuild it.",
+        "project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope project --keep-data to rebuild it.",
         "warning",
       ],
     ],

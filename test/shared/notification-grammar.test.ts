@@ -2378,14 +2378,14 @@ const RAW_SURFACE_ROWS: {
   "state-generation-skipped": {
     surface: { kind: "state-generation-skipped", scope: "user", found: "3" },
     expectedArguments: [
-      "user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user to rebuild it.",
+      "user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user --keep-data to rebuild it.",
       "warning",
     ],
   },
   "state-generation-refused": {
     surface: { kind: "state-generation-refused", scope: "project", found: "3" },
     expectedArguments: [
-      "project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset --scope project to rebuild it.",
+      "project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset --scope project --keep-data to rebuild it.",
       "error",
     ],
   },
@@ -2648,7 +2648,7 @@ for (const { title, surface, expectedArguments } of [
       "names the project scope and its reset in a skipped-generation warning with no schema version (GEN-02)",
     surface: { kind: "state-generation-skipped", scope: "project", found: "none" },
     expectedArguments: [
-      "project scope skipped: this release does not read its state.json (schema version none). Run /claude:plugin reset --scope project to rebuild it.",
+      "project scope skipped: this release does not read its state.json (schema version none). Run /claude:plugin reset --scope project --keep-data to rebuild it.",
       "warning",
     ],
   },
@@ -2657,7 +2657,7 @@ for (const { title, surface, expectedArguments } of [
       "moves state.json aside before the reset in a skipped-generation warning for a newer generation (GEN-02)",
     surface: { kind: "state-generation-skipped", scope: "user", found: "5" },
     expectedArguments: [
-      "user scope skipped: this release does not read its state.json (schema version 5). A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user to rebuild it.",
+      "user scope skipped: this release does not read its state.json (schema version 5). A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user --keep-data to rebuild it.",
       "warning",
     ],
   },
@@ -2666,7 +2666,7 @@ for (const { title, surface, expectedArguments } of [
       "names the reset of both scopes in a project warning while the user scope is of another generation too (D-NBC-01)",
     surface: { kind: "state-generation-skipped", scope: "project", found: "3", bothScopes: true },
     expectedArguments: [
-      "project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset to rebuild it.",
+      "project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --keep-data to rebuild it.",
       "warning",
     ],
   },
@@ -2704,22 +2704,22 @@ for (const { finding, expected } of [
   {
     finding: { scope: "user", found: "none" },
     expected:
-      "user scope refused: this release does not read its state.json (schema version none), so nothing was changed. Run /claude:plugin reset --scope user to rebuild it.",
+      "user scope refused: this release does not read its state.json (schema version none), so nothing was changed. Run /claude:plugin reset --scope user --keep-data to rebuild it.",
   },
   {
     finding: { scope: "project", found: "unknown" },
     expected:
-      "project scope refused: this release does not read its state.json (schema version unknown), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope project to rebuild it.",
+      "project scope refused: this release does not read its state.json (schema version unknown), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope project --keep-data to rebuild it.",
   },
   {
     finding: { scope: "user", found: "5" },
     expected:
-      "user scope refused: this release does not read its state.json (schema version 5), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user to rebuild it.",
+      "user scope refused: this release does not read its state.json (schema version 5), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user --keep-data to rebuild it.",
   },
   {
     finding: { scope: "project", found: "3", bothScopes: true },
     expected:
-      "project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset to rebuild it.",
+      "project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset --keep-data to rebuild it.",
   },
 ] as const) {
   const both = "bothScopes" in finding ? " of both scopes" : "";
