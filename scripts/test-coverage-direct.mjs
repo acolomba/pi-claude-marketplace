@@ -472,6 +472,38 @@ function assertReportComplete(records, modulePaths) {
   }
 }
 
+// node:test waits without limit for a test whose promise never settles, and its own keep-alive
+// interval holds the process open, so one stuck test would block the whole run at 0% CPU. A test
+// that runs past this limit fails with its name and the pair fails.
+const testTimeoutMs = 300_000;
+
+// A backstop for a pair that stalls outside any test, such as in module loading or the coverage
+// write. Past this limit the runner is asked to stop, and killed after the grace period.
+const pairTimeoutMs = 1_200_000;
+const pairKillGraceMs = 10_000;
+
+/**
+ * Waits for the test run to close, stopping it once it passes `pairTimeoutMs`. SIGTERM lets the
+ * node:test runner stop the test file's process it started; SIGKILL follows if it does not.
+ */
+async function closeWithinLimit(testRun) {
+  let timedOut = false;
+  let killTimer;
+  const limitTimer = setTimeout(() => {
+    timedOut = true;
+    testRun.kill("SIGTERM");
+    killTimer = setTimeout(() => testRun.kill("SIGKILL"), pairKillGraceMs);
+  }, pairTimeoutMs);
+
+  try {
+    const [exitCode] = await once(testRun, "close");
+    return { exitCode, timedOut };
+  } finally {
+    clearTimeout(limitTimer);
+    clearTimeout(killTimer);
+  }
+}
+
 async function runPair({ sourcePath, testPath }) {
   const coverageDirectory = await mkdtemp(path.join(tmpdir(), "pi-claude-direct-"));
   const lcovPath = path.join(coverageDirectory, "pair.lcov");
@@ -479,7 +511,7 @@ async function runPair({ sourcePath, testPath }) {
   try {
     const outputPath = path.join(coverageDirectory, "test.log");
     const output = await open(outputPath, "w");
-    let exitCode;
+    let run;
 
     try {
       const testRun = spawn(
@@ -488,6 +520,7 @@ async function runPair({ sourcePath, testPath }) {
           "--import",
           isolatedPiHomeUrl,
           "--test",
+          `--test-timeout=${testTimeoutMs}`,
           "--experimental-test-coverage",
           `--test-coverage-include=${sourcePath}`,
           `--test-reporter=${reporterPath}`,
@@ -498,7 +531,7 @@ async function runPair({ sourcePath, testPath }) {
         ],
         { cwd: projectRoot, stdio: ["ignore", output.fd, output.fd] },
       );
-      [exitCode] = await once(testRun, "close");
+      run = await closeWithinLimit(testRun);
     } finally {
       await output.close();
     }
@@ -506,7 +539,11 @@ async function runPair({ sourcePath, testPath }) {
     // Keep each pair's output together, including diagnostics from failed tests.
     process.stdout.write(readFileSync(outputPath, "utf8"));
 
-    if (exitCode !== 0) {
+    if (run.timedOut) {
+      throw new Error(`Focused test stopped after ${pairTimeoutMs / 1000}s: ${testPath}`);
+    }
+
+    if (run.exitCode !== 0) {
       throw new Error(`Focused test failed: ${testPath}`);
     }
 
