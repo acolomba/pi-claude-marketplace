@@ -31,27 +31,27 @@ for (const { name, found, scope, expected } of [
     name: "names the scope's reset for an earlier release's generation",
     found: "3",
     scope: "project",
-    expected: "Run /claude:plugin reset --scope project to rebuild it.",
+    expected: "Run /claude:plugin reset --scope project --keep-data to rebuild it.",
   },
   {
     name: "names the reset of both scopes when no scope is given",
     found: "none",
     scope: undefined,
-    expected: "Run /claude:plugin reset to rebuild it.",
+    expected: "Run /claude:plugin reset --keep-data to rebuild it.",
   },
   {
     name: "moves state.json aside before the scope's reset for a newer generation",
     found: "5",
     scope: "user",
     expected:
-      "A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user to rebuild it.",
+      "A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user --keep-data to rebuild it.",
   },
   {
     name: "moves state.json aside before the reset of both scopes for an unknown generation",
     found: "unknown",
     scope: undefined,
     expected:
-      "A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset to rebuild it.",
+      "A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --keep-data to rebuild it.",
   },
 ] as const) {
   test(`GEN-02 / GEN-03 / D-NBC-05: the remedy ${name}`, () => {

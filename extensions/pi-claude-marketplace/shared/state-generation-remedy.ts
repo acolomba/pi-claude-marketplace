@@ -7,7 +7,8 @@
  * rebuilds a scope that an earlier release wrote, and refuses a newer or
  * unknown generation, so for those the remedy first moves `state.json` aside.
  * Reset's reader asks `isEarlierReleaseGeneration` too, so the remedy cannot
- * name a reset that refuses.
+ * name a reset that refuses. The remedy names `--keep-data`, so a user who
+ * follows it keeps every plugin's data (D-NBC-02).
  *
  * Leaf module: it imports nothing but a type, because `shared/errors.ts`
  * imports it.
@@ -32,7 +33,9 @@ export function isEarlierReleaseGeneration(found: string): boolean {
  */
 export function stateGenerationRemedy(found: string, scope?: Scope): string {
   const reset =
-    scope === undefined ? "/claude:plugin reset" : `/claude:plugin reset --scope ${scope}`;
+    scope === undefined
+      ? "/claude:plugin reset --keep-data"
+      : `/claude:plugin reset --scope ${scope} --keep-data`;
   return isEarlierReleaseGeneration(found)
     ? `Run ${reset} to rebuild it.`
     : `A newer or unknown release wrote it: move state.json aside, then run ${reset} to rebuild it.`;

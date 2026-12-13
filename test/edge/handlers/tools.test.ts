@@ -2081,11 +2081,11 @@ describe("GEN-03: the tools refuse while a scope is of another generation", () =
     // D-NBC-01: while both scopes are of another generation, the project
     // refusal names the reset of both scopes.
     for (const refusals of [
-      [{ scope: "project", reset: "/claude:plugin reset --scope project" }],
-      [{ scope: "user", reset: "/claude:plugin reset --scope user" }],
+      [{ scope: "project", reset: "/claude:plugin reset --scope project --keep-data" }],
+      [{ scope: "user", reset: "/claude:plugin reset --scope user --keep-data" }],
       [
-        { scope: "project", reset: "/claude:plugin reset" },
-        { scope: "user", reset: "/claude:plugin reset --scope user" },
+        { scope: "project", reset: "/claude:plugin reset --keep-data" },
+        { scope: "user", reset: "/claude:plugin reset --scope user --keep-data" },
       ],
     ] as const) {
       const scopes = refusals.map((refusal) => refusal.scope);

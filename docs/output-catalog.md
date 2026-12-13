@@ -4608,7 +4608,7 @@ The user scope's `state.json` names schema version `3`, which an earlier release
 <!-- catalog-state: earlier -->
 
 ```text
-user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user to rebuild it.
+user scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --scope user --keep-data to rebuild it.
 ```
 
 ### Newer or unknown generation
@@ -4618,7 +4618,7 @@ The user scope's `state.json` names schema version `5`, which no earlier release
 <!-- catalog-state: newer-or-unknown -->
 
 ```text
-user scope skipped: this release does not read its state.json (schema version 5). A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user to rebuild it.
+user scope skipped: this release does not read its state.json (schema version 5). A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope user --keep-data to rebuild it.
 ```
 
 ### Both scopes of another generation
@@ -4628,7 +4628,7 @@ The project scope's `state.json` names schema version `3`, and the user scope's 
 <!-- catalog-state: both-scopes -->
 
 ```text
-project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset to rebuild it.
+project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --keep-data to rebuild it.
 ```
 
 ______________________________________________________________________
@@ -4644,7 +4644,7 @@ The user scope's `state.json` has no `schemaVersion`, so it names generation `no
 <!-- catalog-state: earlier -->
 
 ```text
-user scope refused: this release does not read its state.json (schema version none), so nothing was changed. Run /claude:plugin reset --scope user to rebuild it.
+user scope refused: this release does not read its state.json (schema version none), so nothing was changed. Run /claude:plugin reset --scope user --keep-data to rebuild it.
 ```
 
 ### Newer or unknown generation
@@ -4654,7 +4654,7 @@ The project scope's `state.json` holds a `schemaVersion` that is not a finite nu
 <!-- catalog-state: newer-or-unknown -->
 
 ```text
-project scope refused: this release does not read its state.json (schema version unknown), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope project to rebuild it.
+project scope refused: this release does not read its state.json (schema version unknown), so nothing was changed. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --scope project --keep-data to rebuild it.
 ```
 
 ### Both scopes of another generation
@@ -4664,7 +4664,7 @@ The project scope's `state.json` names schema version `3`, and the user scope's 
 <!-- catalog-state: both-scopes -->
 
 ```text
-project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset to rebuild it.
+project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset --keep-data to rebuild it.
 ```
 
 ______________________________________________________________________

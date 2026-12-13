@@ -371,9 +371,9 @@ test("GEN-01: loads a document of the current generation without changing its by
   assert.strictEqual(retainedBytes, storedBytes);
 });
 
-const RESET_REMEDY = "Run /claude:plugin reset to rebuild it.";
+const RESET_REMEDY = "Run /claude:plugin reset --keep-data to rebuild it.";
 const MOVE_ASIDE_REMEDY =
-  "A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset to rebuild it.";
+  "A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --keep-data to rebuild it.";
 
 for (const { name, storedBytes, found, remedy } of [
   {

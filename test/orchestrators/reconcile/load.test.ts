@@ -525,7 +525,7 @@ const OTHER_GENERATION = STATE_SCHEMA_VERSION + 1;
 /** GEN-02: the warning a load prints for a scope of another generation. */
 function generationWarning(
   scope: Scope,
-  reset = `/claude:plugin reset --scope ${scope}`,
+  reset = `/claude:plugin reset --scope ${scope} --keep-data`,
 ): { message: string; severity: "warning" } {
   return {
     message:
@@ -1146,7 +1146,10 @@ for (const { title, skipped, projectTrusted, appliedScopes, emitted } of [
     skipped: ["project", "user"],
     projectTrusted: true,
     appliedScopes: [],
-    emitted: [generationWarning("project", "/claude:plugin reset"), generationWarning("user")],
+    emitted: [
+      generationWarning("project", "/claude:plugin reset --keep-data"),
+      generationWarning("user"),
+    ],
   },
   {
     title:
@@ -1236,7 +1239,7 @@ test("GEN-02: two scopes of another generation are two warnings, project first, 
 
   // assert
   assert.deepStrictEqual(notifications, [
-    generationWarning("project", "/claude:plugin reset"),
+    generationWarning("project", "/claude:plugin reset --keep-data"),
     generationWarning("user"),
   ]);
   assert.deepStrictEqual(await filesOf(scope.cwd, ["project", "user"]), before);

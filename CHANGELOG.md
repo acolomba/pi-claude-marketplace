@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The upgrade warning and the command refusals now name `/claude:plugin reset --keep-data`, so a user who follows them keeps the data of every plugin. (#363)
+
 - This extension now needs Pi 1.9.1 or newer, and pi-subagents 0.89.2 or newer if you use it. Update them first if yours are older. (#362)
 
   - Under Pi's built-in MCP, a plugin tool with a parameter name that model providers reject no longer makes every request fail.
