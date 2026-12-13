@@ -3978,7 +3978,7 @@ test("SessionStart contains a dispatch failure after preparing both directories"
   assert.deepStrictEqual(messages, []);
 });
 
-test("SessionStart runs once when Pi repeats the same session start (SSDEDUP-01)", async (t) => {
+test("SessionStart runs for each session start that Pi sends, a repeat included (D-CF5-05)", async (t) => {
   // arrange
   const { root, projectRoot } = await makeSessionStartFixture(t);
   const { pi, registrations } = makeRecordingPi();
@@ -4016,6 +4016,8 @@ test("SessionStart runs once when Pi repeats the same session start (SSDEDUP-01)
 
   // assert
   assert.deepStrictEqual(dispatched, [
+    `${sessionId} {"source":"clear"} project`,
+    `${sessionId} {"source":"clear"} user`,
     `${sessionId} {"source":"clear"} project`,
     `${sessionId} {"source":"clear"} user`,
     `${sessionId} {"source":"fork"} project`,
@@ -4540,7 +4542,7 @@ for (const read of ["getHeader", "getEntries"] as const) {
   });
 }
 
-test("session_start at Pi startup dispatches a continued session once when Pi repeats its start (SSDEDUP-01)", async (t) => {
+test("session_start at Pi startup dispatches a continued session each time Pi sends its start (D-CF5-05)", async (t) => {
   // arrange
   const { root, projectRoot, sessionStart, dispatched } = await launchRouter(t, 0);
   const context = withSessionManager(
@@ -4554,6 +4556,8 @@ test("session_start at Pi startup dispatches a continued session once when Pi re
 
   // assert
   assert.deepStrictEqual(dispatched, [
+    { scope: "project", event: { source: "resume" } },
+    { scope: "user", event: { source: "resume" } },
     { scope: "project", event: { source: "resume" } },
     { scope: "user", event: { source: "resume" } },
   ]);

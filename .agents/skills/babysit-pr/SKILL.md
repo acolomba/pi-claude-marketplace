@@ -9,7 +9,7 @@ allowed-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, Skill, mcp__sonarqube
 
 # Babysit PR
 
-Run every subagent this skill spawns on Sonnet in Claude Code, or on gpt-5.6-terra where Sonnet is not offered.
+Run every subagent this skill spawns on Sonnet in Claude Code, on Terra in Codex, or on the mid-tier model of another harness.
 
 Take an already-open pull request and harden it in three phases: a local **review-convergence** loop, a **SonarQube** pass once CI has analyzed the pushed head, and a **milestone closeout** when the branch ships a GSD milestone. The point is to hand a human reviewer a PR that already clears the automated bars, with the expensive review and fixing done in subagents rather than in this conversation's context.
 

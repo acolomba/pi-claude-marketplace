@@ -95,9 +95,8 @@ Given("the user has reloaded pi", async function (this: ScenarioWorld) {
 // A new session is not a reload. It runs the SessionEnd hooks and then the
 // SessionStart hooks with the source `clear`, empties the conversation, and
 // gets a new session id. It creates a session runtime, for which Pi decides
-// project trust, loads with the reason `startup`, and binds the extension
-// twice over RPC. A scenario starts a new session only to test one of these,
-// and reloads Pi otherwise.
+// project trust, and loads with the reason `startup`. A scenario starts a new
+// session only to test one of these, and reloads Pi otherwise.
 When("the user starts a new pi session", async function (this: ScenarioWorld) {
   keepSession(this, await startSession(this.pi));
 });
@@ -230,8 +229,8 @@ Then(
 );
 
 // D-02 for a new session or a reload: one row per payload, in session order.
-// A new session reports a lasting reconcile failure twice, and both rows are
-// stated. A reload reports one load, so it reports such a failure once.
+// A new session, like a reload, reports one load, so it reports a lasting
+// reconcile failure once.
 Then("the session reports these results:", function (this: ScenarioWorld, table: DataTable) {
   const [stated = []] = table.raw();
   assert.deepStrictEqual(resultsTable(stated, this.resultsOf("session"), this.tokens), table.raw());

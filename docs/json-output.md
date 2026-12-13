@@ -974,13 +974,13 @@ The `McpServerStatus` tokens depend on the MCP implementation that Pi runs. pi-m
 
 Print mode uses Pi's silent `notify` behavior. Scripts that need plugin output must use `--mode json`. Plugin command severity does not determine Pi's process exit status. Pi can exit zero after a command reports an error. Independent CLI or runtime failures can still return nonzero. Check both the process status and the selected command's payloads.
 
-Entries emitted during `session_start` and `resources_discover` are not streamed in JSON or RPC mode. These hooks run before the output subscription starts. RPC clients can retrieve those entries with `get_entries`. The absence of a startup entry from the stream does not mean that the hook did not run.
+In JSON and RPC mode, Pi streams the entries that `session_start` and `resources_discover` handlers append, before the output of the first command. RPC clients can also retrieve them with `get_entries`. To read one command's output, select its payloads by `origin`, as the examples above do.
 
 RPC front-ends receive custom `claude-plugin` entries through the JSON strategy. They do not also receive the human `notify` text. Front-ends must render these entries.
 
 A slash-command-only run does not create its initial session file until an assistant message exists. This applies even when persistence is enabled. The independent `--no-session` flag disables persistence altogether. An entry in session memory or the event stream therefore does not prove that Pi wrote a session file.
 
-The [real-runtime tests](../test/e2e/pi-json-output.test.ts) run on the installed Pi and on the separate exact-floor fixture. Both runs check schema-valid command output, startup memory without streaming, RPC retrieval, and slash-only persistence timing. These tests use fresh directories and no operator credentials.
+The [real-runtime tests](../test/e2e/pi-json-output.test.ts) run on the installed Pi and on the separate exact-floor fixture. Both runs check schema-valid command output, streamed startup entries, RPC retrieval, and slash-only persistence timing. These tests use fresh directories and no operator credentials.
 
 Output delivery has four accepted limits:
 

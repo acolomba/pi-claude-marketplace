@@ -1,5 +1,5 @@
 ---
-description: Review upstream releases (pi, pi-subagents, pi-mcp-adapter) over a given time frame and assess each changelog entry's impact on this project — bugs worth picking up, features that unblock work, and contract drift that could break us silently.
+description: Review upstream releases (pi, pi-subagents, pi-mcp-adapter, pi-dynamic-workflows) over a given time frame and assess each changelog entry's impact on this project — bugs worth picking up, features that unblock work, and contract drift that could break us silently.
 argument-hint: "[time frame] e.g. 1w (default), 30d, since 2026-07-01, 2026-07-01..2026-08-01"
 disable-model-invocation: true
 allowed-tools: Bash, Read, Grep, Glob, WebFetch, Agent, Skill
@@ -7,13 +7,14 @@ allowed-tools: Bash, Read, Grep, Glob, WebFetch, Agent, Skill
 
 # Upstream release review
 
-Read what our three upstreams shipped in a given window and work out, entry by entry, what it means for `pi-claude-marketplace`. This is **read-only research** — it produces a report and a set of recommended follow-ups, and changes nothing on disk.
+Read what our four upstreams shipped in a given window and work out, entry by entry, what it means for `pi-claude-marketplace`. This is **read-only research** — it produces a report and a set of recommended follow-ups, and changes nothing on disk.
 
-The three upstreams:
+The four upstreams:
 
 - `earendil-works/pi` — npm `@earendil-works/pi-coding-agent`
 - `nicobailon/pi-subagents` — npm `pi-subagents`
 - `nicobailon/pi-mcp-adapter` — npm `pi-mcp-adapter`
+- `QuintinShaw/pi-dynamic-workflows` — npm `@quintinshaw/pi-dynamic-workflows`
 
 ## Phase 0 — Resolve the time frame
 
@@ -51,19 +52,22 @@ Then establish **what we are actually on today**, because impact is relative to 
 
 - `@earendil-works/pi-coding-agent` — peer floor and dev pin in `package.json`; installed version in `node_modules`
 - `pi-subagents` — optional peer floor in `package.json` (it is normally **not installed** locally)
-- `pi-mcp-adapter` — **not a dependency at all**; there is no version to read
+- `pi-mcp-adapter` — optional peer floor in `package.json`; never a dependency, devDependency, or lockfile package, and normally **not installed** locally
+- `@quintinshaw/pi-dynamic-workflows` — optional peer floor in `package.json` (normally **not installed** locally)
 
-## Phase 2 — Know the three relationships
+## Phase 2 — Know the four relationships
 
-These upstreams reach us in three different ways. Assessing them uniformly is the main way this review goes wrong.
+These upstreams reach us in four different ways. Assessing them uniformly is the main way this review goes wrong.
 
 1. **pi (`@earendil-works/pi-coding-agent`) — our host API.** We consume it through `extensions/pi-claude-marketplace/platform/pi-api.ts`. What matters: new or changed extension events, `ctx.ui.notify` behavior, the hook event surface, session lifecycle, `resources_discover` / `session_start` semantics, `process.env` handling. Raising the peer floor is a real decision with a user cost (NFR-11) — flag it as a recommendation, never as a foregone conclusion.
 
 2. **pi-subagents — optional soft dependency.** Probed at runtime through `shared/concerns/soft-dep.ts`; absence degrades rather than fails. We **write** its `agents-index.json`. Changes to that index schema, to agent frontmatter handling, or to its own floors land on `bridges/agents/*` and `persistence/agents-index-{io,schema}.ts`.
 
-3. **pi-mcp-adapter — not a dependency; the downstream consumer of files we write.** This is the one that can break us with zero signal in `package.json`, so give it the most scrutiny per line of changelog. Check specifically: the four-slot config contract (`bridges/mcp/collision-slots.ts`, MC-4 / RN-5), stdio server `env` precedence, and the `resolveEnv` inheritance behavior recorded as a verified divergence in `docs/env-vars.md`.
+3. **pi-mcp-adapter — optional peer; the downstream consumer of files we write.** The peer floor in `package.json` is its only signal there, so a contract change above the floor can break us silently: give it the most scrutiny per line of changelog. Check specifically: the four-slot config contract (`bridges/mcp/collision-slots.ts`, MC-4 / RN-5), stdio server `env` precedence, and the `resolveEnv` inheritance behavior recorded as a verified divergence in `docs/env-vars.md`.
 
-Consider fanning out one subagent per upstream for Phases 1-3 — each has to read real upstream diffs, which is expensive — then synthesize the three reports here.
+4. **pi-dynamic-workflows — optional soft dependency; the engine that runs the saved workflow scripts we write.** Changes to its saved-script format, its `saved/` directory layout, or its extension entry point land on `bridges/workflows/*` and `platform/workflow-home.ts`.
+
+Consider fanning out one subagent per upstream for Phases 1-3 — each has to read real upstream diffs, which is expensive — then synthesize the four reports here.
 
 ## Phase 3 — Ground each entry in our own files
 
@@ -85,8 +89,9 @@ Contract docs — these encode version-dependent upstream facts and are the like
 - `docs/env-vars.md` — §Divergences, especially the pi-mcp-adapter `resolveEnv` finding.
 - `docs/output-catalog.md` — user-visible strings and degradation reason tokens.
 - `docs/research/claude-hooks-vs-pi-events.md`, `docs/research/claude-hook-config-syntax.md`.
+- `docs/workflows-compatibility.md` — the workflow engine contract.
 
-Code anchors: `platform/pi-api.ts`, `bridges/hooks/*`, `bridges/mcp/collision-slots.ts`, `bridges/agents/*`, `persistence/agents-index-schema.ts`, `shared/concerns/soft-dep.ts`, `package.json`, `CHANGELOG.md`.
+Code anchors: `platform/pi-api.ts`, `bridges/hooks/*`, `bridges/mcp/collision-slots.ts`, `bridges/agents/*`, `bridges/workflows/*`, `platform/workflow-home.ts`, `persistence/agents-index-schema.ts`, `shared/concerns/soft-dep.ts`, `package.json`, `CHANGELOG.md`.
 
 ## Phase 4 — Classify every entry
 

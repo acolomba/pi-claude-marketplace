@@ -1,7 +1,6 @@
 Feature: Plugin session start hooks
 
   A session start hook of an installed plugin runs once for each new session, as in Claude Code.
-  Pi binds the extension twice when an RPC client starts a new session, and the hook still runs once.
 
   Scenario: A new session runs the session start hook once
     Given the marketplace "tools" is published as a dir source

@@ -6,6 +6,8 @@
  * prints as an `entry_appended` record. The driver keeps those entries and
  * returns their payloads, each validated as an RPC command's are (DRV-01), so
  * a scenario compares a json result with an rpc result through the same steps.
+ * The payloads of the startup load, which Pi also streams, come first and are
+ * not the command's.
  */
 
 import { Type } from "typebox";
@@ -76,9 +78,16 @@ export async function runJsonModeCommand(
     throw new Error(`${command} in json mode exited with ${String(exitCode)}:\n${stderr}`);
   }
 
-  const payloads = claudePluginPayloads(customEntries(stdout));
+  // Pi 1.6.0 and later subscribe the json output before they bind the
+  // extensions, so the startup load's payloads stream ahead of the command's.
+  // The command's payloads start at its first command-origin payload.
+  const streamed = claudePluginPayloads(customEntries(stdout));
+  const commandStart = streamed.findIndex((payload) => payload.origin.kind === "command");
+  const payloads = commandStart === -1 ? [] : streamed.slice(commandStart);
   if (payloads.length === 0) {
-    throw new Error(`${command} in json mode emitted no claude-plugin payload:\n${stderr}`);
+    throw new Error(
+      `${command} in json mode emitted no claude-plugin payload of its own:\n${stderr}`,
+    );
   }
 
   return payloads;

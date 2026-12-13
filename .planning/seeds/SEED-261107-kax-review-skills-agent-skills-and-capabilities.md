@@ -1,6 +1,8 @@
 ---
 id: SEED-261107-kax
-status: dormant
+status: closed
+outcome_kind: dropped
+outcome: "dropped: reviewed against GSD 1.24.0 after gsd-core 4649 closed; the skill layout, agent_skills and the discuss-agent-skills capability stay as they are; questions 5 and 6 dropped"
 planted: 2026-11-07
 planted_during: between milestones (after mcp-builtin, PR #303)
 trigger_when: open-gsd/gsd-core#4649 (bounded project-skills discovery) is closed, or a milestone touches GSD tooling, skills, or agent configuration

@@ -177,10 +177,8 @@ export async function startSession(pi: PiProcess): Promise<SessionReport> {
   const started = await pi.request({ type: "new_session" });
   assertQuiet(started);
   assert.deepStrictEqual(started.response.data, { cancelled: false });
-  // Pi's RPC `new_session` binds the extension twice and subscribes to the
-  // session only after the first bind (rpc-mode.js, the `new_session` case),
-  // so the stream misses the first reconcile pass and repeats a lasting
-  // failure. The session's own entries hold both passes, duplicates kept.
+  // The new session's load payloads are read from the session's own entries,
+  // as `readSession` reads those of a first session.
   return readSession(pi);
 }
 

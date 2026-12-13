@@ -3,6 +3,14 @@
 ## [Unreleased]
 
 - The upgrade warning and the command refusals now name `/claude:plugin reset --keep-data`, so a user who follows them keeps the data of every plugin.
+
+- Internal: a SessionEnd hook test no longer starts an extra session first. (#360)
+
+- This extension now needs Pi 1.8.0 or newer. Update Pi first if yours is older. (#358)
+
+  - In `--mode json` and RPC mode, the output now includes what the extension reports while Pi starts.
+  - A new RPC session now shows each load result once instead of twice.
+
 - Internal: a test of the ssh stand-in no longer fails at random. (#356)
 
 ## [0.24.0] - 2026-12-08

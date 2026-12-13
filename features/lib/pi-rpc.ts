@@ -4,8 +4,8 @@
 // responses, notifies, custom entries, dialogs and extension errors Pi prints
 // on stdout. In RPC mode the extension appends each `/claude:plugin` result as
 // a `claude-plugin` custom entry instead of calling `ctx.ui.notify`, and Pi
-// streams every entry appended after startup as an `entry_appended` record
-// (JOUT-01). Notifies still carry what other extensions print.
+// streams every entry appended, startup included, as an `entry_appended`
+// record (JOUT-01). Notifies still carry what other extensions print.
 //
 // The child environment is an allowlist built from scratch. A prompt that is
 // not an extension command falls through to Pi's model path, and inherited
