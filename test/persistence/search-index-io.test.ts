@@ -16,11 +16,15 @@ import { describe, test, type TestContext } from "node:test";
 
 import { loadMarketplaceManifest } from "../../extensions/pi-claude-marketplace/domain/manifest.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { createSearchIndexStore } from "../../extensions/pi-claude-marketplace/persistence/search-index-io.ts";
+import {
+  createSearchIndexStore,
+  searchIndexStore,
+} from "../../extensions/pi-claude-marketplace/persistence/search-index-io.ts";
 import {
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { InvalidMarketplaceManifestError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { marketplaceRecord } from "../orchestrators/scope-state-seeds.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 
@@ -236,6 +240,107 @@ describe("refresh", () => {
       stamp: await catalogStamp(manifestPath),
       entries: [{ name: "alpha-tool", description: "Formats alpha files" }, { name: "beta" }],
     });
+  });
+
+  test("SIDX-03: two refreshes over an unchanged catalog leave byte-identical files", async (t) => {
+    // arrange
+    const { locations, indexFile } = await createSearchScope(t);
+    const searchIndexes = createSearchIndexStore(loadMarketplaceManifest);
+    await searchIndexes.refresh(locations, "market-a");
+    const firstBytes = await readFile(indexFile);
+
+    // act
+    await searchIndexes.refresh(locations, "market-a");
+
+    // assert
+    assert.deepStrictEqual(await readFile(indexFile), firstBytes);
+  });
+});
+
+describe("drop", () => {
+  test("SIDX-03: drop deletes the file and the memory copy, so the next open rebuilds", async (t) => {
+    // arrange
+    const { locations, manifestPath, indexFile } = await createSearchScope(t);
+    const readCatalog = t.mock.fn<CatalogReader>(loadMarketplaceManifest);
+    const searchIndexes = createSearchIndexStore(readCatalog);
+    await searchIndexes.open(locations, "market-a", manifestPath);
+
+    // act
+    await searchIndexes.drop(locations, "market-a");
+    const savedAfterDrop = await fileExists(indexFile);
+    const index = await searchIndexes.open(locations, "market-a", manifestPath);
+
+    // assert
+    assert.strictEqual(savedAfterDrop, false);
+    assert.deepStrictEqual(index.candidates(["beta"]), [
+      { scope: "project", marketplace: "market-a", name: "beta" },
+    ]);
+    assert.strictEqual(readCatalog.mock.callCount(), 2);
+    assert.deepStrictEqual(withoutIndex(await readEnvelope(indexFile)), {
+      schemaVersion: 1,
+      manifestPath,
+      stamp: await catalogStamp(manifestPath),
+      entries: [{ name: "alpha-tool", description: "Formats alpha files" }, { name: "beta" }],
+    });
+  });
+
+  test("SIDX-03: drop of a marketplace with no index file resolves and logs nothing", async (t) => {
+    // arrange
+    const { locations } = await createSearchScope(t);
+    const logged = captureDebugLog(t);
+    const searchIndexes = createSearchIndexStore(rejectingReader(t));
+
+    // act
+    await searchIndexes.drop(locations, "market-b");
+
+    // assert
+    assert.deepStrictEqual(logged, []);
+  });
+
+  test("SIDX-03: a second drop leaves no file and logs nothing", async (t) => {
+    // arrange
+    const { locations, indexFile } = await createSearchScope(t);
+    const searchIndexes = createSearchIndexStore(loadMarketplaceManifest);
+    await searchIndexes.refresh(locations, "market-a");
+    await searchIndexes.drop(locations, "market-a");
+    const logged = captureDebugLog(t);
+
+    // act
+    await searchIndexes.drop(locations, "market-a");
+
+    // assert
+    assert.strictEqual(await fileExists(indexFile), false);
+    assert.deepStrictEqual(logged, []);
+  });
+
+  test("NFR-10: drop of a name the index path refuses resolves and logs", async (t) => {
+    // arrange
+    const { locations } = await createSearchScope(t);
+    const logged = captureDebugLog(t);
+    const searchIndexes = createSearchIndexStore(rejectingReader(t));
+
+    // act
+    await searchIndexes.drop(locations, "../escape");
+
+    // assert
+    assert.strictEqual(logged.length, 1);
+    assert.match(logged[0] ?? "", /^\[search-index\] search index drop failed for \.\.\/escape: /);
+  });
+
+  test("SIDX-03: drop leaves a directory at the index path in place and logs", async (t) => {
+    // arrange
+    const { locations, indexFile } = await createSearchScope(t);
+    await mkdir(indexFile, { recursive: true });
+    const logged = captureDebugLog(t);
+    const searchIndexes = createSearchIndexStore(rejectingReader(t));
+
+    // act
+    await searchIndexes.drop(locations, "market-a");
+
+    // assert
+    assert.strictEqual((await stat(indexFile)).isDirectory(), true);
+    assert.strictEqual(logged.length, 1);
+    assert.match(logged[0] ?? "", /^\[search-index\] search index drop failed for market-a: /);
   });
 });
 
@@ -475,5 +580,138 @@ describe("open", () => {
       logged[0] ?? "",
       /^\[search-index\] search index save failed for project\/market-a: /,
     );
+  });
+
+  test("SIDX-05: open rejects with the reader's own error and keeps nothing", async (t) => {
+    // arrange
+    const { locations, manifestPath, indexFile } = await createSearchScope(t);
+    const readError = new Error("catalog read refused");
+    const readCatalog = t.mock.fn<CatalogReader>(loadMarketplaceManifest);
+    readCatalog.mock.mockImplementationOnce(() => Promise.reject(readError));
+    const searchIndexes = createSearchIndexStore(readCatalog);
+
+    // act
+    const openError = await searchIndexes.open(locations, "market-a", manifestPath).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    const savedAfterFailure = await fileExists(indexFile);
+    const index = await searchIndexes.open(locations, "market-a", manifestPath);
+
+    // assert
+    assert.strictEqual(openError, readError);
+    assert.strictEqual(savedAfterFailure, false);
+    assert.deepStrictEqual(index.candidates(["beta"]), [
+      { scope: "project", marketplace: "market-a", name: "beta" },
+    ]);
+    assert.strictEqual(readCatalog.mock.callCount(), 2);
+  });
+
+  test("SIDX-05: open over a catalog that is not JSON rejects with InvalidMarketplaceManifestError", async (t) => {
+    // arrange
+    const { locations, manifestPath, indexFile } = await createSearchScope(t);
+    await writeFile(manifestPath, "{not json", "utf8");
+    const searchIndexes = createSearchIndexStore(loadMarketplaceManifest);
+
+    // act & assert
+    await assert.rejects(
+      () => searchIndexes.open(locations, "market-a", manifestPath),
+      InvalidMarketplaceManifestError,
+    );
+    assert.strictEqual(await fileExists(indexFile), false);
+  });
+
+  test("SIDX-05: a catalog deleted after an open makes open reject and drops the memory copy", async (t) => {
+    // arrange
+    const { locations, manifestPath, indexFile } = await createSearchScope(t);
+    const catalogTime = new Date("2026-12-01T00:00:00Z");
+    await utimes(manifestPath, catalogTime, catalogTime);
+    const catalogBytes = await readFile(manifestPath, "utf8");
+    const readCatalog = t.mock.fn<CatalogReader>(loadMarketplaceManifest);
+    const searchIndexes = createSearchIndexStore(readCatalog);
+    await searchIndexes.open(locations, "market-a", manifestPath);
+    await rm(manifestPath);
+
+    // act
+    const openError = await searchIndexes.open(locations, "market-a", manifestPath).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    await rm(indexFile);
+    await writeFile(manifestPath, catalogBytes, "utf8");
+    await utimes(manifestPath, catalogTime, catalogTime);
+    await searchIndexes.open(locations, "market-a", manifestPath);
+
+    // assert
+    assert.ok(openError instanceof Error);
+    assert.strictEqual((openError as NodeJS.ErrnoException).code, "ENOENT");
+    assert.strictEqual(readCatalog.mock.callCount(), 3);
+  });
+
+  test("SPD-01: open answers from the catalog alone and never reads a plugin directory", async (t) => {
+    // arrange
+    const { locations, manifestPath } = await createSearchScope(t, [
+      { name: "missing", description: "Catalog missing tool" },
+      { name: "present", description: "Catalog present tool" },
+    ]);
+    const pluginManifest = path.join(
+      path.dirname(path.dirname(manifestPath)),
+      "plugins",
+      "present",
+      ".claude-plugin",
+      "plugin.json",
+    );
+    await mkdir(path.dirname(pluginManifest), { recursive: true });
+    await writeFile(
+      pluginManifest,
+      JSON.stringify({ name: "present", description: "From plugin.json" }),
+      "utf8",
+    );
+    const searchIndexes = createSearchIndexStore(loadMarketplaceManifest);
+
+    // act
+    const index = await searchIndexes.open(locations, "market-a", manifestPath);
+
+    // assert
+    assert.deepStrictEqual(index.candidates(["catalog"]), [
+      {
+        scope: "project",
+        marketplace: "market-a",
+        name: "missing",
+        description: "Catalog missing tool",
+      },
+      {
+        scope: "project",
+        marketplace: "market-a",
+        name: "present",
+        description: "Catalog present tool",
+      },
+    ]);
+    assert.deepStrictEqual(index.candidates(["json"]), []);
+  });
+
+  test("SIDX-01: the process-wide store searches no tag or keyword of a catalog entry", async (t) => {
+    // arrange
+    const taggedEntry = {
+      name: "alpha-tool",
+      description: "Formats alpha files",
+      tags: ["needle"],
+      keywords: ["needle"],
+    };
+    const { locations, manifestPath } = await createSearchScope(t, [taggedEntry]);
+
+    // act
+    const index = await searchIndexStore.open(locations, "market-a", manifestPath);
+
+    // assert
+    assert.deepStrictEqual(index.candidates(["needle"]), []);
+    assert.deepStrictEqual(index.candidates(["alpha"]), [
+      {
+        scope: "project",
+        marketplace: "market-a",
+        name: "alpha-tool",
+        description: "Formats alpha files",
+      },
+    ]);
   });
 });

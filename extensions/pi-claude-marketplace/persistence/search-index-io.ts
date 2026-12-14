@@ -14,12 +14,14 @@
 // `refresh` is the step a lifecycle command runs after its state save. It
 // rebuilds whatever the file held, and it never rejects: a failure goes to the
 // debug log, so the command's committed result stands (SIDX-03, NFR-3).
+// `drop`, which `marketplace remove` and `reset` run, deletes the memory copy
+// and the file under the same rule.
 //
 // The catalog's entries come through `loadMarketplaceManifest`, the one
 // manifest seam, so an entry that the seam replaces with a stub keeps only its
 // name.
 
-import { readFile, stat } from "node:fs/promises";
+import { readFile, rm, stat } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 
 import Type from "typebox";
@@ -86,6 +88,12 @@ export interface SearchIndexStore {
   open(locations: ScopedLocations, marketplace: string, manifestPath: string): Promise<SearchIndex>;
   /** Rebuilds and saves the index of a recorded marketplace; never rejects (SIDX-03). */
   refresh(locations: ScopedLocations, marketplace: string): Promise<void>;
+  /**
+   * Deletes the memory copy and the file of a marketplace's index. It never
+   * rejects, because its callers run after their command has committed
+   * (SIDX-03, SIDX-05).
+   */
+  drop(locations: ScopedLocations, marketplace: string): Promise<void>;
 }
 
 async function stampOf(manifestPath: string): Promise<CatalogStamp | undefined> {
@@ -228,6 +236,17 @@ export function createSearchIndexStore(
           `search index refresh failed for ${marketplace}: ${errorMessage(err)}`,
           LOG_TAG,
         );
+      }
+    },
+
+    async drop(locations: ScopedLocations, marketplace: string): Promise<void> {
+      try {
+        const indexFile = await locations.searchIndexFile(marketplace);
+        memory.delete(indexFile);
+        // No `recursive`: the store never writes a directory at this path.
+        await rm(indexFile, { force: true });
+      } catch (err) {
+        hookDebugLog(`search index drop failed for ${marketplace}: ${errorMessage(err)}`, LOG_TAG);
       }
     },
   };
