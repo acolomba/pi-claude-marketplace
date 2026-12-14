@@ -4863,6 +4863,8 @@ Deferred by component-features Phase 5 (D-CF5-08). An install made before the se
 
 Update 2026-11-15 (parity-gaps, Phase 6, D-PG6-10): the stdin field `effort` is sent; the `CLAUDE_EFFORT` variable stays deferred.
 
+Update 2026-12-14 (runtime-gaps, Phase 1, D-RG1-01, D-RG1-03): hook commands now get `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` on both lanes. `CLAUDE_CODE_SESSION_ATTENDED` stays unset by D-RG1-01, and an inherited value passes through. Still open: Bash tool commands get none of the three variables. This is a named Pi gap (D-RG1-03), so the entry stays open.
+
 Deferred by component-features Phase 5 (D-CF5-16). Set `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_PID`, and `CLAUDE_EFFORT` in the hook env as Claude Code does. `docs/env-vars.md` "Not delivered" lists two of them today.
 
 ## HOOKMERGE-01: merge declared `hooks` fields as Claude Code does
