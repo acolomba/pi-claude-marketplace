@@ -365,6 +365,8 @@ async function selectionOf(
  * pass a manifest and a separate consistency flag is the drift shape that
  * produced the BOUND-03 defect, so there is one discriminated value, not two.
  *
+ * `selected` is the caller's selection for this record (`selectionOf`).
+ *
  * Returns the rows in stable (state-iteration + manifest-order) order;
  * the orchestrator applies the final MSG-GR-3 sort at the block boundary.
  */
@@ -375,6 +377,7 @@ async function enumerateMarketplacePlugins(args: {
   pluginScope: Scope;
   marketplaceScope: Scope;
   scopedManifest: ScopedManifest;
+  selected: (name: string) => boolean;
   /**
    * DFEN-04: the PLUGIN scope's merged base+local config view. Candidate rows
    * read the user's `enabled` opinion out of it -- see `availableRowMessage`.
@@ -389,10 +392,10 @@ async function enumerateMarketplacePlugins(args: {
     pluginScope,
     marketplaceScope,
     scopedManifest,
+    selected,
     pluginScopeConfig,
     excludeFromAvailable = new Set<string>(),
   } = args;
-  const selected = await selectionOf(opts, { pluginScope, mpName, mpRecord, scopedManifest });
   const rows: PayloadListMsg[] = [];
   const installedRecords = mpRecord.plugins;
   // Every installed name, selected or not: an unselected installed plugin
@@ -603,6 +606,12 @@ async function computeOrphanFold(
   projectConfig: MergedConfig,
 ): Promise<OrphanFold> {
   const projectScopedManifest = await loadMarketplaceManifestSoftly(projectMp);
+  const selected = await selectionOf(opts, {
+    pluginScope: "project",
+    mpName,
+    mpRecord: projectMp,
+    scopedManifest: projectScopedManifest,
+  });
   const projectSideRows = await enumerateMarketplacePlugins({
     opts,
     mpName,
@@ -610,9 +619,14 @@ async function computeOrphanFold(
     pluginScope: "project",
     marketplaceScope: "user",
     scopedManifest: projectScopedManifest,
+    selected,
     pluginScopeConfig: projectConfig,
   });
-  return foldOrphanListRows(projectSideRows);
+  const fold = foldOrphanListRows(projectSideRows);
+  // SRCH-04: an installed plugin of the clone that the selection did not pick
+  // has no folded row, and the user block must not offer it as `(available)`.
+  const unselected = Object.keys(projectMp.plugins).filter((name) => !selected(name));
+  return { folded: fold.folded, foldedNames: new Set([...fold.foldedNames, ...unselected]) };
 }
 
 async function buildMarketplaceMessage(args: {
@@ -670,6 +684,7 @@ async function buildMarketplaceMessage(args: {
     pluginScope: mpScope,
     marketplaceScope: mpScope,
     scopedManifest,
+    selected: await selectionOf(opts, { pluginScope: mpScope, mpName, mpRecord, scopedManifest }),
     pluginScopeConfig: scopeConfig,
     excludeFromAvailable,
   });

@@ -287,6 +287,29 @@ Feature: Plugin search
       | tools       | alpha@tools    | alpha    | upgradable |         | project | 1.0.0   |
       | tools       | alphabet@tools | alphabet | available  |         | project | 1.0.0   |
 
+  Scenario: A plugin the project installed from a user marketplace shows once, with the project scope (SROW-02, D-13-17)
+    Given the marketplace "official" is published as a dir source
+    Given the marketplace "official" offers these plugins with descriptions:
+      | name  | version | description   |
+      | alpha | 1.0.0   | Reviews code  |
+      | beta  | 1.0.0   | Reviews tests |
+    Given the marketplace "official" is added to the user scope
+    Given the user has run "/claude:plugin install alpha@official --scope project"
+    When the user runs "/claude:plugin search reviews"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id             | name  | status    | reasons | scope   | version | description   |
+      | official    | alpha@official | alpha | installed |         | project | 1.0.0   | Reviews code  |
+      | official    | beta@official  | beta  | available |         | user    | 1.0.0   | Reviews tests |
+
   Scenario: A git-source plugin with no clone shows as remote, and the git host receives no request (SRCH-07, NFR-5)
     Given the git repository "ghp" holds these plugins:
       | name | version | path |

@@ -5174,6 +5174,27 @@ test("SRCH-05: the fold asks for an unreadable clone catalog with no manifest an
   });
 });
 
+test("SRCH-04: a plugin installed in the project clone is not offered as available in the user block when only the user call selects it", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedFoldOfferingAlphaAndBeta(home, cwd, "unreadable");
+    const { select } = selectionByScope({ project: [], user: ["alpha"] });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    const marketplaces = await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      select,
+    });
+
+    // assert
+    assert.deepStrictEqual(marketplaces, [{ name: "mp1", scope: "user", plugins: [] }]);
+    verify(ctx);
+  });
+});
+
 test("BOUND-01: a marketplace whose catalog cannot be read keeps its failed block and is never asked for a selection", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
