@@ -138,26 +138,46 @@ function candidatesOf(seeded: SeededRecord): RowCandidates {
   ];
 }
 
+const FILTER_FLAGS = ["installed", "available", "unavailable", "partial", "remote"] as const;
+
+type FilterFlag = (typeof FILTER_FLAGS)[number];
+
+interface RowRequest {
+  readonly cwd: string;
+  readonly scope?: Scope;
+  readonly mcpImplementation: string;
+  /** The status filters that the call sets, when it sets any. */
+  readonly filters?: readonly FilterFlag[];
+}
+
+/** Stands in for `list`'s status filters: with any flag set, a row passes the flag named like its status. */
+function keptBy(filters: readonly FilterFlag[], row: SearchRow): boolean {
+  return filters.length === 0 || filters.some((flag) => flag === row.status);
+}
+
 /**
  * Stands in for `list`'s row source: on each call it asks the selection once
  * per record, records the names the selection answers in one array per call,
- * composes the given rows of the selected names, and appends `failed`.
+ * composes the given rows of the selected names that the call's filters keep,
+ * and appends `failed`.
  */
 function createRowSource(
   records: readonly SeededRecord[],
   failed: readonly MarketplaceRows<SearchRow>[] = [],
 ): {
   readonly loadRows: typeof loadPluginListPayload;
-  readonly requests: { cwd: string; scope?: Scope; mcpImplementation: string }[];
+  readonly requests: RowRequest[];
   readonly picks: ReadonlySet<string>[][];
 } {
-  const requests: { cwd: string; scope?: Scope; mcpImplementation: string }[] = [];
+  const requests: RowRequest[] = [];
   const picks: ReadonlySet<string>[][] = [];
   const loadRows: typeof loadPluginListPayload = async (opts) => {
+    const filters = FILTER_FLAGS.filter((flag) => opts[flag] === true);
     requests.push({
       cwd: opts.cwd,
       ...(opts.scope !== undefined && { scope: opts.scope }),
       mcpImplementation: opts.mcpImplementation,
+      ...(filters.length > 0 && { filters }),
     });
     const select = opts.select;
     if (select === undefined) {
@@ -179,7 +199,7 @@ function createRowSource(
       blocks.push({
         name: seeded.mpName,
         scope: seeded.pluginScope,
-        plugins: seeded.rows.filter((row) => picked.has(row.name)),
+        plugins: seeded.rows.filter((row) => picked.has(row.name) && keptBy(filters, row)),
       });
     }
 
@@ -708,11 +728,11 @@ test("SRCH-05: matches a declared installed plugin by its catalog entry's descri
   verifyBoundary();
 });
 
-/** `count` names of one shape, in name order: `review-01`, `review-02`, and so on. */
-function reviewNames(count: number): string[] {
+/** `count` names of one stem, in name order: `<stem>-01`, `<stem>-02`, and so on. */
+function reviewNames(count: number, stem = "review"): string[] {
   return Array.from(
     { length: count },
-    (_, index) => `review-${String(index + 1).padStart(2, "0")}`,
+    (_, index) => `${stem}-${String(index + 1).padStart(2, "0")}`,
   );
 }
 
@@ -732,9 +752,32 @@ function toolsOffering(
   };
 }
 
-/** Pi's terminal lines of the `tools` rows of `names`. */
-function availableLines(names: readonly string[]): string[] {
-  return names.map((name) => `○ ${name}@tools [user] v1.0.0 (available)`);
+const GLYPHS = { available: "○", installed: "●" } as const;
+
+/** Pi's terminal lines of the `tools` rows of `names`, each of the one status. */
+function toolsLines(names: readonly string[], status: keyof typeof GLYPHS = "available"): string[] {
+  return names.map((name) => `${GLYPHS[status]} ${name}@tools [user] v1.0.0 (${status})`);
+}
+
+function remote(name: string): SearchRow {
+  return { status: "remote", name, version: "1.0.0", severity: "info" };
+}
+
+/** The user record of `tools` with `installedNames` installed and the not-installed `others`. */
+function toolsWithInstalled(
+  installedNames: readonly string[],
+  others: readonly SearchRow[],
+): SeededRecord {
+  return {
+    pluginScope: "user",
+    mpName: "tools",
+    manifest: catalog(
+      "tools",
+      [...installedNames, ...others.map((row) => row.name)].map((name) => ({ name })),
+    ),
+    installed: installedNames,
+    rows: [...installedNames.map((name) => declaredInstalled(name)), ...others],
+  };
 }
 
 test("SRCH-09: of 25 matches, selects and composes only the first 20 and counts the 5 it leaves out", async () => {
@@ -758,7 +801,7 @@ test("SRCH-09: of 25 matches, selects and composes only the first 20 and counts 
   assert.deepStrictEqual(notifications, [
     {
       message: [
-        ...availableLines(names.slice(0, 20)),
+        ...toolsLines(names.slice(0, 20)),
         "",
         "Plugin search: 25 matched, 5 not shown",
       ].join("\n"),
@@ -787,7 +830,7 @@ test("SRCH-09: a list exactly as long as the limit has no not-shown part", async
 
   // assert
   assert.deepStrictEqual(notifications, [
-    { message: [...availableLines(names), "", "Plugin search: 3 matched"].join("\n") },
+    { message: [...toolsLines(names), "", "Plugin search: 3 matched"].join("\n") },
   ]);
   verifyBoundary();
 });
@@ -818,7 +861,7 @@ test("SRCH-09: lists a failed catalog after the rows shown, uncut and uncounted"
       message: [
         "A marketplace operation has failed.",
         "",
-        ...availableLines(["review-01"]),
+        ...toolsLines(["review-01"]),
         "",
         "⊘ broken [user] (failed)",
         "",
@@ -895,7 +938,7 @@ test("SRCH-09: when fewer rows compose than were chosen, shows the rows it has a
   assert.deepStrictEqual(notifications, [
     {
       message: [
-        ...availableLines(names.slice(0, 15)),
+        ...toolsLines(names.slice(0, 15)),
         "",
         "Plugin search: 20 matched, 5 not shown",
       ].join("\n"),
@@ -1005,6 +1048,153 @@ test("SRCH-04: the index narrows only the plugins that are not installed", async
     { message: "● code-review@tools [user] v1.0.0 (installed)\n\nPlugin search: 1 matched" },
   ]);
   assert.deepStrictEqual(opened, [`user tools ${manifestPathOf("user", "tools")}`]);
+  verifyBoundary();
+});
+
+test("SRCH-10: with --installed alone, ranks only the installed plugins, opens no index, and cuts them to the limit", async () => {
+  // arrange
+  const installedNames = reviewNames(30);
+  const spares = reviewNames(5, "a-review");
+  const { loadRows, requests, picks } = createRowSource([
+    toolsWithInstalled(
+      installedNames,
+      spares.map((name) => available(name)),
+    ),
+  ]);
+  const { store, opened } = createIndexStore({ tools: spares });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+
+  // act
+  await searchPlugins({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: WORKSPACE,
+    terms: ["review"],
+    filters: { installed: true },
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: [
+        ...toolsLines(installedNames.slice(0, 20), "installed"),
+        "",
+        "Plugin search: 30 matched, 10 not shown",
+      ].join("\n"),
+    },
+  ]);
+  assert.deepStrictEqual(picks, [[new Set()], [new Set(installedNames.slice(0, 20))]]);
+  assert.deepStrictEqual(opened, []);
+  assert.deepStrictEqual(requests, [
+    { cwd: WORKSPACE, mcpImplementation: "none", filters: ["installed"] },
+    { cwd: WORKSPACE, mcpImplementation: "none", filters: ["installed"] },
+  ]);
+  verifyBoundary();
+});
+
+test("SRCH-10: with --available, selects every match that is not installed and counts only the rows the filter keeps", async () => {
+  // arrange
+  const availableNames = reviewNames(22, "a-review");
+  const remoteNames = reviewNames(3, "b-review");
+  const { loadRows, requests, picks } = createRowSource([
+    toolsWithInstalled(reviewNames(3), [
+      ...availableNames.map((name) => available(name)),
+      ...remoteNames.map((name) => remote(name)),
+    ]),
+  ]);
+  const { store } = createIndexStore({ tools: [...availableNames, ...remoteNames] });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+
+  // act
+  await searchPlugins({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: WORKSPACE,
+    terms: ["review"],
+    filters: { available: true },
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: [
+        ...toolsLines(availableNames.slice(0, 20)),
+        "",
+        "Plugin search: 22 matched, 2 not shown",
+      ].join("\n"),
+    },
+  ]);
+  assert.deepStrictEqual(picks, [[new Set()], [new Set([...availableNames, ...remoteNames])]]);
+  assert.deepStrictEqual(requests, [
+    { cwd: WORKSPACE, mcpImplementation: "none", filters: ["available"] },
+    { cwd: WORKSPACE, mcpImplementation: "none", filters: ["available"] },
+  ]);
+  verifyBoundary();
+});
+
+test("SRCH-10: with --installed --available, selects every match and counts the rows composed", async () => {
+  // arrange
+  const installedNames = reviewNames(2);
+  const availableNames = reviewNames(2, "a-review");
+  const { loadRows, picks } = createRowSource([
+    toolsWithInstalled(installedNames, [
+      ...availableNames.map((name) => available(name)),
+      remote("b-review-01"),
+    ]),
+  ]);
+  const { store } = createIndexStore({ tools: [...availableNames, "b-review-01"] });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+
+  // act
+  await searchPlugins({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: WORKSPACE,
+    terms: ["review"],
+    filters: { installed: true, available: true },
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: [
+        ...toolsLines(availableNames),
+        ...toolsLines(installedNames, "installed"),
+        "",
+        "Plugin search: 4 matched",
+      ].join("\n"),
+    },
+  ]);
+  assert.deepStrictEqual(picks, [
+    [new Set()],
+    [new Set([...installedNames, ...availableNames, "b-review-01"])],
+  ]);
+  verifyBoundary();
+});
+
+test("SRCH-10: a filter that no match passes counts no match", async () => {
+  // arrange
+  const names = reviewNames(2, "a-review");
+  const { loadRows, picks } = createRowSource([toolsOffering(names)]);
+  const { store } = createIndexStore({ tools: names });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+
+  // act
+  await searchPlugins({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: WORKSPACE,
+    terms: ["review"],
+    filters: { remote: true },
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [{ message: "Plugin search: nothing matched." }]);
+  assert.deepStrictEqual(picks, [[new Set()], [new Set(names)]]);
   verifyBoundary();
 });
 

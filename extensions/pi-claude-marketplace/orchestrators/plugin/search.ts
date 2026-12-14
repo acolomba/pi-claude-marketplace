@@ -43,6 +43,11 @@ export interface SearchPluginsOptions {
   readonly terms: readonly string[];
   /** The most rows the search shows, a whole number of 1 or more, which the handler checks. */
   readonly limit: number;
+  /** SRCH-10: `list`'s status filters, passed to the row source as they are. */
+  readonly filters?: Pick<
+    PluginListPayloadOptions,
+    "installed" | "available" | "unavailable" | "partial" | "remote"
+  >;
   readonly run: NotificationRun;
 }
 
@@ -52,7 +57,34 @@ type SelectInput = Parameters<NonNullable<PluginListPayloadOptions["select"]>>[0
 type RowCandidate = SelectInput["candidates"][number];
 type RowSourceOptions = Omit<PluginListPayloadOptions, "select">;
 
-/** One selection call of the row source: the source asks once per record. */
+/**
+ * SRCH-10: which candidates the filters can keep, and whether the search can
+ * cut before it composes. The status of a row that is not installed comes from
+ * its files, so under `--available`, `--unavailable`, `--partial`, or
+ * `--remote` every match is composed, and the row source's filters decide what
+ * is counted.
+ */
+interface SearchMode {
+  readonly rankInstalled: boolean;
+  readonly rankNotInstalled: boolean;
+  readonly cutBeforeCompose: boolean;
+}
+
+function searchModeOf(filters: SearchPluginsOptions["filters"] = {}): SearchMode {
+  const byFiles =
+    filters.available === true ||
+    filters.unavailable === true ||
+    filters.partial === true ||
+    filters.remote === true;
+  const passive = !byFiles && filters.installed !== true;
+  return {
+    rankInstalled: passive || filters.installed === true,
+    rankNotInstalled: passive || byFiles,
+    cutBeforeCompose: !byFiles,
+  };
+}
+
+/** The key of one selection call: the row source asks once per scope and record. */
 function selectionKey(scope: Scope, mpName: string): string {
   return JSON.stringify([scope, mpName]);
 }
@@ -93,15 +125,18 @@ async function proposedCandidates(
 async function candidateHits(
   store: SearchIndexStore,
   opts: SearchPluginsOptions,
+  mode: SearchMode,
   input: SelectInput,
 ): Promise<readonly SearchHit[]> {
   if (opts.scope !== undefined && opts.scope !== input.pluginScope) {
     return [];
   }
 
-  const notInstalled = input.candidates.filter((candidate) => !candidate.installed);
+  const notInstalled = mode.rankNotInstalled
+    ? input.candidates.filter((candidate) => !candidate.installed)
+    : [];
   const ranked = [
-    ...input.candidates.filter((candidate) => candidate.installed),
+    ...(mode.rankInstalled ? input.candidates.filter((candidate) => candidate.installed) : []),
     ...(notInstalled.length === 0
       ? []
       : await proposedCandidates(store, opts, input, notInstalled)),
@@ -119,13 +154,14 @@ async function rankAllCandidates(
   store: SearchIndexStore,
   loadRows: typeof loadPluginListPayload,
   opts: SearchPluginsOptions,
+  mode: SearchMode,
   base: RowSourceOptions,
 ): Promise<{ readonly hits: readonly SearchHit[]; readonly failed: readonly SearchBlock[] }> {
   const hits: SearchHit[] = [];
   const blocks = await loadRows({
     ...base,
     select: async (input) => {
-      hits.push(...(await candidateHits(store, opts, input)));
+      hits.push(...(await candidateHits(store, opts, mode, input)));
       return new Set();
     },
   });
@@ -199,27 +235,42 @@ function notifySearch(
 }
 
 /**
+ * SRCH-09: the matches left out, out of `total`. No row shown leaves nothing
+ * to cut, and a catalog that shrank between the passes never makes it
+ * negative.
+ */
+function omittedCount(total: number, shown: number, limit: number): number {
+  return shown === 0 ? 0 : Math.max(0, total - limit);
+}
+
+/**
  * Binds the search to an index store. `loadRows` is `list`'s row source; a
  * rejection of it, such as a `state.json` that does not parse, propagates to
  * the command's error report and is never shown as an empty search (SRCH-08).
  *
- * SRCH-09: the second pass composes the rows of the first `limit` hits. A
- * catalog that changed between the passes can compose fewer; the search shows
- * the rows it has, and the rows left out are the hits it did not choose.
+ * SRCH-09: when it can cut before it composes, the second pass composes the
+ * rows of the first `limit` hits, and the hits it did not choose are the rows
+ * left out. A catalog that changed between the passes can compose fewer; the
+ * search shows the rows it has. Otherwise it composes every hit and counts the
+ * rows that the row source's filters keep (SRCH-10).
  */
 export function createSearchPlugins(
   store: SearchIndexStore,
   loadRows: typeof loadPluginListPayload = loadPluginListPayload,
 ): (opts: SearchPluginsOptions) => Promise<void> {
   return async (opts) => {
+    const mode = searchModeOf(opts.filters);
     const base: RowSourceOptions = {
       ctx: opts.ctx,
       cwd: opts.cwd,
       ...(opts.scope !== undefined && { scope: opts.scope }),
       mcpImplementation: opts.run.softDeps.mcpImplementation,
+      ...(opts.filters ?? {}),
     };
-    const first = await rankAllCandidates(store, loadRows, opts, base);
-    const chosen = [...first.hits].sort(compareSearchHits).slice(0, opts.limit);
+    const first = await rankAllCandidates(store, loadRows, opts, mode, base);
+    const chosen = mode.cutBeforeCompose
+      ? [...first.hits].sort(compareSearchHits).slice(0, opts.limit)
+      : first.hits;
     if (chosen.length === 0) {
       notifySearch(opts, [], first.failed, 0);
       return;
@@ -233,11 +284,7 @@ export function createSearchPlugins(
     });
     const { matches, failed } = searchBlocks(opts.terms, blocks);
     const shown = matches.slice(0, opts.limit);
-    notifySearch(
-      opts,
-      shown,
-      failed,
-      shown.length === 0 ? 0 : Math.max(0, first.hits.length - opts.limit),
-    );
+    const total = mode.cutBeforeCompose ? first.hits.length : matches.length;
+    notifySearch(opts, shown, failed, omittedCount(total, shown.length, opts.limit));
   };
 }
