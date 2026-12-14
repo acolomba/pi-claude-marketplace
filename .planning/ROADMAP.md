@@ -265,10 +265,10 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
   3. A search shows at most the default number of rows, and `--limit <n>` sets another number. A cut list says how many matches it left out, in the wording that discuss fixes, and the search composes rows only for the rows it shows (SRCH-09).
   4. `/claude:plugin help` lists `search`, and `/claude:plugin help search` shows its usage. The completions offer `search` and each of its flags, and the flag catalog is their one source (SCMD-01, SCMD-02).
   5. A recorded measurement shows that a search meets the agreed time budget on a catalog of the agreed size. Cucumber scenarios under `features/plugin/` cover the matching, the ranking, the merge with installed plugins, the filters, the limit, the search with no match, and the absence of network requests, and each one fails without the change (SPD-02, SCMD-04).
-**Plans**: 7 plans in 4 waves
+**Plans**: 2/7 plans complete in 4 waves
 
-- [ ] 03-01-PLAN.md — The row source names its row candidates for each selection (wave 1)
-- [ ] 03-02-PLAN.md — The `not shown` count of a cut search: text, JSON, schema, and docs (wave 1)
+- [x] 03-01-PLAN.md — The row source names its row candidates for each selection (wave 1)
+- [x] 03-02-PLAN.md — The `not shown` count of a cut search: text, JSON, schema, and docs (wave 1)
 - [ ] 03-03-PLAN.md — The row limit in the search, with rows composed only for the rows shown (wave 2)
 - [ ] 03-04-PLAN.md — The status filters and `--limit` on the command line (wave 3)
 - [ ] 03-05-PLAN.md — `help search` and the help usage lines (wave 4)
@@ -296,7 +296,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 | --- | --- | --- | --- |
 | 1. Search Index | 5/5 | Complete    | 2026-12-14 |
 | 2. Search Command | 4/4 | Complete    | 2026-12-14 |
-| 3. Filters, Limit, and Speed | 0/7 | Planned | - |
+| 3. Filters, Limit, and Speed | 2/7 | In Progress | - |
 | 4. Documentation | 0/0 | Not started | - |
 
 ## Carried Forward

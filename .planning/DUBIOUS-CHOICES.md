@@ -1051,3 +1051,10 @@ four notes in the plans by hand, with no second planner round. Its
 fourth warning says five plans are larger than the size the tool
 prefers (110,000 to 160,000 tokens against 100,000). I did not split
 them: each has two or three tasks, and a split adds a 15-minute check.
+
+### P3-DC-18: a `not shown` count of 0 is never printed
+
+The plan said to carry the count "when it is defined". The executor
+carries it only when it is above 0, so a search never prints
+`0 not shown` and never writes `"omitted": 0`, which the JSON schema
+refuses.
