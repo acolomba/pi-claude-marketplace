@@ -867,6 +867,106 @@ test("SRCH-09: a list exactly as long as the limit has no not-shown part", async
   verifyBoundary();
 });
 
+/**
+ * The user record of `tools`, in mixed catalog order: two plugins that match
+ * `review` by name, then three of equal rank that match by description, one
+ * of them in two catalog entries with one name.
+ */
+function toolsWithRankTies(): SeededRecord {
+  return {
+    pluginScope: "user",
+    mpName: "tools",
+    manifest: catalog("tools", [
+      { name: "lint", description: "Review gate" },
+      { name: "review-b" },
+      { name: "beta", description: "Review gate" },
+      { name: "review-a" },
+      { name: "audit", description: "Review gate" },
+      { name: "beta", description: "Review gate" },
+    ]),
+    rows: [
+      { ...available("lint"), description: "Review gate" },
+      available("review-b"),
+      { ...available("beta"), description: "Review gate" },
+      available("review-a"),
+      { ...available("audit"), description: "Review gate" },
+      { ...available("beta"), version: "2.0.0", description: "Review gate" },
+    ],
+  };
+}
+
+const RANK_TIE_LINES = [
+  "○ review-a@tools [user] v1.0.0 (available)",
+  "○ review-b@tools [user] v1.0.0 (available)",
+  "○ audit@tools [user] v1.0.0 (available)",
+  "    Review gate",
+  "○ beta@tools [user] v1.0.0 (available)",
+  "    Review gate",
+  "○ beta@tools [user] v2.0.0 (available)",
+  "    Review gate",
+  "○ lint@tools [user] v1.0.0 (available)",
+  "    Review gate",
+];
+
+for (const { limit, lines, chosen, tally } of [
+  {
+    limit: 3,
+    lines: RANK_TIE_LINES.slice(0, 4),
+    chosen: ["review-a", "review-b", "audit"],
+    tally: "6 matched, 3 not shown",
+  },
+  {
+    limit: 4,
+    lines: RANK_TIE_LINES.slice(0, 6),
+    chosen: ["review-a", "review-b", "audit", "beta"],
+    tally: "6 matched, 2 not shown",
+  },
+  {
+    limit: 6,
+    lines: RANK_TIE_LINES,
+    chosen: ["review-a", "review-b", "audit", "beta", "lint"],
+    tally: "6 matched",
+  },
+  {
+    limit: 7,
+    lines: RANK_TIE_LINES,
+    chosen: ["review-a", "review-b", "audit", "beta", "lint"],
+    tally: "6 matched",
+  },
+  {
+    limit: 1e20,
+    lines: RANK_TIE_LINES,
+    chosen: ["review-a", "review-b", "audit", "beta", "lint"],
+    tally: "6 matched",
+  },
+]) {
+  test(`SRCH-09 / RANK-01: with --limit ${limit} of 6 matches with rank ties, selects and shows the first in rank, name, and catalog order`, async () => {
+    // arrange
+    const { loadRows, picks } = createRowSource([toolsWithRankTies()]);
+    const { store } = createIndexStore({
+      tools: ["lint", "review-b", "beta", "review-a", "audit"],
+    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const searchPlugins = createSearchPlugins(store, loadRows);
+
+    // act
+    await searchPlugins({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd: WORKSPACE,
+      terms: ["review"],
+      limit,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      { message: [...lines, "", `Plugin search: ${tally}`].join("\n") },
+    ]);
+    assert.deepStrictEqual(picks, [[new Set()], [new Set(chosen)]]);
+    verifyBoundary();
+  });
+}
+
 test("SRCH-09: lists a failed catalog after the rows shown, uncut and uncounted", async () => {
   // arrange
   const names = reviewNames(2);

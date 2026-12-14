@@ -169,19 +169,45 @@ async function rankAllCandidates(
 }
 
 /**
+ * The place of `hit` in `kept`, which is in order: before the first hit that
+ * sorts after it, so it follows the hits it ties with. A binary search finds
+ * it.
+ */
+function placeOf(kept: readonly SearchHit[], hit: SearchHit): number {
+  let low = 0;
+  let high = kept.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const probe = kept.at(middle);
+    if (probe !== undefined && compareSearchHits(probe, hit) <= 0) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  return low;
+}
+
+/**
  * SRCH-09 / SPD-02: the first `limit` hits, as a stable sort of every hit and
  * a cut would give them. The name step of the comparison is costly, and a
- * broad term matches thousands of plugins, so the search keeps only the best
- * `limit` in order: a hit that does not sort before the last one kept costs
- * one comparison.
+ * broad term matches thousands of plugins. A limit that cuts nothing sorts
+ * every hit. Otherwise the search keeps only the best `limit` in order: a hit
+ * that does not sort before the last one kept costs one comparison, and any
+ * other hit finds its place by binary search, so the cost never grows with
+ * the square of the limit.
  */
 function firstHits(hits: readonly SearchHit[], limit: number): readonly SearchHit[] {
+  if (limit >= hits.length) {
+    return [...hits].sort(compareSearchHits);
+  }
+
   const kept: SearchHit[] = [];
   for (const hit of hits) {
     const last = kept.at(-1);
     if (kept.length < limit || (last !== undefined && compareSearchHits(hit, last) < 0)) {
-      const after = kept.findIndex((probe) => compareSearchHits(probe, hit) > 0);
-      kept.splice(after === -1 ? kept.length : after, 0, hit);
+      kept.splice(placeOf(kept, hit), 0, hit);
       kept.splice(limit);
     }
   }
