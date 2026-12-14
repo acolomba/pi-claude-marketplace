@@ -414,11 +414,12 @@ The plugins whose name or description matched the search terms, best match first
 
 <!-- use: structured-summary -->
 
-| Field path     | Type                                      | Presence | Meaning                                  |
-| -------------- | ----------------------------------------- | -------- | ---------------------------------------- |
-| `plugins`      | [Search row](#search-row)[]               | required | Matched plugins, best match first.       |
-| `marketplaces` | [Marketplace block](#marketplace-block)[] | required | Catalogs that the search could not read. |
-| `tally`        | [Tally](#tally)                           | optional | Counts for the result.                   |
+| Field path     | Type                                      | Presence | Meaning                                                                                                                    |
+| -------------- | ----------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `plugins`      | [Search row](#search-row)[]               | required | Matched plugins shown, best match first.                                                                                   |
+| `marketplaces` | [Marketplace block](#marketplace-block)[] | required | Catalogs that the search could not read.                                                                                   |
+| `tally`        | [Tally](#tally)                           | optional | Counts for the result.                                                                                                     |
+| `omitted`      | positive integer                          | optional | Matches that the limit left out of `plugins`. Present only when the list is cut; `tally.success.count` counts every match. |
 
 <!-- /fields -->
 

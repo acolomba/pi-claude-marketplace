@@ -389,6 +389,36 @@ for (const { title, row, expectedValid } of [
   });
 }
 
+for (const { title, omitted, expectedValid } of [
+  {
+    title: "SRCH-09: accepts a plugin-search payload with an omitted count",
+    omitted: 37,
+    expectedValid: true,
+  },
+  { title: "SRCH-09: rejects an omitted count of 0", omitted: 0, expectedValid: false },
+  {
+    title: "SRCH-09: rejects an omitted count that is not whole",
+    omitted: 1.5,
+    expectedValid: false,
+  },
+  {
+    title: "SRCH-09: rejects an omitted count written as a string",
+    omitted: "3",
+    expectedValid: false,
+  },
+]) {
+  test(title, () => {
+    // arrange
+    const payload = { ...pluginSearchPayload(SEARCH_ROW_FIELDS), omitted };
+
+    // act
+    const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+    // assert
+    assert.strictEqual(valid, expectedValid);
+  });
+}
+
 test("rejects a plugin-search payload with a field the schema does not declare", () => {
   // arrange
   const payload = { ...pluginSearchPayload(SEARCH_ROW_FIELDS), noOp: true };

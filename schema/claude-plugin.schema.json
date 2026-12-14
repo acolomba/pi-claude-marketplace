@@ -2118,6 +2118,7 @@
           },
           "additionalProperties": false
         },
+        "omitted": { "type": "integer", "minimum": 1 },
         "plugins": {
           "type": "array",
           "items": {

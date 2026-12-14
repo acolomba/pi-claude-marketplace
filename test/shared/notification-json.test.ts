@@ -1886,6 +1886,68 @@ test("SROW-04: emits one search row per match in message order and only the fail
   assert.ok(validator.Check(payload));
 });
 
+test("SRCH-09: lifts the omitted count of a cut search to the top level and out of the tally", () => {
+  // arrange
+  const presentation: NotificationPresentation = {
+    kind: "plugin-search",
+    envelope: {
+      severity: "info",
+      needsReload: false,
+      needsApply: false,
+      noOp: false,
+      tally: {
+        label: "Plugin search",
+        failures: 0,
+        warnings: 0,
+        success: { count: 57, verb: "matched", omitted: 37 },
+      },
+    },
+    marketplaces: [
+      {
+        name: "official",
+        scope: "user",
+        plugins: [{ status: "available", name: "alpha", reasons: [] }],
+      },
+    ],
+  };
+  const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+  // act
+  const payload = toWirePayload(presentation, {
+    kind: "command",
+    commandId: "plugin search",
+    invocationId: "test-run",
+  });
+
+  // assert
+  assert.deepStrictEqual(payload, {
+    schemaVersion: 1,
+    kind: "plugin-search",
+    origin: { kind: "command", commandId: "plugin search", invocationId: "test-run" },
+    severity: "info",
+    needsReload: false,
+    tally: {
+      label: "Plugin search",
+      failures: 0,
+      warnings: 0,
+      success: { count: 57, verb: "matched" },
+    },
+    omitted: 37,
+    plugins: [
+      {
+        status: "available",
+        name: "alpha",
+        id: "alpha@official",
+        reasons: [],
+        marketplace: "official",
+        scope: "user",
+      },
+    ],
+    marketplaces: [],
+  });
+  assert.ok(validator.Check(payload));
+});
+
 test("NFR-9: a search row names its marketplace with the credentials redacted", () => {
   // arrange
   const presentation = presentNotification(runWithNothingLoaded(), {

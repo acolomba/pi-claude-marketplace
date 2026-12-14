@@ -169,6 +169,7 @@ function wirePresentation(
         kind: "plugin-search",
         ...wireEnvelope(presentation.envelope, origin),
         ...wireTallyField(presentation.envelope),
+        ...wireOmittedField(presentation.envelope),
         plugins: wireSearchRows(presentation.marketplaces),
         marketplaces: toWireMarketplaces(
           presentation.marketplaces.filter((mp) => mp.status === "failed"),
@@ -351,6 +352,12 @@ export function toWireMarketplaces(
 /** OUT-03: the tally of a cascade-family envelope, when it carries one. */
 function wireTallyField(envelope: ResolvedEnvelope) {
   return envelope.tally === undefined ? {} : { tally: wireTally(envelope.tally) };
+}
+
+/** SRCH-09: the matches a cut search left out, beside the tally and not in it. */
+function wireOmittedField(envelope: ResolvedEnvelope) {
+  const omitted = envelope.tally?.success?.omitted;
+  return omitted === undefined ? {} : { omitted };
 }
 
 /** WR-06: the advisory lines and retained workflows, each when present. */

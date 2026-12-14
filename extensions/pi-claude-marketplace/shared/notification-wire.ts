@@ -623,12 +623,15 @@ const SEARCH_ROW = Type.Object(
 /**
  * SROW-04 / SRCH-08: a plugin search. `plugins` holds the matches in rank
  * order; `marketplaces` holds only the catalogs that could not be read.
+ * SRCH-09: `omitted` counts the matches that the limit left out, and it is
+ * present only when the list is cut.
  */
 const PLUGIN_SEARCH_PAYLOAD = Type.Object(
   {
     ...ENVELOPE_FIELDS,
     kind: Type.Literal("plugin-search"),
     tally: Type.Optional(TALLY),
+    omitted: Type.Optional(Type.Integer({ minimum: 1 })),
     plugins: Type.Array(SEARCH_ROW),
     marketplaces: Type.Array(MARKETPLACE_BLOCK),
   },
