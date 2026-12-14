@@ -104,6 +104,9 @@ import { harnessDirectory, readPidFiles } from "./turn-records.ts";
 
 import type { PublishedMarketplace } from "./published-marketplace.ts";
 
+/** The handler type of a hook: a command, or a prompt that never records a run. */
+export type RecordingHookType = "command" | "prompt";
+
 /** How a hook declares its command. */
 export type RecordingHookForm = "shell" | "exec" | "script" | "exec script" | "missing";
 
@@ -115,6 +118,7 @@ export interface RecordingHook {
   readonly name: string;
   readonly event: string;
   readonly matcher: string;
+  readonly type?: RecordingHookType;
   readonly form?: RecordingHookForm;
   readonly arguments?: readonly string[];
   readonly output?: string;
@@ -141,6 +145,14 @@ export interface RecordingHook {
 }
 
 const REQUIRED_COLUMNS = ["name", "event", "matcher"] as const;
+
+const TYPES: readonly RecordingHookType[] = ["command", "prompt"];
+
+// The columns a prompt hook can set besides the required ones (HTYP-01).
+const PROMPT_COLUMNS: ReadonlySet<string> = new Set(["type", "timeout"]);
+
+// The text of every prompt hook.
+const PROMPT_TEXT = "Check the session.";
 
 const FORMS: readonly RecordingHookForm[] = ["shell", "exec", "script", "exec script", "missing"];
 
@@ -242,6 +254,7 @@ function parseBoolean(cell: string, what: string): boolean {
 
 // Each optional column, and the fields its cell sets.
 const COLUMN_PARSERS: Readonly<Record<string, (cell: string) => Partial<RecordingHook>>> = {
+  type: (cell) => ({ type: oneOf(cell, TYPES, "a hook type") }),
   form: (cell) => ({ form: oneOf(cell, FORMS, "a hook form") }),
   arguments: (cell) => ({ arguments: parseArguments(cell) }),
   output: (cell) => ({ output: cell }),
@@ -308,6 +321,20 @@ function checkBehavior(hook: RecordingHook): void {
   }
 }
 
+// Throws when a prompt hook sets a column only a command hook can use.
+function checkPromptColumns(hook: RecordingHook, columns: readonly string[]): void {
+  if (hook.type !== "prompt") {
+    return;
+  }
+
+  const commandColumn = columns.find((column) => !PROMPT_COLUMNS.has(column));
+  if (commandColumn !== undefined) {
+    throw new Error(
+      `the prompt hook ${hook.name} sets ${commandColumn}, which needs a command hook`,
+    );
+  }
+}
+
 // Reads one row: the required cells, then each optional cell that is not empty.
 function parseRow(
   row: readonly string[],
@@ -324,13 +351,16 @@ function parseRow(
   }
 
   let hook: RecordingHook = { name: parseName(name), event, matcher };
-  for (const [index, [, parser]] of parsers.entries()) {
+  const columns: string[] = [];
+  for (const [index, [column, parser]] of parsers.entries()) {
     const cell = cells[index] ?? "";
     if (cell !== "") {
       hook = { ...hook, ...parser(cell) };
+      columns.push(column);
     }
   }
 
+  checkPromptColumns(hook, columns);
   checkBehavior(hook);
   return hook;
 }
@@ -530,8 +560,21 @@ function handlerCommand(hook: RecordingHook): Record<string, unknown> {
   }
 }
 
+// The handler of a prompt hook: the fixed prompt and the timeout of its row.
+function promptHandler(hook: RecordingHook): Record<string, unknown> {
+  return {
+    type: "prompt",
+    prompt: PROMPT_TEXT,
+    ...(hook.timeout === undefined ? {} : { timeout: hook.timeout }),
+  };
+}
+
 // The handler of `hook`: its command and the handler fields its row sets.
 function recordingHandler(hook: RecordingHook): Record<string, unknown> {
+  if (hook.type === "prompt") {
+    return promptHandler(hook);
+  }
+
   return {
     type: "command",
     ...handlerCommand(hook),
