@@ -566,7 +566,7 @@ test("SRCH-05: matches an installed plugin that the loaded catalog dropped by it
 
 test("SRCH-05: a dropped plugin does not match a term outside its name", async () => {
   // arrange
-  const { loadRows } = createRowSource([
+  const { loadRows, picks } = createRowSource([
     {
       pluginScope: "user",
       mpName: "tools",
@@ -589,12 +589,13 @@ test("SRCH-05: a dropped plugin does not match a term outside its name", async (
 
   // assert
   assert.deepStrictEqual(notifications, [{ message: "Plugin search: nothing matched." }]);
+  assert.deepStrictEqual(picks, [new Set()]);
   verifyBoundary();
 });
 
 test("SRCH-05: matches by name the installed plugins of a record whose catalog did not load", async () => {
   // arrange
-  const { loadRows } = createRowSource([
+  const { loadRows, picks } = createRowSource([
     {
       pluginScope: "project",
       mpName: "tools",
@@ -618,6 +619,7 @@ test("SRCH-05: matches by name the installed plugins of a record whose catalog d
     },
   ]);
   assert.deepStrictEqual(opened, []);
+  assert.deepStrictEqual(picks, [new Set(["code-review"])]);
   verifyBoundary();
 });
 
