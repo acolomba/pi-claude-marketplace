@@ -43,10 +43,10 @@
 
 ### Index (SIDX)
 
-- [ ] **SIDX-01**: An established TypeScript search library indexes plugin names and descriptions, and only those two fields.
+- [x] **SIDX-01**: An established TypeScript search library indexes plugin names and descriptions, and only those two fields.
 - [ ] **SIDX-02**: The index is one file per scope and marketplace under the scope's extension root, written atomically, and also held in memory.
 - [ ] **SIDX-03**: `marketplace add`, `marketplace update`, and `marketplace remove`, and every command that runs their code, rewrite or drop the marketplace's index.
-- [ ] **SIDX-04**: Each search compares the catalog's size and modification time with the index, so a change that another Pi process or a hand edit made rebuilds the index.
+- [x] **SIDX-04**: Each search compares the catalog's size and modification time with the index, so a change that another Pi process or a hand edit made rebuilds the index.
 - [ ] **SIDX-05**: A missing, unreadable, or older-format index file is rebuilt and never fails the search. `reset` removes the index with the other derived files.
 
 ### Speed (SPD)
@@ -105,10 +105,10 @@
 | SROW-03 | Phase 2 | Pending |
 | SROW-04 | Phase 2 | Pending |
 | SROW-05 | Phase 4 | Pending |
-| SIDX-01 | Phase 1 | Pending |
+| SIDX-01 | Phase 1 | Complete |
 | SIDX-02 | Phase 1 | Pending |
 | SIDX-03 | Phase 1 | Pending |
-| SIDX-04 | Phase 1 | Pending |
+| SIDX-04 | Phase 1 | Complete |
 | SIDX-05 | Phase 1 | Pending |
 | SPD-01 | Phase 1 | Pending |
 | SPD-02 | Phase 3 | Pending |

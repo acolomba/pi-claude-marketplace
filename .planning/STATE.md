@@ -5,16 +5,16 @@ milestone_name: Plugin Search
 current_phase: 01
 current_phase_name: Search Index
 status: executing
-stopped_at: Completed 01-01-PLAN.md
-last_updated: "2026-12-14T07:08:48.800Z"
+stopped_at: Completed 01-02-PLAN.md
+last_updated: "2026-12-14T07:40:23.047Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 01 execution started
-state_head: 96f4f7db358cedd1dee256549e106d4092ee187d
+state_head: bd42828747b1c67a23b9c7a1aa9d96eede431415
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 5
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (Search Index) — EXECUTING
-Plan: 2 of 5
+Plan: 3 of 5
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 01 execution started
 
@@ -804,6 +804,7 @@ archived milestone artifacts.
 | Phase 01 P07 | 40min | 3 tasks | 9 files |
 | Phase 01 P08 | 20 min | 3 tasks | 5 files |
 | Phase 01 P01 | 27 min | 2 tasks | 14 files |
+| Phase 01 P02 | 13 min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -1038,6 +1039,8 @@ archived milestone artifacts.
 - [Phase 01]: Child phases number decisions in per-phase blocks D-BG-N01 to D-BG-N99 (Phase 2 from D-BG-201), departing from D-BG-15's single sequence
 - [Phase 01]: CI behavioral timeouts stay at 15 minutes: local legs 1 m 50 s, 3 m 08 s, 56 s at the Phase 1 head (D-CF1-16)
 - [Phase 01]: D-PS-01: MiniSearch ^7.2.0 is the search library, a candidate filter only; domain/search-index.ts is its sole importer
+- [Phase 01]: Search index envelope schemaVersion stays 1 after the long-word and lone-surrogate rules: nothing shipped the earlier rules, and an index saved under them still keeps the SIDX-01 contract
+- [Phase 01]: Search index store keeps one memory copy per absolute index file path { manifestPath, stamp, index }; open order is stat, memory, file, rebuild (SIDX-04), and a failed save logs and still records the copy
 
 ### mcp-4 decisions
 
@@ -1443,8 +1446,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-14T07:08:48.661Z
-Stopped at: Completed 01-01-PLAN.md
+Last session: 2026-12-14T07:40:22.902Z
+Stopped at: Completed 01-02-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
