@@ -169,6 +169,81 @@ Feature: Plugin search
       | tools       | linter@tools      | linter      | available |         | user  | 1.0.0   | A review helper |
       | tools       | docs@tools        | docs        | available |         | user  | 1.0.0   | Previews pages  |
 
+  Scenario: A combining mark after a term joins its word, so the term ranks below a whole word (RANK-03)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with descriptions:
+      | name       | version | description   |
+      | accent-kit | 1.0.0   | réview helper |
+      | plain-kit  | 1.0.0   | re tool       |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search re"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id               | name       | status    | reasons | scope | version | description   |
+      | tools       | plain-kit@tools  | plain-kit  | available |         | user  | 1.0.0   | re tool       |
+      | tools       | accent-kit@tools | accent-kit | available |         | user  | 1.0.0   | réview helper |
+
+  Scenario: A variation selector on an emoji before a term joins no word, so the term ranks as a whole word (RANK-03)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with descriptions:
+      | name     | version | description   |
+      | base-kit | 1.0.0   | reviewer tool |
+      | zap-kit  | 1.0.0   | ⚡️review tool |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search review"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id             | name     | status    | reasons | scope | version | description   |
+      | tools       | zap-kit@tools  | zap-kit  | available |         | user  | 1.0.0   | ⚡️review tool |
+      | tools       | base-kit@tools | base-kit | available |         | user  | 1.0.0   | reviewer tool |
+
+  Scenario: Of two catalog entries with one name, only the entry whose own description matches shows (SRCH-02)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "alpha", "source": "./plugins/alpha", "version": "1.0.0", "description": "Reviews code" },
+          { "name": "alpha", "source": "./plugins/alpha", "version": "1.0.0", "description": "Ships builds" }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search reviews"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 1             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id          | name  | status    | reasons | scope | version | description  |
+      | tools       | alpha@tools | alpha | available |         | user  | 1.0.0   | Reviews code |
+
   Scenario: A search with no match says so
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
@@ -309,6 +384,37 @@ Feature: Plugin search
       | marketplace | id             | name  | status    | reasons | scope   | version | description   |
       | official    | alpha@official | alpha | installed |         | project | 1.0.0   | Reviews code  |
       | official    | beta@official  | beta  | available |         | user    | 1.0.0   | Reviews tests |
+
+  Scenario: A plugin the project installed is not offered as available when only the project's catalog of a shared marketplace folder is unreadable (SRCH-04, D-13-17)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with descriptions:
+      | name  | version | description   |
+      | alpha | 1.0.0   | Reviews code  |
+      | beta  | 1.0.0   | Reviews tests |
+    Given the marketplace "tools" has the file "project/marketplace.json" at its root with this text:
+      """
+      {"name":"tools","owner":{"name":"features"},"plugins":[{"name":"alpha","source":"./plugins/alpha","version":"1.0.0","description":"Reviews code"}]}
+      """
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools/project/marketplace.json --scope project"
+    Given the user has run "/claude:plugin install alpha@tools --scope project"
+    Given the marketplace "tools" has the file "project/marketplace.json" at its root with this text:
+      """
+      not json
+      """
+    When the user runs "/claude:plugin search reviews"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 1             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id         | name | status    | reasons | scope | version | description   |
+      | tools       | beta@tools | beta | available |         | user  | 1.0.0   | Reviews tests |
 
   Scenario: A git-source plugin with no clone shows as remote, and the git host receives no request (SRCH-07, NFR-5)
     Given the git repository "ghp" holds these plugins:
