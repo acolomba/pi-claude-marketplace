@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { appendFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
@@ -29,6 +39,18 @@ function catalogPlugins(): SearchEntry[] {
   return [{ name: "alpha-tool", description: "Formats alpha files" }, { name: "beta" }];
 }
 
+async function writeCatalog(manifestPath: string, plugins: readonly SearchEntry[]): Promise<void> {
+  await writeFile(
+    manifestPath,
+    JSON.stringify({
+      name: "market-a",
+      owner: { name: "owner-a" },
+      plugins: plugins.map((plugin) => ({ ...plugin, source: `./plugins/${plugin.name}` })),
+    }),
+    "utf8",
+  );
+}
+
 async function createSearchScope(
   t: TestContext,
   plugins: readonly SearchEntry[] = catalogPlugins(),
@@ -39,15 +61,7 @@ async function createSearchScope(
   });
   const record = marketplaceRecord("market-a", "project", path.join(cwd, "market-src"), {});
   await mkdir(path.dirname(record.manifestPath), { recursive: true });
-  await writeFile(
-    record.manifestPath,
-    JSON.stringify({
-      name: "market-a",
-      owner: { name: "owner-a" },
-      plugins: plugins.map((plugin) => ({ ...plugin, source: `./plugins/${plugin.name}` })),
-    }),
-    "utf8",
-  );
+  await writeCatalog(record.manifestPath, plugins);
   const locations = locationsFor("project", cwd);
   await saveState(locations.extensionRoot, {
     schemaVersion: STATE_SCHEMA_VERSION,
@@ -127,6 +141,24 @@ describe("refresh", () => {
       },
     ]);
     assert.strictEqual(readCatalog.mock.callCount(), 0);
+  });
+
+  test("SIDX-02: open answers from the memory copy that refresh left", async (t) => {
+    // arrange
+    const { locations, manifestPath, indexFile } = await createSearchScope(t);
+    const readCatalog = t.mock.fn<CatalogReader>(loadMarketplaceManifest);
+    const searchIndexes = createSearchIndexStore(readCatalog);
+    await searchIndexes.refresh(locations, "market-a");
+    await rm(indexFile);
+
+    // act
+    const index = await searchIndexes.open(locations, "market-a", manifestPath);
+
+    // assert
+    assert.deepStrictEqual(index.candidates(["beta"]), [
+      { scope: "project", marketplace: "market-a", name: "beta" },
+    ]);
+    assert.strictEqual(readCatalog.mock.callCount(), 1);
   });
 
   test("SIDX-03: refresh of a marketplace the scope does not record writes nothing and logs", async (t) => {
@@ -328,4 +360,120 @@ describe("open", () => {
       assert.strictEqual(await fileExists(indexFile), false);
     });
   }
+
+  test("SIDX-02: open answers from memory without the file or the catalog while the catalog is unchanged", async (t) => {
+    // arrange
+    const { locations, manifestPath, indexFile } = await createSearchScope(t);
+    const readCatalog = t.mock.fn<CatalogReader>(loadMarketplaceManifest);
+    const searchIndexes = createSearchIndexStore(readCatalog);
+    await searchIndexes.open(locations, "market-a", manifestPath);
+    await rm(indexFile);
+
+    // act
+    const index = await searchIndexes.open(locations, "market-a", manifestPath);
+
+    // assert
+    assert.deepStrictEqual(index.candidates(["beta"]), [
+      { scope: "project", marketplace: "market-a", name: "beta" },
+    ]);
+    assert.strictEqual(readCatalog.mock.callCount(), 1);
+    assert.strictEqual(await fileExists(indexFile), false);
+  });
+
+  test("SIDX-04: a memory copy of an older catalog gives way to the file another store wrote", async (t) => {
+    // arrange
+    const { locations, manifestPath } = await createSearchScope(t);
+    const firstReader = t.mock.fn<CatalogReader>(loadMarketplaceManifest);
+    const firstStore = createSearchIndexStore(firstReader);
+    await firstStore.open(locations, "market-a", manifestPath);
+    await writeCatalog(manifestPath, [
+      ...catalogPlugins(),
+      { name: "gamma", description: "Newly listed" },
+    ]);
+    await createSearchIndexStore(loadMarketplaceManifest).open(locations, "market-a", manifestPath);
+
+    // act
+    const index = await firstStore.open(locations, "market-a", manifestPath);
+
+    // assert
+    assert.deepStrictEqual(index.candidates(["gamma"]), [
+      { scope: "project", marketplace: "market-a", name: "gamma", description: "Newly listed" },
+    ]);
+    assert.strictEqual(firstReader.mock.callCount(), 1);
+  });
+
+  test("WR-01: a catalog that changes during the read leaves no memory copy and no file", async (t) => {
+    // arrange
+    const { locations, manifestPath, indexFile } = await createSearchScope(t);
+    let growOnRead = true;
+    const readCatalog = t.mock.fn<CatalogReader>(async (catalogPath) => {
+      const catalog = await loadMarketplaceManifest(catalogPath);
+      if (growOnRead) {
+        growOnRead = false;
+        await appendFile(catalogPath, " ", "utf8");
+      }
+
+      return catalog;
+    });
+    const searchIndexes = createSearchIndexStore(readCatalog);
+
+    // act
+    const firstIndex = await searchIndexes.open(locations, "market-a", manifestPath);
+    const savedAfterChange = await fileExists(indexFile);
+    await searchIndexes.open(locations, "market-a", manifestPath);
+
+    // assert
+    assert.deepStrictEqual(firstIndex.candidates(["beta"]), [
+      { scope: "project", marketplace: "market-a", name: "beta" },
+    ]);
+    assert.strictEqual(savedAfterChange, false);
+    assert.strictEqual(readCatalog.mock.callCount(), 2);
+  });
+
+  test("open does not use a memory copy built from another catalog path with an equal stamp", async (t) => {
+    // arrange
+    const { locations, manifestPath } = await createSearchScope(t);
+    const otherPath = path.join(path.dirname(manifestPath), "other-marketplace.json");
+    await copyFile(manifestPath, otherPath);
+    const sameTime = new Date("2026-12-01T00:00:00Z");
+    await utimes(manifestPath, sameTime, sameTime);
+    await utimes(otherPath, sameTime, sameTime);
+    const readCatalog = t.mock.fn<CatalogReader>(loadMarketplaceManifest);
+    const searchIndexes = createSearchIndexStore(readCatalog);
+    await searchIndexes.open(locations, "market-a", manifestPath);
+
+    // act
+    await searchIndexes.open(locations, "market-a", otherPath);
+
+    // assert
+    assert.deepStrictEqual(await catalogStamp(otherPath), await catalogStamp(manifestPath));
+    assert.deepStrictEqual(
+      readCatalog.mock.calls.map((call) => call.arguments[0]),
+      [manifestPath, otherPath],
+    );
+  });
+
+  test("open answers from memory and logs when the index cannot be saved", async (t) => {
+    // arrange
+    const { locations, manifestPath } = await createSearchScope(t);
+    await mkdir(await locations.searchIndexFile("market-a"), { recursive: true });
+    const logged = captureDebugLog(t);
+    const readCatalog = t.mock.fn<CatalogReader>(loadMarketplaceManifest);
+    const searchIndexes = createSearchIndexStore(readCatalog);
+
+    // act
+    const firstIndex = await searchIndexes.open(locations, "market-a", manifestPath);
+    const secondIndex = await searchIndexes.open(locations, "market-a", manifestPath);
+
+    // assert
+    const expectedCandidates = [{ scope: "project", marketplace: "market-a", name: "beta" }];
+    assert.deepStrictEqual(firstIndex.candidates(["beta"]), expectedCandidates);
+    assert.deepStrictEqual(secondIndex.candidates(["beta"]), expectedCandidates);
+    assert.strictEqual(readCatalog.mock.callCount(), 1);
+    assert.strictEqual(logged.length, 1);
+    assert.match(
+      logged[0] ?? "",
+      /^\[search-index\] search index save failed for project\/market-a: /,
+    );
+  });
 });

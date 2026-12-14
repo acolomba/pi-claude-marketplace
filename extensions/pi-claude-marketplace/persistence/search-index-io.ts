@@ -1,11 +1,15 @@
 // persistence/search-index-io.ts
 //
-// SIDX-02 / SIDX-05: the file store of the plugin search index. Each catalog a
-// scope records has one index file, `ScopedLocations.searchIndexFile`. `open`
-// answers from that file only when it was built from the same catalog path at
-// the catalog's current size and modification time; any other file is rebuilt
-// from the catalog. The stamp is taken again after the catalog read, and a
-// catalog that changed meanwhile gets no file (WR-01).
+// SIDX-02 / SIDX-04 / SIDX-05: the file and memory store of the plugin search
+// index. Each catalog a scope records has one index file,
+// `ScopedLocations.searchIndexFile`, and the store keeps one memory copy per
+// index file path. `open` takes the catalog's size and modification time, then
+// answers from the memory copy, else from the file, when either was built from
+// the same catalog path at that stamp; otherwise it rebuilds from the catalog.
+// The memory copy is used without a look at the file. The stamp is taken again
+// after the catalog read, and a catalog that changed meanwhile gets no file and
+// no memory copy (WR-01). A save that fails goes to the debug log, and the
+// memory copy still answers.
 //
 // `refresh` is the step a lifecycle command runs after its state save. It
 // rebuilds whatever the file held, and it never rejects: a failure goes to the
@@ -55,6 +59,19 @@ interface CatalogStamp {
   readonly mtimeMs: number;
 }
 
+interface MemoryCopy {
+  readonly manifestPath: string;
+  readonly stamp: CatalogStamp;
+  readonly index: SearchIndex;
+}
+
+/** The index file, the catalog it is built from, and whose index it is. */
+interface IndexTarget {
+  readonly indexFile: string;
+  readonly origin: SearchOrigin;
+  readonly manifestPath: string;
+}
+
 type CatalogReader = (
   manifestPath: string,
 ) => Promise<{ readonly plugins: readonly SearchEntry[] }>;
@@ -81,15 +98,25 @@ async function stampOf(manifestPath: string): Promise<CatalogStamp | undefined> 
   }
 }
 
-async function readSavedIndex(
-  indexFile: string,
-  origin: SearchOrigin,
+async function targetOf(
+  locations: ScopedLocations,
+  marketplace: string,
   manifestPath: string,
+): Promise<IndexTarget> {
+  return {
+    indexFile: await locations.searchIndexFile(marketplace),
+    origin: { scope: locations.scope, marketplace },
+    manifestPath,
+  };
+}
+
+async function readSavedIndex(
+  target: IndexTarget,
   stamp: CatalogStamp | undefined,
-): Promise<SearchIndex | undefined> {
+): Promise<{ readonly stamp: CatalogStamp; readonly index: SearchIndex } | undefined> {
   let envelope: unknown;
   try {
-    envelope = JSON.parse(await readFile(indexFile, "utf8"));
+    envelope = JSON.parse(await readFile(target.indexFile, "utf8"));
   } catch {
     // A missing or unparsable file is rebuilt (SIDX-05).
     return undefined;
@@ -97,51 +124,55 @@ async function readSavedIndex(
 
   if (
     !SEARCH_INDEX_FILE_VALIDATOR.Check(envelope) ||
-    envelope.manifestPath !== manifestPath ||
+    envelope.manifestPath !== target.manifestPath ||
     !isDeepStrictEqual(envelope.stamp, stamp)
   ) {
     return undefined;
   }
 
-  return loadSearchIndex(origin, envelope.entries, envelope.index);
+  const index = loadSearchIndex(target.origin, envelope.entries, envelope.index);
+  return index === undefined ? undefined : { stamp: envelope.stamp, index };
+}
+
+// A save that fails leaves the memory copy to answer, so the query still works.
+async function save(target: IndexTarget, stamp: CatalogStamp, index: SearchIndex): Promise<void> {
+  try {
+    // One line: indentation would make the file about three times larger.
+    await atomicWriteText(
+      target.indexFile,
+      JSON.stringify({
+        schemaVersion: 1,
+        manifestPath: target.manifestPath,
+        stamp,
+        entries: index.entries,
+        index: index.savedIndex(),
+      }),
+    );
+  } catch (err) {
+    hookDebugLog(
+      `search index save failed for ${target.origin.scope}/${target.origin.marketplace}: ${errorMessage(err)}`,
+      LOG_TAG,
+    );
+  }
 }
 
 // WR-01: the stamp must describe the bytes that were indexed, so a catalog
-// that changed or vanished during the build gets no file.
-async function saveWhenUnchanged(
-  indexFile: string,
-  manifestPath: string,
-  before: CatalogStamp | undefined,
-  index: SearchIndex,
-): Promise<void> {
-  const after = await stampOf(manifestPath);
-  if (after === undefined || !isDeepStrictEqual(after, before)) {
-    return;
-  }
-
-  // One line: indentation would make the file about three times larger.
-  await atomicWriteText(
-    indexFile,
-    JSON.stringify({
-      schemaVersion: 1,
-      manifestPath,
-      stamp: after,
-      entries: index.entries,
-      index: index.savedIndex(),
-    }),
-  );
-}
-
+// that changed or vanished during the build keeps no file and no memory copy.
 async function rebuild(
   readCatalog: CatalogReader,
-  indexFile: string,
-  origin: SearchOrigin,
-  manifestPath: string,
+  memory: Map<string, MemoryCopy>,
+  target: IndexTarget,
   before: CatalogStamp | undefined,
 ): Promise<SearchIndex> {
-  const catalog = await readCatalog(manifestPath);
-  const index = buildSearchIndex(origin, catalog.plugins);
-  await saveWhenUnchanged(indexFile, manifestPath, before, index);
+  memory.delete(target.indexFile);
+  const catalog = await readCatalog(target.manifestPath);
+  const index = buildSearchIndex(target.origin, catalog.plugins);
+  const after = await stampOf(target.manifestPath);
+  if (after !== undefined && isDeepStrictEqual(after, before)) {
+    await save(target, after, index);
+    memory.set(target.indexFile, { manifestPath: target.manifestPath, stamp: after, index });
+  }
+
   return index;
 }
 
@@ -149,19 +180,29 @@ async function rebuild(
 export function createSearchIndexStore(
   readCatalog: (manifestPath: string) => Promise<{ readonly plugins: readonly SearchEntry[] }>,
 ): SearchIndexStore {
+  // Keyed by the absolute index file path, so scopes and temporary homes that
+  // share a marketplace name never share a copy.
+  const memory = new Map<string, MemoryCopy>();
   return {
     async open(
       locations: ScopedLocations,
       marketplace: string,
       manifestPath: string,
     ): Promise<SearchIndex> {
-      const indexFile = await locations.searchIndexFile(marketplace);
-      const origin: SearchOrigin = { scope: locations.scope, marketplace };
+      const target = await targetOf(locations, marketplace, manifestPath);
       const stamp = await stampOf(manifestPath);
-      return (
-        (await readSavedIndex(indexFile, origin, manifestPath, stamp)) ??
-        rebuild(readCatalog, indexFile, origin, manifestPath, stamp)
-      );
+      const copy = memory.get(target.indexFile);
+      if (copy?.manifestPath === manifestPath && isDeepStrictEqual(copy.stamp, stamp)) {
+        return copy.index;
+      }
+
+      const saved = await readSavedIndex(target, stamp);
+      if (saved !== undefined) {
+        memory.set(target.indexFile, { manifestPath, ...saved });
+        return saved.index;
+      }
+
+      return rebuild(readCatalog, memory, target, stamp);
     },
 
     async refresh(locations: ScopedLocations, marketplace: string): Promise<void> {
@@ -176,13 +217,10 @@ export function createSearchIndexStore(
           return;
         }
 
-        const indexFile = await locations.searchIndexFile(marketplace);
-        const origin: SearchOrigin = { scope: locations.scope, marketplace };
         await rebuild(
           readCatalog,
-          indexFile,
-          origin,
-          record.manifestPath,
+          memory,
+          await targetOf(locations, marketplace, record.manifestPath),
           await stampOf(record.manifestPath),
         );
       } catch (err) {
