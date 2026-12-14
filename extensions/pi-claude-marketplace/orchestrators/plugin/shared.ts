@@ -117,6 +117,12 @@ export interface LedgerDegradationSignals {
    */
   readonly orphanRewake?: boolean;
   /**
+   * HTYP-01 / D-RG1-02: a hook names a type that Claude Code does not run on
+   * its event. One `{hook type mismatch}` token per plugin regardless of N
+   * such hooks. Like `orphanRewake`, it moves no severity channel.
+   */
+  readonly hookTypeMismatch?: boolean;
+  /**
    * WARN-01 / D-86-03: the component kinds whose source frontmatter could not
    * be parsed and installed in degraded form. Each kind contributes one
    * `{malformed skill}` / `{malformed command}` token AND raises the row from
@@ -165,11 +171,36 @@ export function degradationFromEnable(
   return {
     ...(result.unsupported !== undefined && { unsupported: result.unsupported }),
     ...(result.orphanRewake === true && { orphanRewake: true }),
+    ...(result.hookTypeMismatch === true && { hookTypeMismatch: true }),
     ...(result.degradedKinds !== undefined && { degradedKinds: result.degradedKinds }),
     ...(result.stagedAgents === true && { stagedAgents: true }),
     ...(result.stagedMcpServers !== undefined && { stagedMcpServers: result.stagedMcpServers }),
     ...(result.stagedWorkflows === true && { stagedWorkflows: true }),
   };
+}
+
+type HookTypeMismatch = NonNullable<MaterializablePlugin["hookTypeMismatches"]>[number];
+
+function hookTypeMismatchText(hook: HookTypeMismatch): string {
+  const matcher = hook.matcher === "" ? "" : ` (matcher "${hook.matcher}")`;
+  return (
+    `hook on ${hook.event}${matcher} of type "${hook.handlerType}" will not run: ` +
+    `Claude Code does not run ${hook.handlerType} hooks on ${hook.event}`
+  );
+}
+
+/**
+ * HTYP-01 / D-RG1-02: writes one debug line per hook whose type Claude Code
+ * does not run on its event, in declaration order. The line names the plugin,
+ * the event, the matcher, and the type, never a path or a command.
+ */
+export function logHookTypeMismatches(
+  pluginName: string,
+  hooks: MaterializablePlugin["hookTypeMismatches"],
+): void {
+  for (const hook of hooks ?? []) {
+    hookDebugLog(`${pluginName}: ${hookTypeMismatchText(hook)}`);
+  }
 }
 
 /**

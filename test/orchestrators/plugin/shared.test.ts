@@ -28,6 +28,7 @@ import {
   keepLocalLayerTargets,
   loadTargetLayers,
   localOnlyMarketplaceRefusal,
+  logHookTypeMismatches,
   MarketplaceNotAddedSignal,
   missIsNotInstalled,
   namedPluginLayerRefusal,
@@ -3692,6 +3693,7 @@ describe("degradationFromEnable", () => {
     const signals = degradationFromEnable({
       unsupported: ["outputStyles"],
       orphanRewake: true,
+      hookTypeMismatch: true,
       degradedKinds: ["skill"],
       stagedAgents: true,
       stagedMcpServers: { kind: "mcp", runEvery: "adapter" },
@@ -3702,6 +3704,7 @@ describe("degradationFromEnable", () => {
     assert.deepStrictEqual(signals, {
       unsupported: ["outputStyles"],
       orphanRewake: true,
+      hookTypeMismatch: true,
       degradedKinds: ["skill"],
       stagedAgents: true,
       stagedMcpServers: { kind: "mcp", runEvery: "adapter" },
@@ -3716,4 +3719,96 @@ describe("degradationFromEnable", () => {
     // assert
     assert.deepStrictEqual(signals, {});
   });
+
+  test("HTYP-01: lifts no hook type mismatch from a false signal", () => {
+    // act
+    const signals = degradationFromEnable({ hookTypeMismatch: false });
+
+    // assert
+    assert.deepStrictEqual(signals, {});
+  });
+});
+
+function captureDebugLines(t: TestContext): string[] {
+  const previous = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+  t.after(() => {
+    if (previous === undefined) {
+      delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+    } else {
+      process.env.PI_CLAUDE_MARKETPLACE_DEBUG = previous;
+    }
+  });
+  process.env.PI_CLAUDE_MARKETPLACE_DEBUG = "1";
+  const lines: string[] = [];
+  t.mock.method(console, "error", (line: unknown) => {
+    lines.push(String(line));
+  });
+  return lines;
+}
+
+describe("logHookTypeMismatches", () => {
+  test("HTYP-01: writes the fixed sentence with no matcher part for a hook without a matcher", (t) => {
+    // arrange
+    const lines = captureDebugLines(t);
+
+    // act
+    logHookTypeMismatches("demo", [{ event: "SessionStart", matcher: "", handlerType: "prompt" }]);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      '[hooks] demo: hook on SessionStart of type "prompt" will not run: ' +
+        "Claude Code does not run prompt hooks on SessionStart",
+    ]);
+  });
+
+  test("HTYP-01: names the matcher of a hook that has one", (t) => {
+    // arrange
+    const lines = captureDebugLines(t);
+
+    // act
+    logHookTypeMismatches("demo", [
+      { event: "SessionStart", matcher: "startup", handlerType: "agent" },
+    ]);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      '[hooks] demo: hook on SessionStart (matcher "startup") of type "agent" will not run: ' +
+        "Claude Code does not run agent hooks on SessionStart",
+    ]);
+  });
+
+  test("HTYP-01: writes one line per hook in declaration order", (t) => {
+    // arrange
+    const lines = captureDebugLines(t);
+
+    // act
+    logHookTypeMismatches("demo", [
+      { event: "SessionStart", matcher: "", handlerType: "http" },
+      { event: "Setup", matcher: "", handlerType: "mcp_tool" },
+    ]);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      '[hooks] demo: hook on SessionStart of type "http" will not run: ' +
+        "Claude Code does not run http hooks on SessionStart",
+      '[hooks] demo: hook on Setup of type "mcp_tool" will not run: ' +
+        "Claude Code does not run mcp_tool hooks on Setup",
+    ]);
+  });
+
+  for (const { label, hooks } of [
+    { label: "an empty list", hooks: [] },
+    { label: "no list", hooks: undefined },
+  ]) {
+    test(`HTYP-01: writes nothing for ${label}`, (t) => {
+      // arrange
+      const lines = captureDebugLines(t);
+
+      // act
+      logHookTypeMismatches("demo", hooks);
+
+      // assert
+      assert.deepStrictEqual(lines, []);
+    });
+  }
 });
