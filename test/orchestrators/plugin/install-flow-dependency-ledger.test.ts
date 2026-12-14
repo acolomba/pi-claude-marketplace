@@ -213,7 +213,7 @@ describe("missing dependency transaction", () => {
     });
   });
 
-  test("HTYP-01: carries the root's hook type mismatch on the outcome and on its member", async (t) => {
+  test("HTYP-01: carries the dependency's hook type mismatch on its member", async (t) => {
     await withHermeticHome(async (owner) => {
       // arrange
       const { cwd, marketplaceRoot } = await catalog(t, owner.root, { dep: { version: "1.0.0" } });
@@ -241,12 +241,13 @@ describe("missing dependency transaction", () => {
 
       // assert
       assert.deepStrictEqual(
-        outcome.status === "installed" && {
-          hookTypeMismatch: outcome.hookTypeMismatch,
-          orphanRewake: outcome.orphanRewake,
-          members: outcome.members.map((member) => [member.key, member.hookTypeMismatch]),
-        },
-        { hookTypeMismatch: true, orphanRewake: undefined, members: [["dep@mp", true]] },
+        outcome.status === "installed" &&
+          outcome.members.map((member) => [
+            member.key,
+            member.hookTypeMismatch,
+            member.orphanRewake,
+          ]),
+        [["dep@mp", true, undefined]],
       );
     });
   });

@@ -46,17 +46,9 @@ import {
   movedRows,
   writeReEnabledCascadeMemberConfigEntries,
 } from "./install-flow-results.ts";
-import {
-  DEFAULT_MARKETPLACE_ADD,
-  ledgerDegradationSignals,
-  previewInstall,
-} from "./install-outcome.ts";
+import { DEFAULT_MARKETPLACE_ADD, previewInstall } from "./install-outcome.ts";
 import { formatOrchestratedCause, withCloneNote } from "./install.messaging.ts";
-import {
-  collectInstallReachableMarketplaces,
-  resolveInstallMarketplaceSource,
-  type LedgerDegradationSignals,
-} from "./shared.ts";
+import { collectInstallReachableMarketplaces, resolveInstallMarketplaceSource } from "./shared.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { ClosureLookup, ClosureSubject } from "../../domain/dependency-closure.ts";
@@ -150,22 +142,19 @@ export interface InstallMissingDependencyOptions {
  * MISS-01 / MISS-02: the outcome of installing one missing dependency and its
  * closure.
  *
- * SURF-05 / WARN-01 / HTYP-01: the `installed` arm inherits the root ledger
- * run's degradation signals from `LedgerDegradationSignals` rather than
- * declaring them, the same picked signals `PluginInstalledOutcome` carries.
- * `apply.ts` reads each member's own signals instead, so every member row,
- * the root's included, names what its own run raised. Each is omitted when
- * the run did not raise it (NREG-01).
+ * SURF-05 / WARN-01 / HTYP-01: the `installed` arm carries no degradation
+ * signal of its own. Each member carries its own ledger run's signals, so
+ * every member row, the root's included, names what its own run raised.
  */
 export type InstallMissingDependencyOutcome =
-  | ({
+  | {
       readonly status: "installed";
       readonly members: readonly CascadeMemberOutcome[];
       readonly postCommitWarnings?: readonly string[];
       readonly stagingWarnings?: readonly StagingWarning[];
       /** AFILE-04: the cascade's MCP config notices; omitted when none (NREG-01). */
       readonly mcpConfigNotices?: readonly McpConfigNotice[];
-    } & Pick<LedgerDegradationSignals, "orphanRewake" | "hookTypeMismatch" | "degradedKinds">)
+    }
   | { readonly status: "skipped" }
   | {
       readonly status: "failed";
@@ -415,7 +404,6 @@ async function installMissingDependencyWithTransaction(
     ...(warnings.length > 0 && { postCommitWarnings: warnings }),
     ...(stagingWarnings.length > 0 && { stagingWarnings }),
     ...installMcpConfigNoticesMember(outcome.mcpConfigNotices),
-    ...ledgerDegradationSignals(outcome.root),
   };
 }
 

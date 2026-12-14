@@ -17756,7 +17756,7 @@ test("D-PL10-19: a missing dependency keeps bridge hygiene warnings tagged", asy
   });
 });
 
-test("SURF-05: an orphan-rewake hook on the missing dependency carries orphanRewake on the outcome", async () => {
+test("SURF-05: an orphan-rewake hook on the missing dependency carries orphanRewake on its member", async () => {
   await withHermeticHome(async ({ installMissingDependency }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-missing-dep-orphan-rewake-"));
     try {
@@ -17795,7 +17795,10 @@ test("SURF-05: an orphan-rewake hook on the missing dependency carries orphanRew
       // assert
       assert.equal(outcome.status, "installed");
       assert.ok(outcome.status === "installed");
-      assert.equal(outcome.orphanRewake, true);
+      assert.deepStrictEqual(
+        outcome.members.map((member) => [member.key, member.orphanRewake]),
+        [["secrets-vault@mp", true]],
+      );
       const after = await loadState(locations.extensionRoot);
       assert.equal(after.marketplaces["mp"]?.plugins["secrets-vault"]?.enabled, true);
     } finally {
