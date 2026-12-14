@@ -37,7 +37,7 @@ The run was autonomous. Each decision below that a reviewer may want to reverse 
 ### The rank (RANK-01 to RANK-04)
 - Each term has a best match class, in this order: whole word in the name, substring in the name, whole word in the description, substring in the description. A match in the name beats any match in the description (RANK-02 before RANK-03).
 - A plugin's rank key is two numbers: how many terms have their best match in the name, then how many terms have a whole-word best match. More is better, the first number first. With one term this gives exactly the four classes above (P2-DC-02).
-- Equal keys follow a fixed order: plugin name, then marketplace name, both through the comparison of `shared/compare-name-scope.ts` (case-insensitive), then scope with `project` before `user`, then the plugin name by code unit so the order is total. There is no boost for an exact or a shorter name (P2-DC-03).
+- Equal keys follow a fixed order: plugin name, then marketplace name, both through the comparison of `shared/compare-name-scope.ts` (case-insensitive), then scope with `project` before `user`, then the plugin name by code unit. Two rows that still compare equal share the name, the marketplace, and the scope: they come from two catalog entries with one name. They keep the catalog order, as in `list`. There is no boost for an exact or a shorter name (P2-DC-03).
 - The match and the rank are pure functions of the terms and of a name and description. They live in one `domain/` module with its own test, and they need no row.
 
 ### What is searched (SRCH-04, SRCH-05, SRCH-07, SRCH-08)

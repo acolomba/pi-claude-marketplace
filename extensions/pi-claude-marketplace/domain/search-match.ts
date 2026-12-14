@@ -107,8 +107,10 @@ function compareCodeUnits(a: string, b: string): number {
 
 /**
  * RANK-01 / RANK-04: best rank first, then plugin name, marketplace name,
- * project before user, and last the code units of the two names, so the order
- * is total and never depends on the input order.
+ * project before user, and last the code units of the two names. Two rows
+ * with the same rank, name, marketplace, and scope (two catalog entries with
+ * one name) compare equal. The sort is stable, so they keep the catalog order,
+ * as in `list`.
  */
 export function compareSearchHits(a: SearchHit, b: SearchHit): number {
   return (
