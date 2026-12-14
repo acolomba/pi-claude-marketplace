@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 01
 current_phase_name: Hook Runtime Foundation
 status: executing
-stopped_at: Completed 01-06-PLAN.md
-last_updated: "2026-12-14T19:53:47.806Z"
+stopped_at: Completed 01-08-PLAN.md
+last_updated: "2026-12-14T20:15:18.699Z"
 last_activity: 2026-12-14
-last_activity_desc: Plan 01-06 complete (hook type mismatch on the apply, reconcile, and install cascade rows)
-state_head: 646cc6c17200dc725f81681083eb473719414f4f
+last_activity_desc: Plan 01-08 complete (the info note for each hook type mismatch)
+state_head: 3630bd6c092e73667614460477bd93c49d630a09
 progress:
   total_phases: 17
   completed_phases: 0
   total_plans: 11
-  completed_plans: 7
+  completed_plans: 8
   percent: 0
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (Hook Runtime Foundation) — EXECUTING
-Plan: 8 of 11
+Plan: 9 of 11
 Status: Ready to execute
-Last activity: 2026-12-14 — Plan 01-06 complete (hook type mismatch on the apply, reconcile, and install cascade rows)
+Last activity: 2026-12-14 — Plan 01-08 complete (the info note for each hook type mismatch)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -811,6 +811,7 @@ archived milestone artifacts.
 | Phase 01 P05 | 19 min | 2 tasks | 11 files |
 | Phase 01 P10 | 7 min | 2 tasks | 2 files |
 | Phase 01 P06 | 29 min | 2 tasks | 15 files |
+| Phase 01 P08 | 17 min | 2 tasks | 8 files |
 
 ## Decisions
 
@@ -1059,6 +1060,8 @@ archived milestone artifacts.
 - [Phase 01]: The launch-environment Given takes a two-column name and value table, fails on a repeated name, and sets no variable in the cucumber worker (HVAR-02, HVAR-03)
 - [Phase 01]: The hook type mismatch reason rides every carrier of {orphan rewake} in the install family, right after it, and moves no severity channel (HTYP-01, D-RG1-02)
 - [Phase 01]: Apply's dependency-install arm stamps the ledger signals on the root member's row only, as it does for orphanRewake (HTYP-01)
+- [Phase 01]: HTYP-01 / D-RG1-02: info notes each hook whose type Claude Code does not run on its event, after the other file notes, in declaration order, with the sentence of the debug line (hookTypeMismatchText)
+- [Phase 01]: HTYP-01 / RSTA-04: installed info reads the note from the current hooks file with no state.json field; a warm installed git plugin that resolves partially-available keeps its record facts and gets no hook note (known limit, pinned by a unit test)
 
 ### mcp-4 decisions
 
@@ -1464,8 +1467,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-14T19:53:47.655Z
-Stopped at: Completed 01-06-PLAN.md
+Last session: 2026-12-14T20:15:18.521Z
+Stopped at: Completed 01-08-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
