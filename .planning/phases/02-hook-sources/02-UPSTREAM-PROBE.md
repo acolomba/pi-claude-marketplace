@@ -86,6 +86,18 @@ In every `partly loaded` row, F and the other array elements still ran. All rows
 - No output names the source of a hook. `claude plugin details` prints the event names and a count of events (`Hooks (2)  SessionStart, UserPromptSubmit`).
 - `claude plugin list` shows the state and the error texts. `--json` adds `errors` and `errorDetails` (`{type: 'hook-load-failed', plugin, path}`).
 
+## 9. Second probe: empty values, a `strict` of another type, symbolic links, two spellings
+
+Run on 2026-12-14 after the phase research, with the same method. Every line is `[probe]`.
+
+- **An empty component value starts the `strict: false` conflict.** With a `plugin.json` present and `strict: false` in the entry, each of `"hooks": {}`, `"skills": []`, `"commands": []`, and `"agents": []` gave `failed to load` with the conflict text, and no hook of any source ran. An entry with `strict: false` and no component key was `enabled`, and its `hooks/hooks.json` ran. The debug line names the key set: `Plugin q1h has both plugin.json and marketplace manifest entries for commands/agents/skills/hooks/outputStyles/themes/syntaxHighlighting. This is a conflict.`
+- **An entry `strict` that is not a boolean** (`"false"`, `0`): the marketplace is added, and that one entry is set aside. Install fails: `This plugin's marketplace entry is invalid: strict: Invalid input: expected boolean, received string` (or `received number`). The debug line: `Stubbing unparseable marketplace plugin entry (q2s): strict: Invalid input: expected boolean, received string`. `claude plugin validate` fails with `plugins.0.strict: Invalid input: expected boolean, received string`. The value is never read as `true` or `false`. A plugin installed before the entry changed stays `enabled`; the entry's own fields are ignored, and the hooks of its `hooks/hooks.json` run.
+- **A named hooks file that is a symbolic link inside the plugin root** loads and runs (`enabled`).
+- **A link whose target is outside the marketplace directory** (a directory marketplace): `partly loaded`, and the other sources run. The text: `Path escapes plugin directory: ./link.json (hooks) — it resolves to <abs>/outside/extra.json, outside the marketplace directory`.
+- **The boundary of a directory marketplace is the marketplace directory, not the plugin root.** Claude Code reads such a plugin in place. A link that leaves the plugin root and stays inside the marketplace directory loads with no error.
+- **A git source is read from the cache copy.** An in-root link is kept as a link and runs. A link that leaves the plugin is left out of the copy, with an install note (`was installed without 1 link it can't keep, because the link leads outside the plugin or can't be checked`), and the load then reports `Path not found: <cache>/<name>/1.0.0/link-out.json (hooks)` with the state `partly loaded`.
+- **Two spellings of one file** (`["./extra.json", "./sub/../extra.json"]`, or an in-root link to the same file): the file loads once, and the state is `partly loaded` with `Hook load failed: Duplicate hooks file detected: ./sub/../extra.json resolves to already-loaded file <root>/extra.json; manifest.hooks lists it more than once.`
+
 ## What this changes in what the project held
 
 1. The entry's replace of an event also removes the matchers of `hooks/hooks.json` for that event, not only those of `plugin.json`. An empty array clears the event.
@@ -94,3 +106,5 @@ In every `partly loaded` row, F and the other array elements still ran. All rows
 4. A manifest that names the standard file is silent, but any other file named twice is an error with the state `partly loaded`.
 5. An absolute path, a `../` path, and a path with no `./` prefix never reach the hook loader. They fail the manifest validation.
 6. Not found: the run-time order of the merged groups, and the value shape of `syntaxHighlighting` that starts the conflict.
+7. Claude Code follows a symbolic link in a hooks path, and its boundary for a directory marketplace is the marketplace directory. This project refuses every link in a component path (D-14).
+8. An empty component value in the entry starts the `strict: false` conflict. An entry `strict` of another type sets the entry aside; this project ignores such a value today.

@@ -1,0 +1,92 @@
+---
+phase: "2"
+slug: "hook-sources"
+# status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
+# audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
+status: draft
+nyquist_compliant: false
+wave_0_complete: false
+created: "2026-12-14"
+---
+
+# Phase 2 — Validation Strategy
+
+> Per-phase validation contract for feedback sampling during execution.
+
+---
+
+## Test Infrastructure
+
+| Property | Value |
+|----------|-------|
+| **Framework** | `node:test` (unit, architecture), `@cucumber/cucumber` (behavioral, profiles `adapter` and `builtin`) |
+| **Config file** | `package.json` scripts; cucumber profiles in the repo config |
+| **Quick run command** | `node --import "$PWD/scripts/isolated-pi-home.mjs" --test <test path>` |
+| **Direct coverage of one pair** | `npm run test:coverage:direct -- <test path>` |
+| **One scenario** | `npx cucumber-js --profile <adapter or builtin> --name '<title>'` |
+| **Feature lint** | `npm run check:features` |
+| **Full suite command** | `npm run check` |
+| **Estimated runtime** | quick: under 30 seconds; full: about 27 minutes (run of 2026-12-14) |
+
+---
+
+## Sampling Rate
+
+- **After every task commit:** the owner test of each changed source file with the quick run command, then its direct coverage; for a cucumber task, the one scenario by `--name`
+- **After every plan wave:** `npm run check` on the combined tree
+- **Before `/gsd-verify-work`:** `npm run check` must be green
+- **Max feedback latency:** 30 seconds for a task commit
+
+---
+
+## Per-Task Verification Map
+
+The planner assigns the task IDs. Each row below is one behavior that a task must prove; the plans map their tasks to these rows.
+
+| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
+|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
+| TBD | TBD | TBD | HSRC-01 | — | N/A | unit | `node --import "$PWD/scripts/isolated-pi-home.mjs" --test test/domain/components/hooks.test.ts` (value parser forms: a standard file keeps the bare and wrapped forms, a named file needs the wrapper, an inline object is never unwrapped) | ✅ add cases | ⬜ pending |
+| TBD | TBD | TBD | HSRC-01 | — | N/A | unit | `node --import "$PWD/scripts/isolated-pi-home.mjs" --test test/domain/hooks-composition.test.ts` (order: standard file, then each manifest element in order) | ❌ W0 | ⬜ pending |
+| TBD | TBD | TBD | HSRC-01 | — | N/A | cucumber | `npx cucumber-js --profile adapter features/hook/sources.feature` (a manifest path, an inline object, and an array install without `--partial`, and their hooks run) | ❌ W0 | ⬜ pending |
+| TBD | TBD | TBD | HSRC-02 | — | N/A | unit + cucumber | `hooks-composition.test.ts`; `features/hook/configuration.feature` (the standard file named by the manifest loads once) | partial | ⬜ pending |
+| TBD | TBD | TBD | HSRC-02 | T-02-xx | A path that is absolute, leaves the plugin root, or holds a symbolic link is refused before any read, and no hook of it is staged | unit + cucumber | `hooks-composition.test.ts`; `features/hook/sources.feature` | ❌ W0 | ⬜ pending |
+| TBD | TBD | TBD | HSRC-02 | T-02-xx | Each named file is checked again at stage time, so a file swapped for a link after the resolve is refused | unit | `node --import "$PWD/scripts/isolated-pi-home.mjs" --test test/bridges/hooks/stage.test.ts` | ✅ add cases | ⬜ pending |
+| TBD | TBD | TBD | HSRC-02 | — | A named file that is missing, not JSON, not an object, or without the wrapper makes the plugin `unavailable` | unit + cucumber | `hooks-composition.test.ts`; `test/domain/hooks-resolution.test.ts`; `features/hook/sources.feature` | ❌ W0 / ✅ | ⬜ pending |
+| TBD | TBD | TBD | HSRC-03 | — | N/A | unit + cucumber | `hooks-composition.test.ts`; `features/hook/sources.feature` (the entry replaces one event, the standard file included, and keeps another; `[]` clears; `{}` changes nothing) | ❌ W0 | ⬜ pending |
+| TBD | TBD | TBD | HSRC-04 | — | N/A | unit + cucumber | `hooks-composition.test.ts`; `features/hook/sources.feature` (no `plugin.json`: only the entry's hooks; a broken standard file still fails) | ❌ W0 | ⬜ pending |
+| TBD | TBD | TBD | HSRC-04 | — | N/A | unit + cucumber | `node --import "$PWD/scripts/isolated-pi-home.mjs" --test test/orchestrators/plugin/info.test.ts`; `features/hook/sources.feature` (the entry's path or array form: `partially-available`, `--partial`, the `info` note) | ✅ / ❌ W0 | ⬜ pending |
+| TBD | TBD | TBD | HSRC-04 | T-02-xx | A note that holds the author's plugin name cannot reach a substring arm of a classifier | unit + architecture + cucumber | `test/domain/plugin-resolver.test.ts`; `test/architecture/cross-surface-reason-parity.test.ts`; `features/hook/sources.feature` (the `strict: false` conflict) | ✅ add rows / ❌ W0 | ⬜ pending |
+| TBD | TBD | TBD | HSRC-05 | — | N/A | unit | `test/orchestrators/plugin/install-outcome.test.ts`, `update-swap.test.ts`, `enable-disable.test.ts`, `install-flow-ledger.test.ts` (the composed value is staged with no second read; the router is filled from the staged copy) | ✅ rewrite cases | ⬜ pending |
+| TBD | TBD | TBD | HSRC-05 | — | N/A | cucumber | `features/hook/sources.feature` (install, update, reinstall, enable, and `info` report the same hooks for one plugin) | ❌ W0 | ⬜ pending |
+| TBD | TBD | TBD | HSRC-01..05 | — | N/A | architecture | `node --import "$PWD/scripts/isolated-pi-home.mjs" --test test/architecture/catalog-uat/catalog-contract.test.ts test/architecture/catalog-uat/catalog-wire.test.ts` (each new `info` note is a catalog state) | ✅ add states | ⬜ pending |
+
+*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+
+---
+
+## Wave 0 Requirements
+
+No task installs a framework. The files below do not exist yet, and each lands with the task that needs it, in the same commit as its consumer (the commit hook runs direct coverage and dead-code checks on staged pairs).
+
+- [ ] `test/domain/hooks-composition.test.ts` — the pair of the new composer module, for HSRC-01 to HSRC-04
+- [ ] `features/hook/sources.feature` — the scenarios of HSRC-01 to HSRC-05
+- [ ] A cucumber fixture writer and steps for recording hooks in a named file, in a `plugin.json` inline object, and in an entry's inline object, and for an entry with no `plugin.json` and with `strict: false` (the writer of today writes only `hooks/hooks.json`)
+
+---
+
+## Manual-Only Verifications
+
+All phase behaviors have automated verification.
+
+---
+
+## Validation Sign-Off
+
+- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
+- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
+- [ ] Wave 0 covers all MISSING references
+- [ ] No watch-mode flags
+- [ ] Feedback latency < 30s
+- [ ] `nyquist_compliant: true` set in frontmatter
+
+**Approval:** pending
