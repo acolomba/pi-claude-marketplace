@@ -1071,3 +1071,9 @@ installed.
 
 With `--available`, `--unavailable`, `--partial`, or `--remote`, every
 match is composed, so the search sorts once, after the rows exist.
+
+### P3-DC-21: `--limit 007` means 7, and `+5` is refused
+
+A value is valid when it is only the digits 0 to 9 and its number is
+at least 1. So `007` is 7, while `+5`, `1.5`, `-1`, `0`, and `ten` are
+refused with the `Invalid --limit value` message.
