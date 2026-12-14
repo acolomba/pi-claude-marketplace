@@ -84,6 +84,25 @@ Feature: Hook handler types
       | marketplace name | marketplace scope | id            | name | status    | reasons            | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | hook type mismatch | project | 1.0.0   |
 
+  Scenario: Installing a plugin whose only hook is a prompt hook on PreCompact under a matcher outside its set names the hook type mismatch without --partial
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "PreCompact": [{ "matcher": "nightly", "hooks": [{ "type": "prompt", "prompt": "Check the compaction." }] }] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons            | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | hook type mismatch | project | 1.0.0   |
+
   Scenario: A plugin's command hook runs while its prompt hook on SessionStart is left out
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

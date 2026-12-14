@@ -547,10 +547,18 @@ describe("partitionHooks", () => {
     });
   });
 
-  test("HTYP-01: drops a group for its matcher before it classifies the group's handlers", () => {
+  test("D-RG1-02: lists a group of only mismatched handlers under an unusable matcher as mismatched and drops no group", () => {
     // arrange
     const config = {
-      PreCompact: [{ matcher: "[", hooks: [{ type: "prompt", prompt: "Check the compaction." }] }],
+      PreCompact: [
+        {
+          matcher: "nightly",
+          hooks: [
+            { type: "prompt", prompt: "Check the compaction." },
+            { type: "agent", prompt: "Review the compaction." },
+          ],
+        },
+      ],
     };
 
     // act
@@ -559,7 +567,81 @@ describe("partitionHooks", () => {
     // assert
     assert.deepStrictEqual(partition, {
       supported: {},
-      dropped: [{ kind: "group", event: "PreCompact", matcher: "[", cond: "closed-set" }],
+      dropped: [],
+      mismatched: [
+        { event: "PreCompact", matcher: "nightly", handlerType: "prompt" },
+        { event: "PreCompact", matcher: "nightly", handlerType: "agent" },
+      ],
+    });
+  });
+
+  test("D-RG1-02: lists the mismatched handlers of a mixed group under an unusable matcher and drops the group for the rest", () => {
+    // arrange
+    const config = {
+      PreCompact: [
+        {
+          matcher: "nightly",
+          hooks: [
+            { type: "prompt", prompt: "Check the compaction." },
+            { type: "command", command: "compact" },
+            { type: "agent", prompt: "Review the compaction." },
+          ],
+        },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {},
+      dropped: [{ kind: "group", event: "PreCompact", matcher: "nightly", cond: "closed-set" }],
+      mismatched: [
+        { event: "PreCompact", matcher: "nightly", handlerType: "prompt" },
+        { event: "PreCompact", matcher: "nightly", handlerType: "agent" },
+      ],
+    });
+  });
+
+  test("D-RG1-02: keeps the command handler of a mixed group under a usable matcher and lists its mismatched sibling", () => {
+    // arrange
+    const config = {
+      PreCompact: [
+        {
+          matcher: "manual",
+          hooks: [
+            { type: "prompt", prompt: "Check the compaction." },
+            { type: "command", command: "compact" },
+          ],
+        },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {
+        PreCompact: [{ matcher: "manual", hooks: [{ type: "command", command: "compact" }] }],
+      },
+      dropped: [],
+      mismatched: [{ event: "PreCompact", matcher: "manual", handlerType: "prompt" }],
+    });
+  });
+
+  test("drops an empty group under an unusable matcher", () => {
+    // arrange
+    const config = { PreCompact: [{ matcher: "nightly", hooks: [] }] };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {},
+      dropped: [{ kind: "group", event: "PreCompact", matcher: "nightly", cond: "closed-set" }],
       mismatched: [],
     });
   });

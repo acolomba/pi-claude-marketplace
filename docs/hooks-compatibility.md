@@ -634,7 +634,7 @@ The bridge picks one of five responses when a plugin declares a hook feature tha
 
 **Structural unavailable** -- a structurally malformed `hooks.json` (invalid JSON, or a schema failure such as a `type: "command"` handler missing its `command`) resolves `(unavailable)` and none of the plugin's hooks install. A handler of a known type without its required field makes the file malformed too: `command` for `command`, `url` for `http`, `server` and `tool` for `mcp_tool`, and `prompt` for `prompt` and `agent`, as Claude Code requires them. A plugin installed before this release with such a hook reads `(unavailable)` the next time `info`, `update`, or `apply` reads its hooks file (D-RG1-02). This is a distinct arm from the partial-partition drop above: its reason brace is sourced through `narrowResolverNotes`, not the `narrowUnsupportedKinds` path the partial drop uses.
 
-**Type mismatch** -- a handler whose type Claude Code does not run on its event never runs here either. The plugin installs without `--partial`, and its row carries `{hook type mismatch}`. See [Handler types](#handler-types) (D-RG1-02).
+**Type mismatch** -- a handler whose type Claude Code does not run on its event never runs here either, whatever the matcher of its group. The plugin installs without `--partial`, and its row carries `{hook type mismatch}`. A group under a matcher that the bridge cannot use is a partial-partition drop only when it also holds a handler of another type. See [Handler types](#handler-types) (D-RG1-02).
 
 **Silent fall-open** -- the hook fires on every matcher hit and a `hookDebugLog` warning records the cause. This matches Claude Code's documented best-effort contract for the `if` field. Applies to:
 

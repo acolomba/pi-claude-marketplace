@@ -109,6 +109,29 @@ function partitionHandlers(
   return supportedHandlers.length === 0 ? undefined : { ...group, hooks: supportedHandlers };
 }
 
+function dropUnusableGroup(
+  event: BucketAEvent,
+  matcher: string,
+  cond: MatcherCondition,
+  group: HooksConfig[string][number],
+  dropped: DroppedHook[],
+  mismatched: MismatchedHook[],
+): void {
+  let mismatches = 0;
+  for (const handler of group.hooks) {
+    if (classifyHandler(event, handler.type) === "type-mismatch") {
+      mismatched.push({ event, matcher, handlerType: handler.type as ClaudeHandlerType });
+      mismatches += 1;
+    }
+  }
+
+  // D-RG1-02: Claude Code never runs a mismatched handler under any matcher, so
+  // a group of nothing else loses nothing that --partial would have to accept.
+  if (mismatches === 0 || mismatches < group.hooks.length) {
+    dropped.push({ kind: "group", event, matcher, cond });
+  }
+}
+
 function partitionGroups(
   event: BucketAEvent,
   groups: HooksConfig[string],
@@ -120,7 +143,7 @@ function partitionGroups(
     const matcher = group.matcher ?? "";
     const condition = matcherCondition(event, matcher);
     if (condition !== null) {
-      dropped.push({ kind: "group", event, matcher, cond: condition });
+      dropUnusableGroup(event, matcher, condition, group, dropped, mismatched);
       continue;
     }
 
