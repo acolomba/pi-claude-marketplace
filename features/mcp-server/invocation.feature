@@ -55,11 +55,11 @@ Feature: MCP server invocation
       | Done. |                             |                   |
     When the user prompts "call the stub"
     Then the stub mcp server "stub" of the plugin "demo" receives these messages:
-      | kind         | method                    | params                                                                                                    |
-      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"roots":{}},"clientInfo":{"name":"pi","version":"1.9.1"}} |
-      | notification | notifications/initialized |                                                                                                           |
-      | request      | tools/list                |                                                                                                           |
-      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"progressToken":3}}                                   |
+      | kind         | method                    | params                                                                                                           |
+      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"roots":{}},"clientInfo":{"name":"pi","version":"{pi version}"}} |
+      | notification | notifications/initialized |                                                                                                                  |
+      | request      | tools/list                |                                                                                                                  |
+      | request      | tools/call                | {"name":"echo","arguments":{"text":"ping"},"_meta":{"progressToken":3}}                                          |
     Then the model receives these calls, with each tool search reduced to the tools it loads:
       | call | role        | text                                                                                  |
       | 1    | user        | call the stub                                                                         |
@@ -214,7 +214,7 @@ Feature: MCP server invocation
       | 2    | assistant   | tool call tool_search {"query":"missing"} |
       | 2    | tool result | tool_search returned: found no tools      |
     Then the stub mcp server "stub" of the plugin "demo" receives these messages:
-      | kind         | method                    | params                                                                                                    |
-      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"roots":{}},"clientInfo":{"name":"pi","version":"1.9.1"}} |
-      | notification | notifications/initialized |                                                                                                           |
-      | request      | tools/list                |                                                                                                           |
+      | kind         | method                    | params                                                                                                           |
+      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"roots":{}},"clientInfo":{"name":"pi","version":"{pi version}"}} |
+      | notification | notifications/initialized |                                                                                                                  |
+      | request      | tools/list                |                                                                                                                  |

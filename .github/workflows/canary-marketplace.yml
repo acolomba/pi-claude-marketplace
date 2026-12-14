@@ -1,4 +1,11 @@
-name: E2E Nightly
+name: Canary (Claude marketplace)
+
+# Runs the e2e tests against the main branch of the official Claude plugin
+# marketplace, anthropics/claude-plugins-official. It floats the marketplace,
+# and it keeps Pi and the companion extensions as pull request CI has them.
+# Pull request CI runs these tests against a pinned marketplace commit, so a
+# marketplace change that breaks this extension shows here first. A red run
+# is the signal: it gates no pull request and no release.
 
 on:
   schedule:
@@ -13,8 +20,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  e2e-nightly:
-    name: floating-main e2e (Node 24)
+  canary:
+    name: newest Claude marketplace, e2e (Node 24)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -38,5 +45,5 @@ jobs:
       - name: Install exact Pi peer-floor fixture
         run: npm --prefix test/e2e/pi-peer-floor ci --ignore-scripts
 
-      - name: Run floating-main e2e tests
-        run: npm run test:e2e:nightly
+      - name: Run the e2e tests against the marketplace's main branch
+        run: npm run test:e2e:canary-marketplace

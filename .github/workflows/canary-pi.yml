@@ -1,0 +1,129 @@
+name: Canary (Pi and companions)
+
+# Runs the type check and the integration, behavioral, and pinned e2e tests
+# against the newest Pi packages and the newest companion extensions. It
+# floats Pi and the companions, and it keeps the Claude marketplace at its
+# pinned commit. Pull request CI runs these tests against the locked Pi and
+# the lowest companion versions that package.json admits, so a new release
+# that breaks this extension shows here first. A red run is the signal: it
+# gates no pull request and no release.
+
+on:
+  schedule:
+    - cron: "43 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/canary-pi.yml"
+      - "scripts/install-test-peers.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  canary:
+    name: newest Pi, ${{ matrix.name }} (Node 24)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The three behavioral legs copy the behavioral matrix of ci.yml. Change
+    # the two together.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: types and integration
+            suite: integration
+          - name: behavioral adapter lifecycle
+            suite: behavioral
+            profile: adapter
+            paths: features/marketplace features/plugin
+          - name: behavioral adapter components
+            suite: behavioral
+            profile: adapter
+            paths: >-
+              features/skill features/slash-command features/agent features/hook features/mcp-server features/workflow
+          - name: behavioral builtin
+            suite: behavioral
+            profile: builtin
+            paths: features
+          - name: pinned e2e
+            suite: e2e
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Show the git version
+        run: git --version
+
+      # The three Pi packages release together, and package.json pins pi-ai
+      # exactly, so all three move at once. --no-save leaves package.json and
+      # the lockfile as they are. The install is outside the lockfile on
+      # purpose, so the step ignores zizmor's adhoc-packages finding.
+      - name: Install the newest Pi
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@latest @earendil-works/pi-tui@latest @earendil-works/pi-ai@latest # zizmor: ignore[adhoc-packages]
+
+      # --latest names the newest release of each companion as its suite
+      # version, so the later install-test-peers.mjs runs of the npm scripts
+      # and the suites' own version checks all agree on it.
+      - name: Install the newest companions
+        run: node scripts/install-test-peers.mjs --latest
+
+      - name: Show the versions under test
+        run: |
+          for package in @earendil-works/pi-coding-agent @earendil-works/pi-tui @earendil-works/pi-ai; do
+            node -p "'$package ' + require('./node_modules/$package/package.json').version"
+          done
+          cat test/integration/optional-peer-suite-versions.json
+
+      - name: Run the type check
+        if: matrix.suite == 'integration'
+        run: npm run typecheck
+
+      - name: Run the integration tests
+        if: matrix.suite == 'integration'
+        run: npm run test:integration
+
+      # Pi's Grep and Glob tools run ripgrep and fd. Without them on PATH, Pi
+      # downloads them from GitHub releases, which fails on shared runners.
+      # Ubuntu names the fd binary fdfind.
+      - name: Install ripgrep and fd
+        if: matrix.suite == 'behavioral'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ripgrep fd-find
+          sudo ln -s "$(command -v fdfind)" /usr/local/bin/fd
+
+      # The profile and the paths reach the shell only through the environment
+      # (zizmor template injection), and the unquoted expansion splits the
+      # paths into arguments.
+      - name: Run the behavioral tests
+        if: matrix.suite == 'behavioral'
+        env:
+          PROFILE: ${{ matrix.profile }}
+          SHARD_PATHS: ${{ matrix.paths }}
+        run: npm run test:cucumber:profile -- --profile "$PROFILE" $SHARD_PATHS
+
+      - name: Install exact Pi peer-floor fixture
+        if: matrix.suite == 'e2e'
+        run: npm --prefix test/e2e/pi-peer-floor ci --ignore-scripts
+
+      - name: Run pinned e2e tests
+        if: matrix.suite == 'e2e'
+        run: npm run test:e2e

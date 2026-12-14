@@ -362,6 +362,11 @@ function sessionFlags(session: PiSessionLaunch | undefined): string[] {
   }
 }
 
+/** The version of the Pi that the harness starts, as its own package states it. */
+export function launchedPiVersion(): string {
+  return resolvePiRuntime(REPO_ROOT).version;
+}
+
 /**
  * Returns the arguments that start the repository's Pi CLI in `mode` with
  * `options.leadingExtensions`, the real extension, and `extraExtensions`, in

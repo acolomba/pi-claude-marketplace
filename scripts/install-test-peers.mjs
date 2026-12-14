@@ -14,9 +14,22 @@
 // to keep npm's error text. The install lands in a temporary sibling directory
 // and replaces the cache only after it verifies, so an interrupted run never
 // leaves a partial cache.
+//
+// `--latest` first names the newest release of each peer as its suite version
+// in test/integration/optional-peer-suite-versions.json, a tracked file that
+// the suites and the cucumber harness also read. The weekly canary workflow
+// passes it; after a local run, restore that file with `git checkout`.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,6 +39,10 @@ const projectRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 // test/integration/optional-peer.ts reads this directory; change the two together.
 const cacheParent = path.join(projectRoot, "node_modules", ".cache");
 const cacheDir = path.join(cacheParent, "optional-peers");
+const suiteVersionsPath = path.join(
+  projectRoot,
+  "test/integration/optional-peer-suite-versions.json",
+);
 const peerNames = ["pi-mcp-adapter", "pi-subagents", "@quintinshaw/pi-dynamic-workflows"];
 const retryHint = "Run `node scripts/install-test-peers.mjs` to retry.";
 
@@ -35,9 +52,7 @@ function readJson(file) {
 
 function readSuiteVersions() {
   const { peerDependencies = {} } = readJson(path.join(projectRoot, "package.json"));
-  const suiteVersions = readJson(
-    path.join(projectRoot, "test/integration/optional-peer-suite-versions.json"),
-  );
+  const suiteVersions = readJson(suiteVersionsPath);
 
   return peerNames.map((name) => {
     const range = peerDependencies[name];
@@ -95,6 +110,16 @@ function runNpm(args) {
   throw new Error(
     `npm ${args[0]} failed. The first install of the optional test peers needs the npm registry.\n${output}\n${retryHint}`,
   );
+}
+
+function writeLatestSuiteVersions() {
+  const latest = Object.fromEntries(
+    peerNames.map((name) => [
+      name,
+      JSON.parse(runNpm(["view", name, "version", "--json", "--loglevel=warn"])),
+    ]),
+  );
+  writeFileSync(suiteVersionsPath, `${JSON.stringify(latest, null, 2)}\n`);
 }
 
 function readPublishTime({ name, version }) {
@@ -181,6 +206,15 @@ function installPeers(peers) {
 }
 
 function main() {
+  const args = process.argv.slice(2);
+  if (args.length > 1 || (args.length === 1 && args[0] !== "--latest")) {
+    throw new Error("Pass no arguments or --latest");
+  }
+
+  if (args.length === 1) {
+    writeLatestSuiteVersions();
+  }
+
   const peers = readSuiteVersions();
   const specs = toSpecs(peers).join(" ");
 

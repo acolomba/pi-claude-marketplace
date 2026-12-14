@@ -34,6 +34,7 @@ import {
   readAppliedLaunchEnvironments,
   writeLaunchEnvironment,
 } from "../../lib/pi-launch-environment.ts";
+import { launchedPiVersion } from "../../lib/pi-rpc.ts";
 import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 import { modelCallsOf } from "../../lib/scripted-model/script.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
@@ -60,15 +61,26 @@ function turnToolCallIds(world: ScenarioWorld): string[] {
   );
 }
 
-// A message's params as JSON, with run tokens projected, and the id of the
-// n-th tool call of the last turn, which Pi makes up for each call, shown
-// as `{tool call <n>}`.
+// Pi's built-in MCP client names itself `pi` at Pi's own version, which
+// changes with every Pi release. Only the version of the Pi that the harness
+// starts reads as `{pi version}`, so any other version fails the comparison.
+function piClientInfo(version: string): string {
+  return `"clientInfo":{"name":"pi","version":"${version}"}`;
+}
+
+// A message's params as JSON, with run tokens projected, the installed Pi's
+// version in its client info shown as `{pi version}`, and the id of the n-th
+// tool call of the last turn, which Pi makes up for each call, shown as
+// `{tool call <n>}`.
 function paramsText(world: ScenarioWorld, request: StubRequest, toolCallIds: string[]): string {
   if (request.params === undefined) {
     return "";
   }
 
-  const text = projectTokens("params", JSON.stringify(request.params), world.tokens);
+  const text = projectTokens("params", JSON.stringify(request.params), world.tokens).replace(
+    piClientInfo(launchedPiVersion()),
+    piClientInfo("{pi version}"),
+  );
   return toolCallIds.reduce(
     (projected, id, index) => projected.replaceAll(id, `{tool call ${index + 1}}`),
     text,
