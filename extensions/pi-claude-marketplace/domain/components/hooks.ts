@@ -17,11 +17,11 @@
 // admission (`SessionStart` / `PreToolUse` / etc.) is NOT enforced here --
 // the supportability gate lives in TOOL-02(c) (a sibling concern). The
 // schema's only structural gates are JSON shape (object with array values)
-// and -- conditionally -- the REQUIRED `command` field on a `type: "command"`
-// handler entry.
+// and -- conditionally -- the REQUIRED field of each known handler type, such
+// as `command` on a `type: "command"` handler entry (HTYP-01).
 //
 // D-57-04: structural parse failures (invalid JSON, structural shape mismatch,
-// missing REQUIRED `command` on a `type: "command"` handler) surface through
+// a known handler type without its REQUIRED field) surface through
 // `parseHooksConfig` as `{ ok: false, reason }`. The resolver routes these to
 // the `state: "unavailable"` arm. A parseable config that merely drops
 // unsupportable entries instead resolves `state: "partially-available"` with the

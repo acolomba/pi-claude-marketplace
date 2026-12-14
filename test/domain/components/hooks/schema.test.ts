@@ -68,6 +68,26 @@ describe("HOOKS_VALIDATOR", () => {
       },
     },
     {
+      role: "a future_type handler with no other field (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "future_type" }] }] },
+    },
+    {
+      role: "an http handler with a url (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "http", url: "https://hooks.invalid/" }] }] },
+    },
+    {
+      role: "a prompt handler with a prompt (HTYP-01)",
+      config: { Stop: [{ hooks: [{ type: "prompt", prompt: "Check the turn." }] }] },
+    },
+    {
+      role: "an agent handler with a prompt (HTYP-01)",
+      config: { Stop: [{ hooks: [{ type: "agent", prompt: "Verify the turn." }] }] },
+    },
+    {
+      role: "an mcp_tool handler with a server and a tool (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t" }] }] },
+    },
+    {
       role: "a command handler with extra properties",
       config: {
         FutureEvent: [
@@ -136,6 +156,30 @@ describe("HOOKS_VALIDATOR", () => {
     {
       role: "a command handler with a non-string command",
       config: { PreToolUse: [{ hooks: [{ type: "command", command: 1 }] }] },
+    },
+    {
+      role: "an http handler without a url (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "http" }] }] },
+    },
+    {
+      role: "an http handler with a non-string url (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "http", url: 1 }] }] },
+    },
+    {
+      role: "a prompt handler without a prompt (HTYP-01)",
+      config: { Stop: [{ hooks: [{ type: "prompt" }] }] },
+    },
+    {
+      role: "an agent handler without a prompt (HTYP-01)",
+      config: { Stop: [{ hooks: [{ type: "agent" }] }] },
+    },
+    {
+      role: "an mcp_tool handler without a tool (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s" }] }] },
+    },
+    {
+      role: "an mcp_tool handler without a server (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "mcp_tool", tool: "t" }] }] },
     },
     {
       role: "a handler with a non-string if condition",
