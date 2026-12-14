@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: new-backwards-compatibility
 status: Awaiting next milestone
 stopped_at: Milestone new-backwards-compatibility closed; PR
-last_updated: "2026-12-12T23:21:15.724Z"
+last_updated: "2026-12-14T03:57:54.752Z"
 last_activity: 2026-12-12
 last_activity_desc: "Completed quick task 261209-chk: raise the Pi floor to 1.8.0"
-state_head: d1295758af5f24cc8692a945439e01927078843f
+state_head: ae98b97e910c81d2dd2e08ec20bebcd600072a0e
 milestone_name: New Backwards Compatibility
 current_phase: null
 current_phase_name: null
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: Milestone new-backwards-compatibility complete
 Plan: —
 Status: Awaiting next milestone; PR #353 merged to main 2026-12-08 (squash `5b2a3900`)
-Last activity: 2026-12-12 — Completed quick task 261212-n4t: Raise the pi-subagents floor to 0.89.2 and write openUi false on every plugin server entry
+Last activity: 2026-12-13 — Completed quick task 261213-ttc: Add a weekly canary run against the newest Pi and companions, and rename the nightly e2e run to the marketplace canary
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
 
@@ -575,6 +575,7 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261212-ef8 | Raise the Pi floor from 1.8.0 to 1.9.1 | 2026-12-12 | 49f855be | — | [261212-ef8-raise-the-pi-floor-from-1-8-0-to-1-9-1](./quick/261212-ef8-raise-the-pi-floor-from-1-8-0-to-1-9-1/) |
 | 261212-n42 | Investigate pi-subagents registerRequiredChildExtensions for foreground children (report only) | 2026-12-12 | b9561c9a | complete | [261212-n42-investigate-pi-subagents-registerrequire](./quick/261212-n42-investigate-pi-subagents-registerrequire/) |
 | 261212-n4t | Raise the pi-subagents floor to 0.89.2 and write openUi false on every plugin server entry | 2026-12-12 | d1295758 | — | [261212-n4t-raise-the-pi-subagents-floor-to-0-89-2-a](./quick/261212-n4t-raise-the-pi-subagents-floor-to-0-89-2-a/) |
+| 261213-ttc | Add a weekly canary run against the newest Pi and companions, and rename the nightly e2e run to the marketplace canary | 2026-12-13 | ae98b97e | complete | [261213-ttc-add-a-weekly-pi-canary-workflow-that-tes](./quick/261213-ttc-add-a-weekly-pi-canary-workflow-that-tes/) |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 
