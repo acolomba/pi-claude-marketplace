@@ -916,3 +916,60 @@ unit tests cover them: the tie step "project scope before user scope"
 for the same plugin and marketplace, and a search in Pi's RPC mode (it
 shares the JSON path that a JSON-mode scenario covers). The verifier
 did not count them as gaps.
+
+## Phase 3 (Filters, Limit, and Speed)
+
+The requirements left four questions "per discuss". The run was
+autonomous, so I answered them. Each answer is easy to change before
+release.
+
+### P3-DC-01: the default row limit is 20
+
+No upstream command to follow. `npm search` shows 20 results. A search
+row takes two lines, so 20 rows fill about one screen. `--limit <n>`
+sets another number; there is no "no limit" value.
+
+### P3-DC-02: a cut list says so in the tally line
+
+`Plugin search: 57 matched, 37 not shown`. I did not add a hint line
+such as "use --limit to see more". In JSON, the payload gains
+`omitted: 37`, present only when the list is cut.
+
+### P3-DC-03: with four of the five filters, the search reads every match's files
+
+`--available`, `--unavailable`, `--partial`, and `--remote` depend on a
+plugin's files. To say exactly how many matches a cut list left out,
+the search must read every match that is not installed. So the rule
+"compose rows only for the rows shown" holds with no filter and with
+`--installed` alone, and not with those four. A broad term with such a
+filter on a huge catalog will be slow; it is measured and has no
+budget. The other choice was a cut report with no number, which
+SRCH-09 does not allow.
+
+### P3-DC-04: `help search` is the only per-command help topic
+
+SCMD-01 asks for it. No other command has one (`help list` is an
+unknown topic).
+
+### P3-DC-05: the top-level help line of `search` names no filter
+
+The Phase 2 note said Phase 3 would extend the line. I kept it short,
+as the line of `list` is, and put the flags in `help search`.
+
+### P3-DC-06: the time budgets are my numbers
+
+On 5,000 plugins, median of 20 runs on this machine: 150 ms for a
+narrow search, 300 ms for a one-letter search, 500 ms for the first
+search of a session, 1,500 ms for the first search after the catalog
+changes. Pi's own start is not counted. The requirement left the
+budget and the catalog size open.
+
+### P3-DC-07: no automated check measures time
+
+An operator runs the timing script; the result is a record in the
+phase folder. A time gate in CI would fail at random on shared runners.
+
+### P3-DC-08: no research step for Phase 3
+
+The roadmap set no research flag, and I read the code for the context
+file myself.
