@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 01
 current_phase_name: Hook Runtime Foundation
 status: executing
-stopped_at: Completed 01-05-PLAN.md
-last_updated: "2026-12-14T19:13:09.714Z"
+stopped_at: Completed 01-10-PLAN.md
+last_updated: "2026-12-14T19:22:35.999Z"
 last_activity: 2026-12-14
-last_activity_desc: Plan 01-05 complete (handler-type router and per-type timeouts)
-state_head: c434ec90843a6b1ab63303b3a8fa835346162914
+last_activity_desc: Plan 01-10 complete (launch-environment scenarios for the hook effort and attended flag)
+state_head: 320a1da8b09fa1305feab0c0605a612f6e92a7ae
 progress:
   total_phases: 17
   completed_phases: 0
   total_plans: 11
-  completed_plans: 5
+  completed_plans: 6
   percent: 0
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (Hook Runtime Foundation) — EXECUTING
-Plan: 6 of 11
+Plan: 7 of 11
 Status: Ready to execute
-Last activity: 2026-12-14 — Plan 01-05 complete (handler-type router and per-type timeouts)
+Last activity: 2026-12-14 — Plan 01-10 complete (launch-environment scenarios for the hook effort and attended flag)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -809,6 +809,7 @@ archived milestone artifacts.
 | Phase 01 P03 | 16 min | 2 tasks | 16 files |
 | Phase 01 P04 | 21 min | 3 tasks | 16 files |
 | Phase 01 P05 | 19 min | 2 tasks | 11 files |
+| Phase 01 P10 | 7 min | 2 tasks | 2 files |
 
 ## Decisions
 
@@ -1054,6 +1055,7 @@ archived milestone artifacts.
 - [Phase 01]: The COMPAT-01 install-outcome key-set pin counts hookTypeMismatch; installPlugin fills it once 01-06 adds it to ledgerDegradationSignals
 - [Phase 01]: routeHookHandler takes an optional trailing executors record so a unit test can observe the call; production passes none (HTYP-01)
 - [Phase 01]: A declared timeout above 1.5 s on a blocking SessionEnd hook stays capped at the budget for every handler type (D-BG-604 kept, HTYP-02)
+- [Phase 01]: The launch-environment Given takes a two-column name and value table, fails on a repeated name, and sets no variable in the cucumber worker (HVAR-02, HVAR-03)
 
 ### mcp-4 decisions
 
@@ -1459,8 +1461,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-14T19:13:09.546Z
-Stopped at: Completed 01-05-PLAN.md
+Last session: 2026-12-14T19:22:35.842Z
+Stopped at: Completed 01-10-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
