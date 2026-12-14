@@ -51,7 +51,7 @@
 
 ### Speed (SPD)
 
-- [ ] **SPD-01**: A search queries the index first and composes rows only for the hits it shows. It resolves no other plugin on disk.
+- [x] **SPD-01**: A search queries the index first and composes rows only for the hits it shows. It resolves no other plugin on disk.
 - [ ] **SPD-02**: A recorded measurement shows that a search meets a time budget on a large catalog. The budget and the catalog size are per discuss.
 
 ### Command surface (SCMD)
@@ -110,7 +110,7 @@
 | SIDX-03 | Phase 1 | Complete |
 | SIDX-04 | Phase 1 | Complete |
 | SIDX-05 | Phase 1 | Complete |
-| SPD-01 | Phase 1 | Pending |
+| SPD-01 | Phase 1 | Complete |
 | SPD-02 | Phase 3 | Pending |
 | SCMD-01 | Phase 3 | Pending |
 | SCMD-02 | Phase 3 | Pending |

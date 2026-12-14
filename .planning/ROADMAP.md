@@ -95,7 +95,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 - **Release.** The version bump offer belongs to the pull request step, not
   to a phase.
 
-- [ ] **Phase 1: Search Index** - Each recorded catalog has a current index of plugin names and descriptions, and a query reads the index before anything else
+- [x] **Phase 1: Search Index** - Each recorded catalog has a current index of plugin names and descriptions, and a query reads the index before anything else (completed 2026-12-14)
 - [ ] **Phase 2: Search Command** - A user runs `/claude:plugin search <term>...` and reads one ranked list from every catalog and every installed plugin
 - [ ] **Phase 3: Filters, Limit, and Speed** - The status filters and a row limit narrow a search, `help` and the completions show the full command line, and a measurement shows the speed
 - [ ] **Phase 4: Documentation** - The output catalog, the READMEs, the CHANGELOG, the decision rows, `AGENTS.md`, and the codebase map describe `search`
@@ -222,7 +222,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
   2. `marketplace update` rewrites that index, and `marketplace remove` deletes it. Every command that runs their code leaves the same result, such as an install that adds the marketplace to its scope, the marketplace sync of `plugin update`, `apply` and autoapply, `import`, `reset`'s rebuild, and the background autoupdate (SIDX-03).
   3. When another Pi process or a hand edit changes a catalog, the next query sees a new size or modification time and rebuilds that index before it answers. A missing, unreadable, or older-format index file is rebuilt the same way, and the query still answers. `reset` removes every index file with the other derived files (SIDX-04, SIDX-05).
   4. A query answers from the index files and each catalog's size and modification time alone, with no network. It returns each hit as marketplace, scope, and plugin name, and it opens no plugin directory and resolves no plugin, so a caller composes a row only for a hit it shows (SPD-01).
-**Plans**: 5/5 plans executed in 4 waves
+**Plans**: 5/5 plans complete in 4 waves
 
 - [x] 01-01-PLAN.md — MiniSearch, the index modules, and the `marketplace add` writer (wave 1)
 - [x] 01-02-PLAN.md — Word rules for any term, the memory copy, and the staleness checks (wave 2)
@@ -281,7 +281,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. Search Index | 5/5 | In Progress | - |
+| 1. Search Index | 5/5 | Complete    | 2026-12-14 |
 | 2. Search Command | 0/0 | Not started | - |
 | 3. Filters, Limit, and Speed | 0/0 | Not started | - |
 | 4. Documentation | 0/0 | Not started | - |

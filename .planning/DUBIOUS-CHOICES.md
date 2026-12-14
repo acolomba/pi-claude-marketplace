@@ -310,3 +310,131 @@ The run also made the checker's two smaller fixes by hand (a test for a
 missing catalog in the first commit, and no `P1-DC` ID in a source
 comment). It did not send the plans back to the planner or run the
 checker a second time.
+
+### S-09 (Low, open): two shortcuts in the execution workflow
+
+GSD wants each executor in its own git worktree, and it wants the
+orchestrator to paste about 130 KB of procedure files into every executor
+prompt. The run does neither. Executors run one at a time in this
+worktree, as in earlier milestones, because a fresh worktree has no GSD
+tooling and no `node_modules`. Each executor reads the procedure files
+itself as its first step.
+
+### P1-DC-24 (Low, open): test-first tasks make one commit, not two
+
+Three plans mark their tasks as test-first. GSD's test-first procedure
+commits the failing test first and the code second. Here the commit hook
+runs the staged tests, so a commit with a failing test cannot land without
+skipping the hook, which the project forbids. Executors write the test
+first, watch it fail, write the code, and make one commit per task.
+
+### S-10 (Low, open): two commit titles name the phase
+
+The commits `docs(01): capture the search index context` and
+`docs(01): plan the search index phase` put the phase number in the scope.
+The project's commit rules forbid that. The run does not rewrite history,
+so both stay; a squash merge removes them from `main`. Later commits use a
+subject scope such as `docs(planning)`. One side effect: GSD finds a plan's
+commits by a plan number in the title, so its automatic checks find none,
+and the run checks the commits by hand.
+
+### P1-DC-25 (Low, open): the codebase map is stale until Phase 4
+
+After each wave GSD warns that `.planning/codebase/*.md` no longer
+describes the code. The warning does not block. Phase 4 updates the map
+once, so the run does not refresh it after every wave.
+
+### P1-DC-26 (Low, open): the index file format number stayed at 1
+
+The second plan changed how words are indexed (long words, lone
+surrogates). An index file written by the first plan's code would give
+different answers, yet both carry format number 1. Nothing has shipped, so
+no such file exists outside a developer's machine. The number must go up
+for any change to the word rules after the first release.
+
+### P1-DC-27 (Medium, open): SPD-01 is ticked after Phase 1
+
+The roadmap gives SPD-01 to Phase 1. The requirement has two halves: the
+query reads only the index and the catalog (built and tested in Phase 1),
+and the search composes rows only for the hits it shows (only the search
+command can do that). The executors left SPD-01 unchecked for that reason.
+GSD's phase-close step then ticked it, because the roadmap maps it to
+Phase 1 and the verifier passed the phase on roadmap criterion 4. The run
+kept the tick. The second half is carried by the Phase 3 notes in the
+roadmap (the limit composes rows only for the rows it shows). Review
+question: is that carrier enough, or should SPD-01 be split in two?
+
+### P1-DC-28 (Low, open): the last plan reused the wave gate
+
+The last plan of Phase 1 asks for its own full check. The run had just
+passed the full check on the same commit (`e6a90cec`, exit 0, 888 s), so
+the plan recorded that result and ran no second one. The project's reuse
+rule allows this for unchanged inputs.
+
+### P1-DC-29 (Low, open): the review's fallow report is not in the phase folder
+
+The code review step runs `fallow audit` and normally saves the raw report
+as `FALLOW.json` in the phase folder. The run saved it in the scratchpad
+instead (verdict pass, no findings), to keep a generated file out of the
+repository.
+
+### P1-DC-30 (Medium, open): a checksum guards the index file, not a shape check
+
+The code review found that a damaged index file that still loads could make
+a search fail or return wrong plugins. The reviewer proposed two patches: a
+shape check of the saved index, and a fallback that returns every plugin
+when the library throws. The run chose one mechanism instead: the file now
+holds a SHA-256 checksum of its payload, and a file whose checksum does not
+match is rebuilt. The file becomes two lines (a small header, then the
+payload), and its format number goes from 1 to 2. The checksum costs a hash
+of the whole payload on each cold load (the fixer measures it). It does not
+stop someone who can write the folder; they can rewrite the checksum too.
+
+### P1-DC-31 (Low, open): three review notes were not acted on
+
+- MiniSearch keeps a caret range (`^7.2.0`), like every other runtime
+  dependency, so a user's install can get a later 7.x release. The reviewer
+  suggested an exact pin.
+- A build in another Pi process can write an index file back after its
+  marketplace was removed. The file is never opened and `reset` removes it.
+- `reset` drops each index although its sweep already deletes the cache
+  folder. The drop also clears the copy in memory, so it stays.
+
+### P1-DC-32 (Low, open): the second review pass was closed by hand
+
+The second review pass found one warning and one note, both about test
+cases that passed for the wrong reason. The run fixed the two cases itself
+in one test file (commit `bab43aa3`) and wrote the disposition table by
+hand. It ran no third review pass and did not use GSD's fixer or its
+disposition script for this step.
+
+### P1-DC-33 (Low, open): checks run in parallel with the last full check
+
+The security audit and the phase verifier ran while the last full check
+was still running on the same tree. Both only read source and write one
+planning file each, and both were told to run no gate command.
+
+### P1-DC-34 (Medium, open): one security promise of the plan does not fully hold
+
+The plan said a symlink at `cache/` or at `cache/search/` under the
+extension root is refused. The security audit found that only the second
+is refused. If `cache/` itself is a link to a folder outside the scope,
+the index file is written there. Only someone who can already write the
+extension root can make that link, and the two cache files that existed
+before this milestone behave the same way. The threat is rated medium,
+below the level that blocks a phase, so the run went on. It is recorded as
+open in `.planning/phases/01-search-index/01-SECURITY.md`. Review question:
+accept the risk, or check the cache directory itself for all three cache
+files?
+
+### P1-DC-35 (Low, open): accepted risks were accepted by the plan, not by you
+
+Six low-rated threats carry the disposition "accept" from the planning
+step. No person approved them. The security file names the plan as the
+approver and says the operator has not reviewed them.
+
+### P1-DC-36 (Low, open): the real-Pi check predates the file format change
+
+The one-time check under real Pi ran before the review fix changed the
+index file to two lines. The run did not repeat it. Phase 2's cucumber
+scenarios run the current format under real Pi.
