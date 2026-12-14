@@ -43,8 +43,8 @@ Feature: Hook prompt expansion
       | 1    | user | Other body: one |
     When the user prompts "/demo:deploy production"
     Then the hooks record these runs:
-      | event               | session | expansion type | command name | command args | command source | prompt                  | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | UserPromptExpansion | first   | slash_command  | demo:deploy  | production   | plugin         | /demo:deploy production | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event               | session | expansion type | command name | command args | command source | prompt                  | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptExpansion | first   | slash_command  | demo:deploy  | production   | plugin         | /demo:deploy production | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                 |
       | info     | UserPromptExpansion operation blocked by hook:\n[${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no deploys today\n\nOriginal prompt: /demo:deploy production |
@@ -72,8 +72,8 @@ Feature: Hook prompt expansion
     Given the user has reloaded pi
     When the user prompts "/demo:cmd first second"
     Then the hooks record these runs:
-      | event               | session | expansion type | command name | command args | command source | prompt                 | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | UserPromptExpansion | first   | slash_command  | demo:cmd     | first second | plugin         | /demo:cmd first second | {project dir} |                 | quiet     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event               | session | expansion type | command name | command args | command source | prompt                 | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptExpansion | first   | slash_command  | demo:cmd     | first second | plugin         | /demo:cmd first second | {project dir} |                 | quiet     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                    |
       | info     | UserPromptExpansion operation blocked by hook:\nnot now |
@@ -112,8 +112,8 @@ Feature: Hook prompt expansion
       | Done. |
     When the user prompts "<typed text>"
     Then the hooks record these runs:
-      | event               | session | expansion type | command name   | command args   | command source | prompt   | cwd           | transcript path | arguments     | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | UserPromptExpansion | first   | slash_command  | <command name> | <command args> | plugin         | <prompt> | {project dir} |                 | expansion-log | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event               | session | expansion type | command name   | command args   | command source | prompt   | cwd           | transcript path | arguments     | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptExpansion | first   | slash_command  | <command name> | <command args> | plugin         | <prompt> | {project dir} |                 | expansion-log | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the model receives these calls:
       | call | role | text         |
       | 1    | user | <model text> |
@@ -151,9 +151,9 @@ Feature: Hook prompt expansion
       | Done. |
     When the user prompts "/demo:cmd first second"
     Then the hooks record these runs:
-      | event               | session | expansion type | command name | command args | command source | prompt                 | cwd           | transcript path | arguments     | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | UserPromptSubmit    | first   |                |              |              |                | /demo:cmd first second | {project dir} |                 | prompt-log    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
-      | UserPromptExpansion | first   | slash_command  | demo:cmd     | first second | plugin         | /demo:cmd first second | {project dir} |                 | expansion-log | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event               | session | expansion type | command name | command args | command source | prompt                 | cwd           | transcript path | arguments     | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit    | first   |                |              |              |                | /demo:cmd first second | {project dir} |                 | prompt-log    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | UserPromptExpansion | first   | slash_command  | demo:cmd     | first second | plugin         | /demo:cmd first second | {project dir} |                 | expansion-log | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the model receives these calls:
       | call | role | text                         |
       | 1    | user | Command body: [first second] |
@@ -181,8 +181,8 @@ Feature: Hook prompt expansion
     Given the user has reloaded pi
     When the user prompts "/demo:cmd first second"
     Then the hooks record these runs:
-      | event            | session | prompt                 | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | UserPromptSubmit | first   | /demo:cmd first second | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event            | session | prompt                 | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | /demo:cmd first second | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                             |
       | info     | UserPromptSubmit operation blocked by hook:\n[${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no prompts today\n\nOriginal prompt: /demo:cmd first second |
@@ -210,8 +210,8 @@ Feature: Hook prompt expansion
     Given the user has reloaded pi
     When the user prompts "/demo:cmd first second"
     Then the hooks record these runs:
-      | event               | session | expansion type | command name | command args | command source | prompt                 | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | UserPromptExpansion | first   | slash_command  | demo:cmd     | first second | plugin         | /demo:cmd first second | {project dir} |                 | halt      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event               | session | expansion type | command name | command args | command source | prompt                 | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptExpansion | first   | slash_command  | demo:cmd     | first second | plugin         | /demo:cmd first second | {project dir} |                 | halt      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                               |
       | info     | Operation stopped by hook: not now |
@@ -242,8 +242,8 @@ Feature: Hook prompt expansion
       | Done. |
     When the user prompts "/demo:cmd first second"
     Then the hooks record these runs:
-      | event               | session | expansion type | command name | command args | command source | prompt                 | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | UserPromptExpansion | first   | slash_command  | demo:cmd     | first second | plugin         | /demo:cmd first second | {project dir} |                 | ctx       | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event               | session | expansion type | command name | command args | command source | prompt                 | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptExpansion | first   | slash_command  | demo:cmd     | first second | plugin         | /demo:cmd first second | {project dir} |                 | ctx       | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the model receives these calls:
       | call | role | text                                                       |
       | 1    | user | Command body: [first second]                               |
@@ -270,8 +270,8 @@ Feature: Hook prompt expansion
       | Done. |
     When the user prompts "/notes today"
     Then the hooks record these runs:
-      | event               | session | expansion type | command name | command args | command source | prompt       | cwd           | transcript path | arguments     | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | UserPromptExpansion | first   | slash_command  | notes        | today        | userSettings   | /notes today | {project dir} |                 | expansion-log | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event               | session | expansion type | command name | command args | command source | prompt       | cwd           | transcript path | arguments     | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptExpansion | first   | slash_command  | notes        | today        | userSettings   | /notes today | {project dir} |                 | expansion-log | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the model receives these calls:
       | call | role | text          |
       | 1    | user | Notes: today. |

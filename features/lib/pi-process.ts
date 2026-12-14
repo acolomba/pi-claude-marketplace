@@ -184,6 +184,11 @@ export class PiProcess {
     return new PiProcess(await startRpcPi(sandbox, git, profile), sandbox.cwd);
   }
 
+  /** The process id of this Pi, which its hook commands get as `CLAUDE_PID` (HVAR-01). */
+  get pid(): number | undefined {
+    return this.child.pid;
+  }
+
   /**
    * Whether Pi is up with no request in flight and no model turn running. A
    * scenario that fails or times out mid-request or mid-turn leaves it busy,

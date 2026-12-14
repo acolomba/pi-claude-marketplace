@@ -35,7 +35,7 @@ import {
   HOOK_RESULT_OBSERVER_EXTENSION,
   HOOK_RESULT_OBSERVER_LOG,
 } from "../../lib/hook-result-observer.ts";
-import { hookRunTokens } from "../../lib/hook-run-tokens.ts";
+import { hookRunTokens, projectPiPid } from "../../lib/hook-run-tokens.ts";
 import { mcpImplementationLaunch, waitForStubListing } from "../../lib/mcp-implementation.ts";
 import { MCP_STUB_SERVER } from "../../lib/mcp-stub-server.ts";
 import { writePublishedPluginFiles } from "../../lib/published-marketplace.ts";
@@ -143,6 +143,7 @@ Then(
   function (this: ScenarioWorld, table: DataTable) {
     const runs = (this.requireTurn().logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
     const tokenOf = hookRunTokens(runs);
+    const piPids = this.startedPis();
     const actual = runs.map((run) => {
       const session = run.stdin.session_id;
       if (typeof session !== "string") {
@@ -152,10 +153,16 @@ Then(
       const stdin = Object.fromEntries(
         Object.entries(run.stdin).map(([key, value]) => [key, tokenOf(key, value) ?? value]),
       );
-      return projectTokens("text", JSON.stringify({ ...run, stdin }), this.tokens).replaceAll(
-        session,
-        "first",
-      );
+      const pid = run.environment.CLAUDE_PID;
+      const environment =
+        pid === undefined
+          ? run.environment
+          : { ...run.environment, CLAUDE_PID: projectPiPid(pid, piPids) };
+      return projectTokens(
+        "text",
+        JSON.stringify({ ...run, stdin, environment }),
+        this.tokens,
+      ).replaceAll(session, "first");
     });
     const expected = profileRecords(table, this.mcpProfile);
     assert.deepStrictEqual(actual, expected);

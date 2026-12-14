@@ -16,6 +16,10 @@
  * A `duration_ms` that is a non-negative integer reads as `{milliseconds}`,
  * so no table states a timing value; any other value gets no token
  * (D-PG6-06, D-PG6-12).
+ *
+ * A recorded `CLAUDE_PID` that names a Pi the scenario started reads as
+ * `{pi pid}`; any other value stays raw, so a wrong pid fails the table
+ * (HVAR-01).
  */
 
 import type { HookRun } from "./hook-recorder.ts";
@@ -57,4 +61,9 @@ export function hookRunTokens(runs: readonly HookRun[]): HookRunTokenOf {
     const token = toolUses.get(call);
     return token === undefined ? undefined : `${token}${pair}`;
   };
+}
+
+/** `{pi pid}` for a `CLAUDE_PID` value that is the decimal pid of one of `pids`, else the value. */
+export function projectPiPid(value: string, pids: ReadonlySet<number>): string {
+  return /^[1-9]\d*$/u.test(value) && pids.has(Number(value)) ? "{pi pid}" : value;
 }

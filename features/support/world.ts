@@ -290,6 +290,8 @@ export interface OneShotPiLaunch {
    * machine too (D-BG-01); otherwise none.
    */
   readonly extensions: readonly string[];
+  /** Remembers the one-shot Pi's process id as one this scenario started. */
+  readonly onPiStarted: (pid: number | undefined) => void;
 }
 
 // The restarts whose new session holds the entries of the stopped Pi's session.
@@ -447,6 +449,7 @@ export class ScenarioWorld extends World {
   private tuiExtensions: readonly string[] = [];
   // Whether `crashPi()` killed the profile Pi and no restart has replaced it.
   private profilePiCrashed = false;
+  private readonly startedPiPids = new Set<number>();
 
   /**
    * The Pi the steps talk to: the one this scenario started with
@@ -458,6 +461,22 @@ export class ScenarioWorld extends World {
    */
   get pi(): PiProcess {
     return this.scenarioPi ?? currentRun().pi;
+  }
+
+  /** Remembers the process id of a Pi that this scenario started. */
+  rememberStartedPi(pid: number | undefined): void {
+    if (pid !== undefined) {
+      this.startedPiPids.add(pid);
+    }
+  }
+
+  /**
+   * The process ids of the Pis this scenario started and of the run's Pi: the
+   * values a hook run's `CLAUDE_PID` may hold (HVAR-01).
+   */
+  startedPis(): ReadonlySet<number> {
+    const runPid = currentRun().pi.pid;
+    return runPid === undefined ? this.startedPiPids : new Set([...this.startedPiPids, runPid]);
   }
 
   /**
@@ -873,6 +892,7 @@ export class ScenarioWorld extends World {
     this.onRelease(() => rm(cwd, { recursive: true, force: true }));
     const { home, agentDir } = run.sandbox;
     const pi = await PiProcess.start({ home, agentDir, cwd }, run.piEnvironment);
+    this.rememberStartedPi(pi.pid);
     // Stopping a stopped Pi does nothing, so this only matters when reading
     // the session fails.
     this.onRelease(() => pi.stop());
@@ -1071,6 +1091,9 @@ export class ScenarioWorld extends World {
       git: this.tuiEnvironment ?? piEnvironment,
       environment: { TMPDIR: temporary },
       extensions: this.tuiExtensions,
+      onPiStarted: (pid) => {
+        this.rememberStartedPi(pid);
+      },
     };
   }
 
@@ -1268,6 +1291,7 @@ export class ScenarioWorld extends World {
     this.onRelease(() => tui.stop());
     this.tuiSession = tui;
     await tui.waitUntilReady(model === "scripted" ? SCRIPTED_TUI_READY_MS : undefined);
+    this.rememberStartedPi(tui.piPid);
     return tui;
   }
 
@@ -1493,6 +1517,7 @@ export class ScenarioWorld extends World {
   private async usePiWith(environment: RpcGitEnvironment): Promise<void> {
     const pi = await PiProcess.start(currentRun().sandbox, environment);
     this.onRelease(() => pi.stop());
+    this.rememberStartedPi(pi.pid);
     this.scenarioPi = pi;
   }
 
@@ -1552,6 +1577,7 @@ export class ScenarioWorld extends World {
       await stopHookScripts(harness, hookGate, [this.scopeRoot("user"), this.scopeRoot("project")]);
       await assertStandInsStopped(harness);
     });
+    this.rememberStartedPi(pi.pid);
     this.scenarioPi = pi;
     this.profileLaunch = launch;
     this.profileHookGate = hookGate;

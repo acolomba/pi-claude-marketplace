@@ -178,7 +178,7 @@ function isFault(record: RpcRecord): boolean {
 // records.
 async function sessionOptions(world: ScenarioWorld): Promise<SubagentHookSessionOptions> {
   world.profileHarness();
-  const { sandbox, git, environment } = await world.oneShotPiLaunch();
+  const { sandbox, git, environment, onPiStarted } = await world.oneShotPiLaunch();
   const launch = mcpImplementationLaunch(world.mcpProfile);
   const companions = await Promise.all(
     inLoadOrder(launch.companions).map((name) => resolveCompanion(name)),
@@ -193,6 +193,7 @@ async function sessionOptions(world: ScenarioWorld): Promise<SubagentHookSession
       ...launch.extraExtensions,
     ],
     dataRoot: path.join(world.scopeRoot("project"), "pi-claude-marketplace", "data"),
+    onPiStarted,
   };
 }
 

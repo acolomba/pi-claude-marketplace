@@ -40,7 +40,7 @@ import {
   recordingHooksText,
 } from "../../lib/hook-files.ts";
 import { HOOK_LIFECYCLE_LOG, HOOK_RUNS_LOG } from "../../lib/hook-recorder.ts";
-import { hookRunTokens } from "../../lib/hook-run-tokens.ts";
+import { hookRunTokens, projectPiPid } from "../../lib/hook-run-tokens.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { projectSessionFile } from "../../lib/saved-sessions.ts";
 import { isRunning } from "../../lib/turn-records.ts";
@@ -105,6 +105,7 @@ function runRecord(
   tokens: RunTokens,
   ordinals: ReadonlyMap<string, string>,
   tokenOf: HookRunTokenOf,
+  piPids: ReadonlySet<number>,
 ): Map<string, string> {
   assert.strictEqual(run.event, run.stdin.hook_event_name, "the recorded event is the stdin's");
   return fieldRecord([
@@ -118,7 +119,11 @@ function runRecord(
     }),
     ["arguments", projectTokens("text", run.arguments.join(" "), tokens)],
     ...Object.entries(run.environment).map(
-      ([name, value]) => [name, cell(value, tokens, ordinals)] as const,
+      ([name, value]) =>
+        [
+          name,
+          name === "CLAUDE_PID" ? projectPiPid(value, piPids) : cell(value, tokens, ordinals),
+        ] as const,
     ),
   ]);
 }
@@ -138,7 +143,8 @@ function runsTable(world: ScenarioWorld, table: DataTable): string[][] {
   const runs = (world.requireTurn().logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
   const ordinals = sessionOrdinals(runs);
   const tokenOf = hookRunTokens(runs);
-  const records = runs.map((run) => runRecord(run, world.tokens, ordinals, tokenOf));
+  const piPids = world.startedPis();
+  const records = runs.map((run) => runRecord(run, world.tokens, ordinals, tokenOf, piPids));
   const [stated = []] = table.raw();
   return recordTable(stated, records);
 }
