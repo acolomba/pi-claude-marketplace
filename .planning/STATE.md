@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: plugin-search
 milestone_name: Plugin Search
-current_phase: 1
+current_phase: 01
 current_phase_name: Search Index
-status: planning
-stopped_at: Phase 1 (Search Index) planned in 5 plans; ready to execute
-last_updated: "2026-12-14T06:36:44.580Z"
+status: executing
+stopped_at: Completed 01-01-PLAN.md
+last_updated: "2026-12-14T07:08:48.800Z"
 last_activity: 2026-12-14
-last_activity_desc: "Phase 1 planned: 5 plans in 4 waves"
-state_head: 895860c7460c3893cf620149fddfc0d2214cd236
+last_activity_desc: Phase 01 execution started
+state_head: 96f4f7db358cedd1dee256549e106d4092ee187d
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 5
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -27,14 +27,14 @@ See: .planning/PROJECT.md (updated 2026-12-13 when the plugin-search milestone s
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone plugin-search, Phase 1 (Search Index): ready for discussion
+**Current focus:** Phase 01 — Search Index
 
 ## Current Position
 
-Phase: 1 (Search Index) — READY TO EXECUTE
-Plan: 0 of 5
+Phase: 01 (Search Index) — EXECUTING
+Plan: 2 of 5
 Status: Ready to execute
-Last activity: 2026-12-14 — Phase 1 planned: 5 plans in 4 waves
+Last activity: 2026-12-14 — Phase 01 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -803,6 +803,7 @@ archived milestone artifacts.
 | Phase 01 P06 | 38 min | 3 tasks | 7 files |
 | Phase 01 P07 | 40min | 3 tasks | 9 files |
 | Phase 01 P08 | 20 min | 3 tasks | 5 files |
+| Phase 01 P01 | 27 min | 2 tasks | 14 files |
 
 ## Decisions
 
@@ -1036,6 +1037,7 @@ archived milestone artifacts.
 - [Phase 01]: terminalScreen keeps its test-only export through a fallow-ignore-next-line unused-export marker
 - [Phase 01]: Child phases number decisions in per-phase blocks D-BG-N01 to D-BG-N99 (Phase 2 from D-BG-201), departing from D-BG-15's single sequence
 - [Phase 01]: CI behavioral timeouts stay at 15 minutes: local legs 1 m 50 s, 3 m 08 s, 56 s at the Phase 1 head (D-CF1-16)
+- [Phase 01]: D-PS-01: MiniSearch ^7.2.0 is the search library, a candidate filter only; domain/search-index.ts is its sole importer
 
 ### mcp-4 decisions
 
@@ -1441,8 +1443,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-14T04:06:34.000Z
-Stopped at: plugin-search roadmap created; Phase 1 (Search Index) ready for discussion
+Last session: 2026-12-14T07:08:48.661Z
+Stopped at: Completed 01-01-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
