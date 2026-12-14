@@ -21,6 +21,65 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
+## Current Milestone: runtime-gaps -- Claude Code Run-time Parity Gaps (branch: features/runtime-gaps, started 2026-12-14)
+
+**Goal:** Run the Claude Code run-time capabilities that an installed plugin
+can use and this extension does not run yet, as the pi-code comparison of
+2026-12-13 listed them. A capability that stays open at the end gets a recorded
+decision or a named Pi or companion gap.
+
+**Target features:**
+
+- Hooks, no decision needed: the matchers `Agent` and `Task` name the
+  pi-subagents tool; `hooks` in `plugin.json` (paths and inline objects) and in
+  the marketplace entry merge as in Claude Code (amends D-CF5-20);
+  `PostModelSwitch` runs on Pi's `model_select` event; `SubagentStart` and
+  `SubagentStop` run where pi-subagents gives a signal; and the hook
+  environment carries `CLAUDE_CODE_CHILD_SESSION` and `CLAUDE_PID`.
+- Skill and command frontmatter, no decision needed: `effort`,
+  `disallowed-tools`, and `context: fork` (through pi-subagents).
+- In scope, and each needs the maintainer's decision in the discuss step of
+  its phase: `http` hooks (a new NFR-5 row, a second `fetch` site, and a home
+  for the URL allowlist); `prompt` hooks (a model call from the extension);
+  `agent` hooks (pi-subagents as the runner); skill and command `model`; skill
+  frontmatter `hooks`; `Notification` with `idle_prompt` only; and a refusal
+  for a typed `user-invocable: false` command (reopens D-CF3-02).
+- Research first, likely blocked outside this project: `mcp_tool` hooks; the
+  agent fields `maxTurns`, `isolation`, and `memory`; and `PreToolUse` for a
+  typed `!` line. A blocked item ends with a report and a drafted upstream
+  request.
+
+**Key context:**
+
+- The parity rule (D-RG-01, maintainer, 2026-12-14): parity with Claude Code
+  means parity with what Claude Code can do, not only with what the official
+  plugin marketplace uses. Use in a plugin sample can order the work. It is
+  not a reason to leave a capability out.
+- Why these were open: the parity-gaps milestone found nearly all of them and
+  closed only its P0 and P1 rows. It ranked rows by use in a 17-plugin sample,
+  put whole kinds out of scope before research, and filed two project rules
+  (NFR-5 for `http`, the runner for `agent`) as "cannot" with no question to
+  the maintainer.
+- The closing rule: a row that stays open at the end of this milestone needs a
+  recorded decision or a named Pi or companion gap, and the milestone summary
+  lists it.
+- Sources: `docs/competitive-analysis/pi-code.md` (candidates PC-01 to PC-23)
+  and `pi-code-areas.md` (areas 4 to 9); `docs/prd/parity-gaps-prd.md`
+  sections 6.3, 6.4, and 8; `docs/research/parity-gaps/`; and the BACKLOG items
+  SAEVT-01, HKMS-01, HOOKMERGE-01, HOOKENV-01, AGTMEM-01, and SKILLMODEL-01.
+  The earlier research was checked against Claude Code 2.1.322 and Pi 1.5.2.
+  Each row is checked again against the current versions (Claude Code 2.1.346,
+  Pi 1.9.1, pi-subagents 0.90.0) before a requirement rests on it.
+- Out of this milestone: output styles (BACKLOG OUTSTYLE-01); any new tool of
+  our own (a skill tool, `TodoWrite`, `WebFetch`, `WebSearch`,
+  `AskUserQuestion`, `NotebookEdit`) and the matchers and grants that depend on
+  one (BACKLOG CCTOOLS-01); an MCP client or a subagent runner of our own;
+  managed settings; reading Claude Code's files in place; and the candidates
+  PC-14, PC-16 (waits for USRCFG-01), PC-17, PC-18, and PC-20.
+- A change that a user can see ships with a cucumber scenario that fails
+  without it, and the upstream contract is researched with
+  `.agents/skills/claude-code-compat-research` before a scenario pins it.
+
 ## Previous Milestone: new-backwards-compatibility -- New Backwards Compatibility (branch: features/new-backwards-compatibility, started 2026-12-05, completed 2026-12-07, PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`, released in npm 0.24.0)
 
 **Goal:** Make `claude-plugins.json` the only source of truth, so that the
@@ -1330,8 +1389,8 @@ window ledger is fully disposed at `.planning/WINDOWS.md`. PR #181 merged on 202
 
 ### Active
 
-No milestone is active, and there is no REQUIREMENTS.md until the next one
-starts. The 24 new-backwards-compatibility requirements are validated and
+The active milestone is runtime-gaps (started 2026-12-14). Its requirements
+are in [REQUIREMENTS.md](REQUIREMENTS.md). The 24 new-backwards-compatibility requirements are validated and
 archived in
 [milestones/new-backwards-compatibility-REQUIREMENTS.md](milestones/new-backwards-compatibility-REQUIREMENTS.md).
 The 35
@@ -2043,7 +2102,7 @@ test.ts` (43 V2 tests, +2 G-21-01 inventory-vs-transition regressions)
 
 ## Constraints
 
-- **Upstream parity:** Claude Code's behavior is the default for every user-visible decision, because this extension installs real Claude plugins and anything it does differently is something a user already learned upstream and must unlearn. Exactly two things license a divergence: a recorded project decision carried here with an ID (SC-1, for instance), or a Pi capability gap that makes parity unavailable. Neither "upstream looks wrong" nor "our way is simpler" qualifies -- those go to the user as a question. Research the upstream contract with `.agents/skills/claude-code-compat-research`.
+- **Upstream parity:** Claude Code's behavior is the default for every user-visible decision, because this extension installs real Claude plugins and anything it does differently is something a user already learned upstream and must unlearn. Exactly two things license a divergence: a recorded project decision carried here with an ID (SC-1, for instance), or a Pi capability gap that makes parity unavailable. Neither "upstream looks wrong" nor "our way is simpler" qualifies -- those go to the user as a question. Parity means parity with what Claude Code can do, not only with what the official plugin marketplace uses (D-RG-01). Research the upstream contract with `.agents/skills/claude-code-compat-research`.
 - **Runtime:** Node `^22.22.2 || ^24.15.0 || >=26.0.0` (NFR-4)
 - **Tech stack:** TypeScript strict; the resolver MUST expose discriminated `installable: true | false` so consumers cannot read `pluginRoot` from a non-installable plugin (NFR-7)
 - **Pi API:** `@earendil-works/pi-coding-agent` peer dependency, pinned to `>=1.9.1` (dev `^1.9.1`, D-PFL-01), which meets the NFR-11 floor-pinning SHOULD
@@ -2753,6 +2812,7 @@ test.ts` (43 V2 tests, +2 G-21-01 inventory-vs-transition regressions)
 | **D-NBC-12 (new-backwards-compatibility, quick task 261207-tj8, user decision 2026-12-07; upstream parity, completes RMV-06, reversible; AVAR-01, AVAR-03, AVAR-05, RMV-06): `CLAUDE_PROJECT_DIR` is exported whatever the project directory ends in**: `applyMcpAdapterEnv` (`shared/session-env.ts`) gives pi-mcp-adapter `CLAUDE_PROJECT_DIR` also when the project directory ends in `$`, `{`, `$e`, `$en`, `$env`, `{e`, `{en`, or `{env`, as Claude Code does. It still withholds a directory that holds `$env:` or `{env:` (AVAR-05). This removes the ending guard that a code review kept against RMV-06's list ("the guard for unescaped entries"), and the legacy fence lists `PARTIAL_MARKER_TAIL` again (RMV-07). In every entry that the install writes, the AVAR-03 split token (`bridges/mcp/adapter-escape.ts`) keeps the text after the reference from completing a marker. | The guard protected only the `mcp.json` entries that releases before 0.20.0 wrote, which have no split token. They exist only in a scope of another generation (GEN-02, GEN-03), and `/claude:plugin reset` removes them (RST-05). The user chose parity and accepted the residual: until `reset` runs in such a scope, plugin text after the reference in such an entry can complete the ending into a reference to a withheld credential. The servers registered with Pi's built-in MCP resolve `${CLAUDE_PROJECT_DIR}` from the session directory and do not change (D-MB-15). Evidence: `features/mcp-server/configuration.feature` and `test/integration/adapter-expansion-conformance.test.ts`. Reversibility: reversible, because the guard is one condition in `applyMcpAdapterEnv`. | -- Locked (user decision 2026-12-07) |
 | **D-NBC-13 (new-backwards-compatibility, PR #353 review, user decision 2026-12-08; amends RMV-07, reversible; RMV-07): one import zone replaces the legacy name lists**: A BLOCK C zone of `import-x/no-restricted-paths` in `eslint.config.js` lets only `orchestrators/reset/` import `orchestrators/reset/legacy/`. The local rule `local/no-legacy-name` and its lists of removed names, texts, and module paths are gone. | The lists named code that no longer exists, so they recorded history in the lint config, and they caught a removed path only if it came back under its old name. The zone guards the one boundary that still exists: reset's readers of what earlier releases wrote. Reversibility: reversible, because the rule is one zone. | -- Locked (user decision 2026-12-08) |
 | **D-PFL-01 (maintainer decision 2026-12-09, quick 261209-chk; amended 2026-12-12, quick 261212-ef8; supersedes the Pi floor of D-PG1-15, amends the NFR-11 floor): Pi 1.9.1 is the floor**: The peer range of `@earendil-works/pi-coding-agent` is `>=1.9.1`. The dev pins are `^1.9.1` for pi-coding-agent and pi-tui and exactly `1.9.1` for pi-ai, because Pi pins its own pi-ai exactly and the cucumber faux provider shares that copy. The floor fixture `test/e2e/pi-peer-floor` pins pi-coding-agent `1.9.1`. `package.json`, the lock root, both READMEs, `AGENTS.md`, `docs/workflows-compatibility.md`, and `docs/mcp-compatibility.md` name the floor. D-PFL-01 left the companion floors as they were: pi-subagents (D-CPR-01, raised to `>=0.89.2` on 2026-12-12 by its own amendment), pi-mcp-adapter `>=7.0.1`, and pi-dynamic-workflows `>=3.15.0`. The `--map-model` table of D-PG1-15 stands. The amendment of 2026-12-12 raised the floor from Pi 1.8.0. | The maintainer chose to require a Pi on which this extension works best. From Pi 1.6.0, the JSON and RPC streams carry the entries that the extension appends while Pi starts, and an RPC `new_session` runs the extension's load once, which settles DBLEMIT-01. Two fixes of Pi's built-in MCP led to the amendment. From Pi 1.9.0, Pi offers the model no plugin tool with a parameter name that model providers reject, such as `$vectorSearch`, so such a tool no longer makes every request fail (upstream commit 3775f0fa2). From Pi 1.9.1, exit, `/reload`, and turning a server off no longer hang when a stdio server's launcher leaves a process that holds the server's output open (earendil-works/pi#12749, upstream commits 11fa0516c and 99b4e678e). The amendment also closes BACKLOG FLOOR-01, whose Pi 0.84.3 premise is below the floor. Evidence: `test/architecture/peer-floor.test.ts`, `test/e2e/pi-json-output.test.ts`, the new-session rows of `features/plugin/autoapply.feature`, and the Pi sources that the Tool search and /mcp section of `docs/mcp-compatibility.md` cites. | -- Locked (maintainer decision 2026-12-09). Amended 2026-12-12 (quick 261212-ef8): the floor is Pi 1.9.1. |
+| **D-RG-01 (runtime-gaps, maintainer decision 2026-12-14; amends the Upstream parity constraint, reversible): parity means parity with what Claude Code can do**: The maintainer's words: "Parity with Claude Code means parity with the capabilities of Claude Code, not just what we need to implement to support the official plugin marketplace." Use in a plugin sample can order the work. It is not a reason to leave a capability out. A capability that stays open needs a recorded decision with an ID or a named Pi or companion gap, as the constraint already says for a divergence. | The parity-gaps milestone ranked its rows by use in a 17-plugin sample, closed only P0 and P1, and put whole kinds out of scope before research. The pi-code comparison of 2026-12-13 showed the capabilities that this left open. Reversibility: reversible, because the rule sets scope and changes no format. | -- Locked (maintainer decision 2026-12-14) |
 
 ## Evolution
 
@@ -3098,3 +3158,5 @@ _Last updated: 2026-12-09 after the maintainer decision D-PFL-01 raised the Pi f
 _Last updated: 2026-12-12 after the amendment of D-PFL-01 raised the Pi floor to 1.9.1 and closed BACKLOG FLOOR-01._
 
 _Last updated: 2026-12-12 after the amendments of D-CPR-01 and D-PG9-07 raised the pi-subagents floor to 0.89.2, wrote the `openUi: false` default, and closed BACKLOG MCPOPENUI-01._
+
+_Last updated: 2026-12-14 after the start of milestone runtime-gaps and the maintainer decision D-RG-01 on the meaning of parity._

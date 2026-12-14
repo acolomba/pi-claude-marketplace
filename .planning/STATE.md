@@ -1,40 +1,36 @@
 ---
 gsd_state_version: "1.0"
-milestone: new-backwards-compatibility
-status: Awaiting next milestone
-stopped_at: Milestone new-backwards-compatibility closed; PR
-last_updated: "2026-12-14T03:57:54.752Z"
-last_activity: 2026-12-12
-last_activity_desc: "Completed quick task 261209-chk: raise the Pi floor to 1.8.0"
-state_head: ae98b97e910c81d2dd2e08ec20bebcd600072a0e
-milestone_name: New Backwards Compatibility
-current_phase: null
-current_phase_name: null
+milestone: runtime-gaps
+status: planning
+last_updated: "2026-12-14T13:33:10.676Z"
+last_activity: 2026-12-14
+milestone_name: Claude Code Run-time Parity Gaps
 progress:
-  total_phases: 7
-  completed_phases: 7
-  total_plans: 74
-  completed_plans: 74
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-05 when the new-backwards-compatibility milestone started)
+See: `.planning/PROJECT.md` (updated 2026-12-14 when the runtime-gaps milestone started)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone new-backwards-compatibility complete; awaiting the next milestone
+**Current focus:** Milestone runtime-gaps: defining requirements
 
 ## Current Position
 
-Phase: Milestone new-backwards-compatibility complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone; PR #353 merged to main 2026-12-08 (squash `5b2a3900`)
-Last activity: 2026-12-13 — Completed quick task 261213-ttc: Add a weekly canary run against the newest Pi and companions, and rename the nightly e2e run to the marketplace canary
+Status: Defining requirements
+Last activity: 2026-12-14 — Milestone runtime-gaps started
+
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
 
