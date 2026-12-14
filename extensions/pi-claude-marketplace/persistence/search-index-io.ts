@@ -8,7 +8,7 @@
 // the same catalog path at that stamp; otherwise it rebuilds from the catalog.
 // The memory copy is used without a look at the file. The stamp is taken again
 // after the catalog read, and a catalog that changed meanwhile gets no file and
-// no memory copy (WR-01). A save that fails goes to the debug log, and the
+// no memory copy (SIDX-04). A save that fails goes to the debug log, and the
 // memory copy still answers.
 //
 // `refresh` is the step a lifecycle command runs after its state save. It
@@ -21,6 +21,7 @@
 // manifest seam, so an entry that the seam replaces with a stub keeps only its
 // name.
 
+import { createHash } from "node:crypto";
 import { readFile, rm, stat } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 
@@ -39,20 +40,31 @@ import { loadState } from "./state-io.ts";
 import type { SearchEntry, SearchIndex, SearchOrigin } from "../domain/search-index.ts";
 import type { ScopedLocations } from "./locations.ts";
 
+// The index file has two lines: this header, then the payload. The header
+// comes first, so a file of another catalog or stamp is refused before its
+// payload is parsed.
+//
 // Raise schemaVersion whenever the indexed fields, the word rules, or this
-// envelope change: a saved MiniSearch index records neither its fields nor its
-// word rules, and it loads under other options without an error (SIDX-05,
-// D-PS-01).
-const SEARCH_INDEX_FILE_SCHEMA = Type.Object({
-  schemaVersion: Type.Literal(1),
-  manifestPath: Type.String(),
-  stamp: Type.Object({ size: Type.Number(), mtimeMs: Type.Number() }),
-  entries: Type.Array(
-    Type.Object({ name: Type.String(), description: Type.Optional(Type.String()) }),
-  ),
-  index: Type.Unknown(),
-});
-const SEARCH_INDEX_FILE_VALIDATOR = Compile(SEARCH_INDEX_FILE_SCHEMA);
+// file's format change: a saved MiniSearch index records neither its fields
+// nor its word rules, and it loads under other options without an error
+// (SIDX-05, D-PS-01).
+const SEARCH_INDEX_HEADER_VALIDATOR = Compile(
+  Type.Object({
+    schemaVersion: Type.Literal(2),
+    manifestPath: Type.String(),
+    stamp: Type.Object({ size: Type.Number(), mtimeMs: Type.Number() }),
+    digest: Type.String(),
+  }),
+);
+
+const SEARCH_INDEX_PAYLOAD_VALIDATOR = Compile(
+  Type.Object({
+    entries: Type.Array(
+      Type.Object({ name: Type.String(), description: Type.Optional(Type.String()) }),
+    ),
+    index: Type.Unknown(),
+  }),
+);
 
 const LOG_TAG = "search-index";
 
@@ -118,44 +130,80 @@ async function targetOf(
   };
 }
 
+// The digest is the SHA-256 of the payload line's text. It detects a damaged
+// or hand-edited payload, which can load without an error and then make the
+// search throw or miss plugins (SIDX-05). It is no defense against someone who
+// can write the scope directory, because that writer can rewrite the digest too.
+function digestOf(payloadText: string): string {
+  return createHash("sha256").update(payloadText).digest("hex");
+}
+
+// A missing or unparsable file is rebuilt (SIDX-05), so each step answers
+// undefined in place of throwing.
+async function readIndexLines(
+  indexFile: string,
+): Promise<{ readonly headerText: string; readonly payloadText: string } | undefined> {
+  let text: string;
+  try {
+    text = await readFile(indexFile, "utf8");
+  } catch {
+    return undefined;
+  }
+
+  const newline = text.indexOf("\n");
+  return newline === -1
+    ? undefined
+    : { headerText: text.slice(0, newline), payloadText: text.slice(newline + 1) };
+}
+
+function parsedJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 async function readSavedIndex(
   target: IndexTarget,
   stamp: CatalogStamp | undefined,
 ): Promise<{ readonly stamp: CatalogStamp; readonly index: SearchIndex } | undefined> {
-  let envelope: unknown;
-  try {
-    envelope = JSON.parse(await readFile(target.indexFile, "utf8"));
-  } catch {
-    // A missing or unparsable file is rebuilt (SIDX-05).
+  const lines = await readIndexLines(target.indexFile);
+  if (lines === undefined) {
     return undefined;
   }
 
+  const header = parsedJson(lines.headerText);
   if (
-    !SEARCH_INDEX_FILE_VALIDATOR.Check(envelope) ||
-    envelope.manifestPath !== target.manifestPath ||
-    !isDeepStrictEqual(envelope.stamp, stamp)
+    !SEARCH_INDEX_HEADER_VALIDATOR.Check(header) ||
+    header.manifestPath !== target.manifestPath ||
+    !isDeepStrictEqual(header.stamp, stamp) ||
+    header.digest !== digestOf(lines.payloadText)
   ) {
     return undefined;
   }
 
-  const index = loadSearchIndex(target.origin, envelope.entries, envelope.index);
-  return index === undefined ? undefined : { stamp: envelope.stamp, index };
+  const payload = parsedJson(lines.payloadText);
+  if (!SEARCH_INDEX_PAYLOAD_VALIDATOR.Check(payload)) {
+    return undefined;
+  }
+
+  const index = loadSearchIndex(target.origin, payload.entries, payload.index);
+  return index === undefined ? undefined : { stamp: header.stamp, index };
 }
 
 // A save that fails leaves the memory copy to answer, so the query still works.
 async function save(target: IndexTarget, stamp: CatalogStamp, index: SearchIndex): Promise<void> {
   try {
-    // One line: indentation would make the file about three times larger.
-    await atomicWriteText(
-      target.indexFile,
-      JSON.stringify({
-        schemaVersion: 1,
-        manifestPath: target.manifestPath,
-        stamp,
-        entries: index.entries,
-        index: index.savedIndex(),
-      }),
-    );
+    // No indentation: it would make the file about three times larger.
+    const payloadText = JSON.stringify({ entries: index.entries, index: index.savedIndex() });
+    const headerText = JSON.stringify({
+      schemaVersion: 2,
+      manifestPath: target.manifestPath,
+      stamp,
+      digest: digestOf(payloadText),
+    });
+    await atomicWriteText(target.indexFile, `${headerText}\n${payloadText}`);
   } catch (err) {
     hookDebugLog(
       `search index save failed for ${target.origin.scope}/${target.origin.marketplace}: ${errorMessage(err)}`,
@@ -164,7 +212,7 @@ async function save(target: IndexTarget, stamp: CatalogStamp, index: SearchIndex
   }
 }
 
-// WR-01: the stamp must describe the bytes that were indexed, so a catalog
+// The stamp must describe the bytes that were indexed, so a catalog
 // that changed or vanished during the build keeps no file and no memory copy.
 async function rebuild(
   readCatalog: CatalogReader,

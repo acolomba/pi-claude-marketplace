@@ -5244,15 +5244,15 @@ test("SIDX-03: a marketplace update that changes the catalog rewrites its search
       gitOps,
       pluginUpdate: () => Promise.reject(new Error("no plugin cascade expected")),
     });
-    const envelope = JSON.parse(
-      await readFile(await locations.searchIndexFile("official"), "utf8"),
-    ) as { readonly entries: unknown };
+    const [, payloadLine = ""] = (
+      await readFile(await locations.searchIndexFile("official"), "utf8")
+    ).split("\n");
 
     // assert
     assert.deepStrictEqual(notifications, [
       { message: `● official [project] (updated)\n${HTTPS_CLONE_LINE}` },
     ]);
-    assert.deepStrictEqual(envelope.entries, [
+    assert.deepStrictEqual((JSON.parse(payloadLine) as { readonly entries: unknown }).entries, [
       { name: "hello", description: "Hello plugin (test fixture)" },
     ]);
   });

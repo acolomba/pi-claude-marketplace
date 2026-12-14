@@ -2601,16 +2601,20 @@ test("SIDX-03: a plugin update whose marketplace sync moves a new clone in rewri
       const manifestPath = (await loadState(locations.extensionRoot)).marketplaces.mp?.manifestPath;
       assert.ok(manifestPath !== undefined);
       const { size, mtimeMs } = await stat(manifestPath);
-      const envelope = JSON.parse(
-        await readFile(await locations.searchIndexFile("mp"), "utf8"),
-      ) as { readonly manifestPath: unknown; readonly stamp: unknown; readonly entries: unknown };
+      const [headerLine = "", payloadLine = ""] = (
+        await readFile(await locations.searchIndexFile("mp"), "utf8")
+      ).split("\n");
+      const header = JSON.parse(headerLine) as {
+        readonly manifestPath: unknown;
+        readonly stamp: unknown;
+      };
 
       // assert
       assert.deepStrictEqual(
         {
-          manifestPath: envelope.manifestPath,
-          stamp: envelope.stamp,
-          entries: envelope.entries,
+          manifestPath: header.manifestPath,
+          stamp: header.stamp,
+          entries: (JSON.parse(payloadLine) as { readonly entries: unknown }).entries,
         },
         {
           manifestPath,

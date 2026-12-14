@@ -416,12 +416,14 @@ test("SIDX-03: settling a marketplace that an install added writes its search in
     locations,
     createCompletionCache(),
   );
-  const envelope = JSON.parse(await readFile(await locations.searchIndexFile("mp"), "utf8")) as {
-    readonly entries: unknown;
-  };
+  const [, payloadLine = ""] = (
+    await readFile(await locations.searchIndexFile("mp"), "utf8")
+  ).split("\n");
 
   // assert
-  assert.deepStrictEqual(envelope.entries, [{ name: "app", description: "App plugin" }]);
+  assert.deepStrictEqual((JSON.parse(payloadLine) as { readonly entries: unknown }).entries, [
+    { name: "app", description: "App plugin" },
+  ]);
 });
 
 test("collects each installed plugin key", () => {

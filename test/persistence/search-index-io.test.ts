@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   appendFile,
   copyFile,
@@ -92,13 +93,47 @@ async function fileExists(filePath: string): Promise<boolean> {
   }
 }
 
-async function readEnvelope(indexFile: string): Promise<Record<string, unknown>> {
-  return JSON.parse(await readFile(indexFile, "utf8")) as Record<string, unknown>;
+interface SavedIndexFile {
+  readonly header: Record<string, unknown>;
+  readonly payloadText: string;
 }
 
-function withoutIndex(envelope: Record<string, unknown>): Record<string, unknown> {
-  const { index: _index, ...rest } = envelope;
-  return rest;
+interface SavedPayload {
+  readonly entries: readonly SearchEntry[];
+  readonly index: Record<string, unknown>;
+}
+
+async function readIndexFile(indexFile: string): Promise<SavedIndexFile> {
+  const [headerLine = "", payloadText = ""] = (await readFile(indexFile, "utf8")).split("\n");
+  return { header: JSON.parse(headerLine) as Record<string, unknown>, payloadText };
+}
+
+/** The header without its digest, beside the payload's entries. */
+async function readSavedSummary(indexFile: string): Promise<Record<string, unknown>> {
+  const { header, payloadText } = await readIndexFile(indexFile);
+  const { digest: _digest, ...rest } = header;
+  return { ...rest, entries: (JSON.parse(payloadText) as SavedPayload).entries };
+}
+
+function sha256(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
+}
+
+function twoLines(header: Record<string, unknown>, payloadText: string): string {
+  return `${JSON.stringify(header)}\n${payloadText}`;
+}
+
+/** Edits the payload and keeps the header, digest included, as it was written. */
+function editedPayload(
+  { header, payloadText }: SavedIndexFile,
+  edit: (payload: SavedPayload) => SavedPayload,
+): string {
+  return twoLines(header, JSON.stringify(edit(JSON.parse(payloadText) as SavedPayload)));
+}
+
+/** Replaces the payload and writes the digest of the new text into the header. */
+function redigestedPayload({ header }: SavedIndexFile, payloadText: string): string {
+  return twoLines({ ...header, digest: sha256(payloadText) }, payloadText);
 }
 
 function rejectingReader(t: TestContext) {
@@ -106,7 +141,7 @@ function rejectingReader(t: TestContext) {
 }
 
 describe("refresh", () => {
-  test("SIDX-02: refresh writes the index envelope as one line", async (t) => {
+  test("SIDX-02: refresh writes a header line that holds the SHA-256 of the payload line", async (t) => {
     // arrange
     const { locations, manifestPath, indexFile } = await createSearchScope(t);
     const searchIndexes = createSearchIndexStore(loadMarketplaceManifest);
@@ -115,14 +150,21 @@ describe("refresh", () => {
     await searchIndexes.refresh(locations, "market-a");
 
     // assert
-    const raw = await readFile(indexFile, "utf8");
-    assert.strictEqual(raw.includes("\n"), false);
-    assert.deepStrictEqual(withoutIndex(JSON.parse(raw) as Record<string, unknown>), {
-      schemaVersion: 1,
+    const lines = (await readFile(indexFile, "utf8")).split("\n");
+    assert.strictEqual(lines.length, 2);
+    const [headerLine = "", payloadLine = ""] = lines;
+    assert.deepStrictEqual(JSON.parse(headerLine), {
+      schemaVersion: 2,
       manifestPath,
       stamp: await catalogStamp(manifestPath),
-      entries: [{ name: "alpha-tool", description: "Formats alpha files" }, { name: "beta" }],
+      digest: sha256(payloadLine),
     });
+    const payload = JSON.parse(payloadLine) as SavedPayload;
+    assert.deepStrictEqual(Object.keys(payload), ["entries", "index"]);
+    assert.deepStrictEqual(payload.entries, [
+      { name: "alpha-tool", description: "Formats alpha files" },
+      { name: "beta" },
+    ]);
   });
 
   test("SIDX-02: a second store answers from the file without reading the catalog", async (t) => {
@@ -211,8 +253,8 @@ describe("refresh", () => {
     await searchIndexes.refresh(locations, "market-a");
 
     // assert
-    assert.deepStrictEqual(withoutIndex(await readEnvelope(indexFile)), {
-      schemaVersion: 1,
+    assert.deepStrictEqual(await readSavedSummary(indexFile), {
+      schemaVersion: 2,
       manifestPath,
       stamp: await catalogStamp(manifestPath),
       entries: [],
@@ -226,7 +268,10 @@ describe("refresh", () => {
     await searchIndexes.refresh(locations, "market-a");
     await writeFile(
       indexFile,
-      JSON.stringify({ ...(await readEnvelope(indexFile)), entries: [{ name: "stale" }] }),
+      editedPayload(await readIndexFile(indexFile), (payload) => ({
+        ...payload,
+        entries: [{ name: "stale" }],
+      })),
       "utf8",
     );
 
@@ -234,8 +279,8 @@ describe("refresh", () => {
     await searchIndexes.refresh(locations, "market-a");
 
     // assert
-    assert.deepStrictEqual(withoutIndex(await readEnvelope(indexFile)), {
-      schemaVersion: 1,
+    assert.deepStrictEqual(await readSavedSummary(indexFile), {
+      schemaVersion: 2,
       manifestPath,
       stamp: await catalogStamp(manifestPath),
       entries: [{ name: "alpha-tool", description: "Formats alpha files" }, { name: "beta" }],
@@ -276,8 +321,8 @@ describe("drop", () => {
       { scope: "project", marketplace: "market-a", name: "beta" },
     ]);
     assert.strictEqual(readCatalog.mock.callCount(), 2);
-    assert.deepStrictEqual(withoutIndex(await readEnvelope(indexFile)), {
-      schemaVersion: 1,
+    assert.deepStrictEqual(await readSavedSummary(indexFile), {
+      schemaVersion: 2,
       manifestPath,
       stamp: await catalogStamp(manifestPath),
       entries: [{ name: "alpha-tool", description: "Formats alpha files" }, { name: "beta" }],
@@ -359,8 +404,8 @@ describe("open", () => {
       { scope: "project", marketplace: "market-a", name: "beta" },
     ]);
     assert.strictEqual(readCatalog.mock.callCount(), 1);
-    assert.deepStrictEqual(withoutIndex(await readEnvelope(indexFile)), {
-      schemaVersion: 1,
+    assert.deepStrictEqual(await readSavedSummary(indexFile), {
+      schemaVersion: 2,
       manifestPath,
       stamp: await catalogStamp(manifestPath),
       entries: [{ name: "alpha-tool", description: "Formats alpha files" }, { name: "beta" }],
@@ -394,31 +439,83 @@ describe("open", () => {
 
   for (const { kind, rewrite } of [
     { kind: "is not JSON", rewrite: () => "{not json" },
+    { kind: "has no second line", rewrite: ({ header }: SavedIndexFile) => JSON.stringify(header) },
+    {
+      kind: "has a header that is not JSON",
+      rewrite: ({ payloadText }: SavedIndexFile) => `{not json\n${payloadText}`,
+    },
     {
       kind: "has another schemaVersion",
-      rewrite: (envelope: Record<string, unknown>) =>
-        JSON.stringify({ ...envelope, schemaVersion: 2 }),
+      rewrite: ({ header, payloadText }: SavedIndexFile) =>
+        twoLines({ ...header, schemaVersion: 1 }, payloadText),
+    },
+    {
+      kind: "is a one-line envelope of schemaVersion 1",
+      rewrite: ({ header, payloadText }: SavedIndexFile) =>
+        JSON.stringify({
+          schemaVersion: 1,
+          manifestPath: header["manifestPath"],
+          stamp: header["stamp"],
+          ...(JSON.parse(payloadText) as SavedPayload),
+        }),
     },
     {
       kind: "names another catalog path",
-      rewrite: (envelope: Record<string, unknown>) =>
-        JSON.stringify({ ...envelope, manifestPath: "/elsewhere/marketplace.json" }),
+      rewrite: ({ header, payloadText }: SavedIndexFile) =>
+        twoLines({ ...header, manifestPath: "/elsewhere/marketplace.json" }, payloadText),
     },
     {
       kind: "carries another stamp",
-      rewrite: (envelope: Record<string, unknown>) =>
-        JSON.stringify({ ...envelope, stamp: { size: 1, mtimeMs: 1 } }),
+      rewrite: ({ header, payloadText }: SavedIndexFile) =>
+        twoLines({ ...header, stamp: { size: 1, mtimeMs: 1 } }, payloadText),
     },
     {
-      kind: "holds a saved index that does not load",
-      rewrite: (envelope: Record<string, unknown>) => JSON.stringify({ ...envelope, index: 5 }),
+      kind: "carries another digest",
+      rewrite: ({ header, payloadText }: SavedIndexFile) =>
+        twoLines({ ...header, digest: "0".repeat(64) }, payloadText),
+    },
+    {
+      kind: "holds a payload of another shape under its own digest",
+      rewrite: (saved: SavedIndexFile) => redigestedPayload(saved, '{"entries":5,"index":{}}'),
+    },
+    {
+      kind: "holds a saved index that does not load under its own digest",
+      rewrite: (saved: SavedIndexFile) =>
+        redigestedPayload(
+          saved,
+          JSON.stringify({ ...(JSON.parse(saved.payloadText) as SavedPayload), index: 5 }),
+        ),
+    },
+    {
+      kind: "holds a saved index whose field lengths were emptied",
+      rewrite: (saved: SavedIndexFile) =>
+        editedPayload(saved, (payload) => ({
+          ...payload,
+          index: { ...payload.index, fieldLength: {} },
+        })),
+    },
+    {
+      kind: "holds entries renamed with the same count",
+      rewrite: (saved: SavedIndexFile) =>
+        editedPayload(saved, (payload) => ({
+          ...payload,
+          entries: [{ name: "zzz" }, { name: "yyy" }],
+        })),
+    },
+    {
+      kind: "holds shifted document ids",
+      rewrite: (saved: SavedIndexFile) =>
+        editedPayload(saved, (payload) => ({
+          ...payload,
+          index: { ...payload.index, documentIds: { "0": 5, "1": 6 } },
+        })),
     },
   ]) {
     test(`SIDX-05: open rebuilds a file that ${kind}`, async (t) => {
       // arrange
       const { locations, manifestPath, indexFile } = await createSearchScope(t);
       await createSearchIndexStore(loadMarketplaceManifest).refresh(locations, "market-a");
-      await writeFile(indexFile, rewrite(await readEnvelope(indexFile)), "utf8");
+      await writeFile(indexFile, rewrite(await readIndexFile(indexFile)), "utf8");
       const readCatalog = t.mock.fn<CatalogReader>(loadMarketplaceManifest);
       const searchIndexes = createSearchIndexStore(readCatalog);
 
@@ -430,8 +527,8 @@ describe("open", () => {
         { scope: "project", marketplace: "market-a", name: "beta" },
       ]);
       assert.strictEqual(readCatalog.mock.callCount(), 1);
-      assert.deepStrictEqual(withoutIndex(await readEnvelope(indexFile)), {
-        schemaVersion: 1,
+      assert.deepStrictEqual(await readSavedSummary(indexFile), {
+        schemaVersion: 2,
         manifestPath,
         stamp: await catalogStamp(manifestPath),
         entries: [{ name: "alpha-tool", description: "Formats alpha files" }, { name: "beta" }],
@@ -446,7 +543,7 @@ describe("open", () => {
     },
     { kind: "disappears", change: (manifestPath: string) => rm(manifestPath) },
   ]) {
-    test(`WR-01: open answers from the build and saves nothing when the catalog ${kind} during the read`, async (t) => {
+    test(`SIDX-04: open answers from the build and saves nothing when the catalog ${kind} during the read`, async (t) => {
       // arrange
       const { locations, manifestPath, indexFile } = await createSearchScope(t);
       const searchIndexes = createSearchIndexStore(async (catalogPath) => {
@@ -507,7 +604,7 @@ describe("open", () => {
     assert.strictEqual(firstReader.mock.callCount(), 1);
   });
 
-  test("WR-01: a catalog that changes during the read leaves no memory copy and no file", async (t) => {
+  test("SIDX-04: a catalog that changes during the read leaves no memory copy and no file", async (t) => {
     // arrange
     const { locations, manifestPath, indexFile } = await createSearchScope(t);
     let growOnRead = true;
