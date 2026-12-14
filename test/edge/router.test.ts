@@ -96,7 +96,7 @@ test("executes a selected list route without selecting its handler again", async
 
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -106,6 +106,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]\n" +
   "  list [<marketplace>] [--scope user|project]   (alias: ls)\n" +
   "  info <plugin>@<marketplace> [--scope user|project]\n" +
+  "  search <term>... [--scope user|project]\n" +
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
@@ -121,7 +122,7 @@ const EXPECTED_SESSIONFUL_USAGE =
 // RELOADCMD-D1: the usage of a host that takes no later commands, the bytes of
 // the usage before the reload subcommand existed.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -131,6 +132,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]\n" +
   "  list [<marketplace>] [--scope user|project]   (alias: ls)\n" +
   "  info <plugin>@<marketplace> [--scope user|project]\n" +
+  "  search <term>... [--scope user|project]\n" +
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
@@ -294,6 +296,7 @@ const TOP_LEVEL_DISPATCH: readonly DispatchRow[] = [
   { subcommand: "list", handler: "list", commandId: "plugin list" },
   { subcommand: "ls", handler: "list", commandId: "plugin list" },
   { subcommand: "info", handler: "pluginInfo", commandId: "plugin info" },
+  { subcommand: "search", handler: "search", commandId: "plugin search" },
   { subcommand: "pending", handler: "pending", commandId: "plugin pending" },
   { subcommand: "apply", handler: "pluginApply", commandId: "plugin apply" },
   { subcommand: "reset", handler: "pluginReset", commandId: "plugin reset" },

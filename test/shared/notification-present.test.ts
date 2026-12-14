@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   presentCascade,
   presentNotification,
+  presentPluginSearch,
   presentReconcileApplied,
   presentUpdateNoOp,
 } from "../../extensions/pi-claude-marketplace/shared/notification-present.ts";
@@ -393,6 +394,55 @@ describe("presentReconcileApplied", () => {
 
     // assert
     assert.deepStrictEqual(presentation, expectedPresentation);
+  });
+});
+
+describe("presentPluginSearch", () => {
+  test("SROW-02: resolves the rows under the given policy, not the central one", () => {
+    // arrange
+    const message: PluginSearchMessage = {
+      kind: "plugin-search",
+      marketplaces: cascadeOf(installedRow()).marketplaces,
+      label: "Plugin search",
+      cardinality: "plural",
+      tally: { verb: "matched", count: 1 },
+    };
+    const rowPolicies: RowPolicyMap = { installed: { markers: true, contentReasons: true } };
+
+    // act
+    const presentation = presentPluginSearch(runWithNothingLoaded(), message, rowPolicies);
+
+    // assert
+    assert.deepStrictEqual(presentation, {
+      kind: "plugin-search",
+      envelope: {
+        severity: "info",
+        needsReload: false,
+        needsApply: false,
+        noOp: false,
+        tally: {
+          label: "Plugin search",
+          failures: 0,
+          warnings: 0,
+          success: { count: 1, verb: "matched" },
+        },
+      },
+      marketplaces: [
+        {
+          name: "mp",
+          scope: "user",
+          plugins: [
+            {
+              status: "installed",
+              name: "alpha",
+              severity: "info",
+              needsReload: true,
+              reasons: ["lsp", "requires pi-subagents"],
+            },
+          ],
+        },
+      ],
+    } satisfies NotificationPresentation);
   });
 });
 

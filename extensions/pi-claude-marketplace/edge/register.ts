@@ -85,6 +85,7 @@ import { makePruneHandler } from "./handlers/plugin/prune.ts";
 import { makeReinstallHandler } from "./handlers/plugin/reinstall.ts";
 import { makeReloadHandler } from "./handlers/plugin/reload.ts";
 import { makeResetHandler } from "./handlers/plugin/reset.ts";
+import { makeSearchHandler } from "./handlers/plugin/search.ts";
 import { makeUninstallHandler } from "./handlers/plugin/uninstall.ts";
 import { makeUpdateHandler } from "./handlers/plugin/update.ts";
 import { registerListMarketplacesTool, registerListPluginsTool } from "./handlers/tools.ts";
@@ -185,6 +186,7 @@ export function registerClaudePluginCommand(
     reinstall: makeReinstallHandler(reinstallPlugins),
     list,
     pluginInfo,
+    search: makeSearchHandler(),
     pending: makePendingHandler(),
     pluginApply: makeApplyHandler(deps, hooksRouting),
     pluginReset: makeResetHandler(deps, hooksRouting),

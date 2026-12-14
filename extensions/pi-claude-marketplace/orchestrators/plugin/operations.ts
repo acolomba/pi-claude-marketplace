@@ -20,6 +20,7 @@
 
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 
+import { searchIndexStore } from "../../persistence/search-index-io.ts";
 import { runPhases } from "../../transaction/phase-ledger.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
 import { cascadeUnstagePlugin } from "../marketplace/shared.ts";
@@ -37,6 +38,7 @@ import { runInstallLedger } from "./install-outcome.ts";
 import { resolveListCandidate } from "./list-candidate-version.ts";
 import { createPrunePlugin } from "./prune.ts";
 import { createReinstallPlugin } from "./reinstall-flow.ts";
+import { createSearchPlugins } from "./search.ts";
 import { loadTargetLayers, writeAdoptingConfigEntries } from "./shared.ts";
 import { createUninstallPlugin, REAL_UNINSTALL_TRANSACTION } from "./uninstall.ts";
 import { createPluginUpdateOperations } from "./update-flow.ts";
@@ -209,6 +211,13 @@ const NODE_PLUGIN_INFO_READER: PluginInfoReader = {
  * the value runs no work of its own -- only invoking it does.
  */
 export const getPluginInfo = createGetPluginInfo(NODE_PLUGIN_INFO_READER);
+
+/**
+ * Searches the consulted catalogs through the file-backed index store, whose
+ * only write is the index file under each scope's extension root (D-PS-03).
+ * Reaching the value runs no work of its own -- only invoking it does.
+ */
+export const searchPlugins = createSearchPlugins(searchIndexStore);
 
 /**
  * Composes the update operations the extension entry point binds for

@@ -49,6 +49,7 @@ import { toWirePayload } from "./notification-json.ts";
 import {
   presentCascade,
   presentNotification,
+  presentPluginSearch,
   presentReconcileApplied,
   presentUpdateNoOp,
 } from "./notification-present.ts";
@@ -85,6 +86,7 @@ import type {
   LoadSurface,
   McpConfigNotice,
   NotificationMessage,
+  PluginSearchMessage,
   ReconcileAppliedCascadeMessage,
   RetainedWorkflowStaging,
   StateGenerationFinding,
@@ -704,4 +706,14 @@ export function emitReconcileAppliedContextCascade(
   rowPolicies: RowPolicyMap,
 ): void {
   emitPresentation(ctx, run, presentReconcileApplied(run, message, rowPolicies));
+}
+
+/** SROW-02: emits a plugin search under the command's own row policies. */
+export function emitPluginSearchContext(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  message: PluginSearchMessage,
+  rowPolicies: RowPolicyMap,
+): void {
+  emitPresentation(ctx, run, presentPluginSearch(run, message, rowPolicies));
 }

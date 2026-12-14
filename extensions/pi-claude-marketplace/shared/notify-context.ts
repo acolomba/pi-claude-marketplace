@@ -1,5 +1,6 @@
 import {
   emitContextCascade,
+  emitPluginSearchContext,
   emitReconcileAppliedContextCascade,
   emitUpdateNoOpCascade,
 } from "./notification-dispatch.ts";
@@ -7,6 +8,7 @@ import {
   type CascadeNotificationMessage,
   type MarketplaceNotificationMessage,
   type PluginNotificationMessage,
+  type PluginSearchMessage,
   type ReconcileAppliedCascadeMessage,
   type WithPlugins,
 } from "./notification-types.ts";
@@ -176,4 +178,25 @@ export function notifyReconcileAppliedWithContext<
   };
 
   emitReconcileAppliedContextCascade(ctx, run, labeled, context.rowPolicies);
+}
+
+/** Emits a plugin search, in rank order, with its label and plural tally. */
+export function notifySearchWithContext<
+  Status extends PluginNotificationMessage["status"],
+  Msg extends PluginNotificationMessage & { status: Status },
+>(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  context: CommandContext<Status>,
+  message: Omit<PluginSearchMessage, "marketplaces"> & {
+    readonly marketplaces: readonly MarketplaceRows<Msg>[];
+  },
+): void {
+  const labeled: PluginSearchMessage = {
+    ...message,
+    label: context.Messaging.label,
+    cardinality: "plural",
+  };
+
+  emitPluginSearchContext(ctx, run, labeled, context.rowPolicies);
 }

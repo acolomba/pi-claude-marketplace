@@ -159,7 +159,7 @@ type PiRegistrar = Omit<ExtensionAPI, "registerTool"> & {
 
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -169,6 +169,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]\n" +
   "  list [<marketplace>] [--scope user|project]   (alias: ls)\n" +
   "  info <plugin>@<marketplace> [--scope user|project]\n" +
+  "  search <term>... [--scope user|project]\n" +
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
@@ -183,7 +184,7 @@ const EXPECTED_SESSIONFUL_USAGE =
 
 // RELOADCMD-D1: the usage of a host that takes no later commands.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -193,6 +194,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]\n" +
   "  list [<marketplace>] [--scope user|project]   (alias: ls)\n" +
   "  info <plugin>@<marketplace> [--scope user|project]\n" +
+  "  search <term>... [--scope user|project]\n" +
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
@@ -3887,6 +3889,14 @@ const COMMAND_ARGUMENT_CASES = [
     usage: "info <plugin>@<marketplace> [--fetch] [--scope user|project]",
   },
   {
+    verb: "search",
+    operand: "review",
+    usage: "search <term>... [--scope user|project]",
+    surplus: "Search term must not be empty.",
+    // A further word is another term, so a search has no surplus positional.
+    variadic: true,
+  },
+  {
     verb: "pending",
     operand: "",
     usage: "pending [--scope user|project]",
@@ -4014,6 +4024,7 @@ for (const {
   surplus,
   unknown,
   hostReads = 0,
+  variadic = false,
 } of COMMAND_ARGUMENT_CASES) {
   for (const spelling of [verb, ...aliases]) {
     for (const { kind, invalid, diagnostic } of [
@@ -4037,7 +4048,7 @@ for (const {
         invalid: "''",
         diagnostic: surplus ?? "Too many arguments.",
       },
-    ]) {
+    ].filter(({ kind }) => !(variadic && kind === "surplus positional"))) {
       test(`registered ${spelling} rejects ${kind} before its handler reads runtime context`, async (t) => {
         // arrange
         const { cwd } = await createHermeticScope(t, "reject-arguments");

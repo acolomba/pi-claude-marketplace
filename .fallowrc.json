@@ -1,14 +1,5 @@
 {
-  "entry": [
-    "extensions/pi-claude-marketplace/index.ts",
-    "extensions/pi-claude-marketplace/domain/search-match.ts"
-  ],
-  "ignoreExports": [
-    {
-      "file": "extensions/pi-claude-marketplace/domain/search-match.ts",
-      "exports": ["rankMatch", "compareSearchHits", "SearchRank", "SearchHit"]
-    }
-  ],
+  "entry": ["extensions/pi-claude-marketplace/index.ts"],
   "rulePacks": ["rule-packs/architecture.json"],
   "ignorePatterns": [".pi/**", ".planning/**"],
   "production": {

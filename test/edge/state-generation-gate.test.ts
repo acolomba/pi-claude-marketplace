@@ -41,6 +41,7 @@ const GATED_COMMAND_IDS: readonly CommandId[] = [
   "plugin reinstall",
   "plugin list",
   "plugin info",
+  "plugin search",
   "plugin pending",
   "plugin apply",
   "plugin autoapply",

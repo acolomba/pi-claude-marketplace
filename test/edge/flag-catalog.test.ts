@@ -58,6 +58,7 @@ const EXPECTED_CATALOG_VERBS = [
   "update",
   "list",
   "info",
+  "search",
   "uninstall",
   "prune",
   "reinstall",

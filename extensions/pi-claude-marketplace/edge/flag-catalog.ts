@@ -54,6 +54,7 @@ export type CatalogVerb =
   | "update"
   | "list"
   | "info"
+  | "search"
   | "uninstall"
   | "prune"
   | "reinstall"
@@ -209,6 +210,7 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
       complete: true,
     },
   ],
+  search: [],
   uninstall: [KEEP_DATA_FLAG_ENTRY, PRUNE_FLAG_ENTRY, WRITE_TARGET_FLAG_ENTRY],
   prune: [DRY_RUN_FLAG_ENTRY],
   reinstall: [WRITE_TARGET_FLAG_ENTRY],

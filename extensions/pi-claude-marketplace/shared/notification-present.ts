@@ -330,7 +330,7 @@ export function presentReconcileApplied(
  * SROW-01 / SRCH-06: presents a plugin search under `rowPolicies`. The rows
  * resolve before the envelope, as in `presentReconcileApplied`.
  */
-function presentPluginSearch(
+export function presentPluginSearch(
   run: NotificationRun,
   message: PluginSearchMessage,
   rowPolicies: RowPolicyMap,

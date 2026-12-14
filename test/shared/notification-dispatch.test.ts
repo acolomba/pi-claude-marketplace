@@ -9,6 +9,7 @@ import {
 } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
   emitContextCascade,
+  emitPluginSearchContext,
   emitReconcileAppliedContextCascade,
   emitUpdateNoOpCascade,
   notify,
@@ -8035,6 +8036,43 @@ test("reconcile context dispatch of a failed row omits reload and stamps error s
   assert.deepStrictEqual(ctx.ui.notify.mock.calls[0]!.arguments, [
     "A plugin operation has failed.\n\n● official [user]\n  ⊘ alpha (failed) {not found}\n\nReconcile: 1 failure",
     "error",
+  ]);
+});
+
+test("SROW-02: plugin search context dispatch resolves its rows under the given policy", (t) => {
+  // arrange
+  const ctx = createContext(t);
+  const run = runWithAllLoaded();
+  const message = {
+    kind: "plugin-search",
+    cardinality: "plural",
+    label: "Plugin search",
+    tally: { verb: "matched", count: 1 },
+    marketplaces: [
+      {
+        name: "official",
+        scope: "user",
+        plugins: [
+          {
+            status: "available",
+            name: "alpha",
+            version: "1.0.0",
+            severity: "info",
+            reasons: ["lsp"],
+          },
+        ],
+      },
+    ],
+  } satisfies Parameters<typeof emitPluginSearchContext>[2];
+
+  // act
+  emitPluginSearchContext(ctx, run, message, {
+    available: { markers: false, contentReasons: true },
+  });
+
+  // assert
+  assert.deepStrictEqual(ctx.ui.notify.mock.calls[0]!.arguments, [
+    "○ alpha@official [user] v1.0.0 (available) {lsp}\n\nPlugin search: 1 matched",
   ]);
 });
 

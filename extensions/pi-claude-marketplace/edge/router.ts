@@ -58,6 +58,9 @@ export interface SubcommandHandlers {
   // Named `pluginInfo` (NOT `info`) to disambiguate from
   // `marketplaceInfo`. The router dispatches `"info"` here.
   pluginInfo: SubcommandHandler;
+  // SRCH-02 / D-PS-02: `/claude:plugin search`, a Pi-side addition with no
+  // upstream subcommand.
+  search: SubcommandHandler;
   // DIFF-01 SC #2 / D-53-01: `/claude:plugin pending` read-only diff command.
   pending: SubcommandHandler;
   // APL-01 / D-07: `/claude:plugin apply` makes the changes `pending` lists.
@@ -104,6 +107,7 @@ export const TOP_LEVEL_SUBCOMMANDS = [
   "list",
   "ls",
   "info",
+  "search",
   "pending",
   "apply",
   "reset",
@@ -161,7 +165,7 @@ const MARKETPLACE_SPELLINGS = MARKETPLACE_VERB_ROWS.flatMap(([verb, { alias }]) 
 // RELOADCMD-D1: the top-level spellings and lines before `reload`, which a
 // host that takes no later commands leaves out of its usage.
 const SPELLINGS_BEFORE_RELOAD =
-  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse";
+  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse";
 
 const USAGE_LINES_BEFORE_RELOAD = [
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope",
@@ -173,6 +177,7 @@ const USAGE_LINES_BEFORE_RELOAD = [
   "  reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]",
   "  list [<marketplace>] [--scope user|project]   (alias: ls)",
   "  info <plugin>@<marketplace> [--scope user|project]",
+  "  search <term>... [--scope user|project]",
   "  pending [--scope user|project]",
   "  apply [--scope user|project]",
   "  reset [--scope user|project] [--keep-data]",
@@ -258,6 +263,7 @@ export type CommandId =
   | "plugin reinstall"
   | "plugin list"
   | "plugin info"
+  | "plugin search"
   | "plugin pending"
   | "plugin apply"
   | "plugin reset"
@@ -317,6 +323,7 @@ const TOP_LEVEL_VERB_ROUTES: ReadonlyMap<string, VerbRoute> = new Map([
   ["list", { commandId: "plugin list", handler: "list" }],
   ["ls", { commandId: "plugin list", handler: "list" }],
   ["info", { commandId: "plugin info", handler: "pluginInfo" }],
+  ["search", { commandId: "plugin search", handler: "search" }],
   ["pending", { commandId: "plugin pending", handler: "pending" }],
   ["apply", { commandId: "plugin apply", handler: "pluginApply" }],
   ["reset", { commandId: "plugin reset", handler: "pluginReset" }],

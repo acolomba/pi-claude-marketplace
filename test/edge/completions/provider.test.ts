@@ -263,6 +263,7 @@ test("TC-1 offers the whole top-level vocabulary at an empty prefix, in declarat
     { label: "list", value: "list " },
     { label: "ls", value: "ls " },
     { label: "info", value: "info " },
+    { label: "search", value: "search " },
     { label: "pending", value: "pending " },
     { label: "apply", value: "apply " },
     { label: "reset", value: "reset " },
@@ -626,6 +627,19 @@ test("TC-3 offers only the scope flag for apply (APL-04)", async (t) => {
   // assert
   assert.deepStrictEqual(suggestions, [
     { label: "--scope", value: "apply --scope ", description: "Scope: user or project" },
+  ]);
+});
+
+test("TC-3 offers the scope flag for search (SRCH-02)", async (t) => {
+  // arrange
+  const { completionCache, resolver } = await seedResolver(t, "flags-search");
+
+  // act
+  const suggestions = await getArgumentCompletions("search -", resolver, completionCache);
+
+  // assert
+  assert.deepStrictEqual(suggestions, [
+    { label: "--scope", value: "search --scope ", description: "Scope: user or project" },
   ]);
 });
 
