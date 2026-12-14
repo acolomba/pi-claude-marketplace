@@ -152,6 +152,40 @@ describe("rankMatch", () => {
     });
   }
 
+  for (const { occurrence, term, name } of [
+    {
+      occurrence: "a Devanagari prefix before a virama",
+      term: String.fromCodePoint(0x930, 0x93f, 0x935),
+      name: String.fromCodePoint(0x930, 0x93f, 0x935, 0x94d, 0x92f, 0x942),
+    },
+    {
+      occurrence: "re before a combining acute accent",
+      term: "re",
+      name: `re${String.fromCodePoint(0x301)}view`,
+    },
+    {
+      occurrence: "view after a combining acute accent",
+      term: "view",
+      name: `re${String.fromCodePoint(0x301)}view`,
+    },
+    {
+      occurrence: "view after a precomposed e with acute",
+      term: "view",
+      name: `r${String.fromCodePoint(0xe9)}view`,
+    },
+  ]) {
+    test(`RANK-03: ${occurrence} is only a substring`, () => {
+      // arrange
+      const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 0 };
+
+      // act
+      const searchRank = rankMatch([term], name, undefined);
+
+      // assert
+      assert.deepStrictEqual(searchRank, expectedRank);
+    });
+  }
+
   test("RANK-03: a whole-word occurrence after an inner one gives the field the whole-word class", () => {
     // arrange
     const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1 };

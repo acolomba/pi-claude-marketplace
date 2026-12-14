@@ -32,7 +32,7 @@ The run was autonomous. Each decision below that a reviewer may want to reverse 
 ### The match (SRCH-02, SRCH-03)
 - One rule for every term, quoted or not: the term matches a plugin when the lowercased term is a substring of the lowercased name or of the lowercased description. A plugin matches when every term matches. Lowercasing is `toLowerCase()`, the folding of the index contract; there is no Unicode normalization.
 - The index only proposes candidates (Phase 1 contract: no false negatives). The search applies the rule above to each candidate's stored name and description, so the result does not depend on the index's word rules.
-- An occurrence is a whole word when the character before it and the character after it are each the end of the text or a character that is neither a letter nor a digit (`\p{L}`, `\p{N}`). So `review` is a whole word in `code-review` and in `code_review`, and not in `reviewer`. A term counts as a whole-word match in a field when any of its occurrences there is a whole word (P2-DC-14).
+- An occurrence is a whole word when the character before it and the character after it are each the end of the text or a character that is not a letter, a number, or a combining mark (`\p{L}`, `\p{N}`, `\p{M}`). So `review` is a whole word in `code-review` and in `code_review`, and not in `reviewer`. A term counts as a whole-word match in a field when any of its occurrences there is a whole word (P2-DC-14).
 
 ### The rank (RANK-01 to RANK-04)
 - Each term has a best match class, in this order: whole word in the name, substring in the name, whole word in the description, substring in the description. A match in the name beats any match in the description (RANK-02 before RANK-03).

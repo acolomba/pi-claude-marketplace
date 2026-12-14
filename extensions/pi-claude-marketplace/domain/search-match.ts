@@ -6,13 +6,14 @@ import { compareNames } from "../shared/compare-name-scope.ts";
 
 import type { Scope } from "../shared/types.ts";
 
-// RANK-03: a word character is a Unicode letter or number. The two patterns
-// read the whole code point next to an occurrence, so an astral letter is
-// never split into surrogates. No pattern is ever built from a term. The
-// alternation is deliberate: V8 misses an astral letter at the end of the text
-// for the class form `[\p{L}\p{N}]$`.
-const ENDS_WITH_WORD_CHARACTER = /(?:\p{L}|\p{N})$/u;
-const STARTS_WITH_WORD_CHARACTER = /^(?:\p{L}|\p{N})/u;
+// RANK-03: a word character is a Unicode letter, number, or combining mark,
+// because a mark belongs to the word it sits in. The two patterns read the
+// whole code point next to an occurrence, so an astral letter is never split
+// into surrogates. No pattern is ever built from a term. The alternation is
+// deliberate: V8 misses an astral letter at the end of the text for the class
+// form `[\p{L}\p{N}]$`.
+const ENDS_WITH_WORD_CHARACTER = /(?:\p{L}|\p{N}|\p{M})$/u;
+const STARTS_WITH_WORD_CHARACTER = /^(?:\p{L}|\p{N}|\p{M})/u;
 
 /** RANK-02 / RANK-03: how many terms match best in the name, and as a whole word. */
 export interface SearchRank {
