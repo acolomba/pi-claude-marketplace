@@ -6994,6 +6994,52 @@ test("IMP-10: re-enabling a partially installed record shows the row reconcile s
   verifyBoundary();
 });
 
+test("HTYP-01 / D-RG1-02: re-enabling a record with a hook type mismatch names it at info severity", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScopes(t, "enable-mismatch");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  const importResult = await importClaudeSettings({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    deps: collaborators({
+      loadSettings: () => Promise.resolve(settingsForMp("mismatch")),
+      loadState: () => Promise.resolve(stateWithDisabled("mismatch")),
+      setPluginEnabled: () =>
+        Promise.resolve({
+          status: "enabled",
+          name: "mismatch",
+          version: "1.0.0",
+          hookTypeMismatch: true,
+        }),
+    }),
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["project"],
+  });
+
+  // assert
+  assert.deepStrictEqual(importResult.installedPlugins, [
+    {
+      ...installed("mismatch", "mp", "project"),
+      version: "1.0.0",
+      reenabled: true,
+      enableSignals: { hookTypeMismatch: true },
+    },
+  ]);
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "● mp [project] (skipped) {already added}\n" +
+        "  ● mismatch v1.0.0 (installed) {hook type mismatch}\n\n" +
+        "Import: 2 successes\n\n" +
+        "/reload to pick up changes",
+    },
+  ]);
+  verifyBoundary();
+});
+
 test("IMP-10: re-enabling a record with a malformed skill keeps the degraded kind", async (t) => {
   // arrange
   const { cwd } = await createHermeticScopes(t, "enable-degraded");

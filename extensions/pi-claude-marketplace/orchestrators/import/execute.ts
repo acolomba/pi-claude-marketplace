@@ -1319,6 +1319,7 @@ function enableDegradation(
   return {
     ...(signals.unsupported !== undefined && { unsupported: signals.unsupported }),
     ...(signals.orphanRewake === true && { orphanRewake: true }),
+    ...(signals.hookTypeMismatch === true && { hookTypeMismatch: true }),
     ...(signals.degradedKinds !== undefined && { degradedKinds: signals.degradedKinds }),
   };
 }
