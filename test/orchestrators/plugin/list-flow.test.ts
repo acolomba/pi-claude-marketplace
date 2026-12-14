@@ -4723,8 +4723,8 @@ test("plugin list manifest absent: BOUND-01: a marketplace whose OWN manifest fa
     assert.equal(notifications[0]!.severity, "error");
     assert.equal(
       notifications[0]!.message,
-      // No `alpha` row of any kind: the fold computed one, and the failed
-      // header discarded it.
+      // No `alpha` row of any kind: a failed header shows no folded row,
+      // even one whose own catalog reads cleanly.
       ["A marketplace operation has failed.", "", "⊘ mp1 [user] (failed)"].join("\n"),
     );
 
@@ -5464,6 +5464,154 @@ test("SRCH-09: the candidates of each call do not depend on the selection's answ
     verify(ctx);
   });
 });
+
+const AVAILABLE_ALPHA_ROW = { status: "available", name: "alpha", version: "1.0.0" } as const;
+
+test("SRCH-10: under `--available`, a selection offers a plugin installed only in the project clone as available, as list does", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedFoldOfferingAlphaAndBeta(home, cwd, "readable");
+    const { select } = selectionByScope({ project: [], user: ["alpha"] });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    const listed = await loadPluginListPayload({
+      ctx,
+      cwd,
+      available: true,
+      mcpImplementation: "adapter",
+    });
+    const selected = await loadPluginListPayload({
+      ctx,
+      cwd,
+      available: true,
+      mcpImplementation: "adapter",
+      select,
+    });
+
+    // assert
+    assert.deepStrictEqual(selected, [
+      { name: "mp1", scope: "user", plugins: [AVAILABLE_ALPHA_ROW] },
+    ]);
+    assert.deepStrictEqual(listed[0]?.plugins[0], AVAILABLE_ALPHA_ROW);
+    verify(ctx);
+  });
+});
+
+test("SRCH-10: under `--installed --available`, a plugin installed in the project clone that only the user call selects shows no row", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedFoldOfferingAlphaAndBeta(home, cwd, "readable");
+    const { select } = selectionByScope({ project: [], user: ["alpha"] });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    const marketplaces = await loadPluginListPayload({
+      ctx,
+      cwd,
+      installed: true,
+      available: true,
+      mcpImplementation: "adapter",
+      select,
+    });
+
+    // assert
+    assert.deepStrictEqual(marketplaces, [{ name: "mp1", scope: "user", plugins: [] }]);
+    verify(ctx);
+  });
+});
+
+for (const { filters, userCandidates } of [
+  {
+    filters: { available: true },
+    userCandidates: [
+      { name: "alpha", description: undefined, installed: false },
+      { name: "beta", description: undefined, installed: false },
+    ],
+  },
+  { filters: {}, userCandidates: [{ name: "beta", description: undefined, installed: false }] },
+] as const) {
+  test(`SRCH-10: the user call's candidates name the rows the user block composes under ${JSON.stringify(filters)}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedFoldOfferingAlphaAndBeta(home, cwd, "readable");
+      const { select, calls } = recordCandidates(() => []);
+      const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+      // act
+      await loadPluginListPayload({ ctx, cwd, ...filters, mcpImplementation: "adapter", select });
+
+      // assert
+      assert.deepStrictEqual(calls, [
+        {
+          pluginScope: "project",
+          candidates: [{ name: "alpha", description: undefined, installed: true }],
+        },
+        { pluginScope: "user", candidates: userCandidates },
+      ]);
+      verify(ctx);
+    });
+  });
+}
+
+test("BOUND-01: a fold under a user catalog that cannot be read asks no selection and shows the failed header alone", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedFoldOfferingAlphaAndBeta(home, cwd, "readable");
+    await rm(
+      path.join(home, ".pi", "agent", "marketplaces", "mp1", ".claude-plugin", "marketplace.json"),
+    );
+    const { select, calls } = recordCandidates(everyCandidate);
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    const marketplaces = await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      select,
+    });
+
+    // assert
+    assert.deepStrictEqual(marketplaces, [
+      { name: "mp1", scope: "user", status: "failed", severity: "error", plugins: [] },
+    ]);
+    assert.deepStrictEqual(calls, []);
+    verify(ctx);
+  });
+});
+
+for (const { filters, plugins } of [
+  {
+    filters: {},
+    plugins: [FOLDED_ALPHA_ROW, { status: "available", name: "beta", version: "2.0.0" }],
+  },
+  {
+    filters: { available: true },
+    plugins: [AVAILABLE_ALPHA_ROW, { status: "available", name: "beta", version: "2.0.0" }],
+  },
+  { filters: { installed: true }, plugins: [FOLDED_ALPHA_ROW] },
+] as const) {
+  test(`D-13-17: with no selection, the fold shows the rows list shows under ${JSON.stringify(filters)}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedFoldOfferingAlphaAndBeta(home, cwd, "readable");
+      const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+      // act
+      const marketplaces = await loadPluginListPayload({
+        ctx,
+        cwd,
+        ...filters,
+        mcpImplementation: "adapter",
+      });
+
+      // assert
+      assert.deepStrictEqual(marketplaces, [{ name: "mp1", scope: "user", plugins }]);
+      verify(ctx);
+    });
+  });
+}
 
 test("listPlugins defaults a bare orchestration failure to user scope", async () => {
   await withHermeticHome(async ({ home, cwd }) => {

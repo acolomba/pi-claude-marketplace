@@ -659,7 +659,14 @@ async function computeOrphanFold(
    * project scope's config, not the user scope's.
    */
   projectConfig: MergedConfig,
+  userScopedManifest: ScopedManifest,
 ): Promise<OrphanFold> {
+  // BOUND-01: the user block's failed header discards every folded row, so
+  // the clone's rows and its selection call are never needed.
+  if (!userScopedManifest.ok) {
+    return EMPTY_ORPHAN_FOLD;
+  }
+
   const projectScopedManifest = await loadMarketplaceManifestSoftly(projectMp);
   const selected = await selectionOf(opts, {
     pluginScope: "project",
@@ -679,9 +686,15 @@ async function computeOrphanFold(
     pluginScopeConfig: projectConfig,
   });
   const fold = foldOrphanListRows(projectSideRows);
-  // SRCH-04: an installed plugin of the clone that the selection did not pick
-  // has no folded row, and the user block must not offer it as `(available)`.
-  const unselected = Object.keys(projectMp.plugins).filter((name) => !selected(name));
+  // SRCH-04 / SRCH-10: every installed row passes a filter that shows
+  // installed rows and no other, so with no selection `list` folds either
+  // every installed record of the clone or none. An unselected one counts as
+  // folded under the same flags, so the user block offers it as `(available)`
+  // exactly when `list` does.
+  const unselected =
+    filtersPassive(opts) || opts.installed === true
+      ? Object.keys(projectMp.plugins).filter((name) => !selected(name))
+      : [];
   return { folded: fold.folded, foldedNames: new Set([...fold.foldedNames, ...unselected]) };
 }
 
@@ -690,6 +703,11 @@ async function buildMarketplaceMessage(args: {
   mpName: string;
   mpScope: Scope;
   mpRecord: ExtensionState["marketplaces"][string];
+  /**
+   * The WHOLE load result of `mpRecord`'s catalog: the same value feeds the
+   * failed-header guard below and the enumeration's absence gate (D-95-04).
+   */
+  scopedManifest: ScopedManifest;
   /** SPLIT-01 rewire: autoupdate read from MergedConfig at the caller. */
   autoupdate: boolean;
   /** DFEN-04: `mpScope`'s merged config view -- the enumeration's plugin scope. */
@@ -702,14 +720,12 @@ async function buildMarketplaceMessage(args: {
     mpName,
     mpScope,
     mpRecord,
+    scopedManifest,
     autoupdate,
     scopeConfig,
     extraPlugins,
     excludeFromAvailable = new Set<string>(),
   } = args;
-  // Bind the WHOLE load result once: the same value feeds the failed-header
-  // guard below and the enumeration's absence gate (D-95-04).
-  const scopedManifest = await loadMarketplaceManifestSoftly(mpRecord);
 
   // Unparseable manifest: catalog `unparseable-mp` form (lines 215-226)
   // -- bare `(failed)` marketplace header with `plugins: []`. No
@@ -829,12 +845,15 @@ export async function loadPluginListPayload(
       continue;
     }
 
+    // eslint-disable-next-line no-await-in-loop -- bounded by the project marketplaces, one catalog read each
+    const scopedManifest = await loadMarketplaceManifestSoftly(mpRecord);
     // eslint-disable-next-line no-await-in-loop -- bounded by the project marketplaces, one block build each
     const built = await buildMarketplaceMessage({
       opts,
       mpName,
       mpScope: "project",
       mpRecord,
+      scopedManifest,
       autoupdate:
         !hasInvalidConfigLayer(projectOutcome) &&
         effectiveMarketplaceAutoupdate(
@@ -856,9 +875,11 @@ export async function loadPluginListPayload(
     // Fold orphan project plugins iff the matching project-scope record
     // is a clone (per D-13-17 semantics) and exists, in the both-scopes view.
     const projectMp = ownValue(projectState.marketplaces, mpName);
+    // eslint-disable-next-line no-await-in-loop -- bounded by the user marketplaces, one catalog read each
+    const scopedManifest = await loadMarketplaceManifestSoftly(mpRecord);
     const { folded, foldedNames } = foldsInBothScopeView(opts, projectMp, mpRecord)
       ? // eslint-disable-next-line no-await-in-loop -- bounded by the user marketplaces, one orphan fold each
-        await computeOrphanFold(opts, mpName, projectMp, projectMerged)
+        await computeOrphanFold(opts, mpName, projectMp, projectMerged, scopedManifest)
       : EMPTY_ORPHAN_FOLD;
 
     // eslint-disable-next-line no-await-in-loop -- bounded by the user marketplaces, one block build each
@@ -867,6 +888,7 @@ export async function loadPluginListPayload(
       mpName,
       mpScope: "user",
       mpRecord,
+      scopedManifest,
       autoupdate:
         !hasInvalidConfigLayer(userOutcome) &&
         effectiveMarketplaceAutoupdate(
