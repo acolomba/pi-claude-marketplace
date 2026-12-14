@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 01
 current_phase_name: Hook Runtime Foundation
 status: executing
-stopped_at: Completed 01-03-PLAN.md
-last_updated: "2026-12-14T18:14:31.324Z"
+stopped_at: Completed 01-04-PLAN.md
+last_updated: "2026-12-14T18:52:06.938Z"
 last_activity: 2026-12-14
-last_activity_desc: Plan 01-03 complete (hook type mismatch reason)
-state_head: ad6d8649e7b89afe23dc448a65f679a7bc7d5de1
+last_activity_desc: Plan 01-04 complete (hook type mismatch carrier)
+state_head: 02a6e244b42475ec36d905f943203950169fb203
 progress:
   total_phases: 17
   completed_phases: 0
   total_plans: 11
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (Hook Runtime Foundation) — EXECUTING
-Plan: 4 of 11
+Plan: 5 of 11
 Status: Ready to execute
-Last activity: 2026-12-14 — Plan 01-03 complete (hook type mismatch reason)
+Last activity: 2026-12-14 — Plan 01-04 complete (hook type mismatch carrier)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -807,6 +807,7 @@ archived milestone artifacts.
 | Phase 01 P01 | 28 min | 2 tasks | 37 files |
 | Phase 01 P02 | 18 min | 3 tasks | 11 files |
 | Phase 01 P03 | 16 min | 2 tasks | 16 files |
+| Phase 01 P04 | 21 min | 3 tasks | 16 files |
 
 ## Decisions
 
@@ -1047,6 +1048,9 @@ archived milestone artifacts.
 - [Phase 01]: mcp_tool on SessionStart classifies as not yet, not a type mismatch
 - [Phase 01]: hook type mismatch is a ContentReason and a command-private reason, not a FailureReason (D-RG1-02)
 - [Phase 01]: The info catalog state for a hook type mismatch shows a plugin whose every hook is mismatched, so it has no hooks: line; 01-08 renders it byte for byte
+- [Phase 01]: A hook type mismatch never adds hooks to the unsupported kinds; the install row carries one {hook type mismatch} reason at severity info, after {orphan rewake} (HTYP-01, D-RG1-02)
+- [Phase 01]: The install hooks phase writes one debug line per mismatched hook before its early return, so install and enable both log it; the line names plugin, event, matcher, and type only (HTYP-01)
+- [Phase 01]: The COMPAT-01 install-outcome key-set pin counts hookTypeMismatch; installPlugin fills it once 01-06 adds it to ledgerDegradationSignals
 
 ### mcp-4 decisions
 
@@ -1452,8 +1456,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-14T18:14:31.179Z
-Stopped at: Completed 01-03-PLAN.md
+Last session: 2026-12-14T18:52:06.765Z
+Stopped at: Completed 01-04-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
