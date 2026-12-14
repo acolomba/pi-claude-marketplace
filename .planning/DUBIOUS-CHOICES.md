@@ -219,3 +219,94 @@ autoupdate.
 The project rule asks for a scenario when a user can see a change. No user
 can see the index before `search` exists. Phase 1 has unit tests only, and
 Phases 2 and 3 prove the index through `search` scenarios.
+
+### P1-DC-16 (Low, open): the index file is written on one line
+
+The research found that the house JSON writer indents, and indentation makes
+the index file about three times larger: 1.47 MB against 0.46 MB at 300
+plugins, 17.8 MB against 6.6 MB at 5,000. The run switched the index file to
+the house text writer with unindented JSON. The write is still atomic. The
+file is harder to read by hand. Every other cache file of the extension stays
+indented.
+
+### P1-DC-17 (Low, open): a fifth writer, in `plugin update`
+
+`plugin update` refreshes a git marketplace before it updates the plugin.
+That refresh replaces the catalog and reached none of the four writers the
+run had named. The run added a fifth: after the refresh replaces the
+checkout, the index is built and saved. Without it the index is still right,
+because the next search sees the new file time and rebuilds. The run added
+it because SIDX-03 says "every command that runs their code". It costs one
+index build in `plugin update`, about 70 ms at 300 plugins.
+
+### P1-DC-18 (Low, open): the writers read `state.json` again
+
+A writer needs the path of the catalog file. The places that call the
+writers do not hold it. The run let each writer read `state.json` itself, one
+more read per add or update, in place of a new field on four existing
+function signatures. The read takes no lock. A record that is not there
+means the writer logs and returns.
+
+### P1-DC-19 (Medium, open): the proof under real Pi is a one-time check
+
+Unit tests run under plain Node. Pi loads the extension through its own
+loader, and the index writers swallow their errors. If the new package
+failed to load under Pi, no Phase 1 test would show it. The run added one
+check under Pi's real loader before Phase 1 closes, and it is not a committed
+test. The committed proof arrives in Phase 2, when the `search` scenarios run
+under real Pi.
+
+### P1-DC-20 (Low, open): one test per writer, not per command
+
+Phase 1 context first said "a test proves each route". Eleven routes change
+a catalog. The run tests the five writers and the install route that settles
+through its own seam. `apply`, autoapply, `import`, bootstrap, reset's
+rebuild, the hosted refresh, and the background autoupdate get no test of
+their own: each calls `marketplace add`, `update`, or `remove` directly, and
+the research route map names the line.
+
+### S-07 (Low, open): planning runs with the human checkpoints off
+
+GSD's planner stops for a human before a decision that is hard to undo. The
+run is unattended, so the planner was told to rate such decisions and record
+the rating, and not to stop. Every plan is marked as needing no human.
+
+### S-08 (Low, open): three shortcuts in the planning workflow
+
+The run gave the planner its capability rules as a file to read, not pasted
+into the prompt. It made the return-receipt folder by hand, because the
+helper that makes it lives inside a workflow document. It wrote the
+validation strategy itself from the research, where the workflow copies a
+template.
+
+### P1-DC-21 (Low, open): the first commit of the phase is large
+
+The first task adds the library, both new modules, the path getter, the
+`marketplace add` call, and their tests in one commit of about ten files.
+The dead-code gate fails a commit that adds a module nothing uses yet, so
+the pieces cannot land one at a time. The other choice was a temporary
+exemption in `.fallowrc.json`, removed at the end of the phase. The run
+chose the large commit, because a forgotten exemption would hide dead code.
+
+### P1-DC-22 (Low, open): the planner launched Pi once while planning
+
+To write the real-Pi check, the planner ran Pi once in a throwaway home
+under `/tmp` and added a marketplace from a local path. It reported that it
+removed the sandbox and changed nothing in the repository. Planning agents
+normally only read. The launch used no network and no real `~/.pi/agent`.
+
+### P1-DC-23 (Medium, open): the plan checker's one blocker was overruled
+
+The plan checker reported that the dead-code gate would reject the first
+commit, because some new exported types have no user until Phase 2. The
+run repeated the check with the repository's own fallow 3.51.0 and its
+settings. Fallow reported nothing for a type that an exported, used
+function names, and it did report a type that nothing names. So the
+plans stand. If the gate does report such a type during execution, the
+executor adds the accepted `unused-type` marker and records it, where
+the plan first said to stop.
+
+The run also made the checker's two smaller fixes by hand (a test for a
+missing catalog in the first commit, and no `P1-DC` ID in a source
+comment). It did not send the plans back to the planner or run the
+checker a second time.
