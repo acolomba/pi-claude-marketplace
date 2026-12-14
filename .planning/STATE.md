@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
-current_phase: 1
+current_phase: 01
 current_phase_name: Hook Runtime Foundation
-status: planning
-stopped_at: "Phase 1 planned: 11 plans in 5 waves, ready to execute"
-last_updated: "2026-12-14T17:02:04.219Z"
+status: executing
+stopped_at: Completed 01-01-PLAN.md
+last_updated: "2026-12-14T17:34:17.883Z"
 last_activity: 2026-12-14
-last_activity_desc: "Phase 1 planned: 11 plans in 5 waves"
-state_head: ed8648bb13a33394bd9447774defdc9bfd4a05af
+last_activity_desc: Plan 01-01 complete (per-hook variables)
+state_head: fe02e6d539eb14eb02c1f3cbf5e662cf8cd0c4ab
 progress:
   total_phases: 17
   completed_phases: 0
   total_plans: 11
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-14 when the runtime-gaps milestone 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone runtime-gaps, Phase 1 (Hook Runtime Foundation): ready to execute
+**Current focus:** Phase 01 — Hook Runtime Foundation
 
 ## Current Position
 
-Phase: 1 (Hook Runtime Foundation) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-14 — Phase 1 planned: 11 plans in 5 waves
+Phase: 01 (Hook Runtime Foundation) — EXECUTING
+Plan: 2 of 11
+Status: Executing Phase 01
+Last activity: 2026-12-14 — Plan 01-01 complete (per-hook variables)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -804,6 +804,7 @@ archived milestone artifacts.
 | Phase 01 P06 | 38 min | 3 tasks | 7 files |
 | Phase 01 P07 | 40min | 3 tasks | 9 files |
 | Phase 01 P08 | 20 min | 3 tasks | 5 files |
+| Phase 01 P01 | 28 min | 2 tasks | 37 files |
 
 ## Decisions
 
@@ -1037,6 +1038,8 @@ archived milestone artifacts.
 - [Phase 01]: terminalScreen keeps its test-only export through a fallow-ignore-next-line unused-export marker
 - [Phase 01]: Child phases number decisions in per-phase blocks D-BG-N01 to D-BG-N99 (Phase 2 from D-BG-201), departing from D-BG-15's single sequence
 - [Phase 01]: CI behavioral timeouts stay at 15 minutes: local legs 1 m 50 s, 3 m 08 s, 56 s at the Phase 1 head (D-CF1-16)
+- [Phase 01]: HVAR-01/02: prepareHookEnv sets CLAUDE_CODE_CHILD_SESSION, CLAUDE_PID, and CLAUDE_EFFORT (deleted when the session has no Claude level) after the session spread; CLAUDE_CODE_SESSION_ATTENDED stays as inherited (D-RG1-01)
+- [Phase 01]: Harness: CLAUDE_PID reads as {pi pid} only for a Pi the scenario started; one-shot Pis report their pid through OneShotLaunch.onPiStarted
 
 ### mcp-4 decisions
 
@@ -1442,8 +1445,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-08T23:54:47.000Z
-Stopped at: Phase 1 planned: 11 plans in 5 waves, ready to execute
+Last session: 2026-12-14T17:34:17.732Z
+Stopped at: Completed 01-01-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
