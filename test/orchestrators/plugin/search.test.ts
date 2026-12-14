@@ -113,7 +113,8 @@ function available(name: string, reasons?: SearchRow["reasons"]): SearchRow {
 
 /**
  * Stands in for `list`'s row source: it asks the selection once per record,
- * composes the given rows of the selected names, and appends `failed`.
+ * records the names each call selects, composes the given rows of the
+ * selected names, and appends `failed`.
  */
 function createRowSource(
   records: readonly SeededRecord[],
@@ -121,8 +122,10 @@ function createRowSource(
 ): {
   readonly loadRows: typeof loadPluginListPayload;
   readonly requests: { cwd: string; scope?: Scope; mcpImplementation: string }[];
+  readonly picks: ReadonlySet<string>[];
 } {
   const requests: { cwd: string; scope?: Scope; mcpImplementation: string }[] = [];
+  const picks: ReadonlySet<string>[] = [];
   const loadRows: typeof loadPluginListPayload = async (opts) => {
     requests.push({
       cwd: opts.cwd,
@@ -142,6 +145,7 @@ function createRowSource(
         mpRecord: recordOf(seeded),
         manifest: seeded.manifest,
       });
+      picks.push(picked);
       blocks.push({
         name: seeded.mpName,
         scope: seeded.pluginScope,
@@ -152,7 +156,7 @@ function createRowSource(
     return [...blocks, ...failed];
   };
 
-  return { loadRows, requests };
+  return { loadRows, requests, picks };
 }
 
 /** An index whose candidates are `proposals[marketplace]`, or one that never opens. */
@@ -185,9 +189,9 @@ function createIndexStore(proposals: Readonly<Record<string, readonly string[]>>
   return { store, opened };
 }
 
-test("SRCH-04: re-checks each index candidate against the loaded catalog entry", async () => {
+test("SRCH-04 / SPD-01: re-checks each index candidate against the loaded catalog entry and selects only the matches", async () => {
   // arrange
-  const { loadRows } = createRowSource([
+  const { loadRows, picks } = createRowSource([
     {
       pluginScope: "user",
       mpName: "tools",
@@ -209,6 +213,7 @@ test("SRCH-04: re-checks each index candidate against the loaded catalog entry",
   assert.deepStrictEqual(notifications, [
     { message: "○ code-review@tools [user] v1.0.0 (available)\n\nPlugin search: 1 matched" },
   ]);
+  assert.deepStrictEqual(picks, [new Set(["code-review"])]);
   verifyBoundary();
 });
 
@@ -616,7 +621,7 @@ test("SRCH-05: matches by name the installed plugins of a record whose catalog d
   verifyBoundary();
 });
 
-test("SRCH-05: matches a declared installed plugin through its catalog entry once", async () => {
+test("SRCH-05: matches a declared installed plugin by its catalog entry's description", async () => {
   // arrange
   const { loadRows } = createRowSource([
     {
@@ -624,7 +629,17 @@ test("SRCH-05: matches a declared installed plugin through its catalog entry onc
       mpName: "tools",
       manifest: catalog("tools", [{ name: "code-review", description: "Ships reviews" }]),
       installed: ["code-review"],
-      rows: [{ ...installed("code-review"), description: "Ships reviews" }],
+      rows: [
+        {
+          status: "installed",
+          name: "code-review",
+          version: "1.0.0",
+          severity: "info",
+          needsReload: false,
+          dependencies: [],
+          description: "Ships reviews",
+        },
+      ],
     },
   ]);
   const { store } = createIndexStore({ tools: ["code-review"] });
@@ -643,7 +658,7 @@ test("SRCH-05: matches a declared installed plugin through its catalog entry onc
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "● code-review@tools [user] v1.0.0 (installed) {not in manifest}\n    Ships reviews\n\nPlugin search: 1 matched",
+        "● code-review@tools [user] v1.0.0 (installed)\n    Ships reviews\n\nPlugin search: 1 matched",
     },
   ]);
   verifyBoundary();
