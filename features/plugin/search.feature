@@ -739,6 +739,46 @@ Feature: Plugin search
       Plugin search: 3 matched
       """
 
+  Scenario: The limit flag may stand before the terms (SRCH-09)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name     | version |
+      | review-a | 1.0.0   |
+      | review-b | 1.0.0   |
+      | review-c | 1.0.0   |
+      | review-d | 1.0.0   |
+      | review-e | 1.0.0   |
+      | deploy   | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search --limit 2 review" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ○ review-a@tools [user] v1.0.0 (available)
+      ○ review-b@tools [user] v1.0.0 (available)
+
+      Plugin search: 5 matched, 3 not shown
+      """
+
+  Scenario: When the limit flag stands twice, the last one counts (SRCH-09)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name     | version |
+      | review-a | 1.0.0   |
+      | review-b | 1.0.0   |
+      | review-c | 1.0.0   |
+      | review-d | 1.0.0   |
+      | review-e | 1.0.0   |
+      | deploy   | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search review --limit 9 --limit 2" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ○ review-a@tools [user] v1.0.0 (available)
+      ○ review-b@tools [user] v1.0.0 (available)
+
+      Plugin search: 5 matched, 3 not shown
+      """
+
   Scenario: The limit applies to the matches that the status filter keeps (SRCH-09, SRCH-10)
     Given the marketplace "kits" is published as a dir source
     Given the marketplace "kits" offers these plugins:
@@ -755,6 +795,12 @@ Feature: Plugin search
 
       Plugin search: 2 matched, 1 not shown
       """
+
+  Scenario: The completions offer the search command (SCMD-02)
+    When the user requests plugin completions for "sea"
+    Then the plugin completion set for "sea" contains these suggestions:
+      | label  | value     | description |
+      | search | "search " |             |
 
   Scenario: Search completes its flags (SCMD-02)
     When the user requests plugin completions for "search review -"
