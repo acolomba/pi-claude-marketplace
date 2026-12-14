@@ -27,6 +27,7 @@ import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/typ
 
 type SearchRow = Exclude<ListMsg, { status: "failed" }>;
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
+type InstalledRecord = MarketplaceRecord["plugins"][string];
 
 const WORKSPACE = "/workspace";
 
@@ -37,6 +38,28 @@ interface SeededRecord {
   readonly manifest: MarketplaceManifest | undefined;
   /** The rows `list` composes for this record when their names are selected. */
   readonly rows: readonly SearchRow[];
+  /** The names the record holds as installed. */
+  readonly installed?: readonly string[];
+}
+
+/** An installed record; the search reads only its name. */
+function installedRecord(): InstalledRecord {
+  return {
+    installedAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    version: "1.0.0",
+    enabled: true,
+    provenance: "explicit",
+    resolvedSource: `${WORKSPACE}/plugin`,
+    compatibilityBasis: "neutral",
+    compatibility: { installable: true, supported: [], unsupported: [], notes: [] },
+    resources: { skills: [], prompts: [], agents: [], hooks: [], mcpServers: [], workflows: [] },
+    mcpServerConfigs: [],
+    hookEntries: [],
+    userConfig: null,
+    mcpBundle: false,
+    dependencyDisabled: false,
+  };
 }
 
 function manifestPathOf(scope: Scope, mpName: string): string {
@@ -52,7 +75,7 @@ function recordOf(seeded: SeededRecord): MarketplaceRecord {
     manifestPath: manifestPathOf(seeded.pluginScope, seeded.mpName),
     marketplaceRoot: `${WORKSPACE}/${seeded.pluginScope}/${seeded.mpName}`,
     lastSuccessfulManifest: "{}",
-    plugins: {},
+    plugins: Object.fromEntries((seeded.installed ?? []).map((name) => [name, installedRecord()])),
   };
 }
 
@@ -63,6 +86,18 @@ function catalog(
   return {
     name: mpName,
     plugins: entries.map((entry) => ({ ...entry, source: `./${entry.name}` })),
+  };
+}
+
+function installed(name: string): SearchRow {
+  return {
+    status: "installed",
+    name,
+    version: "1.0.0",
+    severity: "info",
+    needsReload: false,
+    reasons: ["not in manifest"],
+    dependencies: [],
   };
 }
 
@@ -411,6 +446,124 @@ test("opens no index for a record whose catalog did not load", async () => {
   // assert
   assert.deepStrictEqual(notifications, [{ message: "Plugin search: nothing matched." }]);
   assert.deepStrictEqual(opened, []);
+  verifyBoundary();
+});
+
+test("SRCH-05: matches an installed plugin that the loaded catalog dropped by its name", async () => {
+  // arrange
+  const { loadRows } = createRowSource([
+    {
+      pluginScope: "user",
+      mpName: "tools",
+      manifest: catalog("tools", [{ name: "deploy", description: "Ships builds" }]),
+      installed: ["code-review"],
+      rows: [installed("code-review"), available("deploy")],
+    },
+  ]);
+  const { store } = createIndexStore({ tools: [] });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = createSearchPlugins(store, loadRows);
+
+  // act
+  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["view"] });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "● code-review@tools [user] v1.0.0 (installed) {not in manifest}\n\nPlugin search: 1 matched",
+    },
+  ]);
+  verifyBoundary();
+});
+
+test("SRCH-05: a dropped plugin does not match a term outside its name", async () => {
+  // arrange
+  const { loadRows } = createRowSource([
+    {
+      pluginScope: "user",
+      mpName: "tools",
+      manifest: catalog("tools", []),
+      installed: ["code-review"],
+      rows: [installed("code-review")],
+    },
+  ]);
+  const { store } = createIndexStore({ tools: [] });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = createSearchPlugins(store, loadRows);
+
+  // act
+  await searchPlugins({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: WORKSPACE,
+    terms: ["reviews code"],
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [{ message: "Plugin search: nothing matched." }]);
+  verifyBoundary();
+});
+
+test("SRCH-05: matches by name the installed plugins of a record whose catalog did not load", async () => {
+  // arrange
+  const { loadRows } = createRowSource([
+    {
+      pluginScope: "project",
+      mpName: "tools",
+      manifest: undefined,
+      installed: ["code-review", "deploy"],
+      rows: [installed("code-review"), installed("deploy")],
+    },
+  ]);
+  const { store, opened } = createIndexStore({ tools: [] });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = createSearchPlugins(store, loadRows);
+
+  // act
+  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "● code-review@tools [project] v1.0.0 (installed) {not in manifest}\n\nPlugin search: 1 matched",
+    },
+  ]);
+  assert.deepStrictEqual(opened, []);
+  verifyBoundary();
+});
+
+test("SRCH-05: matches a declared installed plugin through its catalog entry once", async () => {
+  // arrange
+  const { loadRows } = createRowSource([
+    {
+      pluginScope: "user",
+      mpName: "tools",
+      manifest: catalog("tools", [{ name: "code-review", description: "Ships reviews" }]),
+      installed: ["code-review"],
+      rows: [installed("code-review")],
+    },
+  ]);
+  const { store } = createIndexStore({ tools: ["code-review"] });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = createSearchPlugins(store, loadRows);
+
+  // act
+  await searchPlugins({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: WORKSPACE,
+    terms: ["code", "ships"],
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "● code-review@tools [user] v1.0.0 (installed) {not in manifest}\n\nPlugin search: 1 matched",
+    },
+  ]);
   verifyBoundary();
 });
 

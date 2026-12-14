@@ -45,6 +45,7 @@ type SearchRow = Exclude<ListMsg, { status: "failed" }>;
 type SearchBlock = MarketplaceRows<SearchRow>;
 type SelectInput = Parameters<NonNullable<PluginListPayloadOptions["select"]>>[0];
 type CatalogEntry = MarketplaceManifest["plugins"][number];
+type MatchSource = Pick<CatalogEntry, "name" | "description">;
 
 function hitKey(scope: Scope, marketplace: string, name: string): string {
   return JSON.stringify([scope, marketplace, name]);
@@ -78,6 +79,17 @@ async function candidateEntries(
   }
 }
 
+/**
+ * SRCH-05: the installed plugins that the loaded catalog does not declare, or
+ * all of them when it did not load. Only the name is left to match.
+ */
+function undeclaredInstalled(input: SelectInput): readonly MatchSource[] {
+  const declared = new Set(input.manifest?.plugins.map((entry) => entry.name));
+  return Object.keys(input.mpRecord.plugins)
+    .filter((name) => !declared.has(name))
+    .map((name) => ({ name }));
+}
+
 /** Records each hit and answers the names whose rows the row source composes. */
 async function selectHits(
   store: SearchIndexStore,
@@ -86,14 +98,13 @@ async function selectHits(
   hits: Map<string, SearchHit>,
 ): Promise<ReadonlySet<string>> {
   const selected = new Set<string>();
-  if (
-    input.manifest === undefined ||
-    (opts.scope !== undefined && opts.scope !== input.pluginScope)
-  ) {
+  if (opts.scope !== undefined && opts.scope !== input.pluginScope) {
     return selected;
   }
 
-  for (const entry of await candidateEntries(store, opts, input, input.manifest)) {
+  const declared =
+    input.manifest === undefined ? [] : await candidateEntries(store, opts, input, input.manifest);
+  for (const entry of [...declared, ...undeclaredInstalled(input)]) {
     const rank = rankMatch(opts.terms, entry.name, entry.description);
     if (rank !== undefined) {
       const hit = { name: entry.name, marketplace: input.mpName, scope: input.pluginScope, rank };
