@@ -28,6 +28,9 @@ copy as `.planning/DUBIOUS-CHOICES.md`, as earlier milestones did.
   that write. A cloned repository could ship such a link in `.pi/`.
   Not fixed, not accepted.
 
+- **P3-DC-22:** a one-letter search with `--available` (or another status
+  filter) takes 14 seconds on 5,000 plugins, because the search reads
+  every match's files to count exactly.
 - **P3-DC-01:** a search shows 20 rows unless `--limit` says otherwise.
 - **P3-DC-06:** the time budgets (150, 300, 500, and 1,500 ms on 5,000
   plugins) are the run's own numbers.
@@ -1077,3 +1080,62 @@ match is composed, so the search sorts once, after the rows exist.
 A value is valid when it is only the digits 0 to 9 and its number is
 at least 1. So `007` is 7, while `+5`, `1.5`, `-1`, `0`, and `ten` are
 refused with the `Invalid --limit value` message.
+
+### P3-DC-22 (High, open): a one-letter search with a status filter takes 14 seconds on 5,000 plugins
+
+The timing run measured `search e --available` on the 5,000-plugin
+catalog: median 14.4 seconds. The search reads the files of all 5,000
+matches to know which are available, as P3-DC-03 decided, so that the
+`not shown` count is exact. That case has no budget, so the phase does
+not fail on it. A narrow search with `--available` takes 35 ms. The
+cost is about 3 ms for each match that is not installed, so 200
+matches cost about 0.6 seconds. The other choice is to stop reading
+once 20 rows pass and to say `more not shown` with no number, which
+SRCH-09 as written does not allow. Not changed; your call.
+
+### P3-DC-23: the one-letter search missed its budget, and the phase changed the search
+
+`search e` took 664 ms against a budget of 300 ms. A profile showed
+that two thirds of the time went to sorting all 5,000 matches by name
+to keep 20. The executor changed the search to keep only the best 20
+while it goes through the matches. The same rows show, in the same
+order; the median is now 151 ms. The slow part is the name comparison
+that `list` also uses (`localeCompare`); the executor left that shared
+code alone.
+
+### P3-DC-24: the measured numbers
+
+On 5,000 plugins, median of 20 runs, in ms against the budget: narrow
+39 / 150, no match 13 / 150, one letter 151 / 300, narrow with
+`--available` 35 / 300, first search of a session 286 / 500, first
+search after a catalog change 677 / 1,500. The record is
+`.planning/phases/03-filters-limit-and-speed/03-MEASUREMENT.md`.
+
+### P3-DC-25: some listed behaviors have unit tests but no scenario
+
+The last executor mapped every behavior to a scenario and named the
+ones with none: the completions offering the word `search`, RPC mode,
+the flag catalog as the one source of the completions (an architecture
+test checks it), and rows composed only for the rows shown (unit
+tests). The code review judges whether the first one needs a scenario.
+
+### P3-DC-26: another session ran tests on this machine during the timing run
+
+Integration tests from another worktree ran at about the same time.
+The recorded numbers may be a little worse than on a quiet machine.
+Every budget was met anyway.
+
+### P3-DC-27 (closed by a fix): the speed fix was slow for a large `--limit`
+
+The review timed the change of P3-DC-23 on 5,000 matches: `--limit
+100` took 428 ms, `--limit 500` took 5 seconds, and `--limit 5000`
+took 77 seconds. The full sort it replaced took 664 ms. The fix round
+sorts everything when the limit covers every match and finds each
+place by halving otherwise.
+
+### P3-DC-28: all seven review findings go to one fix round
+
+One critical, one warning, and five notes. I sent the notes too: two
+stale comments, one docs sentence that promised more than the code
+does when a catalog changes during a search, the timing script's
+sandbox check, and one scenario for two `--limit` rules.
