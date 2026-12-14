@@ -28,8 +28,18 @@ copy as `.planning/DUBIOUS-CHOICES.md`, as earlier milestones did.
   that write. A cloned repository could ship such a link in `.pi/`.
   Not fixed, not accepted.
 
+- **P3-DC-01:** a search shows 20 rows unless `--limit` says otherwise.
+- **P3-DC-06:** the time budgets (150, 300, 500, and 1,500 ms on 5,000
+  plugins) are the run's own numbers.
+
 ### Medium
 
+- **P3-DC-03 with P3-DC-13:** with a status filter other than
+  `--installed`, the search reads the files of every match to keep the
+  `not shown` count exact. It is slower on a broad search.
+- **P3-DC-11:** `--limit` takes the next word as its value, even a flag.
+- **P2-DC-60:** a very long search term is still slow (only the user's
+  own term can cause it).
 - **P2-DC-19:** the JSON form of a search (matches and failed catalogs in
   two lists) becomes a public contract.
 - **P2-DC-46:** an apostrophe in a term changes the terms silently.
@@ -973,3 +983,71 @@ phase folder. A time gate in CI would fail at random on shared runners.
 
 The roadmap set no research flag, and I read the code for the context
 file myself.
+
+### P3-DC-09: seven plans, four full checks
+
+The planner split the phase into seven plans in four waves: the row
+source and the `not shown` count first, then the limit in the search,
+then the flags, then help, the timing script, and the completions.
+Each wave ends with the full check (about 15 minutes each).
+
+### P3-DC-10: the planner changes how `list` folds a project clone, in two places
+
+Both changes are in the row source that `list` shares. When the user
+catalog of a marketplace cannot be read, the row source asks nothing
+about the project clone. A plugin installed only in the project clone
+shows as available in the user block under `--available`, as `list`
+with no search shows it. The plan says no `list` assertion changes.
+
+### P3-DC-11 (Medium, open): `--limit` reads the next word as its value, whatever it is
+
+`search --limit --installed foo` fails with `Invalid --limit value:
+"--installed"`, as `--scope` does with its value. Every `--limit` is
+checked and the first bad one is reported; among good ones the last
+wins. A number longer than 15 digits is accepted and means "no limit
+in practice".
+
+### P3-DC-12: usage errors come in a fixed order
+
+`--scope` errors, then an unknown flag, then a bad `--limit`, then no
+term, then a blank term. The context file did not place the `--scope`
+errors; they are first because the shared parser finds them first.
+
+### P3-DC-13: the status filters give up the row limit's saving
+
+With `--available`, `--unavailable`, `--partial`, or `--remote`, the
+search composes every match and counts after that. A plugin name
+listed twice in one catalog can compose one extra row, which the cut
+drops. This follows P3-DC-03.
+
+### P3-DC-14: after `--limit`, Tab offers nothing
+
+The completion returns an empty list, so Pi shows no suggestion for
+the number. The scenario types `search review --limit -`, because
+with nothing typed the test would pass without the change.
+
+### P3-DC-15 (Medium, open): what the timing script counts and where it runs
+
+The script runs in `tmp/pi-uat/search-timing` under the repository
+and refuses to start unless `PI_CODING_AGENT_DIR` is that folder's
+`agent` directory and empty. The timed span starts before the
+registered command handler, so it also counts the generation check of
+each scope. That is slightly more than the span the context file
+names, so the numbers are a little worse than the search alone. The
+first-search case runs in 20 child processes; the after-change case
+alternates two catalogs of different sizes.
+
+### P3-DC-16: three files that describe the new help text wait for Phase 4
+
+`docs/output-catalog.md` still shows the old help usage line after
+Phase 3, `test/live-uat/README.md` does not list the timing script,
+and the tally wording in `docs/json-output.md` is only partly
+updated. Phase 4 owns the documents.
+
+### P3-DC-17: the plan check's size warning was not acted on
+
+The checker found no blocker. I fixed its three one-line warnings and
+four notes in the plans by hand, with no second planner round. Its
+fourth warning says five plans are larger than the size the tool
+prefers (110,000 to 160,000 tokens against 100,000). I did not split
+them: each has two or three tasks, and a split adds a 15-minute check.
