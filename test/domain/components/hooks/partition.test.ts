@@ -631,7 +631,7 @@ describe("partitionHooks", () => {
     });
   });
 
-  test("drops an empty group under an unusable matcher", () => {
+  test("D-RG1-02: drops an empty group under an unusable matcher, as any group with no mismatched handler drops", () => {
     // arrange
     const config = { PreCompact: [{ matcher: "nightly", hooks: [] }] };
 

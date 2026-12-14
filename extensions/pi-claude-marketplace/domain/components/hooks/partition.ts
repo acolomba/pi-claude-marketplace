@@ -125,8 +125,11 @@ function dropUnusableGroup(
     }
   }
 
-  // D-RG1-02: Claude Code never runs a mismatched handler under any matcher, so
-  // a group of nothing else loses nothing that --partial would have to accept.
+  // D-RG1-02: an unusable matcher drops its group unless the group holds at
+  // least one handler and every handler is a type mismatch. Claude Code never
+  // runs a mismatched handler under any matcher, so such a group loses nothing
+  // that --partial would have to accept. A group with no mismatched handler,
+  // an empty one included, still drops as it did before this rule.
   if (mismatches === 0 || mismatches < group.hooks.length) {
     dropped.push({ kind: "group", event, matcher, cond });
   }
