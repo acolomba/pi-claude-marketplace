@@ -69,7 +69,6 @@ import { errorMessage } from "../../shared/errors.ts";
 import { notifyHookNotice } from "../../shared/notification-dispatch.ts";
 import { openNotificationRun } from "../../shared/notification-run.ts";
 
-import { dispatchHookExec } from "./dispatch-exec.ts";
 import {
   adaptInputResult,
   adaptPreCompactResult,
@@ -79,6 +78,7 @@ import {
   notifyIgnoredToolInputRewrite,
   replaceToolCallInput,
 } from "./event-adapters.ts";
+import { hookDedupeKey, routeHookHandler } from "./handler-router.ts";
 import {
   compactionBlockedText,
   hookErrorText,
@@ -125,18 +125,17 @@ import type { HooksRuntime } from "./runtime.ts";
 
 /**
  * The per-entry executor the bucket runners below take as a parameter. Every
- * runner defaults it to the imported `dispatchHookExec`, so production never
+ * runner defaults it to `routeHookHandler`, the handler-type router, which
+ * runs each hook with the executor of its type (HTYP-01), so production never
  * passes one; a test passes a spy and observes exactly which entries ran, in
  * what order, and with what event.
  *
- * Injected rather than swapped in module scope. ESM imports are read-only
- * bindings, so mocking `dispatchHookExec` in place is impossible -- that used
- * to be answered with a mutable module cell behind `_setExecutorForTest`.
- * Threading the executor through the signature removes the need for the cell
- * AND the reason for the export: there is no module state to reset between
- * tests, and CONVENTIONS.md names injection as the sanctioned form (it makes
- * the dependency part of the public interface instead of reaching inside).
- * The type is bridge-internal and not re-exported via index.ts.
+ * Injected rather than swapped in module scope: ESM imports are read-only
+ * bindings, so a test cannot replace the router in place. CONVENTIONS.md
+ * names injection as the sanctioned form (it makes the dependency part of the
+ * public interface instead of reaching inside). The type is bridge-internal
+ * and not re-exported via index.ts. `handler-router.ts` declares the same
+ * signature itself, because importing it from here would form a cycle.
  *
  * D-59-04 signature evolution: the executor returns `Promise<HookExecResult>`
  * so the fold below can combine outcomes across a bucket.
@@ -223,22 +222,6 @@ export interface BucketOutcome {
   readonly result: HookExecResult;
 }
 
-// D-CF5-10: the key Claude Code dedupes hooks by (its root, type,
-// shell, command, arguments, and `if`), rooted at the plugin root, so the
-// same hook in two plugins stays two hooks. A command hook always has a
-// command, so an absent one needs no default of its own.
-function hookIdentity(entry: RoutingEntry): string {
-  const decl = entry.handlerDecl;
-  return JSON.stringify([
-    entry.resolvedSource,
-    decl.type,
-    decl.shell ?? "bash",
-    decl.command,
-    decl.args ?? null,
-    decl.if ?? "",
-  ]);
-}
-
 /**
  * D-CF5-10: one entry per hook key. A Map keeps a key at the position it was
  * first set, so a copy stays at the first copy's position, with the handler
@@ -247,7 +230,7 @@ function hookIdentity(entry: RoutingEntry): string {
 function dedupeHooks(entries: readonly RoutingEntry[]): RoutingEntry[] {
   const hooks = new Map<string, RoutingEntry>();
   for (const entry of entries) {
-    const key = hookIdentity(entry);
+    const key = hookDedupeKey(entry);
     const first = hooks.get(key);
     hooks.set(key, first === undefined ? entry : { ...first, handlerDecl: entry.handlerDecl });
   }
@@ -312,7 +295,7 @@ export async function collectBucketOutcomes(
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
   matcherFires: (entry: RoutingEntry) => boolean,
-  executor: HookExecutor = dispatchHookExec,
+  executor: HookExecutor = routeHookHandler,
 ): Promise<BucketOutcome[]> {
   const hooks = matchingHooks(bucket, event, ctx, matcherFires);
   const outcomes = await runHooks(runtime, hooks, (entry) =>
@@ -1015,7 +998,7 @@ function monotonicNow(): number {
  * `ToolCallEventResult | undefined`; input returns `InputEventResult |
  * undefined`; observation events return `undefined`).
  *
- * `executor` defaults to `dispatchHookExec` and runs each matching hook.
+ * `executor` defaults to `routeHookHandler` and runs each matching hook.
  * `registerHooksBridge` threads its own optional `executor`
  * into every call here, so a test can register the real bridge against a spy
  * and assert on dispatch without spawning a child (see `HookExecutor`).
@@ -1031,7 +1014,7 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
   claudeEvent: E,
   capturedGeneration: number,
   pi?: ExtensionAPI,
-  executor: HookExecutor = dispatchHookExec,
+  executor: HookExecutor = routeHookHandler,
   tools: HookToolView = createHookToolView(pi),
   now: () => number = monotonicNow,
 ): (event: CompositeEventFor<E>, ctx: ExtensionContext) => Promise<CompositeReturnFor<E>> {
@@ -1322,7 +1305,7 @@ export function toolResultCompositeHandler(
   runtime: HooksRuntime,
   capturedGeneration: number,
   pi?: ExtensionAPI,
-  executor: HookExecutor = dispatchHookExec,
+  executor: HookExecutor = routeHookHandler,
   tools: HookToolView = createHookToolView(pi),
   now: () => number = monotonicNow,
 ): (event: ToolResultEvent, ctx: ExtensionContext) => Promise<ToolResultEventResult | undefined> {

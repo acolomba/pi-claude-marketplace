@@ -1,0 +1,103 @@
+// bridges/hooks/handler-router.ts
+//
+// HTYP-01: the one place that decides how a hook runs and how it dedupes. Each
+// bucket runner of `dispatch.ts` runs every hook through `routeHookHandler`,
+// and `dedupeHooks` keys every hook with `hookDedupeKey`.
+//
+// The spec table is total over `RUNNABLE_HANDLER_TYPES`, so a type that joins
+// the set is a compile error here until its executor and its dedupe key exist.
+// A `command` hook goes to `dispatchHookExec` with its key unchanged (HTYP-02),
+// and its `async` and `asyncRewake` branches stay inside that executor, so only
+// a command hook runs in the background, as in Claude Code.
+//
+// This module must never import `dispatch.ts`: `dispatch.ts` imports it, and
+// an edge back, a type-only one included, makes a cycle that `npm run fallow`
+// reports. So the executor type is declared here.
+
+import { RUNNABLE_HANDLER_TYPES } from "../../domain/components/hooks/handler-types.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
+
+import { dispatchHookExec } from "./dispatch-exec.ts";
+
+import type { RunnableHandlerType } from "../../domain/components/hooks/handler-types.ts";
+import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
+import type { HookExecResult } from "./exec-result.ts";
+import type { RoutingEntry } from "./routing-state.ts";
+import type { HooksRuntime } from "./runtime.ts";
+
+type HandlerExecutor = (
+  entry: RoutingEntry,
+  event: unknown,
+  ctx: ExtensionContext,
+  pi: ExtensionAPI | undefined,
+  runtime: HooksRuntime,
+) => Promise<HookExecResult>;
+
+interface HandlerSpec {
+  readonly execute: HandlerExecutor;
+  readonly dedupeKey: (entry: RoutingEntry) => string;
+}
+
+// D-CF5-10: the key Claude Code dedupes command hooks by (its root, type,
+// shell, command, arguments, and `if`), rooted at the plugin root, so the
+// same hook in two plugins stays two hooks. A command hook always has a
+// command, so an absent one needs no default of its own.
+function commandDedupeKey(entry: RoutingEntry): string {
+  const decl = entry.handlerDecl;
+  return JSON.stringify([
+    entry.resolvedSource,
+    decl.type,
+    decl.shell ?? "bash",
+    decl.command,
+    decl.args ?? null,
+    decl.if ?? "",
+  ]);
+}
+
+const HANDLER_SPECS: Readonly<Record<RunnableHandlerType, HandlerSpec>> = {
+  command: { execute: dispatchHookExec, dedupeKey: commandDedupeKey },
+};
+
+function isRunnable(type: string): type is RunnableHandlerType {
+  return RUNNABLE_HANDLER_TYPES.some((runnable) => runnable === type);
+}
+
+/**
+ * HTYP-01: run `entry` with the executor of its handler type. The partition
+ * leaves only runnable types in the routing table, so a hook of another type
+ * reaches this function only by a bug: it runs nothing, writes one debug line,
+ * and gives the noop result.
+ *
+ * `executors` stands in for the executor of each runnable type; production
+ * passes none.
+ */
+export function routeHookHandler(
+  entry: RoutingEntry,
+  event: unknown,
+  ctx: ExtensionContext,
+  pi: ExtensionAPI | undefined,
+  runtime: HooksRuntime,
+  executors?: Readonly<Record<RunnableHandlerType, typeof dispatchHookExec>>,
+): Promise<HookExecResult> {
+  const type = entry.handlerDecl.type;
+  if (!isRunnable(type)) {
+    hookDebugLog(
+      `routeHookHandler: no executor for handler type ${JSON.stringify(type)} on ` +
+        `${entry.pluginId}/${entry.claudeEvent}; skipping`,
+    );
+    return Promise.resolve({ kind: "noop" });
+  }
+
+  const execute = executors?.[type] ?? HANDLER_SPECS[type].execute;
+  return execute(entry, event, ctx, pi, runtime);
+}
+
+/**
+ * D-CF5-10: the dedupe key of `entry`, from the spec of its handler type. A
+ * type with no spec, which the partition rules out, takes the command-shaped
+ * key, which already holds the type, so it never merges with a command hook.
+ */
+export function hookDedupeKey(entry: RoutingEntry): string {
+  const type = entry.handlerDecl.type;
+  return isRunnable(type) ? HANDLER_SPECS[type].dedupeKey(entry) : commandDedupeKey(entry);
+}

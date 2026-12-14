@@ -1,0 +1,258 @@
+import assert from "node:assert/strict";
+import { describe, test, type TestContext } from "node:test";
+
+import { mock, verify } from "strong-mock";
+
+import {
+  hookDedupeKey,
+  routeHookHandler,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/handler-router.ts";
+import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
+import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import { RUNNABLE_HANDLER_TYPES } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts";
+import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+
+import type { dispatchHookExec } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch-exec.ts";
+import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
+import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { RunnableHandlerType } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts";
+import type { HookHandlerEntry } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  ToolCallEvent,
+} from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+function routingEntry(pluginId: string, handlerDecl: HookHandlerEntry): RoutingEntry {
+  return {
+    scope: "user",
+    marketplace: "router-catalog",
+    pluginId,
+    resolvedSource: asAbsolutePluginRoot(`/plugins/${pluginId}`),
+    claudeEvent: "PreToolUse",
+    matcher: { kind: "match-all" },
+    rawMatcher: "",
+    handlerDecl,
+    declarationIndex: 0,
+    ifPredicate: MATCH_ALL_IF,
+    options: resolveOptions(undefined),
+  };
+}
+
+function toolCallEvent(): ToolCallEvent {
+  return {
+    type: "tool_call",
+    toolCallId: "router-call",
+    toolName: "bash",
+    input: { command: "printf router" },
+  };
+}
+
+/** Collects the OBS-01 debug lines of a case, restoring the flag after. */
+function observeHookDebug(t: TestContext): () => string[] {
+  const previous = {
+    existed: Object.hasOwn(process.env, "PI_CLAUDE_MARKETPLACE_DEBUG"),
+    value: process.env.PI_CLAUDE_MARKETPLACE_DEBUG,
+  };
+  t.after(() => {
+    if (previous.existed && previous.value !== undefined) {
+      process.env.PI_CLAUDE_MARKETPLACE_DEBUG = previous.value;
+    } else {
+      Reflect.deleteProperty(process.env, "PI_CLAUDE_MARKETPLACE_DEBUG");
+    }
+  });
+  process.env.PI_CLAUDE_MARKETPLACE_DEBUG = "1";
+  const diagnostics: string[] = [];
+  t.mock.method(console, "error", (diagnostic: unknown) => {
+    diagnostics.push(String(diagnostic));
+  });
+  return () => [...diagnostics];
+}
+
+describe("routeHookHandler", () => {
+  for (const { outcome, result } of [
+    { outcome: "block", result: { kind: "block", reason: "denied by guard" } },
+    {
+      outcome: "context",
+      result: { kind: "noop", additionalContext: "guard context" },
+    },
+    {
+      outcome: "input change",
+      result: { kind: "mutate", permissionDecision: "allow", updatedInput: { command: "ls" } },
+    },
+    {
+      outcome: "failure",
+      result: { kind: "noop", failure: { kind: "exit", stderr: "guard failed\n" } },
+    },
+    { outcome: "noop", result: { kind: "noop" } },
+  ] satisfies ReadonlyArray<{ outcome: string; result: HookExecResult }>) {
+    test(`HTYP-02: returns the command executor's ${outcome} result unchanged`, async (t) => {
+      // arrange
+      const entry = routingEntry("guard-plugin", { type: "command", command: "guard" });
+      const event = toolCallEvent();
+      const ctx = mock<ExtensionContext>({ name: "ctx" });
+      const pi = mock<ExtensionAPI>({ name: "pi" });
+      const runtime = createHooksRuntime();
+      const command = t.mock.fn<typeof dispatchHookExec>(() => Promise.resolve(result));
+
+      // act
+      const routed = await routeHookHandler(entry, event, ctx, pi, runtime, { command });
+
+      // assert
+      assert.strictEqual(routed, result);
+      assert.deepStrictEqual(
+        command.mock.calls.map((call) => call.arguments),
+        [[entry, event, ctx, pi, runtime]],
+      );
+      verify(ctx);
+      verify(pi);
+    });
+  }
+
+  for (const type of RUNNABLE_HANDLER_TYPES) {
+    test(`HTYP-01: routes a ${type} hook to the executor of its type`, async () => {
+      // arrange
+      const ran: string[] = [];
+      const recordAs =
+        (name: string): typeof dispatchHookExec =>
+        () => {
+          ran.push(name);
+          return Promise.resolve({ kind: "noop" });
+        };
+
+      const executors = {
+        command: recordAs("command"),
+      } satisfies Record<RunnableHandlerType, typeof dispatchHookExec>;
+      const entry = routingEntry("typed-plugin", { type, command: "guard" });
+
+      // act
+      await routeHookHandler(
+        entry,
+        toolCallEvent(),
+        mock<ExtensionContext>({ name: "ctx" }),
+        undefined,
+        createHooksRuntime(),
+        executors,
+      );
+
+      // assert
+      assert.deepStrictEqual(ran, [type]);
+    });
+  }
+
+  test("HTYP-01: runs no executor for a hook of a type it cannot run and logs the type", async (t) => {
+    // arrange
+    const readDiagnostics = observeHookDebug(t);
+    const entry = routingEntry("prompt-plugin", { type: "prompt", prompt: "Is this safe?" });
+    const ctx = mock<ExtensionContext>({ name: "ctx" });
+    const command = t.mock.fn<typeof dispatchHookExec>(() => Promise.resolve({ kind: "noop" }));
+
+    // act
+    const routed = await routeHookHandler(
+      entry,
+      toolCallEvent(),
+      ctx,
+      undefined,
+      createHooksRuntime(),
+      { command },
+    );
+
+    // assert
+    assert.deepStrictEqual(routed, { kind: "noop" });
+    assert.deepStrictEqual(readDiagnostics(), [
+      '[hooks] routeHookHandler: no executor for handler type "prompt" on prompt-plugin/PreToolUse; skipping',
+    ]);
+    assert.strictEqual(command.mock.callCount(), 0);
+    verify(ctx);
+  });
+
+  test("HTYP-01: runs a command hook with the command executor when none is given", async (t) => {
+    // arrange
+    const readDiagnostics = observeHookDebug(t);
+    const entry = routingEntry("background-plugin", {
+      type: "command",
+      command: "guard",
+      async: true,
+    });
+
+    // act
+    const routed = await routeHookHandler(
+      entry,
+      toolCallEvent(),
+      mock<ExtensionContext>({ name: "ctx" }),
+      undefined,
+      createHooksRuntime(),
+    );
+
+    // assert
+    assert.deepStrictEqual(routed, { kind: "noop" });
+    assert.deepStrictEqual(readDiagnostics(), [
+      "[hooks] async-rewake: pi missing on async dispatch (background-plugin/PreToolUse); skipping spawn",
+    ]);
+  });
+});
+
+describe("hookDedupeKey", () => {
+  for (const { fields, key } of [
+    {
+      fields: {},
+      key: '["/plugins/demo","command","bash","guard",null,""]',
+    },
+    {
+      fields: { shell: "powershell" },
+      key: '["/plugins/demo","command","powershell","guard",null,""]',
+    },
+    {
+      fields: { args: ["--strict", "x"] },
+      key: '["/plugins/demo","command","bash","guard",["--strict","x"],""]',
+    },
+    {
+      fields: { if: "Bash(git *)" },
+      key: '["/plugins/demo","command","bash","guard",null,"Bash(git *)"]',
+    },
+    {
+      fields: { shell: "sh", args: [], if: "Bash(rm *)" },
+      key: '["/plugins/demo","command","sh","guard",[],"Bash(rm *)"]',
+    },
+  ]) {
+    test(`D-CF5-10: keys a command hook with ${JSON.stringify(fields)} by root, type, shell, command, arguments, and if`, () => {
+      // arrange
+      const entry = routingEntry("demo", { type: "command", command: "guard", ...fields });
+
+      // act
+      const dedupeKey = hookDedupeKey(entry);
+
+      // assert
+      assert.strictEqual(dedupeKey, key);
+    });
+  }
+
+  test("D-CF5-10: leaves the timeout and the async fields out of a command hook's key", () => {
+    // arrange
+    const entry = routingEntry("demo", {
+      type: "command",
+      command: "guard",
+      timeout: 5,
+      async: true,
+      onFailure: "block",
+    });
+
+    // act
+    const dedupeKey = hookDedupeKey(entry);
+
+    // assert
+    assert.strictEqual(dedupeKey, '["/plugins/demo","command","bash","guard",null,""]');
+  });
+
+  test("HTYP-01: keys a hook of a type with no executor by its type, apart from command hooks", () => {
+    // arrange
+    const entry = routingEntry("demo", { type: "prompt", prompt: "Is this safe?" });
+
+    // act
+    const dedupeKey = hookDedupeKey(entry);
+
+    // assert
+    assert.strictEqual(dedupeKey, '["/plugins/demo","prompt","bash",null,null,""]');
+  });
+});

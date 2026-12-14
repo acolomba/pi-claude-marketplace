@@ -39,7 +39,11 @@ const EVENT_HANDLER_TYPES: Readonly<Record<BucketAEvent, readonly ClaudeHandlerT
   UserPromptExpansion: EVERY_TYPE,
 };
 
-const RUNNABLE_HANDLER_TYPES = ["command"] as const satisfies readonly ClaudeHandlerType[];
+/** The handler types that this extension runs (HTYP-01). */
+export const RUNNABLE_HANDLER_TYPES = ["command"] as const satisfies readonly ClaudeHandlerType[];
+
+/** A hook handler type that this extension runs. */
+export type RunnableHandlerType = (typeof RUNNABLE_HANDLER_TYPES)[number];
 
 function isClaudeHandlerType(type: string): type is ClaudeHandlerType {
   return CLAUDE_HANDLER_TYPES.some((known) => known === type);

@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { BUCKET_A_EVENTS } from "../../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
-import { classifyHandler } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts";
+import {
+  classifyHandler,
+  RUNNABLE_HANDLER_TYPES,
+} from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts";
 
 const HANDLER_TYPES = ["command", "http", "mcp_tool", "prompt", "agent"];
 
@@ -63,3 +66,8 @@ for (const event of BUCKET_A_EVENTS) {
     assert.deepStrictEqual(admissions, ["unknown-type", "unknown-type", "unknown-type"]);
   });
 }
+
+test("HTYP-01: runs only command hooks", () => {
+  // assert
+  assert.deepStrictEqual(RUNNABLE_HANDLER_TYPES, ["command"]);
+});

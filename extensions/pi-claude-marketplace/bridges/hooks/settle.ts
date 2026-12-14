@@ -174,9 +174,9 @@ export function agentEndCacheHandler(
  * rewake sends in that window sets the D-BG-210 mark (D-PG5-06).
  *
  * `executor` is optional and threaded down to `collectBucketOutcomes`, which
- * defaults it to `dispatchHookExec`. Production omits it: the one call, in
- * `registerHooksBridge`, forwards that factory's own optional `executor`,
- * which its sole production caller never sets. It is there so a test can
+ * defaults it to `routeHookHandler`, the handler-type router. Production
+ * omits it: the one call, in `registerHooksBridge`, forwards that factory's
+ * own optional `executor`, which its sole production caller never sets. It is there so a test can
  * drive the Stop arm against a spy instead of a real child process (see
  * `HookExecutor` in `dispatch.ts`).
  */

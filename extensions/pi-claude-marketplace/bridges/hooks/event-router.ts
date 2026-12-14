@@ -791,7 +791,7 @@ export interface HooksHydrationDeps extends HooksFileReader {
  * One declaration rather than four matching spellings, so `cwd` and
  * `executor` each resolve every read to a single home. `executor` is the
  * injection seam documented on `registerHooksBridgeWith`: the sole
- * production caller omits it and runs on the `dispatchHookExec` default.
+ * production caller omits it and runs on the `routeHookHandler` default.
  */
 /** D-PG6-18 / D-PG6-19: the prompt template or skill a typed line expands, in Claude form. */
 export interface TypedExpansion {
@@ -1568,7 +1568,7 @@ function sessionCompactCallback(
  * to every `compositeHandlerFor` / `toolResultCompositeHandler` /
  * `beforeSettleHandlerFor` / `settleHandlerFor` closure registered in step 6. The sole production caller
  * -- the extension factory in `index.ts` -- does NOT pass it, so production
- * always runs on the `dispatchHookExec` default; it exists so a test can
+ * always runs on the `routeHookHandler` default; it exists so a test can
  * register the real bridge against a spy and assert on routing without
  * spawning a child process. Per CONVENTIONS.md, injecting the dependency is
  * the sanctioned form: it makes the executor part of this function's public
