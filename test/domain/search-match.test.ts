@@ -173,6 +173,11 @@ describe("rankMatch", () => {
       term: "view",
       name: `r${String.fromCodePoint(0xe9)}view`,
     },
+    {
+      occurrence: "review after a letter with an astral combining mark",
+      term: "review",
+      name: `a${String.fromCodePoint(0x1d167)}review`,
+    },
   ]) {
     test(`RANK-03: ${occurrence} is only a substring`, () => {
       // arrange
@@ -180,6 +185,32 @@ describe("rankMatch", () => {
 
       // act
       const searchRank = rankMatch([term], name, undefined);
+
+      // assert
+      assert.deepStrictEqual(searchRank, expectedRank);
+    });
+  }
+
+  for (const { occurrence, name } of [
+    {
+      occurrence: "an emoji with a variation selector",
+      name: `${String.fromCodePoint(0x26a1, 0xfe0f)}review`,
+    },
+    {
+      occurrence: "a combining mark after a space",
+      name: `c ${String.fromCodePoint(0x301)}review`,
+    },
+    {
+      occurrence: "a combining mark at the start of the text",
+      name: `${String.fromCodePoint(0x301)}review`,
+    },
+  ]) {
+    test(`RANK-03: review after ${occurrence} is a whole word`, () => {
+      // arrange
+      const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1 };
+
+      // act
+      const searchRank = rankMatch(["review"], name, undefined);
 
       // assert
       assert.deepStrictEqual(searchRank, expectedRank);
