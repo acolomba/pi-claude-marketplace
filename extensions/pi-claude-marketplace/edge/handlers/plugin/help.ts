@@ -8,13 +8,24 @@
 
 import { notifyUsageError, notifyUsageInfo } from "../../../shared/notification-dispatch.ts";
 import { tokenizeArgs } from "../../args.ts";
+import { DEFAULT_SEARCH_LIMIT } from "../../flag-catalog.ts";
 import { MARKETPLACE_USAGE, topLevelUsage } from "../../router.ts";
 
+import { SEARCH_USAGE } from "./search.ts";
 import { rejectUnknownFlag } from "./shared.ts";
 
 import type { SubcommandHandler } from "../../router.ts";
 
 const USAGE = "Usage: /claude:plugin help [marketplace]";
+
+const SEARCH_HELP = [
+  SEARCH_USAGE,
+  "  A plugin matches when each term is in its name or its description. Case does not matter.",
+  '  Quotes make a phrase one term: search "code review".',
+  "  A status flag keeps only the matches with that status, as list shows them.",
+  "  With two or more status flags, a match with any of those statuses stays.",
+  `  --limit <n> shows at most <n> matches, the best first. The default is ${DEFAULT_SEARCH_LIMIT}.`,
+].join("\n");
 
 export function makeHelpHandler(): SubcommandHandler {
   return (args, ctx, run): Promise<void> => {
@@ -36,6 +47,11 @@ export function makeHelpHandler(): SubcommandHandler {
 
     if (topic === "marketplace" || topic === "market") {
       notifyUsageInfo(ctx, run, MARKETPLACE_USAGE);
+      return Promise.resolve();
+    }
+
+    if (topic === "search") {
+      notifyUsageInfo(ctx, run, SEARCH_HELP);
       return Promise.resolve();
     }
 

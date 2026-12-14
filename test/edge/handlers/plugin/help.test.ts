@@ -5,6 +5,8 @@
 //     severity: with reload where the host takes later commands, without it
 //     where it does not (RELOADCMD-D1); only that arm reads the host
 //   - "marketplace" and "market" topics emit MARKETPLACE_USAGE at info severity
+//   - "search" topic emits the search usage and how search reads its terms and
+//     flags, with the default limit, at info severity (SCMD-01)
 //   - unknown topic emits usage error at error severity
 
 import assert from "node:assert/strict";
@@ -12,7 +14,9 @@ import { test } from "node:test";
 
 import { when } from "strong-mock";
 
+import { DEFAULT_SEARCH_LIMIT } from "../../../../extensions/pi-claude-marketplace/edge/flag-catalog.ts";
 import { makeHelpHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/help.ts";
+import { SEARCH_USAGE } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/search.ts";
 import {
   MARKETPLACE_USAGE,
   topLevelUsage,
@@ -22,6 +26,15 @@ import {
   createMachineNotificationBoundary,
   createNotificationBoundary,
 } from "../../notification-boundary.ts";
+
+const SEARCH_HELP = [
+  SEARCH_USAGE,
+  "  A plugin matches when each term is in its name or its description. Case does not matter.",
+  '  Quotes make a phrase one term: search "code review".',
+  "  A status flag keeps only the matches with that status, as list shows them.",
+  "  With two or more status flags, a match with any of those statuses stays.",
+  `  --limit <n> shows at most <n> matches, the best first. The default is ${DEFAULT_SEARCH_LIMIT}.`,
+].join("\n");
 
 for (const { topic, hasUI, host } of [
   { topic: "", hasUI: true, host: "a host that takes later commands" },
@@ -62,6 +75,19 @@ for (const topic of ["marketplace", "market"]) {
     verifyBoundary();
   });
 }
+
+test("help with 'search' topic emits the search usage and the default limit at info severity (SCMD-01)", async () => {
+  // arrange
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const helpHandler = makeHelpHandler();
+
+  // act
+  await helpHandler("search", ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(notifications, [{ message: SEARCH_HELP, severity: "info" }]);
+  verifyBoundary();
+});
 
 test("help with unknown topic emits usage error at error severity", async () => {
   // arrange
@@ -110,6 +136,7 @@ for (const mode of ["json", "rpc"] as const) {
     { topic: "help", usage: topLevelUsage({ hasUI }), readsHost: true },
     { topic: "marketplace", usage: MARKETPLACE_USAGE, readsHost: false },
     { topic: "market", usage: MARKETPLACE_USAGE, readsHost: false },
+    { topic: "search", usage: SEARCH_HELP, readsHost: false },
   ]) {
     test(`appends help for ${topic} in ${mode}`, async () => {
       // arrange

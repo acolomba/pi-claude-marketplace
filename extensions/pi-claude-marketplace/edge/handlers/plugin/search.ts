@@ -18,7 +18,8 @@ import { rejectUnknownFlag, statusFilterOptions, withParsedArgs } from "./shared
 
 import type { SubcommandHandler } from "../../router.ts";
 
-const USAGE =
+/** The usage line of search, which `help search` also prints. */
+export const SEARCH_USAGE =
   "Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]";
 
 const ACCEPTED_FLAGS = parseFlagNames("search");
@@ -81,28 +82,31 @@ function limitOf(limitValues: readonly (string | undefined)[]): number {
 
 /** Factory: returns the handler, which forwards the router's command run (D-05). */
 export function makeSearchHandler(): SubcommandHandler {
-  return withParsedArgs(parseArgs, USAGE, async (parsed, ctx, run): Promise<void> => {
+  return withParsedArgs(parseArgs, SEARCH_USAGE, async (parsed, ctx, run): Promise<void> => {
     const { terms, filterFlags, unknownFlags, limitValues } = scanSearchTokens(parsed.positional);
-    if (rejectUnknownFlag(unknownFlags, { ctx, run, usage: USAGE })) {
+    if (rejectUnknownFlag(unknownFlags, { ctx, run, usage: SEARCH_USAGE })) {
       return;
     }
 
     const limitError = limitValues.map(limitValueError).find((error) => error !== undefined);
     if (limitError !== undefined) {
-      notifyUsageError(ctx, run, { message: limitError, usage: USAGE });
+      notifyUsageError(ctx, run, { message: limitError, usage: SEARCH_USAGE });
       return;
     }
 
     if (terms.length === 0) {
       notifyUsageError(ctx, run, {
         message: "search requires at least one <term>.",
-        usage: USAGE,
+        usage: SEARCH_USAGE,
       });
       return;
     }
 
     if (terms.some((term) => term.trim() === "")) {
-      notifyUsageError(ctx, run, { message: "Search term must not be empty.", usage: USAGE });
+      notifyUsageError(ctx, run, {
+        message: "Search term must not be empty.",
+        usage: SEARCH_USAGE,
+      });
       return;
     }
 
