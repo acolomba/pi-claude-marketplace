@@ -438,3 +438,105 @@ approver and says the operator has not reviewed them.
 The one-time check under real Pi ran before the review fix changed the
 index file to two lines. The run did not repeat it. Phase 2's cucumber
 scenarios run the current format under real Pi.
+
+## Phase 2 (Search Command)
+
+### P2-DC-01 (Medium): a new output kind for the flat list
+
+The search prints one ranked list across marketplaces. The existing list
+output groups rows under a marketplace header, so the run added a new
+output kind, `plugin-search`. This costs edits in every closed list of
+kinds: the text renderer, the JSON form, the published JSON schema, and
+`docs/json-output.md`. The alternative, one block per marketplace, would
+have broken the single ranked order the operator asked for.
+
+### P2-DC-02 (Medium): how several terms rank
+
+With one term the order is: whole word in the name, part of a word in the
+name, whole word in the description, part of a word in the description.
+With several terms the run ranks by two counts: how many terms are found
+in the name, then how many are found as a whole word. A part-of-a-word
+match in the name ranks above a whole-word match in the description. The
+operator fixed "name beats description, whole word beats substring" but
+not how the two combine.
+
+### P2-DC-03 (Medium): equal matches are alphabetical
+
+Equal matches sort by plugin name, then marketplace, then scope (project
+first). An exact name match gets no boost: a search for `git` can print
+`a-git-helper` above `git`. A boost for an exact or shorter name is one
+more comparison and was left out because the requirements name only two
+ranking rules.
+
+### P2-DC-04: each hit shows its description
+
+A hit prints on two lines, the second being the description cut at 66
+characters, as `list` does. The search matches on the description, so
+hiding it would hide why a row matched. It doubles the height of the list.
+
+### P2-DC-05: the scope shows on every row
+
+`list` prints the scope once in the marketplace header. The flat list has
+no header, so every row carries `[user]` or `[project]`, also with
+`--scope`.
+
+### P2-DC-06 (Medium): each catalog is read through list's loader as well
+
+The search reads each catalog through the loader that `list` uses, then
+asks the index for candidates. This keeps the set of failed marketplaces
+identical in the two commands (including a catalog that declares another
+marketplace's name). In a fresh Pi process this costs a parse of the
+catalog on top of the index load. Later searches in the same process only
+check the file's size and time. The lazy alternative reads a catalog only
+when its index has a match. Phase 3 measures the cost.
+
+### P2-DC-07 (Medium): tags are not searched
+
+Claude Code's marketplace schema documents `tags` as "Free-form tags for
+search". The search reads only names and descriptions, as the operator
+decided. Claude Code has no search command; its panel filter is documented
+as "name or description" for installed plugins. How that filter matches and
+orders could not be read from the binary, and no live probe of the panel
+was run.
+
+### P2-DC-08: wording of the count line and of an empty search
+
+`Plugin search: 3 matched` and `Plugin search: nothing matched.` The first
+reuses the existing count line with a verb; the second follows `Apply:
+nothing to change.`
+
+### P2-DC-09: an unreadable catalog is an error row, and hides its plugins
+
+As in `list`: `⊘ name [scope] (failed)`, error severity, and no plugin of
+that marketplace shows, installed ones included. The search as a whole is
+then reported as an error even when other marketplaces gave results. A
+warning would fit the "carried out but short" rule better, but the two
+commands would then disagree about the same marketplace.
+
+### P2-DC-10: a dropped installed plugin matches by name only
+
+An installed plugin that its catalog no longer lists has no stored
+description, so only its name can match.
+
+### P2-DC-11: a term cannot start with two dashes
+
+`search "--force"` is refused as an unknown flag, quoted or not. An empty
+term (`""`) is a usage error.
+
+### P2-DC-12: help lists search from this phase on
+
+The roadmap puts the help entry in Phase 3. The run adds the one usage
+line now, so the working command is not hidden between the two phases.
+
+### P2-DC-13 (Medium): list's code is reshaped so search can share it
+
+The code that builds `list`'s rows is private to one module. The run
+changes it to accept a selection of plugin names, so `search` and `list`
+build rows through the same code and cannot disagree. This touches a
+central 900-line module; `list`'s tests and scenarios guard it.
+
+### P2-DC-14: what a whole word is
+
+A match is a whole word when the characters around it are not letters or
+digits. Hyphens and underscores split words, so `review` is a whole word
+in `code-review` and `code_review`.
