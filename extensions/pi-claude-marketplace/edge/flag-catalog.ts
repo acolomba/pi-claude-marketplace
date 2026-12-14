@@ -289,6 +289,9 @@ export const RESET_KEEP_DATA_FLAG = RESET_KEEP_DATA_FLAG_ENTRY.name;
 /** The standalone prune preview flag name. */
 export const DRY_RUN_FLAG = DRY_RUN_FLAG_ENTRY.name;
 
+/** SRCH-09: the rows that a search shows when the user gives no `--limit`. */
+export const DEFAULT_SEARCH_LIMIT = 20;
+
 /**
  * Ordered completion entries (name + description) for a verb -- the entries
  * flagged `complete: true`, in catalog order. `flagCompletions` spreads these

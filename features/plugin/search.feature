@@ -285,6 +285,59 @@ Feature: Plugin search
       Plugin search: 1 failure, 2 matched
       """
 
+  Scenario: A search shows the first 20 matches and says how many it did not show
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name      | version |
+      | review-01 | 1.0.0   |
+      | review-02 | 1.0.0   |
+      | review-03 | 1.0.0   |
+      | review-04 | 1.0.0   |
+      | review-05 | 1.0.0   |
+      | review-06 | 1.0.0   |
+      | review-07 | 1.0.0   |
+      | review-08 | 1.0.0   |
+      | review-09 | 1.0.0   |
+      | review-10 | 1.0.0   |
+      | review-11 | 1.0.0   |
+      | review-12 | 1.0.0   |
+      | review-13 | 1.0.0   |
+      | review-14 | 1.0.0   |
+      | review-15 | 1.0.0   |
+      | review-16 | 1.0.0   |
+      | review-17 | 1.0.0   |
+      | review-18 | 1.0.0   |
+      | review-19 | 1.0.0   |
+      | review-20 | 1.0.0   |
+      | review-21 | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search review" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ○ review-01@tools [user] v1.0.0 (available)
+      ○ review-02@tools [user] v1.0.0 (available)
+      ○ review-03@tools [user] v1.0.0 (available)
+      ○ review-04@tools [user] v1.0.0 (available)
+      ○ review-05@tools [user] v1.0.0 (available)
+      ○ review-06@tools [user] v1.0.0 (available)
+      ○ review-07@tools [user] v1.0.0 (available)
+      ○ review-08@tools [user] v1.0.0 (available)
+      ○ review-09@tools [user] v1.0.0 (available)
+      ○ review-10@tools [user] v1.0.0 (available)
+      ○ review-11@tools [user] v1.0.0 (available)
+      ○ review-12@tools [user] v1.0.0 (available)
+      ○ review-13@tools [user] v1.0.0 (available)
+      ○ review-14@tools [user] v1.0.0 (available)
+      ○ review-15@tools [user] v1.0.0 (available)
+      ○ review-16@tools [user] v1.0.0 (available)
+      ○ review-17@tools [user] v1.0.0 (available)
+      ○ review-18@tools [user] v1.0.0 (available)
+      ○ review-19@tools [user] v1.0.0 (available)
+      ○ review-20@tools [user] v1.0.0 (available)
+
+      Plugin search: 21 matched, 1 not shown
+      """
+
   Scenario: Pi's JSON mode gives the plugin-search payload
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with descriptions:

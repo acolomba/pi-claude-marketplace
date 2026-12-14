@@ -9,6 +9,7 @@
 import { searchPlugins } from "../../../orchestrators/plugin/operations.ts";
 import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { parseArgs } from "../../args.ts";
+import { DEFAULT_SEARCH_LIMIT } from "../../flag-catalog.ts";
 
 import { rejectUnknownFlag, withParsedArgs } from "./shared.ts";
 
@@ -41,6 +42,7 @@ export function makeSearchHandler(): SubcommandHandler {
       run,
       cwd: ctx.cwd,
       terms: parsed.positional,
+      limit: DEFAULT_SEARCH_LIMIT,
       ...(parsed.scope !== undefined && { scope: parsed.scope }),
     });
   });

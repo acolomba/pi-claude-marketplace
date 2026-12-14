@@ -1216,7 +1216,7 @@ test("searchPlugins matches through the bound file index store and writes the in
   const indexFile = await locationsFor("project", cwd).searchIndexFile("mp");
 
   // act
-  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd, terms: ["p1"] });
+  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd, terms: ["p1"], limit: 20 });
 
   // assert
   assert.deepStrictEqual(notifications, [
