@@ -653,3 +653,54 @@ After the check, the run edited the plans directly and did not send them
 back to the planner: the commit trailer (the plans named the wrong model),
 one statement about a failed catalog that was not exact, and a note on
 what to do if the dead-code gate reports a leftover export.
+
+### P2-DC-31: the whole-word test in the decisions was wrong
+
+The recorded decision named a pattern for "is this a letter or digit". On
+Node 26 that pattern gives the wrong answer for a letter outside the basic
+plane at the end of the text (checked: it returns false for U+1D400). The
+executor used an equivalent pattern that gives the right answer, with a
+test. The rule itself did not change.
+
+### P2-DC-32: a search for an empty term in the match module
+
+The scan from the research would loop forever on an empty term. The module
+now stops, and a test pins the result. No command path passes an empty
+term, because the command refuses it first.
+
+### P2-DC-33: a selection can change which scope shows a plugin
+
+`list` folds a plugin installed in the project under the user-scope
+marketplace. With a selection, a name the project side does not select
+drops out of that fold, and the user side can then show it as available.
+The search applies the same rule to both sides, so it does not happen
+there. The executor left the fold as it is; a later caller with a
+different rule per scope would see it.
+
+### P2-DC-34: three commits name a different co-author model
+
+The executor subagent for the output-kind plan ran on Opus 5.5, and its
+own session rule told it to sign commits with that model. So commits
+`894614cd`, `802f3059`, and `f276d608` carry `Co-Authored-By: Claude Opus
+5.5`, while every earlier commit of this branch carries `Claude Fable
+5.2` (also written by Opus subagents, under my instruction). History is
+not rewritten here, so the mix stays. From now on each executor signs
+with the model its own session names.
+
+### P2-DC-35: the JSON `id` of a search row whose name holds `@`
+
+The `id` of a search row comes from the code `list` uses. For a plugin
+whose name already holds `@`, the id is the bare name, as in `list`, and
+not `<name>@<marketplace>`. Plugin names with `@` are not valid in a
+catalog, so this should not occur in practice.
+
+### P2-DC-36: a failed catalog prints its header only
+
+In the search output, a failed catalog shows one header row. A clone
+note that `list` may print under such a header is not printed.
+
+### P2-DC-37: existing wire tests were re-pointed
+
+The new JSON kind sits in the middle of the schema's list, so five
+existing tests that read schema members by position now read the next
+position. No expectation changed.
