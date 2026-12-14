@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 01
 current_phase_name: Hook Runtime Foundation
 status: executing
-stopped_at: Completed 01-11-PLAN.md
-last_updated: "2026-12-14T20:35:21.480Z"
+stopped_at: Completed 01-07-PLAN.md
+last_updated: "2026-12-14T21:18:14.470Z"
 last_activity: 2026-12-14
-last_activity_desc: Plan 01-11 complete (one hook payload builder for both dispatch lanes)
-state_head: 4f6fea3852f266d366cd697842a001896d5aed15
+last_activity_desc: Plan 01-07 complete (the hook type mismatch reason on the enable, import, update, and convergence rows)
+state_head: 456f6afeaf848b281775af02872bb7e045dbf16e
 progress:
   total_phases: 17
   completed_phases: 0
   total_plans: 11
-  completed_plans: 9
+  completed_plans: 10
   percent: 0
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (Hook Runtime Foundation) — EXECUTING
-Plan: 10 of 11
+Plan: 11 of 11
 Status: Ready to execute
-Last activity: 2026-12-14 — Plan 01-11 complete (one hook payload builder for both dispatch lanes)
+Last activity: 2026-12-14 — Plan 01-07 complete (the hook type mismatch reason on the enable, import, update, and convergence rows)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -813,6 +813,7 @@ archived milestone artifacts.
 | Phase 01 P06 | 29 min | 2 tasks | 15 files |
 | Phase 01 P08 | 17 min | 2 tasks | 8 files |
 | Phase 01 P11 | 18 min | 2 tasks | 6 files |
+| Phase 01 P07 | 25 min | 3 tasks | 17 files |
 
 ## Decisions
 
@@ -1064,6 +1065,9 @@ archived milestone artifacts.
 - [Phase 01]: HTYP-01 / D-RG1-02: info notes each hook whose type Claude Code does not run on its event, after the other file notes, in declaration order, with the sentence of the debug line (hookTypeMismatchText)
 - [Phase 01]: HTYP-01 / RSTA-04: installed info reads the note from the current hooks file with no state.json field; a warm installed git plugin that resolves partially-available keeps its record facts and gets no hook note (known limit, pinned by a unit test)
 - [Phase 01]: buildPayload in bridges/hooks/hook-payload.ts is the one payload builder of both dispatch lanes; it keeps its name and WR-03 debug text, and the async-rewake lane now writes the WR-03 line (HTYP-01)
+- [Phase 01]: The enable and update families name {hook type mismatch} right after {orphan rewake} and move no severity channel (HTYP-01, D-RG1-02)
+- [Phase 01]: The update parse writes the hook type mismatch debug line before its early return, so a version whose only hooks are of the third result still logs them; reinstall shares that parse (HTYP-01)
+- [Phase 01]: The reinstall row names neither {orphan rewake} nor {hook type mismatch}; info names the hook (HTYP-01)
 
 ### mcp-4 decisions
 
@@ -1469,8 +1473,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-14T20:35:21.311Z
-Stopped at: Completed 01-11-PLAN.md
+Last session: 2026-12-14T21:18:14.312Z
+Stopped at: Completed 01-07-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

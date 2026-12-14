@@ -219,7 +219,7 @@ None -- no security-relevant surface outside the plan's `<threat_model>` was int
 
 ## Next Phase Readiness
 
-Every command that materializes a plugin with a hook of the third result now names it on its row, except reinstall, which names neither signal. The orchestrator's full `npm run check` after this wave is the next gate. 01-08 (`info`) and 01-09 (docs) are already summarized.
+Every command that materializes a plugin with a hook of the third result now names it on its row, except reinstall, which names neither signal. The orchestrator's full `npm run check` after this wave is the next gate. 01-09 (the decision rows and the docs, wave 5) is the last plan of the phase. HTYP-01 stays open in REQUIREMENTS.md until 01-09 has its summary (`requirements.ready-ids` reports it blocked).
 
 ## Self-Check: PASSED
 
