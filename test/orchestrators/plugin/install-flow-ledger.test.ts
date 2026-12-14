@@ -11715,6 +11715,88 @@ test("SURF-05: installPlugin of a hooks-declaring plugin with rewakeMessage AND 
   });
 });
 
+for (const { title, hooksJson, partial, row } of [
+  {
+    title: "names one hook type mismatch on the installed row of a plugin with two",
+    hooksJson: {
+      SessionStart: [
+        { hooks: [{ type: "prompt", prompt: "Check the session." }] },
+        { matcher: "startup", hooks: [{ type: "agent", prompt: "Check again." }] },
+      ],
+    },
+    partial: false,
+    row: "  ● helper v0.0.1 (installed) {hook type mismatch}",
+  },
+  {
+    title: "names the hook type mismatch after the orphan rewake",
+    hooksJson: {
+      SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+      PreToolUse: [
+        {
+          matcher: "",
+          hooks: [{ type: "command", command: "echo orphan", rewakeMessage: "wake me" }],
+        },
+      ],
+    },
+    partial: false,
+    row: "  ● helper v0.0.1 (installed) {orphan rewake, hook type mismatch}",
+  },
+  {
+    title: "names the hook type mismatch before the dropped kind on the partially-installed row",
+    hooksJson: {
+      SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+      PreToolUse: [
+        { matcher: "Bash", hooks: [{ type: "command", command: "echo kept" }] },
+        { matcher: "[", hooks: [{ type: "command", command: "echo drop" }] },
+      ],
+    },
+    partial: true,
+    row: "  ◉ helper v0.0.1 (partially-installed) {hook type mismatch, unsupported hooks}",
+  },
+]) {
+  test(`HTYP-01 / D-RG1-02: installPlugin ${title}`, async () => {
+    await withHermeticHome(async ({ installPlugin }) => {
+      const cwd = await mkdtemp(path.join(tmpdir(), "install-htyp01-"));
+      try {
+        // arrange
+        await mkdir(locationsFor("project", cwd).extensionRoot, { recursive: true });
+        await seedPathMarketplaceWithPlugin({
+          cwd,
+          marketplaceRoot: path.join(cwd, "mp-src"),
+          marketplaceName: "mp",
+          pluginName: "helper",
+          hooksJson,
+        });
+        const { ctx, run, notifications } = makeCtx();
+
+        // act
+        await installPlugin({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          marketplace: "mp",
+          plugin: "helper",
+          partial,
+        });
+
+        // assert
+        assert.deepStrictEqual(
+          notifications.map(({ message, severity }) => ({ message, severity })),
+          [
+            {
+              severity: undefined,
+              message: `● mp [project]\n${row}\n\n/reload to pick up changes`,
+            },
+          ],
+        );
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
+
 // ───────────────────────────────────────────────────────────────────────────
 // FORCE-01/03/04/05 -- `--partial` degrade gate selection
 // ───────────────────────────────────────────────────────────────────────────

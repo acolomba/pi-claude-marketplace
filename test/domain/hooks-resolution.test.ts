@@ -282,6 +282,81 @@ test("flags orphan rewake fields only in the retained hook subset", async () => 
   });
 });
 
+test("HTYP-01: records a type mismatch without marking hooks unsupported or materializable", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const contents = JSON.stringify({
+    SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+  });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution },
+    dependencies(contents),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: [],
+    unsupported: [],
+    notes: [],
+    hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+  });
+});
+
+test("HTYP-01: keeps a command hook supported beside a type mismatch", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const contents = JSON.stringify({
+    SessionStart: [
+      { matcher: "startup", hooks: [{ type: "prompt", prompt: "Check the session." }] },
+    ],
+    UserPromptSubmit: [{ hooks: [{ type: "command", command: "echo guard" }] }],
+  });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution },
+    dependencies(contents),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hookTypeMismatches: [{ event: "SessionStart", matcher: "startup", handlerType: "prompt" }],
+    hooksConfigPath: path.join("hooks", "hooks.json"),
+  });
+});
+
+test("HTYP-01: reports a dropped http hook as unsupported and still records the type mismatch", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const contents = JSON.stringify({
+    SessionStart: [{ hooks: [{ type: "agent", prompt: "Check the session." }] }],
+    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "http", url: "http://127.0.0.1:9/hook" }] }],
+  });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution },
+    dependencies(contents),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: [],
+    unsupported: ["hooks"],
+    notes: [],
+    droppedHooks: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "http" }],
+    hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "agent" }],
+  });
+});
+
 test("repeated resolutions are observationally identical", async () => {
   // arrange
   const contents = JSON.stringify({

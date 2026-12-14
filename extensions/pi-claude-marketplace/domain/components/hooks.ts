@@ -60,7 +60,7 @@ import {
 import { HOOKS_VALIDATOR, type HookHandlerEntry, type HooksConfig } from "./hooks/schema.ts";
 
 export { parseMatcher, parseNameMatcher, type ParsedMatcher } from "./hooks/matcher.ts";
-export type { DroppedHook } from "./hooks/partition.ts";
+export type { DroppedHook, MismatchedHook } from "./hooks/partition.ts";
 export type { HookHandlerEntry, HooksConfig } from "./hooks/schema.ts";
 
 import type { ClaudeHookEvent, HookSummaryEntry } from "../../shared/concerns/hooks.ts";

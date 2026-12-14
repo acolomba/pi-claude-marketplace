@@ -190,6 +190,9 @@ function materializableFields(
       declaredUserConfig: partial.declaredUserConfig,
     }),
     ...(partial.orphanRewake !== undefined && { orphanRewake: partial.orphanRewake }),
+    ...(partial.hookTypeMismatches !== undefined && {
+      hookTypeMismatches: partial.hookTypeMismatches,
+    }),
     ...(partial.droppedHooks !== undefined && { droppedHooks: partial.droppedHooks }),
     ...(partial.droppedMcpServers !== undefined && {
       droppedMcpServers: partial.droppedMcpServers,

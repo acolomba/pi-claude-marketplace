@@ -44,6 +44,19 @@ void (true satisfies AssertTrue<
 void (true satisfies AssertTrue<
   [ExpectedDroppedHook] extends [ResolvedDroppedHook] ? true : false
 >);
+// HTYP-01: a type mismatch names its event, its matcher, and its handler type.
+type ResolvedMismatchedHook = NonNullable<ResolvedPluginInstallable["hookTypeMismatches"]>[number];
+interface ExpectedMismatchedHook {
+  event: string;
+  matcher: string;
+  handlerType: string;
+}
+void (true satisfies AssertTrue<
+  [ResolvedMismatchedHook] extends [ExpectedMismatchedHook] ? true : false
+>);
+void (true satisfies AssertTrue<
+  [ExpectedMismatchedHook] extends [ResolvedMismatchedHook] ? true : false
+>);
 
 const installableExample = {
   state: "installable",
@@ -140,6 +153,11 @@ void partialExample;
 void ({ ...installableExample, mcpBundle: true } satisfies ResolvedPlugin);
 // @ts-expect-error the bundle flag is absent when no bundle was read.
 void ({ ...installableExample, mcpBundle: false } satisfies ResolvedPlugin);
+// HTYP-01 / D-RG1-02: an installable arm may carry type mismatches.
+void ({
+  ...installableExample,
+  hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+} satisfies ResolvedPlugin);
 // D-PG10-23: a materializable arm may carry the declared option schema, and
 // the unavailable arm never does.
 void ({

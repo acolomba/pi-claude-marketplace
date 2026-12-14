@@ -1205,6 +1205,83 @@ describe("resolveStrict", () => {
     }
   });
 
+  test("HTYP-01 / D-RG1-02: a plugin whose only hook is a type mismatch resolves installable with its mismatches", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          SessionStart: [
+            { matcher: "startup", hooks: [{ type: "prompt", prompt: "Check the session." }] },
+            { hooks: [{ type: "http", url: "http://127.0.0.1:9/hook" }] },
+          ],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.strictEqual(resolvedPlugin.state, "installable");
+    if (resolvedPlugin.state === "installable") {
+      assert.deepStrictEqual(resolvedPlugin.unsupported, []);
+      assert.deepStrictEqual(resolvedPlugin.hookTypeMismatches, [
+        { event: "SessionStart", matcher: "startup", handlerType: "prompt" },
+        { event: "SessionStart", matcher: "", handlerType: "http" },
+      ]);
+    }
+  });
+
+  test("HTYP-01: a partially-available plugin carries its type mismatches", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          SessionStart: [{ hooks: [{ type: "agent", prompt: "Check the session." }] }],
+          PreToolUse: [
+            { matcher: "Bash", hooks: [{ type: "command", command: "echo kept" }] },
+            { matcher: "[", hooks: [{ type: "command", command: "echo drop" }] },
+          ],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.strictEqual(resolvedPlugin.state, "partially-available");
+    if (resolvedPlugin.state === "partially-available") {
+      assert.deepStrictEqual(resolvedPlugin.hookTypeMismatches, [
+        { event: "SessionStart", matcher: "", handlerType: "agent" },
+      ]);
+    }
+  });
+
+  test("HTYP-01: a plugin with no type mismatch resolves without the mismatch key", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          SessionStart: [{ hooks: [{ type: "command", command: "echo ok" }] }],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.strictEqual(resolvedPlugin.state, "installable");
+    assert.strictEqual(Object.hasOwn(resolvedPlugin, "hookTypeMismatches"), false);
+  });
+
   // HOOK-01 regression guard: absent hooks/hooks.json + no entry/manifest
   // declaration -> installable: true and hooks NOT in supported. This is the
   // no-hooks happy path; the supported-side convention probe must not invent

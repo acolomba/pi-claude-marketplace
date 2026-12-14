@@ -2,7 +2,12 @@ import { homedir } from "node:os";
 import path from "node:path";
 
 import { resolveContainedComponentPath, type ComponentPathResolution } from "./component-paths.ts";
-import { parseHooksConfig, type DroppedHook, type HooksConfig } from "./components/hooks.ts";
+import {
+  parseHooksConfig,
+  type DroppedHook,
+  type HooksConfig,
+  type MismatchedHook,
+} from "./components/hooks.ts";
 
 import type { StatKindReader } from "./resolver-types.ts";
 
@@ -12,6 +17,12 @@ export interface HooksResolution extends Pick<ComponentPathResolution, "supporte
   hooksConfigPath?: string;
   orphanRewake?: boolean;
   droppedHooks?: DroppedHook[];
+  /**
+   * HTYP-01 / D-RG1-02: hooks whose type Claude Code does not run on their
+   * event, in declaration order. They are not unsupported, so they never move
+   * the plugin to `partially-available`.
+   */
+  hookTypeMismatches?: MismatchedHook[];
   /** Set when a hooks file declares a hooks module. */
   declaresHookModule?: boolean;
 }
@@ -19,6 +30,7 @@ export interface HooksResolution extends Pick<ComponentPathResolution, "supporte
 interface ResolvedHooksConfig {
   readonly value: HooksConfig;
   readonly dropped: readonly DroppedHook[];
+  readonly mismatched: readonly MismatchedHook[];
   readonly declaresModule: boolean;
 }
 
@@ -52,6 +64,7 @@ async function readHooksConfig(
     value: {
       value: parsed.value,
       dropped: parsed.dropped,
+      mismatched: parsed.mismatched,
       declaresModule: parsed.declaresModule,
     },
   };
@@ -209,6 +222,10 @@ function recordHooksConfig(resolution: HooksResolution, hooks: ResolvedHooksConf
   if (hooks.dropped.length > 0) {
     resolution.unsupported.push("hooks");
     resolution.droppedHooks = [...hooks.dropped];
+  }
+
+  if (hooks.mismatched.length > 0) {
+    resolution.hookTypeMismatches = [...hooks.mismatched];
   }
 
   if (Object.keys(hooks.value).length > 0) {

@@ -1,4 +1,4 @@
-import type { DroppedHook } from "./components/hooks.ts";
+import type { DroppedHook, MismatchedHook } from "./components/hooks.ts";
 import type { DroppedMcpServer } from "./mcp-server-features.ts";
 import type { GitHubSource, GitSubdirSource, PathSource, UrlSource } from "./source.ts";
 import type { UserConfigSchema } from "./user-config.ts";
@@ -96,6 +96,24 @@ type DroppedHookArmKeysDrift =
 
 type DroppedHookArmKeysCheck = AssertTrue<[true] extends [DroppedHookArmKeysDrift] ? true : false>;
 
+type MismatchedHookSchema = Type.TObject<{
+  event: Type.TString;
+  matcher: Type.TString;
+  handlerType: Type.TString;
+}>;
+
+type MismatchedHookDriftCheck = AssertTrue<
+  MismatchedHook extends Type.Static<MismatchedHookSchema> ? true : false
+>;
+
+type MismatchedHookKeysCheck = AssertTrue<
+  [keyof MismatchedHook] extends [keyof Type.Static<MismatchedHookSchema>]
+    ? [keyof Type.Static<MismatchedHookSchema>] extends [keyof MismatchedHook]
+      ? true
+      : false
+    : false
+>;
+
 type DroppedMcpServerSchema = Type.TObject<{
   server: Type.TString;
   feature: Type.TUnion<
@@ -180,6 +198,15 @@ interface MaterializableFields {
     Type.TArray<
       [DroppedHookDriftCheck, DroppedHookArmKeysCheck] extends [true, true]
         ? DroppedHookSchema
+        : never
+    >
+  >;
+  // HTYP-01 / D-RG1-02: the hooks whose type Claude Code does not run on their
+  // event, in declaration order, present only when there is at least one.
+  hookTypeMismatches: Type.TOptional<
+    Type.TArray<
+      [MismatchedHookDriftCheck, MismatchedHookKeysCheck] extends [true, true]
+        ? MismatchedHookSchema
         : never
     >
   >;

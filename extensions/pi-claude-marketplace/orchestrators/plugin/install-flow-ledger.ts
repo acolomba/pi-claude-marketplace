@@ -484,6 +484,12 @@ function composeInstalledRow(installCtx: InstallLedgerSummary, probe: SoftDepSta
     reasons.push("orphan rewake");
   }
 
+  // D-RG1-02: `{hook type mismatch}` likewise fires once per plugin, at
+  // severity info, however many hooks the resolver recorded.
+  if ((installCtx.resolved.hookTypeMismatches?.length ?? 0) > 0) {
+    reasons.push("hook type mismatch");
+  }
+
   reasons.push(...malformedRowReasons(installCtx));
 
   // SEV-01: a declared-but-unloaded soft-dep companion silently degrades an

@@ -58,3 +58,27 @@ Feature: Hook handler types
       | plugin status                  | unavailable                                                      |
       | plugin version                 | 1.0.0                                                            |
       | severity                       | info                                                             |
+
+  Scenario: Installing a plugin with a prompt hook on SessionStart names the hook type mismatch without --partial
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "SessionStart": [{ "hooks": [{ "type": "prompt", "prompt": "Check the session." }] }],
+          "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "true" }] }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons            | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | hook type mismatch | project | 1.0.0   |
