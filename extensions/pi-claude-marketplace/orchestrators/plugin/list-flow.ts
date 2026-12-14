@@ -188,12 +188,22 @@ export interface PluginListPayloadOptions {
    * any row of that record; `manifest` is undefined when the record's catalog
    * did not load. A caller that passes none gets every row, which is what
    * `list`, `browse`, and the LLM list tool do.
+   *
+   * SRCH-09: the call also names its row candidates, the rows the source
+   * composes for this record when they are selected, in compose order: the
+   * installed records first, then the catalog entries the block offers. A
+   * caller can rank them before it selects.
    */
   readonly select?: (input: {
     readonly pluginScope: Scope;
     readonly mpName: string;
     readonly mpRecord: ExtensionState["marketplaces"][string];
     readonly manifest: MarketplaceManifest | undefined;
+    readonly candidates: readonly {
+      readonly name: string;
+      readonly description: string | undefined;
+      readonly installed: boolean;
+    }[];
   }) => Promise<ReadonlySet<string>>;
 }
 
@@ -317,24 +327,69 @@ type ListReason =
   | "unreadable"
   | "unparseable";
 
+type RowCandidate = Parameters<
+  NonNullable<PluginListPayloadOptions["select"]>
+>[0]["candidates"][number];
+
+/**
+ * The catalog entries a block offers as rows: none for the fold's clone,
+ * whose folded rows are installed ones only (WR-02), or every entry that is
+ * neither installed nor excluded.
+ */
+type CatalogOffer =
+  | { readonly kind: "none" }
+  | { readonly kind: "uninstalled"; readonly excluding: ReadonlySet<string> };
+
+interface SelectionRecord {
+  readonly pluginScope: Scope;
+  readonly mpName: string;
+  readonly mpRecord: ExtensionState["marketplaces"][string];
+  readonly scopedManifest: ScopedManifest;
+  readonly catalogOffer: CatalogOffer;
+}
+
+/** SRCH-09: the rows `enumerateMarketplacePlugins` composes when every name is selected. */
+function rowCandidatesOf(record: SelectionRecord): RowCandidate[] {
+  const { mpRecord, scopedManifest, catalogOffer } = record;
+  const installedNames = Object.keys(mpRecord.plugins);
+  const candidates: RowCandidate[] = installedNames.map((name) => {
+    const lookup = manifestLookupFor(scopedManifest, name);
+    return {
+      name,
+      description: lookup.kind === "declared" ? lookup.entry.description : undefined,
+      installed: true,
+    };
+  });
+  if (!scopedManifest.ok || catalogOffer.kind === "none") {
+    return candidates;
+  }
+
+  const installed = new Set(installedNames);
+  for (const entry of scopedManifest.manifest.plugins) {
+    if (!installed.has(entry.name) && !catalogOffer.excluding.has(entry.name)) {
+      candidates.push({ name: entry.name, description: entry.description, installed: false });
+    }
+  }
+
+  return candidates;
+}
+
 /** SPD-01: the caller's selection for one marketplace record, as a name predicate. */
 async function selectionOf(
   opts: PluginListPayloadOptions,
-  record: {
-    readonly pluginScope: Scope;
-    readonly mpName: string;
-    readonly mpRecord: ExtensionState["marketplaces"][string];
-    readonly scopedManifest: ScopedManifest;
-  },
+  record: SelectionRecord,
 ): Promise<(name: string) => boolean> {
   if (opts.select === undefined) {
     return () => true;
   }
 
-  const { scopedManifest, ...input } = record;
+  const { pluginScope, mpName, mpRecord, scopedManifest } = record;
   const picked = await opts.select({
-    ...input,
+    pluginScope,
+    mpName,
+    mpRecord,
     manifest: scopedManifest.ok ? scopedManifest.manifest : undefined,
+    candidates: rowCandidatesOf(record),
   });
   return (name) => picked.has(name);
 }
@@ -611,6 +666,7 @@ async function computeOrphanFold(
     mpName,
     mpRecord: projectMp,
     scopedManifest: projectScopedManifest,
+    catalogOffer: { kind: "none" },
   });
   const projectSideRows = await enumerateMarketplacePlugins({
     opts,
@@ -649,7 +705,7 @@ async function buildMarketplaceMessage(args: {
     autoupdate,
     scopeConfig,
     extraPlugins,
-    excludeFromAvailable,
+    excludeFromAvailable = new Set<string>(),
   } = args;
   // Bind the WHOLE load result once: the same value feeds the failed-header
   // guard below and the enumeration's absence gate (D-95-04).
@@ -684,7 +740,13 @@ async function buildMarketplaceMessage(args: {
     pluginScope: mpScope,
     marketplaceScope: mpScope,
     scopedManifest,
-    selected: await selectionOf(opts, { pluginScope: mpScope, mpName, mpRecord, scopedManifest }),
+    selected: await selectionOf(opts, {
+      pluginScope: mpScope,
+      mpName,
+      mpRecord,
+      scopedManifest,
+      catalogOffer: { kind: "uninstalled", excluding: excludeFromAvailable },
+    }),
     pluginScopeConfig: scopeConfig,
     excludeFromAvailable,
   });

@@ -111,6 +111,26 @@ function available(name: string, reasons?: SearchRow["reasons"]): SearchRow {
   };
 }
 
+type RowCandidates = Parameters<
+  NonNullable<Parameters<typeof loadPluginListPayload>[0]["select"]>
+>[0]["candidates"];
+
+/** The candidates `list`'s row source names for a seeded record, in compose order. */
+function candidatesOf(seeded: SeededRecord): RowCandidates {
+  const installedNames = seeded.installed ?? [];
+  const entries = seeded.manifest?.plugins ?? [];
+  return [
+    ...installedNames.map((name) => ({
+      name,
+      description: entries.find((entry) => entry.name === name)?.description,
+      installed: true,
+    })),
+    ...entries
+      .filter((entry) => !installedNames.includes(entry.name))
+      .map((entry) => ({ name: entry.name, description: entry.description, installed: false })),
+  ];
+}
+
 /**
  * Stands in for `list`'s row source: it asks the selection once per record,
  * records the names each call selects, composes the given rows of the
@@ -144,6 +164,7 @@ function createRowSource(
         mpName: seeded.mpName,
         mpRecord: recordOf(seeded),
         manifest: seeded.manifest,
+        candidates: candidatesOf(seeded),
       });
       picks.push(picked);
       blocks.push({
