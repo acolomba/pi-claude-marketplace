@@ -31,6 +31,7 @@ import { resolveCommandError } from "./notification-command-error.ts";
 import {
   composeMarketplaceCloneLines,
   composePluginLines,
+  composePluginSearchBody,
   composeReconcileAppliedBody,
   formatEnvelopeArguments,
   formatRawSurface,
@@ -112,6 +113,7 @@ function isStructuredOutcome(presentation: NotificationPresentation): boolean {
     case "prune-empty":
     case "prune-committed-warning":
     case "reconcile-applied-cascade":
+    case "plugin-search":
       return true;
   }
 }
@@ -581,6 +583,8 @@ function formatPresentationBody(presentation: NotificationPresentation): string 
       return formatCascadePresentation(presentation);
     case "reconcile-applied-cascade":
       return composeReconcileAppliedBody(presentation.marketplaces);
+    case "plugin-search":
+      return composePluginSearchBody(presentation.marketplaces);
     case "marketplace-info":
       return renderMarketplaceInfo(presentation.message);
     case "plugin-info":

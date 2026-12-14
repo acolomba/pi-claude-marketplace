@@ -323,6 +323,83 @@ test("accepts a reconcile-applied payload that carries every field its member de
   assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
 });
 
+/** A valid plugin-search payload with one match and one failed catalog. */
+function pluginSearchPayload(row: Record<string, unknown>): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "command", commandId: "plugin search", invocationId: "test-run" },
+    kind: "plugin-search",
+    severity: "error",
+    summary: "A marketplace operation has failed.",
+    needsReload: false,
+    tally: {
+      label: "Plugin search",
+      failures: 1,
+      warnings: 0,
+      success: { count: 1, verb: "matched" },
+    },
+    plugins: [row],
+    marketplaces: [{ name: "broken", scope: "user", status: "failed", plugins: [] }],
+  };
+}
+
+const SEARCH_ROW_FIELDS = {
+  status: "available",
+  name: "alpha",
+  id: "alpha@official",
+  reasons: [],
+  description: "Alpha tools",
+  marketplace: "official",
+  scope: "project",
+};
+
+for (const { title, row, expectedValid } of [
+  {
+    title: "accepts a plugin-search payload with a full search row",
+    row: SEARCH_ROW_FIELDS,
+    expectedValid: true,
+  },
+  {
+    title: "SROW-04: rejects a search row without scope",
+    row: Object.fromEntries(Object.entries(SEARCH_ROW_FIELDS).filter(([key]) => key !== "scope")),
+    expectedValid: false,
+  },
+  {
+    title: "SROW-04: rejects a search row without marketplace",
+    row: Object.fromEntries(
+      Object.entries(SEARCH_ROW_FIELDS).filter(([key]) => key !== "marketplace"),
+    ),
+    expectedValid: false,
+  },
+  {
+    title: "SROW-04: rejects a search row with a field the schema does not declare",
+    row: { ...SEARCH_ROW_FIELDS, rank: 1 },
+    expectedValid: false,
+  },
+]) {
+  test(title, () => {
+    // arrange
+    const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+    // act
+    const valid = validator.Check(pluginSearchPayload(row));
+
+    // assert
+    assert.strictEqual(valid, expectedValid);
+  });
+}
+
+test("rejects a plugin-search payload with a field the schema does not declare", () => {
+  // arrange
+  const payload = { ...pluginSearchPayload(SEARCH_ROW_FIELDS), noOp: true };
+
+  // act
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.strictEqual(valid, false);
+});
+
 test("rejects noOp on a reconcile-applied payload", () => {
   // arrange
   const payload = { ...reconcileAppliedPayload(), noOp: true };
@@ -368,7 +445,7 @@ test("APL-04 / D-14: rejects needsApply on a reconcile-applied payload", () => {
   assert.strictEqual(valid, false);
 });
 
-const ASYNC_REWAKE_SUMMARY_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[14];
+const ASYNC_REWAKE_SUMMARY_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[15];
 
 function diagnosticPayload(): Record<string, unknown> {
   return {
@@ -482,7 +559,7 @@ test("rejects an async-rewake-summary payload that carries summary", () => {
   assert.strictEqual(valid, false);
 });
 
-const HOOK_NOTICE_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[20];
+const HOOK_NOTICE_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[21];
 
 function hookNoticePayload(): Record<string, unknown> {
   return {
@@ -526,7 +603,7 @@ test("D-CF5-14: rejects a hook-notice payload that carries summary in place of t
   assert.strictEqual(valid, false);
 });
 
-const RELOAD_STARTED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[21];
+const RELOAD_STARTED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[22];
 
 function reloadStartedPayload(): Record<string, unknown> {
   return {
@@ -567,7 +644,7 @@ test("RELOADCMD-D1: rejects a reload-started payload that carries a field beyond
   assert.strictEqual(valid, false);
 });
 
-const STATE_GENERATION_SKIPPED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[22];
+const STATE_GENERATION_SKIPPED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[23];
 
 function stateGenerationSkippedPayload(): Record<string, unknown> {
   return {
@@ -607,7 +684,7 @@ test("GEN-02: rejects a state-generation-skipped payload with an empty found val
   assert.strictEqual(valid, false);
 });
 
-const STATE_GENERATION_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[23];
+const STATE_GENERATION_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[24];
 
 function stateGenerationRefusedPayload(): Record<string, unknown> {
   return {

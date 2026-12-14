@@ -1789,6 +1789,144 @@ test("emits a reconcile-applied payload without a tally and with its summary", (
   });
 });
 
+test("SROW-04: emits one search row per match in message order and only the failed catalogs", () => {
+  // arrange
+  const presentation: NotificationPresentation = {
+    kind: "plugin-search",
+    envelope: {
+      severity: "error",
+      summary: "A marketplace operation has failed.",
+      needsReload: false,
+      needsApply: false,
+      noOp: false,
+      tally: {
+        label: "Plugin search",
+        failures: 1,
+        warnings: 0,
+        success: { count: 2, verb: "matched" },
+      },
+    },
+    marketplaces: [
+      {
+        name: "zeta",
+        scope: "project",
+        plugins: [{ status: "available", name: "zulu", reasons: [], description: "Zulu tools" }],
+      },
+      {
+        name: "broken",
+        scope: "user",
+        status: "failed",
+        severity: "error",
+        reasons: ["unreadable"],
+        plugins: [],
+      },
+      {
+        name: "alpha",
+        scope: "user",
+        plugins: [
+          {
+            status: "installed",
+            name: "able",
+            version: "1.0.0",
+            severity: "info",
+            needsReload: false,
+            reasons: [],
+          },
+        ],
+      },
+    ],
+  };
+  const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+  // act
+  const payload = toWirePayload(presentation, {
+    kind: "command",
+    commandId: "plugin search",
+    invocationId: "test-run",
+  });
+
+  // assert
+  assert.deepStrictEqual(payload, {
+    schemaVersion: 1,
+    kind: "plugin-search",
+    origin: { kind: "command", commandId: "plugin search", invocationId: "test-run" },
+    severity: "error",
+    summary: "A marketplace operation has failed.",
+    needsReload: false,
+    tally: {
+      label: "Plugin search",
+      failures: 1,
+      warnings: 0,
+      success: { count: 2, verb: "matched" },
+    },
+    plugins: [
+      {
+        status: "available",
+        name: "zulu",
+        id: "zulu@zeta",
+        reasons: [],
+        description: "Zulu tools",
+        marketplace: "zeta",
+        scope: "project",
+      },
+      {
+        status: "installed",
+        name: "able",
+        id: "able@alpha",
+        reasons: [],
+        scope: "user",
+        version: "1.0.0",
+        marketplace: "alpha",
+      },
+    ],
+    marketplaces: [
+      { name: "broken", scope: "user", status: "failed", reasons: ["unreadable"], plugins: [] },
+    ],
+  });
+  assert.ok(validator.Check(payload));
+});
+
+test("NFR-9: a search row names its marketplace with the credentials redacted", () => {
+  // arrange
+  const presentation = presentNotification(runWithNothingLoaded(), {
+    kind: "plugin-search",
+    marketplaces: [
+      {
+        name: "https://alice:s3cret@github.com/o/r.git",
+        scope: "user",
+        plugins: [{ status: "available", name: "alpha", severity: "info" }],
+      },
+    ],
+  });
+
+  // act
+  const payload = toWirePayload(presentation, {
+    kind: "command",
+    commandId: "plugin search",
+    invocationId: "test-run",
+  });
+
+  // assert
+  assert.deepStrictEqual(payload, {
+    schemaVersion: 1,
+    kind: "plugin-search",
+    origin: { kind: "command", commandId: "plugin search", invocationId: "test-run" },
+    severity: "info",
+    needsReload: false,
+    plugins: [
+      {
+        status: "available",
+        name: "alpha",
+        id: "alpha@https://***@github.com/o/r.git",
+        reasons: [],
+        marketplace: "https://***@github.com/o/r.git",
+        scope: "user",
+      },
+    ],
+    marketplaces: [],
+  });
+});
+
 test("emits noOp true with no tally and no reload for an update no-op presentation", () => {
   // arrange
   const presentation = presentUpdateNoOp(

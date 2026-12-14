@@ -1382,6 +1382,19 @@ export interface ReconcileAppliedCascadeMessage {
   readonly cardinality?: "single" | "plural";
 }
 
+/**
+ * The result of a plugin search, in rank order (SROW-01, SRCH-06). Each match
+ * is a block of one plugin row, named for its marketplace and scope; each
+ * catalog that could not be read is a block with `status: "failed"` and no row.
+ */
+export interface PluginSearchMessage {
+  readonly kind: "plugin-search";
+  readonly marketplaces: readonly MarketplaceNotificationMessage[];
+  readonly label?: string;
+  readonly cardinality?: "single" | "plural";
+  readonly tally?: { readonly verb: string; readonly count: number };
+}
+
 /** Complete discriminated union accepted by the notification dispatcher. */
 export type NotificationMessage =
   | CascadeNotificationMessage
@@ -1393,7 +1406,8 @@ export type NotificationMessage =
   | ReconcilePendingEmptyMessage
   | PruneEmptyMessage
   | PruneCommittedWarningMessage
-  | ReconcileAppliedCascadeMessage;
+  | ReconcileAppliedCascadeMessage
+  | PluginSearchMessage;
 
 /**
  * AFILE-04 / AFILE-02: one fact about an MCP config file that a command

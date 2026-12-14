@@ -1071,6 +1071,37 @@ export function composeReconcileAppliedBody(marketplaces: readonly ResolvedMarke
 }
 
 /**
+ * SROW-01 / SROW-03 / SRCH-06 / SRCH-08: the body of a plugin search. A block
+ * whose status is `failed` is a catalog that could not be read; every other
+ * block holds one match. Each match prints at column 0 as
+ * `<plugin>@<marketplace> [<scope>]` with `list`'s tokens and the lines `list`
+ * prints under its row, in message order; the failed headers follow after a
+ * blank line. Only a result with neither prints the no-match line, so an
+ * unreadable catalog never reads as a clean miss.
+ */
+export function composePluginSearchBody(marketplaces: readonly ResolvedMarketplace[]): string {
+  const matchLines = marketplaces
+    .filter((mp) => mp.status !== "failed")
+    .flatMap((mp) => composeSearchMatchLines(mp));
+  const failedLines = marketplaces
+    .filter((mp) => mp.status === "failed")
+    .map((mp) => renderMpHeader(mp));
+  const sections = [matchLines, failedLines].filter((lines) => lines.length > 0);
+  if (sections.length === 0) {
+    return "Plugin search: nothing matched.";
+  }
+
+  return sections.map((lines) => lines.join("\n")).join("\n\n");
+}
+
+function composeSearchMatchLines(mp: ResolvedMarketplace): string[] {
+  return mp.plugins.flatMap((row) => [
+    formatRowTokens(row, `${row.name}@${mp.name}`, () => `[${mp.scope}]`),
+    ...composeRowTailLines(row),
+  ]);
+}
+
+/**
  * PL-4: which rows carry the manifest description, as a TOTAL map over the
  * status union so a new variant fails `npm run check` rather than silently
  * losing its description line. The list inventory rows carry it; a cascade

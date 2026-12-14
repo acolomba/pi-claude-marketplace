@@ -12,6 +12,7 @@ import { runWithAllLoaded, runWithNothingLoaded } from "./notification-run-seeds
 
 import type {
   CascadePresentation,
+  NotificationPresentation,
   ReconcileAppliedPresentation,
 } from "../../extensions/pi-claude-marketplace/shared/notification-present.ts";
 import type { RowPolicyMap } from "../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
@@ -23,6 +24,7 @@ import type {
   PluginInfoCascadeMessage,
   PluginInfoMessage,
   PluginInstalledMessage,
+  PluginSearchMessage,
   PruneCommittedWarningMessage,
   PruneEmptyMessage,
   ReconcileAppliedCascadeMessage,
@@ -521,6 +523,50 @@ describe("presentNotification", () => {
         },
       ],
     } satisfies ReconcileAppliedPresentation);
+  });
+
+  test("NFR-9: presents a plugin search with its rows resolved and its block names redacted", () => {
+    // arrange
+    const message = {
+      kind: "plugin-search",
+      cardinality: "plural",
+      label: "Plugin search",
+      tally: { verb: "matched", count: 1 },
+      marketplaces: [
+        {
+          name: "https://alice:s3cret@github.com/o/r.git",
+          scope: "project",
+          plugins: [{ status: "available", name: "alpha", severity: "info" }],
+        },
+      ],
+    } satisfies PluginSearchMessage;
+
+    // act
+    const presentation = presentNotification(runWithAllLoaded(), message);
+
+    // assert
+    assert.deepStrictEqual(presentation, {
+      kind: "plugin-search",
+      envelope: {
+        severity: "info",
+        needsReload: false,
+        needsApply: false,
+        noOp: false,
+        tally: {
+          label: "Plugin search",
+          failures: 0,
+          warnings: 0,
+          success: { count: 1, verb: "matched" },
+        },
+      },
+      marketplaces: [
+        {
+          name: "https://***@github.com/o/r.git",
+          scope: "project",
+          plugins: [{ status: "available", name: "alpha", severity: "info", reasons: [] }],
+        },
+      ],
+    } satisfies NotificationPresentation);
   });
 
   test("carries a marketplace-info message by identity with an info envelope", () => {

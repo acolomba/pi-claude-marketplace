@@ -163,7 +163,31 @@ function wirePresentation(
         scope: presentation.scope,
         ...(presentation.cause === undefined ? {} : { cause: wireCause(presentation.cause) }),
       };
+    case "plugin-search":
+      return {
+        schemaVersion: 1,
+        kind: "plugin-search",
+        ...wireEnvelope(presentation.envelope, origin),
+        ...wireTallyField(presentation.envelope),
+        plugins: wireSearchRows(presentation.marketplaces),
+        marketplaces: toWireMarketplaces(
+          presentation.marketplaces.filter((mp) => mp.status === "failed"),
+        ),
+      };
   }
+}
+
+/**
+ * SROW-04: the search rows of the match blocks, in message order. Each is the
+ * list row's wire fields plus its marketplace and its scope, which a search
+ * row always carries.
+ */
+function wireSearchRows(marketplaces: readonly ResolvedMarketplace[]) {
+  return marketplaces
+    .filter((mp) => mp.status !== "failed")
+    .flatMap((mp) =>
+      mp.plugins.map((row) => ({ ...wireRow(row, mp), marketplace: mp.name, scope: mp.scope })),
+    );
 }
 
 /**

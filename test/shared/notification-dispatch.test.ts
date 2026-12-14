@@ -51,6 +51,7 @@ import type {
   CascadeNotificationMessage,
   NotificationMessage,
   PluginInfoRow,
+  PluginSearchMessage,
   UsageErrorMessage,
 } from "../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
@@ -488,6 +489,7 @@ for (const { message, outcome, reload } of [
     outcome: true,
     reload: false,
   },
+  { message: { kind: "plugin-search", marketplaces: [] }, outcome: true, reload: false },
 ] satisfies Array<{ message: NotificationMessage; outcome: boolean; reload: boolean }>) {
   test(`classifies ${message.kind} as command outcome ${outcome}`, () => {
     // arrange
@@ -8175,4 +8177,217 @@ test("an applied reconcile with only a skipped marketplace emits the marketplace
     "A marketplace operation needs attention.\n\n● official [user] (skipped)",
     "warning",
   ]);
+});
+
+const SEARCH_LONG_DESCRIPTION =
+  "Review code changes with several specialized agents, then summarize every finding";
+
+function pluginSearch(
+  matched: number,
+  marketplaces: PluginSearchMessage["marketplaces"],
+): PluginSearchMessage {
+  return {
+    kind: "plugin-search",
+    label: "Plugin search",
+    cardinality: "plural",
+    tally: { verb: "matched", count: matched },
+    marketplaces,
+  };
+}
+
+const SEARCH_INSTALLED_MATCH = {
+  name: "official",
+  scope: "user",
+  plugins: [
+    {
+      status: "installed",
+      name: "code-review",
+      version: "1.2.0",
+      description: SEARCH_LONG_DESCRIPTION,
+      dependencies: [],
+      severity: "info",
+      needsReload: false,
+    },
+  ],
+} as const satisfies PluginSearchMessage["marketplaces"][number];
+
+const SEARCH_AVAILABLE_MATCH = {
+  name: "community",
+  scope: "project",
+  plugins: [{ status: "available", name: "review-tools", version: "0.3.0", severity: "info" }],
+} as const satisfies PluginSearchMessage["marketplaces"][number];
+
+const SEARCH_FAILED_CATALOG = {
+  name: "broken",
+  scope: "user",
+  status: "failed",
+  severity: "error",
+  plugins: [],
+} as const satisfies PluginSearchMessage["marketplaces"][number];
+
+for (const { name, message, expected } of [
+  {
+    name: "SROW-01 / SROW-03: prints the matches and the matched tally at info, with no reload hint",
+    message: pluginSearch(2, [SEARCH_INSTALLED_MATCH, SEARCH_AVAILABLE_MATCH]),
+    expected: [
+      [
+        "● code-review@official [user] v1.2.0 (installed)",
+        `    ${SEARCH_LONG_DESCRIPTION.slice(0, 63)}...`,
+        "○ review-tools@community [project] v0.3.0 (available)",
+        "",
+        "Plugin search: 2 matched",
+      ].join("\n"),
+    ],
+  },
+  {
+    name: "SRCH-08: prints a failed catalog under the matches at error, with the failure tally",
+    message: pluginSearch(1, [SEARCH_AVAILABLE_MATCH, SEARCH_FAILED_CATALOG]),
+    expected: [
+      [
+        "A marketplace operation has failed.",
+        "",
+        "○ review-tools@community [project] v0.3.0 (available)",
+        "",
+        "⊘ broken [user] (failed)",
+        "",
+        "Plugin search: 1 failure, 1 matched",
+      ].join("\n"),
+      "error",
+    ],
+  },
+  {
+    name: "SRCH-08: a failed catalog with no match prints no no-match line",
+    message: pluginSearch(0, [SEARCH_FAILED_CATALOG]),
+    expected: [
+      [
+        "A marketplace operation has failed.",
+        "",
+        "⊘ broken [user] (failed)",
+        "",
+        "Plugin search: 1 failure",
+      ].join("\n"),
+      "error",
+    ],
+  },
+  {
+    name: "SRCH-06: a search with no match and no failure prints only the no-match line",
+    message: pluginSearch(0, []),
+    expected: ["Plugin search: nothing matched."],
+  },
+] satisfies readonly {
+  readonly name: string;
+  readonly message: PluginSearchMessage;
+  readonly expected: readonly unknown[];
+}[]) {
+  test(name, (t) => {
+    // arrange
+    const ctx = createContext(t);
+
+    // act
+    notify(ctx, runWithAllLoaded(), message);
+
+    // assert
+    assert.deepStrictEqual(
+      ctx.ui.notify.mock.calls.map((call) => call.arguments),
+      [expected],
+    );
+  });
+}
+
+test("SROW-04: the JSON payload holds one search row per match and the failed catalogs", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const message = pluginSearch(2, [
+    SEARCH_INSTALLED_MATCH,
+    SEARCH_AVAILABLE_MATCH,
+    SEARCH_FAILED_CATALOG,
+  ]);
+
+  // act
+  notify(ctx, run, message);
+
+  // assert
+  assert.deepStrictEqual(
+    capture.entries.map((entry) => entry.payload),
+    [
+      {
+        schemaVersion: 1,
+        kind: "plugin-search",
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        severity: "error",
+        needsReload: false,
+        summary: "A marketplace operation has failed.",
+        tally: {
+          label: "Plugin search",
+          failures: 1,
+          warnings: 0,
+          success: { count: 2, verb: "matched" },
+        },
+        plugins: [
+          {
+            status: "installed",
+            name: "code-review",
+            id: "code-review@official",
+            reasons: [],
+            scope: "user",
+            version: "1.2.0",
+            description: SEARCH_LONG_DESCRIPTION,
+            marketplace: "official",
+          },
+          {
+            status: "available",
+            name: "review-tools",
+            id: "review-tools@community",
+            reasons: [],
+            version: "0.3.0",
+            marketplace: "community",
+            scope: "project",
+          },
+        ],
+        marketplaces: [{ name: "broken", scope: "user", status: "failed", plugins: [] }],
+      },
+    ],
+  );
+  capture.assertValid();
+});
+
+test("SRCH-06: the JSON payload of an empty search has no tally and empty lists", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+
+  // act
+  notify(ctx, run, pluginSearch(0, []));
+
+  // assert
+  assert.deepStrictEqual(
+    capture.entries.map((entry) => entry.payload),
+    [
+      {
+        schemaVersion: 1,
+        kind: "plugin-search",
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        severity: "info",
+        needsReload: false,
+        plugins: [],
+        marketplaces: [],
+      },
+    ],
+  );
+  capture.assertValid();
 });

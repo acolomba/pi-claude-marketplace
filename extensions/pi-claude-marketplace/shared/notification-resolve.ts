@@ -141,9 +141,9 @@ interface TallySource {
  * and a warning or error result carries the D-10 summary sentence.
  * `needsReload` is the RLD-02 OR-reduce of the row stamps; a standalone kind
  * answers false, except the committed prune warning and the
- * `reconcile-applied-cascade` that reads its rows (D-08). Only a cascade and a
- * `reconcile-applied-cascade` carry a tally. APL-04 / D-14: `needsApply` is true only for a cascade whose
- * message sets it.
+ * `reconcile-applied-cascade` that reads its rows (D-08). Only a cascade, a
+ * `reconcile-applied-cascade`, and a `plugin-search` carry a tally. APL-04 /
+ * D-14: `needsApply` is true only for a cascade whose message sets it.
  */
 export function resolveEnvelope(message: NotificationMessage): ResolvedEnvelope {
   const attention = resolveAttention(message);
@@ -153,7 +153,8 @@ export function resolveEnvelope(message: NotificationMessage): ResolvedEnvelope 
   const tally =
     message.kind === undefined ||
     message.kind === "cascade" ||
-    message.kind === "reconcile-applied-cascade"
+    message.kind === "reconcile-applied-cascade" ||
+    message.kind === "plugin-search"
       ? resolveTally(message)
       : undefined;
 

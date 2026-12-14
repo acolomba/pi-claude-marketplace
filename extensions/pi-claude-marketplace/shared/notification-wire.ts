@@ -612,6 +612,30 @@ const PRUNE_COMMITTED_WARNING_PAYLOAD = Type.Object(
 );
 
 /**
+ * SROW-04: one search row, the plugin row with its marketplace and a scope it
+ * always carries, because no block header names them.
+ */
+const SEARCH_ROW = Type.Object(
+  { ...PLUGIN_ROW.properties, marketplace: Type.String(), scope: SCOPE },
+  { additionalProperties: false },
+);
+
+/**
+ * SROW-04 / SRCH-08: a plugin search. `plugins` holds the matches in rank
+ * order; `marketplaces` holds only the catalogs that could not be read.
+ */
+const PLUGIN_SEARCH_PAYLOAD = Type.Object(
+  {
+    ...ENVELOPE_FIELDS,
+    kind: Type.Literal("plugin-search"),
+    tally: Type.Optional(TALLY),
+    plugins: Type.Array(SEARCH_ROW),
+    marketplaces: Type.Array(MARKETPLACE_BLOCK),
+  },
+  { additionalProperties: false },
+);
+
+/**
  * D-01: the envelope fields of a raw kind. A raw kind has no `summary`: the
  * model composes a summary line only for structured envelopes, and the typed
  * body fields carry the raw kind's text.
@@ -880,6 +904,7 @@ export const NOTIFICATION_PAYLOAD_SCHEMA = Type.Union([
   RECONCILE_PENDING_EMPTY_PAYLOAD,
   PRUNE_EMPTY_PAYLOAD,
   PRUNE_COMMITTED_WARNING_PAYLOAD,
+  PLUGIN_SEARCH_PAYLOAD,
   USAGE_ERROR_PAYLOAD,
   USAGE_INFO_PAYLOAD,
   AUTOAPPLY_STATUS_PAYLOAD,

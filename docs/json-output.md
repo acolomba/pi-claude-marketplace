@@ -35,8 +35,9 @@ jq -c -e -s --arg invocation "$invocation_id" '
     | ["cascade", "marketplace-info", "plugin-info", "marketplace-info-cascade",
        "plugin-info-cascade", "marketplace-not-added", "reconcile-pending-empty",
        "reconcile-applied-cascade", "prune-empty", "prune-committed-warning",
-       "usage-error", "usage-info", "autoapply-status", "reload-started",
-       "state-generation-refused", "internal-error"] | index($kind) != null;
+       "plugin-search", "usage-error", "usage-info", "autoapply-status",
+       "reload-started", "state-generation-refused", "internal-error"]
+    | index($kind) != null;
   [.[] | select(.type == "entry_appended")
    | .entry | select(.type == "custom" and .customType == "claude-plugin")
    | .data | select(.origin.kind == "command" and .origin.invocationId == $invocation)]
@@ -83,8 +84,9 @@ command_entries=$(jq -c -s --arg invocation "$invocation_id" '
     | ["cascade", "marketplace-info", "plugin-info", "marketplace-info-cascade",
        "plugin-info-cascade", "marketplace-not-added", "reconcile-pending-empty",
        "reconcile-applied-cascade", "prune-empty", "prune-committed-warning",
-       "usage-error", "usage-info", "autoapply-status", "reload-started",
-       "state-generation-refused", "internal-error"] | index($kind) != null;
+       "plugin-search", "usage-error", "usage-info", "autoapply-status",
+       "reload-started", "state-generation-refused", "internal-error"]
+    | index($kind) != null;
   [.[] | select(.type == "entry_appended")
    | .entry | select(.type == "custom" and .customType == "claude-plugin")
    | .data | select(.origin.kind == "command" and .origin.invocationId == $invocation)]
@@ -100,7 +102,7 @@ command_entries=$(jq -c -s --arg invocation "$invocation_id" '
 ' "$input_file") || exit $?
 ```
 
-An outcome reports a command result. The sixteen kinds in `outcome` above match the extension's command-outcome classifier. An empty `cascade` counts as an outcome. `diagnostic` and lifecycle-only kinds do not. Silence, unrelated events, or only diagnostics fail with exactly `No command outcome received`.
+An outcome reports a command result. The seventeen kinds in `outcome` above match the extension's command-outcome classifier. An empty `cascade` counts as an outcome. `diagnostic` and lifecycle-only kinds do not. Silence, unrelated events, or only diagnostics fail with exactly `No command outcome received`.
 
 Unknown kinds remain in the selected data but cannot establish an outcome. Additional fields are preserved. An unfamiliar severity, a nonboolean `needsReload`, or an unsupported schema version fails with `Unsupported command envelope`. These checks cover the fields used here. They do not replace validation of the full payload against the schema.
 
@@ -178,7 +180,7 @@ Every kind includes these fields. The `internal-error` kind narrows origin and s
 | Field path      | Type              | Presence | Meaning                                                                                                                                           |
 | --------------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemaVersion` | integer `1`       | required | Payload compatibility version.                                                                                                                    |
-| `kind`          | string            | required | Payload kind from the twenty-seven kind sections below.                                                                                           |
+| `kind`          | string            | required | Payload kind from the twenty-six kind sections below.                                                                                             |
 | `origin`        | [Origin](#origin) | required | Source of this notification.                                                                                                                      |
 | `severity`      | string            | required | `info`, `warning`, or `error`, in increasing order.                                                                                               |
 | `needsReload`   | boolean           | required | Whether completed changes need a reload: `/reload` in Pi's terminal, `/claude:plugin reload` over RPC. A one-shot run loads them at its next run. |
@@ -187,7 +189,7 @@ Every kind includes these fields. The `internal-error` kind narrows origin and s
 
 ### Structured summary
 
-The ten structured kinds through `prune-committed-warning` also permit this field. The producer includes it on warning and error payloads, and it can be empty. Raw kinds omit it. `internal-error` requires it.
+The eleven structured kinds through `plugin-search` also permit this field. The producer includes it on warning and error payloads, and it can be empty. Raw kinds omit it. `internal-error` requires it.
 
 <!-- fields: structured-summary -->
 
@@ -399,6 +401,24 @@ A warning after the prune state save succeeded.
 | ---------- | --------------- | -------- | ---------------------------------- |
 | `scope`    | Scope           | required | Scope whose prune state was saved. |
 | `cause`    | [Cause](#cause) | optional | Serialized warning cause.          |
+
+<!-- /fields -->
+
+#### plugin-search
+
+The plugins whose name or description matched the search terms, best match first, and each catalog the search could not read. `/claude:plugin search` (`origin.commandId` `plugin search`) reports its result with this kind, so the kind is a command outcome.
+
+<!-- fields: kind:plugin-search -->
+
+<!-- use: common-fields -->
+
+<!-- use: structured-summary -->
+
+| Field path     | Type                                      | Presence | Meaning                                  |
+| -------------- | ----------------------------------------- | -------- | ---------------------------------------- |
+| `plugins`      | [Search row](#search-row)[]               | required | Matched plugins, best match first.       |
+| `marketplaces` | [Marketplace block](#marketplace-block)[] | required | Catalogs that the search could not read. |
+| `tally`        | [Tally](#tally)                           | optional | Counts for the result.                   |
 
 <!-- /fields -->
 
@@ -659,6 +679,21 @@ An unexpected command failure or a final outcome when ordinary delivery failed. 
 | `leaks`           | string[]                            | optional | Paths left behind by failed cleanup, after redaction.                                                                                                                                                                                                                                                                                                                                               |
 | `rollbackPartial` | [Rollback phase](#rollback-phase)[] | optional | Rollback phases that did not finish.                                                                                                                                                                                                                                                                                                                                                                |
 | `clone`           | [Clone note](#clone-note)           | optional | Transport of the GitHub clone that produced this row.                                                                                                                                                                                                                                                                                                                                               |
+
+<!-- /fields -->
+
+### Search row
+
+A search row has every field of a [Plugin row](#plugin-row), plus `marketplace`. Its `scope` is always present, because no marketplace block names it.
+
+<!-- fields: search-row -->
+
+<!-- use: plugin-row -->
+
+| Field path    | Type   | Presence | Meaning                                                |
+| ------------- | ------ | -------- | ------------------------------------------------------ |
+| `marketplace` | string | required | Name of the marketplace that lists the plugin.         |
+| `scope`       | Scope  | required | Scope of the marketplace record that lists the plugin. |
 
 <!-- /fields -->
 
