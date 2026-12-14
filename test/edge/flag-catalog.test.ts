@@ -34,6 +34,7 @@ import {
   DRY_RUN_FLAG,
   isCatalogVerb,
   KEEP_DATA_FLAG,
+  LIMIT_FLAG,
   parseFlagNames,
   passThroughFlagNames,
   PRUNE_FLAG,
@@ -99,6 +100,25 @@ test("completionFlagEntries returns the completable entries in catalog declarati
 
   // assert
   assert.deepStrictEqual(completionEntries, expectedEntries);
+});
+
+test("completionFlagEntries offers list's status filters, then the limit flag with the default limit, for search (SCMD-02)", () => {
+  // arrange
+  const expectedEntries = [
+    { name: "--installed", description: "Show installed plugins" },
+    { name: "--available", description: "Show available plugins" },
+    { name: "--unavailable", description: "Show unavailable plugins" },
+    { name: "--partial", description: "Show partially available plugins" },
+    { name: "--remote", description: "Show remote plugins" },
+    { name: "--limit", description: "Show at most <n> matches (default: 20)" },
+  ];
+
+  // act
+  const completionEntries = completionFlagEntries("search");
+
+  // assert
+  assert.deepStrictEqual(completionEntries, expectedEntries);
+  assert.strictEqual(LIMIT_FLAG, "--limit");
 });
 
 test("completionFlagEntries carries the description of a single-entry verb through to the candidate", () => {

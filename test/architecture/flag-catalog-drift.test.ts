@@ -186,7 +186,7 @@ const HANDLER_ACCEPTED_PARSE_SETS: Record<CatalogVerb, readonly string[]> = {
   update: ["--local", "--map-model", "--partial"],
   list: ["--available", "--installed", "--partial", "--remote", "--unavailable"],
   info: ["--fetch"],
-  search: ["--available", "--installed", "--partial", "--remote", "--unavailable"],
+  search: ["--available", "--installed", "--limit", "--partial", "--remote", "--unavailable"],
   uninstall: ["--keep-data", "--local", "--prune"],
   prune: ["--dry-run"],
   reinstall: ["--local"],
@@ -276,7 +276,7 @@ const TOP_LEVEL_USAGE_FLAGS: Record<
   info: { documented: [], omitted: ["--fetch"] },
   search: {
     documented: [],
-    omitted: ["--available", "--installed", "--partial", "--remote", "--unavailable"],
+    omitted: ["--available", "--installed", "--limit", "--partial", "--remote", "--unavailable"],
   },
   uninstall: { documented: ["--keep-data", "--local", "--prune"], omitted: [] },
   prune: { documented: ["--dry-run"], omitted: [] },

@@ -3892,7 +3892,7 @@ const COMMAND_ARGUMENT_CASES = [
     verb: "search",
     operand: "review",
     usage:
-      "search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user|project]",
+      "search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]",
     surplus: "Search term must not be empty.",
     // A further word is another term, so a search has no surplus positional.
     variadic: true,

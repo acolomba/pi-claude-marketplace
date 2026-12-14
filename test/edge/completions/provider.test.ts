@@ -648,7 +648,7 @@ test("TC-3 offers only the scope flag for apply (APL-04)", async (t) => {
   ]);
 });
 
-test("TC-3 offers the scope flag and list's status filters for search (SCMD-02)", async (t) => {
+test("TC-3 offers the scope flag, list's status filters, and the limit flag for search (SCMD-02)", async (t) => {
   // arrange
   const { completionCache, resolver } = await seedResolver(t, "flags-search");
 
@@ -659,6 +659,11 @@ test("TC-3 offers the scope flag and list's status filters for search (SCMD-02)"
   assert.deepStrictEqual(suggestions, [
     { label: "--scope", value: "search --scope ", description: "Scope: user or project" },
     ...statusFilterSuggestions("search"),
+    {
+      label: "--limit",
+      value: "search --limit ",
+      description: "Show at most <n> matches (default: 20)",
+    },
   ]);
 });
 

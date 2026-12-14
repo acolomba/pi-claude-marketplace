@@ -170,6 +170,16 @@ const STATUS_FILTER_FLAG_ENTRIES: readonly FlagEntry[] = [
   { name: "--remote", description: "Show remote plugins", parse: true, complete: true },
 ];
 
+/** SRCH-09: the rows that a search shows when the user gives no `--limit`. */
+export const DEFAULT_SEARCH_LIMIT = 20;
+
+const LIMIT_FLAG_ENTRY: FlagEntry = {
+  name: "--limit",
+  description: `Show at most <n> matches (default: ${DEFAULT_SEARCH_LIMIT})`,
+  parse: true,
+  complete: true,
+};
+
 const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   install: [
     // AG-7 opt-in: `--map-model` surfaces as a completion suggestion.
@@ -214,7 +224,7 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
       complete: true,
     },
   ],
-  search: STATUS_FILTER_FLAG_ENTRIES,
+  search: [...STATUS_FILTER_FLAG_ENTRIES, LIMIT_FLAG_ENTRY],
   uninstall: [KEEP_DATA_FLAG_ENTRY, PRUNE_FLAG_ENTRY, WRITE_TARGET_FLAG_ENTRY],
   prune: [DRY_RUN_FLAG_ENTRY],
   reinstall: [WRITE_TARGET_FLAG_ENTRY],
@@ -290,11 +300,15 @@ export const PRUNE_FLAG = PRUNE_FLAG_ENTRY.name;
  */
 export const RESET_KEEP_DATA_FLAG = RESET_KEEP_DATA_FLAG_ENTRY.name;
 
+/**
+ * WR-01 / SRCH-09: the search row-limit flag name (`--limit`). The search
+ * handler maps the flag through this constant, so a catalog rename breaks the
+ * mapping site at compile time.
+ */
+export const LIMIT_FLAG = LIMIT_FLAG_ENTRY.name;
+
 /** The standalone prune preview flag name. */
 export const DRY_RUN_FLAG = DRY_RUN_FLAG_ENTRY.name;
-
-/** SRCH-09: the rows that a search shows when the user gives no `--limit`. */
-export const DEFAULT_SEARCH_LIMIT = 20;
 
 /**
  * Ordered completion entries (name + description) for a verb -- the entries

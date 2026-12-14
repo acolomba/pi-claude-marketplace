@@ -57,20 +57,23 @@ Feature: Plugin search
       | marketplace | id                | name        | status    | reasons         | scope | version |
       | tools       | code-review@tools | code-review | installed | not in manifest | user  | 1.0.0   |
 
-  Scenario Outline: A search with no usable term reports a usage error
+  Scenario Outline: A search with no usable term or limit reports a usage error
     When the user runs "/claude:plugin <arguments>"
     Then the result has these fields:
-      | kind         | usage-error                                                                                                                       |
-      | severity     | error                                                                                                                             |
-      | needs reload | false                                                                                                                             |
-      | message      | <message>                                                                                                                         |
-      | usage        | Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project] |
+      | kind         | usage-error                                                                                                                                     |
+      | severity     | error                                                                                                                                           |
+      | needs reload | false                                                                                                                                           |
+      | message      | <message>                                                                                                                                       |
+      | usage        | Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user\|project] |
 
     Examples:
-      | arguments           | message                                |
-      | search              | search requires at least one <term>.   |
-      | search review ''    | Search term must not be empty.         |
-      | search review --bad | Unknown flag: "--bad".                 |
+      | arguments                 | message                                                          |
+      | search                    | search requires at least one <term>.                             |
+      | search review ''          | Search term must not be empty.                                   |
+      | search review --bad       | Unknown flag: "--bad".                                           |
+      | search review --limit     | --limit requires a value: a whole number, 1 or more.             |
+      | search review --limit 0   | Invalid --limit value: "0". Must be a whole number, 1 or more.   |
+      | search review --limit ten | Invalid --limit value: "ten". Must be a whole number, 1 or more. |
 
   Scenario: A term matches the name or the description, with case ignored
     Given the marketplace "tools" is published as a dir source
@@ -669,3 +672,98 @@ Feature: Plugin search
       """
       Plugin search: nothing matched.
       """
+
+  Scenario: The limit flag sets how many matches show, and the tally counts the rest (SRCH-09)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name     | version |
+      | review-a | 1.0.0   |
+      | review-b | 1.0.0   |
+      | review-c | 1.0.0   |
+      | review-d | 1.0.0   |
+      | review-e | 1.0.0   |
+      | deploy   | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search review --limit 2" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ○ review-a@tools [user] v1.0.0 (available)
+      ○ review-b@tools [user] v1.0.0 (available)
+
+      Plugin search: 5 matched, 3 not shown
+      """
+
+  Scenario: Pi's JSON mode gives the number of matches the limit leaves out (SRCH-09)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name     | version |
+      | review-a | 1.0.0   |
+      | review-b | 1.0.0   |
+      | review-c | 1.0.0   |
+      | review-d | 1.0.0   |
+      | review-e | 1.0.0   |
+      | deploy   | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search review --limit 2" in pi's json mode
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 5             |
+      | tally success verb  | matched       |
+      | omitted             | 3             |
+    Then the result lists these plugins:
+      | marketplace | id             | name     | status    | reasons | scope | version |
+      | tools       | review-a@tools | review-a | available |         | user  | 1.0.0   |
+      | tools       | review-b@tools | review-b | available |         | user  | 1.0.0   |
+
+  Scenario: A limit above the number of matches leaves nothing out (SRCH-09)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name     | version |
+      | review-a | 1.0.0   |
+      | review-b | 1.0.0   |
+      | review-c | 1.0.0   |
+      | deploy   | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search review --limit 50" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ○ review-a@tools [user] v1.0.0 (available)
+      ○ review-b@tools [user] v1.0.0 (available)
+      ○ review-c@tools [user] v1.0.0 (available)
+
+      Plugin search: 3 matched
+      """
+
+  Scenario: The limit applies to the matches that the status filter keeps (SRCH-09, SRCH-10)
+    Given the marketplace "kits" is published as a dir source
+    Given the marketplace "kits" offers these plugins:
+      | name  | version |
+      | kit-a | 1.0.0   |
+      | kit-b | 1.0.0   |
+      | kit-c | 1.0.0   |
+    Given the marketplace "kits" is added to the user scope
+    Given the user has run "/claude:plugin install kit-c@kits --scope user"
+    When the user runs "/claude:plugin search kit --available --limit 1" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ○ kit-a@kits [user] v1.0.0 (available)
+
+      Plugin search: 2 matched, 1 not shown
+      """
+
+  Scenario: Search completes its flags (SCMD-02)
+    When the user requests plugin completions for "search review -"
+    Then the plugin completion set for "search review -" contains these suggestions:
+      | label         | value                          | description                            |
+      | --scope       | "search review --scope "       | Scope: user or project                 |
+      | --installed   | "search review --installed "   | Show installed plugins                 |
+      | --available   | "search review --available "   | Show available plugins                 |
+      | --unavailable | "search review --unavailable " | Show unavailable plugins               |
+      | --partial     | "search review --partial "     | Show partially available plugins       |
+      | --remote      | "search review --remote "      | Show remote plugins                    |
+      | --limit       | "search review --limit "       | Show at most <n> matches (default: 20) |
