@@ -2,11 +2,11 @@
 gsd_state_version: "1.0"
 milestone: plugin-search
 status: planning
-last_updated: "2026-12-14T03:52:02.672Z"
+last_updated: "2026-12-14T04:06:34.000Z"
 last_activity: 2026-12-13
 milestone_name: Plugin Search
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,19 +17,21 @@ progress:
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-05 when the new-backwards-compatibility milestone started)
+See: .planning/PROJECT.md (updated 2026-12-13 when the plugin-search milestone started)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone new-backwards-compatibility complete; awaiting the next milestone
+**Current focus:** Milestone plugin-search, Phase 1 (Search Index): ready for discussion
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-13 — Milestone plugin-search started
+Phase: 1 of 4 (Search Index)
+Plan: Not started
+Status: Ready to discuss
+Last activity: 2026-12-13 — Roadmap created: 4 phases, 33/33 requirements mapped
+
+Progress: [░░░░░░░░░░] 0%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -655,7 +657,7 @@ archived milestone artifacts.
 
 
 
-- Start the next milestone with /gsd-new-milestone
+- Discuss Phase 1 (Search Index) of plugin-search with /gsd-discuss-phase 1
 
 
 ## Performance Metrics
@@ -1434,8 +1436,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-08T23:54:47.000Z
-Stopped at: Milestone new-backwards-compatibility closed; PR #353 merged to main
+Last session: 2026-12-14T04:06:34.000Z
+Stopped at: plugin-search roadmap created; Phase 1 (Search Index) ready for discussion
 Resume file: None
 
 ### Phase 2 completion-helper notes

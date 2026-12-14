@@ -86,14 +86,47 @@
 
 | Requirement | Phase | Status |
 | ----------- | ----- | ------ |
+| SRCH-01 | Phase 3 | Pending |
+| SRCH-02 | Phase 2 | Pending |
+| SRCH-03 | Phase 2 | Pending |
+| SRCH-04 | Phase 2 | Pending |
+| SRCH-05 | Phase 2 | Pending |
+| SRCH-06 | Phase 2 | Pending |
+| SRCH-07 | Phase 2 | Pending |
+| SRCH-08 | Phase 2 | Pending |
+| SRCH-09 | Phase 3 | Pending |
+| SRCH-10 | Phase 3 | Pending |
+| RANK-01 | Phase 2 | Pending |
+| RANK-02 | Phase 2 | Pending |
+| RANK-03 | Phase 2 | Pending |
+| RANK-04 | Phase 2 | Pending |
+| SROW-01 | Phase 2 | Pending |
+| SROW-02 | Phase 2 | Pending |
+| SROW-03 | Phase 2 | Pending |
+| SROW-04 | Phase 2 | Pending |
+| SROW-05 | Phase 4 | Pending |
+| SIDX-01 | Phase 1 | Pending |
+| SIDX-02 | Phase 1 | Pending |
+| SIDX-03 | Phase 1 | Pending |
+| SIDX-04 | Phase 1 | Pending |
+| SIDX-05 | Phase 1 | Pending |
+| SPD-01 | Phase 1 | Pending |
+| SPD-02 | Phase 3 | Pending |
+| SCMD-01 | Phase 3 | Pending |
+| SCMD-02 | Phase 3 | Pending |
+| SCMD-03 | Phase 2 | Pending |
+| SCMD-04 | Phase 3 | Pending |
+| SDOC-01 | Phase 4 | Pending |
+| SDOC-02 | Phase 4 | Pending |
+| SDOC-03 | Phase 4 | Pending |
 
 **Coverage:**
 
 - v1 requirements: 33 total
-- Mapped to phases: 0
-- Unmapped: 33
+- Mapped to phases: 33
+- Unmapped: 0
 
 ---
 
 *Requirements defined: 2026-12-13*
-*Last updated: 2026-12-13 after the initial definition*
+*Last updated: 2026-12-13 after the roadmap mapped every requirement to a phase*

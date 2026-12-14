@@ -2,6 +2,7 @@
 
 ## Milestones
 
+- 🚧 **plugin-search** Plugin Search
 - ✅ **new-backwards-compatibility** New Backwards Compatibility — completed 2026-12-07 on branch `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0); 7 phases, 74 plans, 24/24 requirements. [Archive](milestones/new-backwards-compatibility-ROADMAP.md), [requirements](milestones/new-backwards-compatibility-REQUIREMENTS.md), [audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md).
 - ✅ **system-git** System Git — completed 2026-12-01 on branch `features/system-git` (PR #342, merged to main 2026-12-01 as squash `87c4f0a3`; released in npm 0.24.0); 8 phases, 104 plans, 35/35 requirements. [Archive](milestones/system-git-ROADMAP.md), [requirements](milestones/system-git-REQUIREMENTS.md), [audit](milestones/system-git-MILESTONE-AUDIT.md).
 - ✅ **integration-rescope** Integration Test Rescope — completed 2026-11-23 on branch `claude/stoic-shannon-la9q7o` (PR #332, merged to main 2026-11-24 as squash `22040546`; released in npm 0.24.0); 9 phases (one inserted), 26 plans, 22/22 requirements. [Archive](milestones/integration-rescope-ROADMAP.md), [requirements](milestones/integration-rescope-REQUIREMENTS.md), [audit](milestones/integration-rescope-MILESTONE-AUDIT.md).
@@ -24,6 +25,80 @@
 Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 ## Phases
+
+### In progress Milestone: plugin-search -- Plugin Search
+
+**Milestone goal:** Add `/claude:plugin search <term>... [--scope user|project]`,
+a fast search that uses no network, over the plugin names and descriptions of
+every marketplace catalog and every installed plugin.
+
+Inputs: `.planning/PROJECT.md` (Current Milestone) and
+`.planning/REQUIREMENTS.md` (33 requirements: SRCH-01..10, RANK-01..04,
+SROW-01..05, SIDX-01..05, SPD-01..02, SCMD-01..04, SDOC-01..03). No research
+ran: the evidence is the 2026-12-13 handoff brief and the MiniSearch 7.2.0
+spike that REQUIREMENTS.md summarizes.
+
+#### Order and gates
+
+Phases run in numeric order, one at a time, because each one builds on the
+code of the one before it. The index comes first, because the command stands
+on it: Phase 1 builds the index, keeps it current, and gives the query that
+reads the index before anything else (SPD-01). Phase 2 builds the command that
+a user sees: the matching, the ranking, the new result row, the merge with
+installed plugins, and the reports for a search with no match and for a
+catalog that cannot be read. Phase 3 adds the status filters and the row
+limit, completes the command line, `help`, and the completions, measures the
+speed on a large catalog, and closes the scenario set (SCMD-04).
+Documentation is last.
+
+SRCH-01 is the whole command line, so it maps to Phase 3, where its last flag
+lands. Phase 2 runs the command with its terms and `--scope` only.
+
+| Phase | Main code area | Open questions its discuss step answers | Research flag |
+| --- | --- | --- | --- |
+| 1 | a new index module and its tests; `package.json` and `package-lock.json` (the new runtime dependency); the `dropMarketplaceCache` call sites in `orchestrators/marketplace/add.ts`, `update.ts`, and `remove.ts`, and the commands that run their code; `orchestrators/reset/` | none of REQUIREMENTS.md's; the library (MiniSearch 7.2.0 is the starting design), the index file's name and format stamp, and the layer of the index module | light |
+| 2 | `edge/router.ts`; a new search handler under `edge/handlers/plugin/`; a new search orchestrator; the row classification it shares with `list`; the notification family (the new result row and its JSON strategy); `features/plugin/` | SROW-01 and SROW-03 (the row grammar, and whether a row shows the description); SRCH-06 (the wording of a search with no match); SRCH-08 (how an unreadable catalog is reported); RANK-04 (the order of equal matches) | light (what the `/plugin` panel's filter matches and how it orders, for the decision record) |
+| 3 | `edge/flag-catalog.ts`; the search handler and orchestrator; `edge/completions/`; a speed measurement; `features/plugin/` | SRCH-09 (the default row limit, and how a cut list says what it left out); SPD-02 (the time budget and the catalog size) | no |
+| 4 | `docs/output-catalog.md`, `README.md`, `README.*.md`, `CHANGELOG.md`, `.planning/PROJECT.md`, `AGENTS.md`, `.planning/codebase/` | none | no |
+
+#### Milestone rules
+
+- **Green gate.** Every phase leaves `npm run check` green on the combined
+  tree. A new source file comes with its paired test, and direct coverage
+  stays at 100% for each pair. The new runtime dependency changes
+  `package.json` and `package-lock.json`, which are build inputs.
+- **Behavioral tests.** A change to `/claude:plugin` behavior that a user can
+  see comes with a cucumber scenario under `features/` that fails without the
+  change (AGENTS.md). Phase 1 changes no output, so unit tests prove its
+  rules. Phases 2 and 3 add their scenarios under `features/plugin/`, and
+  SCMD-04, in Phase 3, checks the whole set.
+- **No network (NFR-5).** `search` reads local files only: the index files,
+  the size and modification time of each catalog, `state.json`, and what the
+  shown rows need. A scenario shows that the git host receives no request.
+- **Containment and atomic writes (NFR-10, NFR-1).** The index files sit under
+  `<scopeRoot>/pi-claude-marketplace/` and are written through
+  `shared/atomic-json.ts`.
+- **Upstream parity.** Claude Code 2.1.346 has no search subcommand. Its only
+  search is the type-to-filter of the `/plugin` panel. `search` is a Pi-side
+  addition, like `browse` and `fetch`, and not a divergence, but it still
+  needs a recorded decision.
+- **Open questions.** The six "per discuss" questions of REQUIREMENTS.md are
+  answered in the discuss step of the phase that owns the requirement (see the
+  table) and recorded in PROJECT.md as decisions. This roadmap decides none of
+  them.
+- **Decision rows.** Each discuss step records its decisions when it makes
+  them: Phase 1 the runtime dependency, Phase 2 the Pi-side addition and the
+  NFR-5 entry. Phase 4 checks their wording (SDOC-03).
+- **Out of scope.** Type-to-filter in `browse`, an LLM tool for search,
+  indexing `tags` or `keywords`, a network refresh before a search, and a
+  search of one marketplace (SRCH-F1).
+- **Release.** The version bump offer belongs to the pull request step, not
+  to a phase.
+
+- [ ] **Phase 1: Search Index** - Each recorded catalog has a current index of plugin names and descriptions, and a query reads the index before anything else
+- [ ] **Phase 2: Search Command** - A user runs `/claude:plugin search <term>...` and reads one ranked list from every catalog and every installed plugin
+- [ ] **Phase 3: Filters, Limit, and Speed** - The status filters and a row limit narrow a search, `help` and the completions show the full command line, and a measurement shows the speed
+- [ ] **Phase 4: Documentation** - The output catalog, the READMEs, the CHANGELOG, the decision rows, `AGENTS.md`, and the codebase map describe `search`
 
 <details>
 <summary>✅ new-backwards-compatibility — New Backwards Compatibility — SHIPPED 2026-12-07</summary>
@@ -131,6 +206,79 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 **Outcome:** 64/64 requirements, 11/11 phases, 12/12 integration groups, and 10/10 end-to-end flows pass. The audit has no blockers and carries only the accepted HOSTED-DNS-01 residual under D-PL5-31.
 
 </details>
+
+## Phase Details
+
+### Phase 1: Search Index
+
+**Goal**: Each marketplace catalog that a scope records has a search index of its plugin names and descriptions, in a file under the scope's extension root and in memory. The index stays current with the catalog, and a query reads the index before anything else, with no network and with no plugin resolved on disk.
+**Depends on**: Nothing (first phase)
+**Requirements**: SIDX-01, SIDX-02, SIDX-03, SIDX-04, SIDX-05, SPD-01
+**Open questions**: None of REQUIREMENTS.md's. The discuss step confirms the library (MiniSearch 7.2.0 is the starting design), names the index file and its format stamp, and places the index module in the layers. It records the new runtime dependency as a decision.
+**Research flag**: Light. Check how a saved MiniSearch 7.2.0 index records its version and options, for the older-format rule of SIDX-05.
+**Notes**: `shared/completion-cache.ts` is the model. It already keeps one plugin index per scope and marketplace, in memory and in a file with a schema version, and its `dropMarketplaceCache` call sites in `marketplace add`, `update`, and `remove` show where this index is rewritten or dropped. The spike settings in REQUIREMENTS.md are the starting point. The index holds names and descriptions only, never `tags` or `keywords`. `reset`'s sweep already clears the extension root, so the SIDX-05 removal may need only a test. The query returns its hits as keys, and Phase 2 composes rows from those hits alone.
+**Success Criteria** (what must be TRUE):
+  1. After `marketplace add`, the scope's extension root holds one index file for that marketplace, written atomically, and the index holds each plugin's name and description and no other field (SIDX-01, SIDX-02).
+  2. `marketplace update` rewrites that index, and `marketplace remove` deletes it. Every command that runs their code leaves the same result, such as an install that adds the marketplace to its scope, the marketplace sync of `plugin update`, `apply` and autoapply, `import`, `reset`'s rebuild, and the background autoupdate (SIDX-03).
+  3. When another Pi process or a hand edit changes a catalog, the next query sees a new size or modification time and rebuilds that index before it answers. A missing, unreadable, or older-format index file is rebuilt the same way, and the query still answers. `reset` removes every index file with the other derived files (SIDX-04, SIDX-05).
+  4. A query answers from the index files and each catalog's size and modification time alone, with no network. It returns each hit as marketplace, scope, and plugin name, and it opens no plugin directory and resolves no plugin, so a caller composes a row only for a hit it shows (SPD-01).
+**Plans**: TBD
+
+### Phase 2: Search Command
+
+**Goal**: A user runs `/claude:plugin search <term>... [--scope user|project]` and reads one ranked list of the plugins that match, from every catalog that the consulted scopes record and from every installed plugin, in every output mode, with no network.
+**Depends on**: Phase 1
+**Requirements**: SRCH-02, SRCH-03, SRCH-04, SRCH-05, SRCH-06, SRCH-07, SRCH-08, RANK-01, RANK-02, RANK-03, RANK-04, SROW-01, SROW-02, SROW-03, SROW-04, SCMD-03
+**Open questions**: The row grammar, and whether a row shows the plugin's description (SROW-01, SROW-03); the wording of a search with no match (SRCH-06); how a catalog that cannot be read is reported (SRCH-08); the order of equal matches (RANK-04). The discuss step also records `search` as a Pi-side addition to Claude Code's command set, and its entry in the NFR-5 list of commands that use no network.
+**Research flag**: Light. Check with `.agents/skills/claude-code-compat-research` what the type-to-filter of Claude Code's `/plugin` panel matches and how it orders its results. The docs do not say, but the installed binary may. This is evidence for the decision record and an input to the row and tie-order questions.
+**Notes**: The new result row names the plugin as `plugin@marketplace`, because `list` names the marketplace once above its plugins, and a search list mixes marketplaces. Status, version, and reasons come from the classification that `list` uses, so the two commands never disagree (SROW-02). The rows go through the notification chokepoint, so the JSON strategy carries them too (IL-2). MiniSearch has no phrase search, so a quoted phrase is an AND of its words plus a check that the phrase appears in the stored name or description. An installed plugin that its catalog dropped is in no index, so the search must also match the scope's installed records. BLOCK F in `eslint.config.js` gates every new orchestrator module from its first commit, so the search orchestrator stays out of `NETWORK_SEAMS`. This phase parses the terms and `--scope`; Phase 3 adds the filter and limit flags.
+**Success Criteria** (what must be TRUE):
+  1. `/claude:plugin search <term>...` lists every plugin whose name or description holds each term, ignoring case, as a whole word or as a substring, and a quoted term matches only that exact phrase. The search covers every catalog that the consulted scopes record and every installed plugin, with one row per marketplace, scope, and name. An installed plugin that its catalog dropped still shows, with `{not in manifest}` as in `list` (SRCH-02, SRCH-03, SRCH-04, SRCH-05).
+  2. The rows make one flat list across all marketplaces and both scopes, best match first: a match in the name ranks above a match in the description, and a whole word ranks above a substring. Equal matches follow the order that discuss fixes, so the same search over the same catalogs prints the same list (RANK-01, RANK-02, RANK-03, RANK-04).
+  3. Each row names the plugin as `plugin@marketplace` and carries the glyph, scope, status, version, and reasons that `list` shows for the same plugin in the same scope, in the grammar that discuss fixes, with or without the description as discuss decides. In `json` and `rpc` modes, the JSON strategy carries the same rows in rank order (SROW-01, SROW-02, SROW-03, SROW-04).
+  4. A search with no match prints one info line and no rows. A catalog that cannot be read is reported, and the other marketplaces still show their matches. A search sends no network request, and a git-source plugin with no clone shows as `(remote)`, as in `list` (SRCH-06, SRCH-07, SRCH-08).
+  5. In a scope of another generation, `search` refuses with the `reset` remedy, as every command except `reset`, `help`, and `reload` does. Each behavior of this phase has a cucumber scenario under `features/plugin/` that fails without the change (SCMD-03).
+**Plans**: TBD
+
+### Phase 3: Filters, Limit, and Speed
+
+**Goal**: A user narrows a search with the status filters of `list` and with a row limit, and `help` and the completions show the full command line. A recorded measurement shows that a search on a large catalog stays within its time budget.
+**Depends on**: Phase 2
+**Requirements**: SRCH-01, SRCH-09, SRCH-10, SPD-02, SCMD-01, SCMD-02, SCMD-04
+**Open questions**: The default row limit, and how a cut list says how many matches it left out (SRCH-09); the time budget and the catalog size of the measurement (SPD-02).
+**Research flag**: None.
+**Notes**: The filters reuse the flag entries and status buckets of `list` in `edge/flag-catalog.ts`. The limit applies after the ranking and the filters, and the search composes rows only for the rows it shows (the SPD-01 contract from Phase 1). The spike measured 5,000 synthetic plugins: build 470 ms, `loadJSON` 150 ms, worst-case query 25 ms. The measurement runs the whole search through the command, and the plan decides where it is recorded. If the search misses the budget, this phase changes the index or the query until it meets the budget. SCMD-04 closes here: the scenarios of Phases 2 and 3 together cover each behavior it lists.
+**Success Criteria** (what must be TRUE):
+  1. `/claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]` runs as written. With no `--scope`, it searches both scopes, and a search with no term is a usage error (SRCH-01).
+  2. Each status filter keeps only the matches with that status, and two filters keep the matches of either one, as in `list` (SRCH-10).
+  3. A search shows at most the default number of rows, and `--limit <n>` sets another number. A cut list says how many matches it left out, in the wording that discuss fixes, and the search composes rows only for the rows it shows (SRCH-09).
+  4. `/claude:plugin help` lists `search`, and `/claude:plugin help search` shows its usage. The completions offer `search` and each of its flags, and the flag catalog is their one source (SCMD-01, SCMD-02).
+  5. A recorded measurement shows that a search meets the agreed time budget on a catalog of the agreed size. Cucumber scenarios under `features/plugin/` cover the matching, the ranking, the merge with installed plugins, the filters, the limit, the search with no match, and the absence of network requests, and each one fails without the change (SPD-02, SCMD-04).
+**Plans**: TBD
+
+### Phase 4: Documentation
+
+**Goal**: The output catalog, the READMEs, the CHANGELOG, the recorded decisions, `AGENTS.md`, and the codebase map describe `search` and its index as they stand.
+**Depends on**: Phase 3
+**Requirements**: SROW-05, SDOC-01, SDOC-02, SDOC-03
+**Open questions**: None.
+**Research flag**: None.
+**Notes**: The `readme` and `changelog` skills govern the writing, and every `README.*.md` translation stays in step with `README.md`. The decision rows are recorded when each discuss step makes them (Phase 1 and Phase 2); this phase checks their wording and adds what is missing. The NFR-5 constraint text in PROJECT.md and `AGENTS.md` names `search` beside `list`. The version bump offer belongs to the pull request step.
+**Success Criteria** (what must be TRUE):
+  1. `docs/output-catalog.md` documents the new result row and each output of `search`: the ranked rows, the line for a search with no match, the report of an unreadable catalog, the note of a cut list, and the usage error (SROW-05).
+  2. `README.md` and each `README.*.md` translation document `search`: its terms and quoted phrases, its flags, and that it uses no network (SDOC-01).
+  3. `CHANGELOG.md` records the command (SDOC-02).
+  4. PROJECT.md holds decision rows for `search` as a Pi-side addition to Claude Code's command set, for its place in the NFR-5 list of commands that use no network, and for the new runtime dependency. The NFR-5 text in PROJECT.md and `AGENTS.md` names `search`, and `AGENTS.md` and `.planning/codebase/` describe the index and the command (SDOC-03).
+**Plans**: TBD
+
+## Progress
+
+| Phase | Plans Complete | Status | Completed |
+| --- | --- | --- | --- |
+| 1. Search Index | 0/0 | Not started | - |
+| 2. Search Command | 0/0 | Not started | - |
+| 3. Filters, Limit, and Speed | 0/0 | Not started | - |
+| 4. Documentation | 0/0 | Not started | - |
 
 ## Carried Forward
 
