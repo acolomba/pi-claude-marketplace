@@ -388,11 +388,11 @@ export type UpdateDependencyRow =
  * clean update's outcome shape is unchanged (NREG-01).
  *
  * WR-01: inheriting a signal is only half the claim -- the verb has to POPULATE
- * and RENDER it, or the shape promises a reach the rows do not have. Two of the
- * five are live here (`degradedKinds`, `orphanRewake`); the other three are
- * pinned `never` below because this outcome already spells the same three facts
- * in its own REQUIRED fields, and two spellings of one fact on one type is what
- * D-99-02c's rename set out to remove.
+ * and RENDER it, or the shape promises a reach the rows do not have. Three of
+ * the seven are live here (`degradedKinds`, `orphanRewake`, `hookTypeMismatch`);
+ * the other four are pinned `never` below because this outcome already spells
+ * the same facts in its own fields, and two spellings of one fact on one type
+ * is what D-99-02c's rename set out to remove.
  */
 export interface PluginUpdateUpdatedOutcome extends PluginUpdateBase, LedgerDegradationSignals {
   readonly partition: "updated";

@@ -137,6 +137,7 @@ import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { degradeBaselineOf, mcpDependencyOf, newlyDroppedKinds } from "./mcp-verdict.ts";
 import {
   assertNoCrossPluginConflicts,
+  logHookTypeMismatches,
   removePluginRecord,
   retiresWorkflowCommand,
 } from "./shared.ts";
@@ -1149,6 +1150,9 @@ async function commitUpdateHooks(
   args: ThreePhaseArgs,
   installable: PluginPreflight["installable"],
 ): Promise<readonly HookSummaryEntry[]> {
+  // HTYP-01: before the early return, because a version whose only hooks are
+  // of the third result stages no hooks file.
+  logHookTypeMismatches(args.plugin, installable.hookTypeMismatches);
   if (installable.hooksConfigPath === undefined) {
     // Version B has no hooks: remove any stale file from version A.
     await removeHookConfig({ locations: args.locations, pluginName: args.plugin });
@@ -1737,8 +1741,11 @@ export async function swapPluginUpdate(
     // without `asyncRewake: true` exactly as install, enable and backfill can.
     // Read off the re-resolved candidate, the same source `enable-disable.ts`
     // reads. Without this the one verb that INHERITS the signal was the one
-    // verb whose row could never carry it.
+    // verb whose row could never carry it. HTYP-01: a hook whose type Claude
+    // Code does not run on its event rides the same way.
     ...(installable.orphanRewake === true && { orphanRewake: true }),
+    ...(installable.hookTypeMismatches !== undefined &&
+      installable.hookTypeMismatches.length > 0 && { hookTypeMismatch: true }),
     // FSTAT-07 / D-66-04: same NREG-01 spread rule; `partialDegradeOf` says
     // when a candidate degrades the plugin.
     ...(partialDegrade !== undefined && { partialDegrade }),

@@ -31,6 +31,7 @@ import { AgentTargetOccupiedError } from "../../../extensions/pi-claude-marketpl
 import { PluginUpdateConcurrencyError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 
@@ -1928,6 +1929,82 @@ test("NREG-01: a clean swap's updated outcome has neither stagingWarnings nor no
     { stagingWarnings: "stagingWarnings" in outcome, notes: "notes" in outcome },
     { stagingWarnings: false, notes: false },
   );
+});
+
+for (const { label, handlers } of [
+  {
+    label: "beside a command hook",
+    handlers: [
+      { type: "command", command: "echo start" },
+      { type: "prompt", prompt: "Check the session." },
+    ],
+  },
+  {
+    label: "as its only hook, so the version stages no hooks file",
+    handlers: [{ type: "prompt", prompt: "Check the session." }],
+  },
+]) {
+  test(`HTYP-01: a swap to a version with a prompt hook on SessionStart ${label} carries the mismatch and logs it once`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "update-swap-hook-type-");
+    await seedPathMarketplace({
+      cwd,
+      marketplaceRoot: path.join(cwd, "mp-src"),
+      marketplaceName: "mp",
+      manifestPlugins: { hello: { version: "2.0.0", hasSkill: true } },
+      installedVersions: { hello: "1.0.0" },
+    });
+    const hooksDir = path.join(cwd, "mp-src", "plugins", "hello", "hooks");
+    await mkdir(hooksDir, { recursive: true });
+    await writeFile(
+      path.join(hooksDir, "hooks.json"),
+      JSON.stringify({ hooks: { SessionStart: [{ hooks: handlers }] } }),
+    );
+    const args = cascadeSwapArgs(cwd);
+    const preflight = await preflightOf(args);
+    const logged = captureDebugLog(t);
+
+    // act
+    const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        partition: outcome.partition,
+        hookTypeMismatch: outcome.partition === "updated" && outcome.hookTypeMismatch,
+        lines: logged.filter((line) => line.includes("will not run")),
+      },
+      {
+        partition: "updated",
+        hookTypeMismatch: true,
+        lines: [
+          '[hooks] hello: hook on SessionStart of type "prompt" will not run: ' +
+            "Claude Code does not run prompt hooks on SessionStart",
+        ],
+      },
+    );
+  });
+}
+
+test("HTYP-01: a swap to a version with no mismatched hook leaves the signal out", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-hook-type-clean-");
+  await seedPathMarketplace({
+    cwd,
+    marketplaceRoot: path.join(cwd, "mp-src"),
+    marketplaceName: "mp",
+    manifestPlugins: { hello: { version: "2.0.0", hasSkill: true } },
+    installedVersions: { hello: "1.0.0" },
+  });
+  const args = cascadeSwapArgs(cwd);
+  const preflight = await preflightOf(args);
+
+  // act
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.equal(outcome.partition, "updated");
+  assert.equal(Object.hasOwn(outcome, "hookTypeMismatch"), false);
 });
 
 test("D-18-15 / NFR-3: without an overwrite policy a user-edited previous agent file refuses the swap before it changes anything", async (t) => {

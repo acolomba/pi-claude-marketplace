@@ -69,7 +69,7 @@ export interface UpdatedRowSeverity {
  * threaded onto one form while a caller short-circuits past it on the other
  * (CR-01).
  *
- * The partition carries five INDEPENDENT degradation axes and the row names
+ * The partition carries six INDEPENDENT degradation axes and the row names
  * whichever are present:
  *
  *  - D-10-15, the CURRENT-COPY axis: a constrained path source with no
@@ -97,6 +97,10 @@ export interface UpdatedRowSeverity {
  *    without `asyncRewake: true`. One token per plugin regardless of N orphan
  *    handlers, and it moves NO severity channel -- the config bug names itself
  *    in the brace while the update itself was carried out in full.
+ *  - HTYP-01 / D-RG1-02, the HOOK-TYPE axis: the new version declares a hook
+ *    whose type Claude Code does not run on its event. One token per plugin
+ *    regardless of N such hooks, and it moves NO severity channel, as the
+ *    orphan rewake does.
  *  - WLIF-06, the STALE-COMMAND axis: the new version withdrew or renamed a
  *    workflow the record named, and the host exposes no unregister call, so the
  *    command that envelope registered stays live until a reload. One token per
@@ -104,10 +108,9 @@ export interface UpdatedRowSeverity {
  *    the brace on both row forms -- the tail position the closed set itself
  *    gives it -- so a reader meets it in the same place on every surface.
  *
- * An update can do all five at once, and the row then carries every token in
+ * An update can do all six at once, and the row then carries every token in
  * ONE brace in the install row's established emit order -- current copy, then
- * orphan rewake, then
-
+ * orphan rewake, then hook type mismatch, then
  * malformed kinds, then dropped kinds (`docs/output-catalog.md`,
  * `enable-orphan-rewake`), then the stale-command token. A clean update composes
  * no reasons and keeps the caller's severity (NREG-01).
@@ -136,13 +139,14 @@ export function updatedRowFromOutcome(
 ): PluginUpdatedMessage | PluginPartiallyInstalledMessage {
   const malformed = malformedReasonsForKinds(outcome.degradedKinds);
   // Emit order, shared by both row forms below: current copy, then orphan
-  // rewake, then the malformed kinds, then whatever the dropped-kind form
-  // appends.
+  // rewake, then hook type mismatch, then the malformed kinds, then whatever
+  // the dropped-kind form appends.
   const written: readonly ContentReason[] = [
     ...(outcome.constraint?.fellBackToCurrentCopy === true
       ? (["dependency current copy"] as const)
       : []),
     ...(outcome.orphanRewake === true ? (["orphan rewake"] as const) : []),
+    ...(outcome.hookTypeMismatch === true ? (["hook type mismatch"] as const) : []),
     ...malformed,
   ];
   // WLIF-06: the tail token on both row forms, and the second axis that moves
@@ -189,8 +193,8 @@ export function updatedRowFromOutcome(
     // MALFORMED axis names a component the update wrote in degraded form; the
     // STALE-COMMAND axis names a shortfall in what the update achieved -- it was
     // carried out, but the desired state is not reached until the reload. An
-    // orphan rewake moves nothing: it is a config bug the row names, not a
-    // shortfall in what the update carried out.
+    // orphan rewake and a hook type mismatch move nothing: each is a config
+    // bug the row names, not a shortfall in what the update carried out.
     severity: raised ? "warning" : baseSeverity.updated,
     needsReload: true,
   };

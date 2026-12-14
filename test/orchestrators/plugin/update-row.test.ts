@@ -431,6 +431,66 @@ test("reports orphan rewake without overriding clean base severity", () => {
   });
 });
 
+test("HTYP-01 / D-RG1-02: names a hook type mismatch on both row forms without moving the base severity", () => {
+  // arrange
+  const outcome = {
+    constraint: undefined,
+    declaresAgents: false,
+    declaresMcp: NO_MCP,
+    declaresWorkflows: false,
+    fromVersion: "2.0.0",
+    hookTypeMismatch: true,
+    name: "mu",
+    partition: "updated" as const,
+    resourcesChanged: true,
+    stagedAgentNames: [],
+    stagedMcpServerNames: [],
+    toVersion: "2.1.0",
+  };
+  const severity = { partiallyInstalled: "info" as const, updated: "info" as const };
+
+  // act
+  const clean = updatedRowFromOutcome(outcome, "user", severity);
+  const partial = updatedRowFromOutcome(
+    { ...outcome, partialDegrade: { kinds: ["lspServers"], newlyDegraded: false } },
+    "user",
+    severity,
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    [clean.reasons, clean.severity, partial.reasons, partial.severity],
+    [["hook type mismatch"], "info", ["hook type mismatch", "lsp"], "info"],
+  );
+});
+
+test("HTYP-01: puts hook type mismatch after orphan rewake and before the malformed kinds", () => {
+  // arrange
+  const outcome = {
+    constraint: undefined,
+    declaresAgents: false,
+    declaresMcp: NO_MCP,
+    declaresWorkflows: false,
+    degradedKinds: ["skill"] as const,
+    fromVersion: "3.0.0",
+    hookTypeMismatch: true,
+    name: "nu",
+    orphanRewake: true,
+    partition: "updated" as const,
+    resourcesChanged: true,
+    stagedAgentNames: [],
+    stagedMcpServerNames: [],
+    toVersion: "3.1.0",
+  };
+  const severity = { partiallyInstalled: "info" as const, updated: "info" as const };
+
+  // act
+  const row = updatedRowFromOutcome(outcome, "user", severity);
+
+  // assert
+  assert.deepStrictEqual(row.reasons, ["orphan rewake", "hook type mismatch", "malformed skill"]);
+});
+
 test("D-10-15 / D-10-13: an in-range current-copy fallback names itself and its range on the success row", () => {
   // arrange
   const outcome = {

@@ -11091,6 +11091,33 @@ describe("applyReconcile catalog convergence", () => {
     verifyBoundary();
   });
 
+  test("HTYP-01 / D-RG1-02: a growth move names the hook type mismatch its re-materialize found at info severity", async (t) => {
+    // arrange
+    const { cwd } = await seedConvergenceScope(t, "converge-grown-hook-type", {
+      trees: { demo: { skill: "clean", hookTypeMismatchHooks: true } },
+      supported: { demo: ["skills"] },
+    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n" +
+          "  ● demo v1.0.0 (installed) {components now supported, hook type mismatch}\n" +
+          "\n" +
+          "Reconcile: 1 success\n" +
+          "\n" +
+          "/reload to pick up changes",
+      },
+    ]);
+    verifyBoundary();
+  });
+
   test("RECON-04 / ENBL-08: a plugin the same apply disables is not re-materialized for its grown set", async (t) => {
     // arrange
     const { cwd, project, marketplaceRoot } = await seedConvergenceScope(
