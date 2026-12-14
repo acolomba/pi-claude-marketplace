@@ -99,6 +99,24 @@ function hubManifest(): readonly PluginIndexRow[] {
   ];
 }
 
+/** The five status filters that `list` and `search` share, completed after `head`. */
+function statusFilterSuggestions(
+  head: string,
+): { label: string; value: string; description: string }[] {
+  const filters: readonly (readonly [string, string])[] = [
+    ["--installed", "Show installed plugins"],
+    ["--available", "Show available plugins"],
+    ["--unavailable", "Show unavailable plugins"],
+    ["--partial", "Show partially available plugins"],
+    ["--remote", "Show remote plugins"],
+  ];
+  return filters.map(([label, description]) => ({
+    label,
+    value: `${head} ${label} `,
+    description,
+  }));
+}
+
 /** The project-scope marketplace, so an explicit scope flag changes the list. */
 function labManifest(): readonly PluginIndexRow[] {
   return [
@@ -630,7 +648,7 @@ test("TC-3 offers only the scope flag for apply (APL-04)", async (t) => {
   ]);
 });
 
-test("TC-3 offers the scope flag for search (SRCH-02)", async (t) => {
+test("TC-3 offers the scope flag and list's status filters for search (SCMD-02)", async (t) => {
   // arrange
   const { completionCache, resolver } = await seedResolver(t, "flags-search");
 
@@ -640,6 +658,7 @@ test("TC-3 offers the scope flag for search (SRCH-02)", async (t) => {
   // assert
   assert.deepStrictEqual(suggestions, [
     { label: "--scope", value: "search --scope ", description: "Scope: user or project" },
+    ...statusFilterSuggestions("search"),
   ]);
 });
 
@@ -653,15 +672,7 @@ test("TC-3 resolves the ls alias to the list flag entries", async (t) => {
   // assert
   assert.deepStrictEqual(suggestions, [
     { label: "--scope", value: "ls --scope ", description: "Scope: user or project" },
-    { label: "--installed", value: "ls --installed ", description: "Show installed plugins" },
-    { label: "--available", value: "ls --available ", description: "Show available plugins" },
-    { label: "--unavailable", value: "ls --unavailable ", description: "Show unavailable plugins" },
-    {
-      label: "--partial",
-      value: "ls --partial ",
-      description: "Show partially available plugins",
-    },
-    { label: "--remote", value: "ls --remote ", description: "Show remote plugins" },
+    ...statusFilterSuggestions("ls"),
   ]);
 });
 

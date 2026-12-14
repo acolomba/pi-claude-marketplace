@@ -5,8 +5,8 @@
 // Derived BY CONSTRUCTION from this catalog:
 //   - the completion candidate list (provider.ts flagCompletions, via
 //     `completionFlagEntries` + `isCatalogVerb`);
-//   - the list/info handler parse sets (list.ts BOOLEAN_FLAGS, info.ts
-//     ACCEPTED_FLAGS, via `parseFlagNames`);
+//   - the list/info/search handler parse sets (list.ts BOOLEAN_FLAGS, info.ts
+//     and search.ts ACCEPTED_FLAGS, via `parseFlagNames`);
 //   - the install/update long-flag gates (the `extractLocalFlag` pass-through
 //     lists and the `parsePositionalsWithFlags` recognized set, via
 //     `passThroughFlagNames`);
@@ -148,6 +148,28 @@ const RESET_KEEP_DATA_FLAG_ENTRY: FlagEntry = {
   complete: true,
 };
 
+// SRCH-10: the status filters of `list`, which `search` shares, so the two
+// verbs accept, complete, and describe the same five flags.
+const STATUS_FILTER_FLAG_ENTRIES: readonly FlagEntry[] = [
+  // LIST-01 / D-67-01: the PL-1 filter family.
+  { name: "--installed", description: "Show installed plugins", parse: true, complete: true },
+  { name: "--available", description: "Show available plugins", parse: true, complete: true },
+  {
+    name: "--unavailable",
+    description: "Show unavailable plugins",
+    parse: true,
+    complete: true,
+  },
+  {
+    name: "--partial",
+    description: "Show partially available plugins",
+    parse: true,
+    complete: true,
+  },
+  // RSTA-07 / D-80-07: `--remote` joins the filter family (the `(remote)` bucket).
+  { name: "--remote", description: "Show remote plugins", parse: true, complete: true },
+];
+
 const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   install: [
     // AG-7 opt-in: `--map-model` surfaces as a completion suggestion.
@@ -182,25 +204,7 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
     },
     WRITE_TARGET_FLAG_ENTRY,
   ],
-  list: [
-    // LIST-01 / D-67-01: the PL-1 filter family.
-    { name: "--installed", description: "Show installed plugins", parse: true, complete: true },
-    { name: "--available", description: "Show available plugins", parse: true, complete: true },
-    {
-      name: "--unavailable",
-      description: "Show unavailable plugins",
-      parse: true,
-      complete: true,
-    },
-    {
-      name: "--partial",
-      description: "Show partially available plugins",
-      parse: true,
-      complete: true,
-    },
-    // RSTA-07 / D-80-07: `--remote` joins the filter family (the `(remote)` bucket).
-    { name: "--remote", description: "Show remote plugins", parse: true, complete: true },
-  ],
+  list: STATUS_FILTER_FLAG_ENTRIES,
   info: [
     // FTCH-03: `info --fetch` warms the git-source clone cache, then resolves.
     {
@@ -210,7 +214,7 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
       complete: true,
     },
   ],
-  search: [],
+  search: STATUS_FILTER_FLAG_ENTRIES,
   uninstall: [KEEP_DATA_FLAG_ENTRY, PRUNE_FLAG_ENTRY, WRITE_TARGET_FLAG_ENTRY],
   prune: [DRY_RUN_FLAG_ENTRY],
   reinstall: [WRITE_TARGET_FLAG_ENTRY],

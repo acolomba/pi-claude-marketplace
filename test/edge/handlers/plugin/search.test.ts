@@ -23,7 +23,8 @@ import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts"
 import { createNotificationBoundary } from "../../notification-boundary.ts";
 import { mergeMarketplaceIntoState } from "../marketplace-seed.ts";
 
-const SEARCH_USAGE = "Usage: /claude:plugin search <term>... [--scope user|project]";
+const SEARCH_USAGE =
+  "Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user|project]";
 
 /**
  * Records `tools` in the project scope, offering `code-review`, and `extras`
@@ -64,6 +65,9 @@ for (const { args, refusal } of [
   { args: '"--bogus"', refusal: 'Unknown flag: "--bogus".' },
   { args: "review --bogus", refusal: 'Unknown flag: "--bogus".' },
   { args: "'' --bogus", refusal: 'Unknown flag: "--bogus".' },
+  { args: "review --bogus --installed", refusal: 'Unknown flag: "--bogus".' },
+  { args: "--installed", refusal: "search requires at least one <term>." },
+  { args: "'' --installed", refusal: "Search term must not be empty." },
   { args: "''", refusal: "Search term must not be empty." },
   { args: "'  '", refusal: "Search term must not be empty." },
   { args: 'review ""', refusal: "Search term must not be empty." },
@@ -98,8 +102,18 @@ for (const { args, rows } of [
     args: "Review --scope project",
     rows: ["○ code-review@tools [project] v1.0.0 (available)", "", "Plugin search: 1 matched"],
   },
+  {
+    args: "review --available",
+    rows: [
+      "○ code-review@tools [project] v1.0.0 (available)",
+      "○ reviewer@extras [user] v1.0.0 (available)",
+      "",
+      "Plugin search: 2 matched",
+    ],
+  },
+  { args: "review --installed", rows: ["Plugin search: nothing matched."] },
 ]) {
-  test(`SRCH-04: searches ${JSON.stringify(args)} and shows its matches`, async (t) => {
+  test(`SRCH-04 / SRCH-10: searches ${JSON.stringify(args)} and shows the matches it keeps`, async (t) => {
     // arrange
     const cwd = await seedSearchableScopes(t);
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {

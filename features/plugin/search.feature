@@ -60,11 +60,11 @@ Feature: Plugin search
   Scenario Outline: A search with no usable term reports a usage error
     When the user runs "/claude:plugin <arguments>"
     Then the result has these fields:
-      | kind         | usage-error                                                     |
-      | severity     | error                                                           |
-      | needs reload | false                                                           |
-      | message      | <message>                                                       |
-      | usage        | Usage: /claude:plugin search <term>... [--scope user\|project] |
+      | kind         | usage-error                                                                                                                       |
+      | severity     | error                                                                                                                             |
+      | needs reload | false                                                                                                                             |
+      | message      | <message>                                                                                                                         |
+      | usage        | Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project] |
 
     Examples:
       | arguments           | message                                |
@@ -548,3 +548,124 @@ Feature: Plugin search
     Then the result lists these marketplaces:
       | name   | scope | status |
       | broken | user  | failed |
+
+  Scenario Outline: A status filter keeps only the matches that list shows with that status (SRCH-10)
+    Given the marketplace "kits" is published as a dir source
+    Given the marketplace "kits" offers these plugins:
+      | name          | version |
+      | kit-available | 1.0.0   |
+      | kit-installed | 1.0.0   |
+      | kit-partial   | 1.0.0   |
+    Given the published plugin "kit-partial" of the marketplace "kits" has an output style
+    Given the marketplace "kits" is added to the user scope
+    Given the user has run "/claude:plugin install kit-installed@kits --scope user"
+    Given the marketplace "kits" publishes this manifest:
+      """
+      {
+        "name": "kits",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "kit-available", "source": "./plugins/kit-available", "version": "1.0.0" },
+          { "name": "kit-installed", "source": "./plugins/kit-installed", "version": "1.0.0" },
+          { "name": "kit-partial", "source": "./plugins/kit-partial", "version": "1.0.0" },
+          { "name": "kit-unavailable", "source": { "source": "npm", "package": "kit-unavailable" }, "version": "1.0.0" }
+        ]
+      }
+      """
+    When the user runs "/claude:plugin search kit <filter>"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 1             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id          | name   | status   | reasons   | scope | version |
+      | kits        | <name>@kits | <name> | <status> | <reasons> | user  | 1.0.0   |
+
+    Examples:
+      | filter        | name            | status              | reasons               |
+      | --installed   | kit-installed   | installed           |                       |
+      | --available   | kit-available   | available           |                       |
+      | --unavailable | kit-unavailable | unavailable         | unsupported source    |
+      | --partial     | kit-partial     | partially-available | unsupported component |
+
+  Scenario: Two status filters keep the matches of either one (SRCH-10)
+    Given the marketplace "kits" is published as a dir source
+    Given the marketplace "kits" offers these plugins:
+      | name          | version |
+      | kit-available | 1.0.0   |
+      | kit-installed | 1.0.0   |
+      | kit-partial   | 1.0.0   |
+    Given the published plugin "kit-partial" of the marketplace "kits" has an output style
+    Given the marketplace "kits" is added to the user scope
+    Given the user has run "/claude:plugin install kit-installed@kits --scope user"
+    Given the marketplace "kits" publishes this manifest:
+      """
+      {
+        "name": "kits",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "kit-available", "source": "./plugins/kit-available", "version": "1.0.0" },
+          { "name": "kit-installed", "source": "./plugins/kit-installed", "version": "1.0.0" },
+          { "name": "kit-partial", "source": "./plugins/kit-partial", "version": "1.0.0" },
+          { "name": "kit-unavailable", "source": { "source": "npm", "package": "kit-unavailable" }, "version": "1.0.0" }
+        ]
+      }
+      """
+    When the user runs "/claude:plugin search kit --available --unavailable"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                   | name            | status      | reasons            | scope | version |
+      | kits        | kit-available@kits   | kit-available   | available   |                    | user  | 1.0.0   |
+      | kits        | kit-unavailable@kits | kit-unavailable | unavailable | unsupported source | user  | 1.0.0   |
+
+  Scenario: The remote filter keeps the git-source plugin not yet cloned, and the git host receives no request (SRCH-10, NFR-5)
+    Given the git repository "kit-remote" holds these plugins:
+      | name       | version | path |
+      | kit-remote | 1.0.0   |      |
+    Given the marketplace "kits" is published as a dir source
+    Given the marketplace "kits" offers these plugins:
+      | name          | version |
+      | kit-available | 1.0.0   |
+    Given the marketplace "kits" offers these plugins from git repositories:
+      | name       | source kind | repository | pinned |
+      | kit-remote | github      | kit-remote | false  |
+    Given the marketplace "kits" is added to the user scope
+    When the user runs "/claude:plugin search kit --remote"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 1             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id              | name       | status | reasons | scope |
+      | kits        | kit-remote@kits | kit-remote | remote |         | user  |
+    Then the git host receives no request
+
+  Scenario: A status filter that no match passes says nothing matched (SRCH-10)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | deploy | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search deploy --installed" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Plugin search: nothing matched.
+      """
