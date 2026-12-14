@@ -22,11 +22,14 @@ import {
   shutdownInMemoryChildren,
   spawnAndRegister,
 } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts";
+import { buildPayload } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/hook-payload.ts";
 import { createHooksRuntime } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import { buildTranslationContext } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/translation-context.ts";
 import { asAbsolutePluginRoot } from "../../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { createJsonCapture } from "../../../edge/json-capture.ts";
+import { captureDebugLog } from "../../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { useAllowlistedProcessEnvironment } from "../../../platform/process-environment.ts";
 
@@ -168,6 +171,49 @@ test("D-PG6-19: serializes the UserPromptExpansion stdin for a background hook",
     command_source: "plugin",
     prompt: "/demo:deploy staging",
   });
+});
+
+test("HTYP-01: sends a background hook the stdin that buildPayload builds, with its WR-03 line", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const root = await mkdtemp(path.join(tmpdir(), "async-one-builder-"));
+  const runtime = createHooksRuntime();
+  const child = createChild(31_093);
+  const chunks: Buffer[] = [];
+  child.stdin?.on("data", (chunk: Buffer) => {
+    chunks.push(Buffer.from(chunk));
+  });
+  const stdinEnd = child.stdin === null ? Promise.resolve([]) : once(child.stdin, "end");
+  t.after(async () => {
+    shutdownInMemoryChildren(runtime);
+    destroyChild(child);
+    await rm(root, { recursive: true, force: true });
+  });
+  const context = createContext(root, "builder-session", true).context;
+  const event = { type: "tool_call", toolName: "bash", input: { command: "true" } };
+
+  // act
+  await spawnAndRegister(
+    runtime,
+    createEntry(root, { claudeEvent: "PreToolUse" }),
+    event,
+    context,
+    createPi().pi,
+    locationsFor("project", root),
+    { spawnImpl: createSpawn(child.child, []), dispatchId: () => "builder-dispatch" },
+  );
+  await stdinEnd;
+  const payloadLines = logged.filter((line) => line.includes("buildPayload"));
+  const stdin = Buffer.concat(chunks).toString("utf8");
+
+  // assert
+  assert.strictEqual(
+    stdin,
+    JSON.stringify(buildPayload("PreToolUse", event, buildTranslationContext(context))),
+  );
+  assert.deepStrictEqual(payloadLines, [
+    '[hooks] buildPayload: PreToolUse event missing required field "toolCallId"; partial envelope likely',
+  ]);
 });
 
 interface SpawnCall {
@@ -729,6 +775,11 @@ interface EntryOverrides {
   readonly pluginId?: string;
   readonly claudeEvent?: BucketAEvent;
   readonly handlerDecl?: RoutingEntry["handlerDecl"];
+}
+
+/** A complete PreToolUse envelope, so the WR-03 probe of `buildPayload` stays silent. */
+function bashToolCall(): ToolCallEvent {
+  return { type: "tool_call", toolCallId: "call-registry", toolName: "bash", input: {} };
 }
 
 function createEntry(root: string, overrides: EntryOverrides = {}): RoutingEntry {
@@ -3054,7 +3105,7 @@ test(
     await spawnAndRegister(
       runtime,
       createEntry(root),
-      {},
+      bashToolCall(),
       createContext(root, "table-failure-session", true).context,
       createPi().pi,
       locations,
@@ -3107,10 +3158,18 @@ test("contains a synchronous spawn failure with semantic diagnostics", async (t)
 
   try {
     // act
-    await spawnAndRegister(runtime, createEntry(root), {}, context.context, pi.pi, locations, {
-      spawnImpl,
-      dispatchId: () => "dispatch-spawn-throw",
-    });
+    await spawnAndRegister(
+      runtime,
+      createEntry(root),
+      bashToolCall(),
+      context.context,
+      pi.pi,
+      locations,
+      {
+        spawnImpl,
+        dispatchId: () => "dispatch-spawn-throw",
+      },
+    );
     const tableState = await stat(pidTablePath(locations)).catch(filesystemErrorCode);
 
     // assert
@@ -3159,7 +3218,7 @@ test("D-PG10-10: spawns no shell-form async hook that names a plugin option and 
 
   try {
     // act
-    await spawnAndRegister(runtime, entry, {}, context.context, pi.pi, locations, {
+    await spawnAndRegister(runtime, entry, bashToolCall(), context.context, pi.pi, locations, {
       spawnImpl: createSpawn(createChild(4242).child, spawnCalls),
       dispatchId: () => "dispatch-shell-option",
     });
@@ -3355,10 +3414,18 @@ test("logs a failed SIGKILL for a spawned child that has no PID", async (t) => {
 
   try {
     // act
-    await spawnAndRegister(runtime, createEntry(root), {}, context.context, pi.pi, locations, {
-      spawnImpl: createSpawn(child.child, []),
-      dispatchId: () => "dispatch-no-pid-kill-false",
-    });
+    await spawnAndRegister(
+      runtime,
+      createEntry(root),
+      bashToolCall(),
+      context.context,
+      pi.pi,
+      locations,
+      {
+        spawnImpl: createSpawn(child.child, []),
+        dispatchId: () => "dispatch-no-pid-kill-false",
+      },
+    );
 
     // assert
     assert.deepStrictEqual(child.signals, ["SIGKILL"]);
@@ -3450,10 +3517,18 @@ test("contains stdout errors after registering the listener before delivery", as
 
   try {
     // act
-    await spawnAndRegister(runtime, createEntry(root), {}, context.context, pi.pi, locations, {
-      spawnImpl: createSpawn(child.child, []),
-      dispatchId: () => "dispatch-stdout-error",
-    });
+    await spawnAndRegister(
+      runtime,
+      createEntry(root),
+      bashToolCall(),
+      context.context,
+      pi.pi,
+      locations,
+      {
+        spawnImpl: createSpawn(child.child, []),
+        dispatchId: () => "dispatch-stdout-error",
+      },
+    );
     child.stdout.emit("error", new Error("EPIPE from case child stdout"));
 
     // assert
@@ -3497,10 +3572,18 @@ test("contains stderr errors after registering the listener before delivery", as
 
   try {
     // act
-    await spawnAndRegister(runtime, createEntry(root), {}, context.context, pi.pi, locations, {
-      spawnImpl: createSpawn(child.child, []),
-      dispatchId: () => "dispatch-stderr-error",
-    });
+    await spawnAndRegister(
+      runtime,
+      createEntry(root),
+      bashToolCall(),
+      context.context,
+      pi.pi,
+      locations,
+      {
+        spawnImpl: createSpawn(child.child, []),
+        dispatchId: () => "dispatch-stderr-error",
+      },
+    );
     child.stderr.emit("error", new Error("EPIPE from case child stderr"));
 
     // assert

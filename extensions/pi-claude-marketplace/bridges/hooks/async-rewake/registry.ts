@@ -67,17 +67,7 @@ import {
 } from "../exec-timer.ts";
 import { hookPathVars, prepareHookEnv } from "../hook-env.ts";
 import { saveHookOutput } from "../hook-output-files.ts";
-import { translatePostCompact } from "../payloads/post-compact.ts";
-import { translatePostToolUseFailure } from "../payloads/post-tool-use-failure.ts";
-import { translatePostToolUse } from "../payloads/post-tool-use.ts";
-import { translatePreCompact } from "../payloads/pre-compact.ts";
-import { translatePreToolUse } from "../payloads/pre-tool-use.ts";
-import { translateSessionEnd } from "../payloads/session-end.ts";
-import { translateSessionStart } from "../payloads/session-start.ts";
-import { translateStopFailure } from "../payloads/stop-failure.ts";
-import { translateStop } from "../payloads/stop.ts";
-import { translateUserPromptExpansion } from "../payloads/user-prompt-expansion.ts";
-import { translateUserPromptSubmit } from "../payloads/user-prompt-submit.ts";
+import { buildPayload } from "../hook-payload.ts";
 import { asGroupLeader, type SignalGroup } from "../process-group.ts";
 import {
   ASYNC_RESPONSE_CUSTOM_TYPE,
@@ -92,7 +82,6 @@ import {
   buildTranslationContext,
   childHookIdentityOf,
   type HookDispatchContext,
-  type TranslationContext,
 } from "../translation-context.ts";
 
 import { asyncAnswerTexts } from "./async-answer.ts";
@@ -105,7 +94,6 @@ import {
 } from "./pid-table.ts";
 import { rewakeBody, rewakeLabel, rewakeSummaryText } from "./rewake-text.ts";
 
-import type { DispatchableEvent } from "../../../domain/components/hook-events.ts";
 import type { ScopedLocations } from "../../../persistence/locations.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../../platform/pi-api.ts";
 import type { RoutingEntry } from "../routing-state.ts";
@@ -145,26 +133,6 @@ const PLAIN_ASYNC_STREAM_TAIL = 64 * 1024;
  * reads it to recognize the run that a rewake wakes (D-BG-210).
  */
 export const REWAKE_CUSTOM_TYPE = "claude-hook-rewake" as const;
-
-// ──────────────────────────────────────────────────────────────────────────
-// Translator dispatch (PAYL-01 reuse; mirrors dispatch-exec.ts)
-// ──────────────────────────────────────────────────────────────────────────
-
-const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationContext) => unknown> = {
-  SessionStart: translateSessionStart,
-  UserPromptSubmit: translateUserPromptSubmit,
-  PreToolUse: translatePreToolUse,
-  PostToolUse: translatePostToolUse,
-  PostToolUseFailure: translatePostToolUseFailure,
-  PreCompact: translatePreCompact,
-  PostCompact: translatePostCompact,
-  SessionEnd: translateSessionEnd,
-  // A hook declaring `async` or `asyncRewake` reaches the registry from any
-  // event, the settle events included (D-BG-206).
-  Stop: translateStop,
-  StopFailure: translateStopFailure,
-  UserPromptExpansion: translateUserPromptExpansion,
-};
 
 // ──────────────────────────────────────────────────────────────────────────
 // Types
@@ -372,7 +340,7 @@ export async function spawnAndRegister(
     const persistenceOwner = isSubagentChild(process.env)
       ? runtime.persistenceOwner(loc, transCtx.ownSessionId, dispatchId)
       : undefined;
-    const stdinPayload = TRANSLATORS[entry.claudeEvent](event as never, transCtx);
+    const stdinPayload = buildPayload(entry.claudeEvent, event, transCtx);
     const exit: RewakeExit = {
       ctx,
       pi,
