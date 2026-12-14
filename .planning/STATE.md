@@ -5,16 +5,16 @@ milestone_name: Plugin Search
 current_phase: 2
 current_phase_name: Search Command
 status: executing
-stopped_at: Phase 2 (Search Command) is planned in 4 plans and 3 waves; ready to execute
-last_updated: "2026-12-14T12:01:39.478Z"
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-12-14T12:26:38.517Z"
 last_activity: 2026-12-14
-last_activity_desc: Phase 2 planned in 4 plans
-state_head: 86e198fd32b44080312ff4c6099f1716ac6986f5
+last_activity_desc: Plan 02-01 complete
+state_head: 521d7da772c642aa0846b73aae4325909754ffe6
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 9
-  completed_plans: 5
+  completed_plans: 6
   percent: 25
 ---
 
@@ -27,14 +27,14 @@ See: .planning/PROJECT.md (updated 2026-12-13 when the plugin-search milestone s
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone plugin-search, Phase 2 (Search Command): ready to execute
+**Current focus:** Milestone plugin-search, Phase 2 (Search Command): executing
 
 ## Current Position
 
 Phase: 2 of 4 (Search Command)
-Plan: 0 of 4
-Status: Ready to execute
-Last activity: 2026-12-14 — Phase 2 (Search Command) planned: 4 plans in 3 waves, plan check passed with no blocker
+Plan: 1 of 4
+Status: Executing
+Last activity: 2026-12-14 — Plan 02-01 complete: the selection on the list row source, and the pure match and rank
 
 Progress: [███░░░░░░░] 25%
 
@@ -808,6 +808,7 @@ archived milestone artifacts.
 | Phase 01 P03 | 15 min | 2 tasks | 5 files |
 | Phase 01 P04 | 12 min | 2 tasks | 7 files |
 | Phase 01 P05 | 3 min | 2 tasks | 0 files |
+| Phase 02 P01 | 25min | 2 tasks | 7 files |
 
 ## Decisions
 
@@ -1047,6 +1048,8 @@ archived milestone artifacts.
 - [Phase 01]: PUP-2 search index step keys on the swap kind replaced only: refreshFramed returns the locked body's value, and syncOnce rebuilds the index after the scope lock is released (SIDX-03, GLK-04)
 - [Phase 01]: Search index drop never rejects: it deletes the memory copy and the index file in one try (rm with force, no recursive), logs a failure under search-index, and runs in marketplace remove before the partial-removal return and in reset after each swept marketplace's completion-cache drop (SIDX-03, SIDX-05)
 - [Phase 01]: Phase gate reuses the npm run check run at e6a90cec (exit 0, 888 s): the diff from it outside planning Markdown is empty
+- [Phase 02]: rankMatch's word-character patterns are alternations (/(?:\p{L}|\p{N})$/u): V8 misses an astral letter at the end of the text for the class form [\p{L}\p{N}]$
+- [Phase 02]: The occurrence scan of rankMatch stops when a find does not move forward, so an empty term cannot loop; overlapping occurrences are each tested as a whole word
 
 ### mcp-4 decisions
 
@@ -1452,8 +1455,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-14T08:47:19.755Z
-Stopped at: Phase 1 (Search Index) complete and verified; Phase 2 (Search Command) is ready to discuss
+Last session: 2026-12-14T12:26:32.861Z
+Stopped at: Completed 02-01-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
