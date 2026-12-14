@@ -801,9 +801,10 @@ async function declaredDisabledInstalls(
  * D-09-09: on `installed`, one `plugin-installed` outcome is pushed PER
  * cascade member -- every materialized member gets a row under its own
  * marketplace block, keyed by that member's OWN name and marketplace, not
- * the bucket entry's. `postCommitWarnings` and the root ledger run's
- * `installedRowDegradation` signals ride only the member whose key equals the
- * entry's root key, and any member that fell back to its current copy carries
+ * the bucket entry's. `postCommitWarnings` rides only the member whose key
+ * equals the entry's root key; every member carries its own ledger run's
+ * `installedRowDegradation` signals, and any member that fell back to its
+ * current copy carries
  * `dependencyCurrentCopy` (TAGS-02); `alreadyInstalled` members are not
  * carried by the outcome at all and get no row (D-09-11). On `failed`, ONE
  * `plugin-install-failed` outcome is pushed keyed by the DEPENDENCY's own
