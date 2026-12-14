@@ -123,14 +123,59 @@ Filled by the roadmap.
 
 | Requirement | Phase | Status |
 | --- | --- | --- |
+| HSRC-01 | Phase 2 | Pending |
+| HSRC-02 | Phase 2 | Pending |
+| HSRC-03 | Phase 2 | Pending |
+| HSRC-04 | Phase 2 | Pending |
+| HSRC-05 | Phase 2 | Pending |
+| HSRC-06 | Phase 17 | Pending |
+| HMAT-01 | Phase 4 | Pending |
+| HMAT-02 | Phase 4 | Pending |
+| HMAT-03 | Phase 4 | Pending |
+| HEVT-01 | Phase 3 | Pending |
+| HEVT-02 | Phase 3 | Pending |
+| HEVT-03 | Phase 3 | Pending |
+| HEVT-04 | Phase 3 | Pending |
+| HEVT-05 | Phase 4 | Pending |
+| HEVT-06 | Phase 4 | Pending |
+| HEVT-07 | Phase 4 | Pending |
+| HEVT-08 | Phase 4 | Pending |
+| HEVT-09 | Phase 9 | Pending |
+| HEVT-10 | Phase 16 | Pending |
+| HVAR-01 | Phase 1 | Pending |
+| HVAR-02 | Phase 1 | Pending |
+| HVAR-03 | Phase 1 | Pending |
+| HTYP-01 | Phase 1 | Pending |
+| HTYP-02 | Phase 1 | Pending |
+| HTYP-03 | Phase 11 | Pending |
+| HTYP-04 | Phase 11 | Pending |
+| HTYP-05 | Phase 12 | Pending |
+| HTYP-06 | Phase 13 | Pending |
+| HTYP-07 | Phase 14 | Pending |
+| HTYP-08 | Phase 6 | Pending |
+| FMRUN-01 | Phase 5 | Pending |
+| FMRUN-02 | Phase 5 | Pending |
+| FMRUN-03 | Phase 5 | Pending |
+| FMRUN-04 | Phase 6 | Pending |
+| FMRUN-05 | Phase 7 | Pending |
+| FMRUN-06 | Phase 10 | Pending |
+| FMRUN-07 | Phase 8 | Pending |
+| FMRUN-08 | Phase 17 | Pending |
+| AGFD-01 | Phase 15 | Pending |
+| AGFD-02 | Phase 15 | Pending |
+| GAPS-01 | Phase 17 | Pending |
+| GAPS-02 | Phase 17 | Pending |
+| GAPS-03 | Phase 17 | Pending |
+| GAPS-04 | Phase 17 | Pending |
+| GAPS-05 | Phase 17 | Pending |
 
 **Coverage:**
 
 - v1 requirements: 45 total
-- Mapped to phases: 0
-- Unmapped: 45
+- Mapped to phases: 45
+- Unmapped: 0
 
 ---
 
 _Requirements defined: 2026-12-14_
-_Last updated: 2026-12-14 after the initial definition_
+_Last updated: 2026-12-14 after the roadmap mapped each requirement to a phase_

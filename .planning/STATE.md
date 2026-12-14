@@ -5,8 +5,10 @@ status: planning
 last_updated: "2026-12-14T13:33:10.676Z"
 last_activity: 2026-12-14
 milestone_name: Claude Code Run-time Parity Gaps
+current_phase: "1"
+current_phase_name: Hook Runtime Foundation
 progress:
-  total_phases: 0
+  total_phases: 17
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -22,14 +24,16 @@ See: `.planning/PROJECT.md` (updated 2026-12-14 when the runtime-gaps milestone 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone runtime-gaps: defining requirements
+**Current focus:** Milestone runtime-gaps, Phase 1 (Hook Runtime Foundation): ready for discussion
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-14 — Milestone runtime-gaps started
+Phase: 1 of 17 (Hook Runtime Foundation)
+Plan: Not started
+Status: Ready to discuss
+Last activity: 2026-12-14 — Roadmap created: 17 phases, 45/45 requirements mapped
+
+Progress: [░░░░░░░░░░] 0%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3

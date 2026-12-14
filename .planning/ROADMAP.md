@@ -2,6 +2,7 @@
 
 ## Milestones
 
+- 🚧 **runtime-gaps** Claude Code Run-time Parity Gaps *(in progress on branch `features/runtime-gaps`, started 2026-12-14; 17 phases, 45 requirements)*
 - ✅ **new-backwards-compatibility** New Backwards Compatibility — completed 2026-12-07 on branch `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0); 7 phases, 74 plans, 24/24 requirements. [Archive](milestones/new-backwards-compatibility-ROADMAP.md), [requirements](milestones/new-backwards-compatibility-REQUIREMENTS.md), [audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md).
 - ✅ **system-git** System Git — completed 2026-12-01 on branch `features/system-git` (PR #342, merged to main 2026-12-01 as squash `87c4f0a3`; released in npm 0.24.0); 8 phases, 104 plans, 35/35 requirements. [Archive](milestones/system-git-ROADMAP.md), [requirements](milestones/system-git-REQUIREMENTS.md), [audit](milestones/system-git-MILESTONE-AUDIT.md).
 - ✅ **integration-rescope** Integration Test Rescope — completed 2026-11-23 on branch `claude/stoic-shannon-la9q7o` (PR #332, merged to main 2026-11-24 as squash `22040546`; released in npm 0.24.0); 9 phases (one inserted), 26 plans, 22/22 requirements. [Archive](milestones/integration-rescope-ROADMAP.md), [requirements](milestones/integration-rescope-REQUIREMENTS.md), [audit](milestones/integration-rescope-MILESTONE-AUDIT.md).
@@ -24,6 +25,397 @@
 Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 ## Phases
+
+### In progress milestone runtime-gaps -- Claude Code Run-time Parity Gaps
+
+**Milestone goal:** Run the Claude Code run-time capabilities that an
+installed plugin can use and this extension does not run yet, as the pi-code
+comparison of 2026-12-13 listed them. A capability that stays open at the end
+gets a recorded decision or a named Pi or companion gap.
+
+Inputs: `.planning/PROJECT.md` (Current Milestone), `.planning/REQUIREMENTS.md`
+(45 requirements: HSRC-01..06, HMAT-01..03, HEVT-01..10, HVAR-01..03,
+HTYP-01..08, FMRUN-01..08, AGFD-01..02, GAPS-01..05), and `.planning/research/`
+(SUMMARY.md and its four reports, 2026-12-14). The phases follow the 17-phase
+proposal of SUMMARY.md with two moves. The hook variables (HVAR) join the
+handler-type foundation in Phase 1, because both change how every hook command
+runs. The `Agent` and `Task` matchers (HMAT) join the subagent events in Phase
+4, because both need the same rule for which pi-subagents calls count as a run.
+
+#### Order and gates
+
+Phases run in numeric order. Three seams come first. Each later capability
+then adds one table entry or one effect to one of them:
+
+- Phase 1 builds the handler-type router and the (event, type) table. Phases
+  11 to 14 (`http`, `prompt`, `agent`, and `mcp_tool` hooks) each add one
+  executor to it.
+- Phase 2 composes a plugin's hook sources. Until it lands, a plugin that
+  declares hooks in `plugin.json` installs as partial, and that hides every
+  later event from the plugin. Phase 10 reuses its parser.
+- Phase 5 builds the per-run effect seam. Phases 6, 7, 8, and 10 use it.
+
+Phase 3 sets the event-admission path that Phases 4 and 9 copy. Phase 4 builds
+the pi-subagents channel module. Phase 6 adds the delegation client to it, and
+Phase 13 reuses that client. HTYP-08 (the child depth limit) lands in Phase 6,
+the first phase that starts a child from a skill.
+
+**Decisions.** Phases 7 to 13 each start with one maintainer decision. Phase 11
+holds HTYP-03 and HTYP-04 together. No phase depends on any of them, so a
+declined decision closes its requirements in state 2 and changes no other
+phase.
+
+**Research.** Phases 14, 15, and 16 are research, and no phase depends on them.
+Their research can start early as parallel reports, so a Pi or companion gap
+is filed as soon as it is found. Phase 4 holds one research row (HMAT-02, the
+`Task` matcher) beside the `Agent` matcher. It starts with that probe, so the
+answer delays nothing.
+
+Phase 17 is last. The admission changes of Phases 2, 3, 4, and 9 to 14 each
+admit hooks that an earlier `--partial` install dropped, and one heal decision
+(HSRC-06) covers all of them.
+
+| Phase | Requirements | First step | Research flag |
+| --- | --- | --- | --- |
+| 1 | HTYP-01, HTYP-02, HVAR-01..03 | evidence file: the (event, type) table and the default timeouts | no |
+| 2 | HSRC-01..05 | none; records the amendment of D-CF5-20 | no |
+| 3 | HEVT-01..04 | evidence file (HKMS-01 is stale); per discuss: the HEVT-02 matcher rule | no |
+| 4 | HMAT-01..03, HEVT-05..08 | research: the `Task` probe and the lane table; per discuss: HMAT-03 | yes |
+| 5 | FMRUN-01..03 | none | no |
+| 6 | FMRUN-04, HTYP-08 | research: the delegation spike; per discuss: the built-in agent types and the depth limit | yes |
+| 7 | FMRUN-05 | decision: skill and command `model` | no |
+| 8 | FMRUN-07 | decision: refuse a typed `user-invocable: false` call | no |
+| 9 | HEVT-09 | decision: `Notification` with `idle_prompt` | no |
+| 10 | FMRUN-06 | decision: skill frontmatter `hooks` and the skill-read start signal | yes |
+| 11 | HTYP-03, HTYP-04 | decision: `http` hooks, the NFR-5 row, and the URL allowlist | yes |
+| 12 | HTYP-05 | decision: `prompt` hooks and their model rule | yes |
+| 13 | HTYP-06 | decision: `agent` hooks; research: delegation from a `tool_call` handler | yes |
+| 14 | HTYP-07 | research: the routes that call an MCP tool from an event handler | research is the phase |
+| 15 | AGFD-01, AGFD-02 | research: memory, turn limit, and worktree fields at the pi-subagents floor | research is the phase |
+| 16 | HEVT-10 | research: does Claude Code run tool hooks for a `!` line | research is the phase |
+| 17 | HSRC-06, FMRUN-08, GAPS-01..05 | decision: the heal path for old installs (HSRC-06) | no |
+
+#### Milestone rules
+
+- **Green gate.** Every phase leaves `npm run check` green on the combined
+  tree.
+- **Behavioral tests.** A change that a user can see comes with a cucumber
+  scenario under `features/` that fails without the change (AGENTS.md). The
+  last criterion of each phase says so once.
+- **Upstream evidence.** Each phase pins the Claude Code 2.1.346 contract
+  points it rests on in an evidence file, with
+  `.agents/skills/claude-code-compat-research`, before a scenario pins them.
+  The backlog designs HKMS-01 and SAEVT-01 are stale, so their dispositions
+  are only hypotheses.
+- **Closing states.** Every requirement ends in one of the three states of
+  REQUIREMENTS.md. A project rule (NFR-5, a rule-pack chokepoint, the choice
+  of runner) is never a state 3 reason. It is a question for the maintainer.
+- **No hook that never fires in silence.** Each new event, matcher target, or
+  handler type has a closed set, a reported row, or a match-all rule, and a
+  scenario for each lane where it never fires.
+- **Companions.** The extension reaches pi-subagents and pi-mcp-adapter by
+  event name only and never imports them. No companion floor bump is planned.
+  A capability that needs one follows GAPS-05.
+- **Dropped-field warnings.** A phase that makes the extension honor a skill
+  or command field removes that field's install warning in the same phase.
+  FMRUN-08 maps to Phase 17, which checks the whole set: the final set depends
+  on the decisions of Phases 7, 8, and 10, and the Pi gap for the model's own
+  read of a skill file depends on the start-signal decision of Phase 10.
+- **Release.** The version bump offer belongs to the pull request step, not
+  to a phase.
+
+- [ ] **Phase 1: Hook Runtime Foundation** - Every hook runs through one router with Claude Code's (event, type) table and timeouts, and hook commands get the documented Claude Code variables
+- [ ] **Phase 2: Hook Sources** - Hooks from `plugin.json` and the marketplace entry merge with `hooks/hooks.json` as in Claude Code
+- [ ] **Phase 3: Model Switch Hooks** - `PostModelSwitch` runs after Pi changes the model and its text reaches the next request; `PreModelSwitch` is a named Pi gap
+- [ ] **Phase 4: Subagent Hooks** - Tool hooks that name `Agent`, and the `SubagentStart` and `SubagentStop` events, run on pi-subagents runs
+- [ ] **Phase 5: Skill Effort and Tool Limits** - A skill's `effort` and `disallowed-tools` apply during its run and are restored on every way the run ends
+- [ ] **Phase 6: Forked Skills** - A `context: fork` skill runs in a pi-subagents child, and a chain of children stops at a depth limit
+- [ ] **Phase 7: Skill and Command Model** - A typed skill or command with `model` runs on the mapped Pi model, if the maintainer accepts it
+- [ ] **Phase 8: Typed Command Refusal** - A typed call of a `user-invocable: false` command is refused, if the maintainer accepts it
+- [ ] **Phase 9: Idle Notification Hook** - A `Notification` hook for `idle_prompt` runs once after the idle delay, if the maintainer accepts it
+- [ ] **Phase 10: Skill Frontmatter Hooks** - A skill's own `hooks` become active when the skill is invoked, if the maintainer accepts it
+- [ ] **Phase 11: HTTP Hooks** - An `http` hook posts its input to an allowed URL and reads the answer, if the maintainer accepts it
+- [ ] **Phase 12: Prompt Hooks** - A `prompt` hook asks a model and acts on its answer, if the maintainer accepts it
+- [ ] **Phase 13: Agent Hooks** - An `agent` hook runs as a pi-subagents child and acts on its answer, if the maintainer accepts it
+- [ ] **Phase 14: MCP Tool Hooks** - An `mcp_tool` hook calls a plugin server's tool on each route that allows it, and a route without one is a named Pi gap
+- [ ] **Phase 15: Agent Memory, Turns, and Isolation** - An agent's `memory`, `maxTurns`, and `isolation` each close in the state the evidence gives
+- [ ] **Phase 16: Hooks for a Typed Shell Line** - Evidence settles whether a `!` line runs tool hooks, and the extension does the same
+- [ ] **Phase 17: Close** - Every requirement has its closing state, old installs get their hooks, and the documents describe the result
+
+#### Phase 1: Hook Runtime Foundation
+
+**Goal**: Every plugin hook runs through one router. The router admits a handler type only on the events where Claude Code 2.1.346 runs it, gives each type Claude Code's default timeout, and returns one decision model for every type. Every hook command also gets the Claude Code variables that have a documented contract.
+**Depends on**: Nothing (first phase)
+**Requirements**: HTYP-01, HTYP-02, HVAR-01, HVAR-02, HVAR-03
+**Decision first**: No gate. The phase records one decision with an ID: `CLAUDE_CODE_SESSION_ATTENDED` stays unset, because Claude Code 2.1.346 documents no contract for it (HVAR-03).
+**Research first**: No. The phase pins the (event, type) table and the default timeout of each type in an evidence file. It checks whether `CLAUDE_EFFORT` already reaches hook commands before it adds the variable.
+**Research flag**: No. SUMMARY.md calls this a refactor with a known shape.
+**Notes**: This is the seam that Phases 11 to 14 each extend with one executor and one table entry, so a declined handler type leaves out only its table entry. The phase builds one payload builder for both dispatch lanes (the second `TRANSLATORS` copy in `async-rewake/registry.ts` goes), readers for a JSON answer and for an `{ok, reason}` answer, the closed (event, type) table with a compile-time completeness proof, the timeout and dedupe key of each type, the required fields of each type in the hook schema, and one abort and timeout contract (one `AbortController` per run bound to `ctx.signal`, and `unref()` on every timer). The variables reach hook commands through `prepareHookEnv` only. The compatibility rows for `Interrupt`, `PreSkillShellCommand`, `PreModelSwitch`, and the other `Notification` types may land here; Phase 17 checks them.
+**Success Criteria** (what must be TRUE):
+  1. A plugin with a hook whose type its event does not take (a `prompt` hook on `SessionStart`, for example), or whose type this extension does not run yet, installs with that hook named in the install report and in `info`. The hook never runs, and no hook disappears without a report (HTYP-01).
+  2. A `command` hook blocks a call, adds context, changes tool input, and fails exactly as before. A hook that hangs ends at its `timeout`, or at Claude Code's default for its type, and the turn goes on (HTYP-02).
+  3. Every hook command sees `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDE_PID` (the id of the Pi process), in the synchronous lane and in the async-rewake lane. Pi's own `process.env` gains neither variable (HVAR-01).
+  4. When the session has an effort level that Claude Code names, a hook command sees `CLAUDE_EFFORT` with the value of the `effort.level` field of its stdin. No hook command sees `CLAUDE_CODE_SESSION_ATTENDED`, and `docs/env-vars.md` lists each of the four variables with its delivery or its reason (HVAR-02, HVAR-03).
+  5. Each behavior of this phase that a user can see has a cucumber scenario that fails without the change.
+**Plans**: TBD
+
+#### Phase 2: Hook Sources
+
+**Goal**: A plugin's hooks come from every source that Claude Code reads: `hooks/hooks.json`, the `hooks` field of `plugin.json` (a path, an inline object, or an array of either), and the inline `hooks` of the marketplace entry. They merge in Claude Code's order, and every command that reads a plugin's hooks reads the same merged set.
+**Depends on**: Phase 1
+**Requirements**: HSRC-01, HSRC-02, HSRC-03, HSRC-04, HSRC-05
+**Decision first**: No gate. The phase records a new decision ID that amends D-CF5-20. D-CF5-27 holds.
+**Research first**: No. A probe confirmed the merge rules and the three error texts (HOOKMERGE-01). One point stays open, because `claude plugin details` counts events only: confirm with `.agents/skills/claude-code-compat-research` that an entry's event replaces, and does not extend, the same event at run time before a scenario pins it.
+**Research flag**: No. SUMMARY.md: the upstream contract is probed.
+**Notes**: One merged value and one `parseHooksValue`, read by the five install-path readers (install, update, reinstall, enable, and `info`). The load reads only the staged copy. Each file that a path names goes through the symlink and containment walk (NFR-10). The heal for plugins that an earlier release installed without these hooks is HSRC-06, decided once in Phase 17. Phase 10 reuses the parser.
+**Success Criteria** (what must be TRUE):
+  1. A plugin whose `plugin.json` declares `hooks` as a path, an inline object, or an array of either installs with no `{unsupported hooks}` reason for that field, and its hooks run. For each event, the hooks of `hooks/hooks.json` run first, then those of the manifest in the order it declares them (HSRC-01).
+  2. A manifest path that names `hooks/hooks.json` loads that file once. A hooks file that a path names and that lacks the `hooks` wrapper fails with Claude Code's text, and a path that leaves the plugin root is refused (HSRC-02).
+  3. With a `plugin.json` present, a marketplace entry's inline `hooks` replace the matchers of each event that the entry declares, and the other events keep theirs. With no `plugin.json`, the entry's inline `hooks` are the plugin's hooks, and `hooks/hooks.json` does not load (HSRC-03, HSRC-04).
+  4. A path or array form in a marketplace entry, and an entry with `strict: false` that declares components beside a `plugin.json` that also does, are reported with Claude Code's reason, and no hook from the refused source runs. Install, update, reinstall, enable, and `info` report the same hooks for one plugin, and `info` shows the hooks of each source (HSRC-04, HSRC-05).
+  5. Each of these behaviors has a cucumber scenario that fails without the change.
+**Plans**: TBD
+
+#### Phase 3: Model Switch Hooks
+
+**Goal**: A plugin's `PostModelSwitch` hook runs after the session model changes, reads Claude Code's input, and its text reaches the model with the next request. `PreModelSwitch` is reported as unsupported, as a named Pi gap.
+**Depends on**: Phase 1
+**Requirements**: HEVT-01, HEVT-02, HEVT-03, HEVT-04
+**Decision first**: No gate. Per discuss, recorded with IDs before the plan: the matcher rule from a Pi model id to the name that Claude Code matches (HEVT-02, HKMS-01), and the rule for the input fields that Pi cannot supply (HEVT-01).
+**Research first**: Light. HKMS-01 was written against Claude Code 2.1.251 and is stale, so the phase pins the 2.1.346 contract in an evidence file first. It also checks whether Pi 1.9.1 emits `model_select` when a session resumes. If no emitter exists, the `resume` source closes as a named Pi gap.
+**Research flag**: No.
+**Notes**: This phase sets the event-admission path (the compile-forced tables) that Phases 4 and 9 copy. Delivery reuses the buffered prompt-context path (`PendingPromptContext`), with the upstream rule that a hook which has not finished within 5 seconds of the next prompt goes with the request after that. Whether the extension's own model switch fires `PostModelSwitch` is decided in Phase 7 (FMRUN-05). The phase drafts the `model_before_select` request for Pi.
+**Success Criteria** (what must be TRUE):
+  1. When the session model changes, a `PostModelSwitch` hook runs for each source that Pi reports. Its stdin carries `from_model`, `to_model`, `requested_model`, and `source`, a field that Pi cannot supply is left out by the recorded rule, and a plugin that declares the event is no longer partial for it (HEVT-01).
+  2. A `PostModelSwitch` matcher matches through the recorded rule from a Pi model id to Claude Code's name. A matcher that the rule can never satisfy is reported at install (HEVT-02).
+  3. Text that the hook returns, as `additionalContext` or as plain output, reaches the model with the next request. After several switches, only the last target's text is sent (HEVT-03).
+  4. A plugin that declares `PreModelSwitch` reports the event as unsupported. That event, and any model-change source that Pi never reports, is a named Pi gap with a drafted request under `.planning/upstream/` (HEVT-01, HEVT-04).
+  5. Each behavior has a cucumber scenario that fails without the change.
+**Plans**: TBD
+
+#### Phase 4: Subagent Hooks
+
+**Goal**: Hooks see a pi-subagents run as Claude Code hooks see an `Agent` run. Tool hooks that name `Agent` run on the pi-subagents tool, and `SubagentStart` and `SubagentStop` run exactly once for each child, in each run kind that gives a signal.
+**Depends on**: Phase 3
+**Requirements**: HMAT-01, HMAT-02, HMAT-03, HEVT-05, HEVT-06, HEVT-07, HEVT-08
+**Decision first**: No gate. Per discuss: which calls of the pi-subagents tool count as an `Agent` call (a single run, a chain, a parallel run, a management call), recorded with an ID (HMAT-03).
+**Research first**: Yes, two questions before the plan. (1) What does a hook whose matcher names `Task` do in Claude Code 2.1.346? A probe in a signed-in session, or evidence in the binary, answers it. HMAT-02 closes on that evidence, whatever it shows, so it delays nothing else here. (2) The lane table: for each run kind (foreground single, chain, and parallel; background single and parallel), which process owns each event, which fields exist, and what is missing, read in the 0.89.2 floor copy.
+**Research flag**: Yes. SUMMARY.md: the lane table, a read of the published tarballs, and `details.results[]` at 0.89.2.
+**Notes**: No companion floor bump (SUMMARY.md, disagreement 3). The parent observes a foreground run through `tool_call` and `tool_result` on the `subagent` tool. A background child loads this extension and owns its own two events through `CHILD_EVENT_POLICY`; the parent fires nothing for it. The phase builds `platform/subagent-bus.ts`, which Phases 6, 9, and 13 reuse. A foreground child that cannot take start context or a block is a named pi-subagents gap.
+**Success Criteria** (what must be TRUE):
+  1. While pi-subagents is loaded, a `PreToolUse`, `PostToolUse`, or `PostToolUseFailure` hook whose matcher names `Agent` runs when the model calls the pi-subagents tool. Its stdin carries `tool_name: "Agent"`, and `tool_input` and `tool_response` in Claude Code's form. A `PreToolUse` block stops the call in every form that the recorded rule counts, and `docs/hooks-compatibility.md` states the rule (HMAT-01, HMAT-03).
+  2. A hook whose matcher names `Task` acts as the recorded evidence shows that Claude Code 2.1.346 acts, and HMAT-02 closes in one of the three states of REQUIREMENTS.md (HMAT-02).
+  3. A `SubagentStart` hook runs when a child starts, with `agent_id` and `agent_type`, and its `additionalContext` reaches the child before the child's first prompt where the run kind allows it. A `SubagentStop` hook runs when the child finishes, with `agent_id`, `agent_type`, `stop_hook_active`, and, where a source exists, `last_assistant_message` and `agent_transcript_path`. A block keeps the child running where the run kind allows it (HEVT-05, HEVT-06).
+  4. Each run fires each of the two events exactly once, whether the parent or the child dispatches it. A run kind with no signal, or with no way to block, is a named pi-subagents gap with a drafted request, listed in `docs/hooks-compatibility.md`. The matcher and `agent_type` name a plugin agent as `<plugin>:<agent>` (HEVT-07, HEVT-08).
+  5. Each behavior has a cucumber scenario that fails without the change, and the background lane is proven with a real background child.
+**Plans**: TBD
+
+#### Phase 5: Skill Effort and Tool Limits
+
+**Goal**: A skill or command whose frontmatter sets `effort` or `disallowed-tools` runs with that setting, and the session gets its own setting back on every way the run can end.
+**Depends on**: Nothing
+**Requirements**: FMRUN-01, FMRUN-02, FMRUN-03
+**Decision first**: No gate.
+**Research first**: No. The plan confirms when `setActiveTools` and `setThinkingLevel` take effect during a run (Pi 1.9.1 applies them at the next turn).
+**Research flag**: No.
+**Notes**: This phase builds the per-run effect seam that Phases 6, 7, 8, and 10 use. It lifts the effort map and `MODEL_MAP` from `bridges/agents/convert.ts` into `domain/`. A frame stack is written as session entries, so a `/reload` or a crash heals at the next `session_start`. Settings are restored on `agent_settled`, not on `agent_end`, which fires for each continuation. Tools are restored as a delta, and `disallowed-tools` is also enforced in `tool_call`. Install stops warning that `effort` and `disallowed-tools` are dropped in this phase, and the decision row that amends D-CF1-05 is written here (FMRUN-08 closes in Phase 17).
+**Success Criteria** (what must be TRUE):
+  1. A typed skill or command whose frontmatter sets `effort` runs at that level, and the session's own level is back when the run ends. The same holds when the model starts the command through the `run_plugin_command` tool (FMRUN-01).
+  2. While a skill or command with `disallowed-tools` runs, the model cannot call the named tools, under either MCP implementation. The tools are available again when the run ends (FMRUN-02).
+  3. The session gets its own settings back when a run finishes, is stopped with Escape, fails, is compacted, or ends in a session switch. Nested skills restore in order, and a session that a user resumes after a crash keeps none of a skill's settings (FMRUN-03).
+  4. Install no longer warns that `effort` or `disallowed-tools` is dropped, and each behavior has a cucumber scenario that fails without the change.
+**Plans**: TBD
+
+#### Phase 6: Forked Skills
+
+**Goal**: With pi-subagents loaded, a skill with `context: fork` runs its body in a child of the agent type that it names, in the background by default, or in the same run with `background: false`. A child that a skill starts cannot start further children without limit.
+**Depends on**: Phase 4, Phase 5
+**Requirements**: FMRUN-04, HTYP-08
+**Decision first**: No gate. Per discuss, recorded with IDs: the mapping of Claude Code's built-in agent types (`Explore`, `Plan`, `general-purpose`) to pi-subagents (FMRUN-04), and the depth limit (HTYP-08).
+**Research first**: Yes, a spike. Can the `input` handler wait for a foreground delegation (`prompt-template:subagent:request`) and return its result as the run's text, and how does a background fork report back? The phase reads the delegation API again in the floor copy under `node_modules/.cache/optional-peers` of this worktree.
+**Research flag**: Yes. SUMMARY.md: the `input` handler that waits for a delegation, the result framing, and the built-in agent names.
+**Notes**: The phase adds the delegation client to `platform/subagent-bus.ts`, and Phase 13 reuses it. A forked child is a subagent run, so it follows Phase 4's lane table. HTYP-08 lands here because this is the first phase that starts a child from a skill; Phase 13 applies the same marker to a child that a hook starts. Install stops warning for each field that this phase honors.
+**Success Criteria** (what must be TRUE):
+  1. With pi-subagents loaded, a skill with `context: fork` runs its body as the task of a child of the type that `agent` names. The child runs in the background by default, and with `background: false` the run waits for the child's result (FMRUN-04).
+  2. A fork that names `Explore`, `Plan`, or `general-purpose` uses the recorded mapping. Without pi-subagents, the skill body runs in the main session, and a notice says so (FMRUN-04).
+  3. A child that a skill starts carries a marker, and a chain of children stops at the recorded depth limit with a notice (HTYP-08).
+  4. Install no longer warns that a field this phase honors is dropped, and each behavior has a cucumber scenario that fails without the change.
+**Plans**: TBD
+
+#### Phase 7: Skill and Command Model
+
+**Goal**: If the maintainer accepts it, a skill or command that the user types and whose frontmatter sets `model` runs on that model, and the session gets its own model back when the run ends.
+**Depends on**: Phase 3, Phase 5
+**Requirements**: FMRUN-05
+**Decision first**: Yes. Does skill and command `model` ship (it changes cost with no prompt)? If so, the rule from Claude Code's model names to Pi models (a fixed alias table, not fuzzy matching), and whether the extension's own model switch fires `PostModelSwitch`.
+**Research first**: No.
+**Research flag**: No.
+**Notes**: The typed path only: a skill that the model starts keeps the session model, as in Claude Code. `pi.setModel` is guarded against its authentication error, and the model is restored before the effort level. If the decision declines the field, FMRUN-05 closes in state 2, and install still reports `model` as unsupported.
+**Success Criteria** (what must be TRUE):
+  1. The decision is recorded with an ID before the plan, and FMRUN-05 closes in one of the three states of REQUIREMENTS.md.
+  2. If accepted: a typed skill or command with `model` runs on the Pi model that the recorded rule gives, and the session's own model is back when the run ends, on every way the run can end.
+  3. If accepted: a skill that the model starts keeps the session model, and the extension's own switch fires `PostModelSwitch` only as the decision says.
+  4. If accepted: install no longer warns that `model` is dropped, and each behavior has a cucumber scenario that fails without the change.
+**Plans**: TBD
+
+#### Phase 8: Typed Command Refusal
+
+**Goal**: If the maintainer accepts it, a typed call of a skill or command with `user-invocable: false` is refused with Claude Code's message, and the model can still run it.
+**Depends on**: Phase 5
+**Requirements**: FMRUN-07
+**Decision first**: Yes. Refuse a typed call of a `user-invocable: false` skill or command? This reopens D-CF3-02 and D-CF1-09.
+**Research first**: No. The phase pins Claude Code's refusal message in an evidence file.
+**Research flag**: No.
+**Notes**: The refusal is a new outcome at the typed start point that Phase 5 builds, before the body is expanded. If declined, FMRUN-07 closes in state 2.
+**Success Criteria** (what must be TRUE):
+  1. The decision is recorded with an ID before the plan, and FMRUN-07 closes in one of the three states of REQUIREMENTS.md.
+  2. If accepted: when the user types a `user-invocable: false` skill or command, the user sees Claude Code's refusal message, and the body is not sent to the model.
+  3. If accepted: the model still runs the same command through the `run_plugin_command` tool.
+  4. If accepted: each behavior has a cucumber scenario that fails without the change.
+**Plans**: TBD
+
+#### Phase 9: Idle Notification Hook
+
+**Goal**: If the maintainer accepts it, a `Notification` hook whose matcher admits `idle_prompt` runs once after a run has ended and the session has stayed idle for Claude Code's delay.
+**Depends on**: Phase 3, Phase 4
+**Requirements**: HEVT-09
+**Decision first**: Yes. Does `Notification` with `idle_prompt` ship, with Claude Code's delay and cancel rules?
+**Research first**: No. The phase pins the delay and the exact `message` and `title` strings in an evidence file.
+**Research flag**: No.
+**Notes**: A timer starts on `agent_settled`. `input`, `agent_start`, `session_shutdown`, and a generation change cancel it, and it waits while a background child runs (the signal comes from `platform/subagent-bus.ts`, Phase 4). Every timer is `unref()`ed, so a print run does not exit late. Every other notification type keeps its unsupported row with a named gap (it has no Pi source).
+**Success Criteria** (what must be TRUE):
+  1. The decision is recorded with an ID before the plan, and HEVT-09 closes in one of the three states of REQUIREMENTS.md.
+  2. If accepted: after a run ends and the session stays idle for Claude Code's delay, a hook whose matcher admits `idle_prompt` runs exactly once.
+  3. If accepted: new input, a new run, a session switch, or a running background child cancels the pending hook, and a print run exits on time.
+  4. Every other notification type stays reported as unsupported. If accepted, each behavior has a cucumber scenario that fails without the change.
+**Plans**: TBD
+
+#### Phase 10: Skill Frontmatter Hooks
+
+**Goal**: If the maintainer accepts it, the `hooks` of a skill's frontmatter become active when the skill is invoked on a path that the extension owns, with Claude Code's lifetime, `once` rule, and limits.
+**Depends on**: Phase 2, Phase 5
+**Requirements**: FMRUN-06
+**Decision first**: Yes. Do skill frontmatter `hooks` ship? If so, does the model's read of a `SKILL.md` file (the `edge/skill-read.ts` signal) count as an invocation? The signal exists but is imprecise.
+**Research first**: Yes. What does Claude Code do with a skill's hooks on `/reload`, `/clear`, and `/resume`, and which trust rule applies? The docs changed since 2.1.322.
+**Research flag**: Yes. SUMMARY.md: the `/reload` rule, trust, and the start signal.
+**Notes**: The phase reuses Phase 2's `parseHooksValue` and adds a session overlay to `HooksRuntime`. If the read signal is rejected, the missing Pi event for a skill that the model loads is part of FMRUN-08's named gap, drafted in Phase 17. If declined, FMRUN-06 closes in state 2.
+**Success Criteria** (what must be TRUE):
+  1. The decision is recorded with an ID before the plan, and FMRUN-06 closes in one of the three states of REQUIREMENTS.md.
+  2. If accepted: when the user types a skill, or the model runs it through the `run_plugin_command` tool, the skill's frontmatter hooks become active and stay active until the session ends or is replaced.
+  3. If accepted: a hook with `once: true` is removed after its first successful run, and Claude Code's limits apply.
+  4. If accepted: install no longer warns that a skill's `hooks` field is dropped, and each behavior has a cucumber scenario that fails without the change.
+**Plans**: TBD
+
+#### Phase 11: HTTP Hooks
+
+**Goal**: If the maintainer accepts it, an `http` hook sends its input to its URL and reads the response as Claude Code does, under a recorded network policy, one sanctioned request module, and a URL allowlist.
+**Depends on**: Phase 1
+**Requirements**: HTYP-03, HTYP-04
+**Decision first**: Yes. Do `http` hooks ship? If so: the NFR-5 decision row, the file name of the request module (the only new `fetch-chokepoint` exemption), the home of the URL allowlist and its default when absent, and the rules for redirects, for private and loopback addresses, and for a run with no user present.
+**Research first**: Yes. Measure on the wire how Claude Code handles redirects, the address guard, an empty allowlist, and a proxy.
+**Research flag**: Yes. SUMMARY.md: redirect, address guard, empty allowlist, and proxy behavior, all measured on the wire.
+**Notes**: The NFR-5 row comes before any code (SUMMARY.md, pitfall 1). The request uses `redirect: "manual"`, header values come only from `allowedEnvVars`, URLs shown to the user are redacted with `redactShownText`, and the untrusted-project gate stays. `info` lists each host that a plugin's hooks call. If declined, HTYP-03 and HTYP-04 close in state 2.
+**Success Criteria** (what must be TRUE):
+  1. The decisions are recorded with IDs before the plan, an NFR-5 row among them, and HTYP-03 and HTYP-04 close in one of the three states of REQUIREMENTS.md.
+  2. If accepted: an `http` hook sends its input as a JSON `POST` to its `url`. An empty 2xx, a JSON 2xx, any other body, a non-2xx status, a failed connection, a timeout, and `onFailure` each act as in Claude Code (HTYP-03).
+  3. If accepted: header values take only the variables that `allowedEnvVars` names. A URL outside the allowlist, a redirect, a private or loopback address, and a run with no user present each follow the recorded rule, and a refused request names the reason (HTYP-03, HTYP-04).
+  4. If accepted: one request module sends every hook request and is the only new exemption of the `fetch-chokepoint` rule, and each behavior has a cucumber scenario that fails without the change (HTYP-04).
+**Plans**: TBD
+
+#### Phase 12: Prompt Hooks
+
+**Goal**: If the maintainer accepts it, a `prompt` hook sends its prompt and the hook input to a model, and its `{ok, reason, impossible}` answer acts for each event as in Claude Code.
+**Depends on**: Phase 1
+**Requirements**: HTYP-05
+**Decision first**: Yes. Do `prompt` hooks ship? If so: the model for the call in a main session and in a pi-subagents child, the call's place in the network policy, and a `pi-ai-chokepoint` rule that bans `@earendil-works/pi-ai` in the extension.
+**Research first**: Yes. Read the system prompt, the answer schema, and the outcome of a malformed answer from the 2.1.346 binary, and confirm that `ctx.modelRegistry.complete()` works from an event handler in print, json, and rpc modes.
+**Research flag**: Yes. SUMMARY.md: the model rule, the system prompt, and the malformed-answer outcome.
+**Notes**: The call uses `ctx.modelRegistry.complete()`, typed in `platform/pi-api.ts`, and pi-ai stays a dev dependency (SUMMARY.md, disagreement 1). At most 12 prompt hooks run at a time. The cucumber suite needs a separate scripted model for the hook call. If declined, HTYP-05 closes in state 2.
+**Success Criteria** (what must be TRUE):
+  1. The decision is recorded with an ID before the plan, and HTYP-05 closes in one of the three states of REQUIREMENTS.md.
+  2. If accepted: a `prompt` hook sends its prompt, with the hook input in place of `$ARGUMENTS`, to the model that the recorded rule picks, in a main session and in a pi-subagents child.
+  3. If accepted: `ok: false` acts for each event as in Claude Code, `continueOnBlock` included, and a malformed answer acts as the evidence shows.
+  4. If accepted: each behavior has a cucumber scenario on a scripted model that fails without the change.
+**Plans**: TBD
+
+#### Phase 13: Agent Hooks
+
+**Goal**: If the maintainer accepts it, an `agent` hook runs its prompt as a pi-subagents child with a limited tool set, and its answer acts as a `prompt` hook's answer does.
+**Depends on**: Phase 1, Phase 6
+**Requirements**: HTYP-06
+**Decision first**: Yes. Do `agent` hooks ship, with pi-subagents as the runner? If so, is a substitute for Claude Code's 50-turn bound (a timeout, or `toolBudget`) accepted as a recorded divergence?
+**Research first**: Yes, a spike. Can the delegation request be sent from inside a `tool_call` handler (the pi-subagents docs ask for a supported event callback instead), and how is a read-only agent registered at run time?
+**Research flag**: Yes. SUMMARY.md: delegation from inside `tool_call`, and recursion.
+**Notes**: The phase reuses Phase 6's delegation client and depth marker, and Phase 1's `{ok, reason}` reader, so it does not depend on Phase 12. It uses foreground children only. The turn limit is the same pi-subagents gap as `maxTurns` in Phase 15. If declined, HTYP-06 closes in state 2.
+**Success Criteria** (what must be TRUE):
+  1. The decision is recorded with an ID before the plan, and HTYP-06 closes in one of the three states of REQUIREMENTS.md.
+  2. If accepted: with pi-subagents loaded, an `agent` hook runs its prompt as a child with a limited tool set, and the child's `{ok, reason, impossible}` answer acts for each event as in Claude Code.
+  3. If accepted: without pi-subagents, the hook is reported as unsupported. The turn limit, and anything else that pi-subagents cannot give, is a named gap with a drafted request.
+  4. If accepted: a child that a hook starts carries the HTYP-08 marker and cannot start children without limit, and each behavior has a cucumber scenario that fails without the change.
+**Plans**: TBD
+
+#### Phase 14: MCP Tool Hooks
+
+**Goal**: An `mcp_tool` hook calls the named tool of the named plugin server on each route that lets an extension call an MCP tool. A route that has no such call is a named Pi gap.
+**Depends on**: Phase 1
+**Requirements**: HTYP-07
+**Decision first**: No.
+**Research first**: Yes; the research is the phase. Which routes let an extension call an MCP tool from an event handler (pi-mcp-adapter's `runtime-tool-call:v1`; Pi's built-in MCP has none at 1.9.1)? Does a hook's own call fire `PreToolUse` and `PostToolUse` in Claude Code? What does the answer look like in 2.1.346?
+**Research flag**: Yes. Research is the phase.
+**Notes**: Every scenario runs under both MCP profiles. A re-entrancy guard keeps a hook's own call from running the same hook again. No phase depends on this one.
+**Success Criteria** (what must be TRUE):
+  1. A research report names each route with its evidence, and HTYP-07 closes in the state that the evidence gives.
+  2. On each route that the evidence confirms, an `mcp_tool` hook calls the named tool of the named plugin server, and its answer acts as in Claude Code.
+  3. Under an MCP implementation with no route (Pi's built-in MCP at 1.9.1), the plugin reports the hook as unsupported, and a drafted request under `.planning/upstream/` names the missing Pi API.
+  4. Each behavior has a cucumber scenario, under both MCP profiles, that fails without the change.
+**Plans**: TBD
+
+#### Phase 15: Agent Memory, Turns, and Isolation
+
+**Goal**: A plugin agent's `memory`, `maxTurns`, and `isolation` fields each close in the state that the evidence gives. `memory: user` and `memory: project` map onto the memory field of pi-subagents, if the floor version has it.
+**Depends on**: Nothing
+**Requirements**: AGFD-01, AGFD-02
+**Decision first**: No gate at the start. The research may raise decisions: `memory: local` (AGTMEM-01), the memory folder layout and the write tools that Claude Code adds, `isolation` through a `tool_call` input rewrite, and `maxTurns` mapped to `toolBudget`.
+**Research first**: Yes; the research is the phase. At the pi-subagents 0.89.2 floor: the memory field's root directory and `path` validation, and whether a turn limit or a worktree default exists. In Claude Code: the memory folder of a plugin agent, and the `:` in its name.
+**Research flag**: Yes. Research is the phase.
+**Notes**: The agents bridge needs a nested YAML writer for `memory`. No phase depends on this one.
+**Success Criteria** (what must be TRUE):
+  1. If the research confirms the field at the floor, a plugin agent with `memory: user` or `memory: project` installs with the memory field of pi-subagents and a path for each agent. Otherwise AGFD-01 closes as a named gap. `memory: local` closes as a named gap or a recorded decision (AGFD-01).
+  2. `maxTurns` and `isolation` each close in one of the three states of REQUIREMENTS.md, and install reports each field that it drops, as today (AGFD-02).
+  3. Each translated field has a cucumber scenario that fails without the change, and each named gap has a drafted request under `.planning/upstream/`.
+**Plans**: TBD
+
+#### Phase 16: Hooks for a Typed Shell Line
+
+**Goal**: Evidence settles whether Claude Code runs `PreToolUse` and `PostToolUse` hooks for a shell line that the user types with `!`, and the extension does the same.
+**Depends on**: Phase 1
+**Requirements**: HEVT-10
+**Decision first**: No.
+**Research first**: Yes; the research is the phase. Does Claude Code 2.1.346 run `PreToolUse` and `PostToolUse` hooks for a `!` line? A signed-in probe with a logging hook, or a binary read, answers it. Read the `PreSkillShellCommand` event first, because it probably bears on the answer.
+**Research flag**: Yes. Research is the phase.
+**Notes**: No phase depends on this one.
+**Success Criteria** (what must be TRUE):
+  1. A recorded probe or binary read answers the question, and HEVT-10 closes in the state that the evidence gives.
+  2. If Claude Code runs the hooks: they run for a `!` line on Pi's `user_bash` event, and a cucumber scenario fails without the change.
+  3. If it does not: the evidence is recorded, and a `!` line runs no tool hook.
+**Plans**: TBD
+
+#### Phase 17: Close
+
+**Goal**: Every requirement of the milestone ends in one of the three closing states. Plugins that an earlier release installed without their hooks get them through one documented command. The compatibility documents, the backlog, the upstream requests, and the companion floors describe what the milestone delivered.
+**Depends on**: Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14, Phase 15, Phase 16
+**Requirements**: HSRC-06, FMRUN-08, GAPS-01, GAPS-02, GAPS-03, GAPS-04, GAPS-05
+**Decision first**: Yes. The heal path for plugins that an earlier release installed without their declared hooks: an update, a reinstall, or `reset` after a generation change under GEN-01 (which makes every user run `reset`). One decision covers every admission change of Phases 2, 3, 4, and 9 to 14 (HSRC-06).
+**Research first**: No.
+**Research flag**: No.
+**Notes**: FMRUN-08 maps here, not to Phase 5: each phase that honors a field removes its own warning, and this phase checks the whole set once the decisions of Phases 7, 8, and 10 are known. It also files the Pi gap for the model's own read of a skill file, which depends on Phase 10's start-signal decision. The phase runs one combined documentation pass and a real-Pi check of the skill-setting restore paths, and of `http` hooks if Phase 11 accepted them.
+**Success Criteria** (what must be TRUE):
+  1. A plugin that an earlier release installed without its declared hooks gets them through the recorded command, and the README and `docs/hooks-compatibility.md` name that command (HSRC-06).
+  2. Install warns for each skill and command field that the extension does not honor, and for no field that it honors. What cannot apply when the model reads a skill file itself is a named Pi gap that extends SKILLMODEL-01 (FMRUN-08).
+  3. Every requirement has a closing state, and the milestone summary lists each requirement that closed in state 2 or 3 with its decision ID or its named gap. Each drafted request is a file under `.planning/upstream/` that names the project, the missing API, and the capability it unblocks (GAPS-01, GAPS-02).
+  4. `docs/hooks-compatibility.md`, `docs/env-vars.md`, `docs/research/claude-hooks-vs-pi-events.md`, the skill and command frontmatter tables, the READMEs, and `docs/output-catalog.md` describe what the milestone delivered. The BACKLOG entries SAEVT-01, HKMS-01, HOOKMERGE-01, HOOKENV-01, AGTMEM-01, and SKILLMODEL-01 say how they closed or changed, and `Interrupt` and `PreSkillShellCommand` each have an entry (GAPS-03, GAPS-04).
+  5. A companion floor that a capability raised is raised in `package.json`, the lock, `test/integration/optional-peer-suite-versions.json`, the documents, and `AGENTS.md`, by an amendment of D-CPR-01 or D-CPR-02 (GAPS-05).
+**Plans**: TBD
 
 <details>
 <summary>✅ new-backwards-compatibility — New Backwards Compatibility — SHIPPED 2026-12-07</summary>
@@ -131,6 +523,28 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 **Outcome:** 64/64 requirements, 11/11 phases, 12/12 integration groups, and 10/10 end-to-end flows pass. The audit has no blockers and carries only the accepted HOSTED-DNS-01 residual under D-PL5-31.
 
 </details>
+
+## Progress
+
+| Phase | Plans Complete | Status | Completed |
+| --- | --- | --- | --- |
+| 1. Hook Runtime Foundation | 0/0 | Not started | - |
+| 2. Hook Sources | 0/0 | Not started | - |
+| 3. Model Switch Hooks | 0/0 | Not started | - |
+| 4. Subagent Hooks | 0/0 | Not started | - |
+| 5. Skill Effort and Tool Limits | 0/0 | Not started | - |
+| 6. Forked Skills | 0/0 | Not started | - |
+| 7. Skill and Command Model | 0/0 | Not started | - |
+| 8. Typed Command Refusal | 0/0 | Not started | - |
+| 9. Idle Notification Hook | 0/0 | Not started | - |
+| 10. Skill Frontmatter Hooks | 0/0 | Not started | - |
+| 11. HTTP Hooks | 0/0 | Not started | - |
+| 12. Prompt Hooks | 0/0 | Not started | - |
+| 13. Agent Hooks | 0/0 | Not started | - |
+| 14. MCP Tool Hooks | 0/0 | Not started | - |
+| 15. Agent Memory, Turns, and Isolation | 0/0 | Not started | - |
+| 16. Hooks for a Typed Shell Line | 0/0 | Not started | - |
+| 17. Close | 0/0 | Not started | - |
 
 ## Carried Forward
 
