@@ -12,7 +12,7 @@ describe("partitionHooks", () => {
     const partition = partitionHooks(config);
 
     // assert
-    assert.deepStrictEqual(partition, { supported: {}, dropped: [] });
+    assert.deepStrictEqual(partition, { supported: {}, dropped: [], mismatched: [] });
   });
 
   test("keeps supported tool matchers in declaration order", () => {
@@ -38,6 +38,7 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [],
+      mismatched: [],
     });
   });
 
@@ -56,6 +57,7 @@ describe("partitionHooks", () => {
         PreToolUse: [{ matcher: "Edit|MultiEdit", hooks: [{ type: "command", command: "edit" }] }],
       },
       dropped: [],
+      mismatched: [],
     });
   });
 
@@ -70,7 +72,11 @@ describe("partitionHooks", () => {
     const partition = partitionHooks({ PreToolUse: groups });
 
     // assert
-    assert.deepStrictEqual(partition, { supported: { PreToolUse: groups }, dropped: [] });
+    assert.deepStrictEqual(partition, {
+      supported: { PreToolUse: groups },
+      dropped: [],
+      mismatched: [],
+    });
   });
 
   test("keeps valid regex and exact groups beside invalid and unmapped groups", () => {
@@ -104,6 +110,7 @@ describe("partitionHooks", () => {
           cond: "unmapped-tool",
         },
       ],
+      mismatched: [],
     });
   });
 
@@ -128,6 +135,7 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [],
+      mismatched: [],
     });
   });
 
@@ -144,6 +152,7 @@ describe("partitionHooks", () => {
     assert.deepStrictEqual(partition, {
       supported: {},
       dropped: [{ kind: "event", event: "Notification" }],
+      mismatched: [],
     });
   });
 
@@ -162,6 +171,7 @@ describe("partitionHooks", () => {
         UserPromptSubmit: [{ matcher: "prompt", hooks: [{ type: "command", command: "prompt" }] }],
       },
       dropped: [],
+      mismatched: [],
     });
   });
 
@@ -183,7 +193,7 @@ describe("partitionHooks", () => {
     const partition = partitionHooks(config);
 
     // assert
-    assert.deepStrictEqual(partition, { supported: config, dropped: [] });
+    assert.deepStrictEqual(partition, { supported: config, dropped: [], mismatched: [] });
   });
 
   test("keeps absent and star matchers on events without matcher support", () => {
@@ -207,6 +217,7 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [],
+      mismatched: [],
     });
   });
 
@@ -240,6 +251,7 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [{ kind: "group", event: "UserPromptExpansion", matcher: "[", cond: "regex" }],
+      mismatched: [],
     });
   });
 
@@ -269,6 +281,7 @@ describe("partitionHooks", () => {
         { kind: "group", event: "SessionStart", matcher: "bogus", cond: "closed-set" },
         { kind: "group", event: "StopFailure", matcher: "network_error", cond: "closed-set" },
       ],
+      mismatched: [],
     });
   });
 
@@ -293,10 +306,11 @@ describe("partitionHooks", () => {
   ] as const) {
     const group = { matcher, hooks: [{ type: "command", command: "observe" }] };
     const expected = kept
-      ? { supported: { [event]: [group] }, dropped: [] }
+      ? { supported: { [event]: [group] }, dropped: [], mismatched: [] }
       : {
           supported: {},
           dropped: [{ kind: "group", event, matcher, cond: "closed-set" }],
+          mismatched: [],
         };
 
     test(`partitions the ${event} list matcher ${JSON.stringify(matcher)} as ${kept ? "kept" : "dropped"} (D-BG-302, CLOSEDLIST-01)`, () => {
@@ -335,6 +349,7 @@ describe("partitionHooks", () => {
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "http" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "prompt" },
       ],
+      mismatched: [],
     });
   });
 
@@ -370,6 +385,7 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "http" }],
+      mismatched: [],
     });
   });
 
@@ -406,6 +422,7 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [],
+      mismatched: [],
     });
   });
 
@@ -447,6 +464,103 @@ describe("partitionHooks", () => {
         { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
         { kind: "group", event: "SessionStart", matcher: "bogus", cond: "closed-set" },
       ],
+      mismatched: [],
+    });
+  });
+
+  test("HTYP-01: lists a prompt handler on SessionStart as mismatched and keeps its command sibling", () => {
+    // arrange
+    const config = {
+      SessionStart: [
+        {
+          hooks: [
+            { type: "command", command: "start" },
+            { type: "prompt", prompt: "Check the session." },
+          ],
+        },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { SessionStart: [{ hooks: [{ type: "command", command: "start" }] }] },
+      dropped: [],
+      mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+    });
+  });
+
+  test("HTYP-01: drops an http handler on PreToolUse, which Claude Code runs and the bridge does not yet", () => {
+    // arrange
+    const config = {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "http", url: "https://hooks.invalid/" }] }],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {},
+      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "http" }],
+      mismatched: [],
+    });
+  });
+
+  test("HTYP-01: puts each handler of a group in exactly one of the three lists", () => {
+    // arrange
+    const config = {
+      SessionStart: [
+        {
+          matcher: "startup",
+          hooks: [
+            { type: "command", command: "start" },
+            { type: "http", url: "https://hooks.invalid/" },
+            { type: "mcp_tool", server: "s", tool: "t" },
+            { type: "prompt", prompt: "p" },
+            { type: "agent", prompt: "a" },
+            { type: "future_type" },
+          ],
+        },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {
+        SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: "start" }] }],
+      },
+      dropped: [
+        { kind: "handler", event: "SessionStart", matcher: "startup", handlerType: "mcp_tool" },
+        { kind: "handler", event: "SessionStart", matcher: "startup", handlerType: "future_type" },
+      ],
+      mismatched: [
+        { event: "SessionStart", matcher: "startup", handlerType: "http" },
+        { event: "SessionStart", matcher: "startup", handlerType: "prompt" },
+        { event: "SessionStart", matcher: "startup", handlerType: "agent" },
+      ],
+    });
+  });
+
+  test("HTYP-01: drops a group for its matcher before it classifies the group's handlers", () => {
+    // arrange
+    const config = {
+      PreCompact: [{ matcher: "[", hooks: [{ type: "prompt", prompt: "Check the compaction." }] }],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {},
+      dropped: [{ kind: "group", event: "PreCompact", matcher: "[", cond: "closed-set" }],
+      mismatched: [],
     });
   });
 });

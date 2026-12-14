@@ -36,6 +36,7 @@ test("parseHooksConfig accepts an empty bare configuration", () => {
     ok: true,
     value: {},
     dropped: [],
+    mismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -53,6 +54,7 @@ test("parseHooksConfig unwraps an empty plugin configuration", () => {
     ok: true,
     value: {},
     dropped: [],
+    mismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -70,6 +72,7 @@ test("parseHooksConfig reads a modules-only wrapper as no hooks that declares a 
     ok: true,
     value: {},
     dropped: [],
+    mismatched: [],
     ifPredicates: new Map(),
     declaresModule: true,
   });
@@ -94,6 +97,7 @@ test("parseHooksConfig keeps the command hooks beside a declared module", () => 
       PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo hi" }] }],
     },
     dropped: [],
+    mismatched: [],
     ifPredicates: new Map(),
     declaresModule: true,
   });
@@ -111,6 +115,7 @@ test("parseHooksConfig drops an empty modules array as an unsupported event", ()
     ok: true,
     value: {},
     dropped: [{ kind: "event", event: "modules" }],
+    mismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -274,6 +279,7 @@ test("parseHooksConfig keeps supported handlers, drops rejected groups and handl
         handlerType: "future-handler",
       },
     ],
+    mismatched: [],
     ifPredicates: new Map([
       ["PostToolUse|0|0", { rawIf: "tool == 'Edit'", event: "PostToolUse", cwd: "/projects/p" }],
     ]),
@@ -314,6 +320,31 @@ test("parseHooksConfig skips if compilation when the caller requests only the ve
       ],
     },
     dropped: [],
+    mismatched: [],
+    ifPredicates: new Map(),
+    declaresModule: false,
+  });
+});
+
+test("HTYP-01: parseHooksConfig returns a prompt hook on SessionStart as mismatched and leaves it out of the value", () => {
+  // arrange
+  const raw = JSON.stringify({
+    hooks: {
+      SessionStart: [
+        { matcher: "startup", hooks: [{ type: "prompt", prompt: "Check the session." }] },
+      ],
+    },
+  });
+
+  // act
+  const result = parseHooksConfig(raw, TEST_IF_CTX, () => null);
+
+  // assert
+  assert.deepStrictEqual(result, {
+    ok: true,
+    value: {},
+    dropped: [],
+    mismatched: [{ event: "SessionStart", matcher: "startup", handlerType: "prompt" }],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -419,6 +450,7 @@ test("parseHooksConfig accepts the upstream hookify plugin wrapper", async () =>
       ],
     },
     dropped: [],
+    mismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -439,6 +471,7 @@ test("parseHooksConfig drops an unsupported event from the plugin wrapper", asyn
     ok: true,
     value: {},
     dropped: [{ kind: "event", event: "Notification" }],
+    mismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -466,6 +499,7 @@ test("parseHooksConfig keeps a supported event while dropping an unsupported sib
       ],
     },
     dropped: [{ kind: "event", event: "Notification" }],
+    mismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -499,6 +533,7 @@ test("D-PG6-21: parseHooksConfig keeps a UserPromptExpansion group as supported"
       ],
     },
     dropped: [],
+    mismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -526,6 +561,7 @@ test("parseHooksConfig keeps a clean matcher group while dropping an invalid reg
       ],
     },
     dropped: [{ kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" }],
+    mismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -554,6 +590,7 @@ test("parseHooksConfig admits valid regex groups and drops malformed siblings", 
       ],
     },
     dropped: [{ kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" }],
+    mismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });

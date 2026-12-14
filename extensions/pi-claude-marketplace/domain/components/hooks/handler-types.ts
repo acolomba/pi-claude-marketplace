@@ -1,0 +1,67 @@
+// domain/components/hooks/handler-types.ts
+//
+// HTYP-01, D-RG1-02: the closed table of the hook handler types that Claude
+// Code runs on each admitted event, and the types that this extension runs.
+// `docs/research/claude-hook-handler-types.md` holds the upstream evidence.
+//
+// A handler has one of three results. Claude Code and this extension both run
+// its type on the event: it runs. Claude Code runs the type on the event and
+// this extension does not run it yet: it is dropped and the plugin needs
+// `--partial`. Claude Code does not run the type on the event: the hook never
+// runs here either, and the plugin stays installable. A type that is none of
+// Claude Code's types is dropped as a type this extension does not run yet.
+//
+// When the extension starts to run a type, the type joins
+// `RUNNABLE_HANDLER_TYPES` and the hook handler router, and no other module
+// gains a branch for it.
+
+import type { BucketAEvent } from "../hook-events.ts";
+
+const CLAUDE_HANDLER_TYPES = ["command", "http", "mcp_tool", "prompt", "agent"] as const;
+
+/** A hook handler type that Claude Code knows. */
+export type ClaudeHandlerType = (typeof CLAUDE_HANDLER_TYPES)[number];
+
+const EVERY_TYPE: readonly ClaudeHandlerType[] = CLAUDE_HANDLER_TYPES;
+const NO_MODEL_TYPES: readonly ClaudeHandlerType[] = ["command", "http", "mcp_tool"];
+
+const EVENT_HANDLER_TYPES: Readonly<Record<BucketAEvent, readonly ClaudeHandlerType[]>> = {
+  SessionStart: ["command", "mcp_tool"],
+  UserPromptSubmit: EVERY_TYPE,
+  PreToolUse: EVERY_TYPE,
+  PostToolUse: EVERY_TYPE,
+  PostToolUseFailure: EVERY_TYPE,
+  PreCompact: NO_MODEL_TYPES,
+  PostCompact: NO_MODEL_TYPES,
+  SessionEnd: NO_MODEL_TYPES,
+  Stop: EVERY_TYPE,
+  StopFailure: NO_MODEL_TYPES,
+  UserPromptExpansion: EVERY_TYPE,
+};
+
+const RUNNABLE_HANDLER_TYPES = ["command"] as const satisfies readonly ClaudeHandlerType[];
+
+function isClaudeHandlerType(type: string): type is ClaudeHandlerType {
+  return CLAUDE_HANDLER_TYPES.some((known) => known === type);
+}
+
+/**
+ * The result of a handler of `type` on `event`: `runs`, `not-yet` when Claude
+ * Code runs it and this extension does not yet, `type-mismatch` when Claude
+ * Code does not run it on the event, and `unknown-type` when `type` is none of
+ * Claude Code's types.
+ */
+export function classifyHandler(
+  event: BucketAEvent,
+  type: string,
+): "runs" | "not-yet" | "type-mismatch" | "unknown-type" {
+  if (!isClaudeHandlerType(type)) {
+    return "unknown-type";
+  }
+
+  if (!EVENT_HANDLER_TYPES[event].includes(type)) {
+    return "type-mismatch";
+  }
+
+  return RUNNABLE_HANDLER_TYPES.some((runnable) => runnable === type) ? "runs" : "not-yet";
+}

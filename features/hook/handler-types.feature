@@ -1,0 +1,33 @@
+Feature: Hook handler types
+
+  A plugin's hooks name a handler type for each event. A hook whose type
+  Claude Code does not run on its event never runs in Claude Code either, so
+  it does not make the plugin partially available. The scenarios use a local
+  marketplace.
+
+  Scenario: Info on a plugin whose only hook is a prompt hook on SessionStart names it available
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "SessionStart": [{ "hooks": [{ "type": "prompt", "prompt": "Check the session." }] }] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                  |
+      | marketplace details autoupdate | false                                                        |
+      | marketplace name               | fixtures                                                     |
+      | marketplace scope              | project                                                      |
+      | needs reload                   | false                                                        |
+      | plugin components hooks        | [{"kind":"lenient","event":"SessionStart","supported":true}] |
+      | plugin components resolved     | true                                                         |
+      | plugin components skills       | demo-skill                                                   |
+      | plugin id                      | demo@fixtures                                                |
+      | plugin name                    | demo                                                         |
+      | plugin reasons                 |                                                              |
+      | plugin status                  | available                                                    |
+      | plugin version                 | 1.0.0                                                        |
+      | severity                       | info                                                         |

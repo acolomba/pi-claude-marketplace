@@ -51,7 +51,12 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 
 import { TOOL_EVENTS, type BucketAEvent, type ToolEvent } from "./hook-events.ts";
-import { partitionHooks, type DroppedHook, type HooksPartition } from "./hooks/partition.ts";
+import {
+  partitionHooks,
+  type DroppedHook,
+  type HooksPartition,
+  type MismatchedHook,
+} from "./hooks/partition.ts";
 import { HOOKS_VALIDATOR, type HookHandlerEntry, type HooksConfig } from "./hooks/schema.ts";
 
 export { parseMatcher, parseNameMatcher, type ParsedMatcher } from "./hooks/matcher.ts";
@@ -214,8 +219,9 @@ function ifPredicateMapKey(
  * MATCH-03 extension: the success arm carries the compiled `ifPredicates`
  * side-Map. D-71-03 extension: the success arm's `value` is now the FILTERED
  * supported subset and `dropped` enumerates the skipped events / groups /
- * handlers; degradable supportability failures do not fail the parse. The
- * failure arm is reserved for structural defects: invalid JSON and schema
+ * handlers; degradable supportability failures do not fail the parse.
+ * `mismatched` lists the handlers whose type Claude Code does not run on their
+ * event (HTYP-01, D-RG1-02); `value` leaves them out too. The failure arm is reserved for structural defects: invalid JSON and schema
  * validation failures. `declaresModule` is `true` when the file
  * declares a hooks module in a non-empty `modules` array.
  * Generic in `P` so the bridge layer's concrete `IfPredicate` discriminated
@@ -226,6 +232,7 @@ export type HookConfigParseResult<P> =
       ok: true;
       value: HooksConfig;
       dropped: readonly DroppedHook[];
+      mismatched: readonly MismatchedHook[];
       ifPredicates: CompiledIfPredicateMap<P>;
       declaresModule: boolean;
     }
@@ -322,6 +329,7 @@ export function parseHooksConfig<P>(
     ok: true,
     value: partition.supported,
     dropped: partition.dropped,
+    mismatched: partition.mismatched,
     ifPredicates,
     declaresModule,
   };

@@ -8,6 +8,7 @@ import {
   type ToolEvent,
 } from "../hook-events.ts";
 
+import { classifyHandler, type ClaudeHandlerType } from "./handler-types.ts";
 import { parseMatcher, parseNameMatcher } from "./matcher.ts";
 
 import type { HookHandlerEntry, HooksConfig } from "./schema.ts";
@@ -22,9 +23,17 @@ export type DroppedHook =
     }
   | { kind: "handler"; event: BucketAEvent; matcher: string; handlerType: string };
 
+/** A handler whose type Claude Code does not run on its event (D-RG1-02). */
+export interface MismatchedHook {
+  readonly event: BucketAEvent;
+  readonly matcher: string;
+  readonly handlerType: ClaudeHandlerType;
+}
+
 export interface HooksPartition {
   readonly supported: HooksConfig;
   readonly dropped: readonly DroppedHook[];
+  readonly mismatched: readonly MismatchedHook[];
 }
 
 type MatcherCondition = Extract<DroppedHook, { kind: "group" }>["cond"];
@@ -82,11 +91,16 @@ function partitionHandlers(
   matcher: string,
   group: HooksConfig[string][number],
   dropped: DroppedHook[],
+  mismatched: MismatchedHook[],
 ): HooksConfig[string][number] | undefined {
   const supportedHandlers: HookHandlerEntry[] = [];
   for (const handler of group.hooks) {
-    if (handler.type === "command") {
+    const admission = classifyHandler(event, handler.type);
+    if (admission === "runs") {
       supportedHandlers.push(handler);
+    } else if (admission === "type-mismatch") {
+      // classifyHandler answers type-mismatch only for one of Claude Code's types.
+      mismatched.push({ event, matcher, handlerType: handler.type as ClaudeHandlerType });
     } else {
       dropped.push({ kind: "handler", event, matcher, handlerType: handler.type });
     }
@@ -99,6 +113,7 @@ function partitionGroups(
   event: BucketAEvent,
   groups: HooksConfig[string],
   dropped: DroppedHook[],
+  mismatched: MismatchedHook[],
 ): HooksConfig[string] {
   const supportedGroups: HooksConfig[string] = [];
   for (const group of groups) {
@@ -109,7 +124,7 @@ function partitionGroups(
       continue;
     }
 
-    const supportedGroup = partitionHandlers(event, matcher, group, dropped);
+    const supportedGroup = partitionHandlers(event, matcher, group, dropped, mismatched);
     if (supportedGroup !== undefined) {
       supportedGroups.push(supportedGroup);
     }
@@ -118,10 +133,14 @@ function partitionGroups(
   return supportedGroups;
 }
 
-/** Separate supported hook declarations from degradable declarations. */
+/**
+ * Separate the hook declarations that run from the dropped ones and from the
+ * handlers whose type Claude Code does not run on their event (HTYP-01).
+ */
 export function partitionHooks(config: HooksConfig): HooksPartition {
   const supported: Record<string, HooksConfig[string]> = {};
   const dropped: DroppedHook[] = [];
+  const mismatched: MismatchedHook[] = [];
 
   for (const [eventName, groups] of Object.entries(config)) {
     if (!BUCKET_A_MEMBERS.has(eventName)) {
@@ -130,11 +149,11 @@ export function partitionHooks(config: HooksConfig): HooksPartition {
     }
 
     const event = eventName as BucketAEvent;
-    const supportedGroups = partitionGroups(event, groups, dropped);
+    const supportedGroups = partitionGroups(event, groups, dropped, mismatched);
     if (supportedGroups.length > 0) {
       supported[event] = supportedGroups;
     }
   }
 
-  return { supported, dropped };
+  return { supported, dropped, mismatched };
 }
