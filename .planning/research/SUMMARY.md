@@ -1,251 +1,348 @@
 # Project Research Summary
 
-**Project:** pi-claude-marketplace, milestone `system-git` (System Git)
-**Domain:** Pi extension that installs Claude Code plugin marketplaces. This milestone replaces the `isomorphic-git` transport with the system `git` binary, as Claude Code does.
-**Researched:** 2026-11-22
-**Confidence:** HIGH for the integration map and for upstream behavior read from the Claude Code 2.1.330 binary. MEDIUM for phase boundaries and for git version-introduction facts. LOW for anything only the docs support.
-
-Detail files: [STACK.md](./STACK.md), [FEATURES.md](./FEATURES.md), [ARCHITECTURE.md](./ARCHITECTURE.md), [PITFALLS.md](./PITFALLS.md).
+**Project:** pi-claude-marketplace, milestone `runtime-gaps` (Claude Code Run-time Parity Gaps)
+**Domain:** A Pi extension that runs Claude Code plugins. This milestone closes run-time gaps in hooks, skill and command frontmatter, and agent fields.
+**Researched:** 2026-12-14
+**Upstream versions checked:** Claude Code 2.1.346, Pi 1.9.1 (floor) and 1.10.0, pi-subagents 0.89.2 (floor) and 0.90.0, pi-mcp-adapter 7.0.1
+**Confidence:** MEDIUM overall. The seams in Pi and the companions were read in package files (HIGH). The Claude Code contract is mostly read in documents and binary strings (MEDIUM). Some rows are not verified and are named below.
 
 ## Executive Summary
 
-The milestone swaps one module's engine. `platform/git.ts` has 13 isomorphic-git calls behind a stable `GitOps` seam, and each maps to a git subcommand. Claude Code does this the same way. It runs the machine's git with a pinned environment (no prompts, no askpass, SSH `BatchMode`, protocol denylist, `LC_MESSAGES=C`), clones shallow, pins SHAs with `fetch --depth 1 origin <sha>` then `--unshallow`, and has no git token of its own. The recommended build is a thin own wrapper over `node:child_process.spawn`, extracted from the launcher that `platform/package-manager.ts` already has. Add no dependency. Remove `isomorphic-git` from production, and from tests after about 37 test and feature files move their fixtures to system git.
+This milestone adds run-time behavior that Claude Code has and the extension lacks. The rule is D-RG-01: parity means the capabilities of Claude Code, not only what the official marketplace needs. A row that stays open at the end needs a recorded decision or a named Pi or companion gap. Use in a plugin sample may order the work. It may not remove a row.
 
-The work is not mainly the transport. Three things carry the risk. First, system git reads the user's whole configuration (insteadOf, hooks, autocrlf, proxies, credential helpers). isomorphic-git read none of it, so every behavior difference needs an explicit "neutralize or respect" decision. Second, several assumptions in this tree were true only for isomorphic-git. Examples are full history for TAGS-01 local tag reads, a wildcard refspec after a single-branch clone, `origin/HEAD` following the server, and symlinks written as files in old clones. Third, the process model is new: process groups, stale lock files, repository discovery walking into the user's project repo under `<cwd>/.pi/`, and argument injection from untrusted marketplace data. Fix these in a single seam module so no call site can forget them.
+The reports agree on the main finding. Almost every row can be built at the current floors: Pi `>=1.9.1`, pi-subagents `>=0.89.2`, pi-mcp-adapter `>=7.0.1`. No new dependency is needed. Three of the four reports agree that the work needs three shared seams first: one handler-type executor with a per-(event, type) table, one per-run effect owner (apply at invocation, restore at `agent_settled`), and one hooks-composition value that the five install-path readers share. Each later row then becomes one table entry plus one executor or one effect. A declined row leaves its table entry out and nothing else changes.
 
-Recommended order: harness first (tests must run on real git before the product does), then the spawn seam with typed errors, then the transport swap with shallow, pin, refresh, and old-clone normalization together, then SSH URL forms and transport selection, then the credential-surface removal, then message parity, then submodules, then closing records. Twenty-one questions are open for the user, and several change phase scope (Device Flow, git-only versus fallback, plugin fallback surface, marketplace shallow versus TAGS-01). Section "Open Questions for Discuss" lists all of them. The roadmapper should not decide any of them.
+Only a few rows are blocked by a missing API in Pi or a companion. They are: `mcp_tool` hooks under Pi's built-in MCP, `PreModelSwitch`, agent `maxTurns`, agent `isolation` as a frontmatter field, agent `memory: local`, and control (not observation) of a foreground subagent's start and stop. Each has a drafted upstream request below. Everything that touches NFR-5, a rule-pack chokepoint, or the choice of runner is a decision for the maintainer, never a "cannot". The main risks are silent never-fire hooks, state that is not restored after a skill override, `http` hook data leaving the machine, double firing of subagent events, and backlog designs that upstream has since changed.
 
 ## Key Findings
 
 ### Recommended Stack
 
-Add nothing to `package.json`. Floor git at 2.25, documented and not enforced by a version probe. Claude Code names 2.25 in its own message, and every argv flag the milestone needs exists by then. Do not set `GIT_CONFIG_NOSYSTEM` or `GIT_CONFIG_GLOBAL` in production, because the user's credential helpers (Git for Windows keeps `manager` in the system gitconfig), `insteadOf`, `core.sshCommand`, and proxy settings are the point of the milestone. Those variables stay test-only.
+No dependency, devDependency, or peer range changes. Pi 1.10.0 adds nothing these rows use. pi-subagents 0.90.0 adds `task:subagent:lifecycle` and a `label` input, and no row needs either (see disagreement 3).
 
 **Core technologies:**
 
-- System `git` CLI (floor 2.25): clone, fetch, ls-remote, local ref reads. This is what upstream runs, and it brings SSH and credential helpers.
-- Async `node:child_process.spawn`, `shell: false`, argv arrays, `--` and `--end-of-options` before data: `execFile` kills git at 1 MiB of stdout, and sync calls starve the state-lock refresh timer.
-- One spawn module under `platform/` (proposed `platform/git-process.ts`), kept behind the existing `GitOps` seam. It extracts the process-group kill and absolute-PATH `.exe` resolution that D-PL9-15/18/19 already built in `package-manager.ts`.
-- Reject `simple-git` (three RCE advisories from option injection), `execa`, and `dugite`. Reject a `cross-spawn` import. Reject `cwd`-first Windows lookup of a bare `git`.
-- `isomorphic-git` becomes test-fixture-only at most, then is deleted. The lockfile loses its subtree.
+- `@earendil-works/pi-coding-agent` `>=1.9.1`: `model_select`, `user_bash`, `agent_settled`, `setThinkingLevel`, `setActiveTools`, `setModel`, `ctx.modelRegistry`, `pi.events` all exist at the floor.
+- `pi-subagents` `>=0.89.2` (optional peer): the `subagent` tool, `subagent:async-*` events, the structured delegation API (`prompt-template:subagent:request` and `:response`), and runtime agent registration. Reach it by event name only, with local mirrored types in a new `platform/subagent-bus.ts`. Never import it.
+- `pi-mcp-adapter` `>=7.0.1` (optional peer): `pi-mcp-adapter:runtime-tool-call:v1` for `mcp_tool` hooks when the adapter is the active MCP implementation.
+- Node built-ins: global `fetch` and `AbortSignal.timeout` for `http` hooks. No `undici`, no `node:http`.
+- `@earendil-works/pi-ai`: stays a dev dependency (the cucumber faux model). Production code does not import it.
 
 ### Expected Features
 
-**Must have (table stakes, the milestone's P1):**
+The per-row contracts are in FEATURES.md. The roadmap needs this grouping.
 
-- System git transport behind `platform/git.ts`, non-interactive on every command, with protocol and hook hardening.
-- Upstream clone shape: `--depth 1`, `--branch`, the SHA ladder (fetch by SHA, `--unshallow`, checkout, `rev-parse` must equal the pin, refuse refs starting with `-`, require 40/64 hex).
-- Marketplace `owner/repo` transport: the SSH probe, SSH only when it reports `configured`, retry in both directions, and `CLAUDE_CODE_PLUGIN_PREFER_HTTPS`. Add the upstream progress lines and the both-failed error.
-- Accept `git@host:path`, `ssh://`, `git+ssh://`, and `ssh+git://` with upstream's validator, refusing `git://`. This answers issue #325 and needs an amendment of D-76-01 under its own ID.
-- Error classification and wording per Claude Code's nine message classes, with URL-userinfo redaction, and a git-missing message (including the macOS `xcode-select` form).
-- `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS`, default 120000 ms. The probe takes 3 s. The `ls-remote --get-url` and `ssh -G` checks take 5 s each.
-- Marketplace update as `ls-remote` freshness check, then re-clone into staging and swap, plus `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE`.
-- Authentication only through what the machine holds. The Device Flow outcome follows discuss.
+**Must have (table stakes, no decision needed):**
 
-**Should have (after validation, or per discuss):**
+- A2 `hooks` in `plugin.json` and the marketplace entry. Today these install as partial. The contract is known and the probe confirmed it.
+- A1 `Agent` and `Task` matchers on the pi-subagents `subagent` tool.
+- A5 `CLAUDE_PID` and `CLAUDE_CODE_CHILD_SESSION` in the hook environment.
+- A6 `effort`, `disallowed-tools`, and `context: fork` for skills and commands.
+- A3 `PostModelSwitch`. A4 `SubagentStart` and `SubagentStop`.
 
-- Plugin `github` probe and HTTPS fallback on `/claude:plugin install` (which upstream surface to mirror is a user question).
-- Upstream's selective marketplace submodule rule. The first version may fetch every submodule.
-- Windows SSH-first path for plugins.
+**Should have (each needs the maintainer's decision in its discuss step):**
 
-**Defer:**
+- B1 `http` hooks. B2 `prompt` hooks. B3 `agent` hooks.
+- B4 skill and command `model`. B5 skill frontmatter `hooks`. B6 `Notification` with `idle_prompt`. B7 refusal of a typed `user-invocable: false` command.
 
-- Marketplace SHA-ref pin path (upstream gates it behind a flag), Git LFS pointer warning, `--sparse` marketplaces.
+**Research first (C rows):**
 
-**Anti-features (do not build):**
+- C1 `mcp_tool` hooks: half blocked in Pi. C2 agent `maxTurns`, `isolation`, `memory`: `memory` is translatable, the other two are pi-subagents gaps. C3 `PreToolUse` for a typed `!` line: Pi can do it, but nobody has read whether Claude Code does.
 
-- Reading `GITHUB_TOKEN` or `GH_TOKEN` into a URL or header, PR #326's `gh auth token` shortcut, PR #327's global Device Flow toggle, honoring `CLAUDE_CODE_REMOTE`, `StrictHostKeyChecking=accept-new`, interactive prompts, in-place `git pull` for marketplace update, and a `--depth` or `--full` knob.
+**Defer (group D, out of the milestone):** output styles (OUTSTYLE-01), any new tool of our own (CCTOOLS-01), an MCP client or subagent runner of our own, managed settings, reading Claude Code's files in place, PC-14, PC-16, PC-17, PC-18, PC-20.
+
+**Never build (anti-features):** a made-up value for `CLAUDE_CODE_SESSION_ATTENDED` (no upstream contract); a model switch when the model, not the user, invokes a `model:` skill (upstream keeps the session model on that path); tool hooks for a `!` line before the contract is read.
 
 ### Architecture Approach
 
-Keep the `GitOps` seam and the orchestrator call shape. Rewrite `platform/git.ts` verbs as git argv over one injected runner (`createGitRunner({ spawn, timeoutMs, ... })`, the `package-manager.ts` pattern). One pure builder returns the environment and the `-c` prefix for every command, local reads included, because a copied `.git` carries foreign config. Transport candidates (`[ssh, https]` for github) are resolved in `platform/`, and the cache identity stays fixed in `domain/clone-key.ts` (`canonicalCloneUrl`), so no `plugin-clones/<hash>` directory moves. The platform zone may import only `shared/`, so the candidate type lives in `shared/`.
+Hook work lands in the existing layers. The default `HookExecutor` (`bridges/hooks/dispatch.ts`) becomes a router that switches on handler type and returns the existing four-arm `HookExecResult`. I/O stays in `platform/` (`fetch`, the model call, the subagent bus) because the `bridges-hooks` zone may import `platform`. Hook sources compose once at install and the load reads only the staged copy. Per-run effects live in a new `orchestrators/run-effects.ts`, not in `edge/`.
 
 **Major components:**
 
-1. `platform/git-process.ts` (new) — the only git and ssh spawn site: env, `-c` hardening, timeout, abort scope (D-PL8-24, `AsyncLocalStorage` kept), process-group kill, capped output, redaction, git lookup.
-2. `platform/git.ts` (rewritten) — same verbs as argv, transport selection for `owner/repo`, no HTTP client, no auth callbacks.
-3. `shared/errors.ts` + `shared/git-failure-classifiers.ts` — typed `GitCommandError` family; the four name-matchers (`NotFoundError`, `CommitNotFetchedError`) become `instanceof`. This must land in the swap phase, or a deleted-branch refresh silently loses its detached-checkout fallback.
-4. `domain/source.ts` + `domain/clone-key.ts` — admit scp and `ssh://` forms. `originMatchesSource` and `readOriginRemoteUrl` need scp-aware identity, or every SSH clone is refused as `StaleSourceCloneError`.
-5. Auth surface to delete (if Device Flow goes): `platform/git-auth-callbacks.ts`, `platform/git-credential.ts`, `orchestrators/auth-host.ts`, `domain/github-auth.ts`, `domain/auth-registry.ts`, and the `credentialOps`/`deviceFlowHttp`/`authMemo` threading (233 occurrences in 23 production files, 47 test and feature files).
-6. Gates to change in the same commits: fallow `isomorphic-git-chokepoint` (total ban or delete), `child-process-chokepoint` (add the spawn module and any `ssh`/`taskkill` launch), `test/architecture/{gate-targets,no-shell-out}`, ESLint `NETWORK_SEAMS` and a BLOCK C zone for the runner, `CREDENTIAL_LEAK_TARGETS` (positionally bound), `hermetic-git-environment.test.ts`.
+1. `bridges/hooks/handler-router.ts` with `exec-http`, `exec-prompt`, `exec-agent`, `exec-mcp-tool` behind it, plus a shared `hook-payload.ts` (removes the second `TRANSLATORS` copy in `async-rewake/registry.ts`).
+2. `domain/components/hooks/handler-types.ts`: a closed table of (event, handler type) pairs with a compile-time completeness proof, as `BUCKET_A_EVENTS` has.
+3. `domain/hooks-composition.ts` and one `parseHooksValue`, used by the five install-path readers (`install-outcome`, `update-swap`, `enable-disable`, `install-flow-ledger`, `info`).
+4. `orchestrators/run-effects.ts` and `domain/run-effects.ts`: a frame stack for effort, model, and removed tools, with `MODEL_MAP` and the effort map lifted from `bridges/agents/convert.ts` into `domain/`.
+5. `platform/subagent-bus.ts`: the pi-subagents channel names and reply shapes, mirrored locally.
+6. New event files for `PostModelSwitch`, `SubagentStart`, `SubagentStop`, `Notification`, each following the event-admission checklist (the compile-forced tables in ARCHITECTURE.md).
 
 ### Critical Pitfalls
 
-1. **Prompts and hangs** — `GIT_TERMINAL_PROMPT=0` covers only git's own prompt. Set `GIT_ASKPASS=""`, `GCM_INTERACTIVE=never`, and `credential.interactive=false` (appended to any user `GIT_CONFIG_COUNT`). Spawn with `stdio: ["ignore","pipe","pipe"]`, `detached` on POSIX so ssh has no controlling tty, and a hard timeout. Pin SSH `BatchMode=yes` and `StrictHostKeyChecking=yes` the way Claude Code does (reading the user's `core.sshCommand`/`ssh.variant` first).
-2. **User git config changes behavior** — a table of neutralize-or-respect rows (insteadOf, proxy, CA, hooks, autocrlf, LFS, fsmonitor, gc, locale, `advice.detachedHead`) with one unit row each. Strip repository-pointer variables (`GIT_DIR`, `GIT_WORK_TREE`, and the rest of the list in STACK.md). Never pass `safe.directory=*`.
-3. **Repository discovery walks into the user's project** — a clone dir with no `.git`, under `<cwd>/.pi/`, makes `git -C` operate on the project repo (reproduced E-13), and D-14's `update-ref`/`checkout -f` would move the user's branch. Name the git dir explicitly, set `GIT_CEILING_DIRECTORIES`, and guard every destructive command.
-4. **Assumptions that were true only for isomorphic-git** — shallow clones carry no tags (TAGS-01 local read breaks), `--single-branch` leaves a narrow refspec (PURL-04 refetch breaks), `fetch` does not move `origin/HEAD` (D-14 default-branch path follows the old branch), and a moved tag is not updated by a plain `fetch origin <tag>`. Old clones also carry `core.symlinks=false`, so symlinks revert to text files (reproduced E-0b).
-5. **Argument injection, dangerous transports, and process lifetime** — marketplace data controls URL, ref, sha, and tag names (`--upload-pack=` ran a command, E-6). Use `--end-of-options`, scheme allow-list, `-c protocol.allow=never` plus explicit https/ssh, and a local lane that carries `protocol.allow=never` (E-20) so NFR-5 is enforced by git itself. Kill the process group (a direct-child kill leaked `git-remote-http`, E-10k), and expect stale `*.lock` files after an abort (NFR-3).
+1. **`http` hooks send tool input to a plugin's host.** Write the NFR-5 decision row first. Put the request in one new `platform/` file that is the only addition to `fetch-chokepoint`'s `exclude`. Use `redirect: "manual"`, fill headers only from `allowedEnvVars`, redact URLs with `redactShownText`, and keep the untrusted-project gate.
+2. **Admission by handler type alone.** Upstream runs `prompt` and `agent` hooks on 12 events only, and `SessionStart` runs only `command` and `mcp_tool`. Build the (event, type) table and the per-type timeout and dedupe keys before any new runner.
+3. **Silent never-fire matchers.** Each new matcher target needs a closed set, a `⚠` row, or a match-all disposition, plus a scenario for the lanes that never fire. Do not widen `PiToolName` to `string`.
+4. **Skill overrides that are never restored.** Use a frame stack written as session entries, restore on `agent_settled` (not `agent_end`, which fires per continuation), restore the model before the effort, restore tools as a delta, and enforce `disallowed-tools` in `tool_call`, not only through `setActiveTools`.
+5. **Stale backlog designs and "cannot" for project rules.** Every phase starts with an evidence file pinned to 2.1.346. Every requirement row ends in done, a decision ID, or a named gap with a drafted request.
+
+Also watch: double firing of subagent events across the parent and a background child; an `agent` hook or fork that starts a child whose own tool calls run the same hook; hook-merge order and heal for old `--partial` installs; and the env lanes (`prepareHookEnv` for both) with no write to `process.env`.
+
+## Disagreements between the reports
+
+Each item gives the claim in each report, the resolution by evidence, and what a phase must verify. A claim read in an installed or published package file, with file and version, outranks a claim from a report that did not read that package.
+
+### 1. `prompt` hooks: `ctx.modelRegistry.complete()` or a pi-ai peer with `completeSimple`
+
+- STACK.md: call `ctx.modelRegistry.complete(model, context, options)` (`dist/core/model-registry.d.ts:40`, Pi 1.9.1). Keep pi-ai a dev dependency. It cites Pi `docs/extensions.md:1224` ("use these instead of `pi-ai/compat`") and `pi-ai/dist/compat.d.ts:1-11` (compat is temporary and injects only environment keys). Pi's own examples do this.
+- ARCHITECTURE.md: add pi-ai as a peer, a `pi-ai-chokepoint` rule, and `completeSimple`. It read the loader alias (`loader.js:56-73`) but not the Pi doc line or the compat header.
+- PITFALLS.md: agrees with STACK (`ctx.modelRegistry.complete`), and adds the rule-pack ban.
+- **Resolution: use `ctx.modelRegistry.complete()`.** pi-ai stays a dev dependency and no peer entry is added. Pi's loader already aliases pi-ai, so a peer entry would change nothing at run time. Take the one good idea from ARCHITECTURE.md: add a `pi-ai-chokepoint` rule that bans `@earendil-works/pi-ai` in `extensions/**` with no exemption. That rule is a maintainer decision and can land in phase 1. Type the call in `platform/pi-api.ts`, derived from `ExtensionContext["modelRegistry"]` (the pattern at `pi-api.ts:160-174`).
+- **Phase must verify:** `complete()` is present in the 1.9.1 types and works from an event handler in print, json, and rpc modes; which model a hook uses (a decision: the hook's `model` through the agent model table, else a configured default, else the session model); the upstream system prompt, answer schema (`ok`, `reason`, `impossible`, `continueOnBlock`), and malformed-answer outcome from the 2.1.346 binary; the NFR-5 row for a model call.
+
+### 2. `agent` hooks and `context: fork`: is there a structured return from pi-subagents
+
+- FEATURES.md: pi-subagents has no structured-output return. It states that this was carried from 0.88.0 and 2.1.322 and did not read 0.89.2 ("not re-read at the 0.89.2 floor").
+- STACK.md: read `src/api/delegation.d.ts` and `docs/extension-api.md` at 0.89.2 and 0.90.0. The structured delegation API (`prompt-template:subagent:request` / `:response`) returns text or a schema-checked JSON value, foreground only, and the file is identical in both versions. ARCHITECTURE.md read the same API in 0.90.0 (since 0.35.0).
+- **Resolution: the structured API exists.** FEATURES.md's blocker on "structured output" is withdrawn. Two parts of FEATURES.md's complaint stay true. pi-subagents has no turn budget (removed in 0.59.0), so upstream's 50-turn bound on `agent` hooks has no Pi equivalent. `toolBudget` counts tool calls, not turns. So B3 is not blocked. Its 50-turn bound is a named pi-subagents gap (the same `maxTurns` request as C2), and any substitute (timeout, `toolBudget`) is a divergence that needs a decision row.
+- **Phase must verify:** read the API again in the floor copy under `node_modules/.cache/optional-peers` of this worktree (STACK.md read it in a sibling worktree's cache, and this worktree has none yet); whether emitting the request from inside our `tool_call` handler is allowed (the doc says to emit "from a supported event callback or queued application step, not by recursively invoking the `subagent` tool inside another tool's `tool_call` hook"); how a read-only agent is registered (`pi-subagents:runtime-agent-register:v1` with `read`, `grep`, `find`); behavior with pi-subagents absent (delegation gets no reply, so use a timeout and the soft-dependency probe); recursion (a foreground child loads no ambient extension, D-PG3-04; do not use background children for hooks); the Claude built-in agent names for `context: fork` (`Explore`, `Plan`, `general-purpose` have no pi-subagents equivalent, so the mapping is a maintainer decision that the brief did not list).
+
+### 3. `SubagentStart` and `SubagentStop`: floor bump or not, and the child lane
+
+- STACK.md: no bump. Use Pi's `tool_call` and `tool_result` events for `toolName === "subagent"`. The result's `details.results[]` carries `agent`, `runId`, `messages`, `finalOutput`, `sessionFile`, and `transcriptPath` for single, chain, and parallel foreground runs. Use `subagent:async-started` and `subagent:async-complete` for background runs. `task:subagent:lifecycle` (0.90.0) is emitted only from `runSinglePath` (`subagent-executor.js:3656`) and has no transcript or last message.
+- ARCHITECTURE.md: bump to 0.90.0 for the foreground lane, and the background child lane is half built: `CHILD_EVENT_POLICY` already names `SessionStart` as `SubagentStart` and `Stop` as `SubagentStop`, and both suppress today.
+- PITFALLS.md: a background child and the parent can both see one subagent, so a run can fire twice or zero times. Write a lane table first.
+- **Resolution:** STACK.md read the emit sites and the result types in source, and ARCHITECTURE.md read type files and docs. They do not conflict on the facts. They differ on the plan. Take STACK.md's: **no floor bump.** The `tool_result` route covers chain and parallel runs, which the lifecycle event does not. Take ARCHITECTURE.md's child lane: a background child loads this extension (D-PG3-04..06), so remapping `CHILD_EVENT_POLICY` gives real control there (start context before the first prompt, and a stop that continues through the existing `agent_before_settle` path, D-PG5-01). Take PITFALLS.md's rule: exactly one process owns each lane cell.
+  - Foreground (single, chain, parallel): the parent dispatches. It observes only. It cannot inject start context or block the stop, because a foreground child loads no ambient extension. That is a named pi-subagents gap.
+  - Background: the child dispatches. The parent dispatches nothing for it, and the parent's `async-*` events and its immediate "started" `tool_result` must not fire either event.
+- **Phase must verify:** the lane table (foreground single, chain or parallel, background single, background parallel) with owner, fields, and what is missing in each cell; the published 0.90.0 and 0.89.2 tarballs, not release notes; the `details.results[]` shape at 0.89.2; `agent_type` for plugin agents (`<plugin>:<agent>`); a scenario with a real background child (`features/lib/real-subagent-child.ts`). If the maintainer still wants the lifecycle event, the floor bump touches `package.json`, `test/integration/optional-peer-suite-versions.json`, the D-CPR-01 row, docs, and the CHANGELOG.
+
+### 4. Agent `memory`: blocked or translatable
+
+- FEATURES.md: `user` and `project` map with an explicit `path`; `local` is a blocker (no scope). It read 0.88.0 only.
+- STACK.md and ARCHITECTURE.md: `memory: { scope: "project" | "user", path }` exists in 0.89.2 and 0.90.0 (`src/agents/agent-memory.js:32-61`, `agents.js:2095`). It injects the first 200 lines of `MEMORY.md` into the child's system prompt.
+- **Resolution: translatable for `user` and `project`.** The agents bridge writes `memory: { scope, path: <agent name> }` (nested YAML, so `frontmatter.ts` needs a nested writer). `local` is a named pi-subagents gap (missing scope). Two further differences need a recorded decision, and a Pi capability gap licenses them if confirmed: the directory layout differs from Claude's (`agent-memory/<path>/MEMORY.md` under pi-subagents' root, against `.claude/agent-memory/<name>/`), and Claude adds Read, Write, and Edit to the agent's tools when memory is on. A plugin agent's scoped name holds `:`, which is not valid in a folder name on Windows, so the `path` value needs a rule.
+- **Phase must verify:** the real root directory and `path` validation in `agent-memory.js` at the floor; whether write tools must be added; Claude's folder name for a plugin agent (not verified); the `autoMemoryEnabled` switch.
+
+### Smaller disagreements
+
+- **`Task` as a hook matcher.** ARCHITECTURE.md maps `Task` to `subagent`. FEATURES.md found no document, changelog line, or readable code that says a hook matcher `Task` matches `Agent` (the docs name the alias for permission rules and agent definitions only). Resolution: ship `Agent`. Add `Task` only after a probe or binary evidence, or record the decision to accept it as an alias. The agents bridge already maps `Task` (`convert.ts:105-106`).
+- **Is the read of a skill file a usable start signal (B5, and effects on the model path).** FEATURES.md calls the model path a Pi blocker (a missing skill-invocation event). ARCHITECTURE.md uses the existing `edge/skill-read.ts` hook on the `read` tool result. Both are true: the read signal exists and is imprecise (a model that reads `SKILL.md` for an audit would register hooks), and a precise event does not exist. Resolution: build on the typed path and `run_plugin_command` first. Treat the read signal as a maintainer decision in the B5 discuss step. If it is rejected, the gap is "a Pi event when the model loads a skill", with the upstream request drafted below.
+- **The `model:` path.** ARCHITECTURE.md lists the model-reads path as an invocation start point for all effects. FEATURES.md read the skills doc: "When Claude runs the skill, the session keeps its model." Resolution: `model` switches on the typed path only. `effort` and `disallowed-tools` apply on both paths per the docs ("you or Claude invoke"). On the model path they start mid-run, so enforce `disallowed-tools` in `tool_call` and verify when `setActiveTools` takes effect (STACK.md read `agent-session.js:1199-1221`: the next turn).
+- **Restore point.** FEATURES.md says restore on `agent_end`. ARCHITECTURE.md and PITFALLS.md say `agent_settled`, and PITFALLS.md shows `agent_end` fires on each continuation (D-PG5-02). Resolution: `agent_settled`, with an open frame written as a session entry so a `/reload` or a crash heals at the next `session_start`.
+- **`PostModelSwitch` sources.** FEATURES.md maps Pi's `restore` source to upstream `resume`. STACK.md searched Pi 1.9.1's JS and found nothing that emits `restore`, so a resumed session fires no event. Treat `resume` as a named Pi gap unless the phase finds an emitter.
+- **File name for the `http` request module.** ARCHITECTURE.md says `platform/http-hook-request.ts`, PITFALLS.md says `platform/hook-http.ts`. Pick one in the B1 discuss step. Only that file joins `fetch-chokepoint`'s `exclude`.
+- **Number of env variables.** FEATURES.md lists `CLAUDE_EFFORT` as a third deliverable. The brief lists two. Verify whether `CLAUDE_EFFORT` already reaches hook commands (the stdin `effort` ships, D-PG6-10) before adding it.
+
+## Stale backlog designs and upstream facts that changed
+
+Both backlog designs below were written against older Claude Code. Treat their "recommended disposition" as a hypothesis.
+
+- **HKMS-01 (`PostModelSwitch`, written against 2.1.251) is stale.** It says the event is observation-only, with output ignored apart from `systemMessage` and `terminalSequence`. In 2.1.346, plain stdout and `additionalContext` are delivered with the next request. A hook that has not finished within 5 seconds of the next prompt is attached to the request after that. Only the last target's output is delivered after several switches. The input has `source` values `auto` and `resume`, `requested_model` (or `null`), `context_tokens`, `prompt_cache_warm`, `cache_ttl`, `estimated_cache_write_usd`, and `pricing`. The matcher is the canonical name of the target model. HKMS-01's "empty closed set, match-all only" came from the older contract, and PITFALLS.md notes that Pi model ids carry provider prefixes, so the matcher disposition must be decided again from evidence. Delivery can reuse the buffered prompt-context path (`PendingPromptContext`).
+- **SAEVT-01 (`SubagentStart` and `SubagentStop`) is stale.** It and the PRD's HOOK-07 plan `SubagentStop` as observation-only. In 2.1.346, a `decision: "block"`, `hookSpecificOutput.additionalContext`, or exit 2 keeps the subagent running. `SubagentStart` fires on spawn, on resume, and for each in-process teammate message, and its `additionalContext` goes in before the first prompt. `SubagentStop` input adds `agent_transcript_path`, `last_assistant_message`, `stop_hook_active`, `background_tasks`, and `session_crons`. A named matcher does not match an empty `agent_type`.
+- **HOOKMERGE-01 still holds**, and a probe confirmed it. The `plugin.json` rule is per-event concatenation after `hooks/hooks.json`. The entry's event replaces that event. With no `plugin.json`, the entry is the whole manifest and `hooks/hooks.json` does not load at all when the entry declares hooks. A marketplace entry with `strict: false` and a component key in both places fails to load upstream. Three exact error texts are in FEATURES.md.
+- **Skill-hook lifetime changed since 2.1.322.** The docs now say frontmatter hooks are removed at exit, `/clear`, or `/resume`, not kept for the session. `once` is honored only in skill frontmatter.
+- **The skill `model` field** switches only when the user types the skill. The model path keeps the session model.
+- **A5:** `CLAUDE_CODE_CHILD_SESSION` and `CLAUDE_PID` now have documented contracts (2.1.172 and 2.1.214). `CLAUDE_CODE_SESSION_ATTENDED` still has none.
+
+**Upstream events outside the scope that the reports recorded:**
+
+- `Interrupt` (since 2.1.335): matcher `user`, `session`, or `system`. Output is ignored apart from `terminalSequence`. Default timeout 30 s.
+- `PreSkillShellCommand`: runs before a skill's injected shell command. Matcher `Bash` or `PowerShell`. It can block, and `if` is evaluated. Prompt and agent hooks do not run on it. PITFALLS.md says it probably bears on C3, so C3's research reads it first.
+- Neither is in `docs/hooks-compatibility.md`. Under D-RG-01 each needs a row that ends in a decision ID or a named gap. Add the compatibility rows in phase 1. Whether to build them or file a backlog entry is the maintainer's decision at the requirements step.
+- Also open under D-RG-01: `PreModelSwitch` (a Pi gap, see below) and the `Notification` types other than `idle_prompt` (`permission_prompt`, the `elicitation_*` set, the `quota_auto_resume_*` set, `plugin_notification` have no Pi source). Give each its own requirement row.
 
 ## Implications for Roadmap
 
-Suggested phase structure (eight phases, numbering restarts at 1 for this milestone). Phase 3 is the largest and may be split by the roadmapper into "verbs and typed errors" and "shallow, pins, refresh, old-clone normalization".
+Phases are numbered from 1 and carry no version. B rows (a decision in the discuss step) and C rows (research first) are separate phases with no dependency on each other. A declined B row leaves its entry out of `SUPPORTED_HANDLER_TYPES` or its refusal step unbuilt, and no other phase changes. A blocked C row ends in a report and a drafted upstream request.
 
-### Phase 1: Harness readiness on system git
+### Phase 1: Hook handler-type foundation
 
-**Rationale:** Tests must run on real git before the product does, and the cucumber suite stops working the moment the transport changes (system git ignores `NODE_EXTRA_CA_CERTS`). ARCHITECTURE.md and PITFALLS.md both put this first.
-**Delivers:** Fixture builders (`test/platform/git-test-repository.ts` and about 15 importers) rewritten on system git under the hermetic env; `GIT_SSL_CAINFO` (or `http.sslCAInfo`) for the HTTPS stand-in; a stub `ssh` on `PATH` for the probe; the stand-in allowing SHA wants and a refusing arm; `hermetic-git-environment.test.ts` extended (add `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n`/`PARAMETERS`, `GIT_SSL_CAINFO`, `GIT_SSH_COMMAND`, `GIT_SSH`, `SSH_AUTH_SOCK`, proxies, `XDG_CONFIG_HOME`, `CLAUDE_CODE_PLUGIN_PREFER_HTTPS`); `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` in e2e for determinism; git version logged in CI.
-**Avoids:** Pitfall 9 (harness works for the wrong reason), Pitfall 2 (cloud sandbox injects `url.insteadOf` through `GIT_CONFIG_COUNT`).
+**Rationale:** B1, B2, B3, and C1 all need it, and it removes duplication even if every B row is declined.
+**Delivers:** a shared `hook-payload.ts` (one `TRANSLATORS`); an exported JSON-answer reader and a `{ok, reason}` reader in `wire-protocol.ts`; neutral `onFailure` facts; `SUPPORTED_HANDLER_TYPES` and a `HANDLER_TYPES_BY_EVENT` table with a completeness proof; per-type timeout defaults (command, http, mcp_tool 600 s; prompt 30 s; agent 60 s) and per-type dedupe keys; per-type required fields in the hook schema; the router, with the async check after the type check; the abort and timeout contract (one `AbortController` per run bound to `ctx.signal`, `unref()` on every timer); compatibility-page rows for `Interrupt`, `PreSkillShellCommand`, `PreModelSwitch`, and the other `Notification` types; the optional `pi-ai-chokepoint` rule.
+**Addresses:** the enabling work for B1 to B3 and C1.
+**Avoids:** pitfalls 3 and 11, and the technical-debt trap of per-type branches in the 1,709-line `dispatch.ts`.
 
-### Phase 2: Git process seam and typed failures
+### Phase 2: Hook sources (A2)
 
-**Rationale:** Every later phase needs one hardened spawn site, and the allow-list change is small and reviewable alone. ARCHITECTURE.md's "runner and typed errors" and PITFALLS.md's P-Spawn agree. PITFALLS.md also asks for classification early (Pitfall 13), so the error kinds belong here and the wording parity waits for Phase 6.
-**Delivers:** `platform/git-process.ts` with the env and `-c` builder, local lane versus remote lane, repo-discovery guard, timeout, abort scope, group kill, output cap, git-missing and version detection, absolute-PATH resolution on Windows (shared with `package-manager.ts`), stderr redaction. The `GitCommandError` family with `kind` from stderr and exit code under `LC_MESSAGES=C`. Rule-pack, `gate-targets.ts`, `no-shell-out.test.ts`, ESLint BLOCK C updates in the same commits. Land it with its first consumer (for example `listRemotes` or `currentBranch`) so `fallow dead-code` stays green with no `ignoreExports` marker.
-**Uses:** the `package-manager.ts` launcher, extracted so `fallow dupes` stays clean.
-**Avoids:** Pitfalls 1, 2, 3, 6, 8 (kill and wait), 10, 11, 12, 13.
+**Rationale:** No decision needed. It builds the value parser that B5 reuses, and until it lands, plugins that declare hooks in `plugin.json` install as partial and hide every later event.
+**Delivers:** `domain/hooks-composition.ts`; `parseHooksValue`; one composed value for the five install-path readers; hydration from the staged copy; the symlink and containment walk over each referenced file; the three upstream error texts; a new decision ID that amends D-CF5-20 (D-CF5-27 stays); `info` wording.
+**Addresses:** A2.
+**Avoids:** pitfall 9 (order, double load, containment, reasons that disagree across `list`, `info`, install, update, autoupdate).
 
-### Phase 3: Transport swap, upstream clone shape, and old-clone normalization
+### Phase 3: Hook vocabulary (A3, A1, A5)
 
-**Rationale:** Land shallow clone, SHA ladder, and re-baselined request tables together, so the 79 cucumber request tables change once (ARCHITECTURE.md Anti-Pattern 4). Old clones must be handled in the same phase because the swap is what makes `symlinks=false` and a stale `origin/HEAD` bite (PITFALLS.md Pitfall 7).
-**Delivers:** Every `platform/git.ts` verb on the runner; the HTTP client and `git-auth-callbacks.ts` deleted; `instanceof` at the matcher sites; `--depth 1`, `--branch`, the SHA ladder, tag peeling through one `for-each-ref`; default-branch tracking through `ls-remote --symref`; marketplace update per open question 9; GHB-01 per open question 8; normalization of isomorphic-git clones (config fix plus re-checkout, or re-clone on next network operation). The `auth?` members stay on `GitOps` only if discuss keeps a Device Flow retry.
-**Avoids:** Pitfalls 4, 5, 7, 16, 17.
-**Mapped features:** shallow/branch/SHA clone shape, marketplace freshness check and re-clone-and-swap, KEEP_MARKETPLACE_ON_FAILURE, `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS`.
+**Rationale:** Three small rows. `PostModelSwitch` is the cheapest event, so it sets the event-admission path that A4 and B6 copy.
+**Delivers:** `PostModelSwitch` on `model_select` with `additionalContext` delivery, the 5-second rule, and last-target-only; the `Agent` matcher with a companion-tool name table gated by `pi.getAllTools()` and a `tool_input` codec (`agent` to `subagent_type`, `task` to `prompt`, `model`, and a launch-only classifier so an `action` call fires no hook); `CLAUDE_PID` and `CLAUDE_CODE_CHILD_SESSION` in `prepareHookEnv` only, never on `process.env`.
+**Addresses:** A3, A1, A5.
+**Avoids:** pitfalls 2, 4, and 13. Decide whether the extension's own `setModel` fires `PostModelSwitch` (open until B4).
 
-### Phase 4: SSH URL forms and transport selection
+### Phase 4: Subagent events (A4)
 
-**Rationale:** isomorphic-git has no SSH, so this cannot be built or tested before Phase 3. D-76-01's reason disappears with the swap, so its amendment is a prerequisite recorded first (FEATURES.md).
-**Delivers:** The amendment of D-76-01 (own ID). `domain/source.ts` accepts `git@host:path`, `ssh://`, `git+ssh://`, `ssh+git://` with upstream's validator; `git://` stays refused. scp-aware identity in `clone-key.ts`, the leftover recognizer, and `readOriginRemoteUrl`. The SSH probe, marketplace ordering and bidirectional retry with the upstream progress lines, `CLAUDE_CODE_PLUGIN_PREFER_HTTPS`, the D-MF-01 interplay, and plugin `github` behavior per open question 7. A cucumber scenario per visible change (AGENTS.md "Behavioral tests").
-**Avoids:** Pitfall 15 (probe cost and loops), Pitfall 6 (scheme allow-list).
+**Rationale:** Reuses the event-admission path. Builds `platform/subagent-bus.ts`, which the later fork and agent-hook phases share.
+**Delivers:** the lane table; the parent lane (`tool_call` and `tool_result` on `subagent`, observation only); the child lane (remap `CHILD_EVENT_POLICY`, start context before the first prompt, stop continuation); scoped agent-type matching; no floor bump.
+**Addresses:** A4.
+**Avoids:** pitfall 10. Names two pi-subagents gaps (control of a foreground child, and lifecycle events for chain and parallel runs).
 
-### Phase 5: Credential surface
+### Phase 5: Per-run effect seam with `effort` and `disallowed-tools` (A6)
 
-**Rationale:** The Device Flow decision lands after behavior is proven on real git, so Phases 3 and 4 stay green whichever way discuss decides (ARCHITECTURE.md). It is mechanical and wide, so it gets its own reviewable phase.
-**Delivers:** If Device Flow is removed: delete `domain/github-auth.ts`, `domain/auth-registry.ts`, `platform/git-credential.ts`, the `auth-host.ts` builders, the 23-file threading, the `fetch-chokepoint` exemption, `CREDENTIAL_LEAK_TARGETS` entries (edit the positional pair together), and the device-flow feature and stand-in; rewrite the AAP and D-PL8-12 rules as "git is non-interactive"; one-time notice for users with Device Flow state. If kept: a retry-after-`auth`-failure shim, with the token-exposure trade-off decided.
-**Avoids:** Pitfall 14 (stranded users, leftover tokens), Pitfall 18.
+**Rationale:** B4, B5, B7, and `context: fork` need the seam. This phase has no decision gate.
+**Delivers:** lift `MODEL_MAP` and the effort map to `domain/`; `domain/run-effects.ts`; `orchestrators/run-effects.ts` with the frame stack, restore on `agent_settled`, and delta restore of tools; `tool_call` enforcement for `disallowed-tools`; the dropped-field warnings shrink (D-CF1-05 amended).
+**Addresses:** A6 `effort`, A6 `disallowed-tools`.
+**Avoids:** pitfall 5. Scenarios: Escape, `StopFailure`, `/reload` mid-run, crash then `--continue`, nested skill.
 
-### Phase 6: Failure-message parity
+### Phase 6: `context: fork` (A6)
 
-**Rationale:** Wording references transports and remedies that only exist after Phase 4.
-**Delivers:** The nine marketplace message classes, the plugin-clone wording, `git is not installed ... xcode-select --install`, `Command 'git' not found or is in an unsafe location`, the dubious-ownership message, redaction tests, and the closed D-PL7-01 reason set mapped from `GitCommandError.kind`. Wording is IL-1 English-only and goes through `notify()` (IL-2).
-**Avoids:** Pitfall 13 (classification drift), UX pitfalls (private repo reported as not found).
+**Rationale:** It needs the seam from phase 5 and the delegation client. Build the client here, so B3 reuses it.
+**Delivers:** the delegation client in `platform/subagent-bus.ts`; the fork flow (await a foreground delegation from the `input` handler, return the result as the transformed text); the built-in agent name mapping as a decision.
+**Addresses:** A6 `context: fork`, `agent`, `background`.
+**Avoids:** pitfall 7. Needs a spike first.
 
-### Phase 7: Submodules
+### Phase 7: Skill and command `model` (B4)
 
-**Rationale:** Highest security risk (CVE-2024-32002, CVE-2025-48384 class) and not needed by the SSH goal, so it comes after the core is stable. It is the first cut candidate if the milestone must shrink.
-**Delivers:** Plugin clones with `--recurse-submodules --shallow-submodules` (and `--no-recurse-submodules` where upstream does), `protocol.file.allow=never`, per-submodule containment, `GIT_LFS_SKIP_SMUDGE=1` hardening review. The marketplace selective-submodule rule is optional (P2).
-**Avoids:** Pitfalls 6 and 16.
+**Rationale:** A cost change with no prompt, so it is a decision. Uses the phase 5 seam and the phase 3 `model_select` decision.
+**Delivers:** `pi.setModel` guarded against the auth throw; the fixed alias table, not fuzzy matching; typed path only; restore before effort.
+**Addresses:** B4.
 
-### Phase 8: Close
+### Phase 8: Refusal of a typed `user-invocable: false` command (B7)
 
-**Rationale:** The dependency can be deleted only after the last test importer is gone, and the records must cite the new decision.
-**Delivers:** `isomorphic-git` removed (`fallow dead-code --trace-dependency isomorphic-git` clean), rule pack `isomorphic-git-chokepoint` turned into a total ban or removed, the new decision that reverses D-21, amendments to NFR-5, NFR-10, D-MF-01, D-PL8-12, `.planning/codebase/{STACK,ARCHITECTURE,CONVENTIONS}.md`, `README.md` and `README.es.md` together (git requirement, SSH and HTTPS rules, Device Flow change), CHANGELOG, and the version-bump offer.
+**Rationale:** Reopens D-CF3-02 and D-CF1-09. Small. Separate so that a "no" costs nothing.
+**Delivers:** a `refuse` outcome before expansion; `run_plugin_command` keeps running the command.
+**Addresses:** B7.
+
+### Phase 9: `Notification` with `idle_prompt` (B6)
+
+**Rationale:** Reuses the event path and the run-phase tracker. Independent.
+**Delivers:** a timer on `agent_settled`, cancelled on `input`, `agent_start`, `session_shutdown`, and a generation change; suppressed while a background run is active; `unref()`.
+**Addresses:** B6. The other types stay rows with a named gap (no Pi source).
+**Avoids:** pitfall 11 (a print run that exits 60 s late).
+
+### Phase 10: Skill frontmatter `hooks` (B5)
+
+**Rationale:** Touches the most seams (A2 parser, phase 5 start points, a new session overlay in `HooksRuntime`). Last of the effect work.
+**Delivers:** a skill-hook overlay keyed by session; lifetime (cleared on `/clear` and `/resume`, `/reload` rule from evidence); `once`; the 1,024-hook and 16,384-character limits; trust gate.
+**Addresses:** B5.
+**Avoids:** pitfall 12. The skill-read start signal is a decision.
+
+### Phase 11: `http` hooks (B1)
+
+**Rationale:** Decision-gated, depends only on phase 1.
+**Delivers:** a new NFR-5 row; one new `platform/` fetch file as the only `fetch-chokepoint` exemption; allowlist home (candidate: layered `claude-plugins.json`); header and env rules; `onFailure`; `info` lists each host.
+**Addresses:** B1.
+**Avoids:** pitfall 1. Needs a wire measurement for redirects and an address-guard decision.
+
+### Phase 12: `prompt` hooks (B2)
+
+**Rationale:** Decision-gated, depends only on phase 1.
+**Delivers:** `ctx.modelRegistry.complete()` runner; upstream's system prompt and `{ok, reason, impossible}` schema; `continueOnBlock`; 12-at-a-time cap; a model rule; a separate scripted model for cucumber.
+**Addresses:** B2.
+**Avoids:** pitfall 6 (cost, injection, stop loops).
+
+### Phase 13: `agent` hooks (B3)
+
+**Rationale:** Decision-gated. Depends on phase 1 and the phase 6 client.
+**Delivers:** a runtime-registered read-only agent; structured delegation with a `{ok, reason}` schema; 60 s timeout; behavior without pi-subagents.
+**Addresses:** B3. The 50-turn bound is a named gap.
+**Avoids:** pitfall 7. Needs the `tool_call` emission spike.
+
+### Phase 14: `mcp_tool` hooks (C1)
+
+**Rationale:** Research first. Half blocked.
+**Delivers:** a report. If the adapter is active, an executor over `pi-mcp-adapter:runtime-tool-call:v1` with a re-entrancy guard. Under Pi's built-in MCP, a named Pi gap and the drafted request.
+**Addresses:** C1.
+**Avoids:** pitfall 8. Run every scenario under both MCP profiles.
+
+### Phase 15: Agent `maxTurns`, `isolation`, `memory` (C2)
+
+**Rationale:** Research first. `memory` ships. The other two are pi-subagents gaps with drafted requests.
+**Delivers:** the `memory` mapper and nested frontmatter writer; a warning for `local`; decisions on the `isolation` workaround (`tool_call` input rewrite) and on `maxTurns` mapped to `toolBudget`.
+**Addresses:** C2.
+
+### Phase 16: `PreToolUse` for a typed `!` line (C3)
+
+**Rationale:** Research first. The upstream contract is unread.
+**Delivers:** a probe or binary read of whether Claude Code runs hooks for `!`, including `PreSkillShellCommand`. If yes, one `user_bash` subscription. If no, a recorded decision that parity is "no hook".
+**Addresses:** C3.
+
+### Phase 17: Close the milestone
+
+**Rationale:** Every admission change shares one upgrade decision.
+**Delivers:** one decision on `STATE_SCHEMA_VERSION` (a bump forces `reset` for every user, GEN-03) against a documented `reinstall`; one combined docs re-verification (`docs/hooks-compatibility.md`, `docs/env-vars.md`, `docs/output-catalog.md`); a real-Pi check for the skill-override restore paths and for `http` hooks; the upstream requests filed; every requirement row in a final state.
 
 ### Phase Ordering Rationale
 
-- Fixtures before transport, runner before swap, swap before SSH, SSH before message parity, and the Device Flow removal late. Each phase leaves `npm run check` green.
-- Shallow, SHA ladder, and re-baselined tables share Phase 3, because splitting them rewrites the same 79 request tables twice.
-- Classification kinds are early (Phase 2) and wording is late (Phase 6). The files disagreed here, and this reconciles them.
-- Submodules are late because they carry the largest remote-code-execution surface.
-
-### Where the Four Files Disagreed
-
-| Topic | STACK | FEATURES | ARCHITECTURE | PITFALLS | Resolution here |
-|---|---|---|---|---|---|
-| Phase labels and count | none | priority tiers only | 7 numbered phases | 8 labels (P-Spawn, P-Transport, P-URL, P-Errors, P-Auth, P-Migrate, P-Harness, P-Close) | 8 phases above. P-Migrate folds into Phase 3, P-Errors splits across 2 and 6. |
-| Harness timing | CA trust noted | test infra last in dependency graph | first | "early" | First. |
-| Device Flow | remove or keep both costed | recommend remove | keep as retry shim in the swap, delete in a later phase | decide in discuss; notes helper tokens keep working | Order tolerates both. Decision left open. |
-| Old clones | not covered | "migration" listed open | "no migration, system git reads them" | Reproduced breakage: `symlinks=false`, stale `origin/HEAD` | Prefer the experiment (PITFALLS). Normalization or re-clone is needed in Phase 3. |
-| Marketplace update | `fetch` plus checkout equivalents | binary: `ls-remote`, then re-clone and swap, never `fetch` | keeps D-14 fetch shape | suggests staging copy | Prefer the binary. Open question 9, because it changes `refreshGitHubClone`. |
-| GHB-01 / D-MF-01 | `-c url.<base>.insteadOf` | host rule open | Option A `-c insteadOf` | do not use config; pass explicit wire URL | Open question 8. The probe-skip interplay differs between the designs. |
-| Probe cache and skip rules | skip when rewrite exists | binary: marketplace path always probes, no cross-command memo. Skip only on the plugin CLI install path, where it means SSH only | probe skipped under `GIT_SSH_COMMAND`, insteadOf, and so on, cached per process | same as ARCHITECTURE | Prefer FEATURES (binary). ARCHITECTURE and PITFALLS described the plugin-install rules as general. |
-| SSH BatchMode | pin `core.sshCommand` with BatchMode after reading the user's value (binary) | same (binary) | `GIT_SSH_COMMAND` only if user set neither | do not add BatchMode through `GIT_SSH_COMMAND`/`core.sshCommand` | Prefer STACK and FEATURES (binary). PITFALLS's concern, losing the user's `-i` key or agent, is met by the read-then-append sequence. |
-| Locale | `LC_MESSAGES=C`, `LC_ALL` moved to `LC_CTYPE` (binary) | same | not covered | `LC_ALL=C`, `LANGUAGE=` | Prefer the binary form. |
-| Hooks and fsmonitor off | in-checkout `core.hooksPath=/dev/null` etc. | binary shows the hardening list, command coverage MEDIUM | `-c core.hooksPath=` on every command | neutralize, "check whether CC does" | Upstream does it (binary). Parity, so no divergence ID needed. |
-| Marketplace shallow | `--depth 1` as CC parity, flags the tag problem | binary: `--depth 1`, dropped only for a SHA ref | shallow | warns TAGS-01 breaks; keep full or fetch tags | Upstream is shallow. TAGS-01 and NFR-5 conflict is open question 10. |
-| Timeout | 120 s and env var from binary | same (binary) | "LOW" from docs | "re-check" | Settled by binary: 120000 ms, `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS`. |
-| Retry directions | not covered | binary: marketplace retries both ways. Plugin CLI install retries HTTPS to SSH only (SSH to HTTPS retry on Windows only). In-session installs and updates go SSH only | "HTTPS fallback and SSH retry" generally | "in-session installs don't fall back" | Prefer FEATURES (binary). |
+- Phases 1 and 2 come first. Both are enablers and neither needs a decision.
+- Event admission goes A3, then A4 and B6, because each copies the same compile-forced tables.
+- The effect seam (5) precedes `context: fork`, B4, B5, and B7. The delegation client (6) precedes B3. Phases 11 to 13 depend only on phase 1 (and 6 for B3), so their order among themselves is free.
+- Phases 14 to 16 have no dependants. Start their research as parallel reports early, so a Pi or companion gap is filed as soon as it is found.
+- Phase 17 is last because the admission changes in phases 2, 3, 4, and 9 to 13 each admit hooks that an earlier `--partial` install dropped, and one decision should cover all of them.
 
 ### Research Flags
 
-Phases needing `/gsd-plan-phase --research-phase`:
+Phases likely needing `/gsd-plan-phase --research-phase <N>`:
 
-- **Phase 2:** verify against the binary which commands carry the in-checkout hardening list (`uxt`), `GIT_ASKPASS=""` precedence, and Windows tty and process-tree handling (no Windows host was available). Needs a real macOS and Windows check by hand.
-- **Phase 3:** riskiest phase. Verify `git fetch --force` behavior for moved tags, `followRemoteHEAD` and `origin/HEAD` handling across git versions, `--unshallow` cost and timeout, SHA wants on v0 servers, the symlink and autocrlf decisions, and the trace of TAGS-01 callers. Baseline all 79 request tables.
-- **Phase 4:** the probe's `ssh` launch versus `git ls-remote git@github.com:...` (they prove different things), plugin fallback hand-off to dependency installs, and whether `marketplace add ssh://...` parses as a `git` source.
-- **Phase 7:** advisory re-check for the submodule CVE fix versions, the `directoryPin` trigger, and upstream's selective rule.
+- **Phase 4:** lane table, published tarball read, `details.results[]` at 0.89.2.
+- **Phase 6:** the `input` handler awaiting a delegation, result framing, the built-in agent names.
+- **Phase 10:** `/reload` rule, trust, and the start signal.
+- **Phase 11:** redirect, address guard, empty allowlist, proxy behavior, all measured on the wire.
+- **Phase 12:** model rule, system prompt, and malformed-answer outcome from the binary.
+- **Phase 13:** delegation from inside `tool_call`, recursion.
+- **Phases 14, 15, 16:** research is the phase.
 
-Standard patterns (skip research):
+Phases with standard patterns (skip research-phase):
 
-- **Phase 1:** the harness already runs `git http-backend` and credential-store steps work unchanged.
-- **Phase 5:** mechanical deletion once discuss decides. It is wide, not deep.
-- **Phase 6:** the message table is already captured in FEATURES.md E-SG-10.
-- **Phase 8:** records, docs, and dependency removal.
+- **Phase 1:** a refactor with a known shape. **Phase 2:** the upstream contract is probed. **Phase 3:** well specified, though the `Task` alias and the `tool_input` field list need one probe. **Phases 5, 7, 8, 9:** the Pi APIs and upstream contracts are read.
 
-## Open Questions for Discuss
+### Pi and companion gaps with drafted upstream requests
 
-None of these is decided here. Group A holds the five already planned for discuss. Groups B to D hold the questions the research raised. Each follows the compat-research option format in discuss: upstream behavior, options, and which license (a recorded ID, or a Pi capability gap) a divergence would need.
+Only these are blockers. Each names the missing API.
 
-### A. Planned for discuss
+1. **Pi: a tool call from an event handler (closes the built-in half of C1).** Missing: `executeTool(name, args, { signal })` on `ExtensionAPI` or `ExtensionContext`. In Pi 1.9.1 and 1.10.0 it exists only on `ExtensionToolContext` (`types.d.ts:295-306`). Draft: "Extensions that run Claude Code `mcp_tool` hooks need to call an MCP tool from an event handler, not from a tool's `execute()`. Please expose `executeTool` on `ExtensionContext`, or add a built-in MCP call method, with the same validation, hooks, and permission checks, and a re-entrancy rule for a call made inside a `tool_call` handler."
+2. **Pi: a cancellable event before a model switch (`PreModelSwitch`).** Missing: `model_before_select`, returning `{ cancel, reason }`, with the requested model, the current model, and the source. `model_select` fires after the change and its handler returns nothing. Draft follows the `session_before_*` pattern.
+3. **pi-subagents: a per-agent turn limit (`maxTurns`, and the 50-turn bound of `agent` hooks).** Missing: a frontmatter field and a delegation request field that ends the child after n assistant turns and reports `turnBudgetExceeded`. Turn budgets were removed in 0.59.0 and `toolBudget` counts tool calls.
+4. **pi-subagents: a worktree default on an agent (`isolation: worktree`).** Missing: an `AgentConfig` field such as `defaultWorktree`, beside `defaultContext`, `defaultAsync`, and `defaultTimeoutMs`. `worktree` is a launch parameter only.
+5. **pi-subagents: a `local` memory scope**, and a layout that can match Claude's folders.
+6. **pi-subagents: control of a foreground child.** Missing: a host veto on a child's stop and an injectable start context, or an option to load the extension into a foreground child. Related: lifecycle events for each child of a chain or parallel run, and a last assistant message and session path on terminal events.
+7. **Pi: a skill-invocation event** (only if the maintainer rejects the `read` signal for B5 and the model path). Missing: an event when the model loads a skill, with the skill path and source.
 
-1. **Git only or an isomorphic-git fallback.** Upstream has no fallback and tells the user to install git. A fallback means two transports, two classifier sets, two auth paths, no SSH on the fallback, and a doubled test matrix. Research recommends git only.
-2. **Device Flow: remove or keep.** Removal is upstream parity ("no git token of its own") and moots #326 and #327. Keeping needs a recorded divergence, runs as retry-after-failure (git cannot call back into Node), and exposes the token in `/proc/<pid>/environ` unless a helper stores it. Research recommends removal.
-3. **How common missing git is (Windows).** No upstream data. Feeds question 1. Also whether to ship a macOS `xcode-select` message and a Windows lookup message.
-4. **Error and classification parity.** Which of upstream's nine marketplace classes and the plugin-clone wording to copy exactly, and whether the telemetry buckets matter (IL-4 forbids telemetry).
-5. **Migration of old clones and keychain entries.** Normalize in place (`core.symlinks`, `ignorecase`, `filemode`, re-checkout) or re-clone on next network operation. Existing Device Flow tokens stay in the user's helper and system git over HTTPS uses them automatically. Never delete them automatically. Decide on a one-time notice, and whether the GitLab provider's short-lived tokens warrant a message.
-
-### B. Decisions and amendments with new IDs
-
-6. **Amend D-76-01 (SSH URL forms).** Accept `git@host:` and `ssh://` (and `git+ssh://`, `ssh+git://`) only, or also `http://`, which upstream accepts but D-PL5-04/05/33 refuse? Also whether the git-subdir object form, which has no URL gate today, gets one.
-7. **Plugin `github` fallback scope.** Mirror `claude plugin install` (probe plus HTTPS fallback), or the in-session `/plugin` install (SSH only unless `CLAUDE_CODE_PLUGIN_PREFER_HTTPS`)? Pi has no shell-versus-session split. Also whether `plugin update` and dependency installs stay SSH-only as upstream has them. Neither choice has a license by itself.
-8. **D-MF-01 (`PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL`).** Keep it as `-c url.<base>/.insteadOf=https://github.com/` (STACK, ARCHITECTURE), pass an explicit wire URL on every remote command with a canonical origin on disk (PITFALLS), or retire it for the user's own `insteadOf` in the harness? Which host gets the SSH URL, and is the probe skipped under it? Upstream has no override.
-9. **Marketplace update model.** Keep D-14 `fetch`, `resolve`, `update-ref`, `checkout`, or adopt upstream's `ls-remote` freshness check then re-clone into staging and swap (with `.bak`)? The second fits NFR-1 and NFR-3 and removes the `origin/HEAD` problem, but it rewrites `refreshGitHubClone`, `update-preflight.ts`, and `clone-cache.ts`.
-
-### C. Constraints the swap changes
-
-10. **Shallow marketplace clones versus TAGS-01 and NFR-5.** Upstream clones marketplaces `--depth 1`, and a shallow clone carries no tags. Options: keep marketplace clones full (diverges), fetch tags once at add or update (`fetch --depth 1 origin 'refs/tags/*:refs/tags/*'`), or move the marketplace tag probe to `ls-remote --tags` and amend NFR-5 and D-03-03 to allow that network read.
-11. **Local-lane and network-lane enforcement.** Amend NFR-5, ESLint BLOCK F `NETWORK_SEAMS`, and the rule pack to list the SSH probe as network, and whether the local lane carries `-c protocol.allow=never` as a git-enforced guarantee.
-12. **NFR-10 amendment.** Writes git makes through the user's configuration (`~/.git-credentials` on `approve`, `known_hosts`) are outside the containment roots. Record that, or forbid host-key writes (`StrictHostKeyChecking=yes` already does).
-13. **Where the state lock sits.** A 120 s clone inside the scope lock holds it that long. Clone into staging outside the guard where the ledgers allow, or accept the longer hold.
-
-### D. Behavior neutralization and parity
-
-14. **Hooks, autocrlf, and `origin/HEAD`.** The binary shows upstream disables hooks, fsmonitor, askpass, and sets `core.longpaths`. Confirm the full in-checkout list. `core.autocrlf` is not neutralized upstream as far as is known, so decide whether to keep the user's setting (parity) or force bytes-as-committed (needs a divergence ID, and `.gitattributes` still applies). Git for Windows defaults to `autocrlf=true`, which would rehash every path-source plugin version on Windows. Also how to track the default branch (`ls-remote --symref` versus `remote set-head`).
-15. **Timeout environment variable.** Read `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS` (upstream name, default 120000 ms) rather than a `PI_` alias, and what the explicit-install plugin clone timeout is (unverified upstream).
-16. **Env variables to honor.** Read `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` and `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE` by their upstream names. Do not read `CLAUDE_CODE_REMOTE` (a Pi process could inherit it from a cloud shell). Record that omission as a Pi capability gap.
-17. **Git version floor.** Document 2.25 (upstream's) or higher. `--end-of-options` needs 2.24 and submodule CVE fixes need newer, `--ref-format` needs 2.45 (upstream pins `init.defaultRefFormat=files` as a `-c` key that older git ignores), `GIT_CONFIG_COUNT` needs 2.31. Whether to enforce through a version probe or only document it, and whether CI gets a floor-version leg.
-18. **SSH probe mechanism.** Spawn `ssh -T -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=yes git@github.com` as upstream does (admit `ssh` in the child-process chokepoint), or re-express it as `git ls-remote`. Also whether the probe result is cached (upstream does not across commands) given the 1 to 10 s cost for users with no key.
-19. **Symlinks and containment.** Whether to adopt upstream's copy rules for symlinks (preserve inside the plugin, dereference inside the marketplace, skip outside) or keep in-place roots, and whether NFR-10 checks switch to `realpath`.
-20. **Submodule scope.** Fetch every submodule in the first version, or implement upstream's selective rule (v2.1.295 and later). Also the `directoryPin` exception, which looks tied to Anthropic's directory and was not traced.
-21. **Scope of the first release.** Whether Phase 7 (submodules) and the Windows SSH-first plugin path ship in this milestone, since both are P2 or lower.
+These are decisions for the maintainer, not gaps: the second `fetch` site and the NFR-5 row (B1), the model a `prompt` hook uses (B2), the `tool_call` input rewrite for `isolation` and a `maxTurns` mapped to `toolBudget` (C2), the amendment of D-CF5-20, D-CF1-05, and D-CF3-02, and reading `allowedHttpHookUrls` from the extension's own config.
 
 ## Confidence Assessment
 
-| Area | Confidence | Notes |
-|------|------------|-------|
-| Stack | HIGH | Codebase facts read at file and line. Claude Code 2.1.330 invocation shape read from the binary. Flags checked with git 2.43.0. Per-flag introduction versions are MEDIUM (git-scm.com was unreachable). |
-| Features | HIGH for marketplace and plugin clone paths | Read in the binary and confirmed by docs. MEDIUM for background-autoupdate wiring, plugin clone timeouts, and the SHA-ref marketplace path. |
-| Architecture | MEDIUM | The integration map (every caller, every gate) is HIGH. The proposed components and build order are design inference, and ARCHITECTURE.md relied on docs only for upstream behavior (LOW per the seam), which the binary later corrected in places. |
-| Pitfalls | HIGH for the 20 reproduced experiments | All on git 2.43.0 and Linux only. Windows and macOS items are unrun. CVE fix versions and Git for Windows defaults are from memory (MEDIUM). |
+| Area         | Confidence  | Notes                                                                                                                                                                                                     |
+| ------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stack        | HIGH        | Every seam was read in Pi 1.9.1 and 1.10.0, pi-subagents 0.89.2 and 0.90.0, and pi-mcp-adapter 7.0.1 files, with file and line. Floors for pi-subagents were read in a sibling worktree's cache.          |
+| Features     | MEDIUM      | Documents, changelog, and offline probes are strong. The 2.1.346 binary is Bun bytecode, so only strings are readable and no code path. Several rows are not verified (the `Task` matcher, `!` line hooks). |
+| Architecture | MEDIUM-HIGH | Integration points were read in this tree. Companion contracts were read in 0.90.0 files, not run. The Claude Code docs read was the first 100,000 characters of the hooks page.                          |
+| Pitfalls     | MEDIUM      | Repository-based pitfalls are HIGH. The upstream facts came through a summarizing fetch with some binary cross-checks.                                                                                    |
 
-**Overall confidence:** HIGH for what to build and why, MEDIUM for exact phase boundaries and the Windows behavior.
+**Overall confidence:** MEDIUM. The build plan is safe. The upstream contracts need a pinned evidence file per phase.
 
 ### Gaps to Address
 
-- **Windows and macOS were never run.** Process-tree kill with `taskkill`, no-tty ssh behavior, `core.autocrlf` rehash, `EPERM` on rename, and git lookup order are unverified. Plan a manual check in Phase 2.
-- **Upstream facts not traced to the binary:** explicit-install plugin clone timeout, whether the CLI install's fallback context reaches dependency members, `directoryPin`, the hop from background trigger to bulk refresh, the in-checkout hardening command coverage, and whether `marketplace add ssh://...` parses as a `git` source. Each needs a narrower grep in the phase that uses it. Re-check minified function names per build, and carry quoted string literals into phase CONTEXT.md evidence records.
-- **Experiments cover git 2.43.0 only.** CI's newer git differs (`followRemoteHEAD` 2.48, `--revision` 2.49). Pin the version in the CI log, and classify on exit codes and stable stderr prefixes.
-- **`origin/HEAD` current isomorphic-git behavior** was observed to follow the server (E-8) but should be re-verified in Phase 3 before the fix is designed.
-- **Cucumber re-baseline cost** (79 request tables across 20 feature files) is an estimate. Measure it in Phase 1.
+- **`Task` as a hook matcher, and the `Agent` `tool_input` field list.** Probe in a signed-in session, or find evidence in the binary. Ship `Agent` first.
+- **Whether `!` lines fire tool hooks (C3).** Needs a signed-in interactive probe with a logging `PreToolUse` hook.
+- **Whether a skill's own model switch fires `PostModelSwitch`**, and the `source` it carries. Decide once, in phase 3, then apply in phase 7.
+- **The exact `idle_prompt` `message` and `title` strings**, and the `context_tokens`, `prompt_cache_warm`, `cache_ttl`, and `estimated_cache_write_usd` values Pi could compute. Omit a field Pi cannot compute and say so.
+- **`http` details:** the address guard's ranges, redirect and DNS rules, empty-list semantics, non-interactive behavior, and the default timeout when an `http` hook sits on a 30 s event.
+- **Whether a hook's `mcp_tool` call fires `PreToolUse` and `PostToolUse` for that call.**
+- **When `setActiveTools` and `setThinkingLevel` take effect mid-run** (the model-path case), and whether a resumed session restores a skill's model through `model_change`.
+- **Run-time per-event replace for a marketplace entry with `plugin.json` present.** `claude plugin details` counts events only, so the probe cannot show replace versus concatenate inside one event.
+- **Floor copies in this worktree.** STACK.md read the pi-subagents and pi-mcp-adapter floors in a sibling worktree. Run `scripts/install-test-peers.mjs` here and re-read the files each phase relies on.
+- **Claude's memory folder name for a plugin agent**, and the handling of `:` in a path.
+- **The heal path for old `--partial` installs**, decided once in phase 17.
 
 ## Sources
 
 ### Primary (HIGH confidence)
 
-- Claude Code 2.1.330 binary `/opt/claude-code/bin/claude` (build 2026-11-20): `strings` and `grep` of the clone, probe, env, and error code. Source of the invocation shape, timeouts, message classes, and the probe and fallback rules.
-- This repository, read 2026-11-22: `platform/git.ts`, `platform/git-credential.ts`, `platform/git-auth-callbacks.ts`, `platform/package-manager.ts`, `orchestrators/marketplace/{shared,add,update}.ts`, `orchestrators/plugin/clone-cache.ts`, `domain/{source,clone-key}.ts`, `shared/git-failure-classifiers.ts`, `rule-packs/architecture.json`, `eslint.config.js`, `test/architecture/*`, `features/lib/https-git-host/*`, `.planning/PROJECT.md`.
-- Experiments E-0 to E-20 (PITFALLS.md): git 2.43.0, Node 24, isomorphic-git 1.44.10.
+- Pi 1.9.1 installed (`dist/core/extensions/types.d.ts`, `dist/core/model-registry.d.ts`, `dist/core/agent-session.js`, `dist/core/extensions/loader.js`, `docs/extensions.md`) and a diff against Pi 1.10.0: seams, event shapes, the pi-ai loader alias.
+- `@earendil-works/pi-ai` 1.9.1 `dist/compat.d.ts`: compat is temporary and reads environment keys only.
+- pi-subagents 0.89.2 and 0.90.0 (`src/api/delegation.d.ts`, `src/shared/types.d.ts`, `src/runs/foreground/subagent-executor.js`, `src/agents/agent-memory.js`, `docs/extension-api.md`, `CHANGELOG.md`): delegation API, lifecycle emit sites, memory, missing turn budget.
+- pi-mcp-adapter 7.0.1 (`index.ts`, `docs/extension-api.md`): `runtime-tool-call:v1`.
+- Claude Code documents fetched 2026-12-14 (hooks, plugins-reference, skills, sub-agents, settings-reference, env-vars, interactive-mode) and the 2.1.346 `CHANGELOG.md`.
+- This repository's source, `rule-packs/architecture.json`, `.fallowrc.json`, and `.planning/PROJECT.md` decision rows.
 
 ### Secondary (MEDIUM confidence)
 
-- Claude Code docs: host-marketplace, plugin-marketplaces, troubleshooting, cli-reference (fetched 2026-11-22). Corroborating only, since the confidence seam rates web fetch LOW.
-- Pi 1.5.1 `package-manager.js` as precedent for system git with `GIT_TERMINAL_PROMPT=0`.
-- gitprotocol-v2, Git 2.31 and 2.56 release notes, git BreakingChanges.
+- Claude Code 2.1.346 binary strings: field names, error texts, the prompt-hook injection guard, `CLAUDE_PID` and `CLAUDE_CODE_CHILD_SESSION` text. No code paths (Bun bytecode).
+- Offline probes of `claude plugin validate`, `install`, `details`, and `list`: hook source merge behavior and error texts. They do not show run-time hook firing.
+- `.planning/RETROSPECTIVE.md` and the cucumber skill rules: process pitfalls.
 
-### Tertiary (LOW confidence, validate in the phase that relies on it)
+### Tertiary (LOW confidence, needs validation)
 
-- libuv Windows `search_path` mirror, node-which cwd behavior, Claude Code issues 96811 and 13798 (user reports), git `prompt.c` askpass order, Git for Windows `autocrlf` default, CVE fix versions, GitHub and GitLab token lifetimes.
+- The hooks page of the Claude Code docs as read through a summarizing fetch in PITFALLS.md and ARCHITECTURE.md (the first 100,000 characters). Re-read verbatim with `.agents/skills/claude-code-compat-research` before a requirement rests on it.
+- Claims about pi-code and other peers in `docs/competitive-analysis/`, not re-read in this pass.
 
 ---
 
-*Research completed: 2026-11-22*
-*Ready for roadmap: yes, after discuss resolves questions 1, 2, 7, and 10 (they change phase scope)*
+_Research completed: 2026-12-14_
+_Ready for roadmap: yes_

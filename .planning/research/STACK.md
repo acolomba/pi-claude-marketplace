@@ -1,15 +1,16 @@
 # Stack Research
 
-**Domain:** Pi extension that clones and fetches Claude plugin marketplaces and git-source plugins (milestone system-git: replace `isomorphic-git` with the system `git` binary, reversing D-21)
-**Researched:** 2026-11-22
-**Confidence:** HIGH for codebase facts (read from the tree, cited file:line) and for Claude Code 2.1.330 behavior (read from the local binary `/opt/claude-code/bin/claude`, `strings` output, never executed for git work); HIGH for flags verified by running git 2.43.0 in the scratchpad against github.com; MEDIUM for git version-introduction facts (web sources cross-checked, git-scm.com was not reachable from this session); LOW only where marked.
+**Domain:** Run-time parity seams for the `pi-claude-marketplace` Pi extension (milestone `runtime-gaps`, scope groups A to C)
+**Researched:** 2026-12-14
+**Confidence:** HIGH for every seam marked "exists" (read in the installed or published package's type files and source, file and line named). MEDIUM where a row says "inferred". Anything about Claude Code's own behavior is out of this file's scope and marked "not verified here".
 
-## Bottom Line
+## Bottom line
 
-1. **Add nothing to `package.json`.** The new transport is a thin own wrapper over `node:child_process.spawn` that runs `git` (and, for the SSH probe, `ssh`). Every hard part (no shell, async spawn, process-group kill, Windows absolute-PATH `.exe` resolution, stdout decoding) already exists in `platform/package-manager.ts` (D-PL9-15/18/19) and should be extracted and shared, not re-bought from npm.
-2. **Remove `isomorphic-git` from `dependencies`** (`package.json:10`). Production imports it only in `platform/git.ts:5-6,18`. About 20 test files and `test/platform/git-test-repository.ts` use it as a fixture builder; rewrite those fixtures on the system git (preferred), or park it in `devDependencies` for one phase at most.
-3. **Floor: git 2.25** (documented, not enforced by a version probe), which matches the floor Claude Code names. Every argv flag the milestone needs exists by 2.25. Anything newer (2.28 protocol-v2 default, 2.31 `GIT_CONFIG_COUNT`) is used only in forms that an older git silently ignores.
-4. **Do not set `GIT_CONFIG_NOSYSTEM` or `GIT_CONFIG_GLOBAL` in production.** The milestone exists so the user's own git config works: credential helpers (Git for Windows keeps `credential.helper=manager` in the **system** gitconfig), `url.*.insteadOf`, `core.sshCommand`, `http.proxy`, and `http.sslCAInfo`. These variables stay test-only (`features/lib/hermetic-git.ts:21-22`).
+1. **No new npm dependency and no floor bump are needed.** Every seam that groups A and B need exists at the current floors: Pi `>=1.9.1`, pi-subagents `>=0.89.2`, pi-mcp-adapter `>=7.0.1`. Pi 1.10.0 adds nothing these capabilities use. pi-subagents 0.90.0 adds only `task:subagent:lifecycle`, and better routes exist at 0.89.2 (see A4).
+2. **A model call (B2 `prompt` hooks) goes through `ctx.modelRegistry.complete()`, not through `@earendil-works/pi-ai`.** Pi's own docs say to use the registry instead of `pi-ai/compat`, because compat does not see Pi's stored credentials or extension providers. So pi-ai stays a dev dependency, and nothing moves to `peerDependencies`.
+3. **`agent` hooks (B3) and `context: fork` (A6) have a documented foreground request/response API in pi-subagents at the floor:** the structured delegation API (`prompt-template:subagent:request` / `:response`), identical in 0.89.2 and 0.90.0. It returns the child's final text or a schema-checked JSON value.
+4. **`mcp_tool` hooks (C1) are half blocked.** pi-mcp-adapter (since 4.0.0, so at the floor) lets any extension call an MCP tool through the `pi-mcp-adapter:runtime-tool-call:v1` event. Pi's built-in MCP has no such route: in Pi 1.9.1 and 1.10.0, `executeTool` exists only on a tool's own `execute()` context. That half needs an upstream Pi change.
+5. **For agent `maxTurns` and `isolation` (C2), pi-subagents has no agent frontmatter field.** It removed turn budgets in 0.59.0. Worktree isolation is a per-launch `subagent` tool parameter, not an agent field. `memory` exists as a frontmatter field, but in a different shape from Claude Code's.
 
 ## Recommended Stack
 
@@ -17,205 +18,146 @@
 
 | Technology | Version | Purpose | Why Recommended |
 |------------|---------|---------|-----------------|
-| System `git` CLI | floor **2.25**; current upstream 2.56 (released ~2026-09-28; 2.98 planned for Dec 2026, then 3.0) | clone, fetch, ls-remote, local ref and config reads | This is what Claude Code runs (upstream parity, PROJECT.md Constraints). It brings SSH transport (issue #325) and the machine's credential helpers for free. Pi's own `pi install git:` also runs it (`node_modules/@earendil-works/pi-coding-agent/dist/core/package-manager.js:1482-1489,1696`). |
-| `node:child_process.spawn` | Node `^22.22.2 \|\| ^24.15.0 \|\| >=26` (unchanged) | start git with an argv array, `shell: false` | Async spawn is required: the state lock's refresh timer needs the event loop while git runs (the reason recorded at `platform/package-manager.ts:23-24`). `execFile` buffers to `maxBuffer` (1 MiB default) and kills git on overflow, and `ls-remote --tags` of a large repo can exceed that. `spawn` with streamed, capped capture avoids both problems. |
-| Own wrapper: `platform/git.ts` (API) over one spawn module | new | the only git/ssh spawn site; same `GitOps` seam (`orchestrators/marketplace/shared.ts:167-236`) | It keeps D-13's chokepoint shape and the `child-process-chokepoint` rule. Orchestrators stay unchanged behind `DEFAULT_GIT_OPS`. |
+| `@earendil-works/pi-coding-agent` (peer) | `>=1.9.1`, no change | Every Pi event and API this milestone uses: `model_select`, `thinking_level_select`, `user_bash`, `tool_call` blocking, `agent_settled`, `input`, `setThinkingLevel`, `setActiveTools`, `setModel`, `ctx.modelRegistry`, `pi.events` | All of them are in 1.9.1 `dist/core/extensions/types.d.ts` (lines below). 1.10.0's only API addition is `registerPendingNamespace`/`getPendingNamespaces`, which none of the capabilities need. |
+| `pi-subagents` (optional peer) | `>=0.89.2`, no change | Runner for `context: fork`, `agent` hooks, and the `subagent` tool that the `Agent`/`Task` matchers map to; source of SubagentStart/SubagentStop facts | The structured delegation API, the runtime agent registration event, the event-bus RPC, `subagent:async-started`/`-complete`, and the `subagent` tool schema are all present at 0.89.2. |
+| `pi-mcp-adapter` (optional peer) | `>=7.0.1`, no change | `mcp_tool` hooks when the adapter is the active MCP implementation | `pi-mcp-adapter:runtime-tool-call:v1` has been there since 4.0.0 (CHANGELOG line 265 on). |
+| Node.js built-ins | engines unchanged (`^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`) | `http` hooks: global `fetch`, `AbortSignal.timeout`, `Headers`; `Notification` idle timer: `setTimeout`/`clearTimeout`; `CLAUDE_PID`: `process.pid` | All are stable globals on every supported Node line. No library is needed. |
 
 ### Supporting Libraries
 
+None to add. The table lists what stays as it is and why.
+
 | Library | Version | Purpose | When to Use |
 |---------|---------|---------|-------------|
-| (none new) | -- | -- | Every capability below is built on Node built-ins (`node:child_process`, `node:string_decoder`, `node:fs/promises`, `node:path`). |
-| `isomorphic-git` | 1.44.10 locked (`package-lock.json:4015-4016`), latest 1.44.18 | test fixtures only, transitional | Only while the fixture rewrite is in flight. Move it to `devDependencies` in the same commit that removes the production import, then delete it. `fallow dead-code` reports an unused dependency, so it cannot linger after the tests stop using it. |
+| `@earendil-works/pi-ai` | dev `1.9.1` (exact), unchanged | The faux model provider that the cucumber harness loads (`features/lib/scripted-model/extension.ts:48,54`). A `prompt` hook scenario uses the same scripted model. | Test harness only. Production code takes its model-call types from `platform/pi-api.ts`, derived structurally from `ExtensionContext["modelRegistry"]`. That is the pattern `pi-api.ts:160-174` already uses for `AssistantMessage`. |
+| `typebox` | unchanged | A schema for the `agent` hook's structured verdict (`{ ok, reason }`), passed to the delegation API as a JSON Schema object | Only when the `agent` hook phase builds the request. |
 
 ### Development Tools
 
 | Tool | Purpose | Notes |
 |------|---------|-------|
-| System git in CI | unit, integration, and cucumber suites | It is already required: the HTTPS stand-in runs `git http-backend` (`features/lib/https-git-host/cgi.ts:140`). The GitHub runner image's git (2.5x, exact version unverified) is newer than the floor. A floor-version CI leg (a container with git 2.25) is optional and worth having only if the roadmap commits to the floor publicly. |
-| `GIT_SSL_CAINFO` in the hermetic test env | trust the stand-in's CA | isomorphic-git used Node TLS, so the harness passes `NODE_EXTRA_CA_CERTS` (`features/lib/pi-rpc.ts:204`). System git uses libcurl's CA store and ignores it. Add `GIT_SSL_CAINFO` (or `http.sslCAInfo` in a hermetic global config file) and update the key set that `test/architecture/hermetic-git-environment.test.ts` asserts. |
+| `scripts/install-test-peers.mjs` | Installs the floor copies of pi-subagents and pi-mcp-adapter for the integration and cucumber suites | Keep the floors. A test of the delegation API or the MCP runtime call runs against 0.89.2 and 7.0.1. |
+| `canary-pi.yml` | Runs the suites against the newest Pi and companions every week | It catches a 0.90.x or later change to the delegation contract without a floor bump. |
 
-## Current isomorphic-git Surface and Its Exact system-git Equivalent
+## Seam inventory (each row checked in the installed or published files)
 
-Production uses 13 isomorphic-git calls, all in `platform/git.ts`. Each one maps to a git command. "Neutral cwd" means a fresh empty temp dir with `GIT_CEILING_DIRECTORIES` set to its parent, so neither git discovery nor the repo config of the user's project leaks in. Claude Code runs `ls-remote` this way (`git -C <mkdtemp claude-lsremote-> ... ls-remote ... -- <url>`).
+Paths are relative to the package root. "Pi 1.9.1" means `node_modules/@earendil-works/pi-coding-agent` in this worktree. pi-subagents 0.89.2 and pi-mcp-adapter 7.0.1 were read in the floor copies under `../pi-claude-marketplace-pi-canary/node_modules/.cache/optional-peers/` (this worktree has no cache yet). pi-subagents 0.90.0 and Pi 1.10.0 were unpacked with `npm pack` into the scratchpad.
 
-| `platform/git.ts` export (line) | isomorphic-git call | system git equivalent | Notes |
-|---|---|---|---|
-| `clone` (566) | `git.clone` full history, `singleBranch` when a ref is given; `setConfig remote.origin.url` after a rewritten wire URL (597-601) | `git <pin -c> clone --depth 1 [--branch <branch-or-tag>] [--recurse-submodules --shallow-submodules \| --no-recurse-submodules] [--no-checkout] -- <url> <dir>` | This changes behavior from full history to shallow, which is CC parity. `--branch` takes a branch or tag, never a SHA, so a SHA goes to the pin sequence below. CC validates the pin as `^([0-9a-f]{40}\|[0-9a-f]{64})$` and refuses a ref that starts with `-`. Replace the GHB-01 setConfig step with a per-command `-c url.<wire-base>.insteadOf=https://github.com/`: `remote.origin.url` then stays canonical with no rewrite step, and submodule URLs get the same base. |
-| SHA pin (inside `clone-cache.ts:120-170`, now `clone` + `checkout` + refetch) | `checkout`, then a full `fetch` with `tags: true` on `CommitNotFetchedError` | `clone --depth 1 [--branch <hint>] --no-checkout` -> `fetch --upload-pack=git-upload-pack --depth 1 origin <sha>` -> on failure `fetch --upload-pack=git-upload-pack --unshallow [origin <hint>]` -> `checkout <sha>` -> `rev-parse HEAD` must equal the pin | This is CC's exact sequence (binary: `mCi`, plus `tLo` for the verification). Protocol v2 servers serve any want ("Wants can be anything and are not limited to advertised objects", gitprotocol-v2), so `uploadpack.allowReachableSHA1InWant` matters only for v0-only servers, which take the `--unshallow` fallback. Verified: `fetch --depth 1 origin <non-tip sha>` against github.com with git 2.43 succeeded. |
-| `fetch` (612) | `git.getConfig remote.<r>.url` + `git.fetch` with an explicit wire `url` (624-631), `tags` option | `git -C <dir> <pin -c> fetch [--depth 1] [--tags \| --no-tags] origin [<ref>]` | `insteadOf` replaces the explicit wire URL. **Behavior gap:** isomorphic-git's fetch may refresh `refs/remotes/origin/HEAD`, but `git fetch` never does. The D-14 default-branch path (`shared.ts:257-263`) reads `refs/remotes/origin/HEAD`, so use `git ls-remote --symref origin HEAD` or `git remote set-head origin -a` (Pi's choice, `package-manager.js:1435`). Verify the current isomorphic-git behavior in the phase. |
-| `checkout` (641) | `git.checkout` (`noCheckout`) | `git -C <dir> -c advice.detachedHead=false checkout --quiet <ref>`; for `noCheckout`, `git update-ref --no-deref HEAD <sha>` or `symbolic-ref HEAD refs/heads/<b>` | `GitOps.checkout` passes `force?` (`shared.ts:187`), which the platform wrapper ignores today. Keep it ignored, or map it to `--force`, as a recorded decision. |
-| `resolveRef` (650) | `git.resolveRef` (tag object for an annotated tag, no peel) | `git -C <dir> rev-parse --verify --quiet --end-of-options <ref>` | Exit 1 with empty stdout replaces `NotFoundError`. `isGitNotFoundError` (`shared.ts:253-255`) and the classifiers (`shared/git-failure-classifiers.ts:124-128`) must switch to a typed error that the wrapper throws. |
-| `resolveRemoteRef` (687) | `listServerRefs` protocol v2, `symrefs`, `peelTags` | `git <pin -c> ls-remote --symref -- <url> HEAD`, or `ls-remote -- <url> refs/heads/<ref> refs/tags/<ref> refs/tags/<ref>^{}` | Pass **full** ref names: `ls-remote <url> main` matches tails, so it also matches `refs/heads/foo/main`. Prefer the `^{}` peeled line for annotated tags. Verified: `ls-remote --symref` prints `ref: refs/heads/master\tHEAD` (git 2.43). |
-| `listRemoteTags` (758) | `listServerRefs` `prefix: "refs/tags/"`, `peelTags` | `git <pin -c> ls-remote --tags -- <url>` in a neutral cwd | Output is `<oid>\t<ref>` lines, plus `<ref>^{}` peel lines. Keep the existing "prefer peeled, drop the `^{}` duplicate" fold (771-772). Protocol v2 filters by ref prefix on the server. |
-| `listTags` (792) | `git.listTags` | `git -C <dir> for-each-ref --format=%(refname:strip=2) refs/tags` | **Pitfall:** a `--depth 1` clone carries almost no tags, because with `--single-branch` it auto-follows only tags on fetched commits. The D-07-05 / TAGS-01 marketplace tag probe (`orchestrators/plugin/marketplace-tag-probe.ts:25,106`) reads tags from the marketplace clone, so it needs `fetch --depth 1 origin 'refs/tags/*:refs/tags/*'` or an `ls-remote --tags` of the marketplace origin. Flag for phase research. |
-| `resolveTagOid` (834) | `resolveRef` + `readTag`/`readCommit` loop, bounded at 10 hops, with an object `cache` | `git -C <dir> rev-parse --verify --quiet refs/tags/<name>^{commit}` (one spawn, peels tag-of-tag chains, fails for blob/tree tags, which maps to `undefined`) | The `cache: object` option (`ResolveTagOidOptions`, 162-172) has no equivalent and is dropped. For many tags, one `for-each-ref --format='%(refname:strip=2) %(objectname) %(*objectname) %(*objecttype)' refs/tags` replaces N spawns (it peels one level, which covers real tags). |
-| `forceUpdateRef` (879) | `git.writeRef force` | `git -C <dir> update-ref <ref> <sha>` | No old-value argument means force. `test/architecture/partial-vocabulary-guard.test.ts:512-533` names the isomorphic-git `writeRef` force semantics and must be updated. |
-| `currentBranch` (902) | `git.currentBranch` | `git -C <dir> symbolic-ref --quiet --short HEAD` (exit 1 when detached -> `undefined`) | -- |
-| `listRemotes` (946) | `fs.readFile .git/config` probe + `git.getConfigAll remote.origin.url` | keep the `readFile` probe for the `not-a-repo` / `permission-denied` / `unreadable` arms, then `git config --file <dir>/.git/config --get-all remote.origin.url` (exit 1 means `no-origin`) | `--file` reads that file only, with no discovery into a parent repo and no includes, which is today's semantics. It returns the raw stored URL with no `insteadOf` rewrite. |
-| `runWithGitAbortSignal` (302) + the redirect-following HTTP client (207-477) | custom `HttpClient` over `isomorphic-git/http/node` -> `simple-get` | **Deleted.** Keep the `AsyncLocalStorage` scope API, and on abort kill git's process group | With system git, libcurl and git own redirects (`http.followRedirects=initial` by default) and the credential lookup for the redirected host. The DD-3 capability gap, `CrossOriginChallengeError`, and `TooManyRedirectsError` (`shared/errors.ts:584-586`) lose their cause. The interrupted-listing guard (`networkCall`, 514-532) becomes unnecessary, because a killed git exits non-zero and never returns a truncated list as a success. |
-| `GitCredentials` type (980) | isomorphic-git `GitAuth` | none | It exists only for `onAuth`. `domain/auth-registry.ts:23` and `domain/github-auth.ts:50` import it. Its fate follows the Device Flow decision (open for discuss). |
+### Group A
 
-## Flags, Environment, and the git Version Each Needs
+| Item | Seam | Where (version) | Status |
+|------|------|-----------------|--------|
+| A1 `Agent`/`Task` matchers | The pi-subagents tool is named `subagent` (`src/extension/index.js:698`). Model-facing top-level parameters: `agent, task, workflow, args, async, model, cwd, worktree, output, action, id, message, options`, plus `label` from 0.90.0 (`src/extension/schemas.js:271-276`). With `disabledFeatures: ["workflow-scripts"]` the schema adds `tasks` and `chain` (`schemas.js:282-300`). Pi delivers it as `CustomToolCallEvent` (`toolName: string`, `input: Record<string, unknown>`), Pi 1.9.1 `types.d.ts:1003-1006`. | pi-subagents 0.89.2 and 0.90.0 (only `label` differs) | **Exists.** A direct mapping to Claude Code's `Agent` input: `subagent_type` from `agent`, `prompt` from `task`, `description` from `label` (0.90.0 only; at 0.89.2 leave it out or use the agent's description), `model` from `model`. A call with `action` is a management call, not a launch, and should not match. A `chain`, `tasks`, or `workflow` call launches several agents; how a hook sees it is a design decision. Claude Code's exact `tool_input` field list: not verified here. |
+| A2 `hooks` in `plugin.json` and in the marketplace entry | No new Pi seam. It is resolver and bridge work inside the extension. | n/a | **No stack change.** |
+| A3 `PostModelSwitch` | `pi.on("model_select", ...)` with payload `{ model, previousModel, source: "set" \| "cycle" \| "restore" }`, Pi 1.9.1 `types.d.ts:912-919`. It is emitted from `AgentSession._emitModelSelect` (`dist/core/agent-session.js:2145-2154`) for `setModel` (`source: "set"`, line 2177) and for cycling (`"cycle"`, lines 2228 and 2249), and skipped when the old and new models are equal. In 1.9.1's JS, nothing emits `"restore"`, so resuming a session fires no event (inferred from a search of `dist/`). | Pi 1.9.1, unchanged in 1.10.0 | **Exists.** Note: a `pi.setModel()` that the extension itself makes for B4 also fires `model_select` with `source: "set"`, so a skill `model` switch would fire `PostModelSwitch` unless the bridge filters it. Whether Claude Code fires it there: not verified here. |
+| A4 `SubagentStart`/`SubagentStop` | Three routes. **(a)** Pi's own `tool_call`/`tool_execution_start` and `tool_result` events for `toolName === "subagent"`: the result's `details.results[]` (`SingleResult`, pi-subagents `src/shared/types.d.ts:1168-1260`) carries `agent`, `index`, `runId`, `exitCode`, `messages` (so the last assistant message), `finalOutput`, `sessionFile`, and `transcriptPath`, for single, chain, and parallel foreground runs alike. **(b)** For background runs, `pi.events` `subagent:async-started` (payload: `id`, `pid`, `agent`, `agents`, `cwd`, `asyncDir`, ...; `src/runs/background/async-execution.js:1546-1565`) and `subagent:async-complete` (payload with `results[].summary`, `sessionPath`, `agent`; `src/runs/background/result-watcher.js:555-572`). **(c)** `task:subagent:lifecycle`, 0.90.0 only, payload `{ id, status: started \| completed \| failed \| aborted, agent, description, success?, mode: "foreground", parentWorkflowRunId?, workflowKey? }` (`src/shared/types.d.ts:2484-2494`). It is emitted only in `runSinglePath` (`src/runs/foreground/subagent-executor.js:3656`, emits at 3908, 3988, 4057, 4060). It has no transcript, no last message, and no cwd. | (a) Pi 1.9.1 + pi-subagents 0.89.2; (b) 0.89.2; (c) 0.90.0 | **Exists without a bump through (a) plus (b).** Do not bump to 0.90.0 for (c): it covers only single foreground runs and lacks the stop fields. A pi-subagents-launched child's own hooks already see the child identity through the `<active_agent>` prompt section (`bridges/hooks/runtime.ts:52-70`). |
+| A5 `CLAUDE_PID`, `CLAUDE_CODE_CHILD_SESSION` | `process.pid`: the extension runs inside the Pi process (Pi's loader imports it with jiti, `dist/core/extensions/loader.js:491-513`), so it is the Pi process, or for a background child the pi-subagents runner process. Child status: the existing `ChildIdentity` of the hooks runtime (`bridges/hooks/runtime.ts:52`, known through `<active_agent>`) and `isSubagentChild(process.env)` (`platform/subagent-child.ts:29`). | Pi 1.9.1, pi-subagents 0.89.2, existing extension code | **Exists.** No Pi seam is missing. What the variables must hold in Claude Code: not verified here. |
+| A6 `effort` | `pi.getThinkingLevel()`/`pi.setThinkingLevel(level)` (`types.d.ts:1359-1364`); levels `off \| minimal \| low \| medium \| high \| xhigh \| max` (`@earendil-works/pi-agent-core/dist/types.d.ts:300`). `setThinkingLevel` clamps to the model, **writes a `thinking_level_change` entry to the session file**, and fires `thinking_level_select` (`agent-session.js:2261-2280`). | Pi 1.9.1 | **Exists.** A skill-scoped effort must save the level before the turn and restore it after (`agent_settled`). The change is recorded in the transcript. |
+| A6 `disallowed-tools` | `pi.getActiveTools()`/`pi.setActiveTools(names)` (`types.d.ts:1341,1350`) change only the set **declared to the model**. They take effect on the next turn and rebuild the system prompt (`agent-session.js:1199-1221`). `types.d.ts:1346-1349`: tools with `codemode` or `deferred` exposure "stay callable from codemode scripts whether active or not". Enforcement is `tool_call` returning `{ block: true, reason }` (`types.d.ts:1118-1127`), which also fires for nested calls (`parentToolCallId`, `types.d.ts:960-970`). | Pi 1.9.1 | **Exists, and it needs both seams.** `setActiveTools` alone leaks through codemode and MCP tools, so the `tool_call` block is what enforces the rule. Pi's built-in MCP tools default to `codemode` exposure (`dist/extensions/mcp/index.d.ts:1-26`). |
+| A6 `context: fork` | pi-subagents structured delegation API: `pi.events.emit("prompt-template:subagent:request", { requestId, ownerRunId, nodeId, agent, task, context: "fresh" \| "fork", cwd, model?, thinking?, timeoutMs?, toolBudget?, skill?, result: { kind: "text" } \| { kind: "structured", schema } })`. The terminal answer comes on `prompt-template:subagent:response` with `status`, `result` (`{ kind: "text", text }` or `{ kind: "structured", value }`), `usage`, and `error` (`src/api/delegation.d.ts`, the same file in 0.89.2 and 0.90.0). It is foreground only and runs through the same executor as the `subagent` tool (`docs/extension-api.md` "Structured delegation API"). | pi-subagents 0.89.2 | **Exists.** It needs a configured agent name. Claude Code's skill `agent` field (default `general-purpose`) maps onto a pi-subagents agent, or onto a runtime agent this extension registers through `pi-subagents:runtime-agent-register:v1` (same doc, "Runtime agent registration"; present in 0.89.2). |
 
-The floor reasoning matters here. Older git rejects an unknown **argv flag** with a hard failure, but it silently ignores unknown **`-c` keys and env variables**. So only argv flags set the floor.
+### Group B
 
-| Item | Introduced in git | Used for | Confidence |
-|------|------|------|------|
-| `clone --depth 1 --branch <tag>` | `--branch` accepts tags since 1.7.10 | shallow clone at a ref | HIGH (long-standing) |
-| `--recurse-submodules --shallow-submodules` | `--shallow-submodules` 2.9 | CC parity for plugin clones | MEDIUM |
-| `fetch --depth 1 origin <sha>` | any version; the server must allow it (v2: always; v0: `uploadpack.allowReachableSHA1InWant` / `allowAnySHA1InWant`) | SHA pins | HIGH (doc quote + run against GitHub) |
-| `fetch --unshallow` | 1.8.3 | pin fallback | MEDIUM |
-| `ls-remote --symref` | 2.8 | default-branch resolution | MEDIUM |
-| `ls-remote --tags`, `^{}` peel lines | ancient | tag lists | HIGH (verified) |
-| client protocol v2 by default | 2.26 (reverted in 2.27, default again in 2.28; LOW on the exact revert history) | server-side ref-prefix filtering, any-want fetch | MEDIUM |
-| `-c protocol.version=2` explicit | 2.18 | to force v2 on 2.25-2.27 | MEDIUM |
-| `--end-of-options` | 2.24 | stop option parsing before a user-supplied ref | MEDIUM |
-| sparse-checkout cone mode | 2.25 (CC's own message: "Install git (version 2.25 or later for sparse-checkout cone mode)") | only if git-subdir adopts CC's `--filter=tree:0` sparse path | HIGH (from the binary) |
-| `-c key=value` | ancient | per-command hardening | HIGH |
-| `GIT_TERMINAL_PROMPT=0` | 2.3 | no username/password prompt | HIGH (verified: `fatal: could not read Username for 'https://github.com': terminal prompts disabled` in 0.18 s) |
-| `GIT_ASKPASS=""` (empty, not unset) | prompt.c treats an empty value as "no askpass" and also skips the `core.askPass` / `SSH_ASKPASS` fallbacks | suppress GUI askpass | MEDIUM (source behavior from memory; CC sets exactly this) |
-| `GCM_INTERACTIVE=never`, `credential.interactive=false` | Git Credential Manager settings, not git core | GCM returns no credential instead of opening a window | MEDIUM |
-| `GIT_SSH_COMMAND` | 2.3; `core.sshCommand` 2.10. The env variable outranks the config key | BatchMode SSH | HIGH (git precedence) |
-| `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n` | 2.31 (commit d8d77153); older git ignores them | config that must not appear in argv (a token-bearing helper, if Device Flow survives) | MEDIUM |
-| `GIT_CEILING_DIRECTORIES` | ancient | stop discovery from walking into the user's project repo | HIGH |
-| `protocol.<name>.allow` | 2.12; default `protocol.file.allow=user` since 2.38.1 (CVE-2022-39253, distros backport it) | deny `ext`, `fd`, `git`, `ftp`, `ftps` | MEDIUM |
-| `safe.directory` ownership check | 2.35.2 (CVE-2022-24765) | not used. Classify `detected dubious ownership` in stderr | MEDIUM |
-| `init.defaultRefFormat=files`, `GIT_DEFAULT_REF_FORMAT=files` | reftable 2.45; the Git 3.0 BreakingChanges make reftable and SHA-256 the default for new repos | keep clones in the `files` ref format as long as any code reads `.git/` directly | HIGH (CC pins both: binary `en`/`Fe`) |
-| `GIT_LFS_SKIP_SMUDGE=1` | git-lfs | a system `filter.lfs.required=true` (present on this machine's `/etc/gitconfig`) must not run LFS downloads during checkout | HIGH (CC sets it: binary `oft`) |
-| `core.longpaths=true` | Git for Windows key, harmless elsewhere | plugin trees under `~/.pi/agent/pi-claude-marketplace/plugin-clones/<key>/` can pass MAX_PATH. Node fs handled long paths, so dropping isomorphic-git is a regression risk without it | HIGH (CC pins it: binary `tn`) |
+| Item | Seam | Where (version) | Status |
+|------|------|-----------------|--------|
+| B1 `http` hooks | Node's global `fetch` + `AbortSignal.timeout`. | Node 22/24/26 | **Exists; no dependency.** Project rule, not a gap: `rule-packs/architecture.json:131-136` (`fetch-chokepoint`) admits only `platform/hosted-manifest-fetch.ts`, and `no-network-modules` bans `undici` and the Node network modules (`architecture.json:125`). The maintainer must decide on a second `fetch` file (for example `platform/http-hook-fetch.ts`), add it to the rule's `exclude`, and add a NFR-5 decision row. Do not import `undici`. |
+| B2 `prompt` hooks | `ctx.modelRegistry.complete(model, context, options)` returns `Promise<AssistantMessage>` with request-time auth (`dist/core/model-registry.d.ts:40`). Model lookup: `ctx.model` (current), `ctx.modelRegistry.find(provider, id)` (`:29`), `getAvailable()` (`:28`), `hasConfiguredAuth(model)` (`:32`), `ctx.scopedModels`. `ctx.modelRegistry` is on every `ExtensionContext` (`types.d.ts:251`), so an event handler can use it. Pi `docs/extensions.md:1224`: "Use these instead of `pi-ai/compat` streaming functions, which cannot see extension provider registrations." Pi's own examples do this (`examples/extensions/summarize.ts:181`, `qna.ts:86`, `handoff.ts:131`). | Pi 1.9.1, unchanged in 1.10.0 | **Exists without importing pi-ai.** Do not use `completeSimple` from `pi-ai/compat`: that module calls itself temporary ("deleted with the coding-agent ModelManager migration", `pi-ai/dist/compat.d.ts:1-11`) and injects only environment API keys, so OAuth logins and `auth.json` keys are missed. Which model a hook uses (Claude Code defaults to a small fast model) and how its answer format maps are maintainer decisions for the phase. |
+| B3 `agent` hooks | The same delegation API as A6, with `result: { kind: "structured", schema }`, so the verdict comes back as validated JSON. The hook's prompt becomes a runtime-registered agent or a `task` for a fixed one. | pi-subagents 0.89.2 | **Exists.** Risk to spike: the doc says to emit "from a supported event callback or queued application step, not by recursively invoking the `subagent` tool inside another tool's `tool_call` hook". A `PreToolUse` agent hook runs inside our `tool_call` handler, so whether emitting from there is allowed needs a test. |
+| B4 skill/command `model` | `pi.setModel(model)` returns `Promise<boolean>`, false without auth (`types.d.ts:1357`, `agent-session.js:2957-2960`). It **writes a `model_change` entry**, re-applies the per-model thinking level, and fires `model_select` (`agent-session.js:2161-2177`). Model lookup through `ctx.modelRegistry.find`. | Pi 1.9.1 | **Exists.** Like effort, a per-skill switch must restore the earlier model after the turn. Reuse the existing `--map-model` alias table (D-PG1-15) for `sonnet`/`opus`/`haiku`. |
+| B5 skill frontmatter `hooks` | No new Pi seam: the hooks bridge's existing event handlers, with a hook source whose lifetime is "while the skill is active". | n/a | **No stack change.** |
+| B6 `Notification` `idle_prompt` | Start the timer on `agent_settled` (`{ aborted }`, `types.d.ts:830-834`), which fires once nothing else will run. Cancel it on `input` and `agent_start`. `ctx.isIdle()` (`types.d.ts:262`) checks again when the timer fires. `ui_prompt_start`/`ui_prompt_end` exist (`types.d.ts:837-850`) if a later phase wants other notification types. | Pi 1.9.1 | **Exists.** Use an `unref()`'d `setTimeout`, cleared on `session_shutdown`. |
+| B7 refusal for a typed `user-invocable: false` command | The `input` event can return `{ action: "handled" }` (`types.d.ts:951-958`). The bridge already subscribes to `input`. | Pi 1.9.1 | **Exists.** Reopening D-CF3-02 is the maintainer's call. |
 
-### The Exact Invocation Shape to Copy (Claude Code 2.1.330, from the binary)
+### Group C
 
-Every remote git command in CC is built the same way: base env, then pinned `-c` args, then the subcommand.
-
-- **Environment** (`rn()` + `GJe()` + `nn()` + `aKe()` + `sLo()`):
-  - Start from `process.env`.
-  - Delete the repo-binding variables `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_INDEX_FILE`, `GIT_CEILING_DIRECTORIES`, `GIT_DISCOVERY_ACROSS_FILESYSTEM`, `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_SHALLOW_FILE`, `GIT_NAMESPACE`, `GIT_IMPLICIT_WORK_TREE`, and `GIT_REFERENCE_BACKEND`. These matter when Pi runs inside a git hook or under a user-set `GIT_DIR`.
-  - Add `GIT_TERMINAL_PROMPT=0`, `GIT_ASKPASS=""`, and `GCM_INTERACTIVE=never`.
-  - Append `credential.interactive=false` through `GIT_CONFIG_COUNT`, offset by any count the user already set.
-  - Set `GIT_LFS_SKIP_SMUDGE=1` and `GIT_DEFAULT_REF_FORMAT=files`.
-  - Pin `GIT_SSH_VARIANT` from the user's `ssh.variant`.
-  - Set `GIT_CEILING_DIRECTORIES=<parent of target>`.
-  - Clear `LC_ALL`, keep its value as `LC_CTYPE`, and set `LC_MESSAGES=C`, so stderr is English and parseable for classification.
-- **Pinned args:**
-  - `-c core.sshCommand=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes` (binary `fxt`).
-  - `-c protocol.ext.allow=never -c protocol.fd.allow=never -c protocol.git.allow=never -c protocol.ftp.allow=never -c protocol.ftps.allow=never`. A user `GIT_ALLOW_PROTOCOL` is unset and translated into `protocol.<x>.allow=never` for the excluded members of https/http/ssh/file.
-  - `-c init.defaultRefFormat=files -c core.longpaths=true`.
-- **The user's ssh command is preserved:** before the clone, CC reads the user's `core.sshCommand` / `ssh.variant` (`git config --get-regexp '^(core\.sshcommand|ssh\.variant)$'` under a private temp dir) and rebuilds the pinned `core.sshCommand` from them with BatchMode appended (`-batch` for plink). A user `GIT_SSH_COMMAND` already outranks the `-c`. A plain `-c core.sshCommand=ssh ...` would silently drop a user's `ssh -i key` or 1Password agent setting, so treat this read as a parity requirement, not polish.
-- **Spawn:** `stdin: "ignore"`, `-- <url> <dir>` always, and a per-command timeout. Marketplace clones default to **120 000 ms**, overridable by `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS` and capped (`Wto()`, `pbi=120000`). On timeout, the error text names `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS`. Some calls run `withoutControllingTerminal`.
-- **SSH probe:** CC spawns **`ssh`**, not git: `ssh -T -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=yes git@github.com` with a 3000 ms timeout (`DCn`). The chokepoint allow-list must therefore admit an `ssh` launch, or the probe must be re-expressed as `git ls-remote git@github.com:...`. Decide in discuss, because the two differ in what they prove.
-- **Stderr classification strings seen in the binary:** `Permission denied (publickey)`, `Could not read from remote repository`, `Host key verification failed`, `couldn't find remote ref`, and `terminal prompts disabled`. Also check git's own `Repository not found`, `The requested URL returned error: <code>`, `Could not resolve host`, `Server does not allow request for unadvertised object`, `not our ref`, and `detected dubious ownership`. On macOS, CC has a branch for the `/usr/bin/git` stub without Command Line Tools: "git is not installed on this Mac. To install it, run xcode-select --install" (`U0r`/`kft`, stubbed out in this Linux build).
-
-### Spawning git From Node 22/24 Safely
-
-Reuse and generalize `platform/package-manager.ts`. Do not write a third launcher.
-
-| Concern | Recommendation | Why |
-|---|---|---|
-| Shell | `shell: false`, an argv array, and `--` before every user-derived positional (URL, dir). Refuse refs that start with `-`. Use `--end-of-options` where a ref follows options | Option injection (`--upload-pack=...`) is the RCE class behind simple-git's three CVEs. CC does both. |
-| URL scheme | Allowlist `https://`, `ssh://`, and scp-like `git@host:path` before spawning. Reject `<transport>::<address>` (remote-helper syntax: `ext::`, `fd::`, or any installed `git-remote-<x>`) and `file://` for remote sources | Marketplace manifests are untrusted input, and submodule URLs are too. `protocol.*.allow` is the second line of defense. |
-| Windows binary resolution | Resolve `git.exe` only from the **absolute** entries of `PATH`, as `package-manager.ts` does for npm (D-PL9-18, lines 26-31, 386-433). Never pass a bare `git` on Windows | libuv and cmd.exe search the **current directory first**, so a repo that commits `git.exe` gets it run (GHSA-3fgc-wc43-9q2f; gitoxide CVE-2024-40644). Git for Windows ships `cmd\git.exe`, a real `.exe`, so no `.cmd` handling is needed. |
-| `cross-spawn` | Do not use it, even though Pi does (`dist/utils/child-process.js`, cross-spawn 7.0.6 on win32) | It exists for `.cmd` shims and shebangs, which git does not need. Its `which` lookup prepends the cwd on Windows (LOW: from memory of node-which v2). |
-| stdio | `["ignore", "pipe", "pipe"]` | A closed stdin means no prompt can block on it. CC uses `stdin: "ignore"`. |
-| Controlling terminal / process tree | `detached: process.platform !== "win32"` (setsid: new session and group), `windowsHide: true` | With no controlling tty, ssh and helpers cannot open `/dev/tty` to prompt. The group lets a timeout or abort kill `git` + `git-remote-https` + `ssh` together. This is the D-PL9-19 logic at `package-manager.ts:13-19,348-371`, plus `taskkill /T /F` on Windows. |
-| Timeout / abort | Own timer plus the `runWithGitAbortSignal` scope -> SIGTERM the group, then SIGKILL after a grace period. Settle even if `close` never fires (grace as in D-PL9-12). Do **not** rely on spawn's `timeout` option | spawn's `timeout` and `signal` kill only the direct child, and a grandchild holding the pipes keeps `close` from firing (Pi documents the same problem: earendil-works/pi#5303). |
-| Output | Stream stdout through `StringDecoder("utf8")` with a byte cap. Keep a tail of stderr for classification. Never `execFile`'s `maxBuffer` | See the Core Technologies row. |
-| Env construction | Build a fresh object. Read variables case-insensitively on Windows (`Path` vs `PATH`; `package-manager.ts` already has a `variable(env, name)` helper at 386-391) | A spread of `process.env` loses Windows' case-insensitivity. CC's `tA()` handles this case. |
-| cwd | Remote commands without a repo (`ls-remote`) run in a neutral temp dir. Repo commands use `-C <dir>` **and** `GIT_CEILING_DIRECTORIES=<parent>` | A half-written clone dir with no `.git` would otherwise make `git -C dir rev-parse` answer for the user's project repo, because `.pi/` usually sits inside one. |
-| Secrets | Never put a token in argv (`ps` shows it). If Device Flow survives, pass the token in an env variable and point an inline helper at it through `GIT_CONFIG_COUNT`: `credential.<url>.helper=!f() { test "$1" = get && printf 'username=x\npassword=%s\n' "$TOKEN"; }; f`, which is the form seen in CC's binary | `!` helpers run through `sh`, which Git for Windows bundles. |
-| Stderr in messages | Redact URL userinfo (`https://user:token@host`) and absolute paths (`shared/redact-absolute-paths.ts`) before notify | CC labels every git failure "(stderr redacted)". |
-
-## Can isomorphic-git Be Removed Entirely?
-
-**Yes for production; tests need work.** What depends on it:
-
-| Dependent | File:line | Action |
-|---|---|---|
-| Production transport | `platform/git.ts:5-6,18` | Replace (table above). |
-| Error duck-typing on `HttpError`, `UserCanceledError`, `NotFoundError` | `shared/git-failure-classifiers.ts:13-128`, `orchestrators/marketplace/shared.ts:244-255`, `shared/errors.ts:584-586,630-646` | Rewrite on exit code + `LC_MESSAGES=C` stderr. A hosted-manifest `HttpError` shape (`errors.ts:630-646`) may still be wanted for `platform/hosted-manifest-fetch.ts`, so check before deleting. |
-| isomorphic-git `onAuth` callbacks | `platform/git-auth-callbacks.ts` (whole file) | Dead if Device Flow goes; otherwise replaced by the helper-in-env form above. `platform/git-credential.ts` (`git credential fill/approve/reject`) existed to feed `onAuth`. Fold its env into the shared git env builder, or delete it with Device Flow. |
-| Fallow rule `isomorphic-git-chokepoint` | `rule-packs/architecture.json:103-109` | Re-point as a ban with no exemption, or delete it. Its `files` glob still matches, so it will not trip the WARN-fails gate either way. |
-| Fallow rule `child-process-chokepoint` + `test/architecture/no-shell-out.test.ts` | `rule-packs/architecture.json:111-123`; `no-shell-out.test.ts:62,196` (the D-21 message text) | Add the new git spawn module (and `ssh` if the probe spawns it). Rewrite the D-21 wording to the new decision ID. |
-| Test fixture builders (`init`/`add`/`commit`/`tag`/`addRemote`/packfile) | `test/platform/git-test-repository.ts:6,119`; `test/orchestrators/plugin/warm-mirror-seed.ts:10`; about 15 more `test/orchestrators/**` and `test/integration/**` files | Rewrite on the system git through the existing helper (`createGitTestRepository`), so tests exercise the binary that production runs. The fake-transport tests that stub `isomorphic-git/http/node` (`test/orchestrators/plugin/update-flow.test.ts:20-21,105,9354-9580`; `test/integration/auth-e2e.test.ts:29,55`) lose their subject. Their behavior moves to the HTTPS stand-in or to `GitOps` fakes. |
-| Wire-counting comments | about 12 `test/edge/**` files ("`isomorphic-git/http/node` reaches the wire through `simple-get`") | The NFR-5 "no network" assertions need a new probe point: count git spawns through the injected launcher instead of `simple-get` sockets. |
-| Cucumber prose | `features/marketplace/device-flow.feature:5`, `features/lib/github-device-flow/extension.ts:12` | Follows the Device Flow decision. |
-
-After removal, the lockfile loses `isomorphic-git` and its whole subtree: `simple-get`, `pako`, `sha.js`, `async-lock`, `diff3`, `crc-32`, `clean-git-ref`, `minimisted`, `pify`, `readable-stream`, and `ignore@5`, unless another package needs them. `npm ci` prunes them.
+| Item | Seam | Where (version) | Status |
+|------|------|-----------------|--------|
+| C1 `mcp_tool` hooks, adapter active | `pi.events.emit("pi-mcp-adapter:runtime-tool-call:v1", { version: 1, tool, args?, server? })`. The adapter sets `request.result` to a promise during `emit()`, which resolves to `{ ok: true, result: AgentToolResult }` or `{ ok: false, error }` (`pi-mcp-adapter/index.ts:168-183` for the types, `:1318-1347` for the handler). Approval settings and disabled servers apply. The output guard applies. It works from `session_start` on (`docs/extension-api.md` "Runtime tool calls from other extensions"). | pi-mcp-adapter 7.0.1 (added in 4.0.0) | **Exists.** |
+| C1 `mcp_tool` hooks, Pi built-in MCP active | `executeTool(name, args, options)` is declared only on `ExtensionToolContext`, the context of a tool's own `execute()` (`types.d.ts:295-306`). `ExtensionContext` (what event handlers get, `types.d.ts:239-279`) and `ExtensionAPI` have no such method. The runtime's `executeTool?` (`types.d.ts:1693-1694`) is internal to the runner. `ToolInfo` from `pi.getAllTools()` carries no `execute` (`types.d.ts:1590-1595`). The built-in MCP extension exports no call API (`dist/extensions/mcp/index.d.ts`); its tools are `mcp__<server>__<tool>` tools in Pi's pipeline. 1.10.0 does not change this (types diff: only `registerPendingNamespace`). | Pi 1.9.1 and 1.10.0 | **Missing (Pi gap).** Upstream request below. |
+| C2 agent `maxTurns` | pi-subagents 0.59.0 CHANGELOG (line 1448): "Remove assistant turn budgets, including hard termination, wrap-up prompt injection, and launch configuration." `TurnBudgetState` survives only as a result type (`src/shared/types.d.ts:276-285`), and no frontmatter key sets it (frontmatter keys read in `src/agents/agents.js`: no `turnBudget`, no `maxTurns`). The nearest thing is `toolBudget` (`{ soft?, hard, block? }`), which counts **tool calls**, not turns (`types.d.ts:254-258`). | pi-subagents 0.89.2 and 0.90.0 | **Missing (pi-subagents gap).** Upstream request below. Mapping `maxTurns` onto `toolBudget` would change the meaning; that is a maintainer decision, not parity. |
+| C2 agent `isolation: worktree` | `worktree: boolean` is a **top-level `subagent` tool parameter**, and `isolation: "none" \| "worktree"` a workflow option (`schemas.js:213-214,271-276`). Single foreground runs support it (`finalizeSingleWorktreeHandoff`, `subagent-executor.js:3990-3993`). `AgentConfig` has no worktree field (`src/agents/agents.d.ts:94-152`), and the frontmatter parser reads no such key. | pi-subagents 0.89.2 and 0.90.0 | **Missing as an agent field (pi-subagents gap).** A workaround exists: a `tool_call` handler that sets `event.input.worktree = true` when the target agent's Claude frontmatter says `isolation: worktree` (Pi allows in-place mutation, `types.d.ts:1008-1012`, without re-validation). It is fragile, because it depends on another extension's parameter name, so it is a maintainer decision. |
+| C2 agent `memory` | Frontmatter `memory: { scope: "project" \| "user", path: "<dir>" }` (`src/agents/agent-memory.js:32-61`, read at `agents.js:2095`). It injects the first 200 lines of `<root>/agent-memory/<path>/MEMORY.md` into the child's system prompt (`agent-memory.d.ts:1-16`). | pi-subagents 0.89.2 and 0.90.0 | **Exists in another shape.** The agents bridge can write `memory: { scope: project, path: <agent-name> }` for Claude's `memory: project`, and the same with `user`. Claude's `local` scope has no equivalent. Directory layout and file name parity with Claude Code: not verified here. |
+| C3 `PreToolUse` on a typed `!` line | `pi.on("user_bash", ...)` with `{ command, excludeFromContext, cwd }` (`types.d.ts:927-935`). A handler can return `{ result: BashResult }` to record a result **without running the command**, which is the block (`BashResult` = `{ output, exitCode, cancelled, truncated, ... }`, `dist/core/bash-executor.d.ts:15-28`). It can return `{ operations }` to run the command through its own backend, which can rewrite the command. The first handler that returns a value wins (`docs/extensions.md:1108`), and a thrown error blocks the command (`extensions.md:3281`). | Pi 1.9.1 | **Exists.** Another extension that claims `user_bash` first (ssh, gondolin) takes it over, because extension load order decides. Whether Claude Code runs hooks for `!`: not verified here (brief item C3). |
 
 ## Installation
 
 ```bash
-# Production: nothing to add.
-npm uninstall isomorphic-git        # once no test imports it
-# Transitional alternative for one phase only:
-# npm uninstall isomorphic-git && npm install -D isomorphic-git@1.44.10
+# Nothing to install. No dependency, devDependency, or peer range changes.
 ```
 
 ## Alternatives Considered
 
 | Recommended | Alternative | When to Use Alternative |
 |-------------|-------------|-------------------------|
-| Own thin wrapper on `spawn` | `simple-git` 4.1.0 (npm, modified 2026-11-16) | Never here. It has three RCE advisories from `ext::` + `-c`/`--config` injection (CVE-2022-25912 <3.15.0; CVE-2026-28292 case-bypass; CVE-2026-6951 fixed in 3.36.0). It spawns a bare `git`, so on Windows it hits the cwd lookup. Its English-only error parsing, task queue, and plugin system duplicate what the project already owns, and it cannot express CC's pinned env, process-group kill, or no-tty session. |
-| Own wrapper | `execa` | Only if the project ever drops its own launcher. It is another dependency for features (`cleanup`, `forceKillAfterDelay`) that `package-manager.ts` already implements and tests. |
-| System git only | Keep `isomorphic-git` as a fallback when git is missing | Only if discuss finds "git missing" common on target platforms (Windows without Git for Windows). The cost is two transports, two classifier sets, two auth paths (and the redirect client stays), and a doubled test matrix. CC has no fallback: it tells the user to install git. |
-| System git | `dugite` (GitHub Desktop's bundled git) | Only to guarantee git exists. It downloads a per-platform git build (tens of MB) at install time, ignores the system git's user setup in subtle ways, and diverges from CC. Not recommended. |
-| `ls-remote` for tag lists | Shallow-fetch all tags (`fetch --depth 1 origin 'refs/tags/*:refs/tags/*'`) | When a local tag probe (TAGS-01 marketplace clone) must stay network-free after `marketplace add`: fetch the tags once at add/update time. |
+| `ctx.modelRegistry.complete()` for `prompt` hooks | `completeSimple` from `@earendil-works/pi-ai` (as a new peer dependency) | Never for this extension. Pi's loader already aliases `@earendil-works/pi-ai` to its own copy (`dist/core/extensions/loader.js:57-73`, the compat "extension view"), as it does `typebox`, so a peer entry would change nothing at run time and would only add a range to keep in step. The compat API also misses Pi's stored credentials. |
+| Pi `tool_result` on `subagent` + `subagent:async-*` for SubagentStart/Stop | `task:subagent:lifecycle` (raise the floor to 0.90.0) | Only if a phase needs the exact start moment of a foreground single run that `tool_execution_start` does not give. It still lacks the stop fields. |
+| Structured delegation API for `agent` hooks and `context: fork` | Event-bus RPC `spawn` (`subagents:rpc:v1:request`, `src/extension/rpc.d.ts`) | RPC `spawn` is async-only (`rpc.js:405-407`). It returns a run id, and the text arrives later on `subagent:async-complete` from a separate runner process. Use it only for a fire-and-forget hook (`async: true`). |
+| pi-mcp-adapter runtime tool-call event | Re-using `mcp__<server>__<tool>` through a tool of our own | Not possible from an event handler (C1). If Pi adds a session-level `executeTool`, it would serve both MCP implementations through one route. |
+| `tool_call` block for `disallowed-tools` | `setActiveTools` alone | Use `setActiveTools` as well, so the model is not offered the tool. It is not the enforcement. |
 
 ## What NOT to Use
 
 | Avoid | Why | Use Instead |
 |-------|-----|-------------|
-| `GIT_CONFIG_NOSYSTEM=1` / `GIT_CONFIG_GLOBAL=/dev/null` in production | They disable Git for Windows' system `credential.helper=manager`, the user's `insteadOf`, `core.sshCommand`, proxy, and CA settings: everything the milestone is for | Test harness only (`features/lib/hermetic-git.ts`) |
-| `shell: true`, or a bare `git` on Windows | Injection, plus cwd-first `git.exe` lookup | `shell: false` + absolute-PATH `git.exe` resolution (D-PL9-18 code) |
-| `spawnSync` / `execFileSync` | Blocks the event loop that the state-lock refresh timer needs | async `spawn` |
-| `execFile` with the default `maxBuffer` | Kills git at 1 MiB of stdout (large `ls-remote --tags`) | streamed capture with an explicit cap |
-| Plain `-c core.sshCommand=ssh -o BatchMode=yes ...` without reading the user's value | Silently overrides a configured `core.sshCommand` | CC's read-then-pin sequence |
-| Reading `.git/refs/*` or `packed-refs` directly | Breaks on reftable repos (the Git 3.0 default for new repos) | `rev-parse` / `for-each-ref` / `symbolic-ref`, and pin `init.defaultRefFormat=files` like CC |
-| `ls-remote <url> <short-name>` | Tail-matching returns `refs/heads/x/<name>` too | full ref names |
-| `GIT_TRACE*` / `GIT_CURL_VERBOSE` inherited into classification | They flood stderr and confuse the classifiers (LOW: CC does not clear them) | consider deleting them in the env builder |
+| `@earendil-works/pi-ai` at run time (`complete`, `completeSimple`, `getModel`) | Compat is marked temporary, reads only environment keys, and cannot see `pi.registerProvider()` providers (Pi `docs/extensions.md:1224`) | `ctx.modelRegistry.complete()` and `find()`, with types derived in `platform/pi-api.ts` |
+| A runtime import of `pi-subagents/delegation` or `pi-subagents/agents` | pi-subagents is an optional peer that the extension never imports (`platform/subagent-child.ts:10-12`), and the pi-subagents doc says a separately installed package "is not automatically a Node dependency" (`docs/extension-api.md`, runtime agent registration) | The string event names (`prompt-template:subagent:request` and the rest), with local structural types, as `platform/subagent-child.ts` does |
+| `undici`, `node:http`, `node:https` for `http` hooks | Banned by `no-network-modules`, and not needed | Global `fetch` in one chokepoint file, after the maintainer's NFR-5 decision |
+| An MCP client of our own for `mcp_tool` | Out of scope (brief D), and it would duplicate both MCP implementations | The adapter event now, and the Pi upstream request for the built-in |
+| A subagent runner of our own for `agent` hooks or `context: fork` | Out of scope (brief D) | pi-subagents delegation API |
+| Raising the pi-subagents floor to 0.90.0 | No capability here needs it (A4 analysis) | Keep `>=0.89.2`. Take 0.90.0's `label` as optional input when present. |
+| Raising the Pi floor to 1.10.0 | 1.10.0 adds no seam these capabilities use (CHANGELOG `[1.10.0]`; types diff shows only `registerPendingNamespace`) | Keep `>=1.9.1` |
 
 ## Stack Patterns by Variant
 
-**If Device Flow is removed (discuss):**
-- Delete `platform/git-auth-callbacks.ts` and the `auth?` fields of `GitOps`; `platform/git-credential.ts` probably goes too.
-- D-PL8-12 and the AAP no-Device-Flow rules become trivially true: the background pass simply runs git non-interactively.
+**If the active MCP implementation is pi-mcp-adapter:**
+- `mcp_tool` hooks call `pi-mcp-adapter:runtime-tool-call:v1`.
+- Because the adapter's approval gate applies (`origin: "script"`), a hook call can ask the user. Spike this in non-interactive modes.
 
-**If Device Flow is kept:**
-- Inject the stored token only through an env-backed inline `credential.<url>.helper`, set through `GIT_CONFIG_COUNT` (git >= 2.31; older git ignores it and falls back to the user's own helpers).
-- Never put the token in argv or in a written config file.
+**If the active MCP implementation is Pi's built-in MCP, or there is none:**
+- An `mcp_tool` hook cannot run. Report it as a named Pi gap (the existing soft-dependency degradation pattern), not as a silent skip.
 
-**If `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL` (D-MF-01) is set:**
-- Add `-c url.<base>/.insteadOf=https://github.com/` per command.
-- CC's rule "skip the SSH probe when a URL rewrite exists in git config" must look at the **user's** config, not at this injected `-c`.
+**If pi-subagents is absent:**
+- `context: fork`, `agent` hooks, SubagentStart/Stop, and the `Agent` matcher have no runner or no events. They degrade like other pi-subagents features (D-CPR-01 soft dependency).
+- The delegation request gets no response at all. Use a timeout, and probe presence first through the existing soft-dependency snapshot (`SoftDepStatus.piSubagentsLoaded`, `platform/pi-api.ts`).
 
-**On Windows:**
-- Add `core.longpaths=true`.
-- Skip the ssh-variant probe (CC does).
-- Expect Git for Windows' bundled `usr\bin\ssh.exe`, unless the user's `core.sshCommand` names Windows OpenSSH.
-
-**On macOS without Command Line Tools:**
-- `/usr/bin/git` exists but fails with `xcrun: error: invalid active developer path`.
-- Classify it as "git not installed" with the `xcode-select --install` hint (CC parity).
+**If the hook runs inside a pi-subagents background child (`PI_SUBAGENT_CHILD=1`):**
+- `process.pid` is the runner's pid, not the parent Pi's.
+- An `agent` hook there would launch a grandchild. pi-subagents enforces depth limits itself (`checkSubagentDepth`, `subagent-executor.js:121`).
 
 ## Version Compatibility
 
 | Package A | Compatible With | Notes |
 |-----------|-----------------|-------|
-| git >= 2.25 | Ubuntu 22.04 (2.34.1), Debian 12 (2.39.x), RHEL 9 / 8.10 (2.43.x, MEDIUM), macOS CLT (Apple Git 2.39+), Git for Windows 2.5x | Ubuntu 20.04 ships exactly 2.25.1. Protocol v2 is not the default there, so pass `-c protocol.version=2` for prefix-filtered `ls-remote`. |
-| Node 22.22.2+/24.15+ `spawn` | `signal` and `timeout` options exist, but neither kills the tree | Use the own group-kill. |
-| git 3.0 (expected spring 2027) | SHA-256 and reftable default for **new** repos | Clones follow the remote's hash. Accept 64-hex pins (CC does). Pin `files` ref format. |
-| `isomorphic-git` 1.44.x | -- | Removed. |
+| pi-claude-marketplace (this milestone) | `@earendil-works/pi-coding-agent` 1.9.1 to 1.10.0 | `model_select`, `user_bash`, `ModelRegistry`, and `bash-executor` types are byte-identical between the two (diffed). |
+| pi-subagents 0.89.2 | 0.90.0 | `src/api/delegation.d.ts` and `src/agents/runtime-agent-events.d.ts` are identical. `schemas.js` differs only by the added top-level `label`. `task:subagent:lifecycle` is new in 0.90.0. |
+| pi-subagents 0.90.0 | Pi | Its peer range is `@earendil-works/pi-coding-agent: *` and `@earendil-works/pi-ai: >=1.2.0`, both optional (`package.json`). No constraint on our Pi floor. |
+| pi-mcp-adapter 7.0.1 | runtime tool-call v1 | `MCP_RUNTIME_TOOL_CALL_VERSION = 1`. Check `version` in the request, and treat a missing `result` after `emit()` as "adapter absent". |
+| Pi 1.10.0 | built-in MCP servers | A server still connecting is now a "pending namespace". This has no effect on hooks, because none of the routes above can call built-in MCP tools anyway. |
+
+## Blockers and upstream requests
+
+1. **Pi: a session-level tool call for extensions (closes the built-in half of C1).**
+   Missing API: `ExtensionAPI.executeTool(name, args, { signal })` or `ExtensionContext.executeTool(...)`, available from event handlers. It should run through the same validation, `tool_call`/`tool_result` hooks, and permission checks as `ExtensionToolContext.executeTool` (`types.d.ts:288-306`), with a call id that marks it as extension-issued. The narrower alternative is a built-in MCP call API, such as `pi.callMcpTool(server, tool, args)`.
+   Draft request: "Extensions that run Claude Code `mcp_tool` hooks need to call an MCP tool from an event handler (`tool_call`, `agent_settled`, and others), not from a tool's `execute()`. Today `executeTool` is only on `ExtensionToolContext`. Please expose it on `ExtensionContext`, or add a built-in MCP call method, with the same pipeline guarantees and a re-entrancy rule for calls made inside a `tool_call` handler."
+2. **pi-subagents: an agent turn budget (C2 `maxTurns`).**
+   Missing API: an agent frontmatter field and a delegation request field, such as `maxTurns: <n>`, that ends the child after n assistant turns and reports `turnBudgetExceeded`. The result types for it still exist (`TurnBudgetState`).
+   Draft request: "Claude Code agents declare `maxTurns`. pi-subagents removed turn budgets in 0.59.0, and `toolBudget` counts tool calls. Could a hard per-agent turn limit come back as frontmatter (`maxTurns`) without the wrap-up prompt injection?"
+3. **pi-subagents: worktree isolation as an agent field (C2 `isolation`).**
+   Missing API: frontmatter `worktree: true` (or `isolation: worktree`) on an agent definition, so that a launch of that agent uses a managed worktree without the caller passing `worktree: true`.
+   Draft request: "Claude Code agents declare `isolation: worktree`. pi-subagents supports `worktree` only per launch. Could `AgentConfig` take a `worktree` default, the way it takes `defaultContext`, `defaultAsync`, and `defaultTimeoutMs`?"
+
+Not blockers (project decisions for the maintainer): the second `fetch` site (B1), which model a `prompt` hook uses (B2), and the `tool_call` input rewrite for `isolation` (C2).
 
 ## Sources
 
-- Codebase (HIGH): `extensions/pi-claude-marketplace/platform/git.ts`; `orchestrators/marketplace/shared.ts:167-255`; `orchestrators/plugin/clone-cache.ts:100-200`; `platform/package-manager.ts:1-40,348-433`; `platform/git-credential.ts:1-160`; `rule-packs/architecture.json:103-123`; `package.json:8-15`; `package-lock.json:4015-4039`; `features/lib/hermetic-git.ts`; `features/lib/pi-rpc.ts:195-210`; `features/lib/https-git-host/cgi.ts:140`.
-- Pi 1.5.1 precedent (HIGH): `node_modules/@earendil-works/pi-coding-agent/dist/core/package-manager.js:35,1425-1489,1685-1805,2295-2385`; `dist/utils/child-process.js` (cross-spawn on win32).
-- Claude Code 2.1.330 binary (HIGH, `strings` of `/opt/claude-code/bin/claude`): functions `mCi` (plugin clone + SHA pin), `ZMo` (marketplace clone), `bNe` (ls-remote in a temp dir), `OF` (ssh settings read), `nn`/`rn`/`GJe`/`aKe`/`sLo` (env and pinned args), `zt`/`qt` (protocol denylist), `fxt`, `A8`, `oft`, `Wto`/`pbi` (120 s timeout), `DCn` (SSH probe), `kCi` (git-subdir, 2.25 floor message). Minified names change between builds; re-check them for the phase CONTEXT.md evidence records.
-- Empirical (HIGH): git 2.43.0 in the scratchpad: non-interactive `ls-remote` failure text and timing; `ls-remote --symref`; `ls-remote --tags` peel lines; `clone --depth 1 --no-checkout` + `fetch --depth 1 origin <non-tip sha>` + `checkout` against github.com.
-- Web (MEDIUM where cross-checked, else LOW): [gitprotocol-v2 (MIT mirror)](https://web.mit.edu/git/git-doc/gitprotocol-v2.html) ("Wants can be anything..."); [Git 2.31.0 release notes](https://www.kernel.org/pub/software/scm/git/docs/RelNotes/2.31.0.adoc) and [config envvar-pairs commit](https://googlers.googlesource.com/jrn/git/+/d8d77153eafdb0fc334e827976f09e4bdff26b58); [Highlights from Git 2.56](https://github.blog/open-source/git/highlights-from-git-2-56/) and [GitLab: What's new in Git 2.56.0](https://about.gitlab.com/blog/whats-new-in-git-2-56-0/); [Git BreakingChanges](https://git-scm.com/docs/BreakingChanges); [GHSA-3fgc-wc43-9q2f](https://www.wiz.io/vulnerability-database/cve/ghsa-3fgc-wc43-9q2f), [CVE-2024-40644](https://www.rapid7.com/db/vulnerabilities/cve-2024-40644/), [nodejs/node#52554](https://github.com/nodejs/node/issues/52554); [CVE-2022-25912](https://nvd.nist.gov/vuln/detail/CVE-2022-25912), [CVE-2026-28292](https://advisories.gitlab.com/npm/simple-git/CVE-2026-28292/), [CVE-2026-6951](https://osv.dev/vulnerability/CVE-2026-6951). npm registry (`npm view`): simple-git 4.1.0, isomorphic-git 1.44.18, cross-spawn 7.0.6.
-- Not reachable: git-scm.com (DNS blocked in this session). The per-flag introduction versions marked MEDIUM come from memory plus secondary sources. Re-verify them against `Documentation/RelNotes/*` before they go into a requirement.
+- Pi 1.9.1, installed: `node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/types.d.ts` (lines cited above), `dist/core/model-registry.d.ts`, `dist/core/bash-executor.d.ts`, `dist/core/agent-session.js` (model and thinking-level emission), `dist/core/extensions/loader.js` (module aliases), `dist/extensions/mcp/index.d.ts`, `docs/extensions.md` (lines 395-410, 1078-1108, 1216-1228, 3276-3284), `examples/extensions/summarize.ts` -- HIGH
+- Pi 1.10.0, `npm pack` into the scratchpad: `CHANGELOG.md` section `[1.10.0]` and a diff of `types.d.ts`, `model-registry.d.ts`, `bash-executor.d.ts`, and `extensions/mcp/index.d.ts` against 1.9.1 -- HIGH
+- `@earendil-works/pi-ai` 1.9.1, installed: `dist/compat.d.ts` (identical in 1.10.0); `@earendil-works/pi-agent-core` `dist/types.d.ts:300` -- HIGH
+- pi-subagents 0.89.2 (floor copy) and 0.90.0 (`npm pack`): `CHANGELOG.md` (`[0.90.0]`, and `[0.59.0]` line 1448), `docs/extension-api.md` (event-bus RPC, runtime agent registration, structured delegation API), `src/api/delegation.d.ts`, `src/extension/rpc.d.ts` and `rpc.js`, `src/extension/schemas.js`, `src/shared/types.d.ts`, `src/runs/foreground/subagent-executor.js`, `src/runs/background/async-execution.js`, `src/runs/background/result-watcher.js`, `src/agents/agents.d.ts`, `agents.js`, `agent-memory.js` -- HIGH
+- pi-mcp-adapter 7.0.1 (floor copy): `index.ts:130-183, 1290-1347`, `docs/extension-api.md` ("Runtime tool calls from other extensions"), `CHANGELOG.md` `[4.0.0]` -- HIGH
+- This repository: `package.json`, `rule-packs/architecture.json`, `platform/pi-api.ts`, `platform/subagent-child.ts`, `bridges/hooks/runtime.ts`, `bridges/hooks/translation-context.ts` -- HIGH
+- npm registry (`npm view`, 2026-12-14): latest pi-coding-agent 1.10.0, pi-ai 1.10.0, pi-subagents 0.90.0, pi-mcp-adapter 7.0.1, pi-dynamic-workflows 3.16.1 -- HIGH
 
 ---
-*Stack research for: system-git transport in pi-claude-marketplace*
-*Researched: 2026-11-22*
+*Stack research for: Claude Code run-time parity gaps in pi-claude-marketplace*
+*Researched: 2026-12-14*
