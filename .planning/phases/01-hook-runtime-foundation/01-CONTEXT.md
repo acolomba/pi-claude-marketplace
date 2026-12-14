@@ -89,6 +89,22 @@ Read on 2026-12-14 from the saved copy of `https://code.claude.com/docs/en/hooks
 - [Documents] Q: "Do the compatibility rows for Interrupt, PreSkillShellCommand, PreModelSwitch, and the other Notification types land in this phase?" → Selected: "No. Phase 17 writes them with the BACKLOG entries of GAPS-04" — they are document rows that no code of this phase touches.
 - [Documents] Q: "Where is the evidence file?" → Selected: "docs/research/claude-hook-handler-types.md" — the folder already holds the hook research that the code cites.
 
+### Settled after the phase research
+
+The phase research (`01-RESEARCH.md`) answered the open points above. These lines replace the earlier wording where the two differ.
+
+- Unknown `type`. The strings of the 2.1.346 binary suggest that Claude Code skips a hook entry whose `type` it does not know, warns, and loads the rest (confidence medium: the strings may belong to `settings.json` loading only). The run does not stop for this. A handler whose `type` is none of the five stays a dropped handler with `{unsupported hooks}`, as today. Reason: the table follows Claude Code 2.1.346, and a type that this table does not know can be a type that a newer Claude Code runs, so the plugin must not look fully installed. The evidence file records the finding, and the maintainer reviews it in `tmp/runtime-gaps-questionable-decisions.md`. The plan has no maintainer checkpoint for it.
+- Required fields. The documents confirm the list: `url` for `http`, `prompt` for `prompt` and for `agent`, `server` and `tool` for `mcp_tool`. The schema requires them.
+- A hook of the third result is left out of the staged hooks file, so the hooks loader, the routing table, and the `if` predicates never see it. No bridge code skips it at run time.
+- The one debug line for a hook of the third result is written through `hookDebugLog` where the plugin's hooks file is parsed for an install, an update, or an enable, not at `/reload`, because the staged file no longer holds the hook.
+- `info` for an installed plugin names the hooks of the third result from the plugin's current hooks file, which the installed arm already reads for its other advisories. No field is added to `state.json`, so the generation stays the same (GEN-01). The planner confirms that read before it plans the `info` task. If the installed arm cannot read the hooks file, the plan says so and shows the lines for a plugin that is not installed only.
+- The router is one total lookup table from each type that this extension runs to its executor (`Record<RunnableHandlerType, ...>`), not a `switch`, because the lint preset rejects a `switch` with one case. A new member of the set is still a compile error until its executor exists.
+- `http` on `SessionStart` is a hook of the third result, as `prompt` and `agent` are there. `mcp_tool` on `SessionStart` is a hook of the second result, because Claude Code's table takes it.
+- A plugin that is already installed with `--partial` only because of a hook of the third result stays partially installed until the user updates or reinstalls it. `apply` moves a plugin only when its supported set grows. This phase does not widen `apply`. `docs/hooks-compatibility.md` says so.
+- Success criterion 2 (a hook that hangs ends at its timeout) is already true for `command` hooks. The existing scenario in `features/hook/failures.feature` guards it, and unit tests pin the default of each type. No new scenario can fail without the change, so none is added for it.
+- Cucumber tables. Every hook run now carries `CLAUDE_CODE_CHILD_SESSION` and `CLAUDE_PID`, and the runs step shows every `CLAUDE_*` variable that a table leaves out. The tables state the two new columns, as they state `CLAUDECODE` today: one scripted edit adds them to each whole-runs table (about 221 header rows in 22 feature files). The runs step is not changed to hide them. The harness gets a `{pi pid}` token for the process id of a Pi that the scenario started.
+- `CLAUDE_EFFORT` for hooks has no value at the Pi levels `off` and `minimal`. The `${CLAUDE_EFFORT}` token of skills and commands maps those levels to `low`. `docs/env-vars.md` says that the two differ.
+
 ### Claude's Discretion
 
 - The names of the new modules, types, and functions, and how the router, the type table, and the timeout module are split into files, within the fallow zones and the complexity gates.
