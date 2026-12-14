@@ -5,14 +5,13 @@
 // and no stated `cwd`, so a search that ran would read an unstated boundary
 // member and fail where it happens. A delegating case reads `ctx.cwd` once and
 // is observed through the rows its one emission carries, because
-// `searchPlugins` is reached by direct import. `https.request` is replaced by
-// a counting trap, and every delegating case asserts zero calls (NFR-5,
-// D-PS-03). The rank order and the row shapes belong to
-// test/orchestrators/plugin/search.test.ts.
+// `searchPlugins` is reached by direct import. The rank order and the row
+// shapes belong to test/orchestrators/plugin/search.test.ts. The no-network
+// proof (NFR-5, D-PS-03) is the git-source scenario of
+// features/plugin/search.feature, with BLOCK F in eslint.config.js.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import https from "node:https";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -28,16 +27,10 @@ const SEARCH_USAGE = "Usage: /claude:plugin search <term>... [--scope user|proje
 
 /**
  * Records `tools` in the project scope, offering `code-review`, and `extras`
- * in the user scope, offering `reviewer`. Returns the working directory and
- * the count of `https.request` calls.
+ * in the user scope, offering `reviewer`. Returns the working directory.
  */
-async function seedSearchableScopes(
-  t: TestContext,
-): Promise<{ readonly cwd: string; readonly transportCalls: () => number }> {
+async function seedSearchableScopes(t: TestContext): Promise<string> {
   const { cwd } = await createHermeticEnvironment(t, "plugin-search-handler-");
-  const requestSpy = t.mock.method(https, "request", (): never => {
-    throw new Error("search must not open a network connection");
-  });
   for (const [scope, marketplace, plugin] of [
     ["project", "tools", "code-review"],
     ["user", "extras", "reviewer"],
@@ -62,7 +55,7 @@ async function seedSearchableScopes(
     });
   }
 
-  return { cwd, transportCalls: () => requestSpy.mock.callCount() };
+  return cwd;
 }
 
 for (const { args, refusal } of [
@@ -106,11 +99,11 @@ for (const { args, rows } of [
     rows: ["○ code-review@tools [project] v1.0.0 (available)", "", "Plugin search: 1 matched"],
   },
 ]) {
-  test(`D-PS-03: searches ${JSON.stringify(args)} offline and shows its matches`, async (t) => {
+  test(`SRCH-04: searches ${JSON.stringify(args)} and shows its matches`, async (t) => {
     // arrange
-    const workspace = await seedSearchableScopes(t);
+    const cwd = await seedSearchableScopes(t);
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
-      value: workspace.cwd,
+      value: cwd,
       reads: 1,
     });
     const searchHandler = makeSearchHandler();
@@ -120,16 +113,15 @@ for (const { args, rows } of [
 
     // assert
     assert.deepStrictEqual(notifications, [{ message: rows.join("\n") }]);
-    assert.strictEqual(workspace.transportCalls(), 0);
     verifyBoundary();
   });
 }
 
 test("SRCH-08: a state.json that does not parse rejects the command instead of showing no match", async (t) => {
   // arrange
-  const workspace = await seedSearchableScopes(t);
-  await writeFile(locationsFor("project", workspace.cwd).stateJsonPath, "{");
-  const { ctx, verifyBoundary } = createNotificationBoundary(0, { value: workspace.cwd, reads: 1 });
+  const cwd = await seedSearchableScopes(t);
+  await writeFile(locationsFor("project", cwd).stateJsonPath, "{");
+  const { ctx, verifyBoundary } = createNotificationBoundary(0, { value: cwd, reads: 1 });
   const searchHandler = makeSearchHandler();
 
   // act & assert
@@ -138,6 +130,5 @@ test("SRCH-08: a state.json that does not parse rejects the command instead of s
     assert.ok(error.cause instanceof SyntaxError);
     return true;
   });
-  assert.strictEqual(workspace.transportCalls(), 0);
   verifyBoundary();
 });
