@@ -11039,6 +11039,188 @@ test("WFLW-04: the state-only arm carries no advisory line, because it runs no d
 });
 
 // ---------------------------------------------------------------------------
+// HTYP-01 / D-RG1-02: the note for a hook whose type Claude Code does not run
+// on its event. Info reads it from the plugin's current hooks file, the file
+// the row already reads, so the note uses no network and no record field.
+// ---------------------------------------------------------------------------
+
+const PROMPT_HANDLER = { type: "prompt", prompt: "Check the session." };
+const SESSION_START_PROMPT_NOTE =
+  '    note: hook on SessionStart of type "prompt" will not run: ' +
+  "Claude Code does not run prompt hooks on SessionStart";
+const SESSION_START_STARTUP_PROMPT_NOTE =
+  '    note: hook on SessionStart (matcher "startup") of type "prompt" will not run: ' +
+  "Claude Code does not run prompt hooks on SessionStart";
+
+/** Seeds the not-installed path plugin `p` of the marketplace `mp` with `hooks`. */
+async function seedAvailableHooksPlugin(
+  home: string,
+  cwd: string,
+  hooks: Record<string, unknown>,
+): Promise<void> {
+  const mpRoot = await seedPathMarketplace({
+    scope: "user",
+    scopeRoot: path.join(home, ".pi", "agent"),
+    cwd,
+    mpName: "mp",
+    manifest: { name: "mp", plugins: [{ name: "p", source: "./p", version: "1.0.0" }] },
+    installablePluginDirs: ["p"],
+  });
+  await seedPluginFile(mpRoot, "p", "hooks/hooks.json", JSON.stringify({ hooks }));
+}
+
+test("HTYP-01: info on an available plugin notes its prompt hook on SessionStart", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedAvailableHooksPlugin(home, cwd, { SessionStart: [{ hooks: [PROMPT_HANDLER] }] });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      SessionStart",
+          SESSION_START_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HTYP-01: info names the matcher of a mismatched hook that has one", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedAvailableHooksPlugin(home, cwd, {
+      SessionStart: [{ matcher: "startup", hooks: [PROMPT_HANDLER] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      SessionStart",
+          SESSION_START_STARTUP_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HTYP-01: hook notes follow the skills path and workflow notes, in declaration order", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const mpRoot = await seedRootSourceEntry(
+      home,
+      cwd,
+      ["./skills/a", "./skills/missing"],
+      ["skills/a/SKILL.md"],
+    );
+    await seedWorkflowScripts(mpRoot, ".", { "helper.js": WORKFLOW_NO_META });
+    await seedPluginFile(
+      mpRoot,
+      ".",
+      "hooks/hooks.json",
+      JSON.stringify({
+        hooks: {
+          SessionStart: [
+            { hooks: [PROMPT_HANDLER] },
+            { matcher: "startup", hooks: [PROMPT_HANDLER] },
+          ],
+        },
+      }),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "root", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ root v1.0.0 (available)",
+          "    hooks:",
+          "      SessionStart",
+          "    skills: a",
+          "    note: skills path not found: skills/missing",
+          '    note: workflow script "helper.js" in "workflows" will not be installed: ' +
+            "helper.js declares no `meta`, so there is nothing to install",
+          SESSION_START_PROMPT_NOTE,
+          SESSION_START_STARTUP_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("WR-09 / HTYP-01: a plugin whose hooks all run gets no hook note and no notes line", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedAvailableHooksPlugin(home, cwd, {
+      SessionStart: [{ hooks: [{ type: "command", command: "true" }] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      SessionStart",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HTYP-01: an unavailable plugin gets no hook note", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange -- the prompt hook on UserPromptSubmit has no prompt, so the
+    // hooks file does not parse and the plugin resolves unavailable.
+    await seedAvailableHooksPlugin(home, cwd, {
+      SessionStart: [{ hooks: [PROMPT_HANDLER] }],
+      UserPromptSubmit: [{ hooks: [{ type: "prompt" }] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ p v1.0.0 (unavailable) {unsupported hooks}",
+          "    hooks:",
+          "      SessionStart",
+          "      UserPromptSubmit",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // WGATE-01 / WGATE-03: the engine-gate advisory on the read-only surface.
 //
 // A script the host engine will refuse is ADMITTED: the install writes its

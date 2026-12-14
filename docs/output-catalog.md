@@ -3349,7 +3349,7 @@ The plugin ships a workflow script that runs an agent type in the plugin's own n
 
 ### Info -- a hook Claude Code does not run on its event (D-RG1-02)
 
-The plugin is not installed, and its hooks file declares a hook whose handler type Claude Code does not run on that hook's event. The row shows one `note:` line for each such hook, after every component line, in the order the hooks file declares them. The line names the event, the matcher when the hook has one, the handler type, and the cause. The wording is in the future tense, because the hook is never staged. A `note:` line adds no reason and no reload hint, and the row stays severity `info`. `info` reads only the plugin's own files to find these hooks, so it uses no network.
+The plugin is not installed, and its hooks file declares a hook whose handler type Claude Code does not run on that hook's event. The row shows one `note:` line for each such hook, after every component line, in the order the hooks file declares them. The line names the event, the matcher when the hook has one, the handler type, and the cause. The wording is in the future tense, because the hook is never staged. No hook of this plugin runs, so the `hooks:` line lists each event that the hooks file declares, as `info` does for every plugin that stages no hooks file. A `note:` line adds no reason and no reload hint, and the row stays severity `info`. `info` reads only the plugin's own files to find these hooks, so it uses no network.
 
 <!-- catalog-state: available-with-hook-type-mismatch-note -->
 
@@ -3357,6 +3357,8 @@ The plugin is not installed, and its hooks file declares a hook whose handler ty
 ● community-mp [user] <no autoupdate>
   ○ session-helper v0.5.0 (available)
     Greets each new session.
+    hooks:
+      SessionStart
     skills: greet
     note: hook on SessionStart of type "prompt" will not run: Claude Code does not run prompt hooks on SessionStart
     note: hook on SessionStart (matcher "startup") of type "prompt" will not run: Claude Code does not run prompt hooks on SessionStart

@@ -274,6 +274,7 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           ],
           componentsResolved: true,
           components: {
+            hooks: [{ kind: "lenient", event: "SessionStart", supported: true }],
             skills: ["greet"],
           },
         },

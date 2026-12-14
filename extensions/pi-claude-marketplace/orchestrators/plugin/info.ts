@@ -145,11 +145,12 @@ import {
 } from "./info.messaging.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { mcpDependencyOf, recordMcpDependency } from "./mcp-verdict.ts";
-import { resolveDeclaredPluginVersion } from "./shared.ts";
+import { hookTypeMismatchText, resolveDeclaredPluginVersion } from "./shared.ts";
 
 import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
 import type {
   GitPluginRootResult,
+  MaterializablePlugin,
   RefusedListedSkillPath,
   ResolveContext,
   ResolvedPluginInstallable,
@@ -991,6 +992,8 @@ async function composeResolvedComponents(
     readonly hooksConfigPath?: string;
     /** D-PG4-01: carried by the materializable arms only. */
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
+    /** HTYP-01: carried by the materializable arms only. */
+    readonly hookTypeMismatches?: MaterializablePlugin["hookTypeMismatches"];
     /** D-PG10-06: carried by the materializable arms only. */
     readonly declaredUserConfig?: UserConfigSchema;
   },
@@ -1094,6 +1097,10 @@ async function composeResolvedComponents(
  * notes follow the workflow advisories. They are recomputed at every run and
  * never stored.
  *
+ * HTYP-01 / D-RG1-02: one note per hook whose type Claude Code does not run on
+ * its event comes last, in declaration order. Only the materializable arms
+ * carry the list, so an unavailable plugin gets no such note.
+ *
  * RMV-04: an installed row takes only `notes` from here, because its workflow
  * names come from its record.
  */
@@ -1106,6 +1113,7 @@ async function previewFileAdvisories(
       readonly workflows: readonly string[];
     };
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
+    readonly hookTypeMismatches?: MaterializablePlugin["hookTypeMismatches"];
   },
 ): Promise<{ readonly workflows: readonly string[]; readonly notes: readonly string[] }> {
   const workflows = await previewWorkflows(pluginRoot, resolved.componentPaths.workflows, {
@@ -1125,6 +1133,7 @@ async function previewFileAdvisories(
       ),
       ...workflows.warnings,
       ...workflowNotes,
+      ...(resolved.hookTypeMismatches ?? []).map((hook) => hookTypeMismatchText(hook)),
     ],
   };
 }

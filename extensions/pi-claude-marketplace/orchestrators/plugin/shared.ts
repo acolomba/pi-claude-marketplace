@@ -179,9 +179,15 @@ export function degradationFromEnable(
   };
 }
 
-type HookTypeMismatch = NonNullable<MaterializablePlugin["hookTypeMismatches"]>[number];
-
-function hookTypeMismatchText(hook: HookTypeMismatch): string {
+/**
+ * HTYP-01 / D-RG1-02: the one sentence for a hook whose type Claude Code does
+ * not run on its event, so the debug line of `logHookTypeMismatches` and the
+ * `info` note never word it differently: `hook on <event>[ (matcher "<m>")] of
+ * type "<t>" will not run: Claude Code does not run <t> hooks on <event>`.
+ */
+export function hookTypeMismatchText(
+  hook: NonNullable<MaterializablePlugin["hookTypeMismatches"]>[number],
+): string {
   const matcher = hook.matcher === "" ? "" : ` (matcher "${hook.matcher}")`;
   return (
     `hook on ${hook.event}${matcher} of type "${hook.handlerType}" will not run: ` +

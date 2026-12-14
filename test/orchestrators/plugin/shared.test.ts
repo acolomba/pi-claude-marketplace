@@ -28,6 +28,7 @@ import {
   keepLocalLayerTargets,
   loadTargetLayers,
   localOnlyMarketplaceRefusal,
+  hookTypeMismatchText,
   logHookTypeMismatches,
   MarketplaceNotAddedSignal,
   missIsNotInstalled,
@@ -3811,4 +3812,38 @@ describe("logHookTypeMismatches", () => {
       assert.deepStrictEqual(lines, []);
     });
   }
+});
+
+describe("hookTypeMismatchText", () => {
+  test("HTYP-01: words a hook without a matcher with no matcher part", () => {
+    // act
+    const text = hookTypeMismatchText({
+      event: "SessionStart",
+      matcher: "",
+      handlerType: "prompt",
+    });
+
+    // assert
+    assert.strictEqual(
+      text,
+      'hook on SessionStart of type "prompt" will not run: ' +
+        "Claude Code does not run prompt hooks on SessionStart",
+    );
+  });
+
+  test("HTYP-01: names the matcher after the event", () => {
+    // act
+    const text = hookTypeMismatchText({
+      event: "SessionStart",
+      matcher: "startup",
+      handlerType: "prompt",
+    });
+
+    // assert
+    assert.strictEqual(
+      text,
+      'hook on SessionStart (matcher "startup") of type "prompt" will not run: ' +
+        "Claude Code does not run prompt hooks on SessionStart",
+    );
+  });
 });
