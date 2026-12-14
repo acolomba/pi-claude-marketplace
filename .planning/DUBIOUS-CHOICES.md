@@ -568,3 +568,88 @@ The roadmap puts completions in Phase 3, which will add only its new flags.
 The order of equal matches ends with a compare of the raw marketplace
 name, so the order stays fixed even for `Tools` and `tools`. The roadmap
 did not ask for this.
+
+
+### P2-DC-19 (Medium): the JSON form splits matches and failed catalogs
+
+The JSON payload of a search has two lists: `plugins` (one entry per match,
+each with `marketplace` and `scope`) and `marketplaces` (only the catalogs
+that could not be read). This becomes a public contract once it ships, so
+it is costly to change later. The planner rated it costly and no checkpoint
+stopped the run, because the run is unattended.
+
+### P2-DC-20: where the new JSON kind sits in the schema
+
+The research said to add the `plugin-search` member last. The union ends
+with an inline `internal-error` object, so the plan puts the new member
+right after `prune-committed-warning`, and the docs section in the same
+place. Order has no effect on consumers.
+
+### P2-DC-21 (Medium): a failed catalog and no match
+
+When a catalog cannot be read and nothing else matches, the output is the
+failed row plus `Plugin search: 1 failure`, at error severity. The line
+`Plugin search: nothing matched.` prints only when every catalog was read.
+The decisions did not cover this case.
+
+### P2-DC-22: a match with no row is dropped
+
+The search shows only rows that `list` would compose. If the index names a
+plugin for which `list` composes no row, the search shows nothing for it.
+The known case is a plugin beside a failed user-scope catalog, where `list`
+shows no row either.
+
+### P2-DC-23: a state file that does not parse is a command error
+
+P2-DC-15 left two routes open. The plan takes the standard command error
+path: the terminal shows the error and JSON mode gets an `internal-error`
+payload. The search prints no result in that case.
+
+### P2-DC-24: the JSON docs counted the wrong number of kinds
+
+`docs/json-output.md` says "twenty-seven kind sections", but 25 exist. The
+plan corrects the sentence to "twenty-six" when it adds the search section.
+This fixes an old error in passing.
+
+### P2-DC-25: a new test fixture step for descriptions
+
+The scenarios need plugins with descriptions. The plan adds a new step,
+`offers these plugins with descriptions:`, and leaves the existing step
+alone, because the cucumber rules want a table parser that refuses an
+unknown or missing column.
+
+### P2-DC-26: a temporary dead-code exemption
+
+The match and rank module lands one plan before its first caller. The
+dead-code gate would refuse it, so `.fallowrc.json` gets a temporary entry
+for that one file, and the plan that adds the caller removes it. The
+project's conventions describe this route. A check in the later plan
+requires the config to equal its state before the phase.
+
+### P2-DC-27: two wide commits
+
+One commit adds the new output kind across 21 files, and one wires the
+command across 29 files. The gates force this: each closed list and its
+test must change together, or the commit hook fails. Review of these two
+commits will take longer than usual.
+
+### P2-DC-28: the first two plans share a wave
+
+The selector plan and the output-kind plan touch different files, so the
+full check runs once after both and not after each. If the check fails,
+either plan may be the cause.
+
+### P2-DC-29: plans accepted over their size estimate
+
+The plan checker found no blocker, and warned that three of the four plans
+are larger than the size target (up to 1.9 times). It named one optional
+split of the widest commit. The run kept the plans as cut, because the
+gates tie the files of each commit together and one commit per task is the
+rule here. If an executor runs out of room, the plan is split then.
+
+### P2-DC-30: small plan fixes made by hand
+
+After the check, the run edited the plans directly and did not send them
+back to the planner: the commit trailer (the plans named the wrong model),
+one statement about a failed catalog that was not exact, and a note on
+what to do if the dead-code gate reports a leftover export.
