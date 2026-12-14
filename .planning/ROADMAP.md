@@ -159,7 +159,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
   1. A plugin with a hook whose type its event does not take (a `prompt` hook on `SessionStart`, for example), or whose type this extension does not run yet, installs with that hook named in the install report and in `info`. The hook never runs, and no hook disappears without a report (HTYP-01).
   2. A `command` hook blocks a call, adds context, changes tool input, and fails exactly as before. A hook that hangs ends at its `timeout`, or at Claude Code's default for its type, and the turn goes on (HTYP-02).
   3. Every hook command sees `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDE_PID` (the id of the Pi process), in the synchronous lane and in the async-rewake lane. Pi's own `process.env` gains neither variable (HVAR-01).
-  4. When the session has an effort level that Claude Code names, a hook command sees `CLAUDE_EFFORT` with the value of the `effort.level` field of its stdin. No hook command sees `CLAUDE_CODE_SESSION_ATTENDED`, and `docs/env-vars.md` lists each of the four variables with its delivery or its reason (HVAR-02, HVAR-03).
+  4. When the session has an effort level that Claude Code names, a hook command sees `CLAUDE_EFFORT` with the value of the `effort.level` field of its stdin. The extension sets `CLAUDE_CODE_SESSION_ATTENDED` for no hook command (D-RG1-01), and `docs/env-vars.md` lists each of the four variables with its delivery or its reason (HVAR-02, HVAR-03).
   5. Each behavior of this phase that a user can see has a cucumber scenario that fails without the change.
 **Plans**: TBD
 
