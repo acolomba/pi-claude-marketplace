@@ -866,11 +866,7 @@ async function applyDependencyInstalls(
             result.postCommitWarnings.length > 0 && {
               postCommitWarnings: result.postCommitWarnings,
             }),
-          // The root's own degradation signals, gated on the member being the
-          // root exactly as `postCommitWarnings` is above --
-          // `InstallMissingDependencyOutcome` carries them only for the root's
-          // own ledger run, never per member.
-          ...(member.key === rootKey && installedRowDegradation(result)),
+          ...installedRowDegradation(member),
           // AFILE-04: the cascade's notices ride the root's row, like the
           // warnings above; the root is always a materialized member.
           ...(member.key === rootKey && carriedMcpConfigNotices(result)),

@@ -382,7 +382,7 @@ A handler has one of three results:
 
 A handler whose `type` is none of the five gets the second result, `{unsupported hooks}`. A newer Claude Code can run a type that this table does not know, so the plugin must not look fully installed.
 
-These rows carry `{hook type mismatch}`: install, a member of an install cascade, enable, update, import's enable row, and the install, enable, and backfill rows of `apply`. The reinstall row and import's install row do not carry it, as they do not carry `{orphan rewake}`. When `apply` installs a missing dependency, only the row of the plugin that needs it names the reason.
+These rows carry `{hook type mismatch}`: install, a member of an install cascade, enable, update, import's enable row, and the install, enable, and backfill rows of `apply`. The reinstall row and import's install row do not carry it, as they do not carry `{orphan rewake}`. When `apply` installs a missing dependency, each plugin that it installs names the reason on its own row.
 
 If you installed a plugin with `--partial` before this release only because of such a hook, it stays `(partially-installed)` until you update or reinstall it. `apply` moves a plugin only when its supported set grows, and the set of this plugin did not grow.
 

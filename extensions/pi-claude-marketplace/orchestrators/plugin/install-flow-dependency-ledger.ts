@@ -152,9 +152,10 @@ export interface InstallMissingDependencyOptions {
  *
  * SURF-05 / WARN-01 / HTYP-01: the `installed` arm inherits the root ledger
  * run's degradation signals from `LedgerDegradationSignals` rather than
- * declaring them, the same picked signals `PluginInstalledOutcome` carries, so
- * `apply.ts` stamps the root member's row exactly as `applyPluginInstalls`'s
- * success arm does. Each is omitted when the run did not raise it (NREG-01).
+ * declaring them, the same picked signals `PluginInstalledOutcome` carries.
+ * `apply.ts` reads each member's own signals instead, so every member row,
+ * the root's included, names what its own run raised. Each is omitted when
+ * the run did not raise it (NREG-01).
  */
 export type InstallMissingDependencyOutcome =
   | ({

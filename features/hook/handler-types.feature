@@ -139,3 +139,40 @@ Feature: Hook handler types
       | plugin status                  | installed                                                                                                                     |
       | plugin version                 | 1.0.0                                                                                                                         |
       | severity                       | info                                                                                                                          |
+
+  Scenario: Apply that installs a missing dependency names the hook type mismatch on the row of the closure member that has the hook
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   |              |
+      | lib  | 1.0.0   | bar          |
+      | bar  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   | bar          |
+      | bar  | 1.0.0   |              |
+    Given the published plugin "bar" of the marketplace "tools" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "SessionStart": [{ "hooks": [{ "type": "prompt", "prompt": "Check the session." }] }],
+          "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "true" }] }]
+        }
+      }
+      """
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons                                  | scope   | version |
+      | tools            | project           | bar@tools | bar  | installed | dependency installed, hook type mismatch | project | 1.0.0   |
+      | tools            | project           | lib@tools | lib  | installed | dependency installed                     | project | 1.0.0   |

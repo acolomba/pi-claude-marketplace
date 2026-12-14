@@ -6208,6 +6208,69 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
+  test("HTYP-01 / D-RG1-02: a hook type mismatch on a closure member other than the missing dependency names the mismatch on that member's row only", async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "dependency-reload-member-mismatch");
+    const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+      "deploy-kit": { dependencies: ["secrets-vault"], skill: "clean" },
+      "secrets-vault": { dependencies: ["crypto-core"], skill: "clean" },
+      "crypto-core": { hookTypeMismatchHooks: true, skill: "clean" },
+    });
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({
+        marketplaces: { mp: { source: marketplaceRoot } },
+        plugins: { "deploy-kit@mp": {} },
+      }),
+    );
+    await seedState(project, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {
+        mp: marketplaceRecord({
+          cwd,
+          scope: "project",
+          marketplace: "mp",
+          rawSource: marketplaceRoot,
+          manifestPath,
+          marketplaceRoot,
+          plugins: {
+            "deploy-kit": pluginRecord({
+              supported: ["skills"],
+              pluginRoot: path.join(marketplaceRoot, "plugins", "deploy-kit"),
+            }),
+          },
+        }),
+      },
+    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps, clonedUrls } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n" +
+          "  ● crypto-core v1.0.0 (installed) {dependency installed, hook type mismatch}\n" +
+          "  ● secrets-vault v1.0.0 (installed) {dependency installed}\n" +
+          "\n" +
+          "Reconcile: 2 successes\n" +
+          "\n" +
+          "/reload to pick up changes",
+      },
+    ]);
+    assert.deepStrictEqual(clonedUrls(), []);
+    verifyBoundary();
+  });
+
   test("TAGS-02: a missing dependency that falls back to its current copy carries the token onto its row", async (t) => {
     // arrange -- deploy-kit declares secrets-vault with a REAL version
     // constraint (not the bare-token default, which is unconstrained and
