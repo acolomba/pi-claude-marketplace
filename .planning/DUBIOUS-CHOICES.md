@@ -704,3 +704,81 @@ note that `list` may print under such a header is not printed.
 The new JSON kind sits in the middle of the schema's list, so five
 existing tests that read schema members by position now read the next
 position. No expectation changed.
+
+### P2-DC-38: an index that does not open is silent to the user
+
+When a marketplace's search index cannot be opened, the search checks
+every entry of the catalog it loaded instead, so the result is the same.
+The failure goes only to the debug log (category `search-index`). The
+user sees no warning that the fast path was skipped.
+
+### P2-DC-39: the decision rows cite log IDs
+
+The new D-PS-02 and D-PS-03 rows in `.planning/PROJECT.md` cite P2-DC-07
+and SIDX-01, in the style of the D-PS-01 row. P2-DC IDs live in this log,
+which is not a permanent record, so the rows may need rewording when the
+milestone is archived.
+
+### P2-DC-40: a test table learned that search takes many words
+
+`test/edge/register.test.ts` runs a "one word too many" refusal case for
+every command. For `search` an extra word is another term, so its row
+has a new `variadic` flag that skips only that case.
+
+### P2-DC-41: source before tests in the widest commit
+
+In the commit that adds the command, the executor wrote the source
+before the tests, against the test-first rule. It then showed the tests
+and scenarios fail without the route. The commit is one unit either way.
+
+### P2-DC-42: the JSON in the executor's report was not captured live
+
+The sample JSON payload in the executor's report was put together from
+the code, not captured from a run. The cucumber scenarios do check the
+real payload's fields in Pi's JSON mode.
+
+### P2-DC-43: the second test profile runs none of the search scenarios
+
+The cucumber suite runs twice, once per MCP implementation. The second
+run (`builtin`) selects only scenarios tagged for MCP. The search
+scenarios are not about MCP, and the project's cucumber rules forbid such
+a tag on them, so that run executes none of them. The search is tested
+under the first profile only. This is how every non-MCP command is
+tested here, so nothing was changed.
+
+### P2-DC-44: a git-source row is checked without a version column
+
+The scenario for a git-source plugin with no clone leaves the `version`
+column out of its table, because that row has no version. The step still
+fails if a version appears.
+
+### P2-DC-45: descriptions in test fixtures go to the catalog only
+
+The new fixture step writes a plugin's description to the marketplace
+catalog entry and not to the plugin's own `plugin.json`. The search
+reads the catalog, so this is what it needs.
+
+### P2-DC-46 (Medium): an apostrophe changes the search terms
+
+The command line splitter that every command shares reads `'` as a quote
+and does not report a quote left open. So `search don't` searches for
+`dont`, and `search it's broken` searches for the one term `its broken`.
+The user gets "nothing matched" and no error. The code review raised
+this (WR-03). The run did not change it, because the splitter belongs to
+every command and the decisions say that quotes make one term. A fix
+would be an error for an unclosed quote, in all commands. Backlog
+candidate.
+
+### P2-DC-47: Greek final sigma
+
+`ΟΔΟΣ` does not match `ΟΔΟΣΑ`, because lowercasing turns a final sigma
+into a different letter. This follows the recorded rule (lowercase, then
+compare), and the index agrees. Left as it is (review IN-02).
+
+### P2-DC-48: a plugin matched only by its description can be missed when its project catalog is unreadable
+
+A plugin installed in the project scope, whose project catalog copy does
+not load, matches by name only. A term that is only in its description
+finds nothing for it, even though `list` shows the installed row. The
+fix of review finding WR-01 makes the search show nothing there, where
+before it showed a wrong `(available)` row.
