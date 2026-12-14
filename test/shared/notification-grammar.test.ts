@@ -2400,6 +2400,54 @@ for (const { name, envelope, expectedText } of [
     expectedText: "body\n\nPlugin update: 2 updated",
   },
   {
+    name: "SRCH-09: the matches a search leaves out after the matched count",
+    envelope: {
+      severity: "info",
+      needsReload: false,
+      needsApply: false,
+      noOp: false,
+      tally: {
+        label: "Plugin search",
+        failures: 0,
+        warnings: 0,
+        success: { count: 57, verb: "matched", omitted: 37 },
+      },
+    },
+    expectedText: "body\n\nPlugin search: 57 matched, 37 not shown",
+  },
+  {
+    name: "SRCH-09: the matches a search leaves out after a failed catalog and the matched count",
+    envelope: {
+      severity: "info",
+      needsReload: false,
+      needsApply: false,
+      noOp: false,
+      tally: {
+        label: "Plugin search",
+        failures: 1,
+        warnings: 0,
+        success: { count: 57, verb: "matched", omitted: 37 },
+      },
+    },
+    expectedText: "body\n\nPlugin search: 1 failure, 57 matched, 37 not shown",
+  },
+  {
+    name: "SRCH-09: no not-shown part for a search that is not cut",
+    envelope: {
+      severity: "info",
+      needsReload: false,
+      needsApply: false,
+      noOp: false,
+      tally: {
+        label: "Plugin search",
+        failures: 0,
+        warnings: 0,
+        success: { count: 2, verb: "matched" },
+      },
+    },
+    expectedText: "body\n\nPlugin search: 2 matched",
+  },
+  {
     name: "failures only",
     envelope: {
       severity: "info",

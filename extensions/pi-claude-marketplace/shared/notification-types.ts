@@ -1392,7 +1392,12 @@ export interface PluginSearchMessage {
   readonly marketplaces: readonly MarketplaceNotificationMessage[];
   readonly label?: string;
   readonly cardinality?: "single" | "plural";
-  readonly tally?: { readonly verb: string; readonly count: number };
+  readonly tally?: {
+    readonly verb: string;
+    readonly count: number;
+    /** SRCH-09: the matches that the limit left out, set only when the list is cut. */
+    readonly omitted?: number;
+  };
 }
 
 /** Complete discriminated union accepted by the notification dispatcher. */

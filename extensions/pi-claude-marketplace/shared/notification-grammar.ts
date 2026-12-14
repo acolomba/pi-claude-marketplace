@@ -13,6 +13,7 @@ import type {
   ResolvedRawSurface,
   ResolvedRow,
   ResolvedTally,
+  ResolvedTallySuccess,
   RowHint,
 } from "./notification-resolve.ts";
 import type {
@@ -1379,16 +1380,20 @@ function tallySentence(tally: ResolvedTally | undefined): string {
   }
 
   if (tally.success !== undefined) {
-    // UGRM-02: a verb has no plural-s (`1 updated`, `2 updated`).
-    const { count, verb } = tally.success;
-    parts.push(
-      verb === undefined
-        ? tallyCategory(count, "success", "successes")
-        : tallyCategory(count, verb, verb),
-    );
+    parts.push(...successParts(tally.success));
   }
 
   return `${tally.label}: ${parts.join(", ")}`;
+}
+
+/** The success part of a tally sentence, then the SRCH-09 `<n> not shown` part. */
+function successParts({ count, verb, omitted }: ResolvedTallySuccess): string[] {
+  // UGRM-02: a verb has no plural-s (`1 updated`, `2 updated`).
+  const success =
+    verb === undefined
+      ? tallyCategory(count, "success", "successes")
+      : tallyCategory(count, verb, verb);
+  return omitted === undefined ? [success] : [success, `${omitted} not shown`];
 }
 
 /**

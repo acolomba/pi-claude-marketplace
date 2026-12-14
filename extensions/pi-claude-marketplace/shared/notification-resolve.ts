@@ -74,6 +74,8 @@ import type {
 export interface ResolvedTallySuccess {
   readonly count: number;
   readonly verb?: string;
+  /** SRCH-09: the matches a cut search list left out. */
+  readonly omitted?: number;
 }
 
 /**
@@ -132,7 +134,7 @@ interface TallySource {
   readonly label?: string;
   readonly cardinality?: "single" | "plural";
   readonly marketplaces: readonly MarketplaceNotificationMessage[];
-  readonly tally?: { readonly verb: string; readonly count: number };
+  readonly tally?: { readonly verb: string; readonly count: number; readonly omitted?: number };
 }
 
 /**
@@ -241,9 +243,13 @@ function resolveTallySuccess(
     // realized transitions only, and a count of 0 contributes nothing: the
     // never-silent no-op headline is the orchestrator's job, so a failure-only
     // cascade stays e.g. `1 failure`.
-    return message.tally.count > 0
-      ? { count: message.tally.count, verb: message.tally.verb }
-      : undefined;
+    const { count, verb, omitted } = message.tally;
+    if (count <= 0) {
+      return undefined;
+    }
+
+    // SRCH-09: a list that is not cut reports no omitted count.
+    return omitted !== undefined && omitted > 0 ? { count, verb, omitted } : { count, verb };
   }
 
   // OUT-03 / OUT-06 / D-03: the default success count covers OPERATION rows.
