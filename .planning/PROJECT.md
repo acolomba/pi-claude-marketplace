@@ -38,6 +38,9 @@ every marketplace catalog and every installed plugin.
   description. A quoted term matches a string with spaces as an exact phrase.
 - Ranking: a match in the name beats a match in the description, and a whole
   word beats a substring.
+- A row limit with a `--limit <n>` flag, and the status filters of `list`
+  (`--installed`, `--available`, `--unavailable`, `--partial`, `--remote`).
+  Both were added on 2026-12-13 when the requirements were scoped.
 - An index of plugin names and descriptions, built with an established
   TypeScript library and brought up to date whenever the marketplace copy
   changes.
