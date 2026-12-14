@@ -230,3 +230,138 @@ Feature: Plugin search
       | marketplace | id                | name        | status    | reasons | scope | version | description                                                                      |
       | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   | Reviews every pull request for style, tests, and documentation before it merges |
       | tools       | reviewer@tools    | reviewer    | available |         | user  | 1.0.0   | Checks style                                                                     |
+
+  Scenario: Matches from two marketplaces in both scopes form one ranked list
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name        | version |
+      | lint        | 1.0.0   |
+      | code-review | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name        | version |
+      | review-bot  | 1.0.0   |
+      | code-review | 2.0.0   |
+    Given the marketplace "extras" is added to the project scope
+    When the user runs "/claude:plugin search review"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 3             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                 | name        | status    | reasons | scope   | version |
+      | extras      | code-review@extras | code-review | available |         | project | 2.0.0   |
+      | tools       | code-review@tools  | code-review | available |         | user    | 1.0.0   |
+      | extras      | review-bot@extras  | review-bot  | available |         | project | 1.0.0   |
+
+  Scenario: An installed plugin shows the status that list gives it
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name     | version |
+      | alphabet | 1.0.0   |
+      | alpha    | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install alpha@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name     | version |
+      | alphabet | 1.0.0   |
+      | alpha    | 2.0.0   |
+    When the user runs "/claude:plugin search alpha"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id             | name     | status     | reasons | scope   | version |
+      | tools       | alpha@tools    | alpha    | upgradable |         | project | 1.0.0   |
+      | tools       | alphabet@tools | alphabet | available  |         | project | 1.0.0   |
+
+  Scenario: A git-source plugin with no clone shows as remote, and the git host receives no request (SRCH-07, NFR-5)
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search ghp"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 1             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id        | name | status | reasons | scope |
+      | tools       | ghp@tools | ghp  | remote |         | user  |
+    Then the git host receives no request
+
+  Scenario: The scope flag keeps the rows of that scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name        | version |
+      | code-review | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name       | version |
+      | review-bot | 1.0.0   |
+    Given the marketplace "extras" is added to the project scope
+    When the user runs "/claude:plugin search review --scope project"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 1             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                | name       | status    | reasons | scope   | version |
+      | extras      | review-bot@extras | review-bot | available |         | project | 1.0.0   |
+
+  Scenario: An unreadable catalog shows as failed after the matches of a good one
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name        | version |
+      | code-review | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "broken" is published as a dir source
+    Given the marketplace "broken" offers these plugins:
+      | name   | version |
+      | review | 1.0.0   |
+    Given the marketplace "broken" is added to the user scope
+    Given the manifest of the marketplace "broken" is no longer valid json
+    When the user runs "/claude:plugin search review"
+    Then the result has these fields:
+      | kind                | plugin-search                       |
+      | severity            | error                               |
+      | needs reload        | false                               |
+      | summary             | A marketplace operation has failed. |
+      | tally label         | Plugin search                       |
+      | tally failures      | 1                                   |
+      | tally warnings      | 0                                   |
+      | tally success count | 1                                   |
+      | tally success verb  | matched                             |
+    Then the result lists these plugins:
+      | marketplace | id                | name        | status    | reasons | scope | version |
+      | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   |
+    Then the result lists these marketplaces:
+      | name   | scope | status |
+      | broken | user  | failed |
