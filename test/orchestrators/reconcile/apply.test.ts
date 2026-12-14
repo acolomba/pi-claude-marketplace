@@ -1118,6 +1118,10 @@ describe("applyReconcile", () => {
       assert.deepStrictEqual(await retryTree(project.scopeRoot), [
         "claude-plugins.json",
         "pi-claude-marketplace/",
+        "pi-claude-marketplace/cache/",
+        "pi-claude-marketplace/cache/search/",
+        "pi-claude-marketplace/cache/search/alfa-mp.json",
+        "pi-claude-marketplace/cache/search/zulu-mp.json",
         "pi-claude-marketplace/state.json",
       ]);
       assert.deepStrictEqual(clonedUrls(), []);
@@ -4327,12 +4331,18 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(await retryTree(project.scopeRoot), [
       "claude-plugins.json",
       "pi-claude-marketplace/",
+      "pi-claude-marketplace/cache/",
+      "pi-claude-marketplace/cache/search/",
+      "pi-claude-marketplace/cache/search/p-mp.json",
       "pi-claude-marketplace/state.json",
       "unrelated.txt",
     ]);
     assert.deepStrictEqual(await retryTree(user.scopeRoot), [
       "claude-plugins.json",
       "pi-claude-marketplace/",
+      "pi-claude-marketplace/cache/",
+      "pi-claude-marketplace/cache/search/",
+      "pi-claude-marketplace/cache/search/u-mp.json",
       "pi-claude-marketplace/state.json",
       "unrelated.txt",
     ]);

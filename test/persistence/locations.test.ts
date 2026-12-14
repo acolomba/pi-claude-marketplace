@@ -49,6 +49,7 @@ const LOCATION_KEYS = [
   "sourceBackupDir",
   "pluginCloneBackupDir",
   "pluginCacheFile",
+  "searchIndexFile",
   "workflowArtifactPath",
 ] as const;
 
@@ -286,6 +287,7 @@ test("returns every safe derived path inside its exact scope root", async () => 
       "0123456789ab-abcdef012345",
     ),
     pluginCache: path.join(extensionRoot, "cache", "plugins", "market-zeta.json"),
+    searchIndex: path.join(extensionRoot, "cache", "search", "market-zeta.json"),
   };
   const expectedRelativePaths = {
     pluginData: path.join("market-alpha", "plugin-one"),
@@ -298,6 +300,7 @@ test("returns every safe derived path inside its exact scope root", async () => 
     sourceBackup: "market.eta",
     pluginCloneBackup: "0123456789ab-abcdef012345",
     pluginCache: path.join("plugins", "market-zeta.json"),
+    searchIndex: path.join("search", "market-zeta.json"),
   };
 
   // act
@@ -312,6 +315,7 @@ test("returns every safe derived path inside its exact scope root", async () => 
     sourceBackup: await locations.sourceBackupDir("market.eta"),
     pluginCloneBackup: await locations.pluginCloneBackupDir("0123456789ab-abcdef012345"),
     pluginCache: await locations.pluginCacheFile("market-zeta"),
+    searchIndex: await locations.searchIndexFile("market-zeta"),
   };
   const relativePaths = {
     pluginData: path.relative(locations.dataRoot, paths.pluginData),
@@ -336,6 +340,7 @@ test("returns every safe derived path inside its exact scope root", async () => 
       paths.pluginCloneBackup,
     ),
     pluginCache: path.relative(locations.cacheDir, paths.pluginCache),
+    searchIndex: path.relative(locations.cacheDir, paths.searchIndex),
   };
 
   // assert
@@ -427,6 +432,14 @@ for (const { title, parentFor, linkSegments, childSegments, invoke, label } of [
     childSegments: ["plugins", "market.json"],
     invoke: (locations: ScopedLocations) => locations.pluginCacheFile("market"),
     label: "pluginCacheFile(market)",
+  },
+  {
+    title: "search index refuses a symlinked intermediate directory",
+    parentFor: (locations: ScopedLocations) => locations.cacheDir,
+    linkSegments: ["search"],
+    childSegments: ["search", "market.json"],
+    invoke: (locations: ScopedLocations) => locations.searchIndexFile("market"),
+    label: "searchIndexFile(market)",
   },
 ] as const) {
   test(title, async (t) => {
@@ -602,6 +615,17 @@ for (const {
     expectedErrorName: "Error",
     expectedErrorMessage: (_extensionRoot: string, name: string) =>
       `pluginCacheFile marketplace name "${name}" "${name}" must not contain path separators.`,
+  },
+  {
+    title: "rejects the alternate platform separator beside a safe search index path",
+    safeName: "alternate-separator",
+    unsafeName: alternateSeparatorName,
+    invoke: (locations: ScopedLocations, name: string) => locations.searchIndexFile(name),
+    expectedSafePath: (extensionRoot: string, name: string) =>
+      path.join(extensionRoot, "cache", "search", `${name}.json`),
+    expectedErrorName: "Error",
+    expectedErrorMessage: (_extensionRoot: string, name: string) =>
+      `searchIndexFile marketplace name "${name}" "${name}" must not contain path separators.`,
   },
   {
     title: "rejects a control character beside an adjacent safe plugin path",

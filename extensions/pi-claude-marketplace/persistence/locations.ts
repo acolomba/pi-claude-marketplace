@@ -207,6 +207,13 @@ export interface ScopedLocations {
    */
   pluginCacheFile(marketplace: string): Promise<string>;
   /**
+   * SIDX-02 / NFR-10: returns `<cacheDir>/search/<marketplace>.json` after
+   * `assertSafeName` + `assertPathInside` containment checks. The search
+   * index store in `persistence/search-index-io.ts` reads and writes it. The
+   * file can be deleted at any time and is rebuilt from the catalog.
+   */
+  searchIndexFile(marketplace: string): Promise<string>;
+  /**
    * SC-7 / D-15 / NFR-10 / WPTH-04: returns
    * `<workflowsSavedDir>/<generatedName>.json` after `assertSafeName` +
    * `assertPathInside` containment checks. The SOLE sanctioned composer of a
@@ -428,6 +435,13 @@ export function locationsFor(scope: Scope, cwd: string): ScopedLocations {
       assertSafeName(marketplace, `pluginCacheFile marketplace name "${marketplace}"`);
       const candidate = path.join(cacheDir, "plugins", `${marketplace}.json`);
       await assertPathInside(cacheDir, candidate, `pluginCacheFile(${marketplace})`);
+      return candidate;
+    },
+
+    async searchIndexFile(marketplace: string): Promise<string> {
+      assertSafeName(marketplace, `searchIndexFile marketplace name "${marketplace}"`);
+      const candidate = path.join(cacheDir, "search", `${marketplace}.json`);
+      await assertPathInside(cacheDir, candidate, `searchIndexFile(${marketplace})`);
       return candidate;
     },
 
