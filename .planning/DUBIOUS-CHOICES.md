@@ -540,3 +540,31 @@ central 900-line module; `list`'s tests and scenarios guard it.
 A match is a whole word when the characters around it are not letters or
 digits. Hyphens and underscores split words, so `review` is a whole word
 in `code-review` and `code_review`.
+
+### P2-DC-15: errors other than a bad catalog
+
+`list` turns an unexpected failure (for example a `state.json` that does
+not parse) into a failed row named `(list)`. The flat search output has no
+natural place for such a row. The plan may let the failure go to the
+standard command error path instead. Either way it shows as an error.
+
+### P2-DC-16 (Medium, inherited): catalog text is printed as it is
+
+`list` prints a plugin's name and description from a third-party catalog
+without removing terminal control characters. The search prints the same
+text the same way. A hostile catalog could put escape sequences on the
+terminal. This is an existing gap, not a new one, and the run did not fix
+it, because the fix belongs to `list` and `search` together. It is a
+candidate for the backlog.
+
+### P2-DC-17: completion of search and --scope arrives in this phase
+
+A test gate requires every routed command to be in the flag catalog. So
+`search` completes as a command name and `search -` offers `--scope` now.
+The roadmap puts completions in Phase 3, which will add only its new flags.
+
+### P2-DC-18: two marketplace names that differ only in case
+
+The order of equal matches ends with a compare of the raw marketplace
+name, so the order stays fixed even for `Tools` and `tools`. The roadmap
+did not ask for this.

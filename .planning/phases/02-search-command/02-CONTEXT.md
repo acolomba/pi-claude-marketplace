@@ -68,6 +68,18 @@ The run was autonomous. Each decision below that a reviewer may want to reverse 
 - These scenarios are also the committed proof that the index file format and MiniSearch load under real Pi (carried over from Phase 1).
 - A fixture needs plugin descriptions. Extend the `offers these plugins:` table with an optional `description` column, or use the existing `publishes this manifest:` step; the planner chooses under the `cucumber` skill.
 
+### Settled after research (2026-12-14)
+- The shared row source is `loadPluginListPayload` with one optional selection callback, called before any row of a marketplace record is composed. `list`, `browse`, and the LLM list tool pass none. Under `--scope`, the search's selection is empty for the other scope, so nothing is opened or composed there.
+- The search opens the index only after `list`'s loader has read the catalog. When the index does not open, the search checks every entry of the loaded catalog instead, so a catalog that `list` shows as good never fails in `search`.
+- Tie order: the name step of `shared/compare-name-scope.ts` becomes its own export and orders the plugin name, then the marketplace name; then scope, `project` first; then the plugin name and the marketplace name by code unit.
+- No term: `search requires at least one <term>.`, after `info`'s message.
+- The flag catalog gate makes `search` a catalog verb now, so `search` completes at the top level and `search -` offers `--scope` in this phase. Phase 3 adds only its own flags.
+- The test that gives every verb a surplus argument cannot hold a verb with free words. It gains a marker for such a verb; it is not weakened for the others.
+- A failure that is not a catalog failure (for example a `state.json` that does not parse) must reach the user as an error and never as an empty result. The planner follows `list`'s report where the flat kind can carry it, and the command error path otherwise, with a unit test either way (P2-DC-15).
+- The D-PS-03 row says that a search sends no network request and may write the scope's search index cache file, which is inside containment (NFR-10).
+- Phase 3 can rank before it composes without a new design: one pass with a selection that records the matches and selects nothing, then a second pass that selects only the rows to show.
+- Catalog names and descriptions reach the terminal as `list` prints them: no control characters are stripped today. The search inherits this and does not change it (P2-DC-16).
+
 ### Decided autonomously
 - [Kind] Q: "Reuse the cascade with one block per marketplace?" → Selected: "No, a new flat kind" — the operator asked for one ranked list across marketplaces, and blocks would regroup it.
 - [Rank] Q: "Does a whole word in the description beat a substring in the name?" → Selected: "No" — the operator's order names the field first.
