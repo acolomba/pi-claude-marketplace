@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 01
 current_phase_name: Hook Runtime Foundation
 status: executing
-stopped_at: Completed 01-02-PLAN.md
-last_updated: "2026-12-14T17:55:51.711Z"
+stopped_at: Completed 01-03-PLAN.md
+last_updated: "2026-12-14T18:14:31.324Z"
 last_activity: 2026-12-14
-last_activity_desc: Plan 01-02 complete (hook handler types)
-state_head: 263dea2a9a2ce9b26b70fea2f22fa4bba689a5b5
+last_activity_desc: Plan 01-03 complete (hook type mismatch reason)
+state_head: ad6d8649e7b89afe23dc448a65f679a7bc7d5de1
 progress:
   total_phases: 17
   completed_phases: 0
   total_plans: 11
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (Hook Runtime Foundation) — EXECUTING
-Plan: 3 of 11
-Status: Executing Phase 01
-Last activity: 2026-12-14 — Plan 01-02 complete (hook handler types)
+Plan: 4 of 11
+Status: Ready to execute
+Last activity: 2026-12-14 — Plan 01-03 complete (hook type mismatch reason)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -806,6 +806,7 @@ archived milestone artifacts.
 | Phase 01 P08 | 20 min | 3 tasks | 5 files |
 | Phase 01 P01 | 28 min | 2 tasks | 37 files |
 | Phase 01 P02 | 18 min | 3 tasks | 11 files |
+| Phase 01 P03 | 16 min | 2 tasks | 16 files |
 
 ## Decisions
 
@@ -1044,6 +1045,8 @@ archived milestone artifacts.
 - [Phase 01]: A type-mismatch hook handler goes to the partition mismatched list, so the staged hooks value and the dropped list both leave it out (HTYP-01, D-RG1-02)
 - [Phase 01]: A hook handler type outside Claude Code five types stays a dropped handler with {unsupported hooks}; flagged for maintainer review
 - [Phase 01]: mcp_tool on SessionStart classifies as not yet, not a type mismatch
+- [Phase 01]: hook type mismatch is a ContentReason and a command-private reason, not a FailureReason (D-RG1-02)
+- [Phase 01]: The info catalog state for a hook type mismatch shows a plugin whose every hook is mismatched, so it has no hooks: line; 01-08 renders it byte for byte
 
 ### mcp-4 decisions
 
@@ -1449,8 +1452,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-14T17:55:51.562Z
-Stopped at: Completed 01-02-PLAN.md
+Last session: 2026-12-14T18:14:31.179Z
+Stopped at: Completed 01-03-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
