@@ -71,3 +71,162 @@ Feature: Plugin search
       | search              | search requires at least one <term>.   |
       | search review ''    | Search term must not be empty.         |
       | search review --bad | Unknown flag: "--bad".                 |
+
+  Scenario: A term matches the name or the description, with case ignored
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with descriptions:
+      | name        | version | description     |
+      | linter      | 1.0.0   | A Review helper |
+      | deploy      | 1.0.0   | Ships builds    |
+      | code-review | 1.0.0   | Checks diffs    |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search REVIEW"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                | name        | status    | reasons | scope | version | description     |
+      | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   | Checks diffs    |
+      | tools       | linter@tools      | linter      | available |         | user  | 1.0.0   | A Review helper |
+
+  Scenario: Every term must match
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with descriptions:
+      | name        | version | description           |
+      | reviewer    | 1.0.0   | Reviews commits       |
+      | lint        | 1.0.0   | Checks pull requests  |
+      | code-review | 1.0.0   | Reviews pull requests |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search review pull"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 1             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                | name        | status    | reasons | scope | version | description           |
+      | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   | Reviews pull requests |
+
+  Scenario: A quoted phrase is one term
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with descriptions:
+      | name        | version | description           |
+      | merger      | 1.0.0   | Requests a pull       |
+      | lint        | 1.0.0   | Checks pull requests  |
+      | code-review | 1.0.0   | Reviews pull requests |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs '/claude:plugin search "pull requests"'
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                | name        | status    | reasons | scope | version | description           |
+      | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   | Reviews pull requests |
+      | tools       | lint@tools        | lint        | available |         | user  | 1.0.0   | Checks pull requests  |
+
+  Scenario: Matches rank by field and by whole word, and equal matches follow the plugin name (RANK-02, RANK-03, RANK-04)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with descriptions:
+      | name        | version | description     |
+      | docs        | 1.0.0   | Previews pages  |
+      | linter      | 1.0.0   | A review helper |
+      | reviewer    | 1.0.0   | Checks style    |
+      | deploy      | 1.0.0   | Ships builds    |
+      | code-review | 1.0.0   | Checks diffs    |
+      | api-review  | 1.0.0   | Checks APIs     |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search review"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 5             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                | name        | status    | reasons | scope | version | description     |
+      | tools       | api-review@tools  | api-review  | available |         | user  | 1.0.0   | Checks APIs     |
+      | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   | Checks diffs    |
+      | tools       | reviewer@tools    | reviewer    | available |         | user  | 1.0.0   | Checks style    |
+      | tools       | linter@tools      | linter      | available |         | user  | 1.0.0   | A review helper |
+      | tools       | docs@tools        | docs        | available |         | user  | 1.0.0   | Previews pages  |
+
+  Scenario: A search with no match says so
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | deploy | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search zzz" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Plugin search: nothing matched.
+      """
+
+  Scenario: Pi's terminal shows each match with its scope and description, then the failed catalog and the tally
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with descriptions:
+      | name        | version | description                                                                      |
+      | reviewer    | 1.0.0   | Checks style                                                                     |
+      | code-review | 1.0.0   | Reviews every pull request for style, tests, and documentation before it merges |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "broken" is published as a dir source
+    Given the marketplace "broken" offers these plugins:
+      | name   | version |
+      | deploy | 1.0.0   |
+    Given the marketplace "broken" is added to the user scope
+    Given the manifest of the marketplace "broken" is no longer valid json
+    When the user runs "/claude:plugin search review" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Error: A marketplace operation has failed.
+
+      ○ code-review@tools [user] v1.0.0 (available)
+          Reviews every pull request for style, tests, and documentation ...
+      ○ reviewer@tools [user] v1.0.0 (available)
+          Checks style
+
+      ⊘ broken [user] (failed)
+
+      Plugin search: 1 failure, 2 matched
+      """
+
+  Scenario: Pi's JSON mode gives the plugin-search payload
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with descriptions:
+      | name        | version | description                                                                      |
+      | reviewer    | 1.0.0   | Checks style                                                                     |
+      | code-review | 1.0.0   | Reviews every pull request for style, tests, and documentation before it merges |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search review" in pi's json mode
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                | name        | status    | reasons | scope | version | description                                                                      |
+      | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   | Reviews every pull request for style, tests, and documentation before it merges |
+      | tools       | reviewer@tools    | reviewer    | available |         | user  | 1.0.0   | Checks style                                                                     |
