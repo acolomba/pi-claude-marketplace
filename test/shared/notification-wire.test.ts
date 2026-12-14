@@ -946,6 +946,22 @@ test("D-PG10-06: accepts the options not set reason on a partially-available row
   assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
 });
 
+test("D-RG1-02: accepts the hook type mismatch reason on an installed row", () => {
+  // arrange
+  const payload = cascadePayloadWith({
+    ...failedRow(),
+    status: "installed",
+    reasons: ["hook type mismatch"],
+  });
+  const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+  // act
+  const valid = validator.Check(payload);
+
+  // assert
+  assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
+});
+
 for (const status of ["will add", "will remove"]) {
   test(`D-20: accepts a pending cascade whose marketplace status is ${status}`, () => {
     // arrange

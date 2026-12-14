@@ -320,6 +320,8 @@ const EXPECTED_REASONS = [
   "options not set",
   // D-SG-07: a git-source operation found no usable git on PATH.
   "git missing",
+  // D-RG1-02: a hook whose type its event does not take in Claude Code.
+  "hook type mismatch",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [

@@ -184,6 +184,7 @@ const EXPECTED_REASONS = [
   "requires builtin mcp",
   "options not set",
   "git missing",
+  "hook type mismatch",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [

@@ -123,6 +123,7 @@ const REASON_ENROLLMENT: Record<Reason, true> = {
   "requires builtin mcp": true,
   "options not set": true,
   "git missing": true,
+  "hook type mismatch": true,
 };
 
 const STATUS_TOKEN_ENROLLMENT: Record<StatusToken, true> = {
@@ -230,7 +231,7 @@ const NOTIFICATION_KIND_ENROLLMENT: Record<
   "reconcile-applied-cascade": true,
 };
 
-test("OUT-08: Reason is the closed 82-entry reason set", () => {
+test("OUT-08: Reason is the closed 83-entry reason set", () => {
   // The set is append-only and its declared order is catalog-stable, so this
   // length is a tripwire: an additive drift has to be a deliberate bump made
   // here, in the same edit as the member. The MEMBERSHIP is pinned separately by
@@ -244,7 +245,7 @@ test("OUT-08: Reason is the closed 82-entry reason set", () => {
   const memberCount = Object.keys(REASON_ENROLLMENT).length;
 
   // assert
-  assert.strictEqual(memberCount, 82);
+  assert.strictEqual(memberCount, 83);
 });
 
 test("SNM-02: StatusToken is the closed 27-entry token set", () => {

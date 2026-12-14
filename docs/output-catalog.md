@@ -694,6 +694,19 @@ A plugin operation needs attention.
 
 The closed-set `Reason` token and the soft-dep marker share ONE brace block per MSG-GR-4. The resolve step appends the soft-dep markers AFTER the typed `reasons[]` so the orphan-rewake token leads; `composeReasons` formats the resolved list. SEV-01: the declared `pi-subagents` companion is unloaded, so the success row stamps `warning` and the cascade carries the `needs attention` summary line (the per-row bytes are unchanged from the info form).
 
+### Success with a hook type mismatch (D-RG1-02)
+
+<!-- catalog-state: success-with-hook-type-mismatch -->
+
+```text
+● official [user]
+  ● helper v1.0.0 (installed) {hook type mismatch}
+
+/reload to pick up changes
+```
+
+A hook in `helper`'s hooks file names a handler type that Claude Code does not run on that hook's event, such as a `prompt` hook on `SessionStart`. That hook never runs. The plugin still installs without `--partial`. The row carries one `{hook type mismatch}` reason, however many hooks are affected, and `info` names each hook. Severity `info`: like `{orphan rewake}`, the reason moves no severity channel.
+
 ### Partial-install success with a soft-dep marker (WR-03)
 
 <!-- catalog-state: success-partially-installed-with-soft-dep -->
