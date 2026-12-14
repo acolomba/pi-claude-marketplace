@@ -6,10 +6,10 @@
 // rows of the plugins it selects, so every row equals the row `list` shows for
 // the same plugin and scope (SROW-02), and the failed catalogs are exactly
 // `list`'s. It asks twice. The first pass ranks every row candidate and
-// composes no row. The second composes only the rows the search shows, so the
-// count of the rows left out is exact (SRCH-09). The index only proposes
-// candidates, and each composed row is ranked again by its own name and
-// description.
+// composes no row. The second composes the rows of the chosen hits: only the
+// rows shown when the filters do not depend on plugin files, else every match
+// (SRCH-09, SRCH-10). The index only proposes candidates, and each composed
+// row is ranked again by its own name and description.
 //
 // NFR-5 / D-PS-03: read-only and network-free. This module names no git
 // surface, so BLOCK F in `eslint.config.js` lints it like `list-flow.ts`. Its

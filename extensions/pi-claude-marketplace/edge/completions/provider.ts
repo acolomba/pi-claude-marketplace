@@ -13,9 +13,8 @@
 //      always offered (RELOADCMD-D1).
 //   2. TC-4 -- prevToken === "--scope" -> user / project.
 //   2a. SCMD-02 -- prevToken === "--limit" for a verb that parses it -> [].
-//   2b. TC-3 -- current.startsWith("-") -> flag names (--scope
-//      always; --installed / --available / --unavailable when head ===
-//      "list").
+//   2b. TC-3 -- current.startsWith("-") -> --scope plus the verb's catalog
+//      flags (`flagCompletions`).
 //   3. TC-2 -- head === "marketplace" && tokens.length === 1 -> nested
 //      marketplace subcommand keywords, including aliases (`rm`, `ls`).
 //   4. TC-6 -- head in {install, uninstall, update, reinstall, fetch, info}
