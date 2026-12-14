@@ -211,8 +211,9 @@ export function logHookTypeMismatches(
 
 /**
  * SURF-05 / HTYP-01: the hook reasons that lead a materialized row's brace,
- * `{orphan rewake}` then `{hook type mismatch}`, each once per plugin. The enable
- * and update rows read them here so the order cannot drift between the verbs.
+ * `{orphan rewake}` then `{hook type mismatch}`, each once per plugin. The two
+ * enable rows, standalone and in `apply`, read them here so their order cannot
+ * drift apart.
  */
 export function ledgerHookReasons(
   signals: Pick<LedgerDegradationSignals, "orphanRewake" | "hookTypeMismatch">,
