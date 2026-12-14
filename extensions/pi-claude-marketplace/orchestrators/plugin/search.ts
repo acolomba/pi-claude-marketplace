@@ -47,10 +47,6 @@ type SelectInput = Parameters<NonNullable<PluginListPayloadOptions["select"]>>[0
 type CatalogEntry = MarketplaceManifest["plugins"][number];
 type MatchSource = Pick<CatalogEntry, "name" | "description">;
 
-function hitKey(scope: Scope, marketplace: string, name: string): string {
-  return JSON.stringify([scope, marketplace, name]);
-}
-
 /**
  * SRCH-04: the loaded catalog's entries that the index proposes. When the
  * index does not open, every entry is a candidate, so a catalog that `list`
@@ -90,58 +86,59 @@ function undeclaredInstalled(input: SelectInput): readonly MatchSource[] {
     .map((name) => ({ name }));
 }
 
-/** Records each hit and answers the names whose rows the row source composes. */
-async function selectHits(
+/** Answers the names of the entries that match, whose rows the row source composes. */
+async function selectMatches(
   store: SearchIndexStore,
   opts: SearchPluginsOptions,
   input: SelectInput,
-  hits: Map<string, SearchHit>,
 ): Promise<ReadonlySet<string>> {
-  const selected = new Set<string>();
   if (opts.scope !== undefined && opts.scope !== input.pluginScope) {
-    return selected;
+    return new Set();
   }
 
   const declared =
     input.manifest === undefined ? [] : await candidateEntries(store, opts, input, input.manifest);
-  for (const entry of [...declared, ...undeclaredInstalled(input)]) {
-    const rank = rankMatch(opts.terms, entry.name, entry.description);
-    if (rank !== undefined) {
-      const hit = { name: entry.name, marketplace: input.mpName, scope: input.pluginScope, rank };
-      hits.set(hitKey(hit.scope, hit.marketplace, hit.name), hit);
-      selected.add(entry.name);
-    }
-  }
-
-  return selected;
+  return new Set(
+    [...declared, ...undeclaredInstalled(input)]
+      .filter((entry) => rankMatch(opts.terms, entry.name, entry.description) !== undefined)
+      .map((entry) => entry.name),
+  );
 }
 
 /**
- * RANK-01: one block of one row per hit, in rank order, then the failed
- * catalogs in the row source's order. A hit whose row the source did not
- * compose is one `list` does not show either, so it is dropped.
+ * SRCH-02 / RANK-01: the composed rows that match, each ranked by its own name
+ * and description. A row carries the description of its catalog entry, so two
+ * entries with one name are checked and ranked apart; a row with no catalog
+ * entry matches by name only (SRCH-05).
+ */
+function rankedRows(
+  terms: readonly string[],
+  block: SearchBlock,
+): { readonly hit: SearchHit; readonly row: SearchRow }[] {
+  return block.plugins.flatMap((row) => {
+    const rank = rankMatch(terms, row.name, row.description);
+    const scope = pluginScopeOrFallback(row, block.scope);
+    return rank === undefined
+      ? []
+      : [{ hit: { name: row.name, marketplace: block.name, scope, rank }, row }];
+  });
+}
+
+/**
+ * RANK-01: one block of one row per matching row, in rank order, then the
+ * failed catalogs in the row source's order. A match whose row the source did
+ * not compose is one `list` does not show either, so it has no row here.
  */
 function searchBlocks(
+  terms: readonly string[],
   blocks: readonly SearchBlock[],
-  hits: ReadonlyMap<string, SearchHit>,
 ): { readonly matches: readonly SearchBlock[]; readonly failed: readonly SearchBlock[] } {
-  const rows = new Map<string, SearchRow>();
-  const failed: SearchBlock[] = [];
-  for (const block of blocks) {
-    if (block.status === "failed") {
-      failed.push(block);
-      continue;
-    }
-
-    for (const row of block.plugins) {
-      rows.set(hitKey(pluginScopeOrFallback(row, block.scope), block.name, row.name), row);
-    }
-  }
-
-  const matches = [...hits.values()].sort(compareSearchHits).flatMap((hit): SearchBlock[] => {
-    const row = rows.get(hitKey(hit.scope, hit.marketplace, hit.name));
-    return row === undefined ? [] : [{ name: hit.marketplace, scope: hit.scope, plugins: [row] }];
-  });
+  const failed = blocks.filter((block) => block.status === "failed");
+  const matches = blocks
+    .filter((block) => block.status !== "failed")
+    .flatMap((block) => rankedRows(terms, block))
+    .sort((a, b) => compareSearchHits(a.hit, b.hit))
+    .map(({ hit, row }) => ({ name: hit.marketplace, scope: hit.scope, plugins: [row] }));
   return { matches, failed };
 }
 
@@ -155,15 +152,14 @@ export function createSearchPlugins(
   loadRows: typeof loadPluginListPayload = loadPluginListPayload,
 ): (opts: SearchPluginsOptions) => Promise<void> {
   return async (opts) => {
-    const hits = new Map<string, SearchHit>();
     const blocks = await loadRows({
       ctx: opts.ctx,
       cwd: opts.cwd,
       ...(opts.scope !== undefined && { scope: opts.scope }),
       mcpImplementation: opts.run.softDeps.mcpImplementation,
-      select: (input) => selectHits(store, opts, input, hits),
+      select: (input) => selectMatches(store, opts, input),
     });
-    const { matches, failed } = searchBlocks(blocks, hits);
+    const { matches, failed } = searchBlocks(opts.terms, blocks);
     notifySearchWithContext(opts.ctx, opts.run, SEARCH_CONTEXT, {
       kind: "plugin-search",
       marketplaces: [...matches, ...failed],

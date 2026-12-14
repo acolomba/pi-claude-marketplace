@@ -223,7 +223,11 @@ test("SRCH-04: checks every loaded entry when the index does not open", async ()
         { name: "deploy", description: "Review gate" },
         { name: "lint" },
       ]),
-      rows: [available("reviewer"), available("deploy"), available("lint")],
+      rows: [
+        available("reviewer"),
+        { ...available("deploy"), description: "Review gate" },
+        available("lint"),
+      ],
     },
   ]);
   const { store, opened } = createIndexStore("unopenable");
@@ -239,6 +243,7 @@ test("SRCH-04: checks every loaded entry when the index does not open", async ()
       message: [
         "○ reviewer@tools [user] v1.0.0 (available)",
         "○ deploy@tools [user] v1.0.0 (available)",
+        "    Review gate",
         "",
         "Plugin search: 2 matched",
       ].join("\n"),
@@ -258,7 +263,7 @@ test("RANK-01: interleaves the hits of every marketplace and scope in rank order
         { name: "lint", description: "Lints before a review" },
         { name: "review" },
       ]),
-      rows: [available("lint"), available("review")],
+      rows: [{ ...available("lint"), description: "Lints before a review" }, available("review")],
     },
     {
       pluginScope: "project",
@@ -298,8 +303,85 @@ test("RANK-01: interleaves the hits of every marketplace and scope in rank order
         "○ review@zeta [user] v1.0.0 (available)",
         "○ reviewer@acme [project] v1.0.0 (available)",
         "○ lint@zeta [user] v1.0.0 (available)",
+        "    Lints before a review",
         "",
         "Plugin search: 5 matched",
+      ].join("\n"),
+    },
+  ]);
+  verifyBoundary();
+});
+
+test("SRCH-02: of two catalog entries with one name, shows only the entry whose own description matches", async () => {
+  // arrange
+  const { loadRows } = createRowSource([
+    {
+      pluginScope: "user",
+      mpName: "tools",
+      manifest: catalog("tools", [
+        { name: "alpha", description: "Reviews code" },
+        { name: "alpha", description: "Ships builds" },
+      ]),
+      rows: [
+        { ...available("alpha"), description: "Reviews code" },
+        { ...available("alpha"), version: "2.0.0", description: "Ships builds" },
+      ],
+    },
+  ]);
+  const { store } = createIndexStore({ tools: ["alpha"] });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = createSearchPlugins(store, loadRows);
+
+  // act
+  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["reviews"] });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: [
+        "○ alpha@tools [user] v1.0.0 (available)",
+        "    Reviews code",
+        "",
+        "Plugin search: 1 matched",
+      ].join("\n"),
+    },
+  ]);
+  verifyBoundary();
+});
+
+test("RANK-03: shows and counts every matching catalog entry of one name, each ranked by its own description", async () => {
+  // arrange
+  const { loadRows } = createRowSource([
+    {
+      pluginScope: "user",
+      mpName: "tools",
+      manifest: catalog("tools", [
+        { name: "alpha", description: "A reviewer" },
+        { name: "alpha", description: "Code review" },
+      ]),
+      rows: [
+        { ...available("alpha"), description: "A reviewer" },
+        { ...available("alpha"), version: "2.0.0", description: "Code review" },
+      ],
+    },
+  ]);
+  const { store } = createIndexStore({ tools: ["alpha"] });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = createSearchPlugins(store, loadRows);
+
+  // act
+  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: [
+        "○ alpha@tools [user] v2.0.0 (available)",
+        "    Code review",
+        "○ alpha@tools [user] v1.0.0 (available)",
+        "    A reviewer",
+        "",
+        "Plugin search: 2 matched",
       ].join("\n"),
     },
   ]);
@@ -542,7 +624,7 @@ test("SRCH-05: matches a declared installed plugin through its catalog entry onc
       mpName: "tools",
       manifest: catalog("tools", [{ name: "code-review", description: "Ships reviews" }]),
       installed: ["code-review"],
-      rows: [installed("code-review")],
+      rows: [{ ...installed("code-review"), description: "Ships reviews" }],
     },
   ]);
   const { store } = createIndexStore({ tools: ["code-review"] });
@@ -561,7 +643,7 @@ test("SRCH-05: matches a declared installed plugin through its catalog entry onc
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "● code-review@tools [user] v1.0.0 (installed) {not in manifest}\n\nPlugin search: 1 matched",
+        "● code-review@tools [user] v1.0.0 (installed) {not in manifest}\n    Ships reviews\n\nPlugin search: 1 matched",
     },
   ]);
   verifyBoundary();
