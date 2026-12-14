@@ -35,9 +35,10 @@ function requiredStringFields(handlerType: string, fields: readonly string[]): o
   };
 }
 
-// HTYP-01: Claude Code rejects a hooks file whose entry of a known handler
-// type lacks the type's required field. A type it does not know needs only
-// `type`, so the partition can drop it.
+// HTYP-01, D-RG1-02: Claude Code's documents name a required field for each
+// known handler type, so an entry without it makes the hooks file malformed,
+// as a `command` entry without `command` does. A type it does not know needs
+// only `type`, so the partition can drop it.
 const HOOK_HANDLER_SCHEMA = Type.Unsafe<HookHandlerEntry>({
   type: "object",
   required: ["type"],
