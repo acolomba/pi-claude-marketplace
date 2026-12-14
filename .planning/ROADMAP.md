@@ -161,7 +161,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
   3. Every hook command sees `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDE_PID` (the id of the Pi process), in the synchronous lane and in the async-rewake lane. Pi's own `process.env` gains neither variable (HVAR-01).
   4. When the session has an effort level that Claude Code names, a hook command sees `CLAUDE_EFFORT` with the value of the `effort.level` field of its stdin. The extension sets `CLAUDE_CODE_SESSION_ATTENDED` for no hook command (D-RG1-01), and `docs/env-vars.md` lists each of the four variables with its delivery or its reason (HVAR-02, HVAR-03).
   5. Each behavior of this phase that a user can see has a cucumber scenario that fails without the change.
-**Plans**: 8/11 plans executed
+**Plans**: 9/11 plans executed
 
 Plans:
 **Wave 1**
@@ -177,7 +177,7 @@ Plans:
 **Wave 3** *(blocked on Wave 2 completion)*
 - [x] 01-06-PLAN.md — The reason on the apply, cascade, and reconcile rows (wave 3)
 - [x] 01-08-PLAN.md — The `info` note for each mismatched hook (wave 3)
-- [ ] 01-11-PLAN.md — One payload builder for both dispatch lanes (wave 3)
+- [x] 01-11-PLAN.md — One payload builder for both dispatch lanes (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 01-07-PLAN.md — The reason on the enable, import, update, and convergence rows (wave 4)
@@ -554,7 +554,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. Hook Runtime Foundation | 8/11 | In Progress | - |
+| 1. Hook Runtime Foundation | 9/11 | In Progress | - |
 | 2. Hook Sources | 0/0 | Not started | - |
 | 3. Model Switch Hooks | 0/0 | Not started | - |
 | 4. Subagent Hooks | 0/0 | Not started | - |

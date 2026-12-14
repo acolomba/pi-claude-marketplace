@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 01
 current_phase_name: Hook Runtime Foundation
 status: executing
-stopped_at: Completed 01-08-PLAN.md
-last_updated: "2026-12-14T20:15:18.699Z"
+stopped_at: Completed 01-11-PLAN.md
+last_updated: "2026-12-14T20:35:21.480Z"
 last_activity: 2026-12-14
-last_activity_desc: Plan 01-08 complete (the info note for each hook type mismatch)
-state_head: 3630bd6c092e73667614460477bd93c49d630a09
+last_activity_desc: Plan 01-11 complete (one hook payload builder for both dispatch lanes)
+state_head: 4f6fea3852f266d366cd697842a001896d5aed15
 progress:
   total_phases: 17
   completed_phases: 0
   total_plans: 11
-  completed_plans: 8
+  completed_plans: 9
   percent: 0
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (Hook Runtime Foundation) — EXECUTING
-Plan: 9 of 11
+Plan: 10 of 11
 Status: Ready to execute
-Last activity: 2026-12-14 — Plan 01-08 complete (the info note for each hook type mismatch)
+Last activity: 2026-12-14 — Plan 01-11 complete (one hook payload builder for both dispatch lanes)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -812,6 +812,7 @@ archived milestone artifacts.
 | Phase 01 P10 | 7 min | 2 tasks | 2 files |
 | Phase 01 P06 | 29 min | 2 tasks | 15 files |
 | Phase 01 P08 | 17 min | 2 tasks | 8 files |
+| Phase 01 P11 | 18 min | 2 tasks | 6 files |
 
 ## Decisions
 
@@ -1062,6 +1063,7 @@ archived milestone artifacts.
 - [Phase 01]: Apply's dependency-install arm stamps the ledger signals on the root member's row only, as it does for orphanRewake (HTYP-01)
 - [Phase 01]: HTYP-01 / D-RG1-02: info notes each hook whose type Claude Code does not run on its event, after the other file notes, in declaration order, with the sentence of the debug line (hookTypeMismatchText)
 - [Phase 01]: HTYP-01 / RSTA-04: installed info reads the note from the current hooks file with no state.json field; a warm installed git plugin that resolves partially-available keeps its record facts and gets no hook note (known limit, pinned by a unit test)
+- [Phase 01]: buildPayload in bridges/hooks/hook-payload.ts is the one payload builder of both dispatch lanes; it keeps its name and WR-03 debug text, and the async-rewake lane now writes the WR-03 line (HTYP-01)
 
 ### mcp-4 decisions
 
@@ -1467,8 +1469,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-14T20:15:18.521Z
-Stopped at: Completed 01-08-PLAN.md
+Last session: 2026-12-14T20:35:21.311Z
+Stopped at: Completed 01-11-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
