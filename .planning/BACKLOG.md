@@ -2,7 +2,9 @@
 
 Ideas surfaced during planning that are deferred from active scope but worth retaining for future milestones.
 
-## UAT-02: reconcile cascade invisible on `/reload` (host TUI limitation)
+## ~~UAT-02: reconcile cascade invisible on `/reload` (host TUI limitation)~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: the defect no longer exists, and a terminal scenario now shows it. Pi rebuilds the chat before `session_start` on `/reload` (since Pi 0.79.10), so a notification sent during the load is kept. In `features/plugin/state-generation.feature`, "Pi's terminal shows the warning for a project scope that release 0.23.0 left" runs `/claude:plugin reload` in Pi's terminal and reads the load's warning above Pi's own reload line. The pending block goes through the same notification path. No scenario reads that block itself after a reload. Original report follows.
 
 **Out of date 2026-11-15** (parity-gaps Phase 11, 11-06). The premise below is out of date. On `/reload`, Pi's `handleReloadCommand` passes `beforeSessionStart: restoreChatBeforeSessionStart` to `session.reload()`, so Pi rebuilds the chat before `session_start`, and a notification sent during the reload is not erased by the rebuild. Source: `dist/modes/interactive/interactive-mode.js` of the installed Pi 1.5.0, read in code. The fix came in Pi 0.79.10, cited from the Pi changelog by `docs/research/parity-gaps/core.md`. This is unmeasured: it was read in code, not run in a live terminal, and no scenario reads a notice after a terminal `/reload`. The candidate directions and the workaround below rest on the old premise. The manual check that the last paragraph names would settle it.
 
@@ -1104,6 +1106,8 @@ and the bridge itself under workflows-replay, which re-landed it on this branch.
 
 ## PSRC-01: two real Claude Code plugin-source kinds unresolved (`npm`, `archive`)
 
+**Reviewed 2026-12-13** (backlog review). Still open. Claude Code documents seven source kinds (docs read 2026-12-13): beside `npm` and `archive` it has `command`, a marketplace-declared command that installs the plugin after the user accepts it, which this entry does not cover. The resolver named below is now `domain/plugin-resolver.ts`. In the field, `@nklisch/pi-plugins` removed its npm sources in v0.5.0, and `@anthara/pi-claude` ships npm (install scripts off, sha512 checked), archive (pinned `sha256`), and command sources with stored consent. See `docs/competitive-analysis/anthara-pi-claude.md`.
+
 Surfaced 2026-08-13 auditing Claude Code's official plugin-marketplace docs
 against `domain/source.ts` and `domain/resolver.ts`.
 
@@ -1295,7 +1299,9 @@ kept as the per-marketplace opt-in surface), `orchestrators/marketplace/update.t
 coordinate with foreground commands around), `shared/notify.ts` (a new
 notification shape for an update that fired with no command behind it).
 
-## MIGR-01: replace field-level backward-compat migration with a staleness gate
+## ~~MIGR-01: replace field-level backward-compat migration with a staleness gate~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: already done by the new-backwards-compatibility milestone (0.24.0, #353). The field-level migrations are gone, with `persistence/migrate.ts` and `migrate-config.ts`. `state.json` carries one generation (`STATE_SCHEMA_VERSION`, GEN-01). A scope of another generation is skipped at load with one warning and refused by every command except reset, help, and reload (GEN-02, GEN-03), and `/claude:plugin reset` rebuilds it from the config (D-NBC-01, D-NBC-07). D-NBC-06 guards a load that has no `claude-plugins.json`. Original report follows.
 
 Surfaced 2026-08-13 spiking whether `state.json` and `claude-plugins.json`
 still need per-field backward-compat migration now that a desired-state
@@ -1386,7 +1392,9 @@ Code seams: `orchestrators/plugin/info.ts` (`normalizeDependencies`),
 `orchestrators/plugin/list.ts` (`sharedNarrowResolverNotes` scoping, if
 list-time surfacing is later decided).
 
-## USRCFG-01: no equivalent to Claude Code's `userConfig` plugin settings
+## USRCFG-01: `userConfig` values that a user sets (declared defaults shipped)
+
+**Reviewed 2026-12-13** (backlog review). Step 1 shipped in 0.24.0 (`domain/user-config.ts`), so the old title, "no equivalent", and the "zero hits" text below are out of date. Open: values that a user sets, the dialog, and a `configure` command. Claude Code has a dialog at install and enable, `/plugin configure`, and `install --config KEY=VALUE` (docs read 2026-12-13, `claude plugin --help` on 2.1.346). In the field, `@nklisch/pi-plugins` removed its implementation in v0.5.0, and `@anthara/pi-claude` ships option values.
 
 Amended 2026-11-15 (parity-gaps, Phase 10, D-PG10-04). Step 1 shipped: each declared `default` reaches hooks (as `CLAUDE_PLUGIN_OPTION_<KEY>` and in exec-form `${user_config.KEY}`), MCP servers, and skill, command, and agent content, and `userConfig` is no longer an unsupported component. Hooks and content get a default as if the user had saved it, which is more than Claude Code 2.1.323 does (D-PG10-19). Steps 2 and 3, values that a user sets and the dialog, stay open behind PRD decision 30. Correction: the text below says that sensitive values need OS secret custody. That is wrong. Claude Code keeps them in `~/.claude/.credentials.json` where there is no keychain (`docs/research/parity-gaps/core.md` W4).
 
@@ -1785,7 +1793,9 @@ substitution -- the layer that runs BEFORE pi-mcp-adapter sees the value),
 `literalEnv` field would be written), `docs/env-vars.md` ("MCP runtime env
 inheritance" and the MCP env column of the overview matrix).
 
-## SRCP-01/02: git-subdir url expansion (SRCP-01 withdrawn)
+## ~~SRCP-01/02: git-subdir url expansion (SRCP-01 withdrawn)~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: SRCP-02 is covered, and SRCP-01 was withdrawn. A git-subdir `url` written as `owner/repo` is accepted (`domain/source.ts`: "The shorthand keeps its `url` as written") and is cloned from GitHub by the plugin clone plan (`domain/github-plugin-transport.ts`, D-SG-17, D-SG-20). The stored url is not rewritten, as this entry proposed: the expansion happens when the clone is planned. Unit tests cover it, and no cucumber scenario does. Original report follows.
 
 Surfaced by a GitLab-parity spike (2026-08-14, `.planning/spikes/008-gitlab-bare-source-parsing`),
 triggered by an upstream Claude Code changelog entry ("bare gitlab.com repo
@@ -1848,7 +1858,9 @@ rejects that input form itself, so accepting it would put us ahead of upstream
 rather than level with it. This is a `domain/source.ts`-only change; no
 bridge/orchestrator/NFR-10/NFR-5 impact (confirmed by spike 008).
 
-## GAUTH-01: git host auth-failure hint coverage
+## ~~GAUTH-01: git host auth-failure hint coverage~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: the premise is out of date, and the request is covered. `NO_PROVIDER_CAUSE`, the auth registry, and Device Flow are gone (D-SG-27). Every failed git command now carries one remedy that names the host (`shared/git-failure-remedy.ts`, D-SG-33, 0.24.0), for install, marketplace add, fetch, and update alike (`features/plugin/failure-messages.feature`, `features/marketplace/credentials.feature`). `reinstall` shares the path and has no assertion of its own. Original report follows.
 
 **Disposition 2026-09-11: `deferred` -- and it is the named prescription that is
 deferred, not the whole family.** What exists today, measured: the host-named
@@ -1887,7 +1899,9 @@ same cause line into the other four call sites.
 Device Flow auth provider -- has already shipped: quick task 260814-a7m
 added `GITLAB_PROVIDER` to `domain/auth-registry.ts`.)
 
-## HKDIR-01: factory-time `_shared` mkdir is gated cross-scope, not per-scope
+## ~~HKDIR-01: factory-time `_shared` mkdir is gated cross-scope, not per-scope~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: the factory loop no longer creates `_shared`. `prepareSessionStartDataDirs` (`bridges/hooks/event-router.ts`) is the only caller, and it creates the directory for a scope only when that scope has a SessionStart entry. Original report follows.
 
 Surfaced 2026-08-14 while reviewing PR #127 (project-scope SessionStart
 hooks never dispatching). The PR fixes the dispatch defect and its own
@@ -2341,6 +2355,8 @@ with it, not worked around.
 
 ## HKMS-01: the two new model-switch hook events (`PreModelSwitch`, `PostModelSwitch`)
 
+**Reviewed 2026-12-13** (backlog review). Partly covered. The docs half is done: `docs/hooks-compatibility.md` has a row for both events ("not bridged yet (HKMS-01)"). Open: the `PostModelSwitch` admission. `docs/research/claude-hooks-vs-pi-events.md` still says that `model_select` has no analog, while `pi-code` and `@anthara/pi-claude` both run `PostModelSwitch` on Pi's `model_select` event (their READMEs, 2026-12-13).
+
 Surfaced by an upstream hooks review (2026-09-01). Claude Code 2.1.251 added
 two hook events the bridge does not know: `PreModelSwitch` and
 `PostModelSwitch`. Both carry `from_model` / `to_model` (canonical model names)
@@ -2645,6 +2661,8 @@ only its description is wrong.
 
 ## SAEVT-01: "pi-subagents already publishes the events the bridge needs" is async-only -- IMPORTANT
 
+**Reviewed 2026-12-13** (backlog review). Partly covered. `docs/hooks-compatibility.md` no longer says "blocked on pi-subagents wiring". The unqualified sentence is still in `docs/research/claude-hooks-vs-pi-events.md`, now near line 9. The admission itself is open.
+
 Surfaced by the upstream release review covering 2026-08-18..2026-08-25.
 Marked IMPORTANT for the same reason as [IDXDOC-01]: one sentence, and left
 alone it reads as a green light for a `SubagentStart` / `SubagentStop`
@@ -2685,6 +2703,8 @@ the sync claim is now true for single runs and false for chain and parallel
 runs. Read in the release notes and the commit, not run.
 
 ## RTREG-01: runtime agent and MCP registration evaluated and declined
+
+**Reviewed 2026-12-13** (backlog review). The MCP half of this record is out of date. The extension now registers plugin servers at run time with Pi's built-in MCP (`bridges/mcp/builtin-registration.ts`, D-MB-10). The decline stands for pi-mcp-adapter's own `registerMcpServer` and for pi-subagents' `registerAgent()` only. The floor-cost reason no longer applies: the pi-subagents floor is `>=0.89.2`.
 
 Surfaced across two upstream release reviews (2026-08-18..08-25 and
 2026-08-24..08-31), which independently flagged the same shape. Filed as a
@@ -2857,6 +2877,8 @@ Code seams: named per-finding throughout the corpus; the two synthesis
 documents carry `file:line` for every claim.
 
 ## NAMEFOLD-01: generated-name collision checks compare bytes, filesystems fold
+
+**Reviewed 2026-12-13** (backlog review). The mechanism below is out of date, and the substance is open. The three `assertNo*Collisions` gates are gone. Collisions are now first-wins maps at discovery (`bridges/commands/stage.ts`, `bridges/agents/discover.ts`), and their keys are still exact strings, so a case-folding filesystem can still merge two names.
 
 Surfaced by the Phase 110 code review (WR-07, 2026-09-05). Every generated
 resource name in this extension becomes a path basename, and every collision
@@ -3276,7 +3298,9 @@ member the failure arm can read, or have `runPhases` surface the context's
 accumulated warnings alongside its `RollbackPartial[]`. Either converts a
 discarded array into a rendered one for every bridge at once.
 
-## WFLOW-01: the `info` surface reads every candidate workflow script body, uncapped
+## ~~WFLOW-01: the `info` surface reads every candidate workflow script body, uncapped~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: the body records the close of 2026-09-21, and the heading was left unmarked. `WORKFLOW_SCRIPT_MAX_BYTES` (`bridges/workflows/discover.ts`) caps each script read at 512 KiB (0.20.0). Original report follows.
 
 Raised by the Phase 113 code review as IN-02 and deliberately not fixed there.
 
@@ -3317,6 +3341,8 @@ phrases and a per-file line. `WORKFLOW_SCRIPT_MAX_BYTES` in
 `domain/workflow-script.ts` is the one declaration.
 
 ## RCSEAM-01: `applyReconcile`'s three uncaught per-entry loops cannot be tested
+
+**Reviewed 2026-12-13** (backlog review). Partly covered. "No input reaches a throw" no longer holds: the add and install loops rethrow `InvalidGitHubBaseUrlError` by design (GHB-03), and tests and two `apply.feature` scenarios drive that path. `uninstallPlugin` is injected. Add, install, and toggle are still not injectable.
 
 Residue of the WINDOWS id 9 waiver (decided 2026-09-02). The exposure itself was
 reviewed and accepted; this item records only the actionable half.
@@ -3373,7 +3399,9 @@ its own task: it touches every phase's report and can flip completion state on
 the spot. The four `stale` phases at this milestone's close were re-derived
 rather than re-listed, so the rule question is still open.
 
-## WLREC-01: does the succeeded-arm record the right workflow names on a staging-cleanup leak?
+## ~~WLREC-01: does the succeeded-arm record the right workflow names on a staging-cleanup leak?~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: the question is answered by a test. "WR-01: a workflows staging-cleanup leak is a recorded failure over a committed record" (`test/orchestrators/plugin/update-flow.test.ts`) drives the leak on a real tree and asserts that the record holds the staged names and that the retired envelope is gone. The code is now in `orchestrators/plugin/update-swap.ts`. Original report follows.
 
 Carried from the workflows-replay close (WINDOWS #79; OPEN-QUESTIONS Q2).
 
@@ -3395,7 +3423,9 @@ to the property as originally promised.
 record carries. Do not decide it from the source; the source is what disagrees
 with itself.
 
-## RLHINT-01: the messaging guide's reload-hint mechanism claim is stale
+## ~~RLHINT-01: the messaging guide's reload-hint mechanism claim is stale~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: `docs/messaging-style-guide.md` now states the mechanism: the trailer shows when any row carries `needsReload: true` (RLD-02, SNM-33), which is what `shouldEmitReloadHint` (`shared/notification-summary.ts`) does. Original report follows.
 
 Carried from the workflows-replay close (WINDOWS #74; OPEN-QUESTIONS Q3).
 
@@ -3430,7 +3460,9 @@ the redaction pass (`redactAbsolutePaths`) that some surfaces already apply
 downstream. A scoped item decides whether the path belongs in the message at
 all, or only in a structured field the renderer redacts.
 
-## WSTOR-01: the W1/W2/W3 storage assertions were never driven against a live engine
+## ~~WSTOR-01: the W1/W2/W3 storage assertions were never driven against a live engine~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: the body records the close of 2026-09-21, and the heading was left unmarked. `test/live-uat/workflow-storage-canary.mjs` is in the tree, and `test/live-uat/README.md` documents its run. Original report follows.
 
 Carried from the workflows-replay close (WINDOWS #72; OPEN-QUESTIONS Q7).
 
@@ -3451,6 +3483,8 @@ exiting 1. The transcript is in `test/live-uat/README.md`; the compatibility
 doc's storage claims carry the `runtime-measured at 3.13.0` grade.
 
 ## WPIN-01: machine-check the engine internals the compatibility doc cites
+
+**Reviewed 2026-12-13** (backlog review). Partly covered. `docs/workflows-compatibility.md` now cites files and symbols of engine 3.15.0, not 15 line ranges of 3.10.1. The tests install the engine floor (`scripts/install-test-peers.mjs`), and `features/workflow/refusals.feature` runs the engine's admission refusals against it. Open: a check that a cited symbol or the blocklist moved.
 
 Carried from the workflows-replay REQUIREMENTS.md at archive (it was a deferred
 Future Requirement there) and folds in WINDOWS #61 (OPEN-QUESTIONS Q8).
@@ -3664,7 +3698,9 @@ teardown the sibling fixtures already use (a `finally` per case or a
 removal.
 
 
-## TEST-PHANTOMMP-01: fixtures hand-build marketplace records that exist only in state
+## ~~TEST-PHANTOMMP-01: fixtures hand-build marketplace records that exist only in state~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: both named fixtures now seed a real marketplace through `seedMarketplaceRecord` (`test/orchestrators/plugin/marketplace-seed.ts`), which writes `marketplace.json` and each `plugin.json` with the record. Other tests were not swept. Original report follows.
 
 Surfaced while fixing a Phase 10 regression (2026-09-22). Several tests assign
 a second marketplace straight into `state.marketplaces[...]` with a
@@ -3690,6 +3726,8 @@ manifest cannot be created apart. `uninstall.test.ts::seedDeclaringScope`
 already writes both and is the model.
 
 ## GHCAN-01: `any-git-host` Phase 1 live canary -- a real private repo clone on a non-registry host
+
+**Reviewed 2026-12-13** (backlog review). The code this entry names is gone (system git only, D-SG-01; no `git credential` command, D-SG-27). The stand-in run is now a committed scenario: "Adding a git marketplace with a stored credential clones it" (`features/marketplace/git-source.feature`). A hosted forge is still unexercised, which is the only reason to keep this entry.
 
 **Status (2026-09-28): closed against a local stand-in.** `01-UAT.md` tests 1-3
 ran the composed chain in one pi process against a real smart-HTTP server (git
@@ -3722,7 +3760,9 @@ outstanding.
 `git credential approve`, run `marketplace add <url>` or `plugin install` and
 confirm the clone succeeds. Resume with `/gsd-verify-work 1`.
 
-## GHCAN-02: `any-git-host` Phase 2 live canary -- a real verbatim-only smart-HTTP server
+## ~~GHCAN-02: `any-git-host` Phase 2 live canary -- a real verbatim-only smart-HTTP server~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: a committed scenario covers it. "A url source is cloned at exactly the url typed" (`features/marketplace/url-source.feature`) runs real git against the stand-in and asserts that the host receives no `.git` request. Original report follows.
 
 **Status (2026-09-28): closed against a local stand-in.** `02-UAT.md` test 1 ran
 `marketplace add` and a later `marketplace update` through pi against a real
@@ -3873,7 +3913,9 @@ Verify phase and the adversarial second pass are unobserved.
 call tools and return findings settle the question; the same refusal under a
 second provider points at the engine subagent layer.
 
-## DEPADV-01: Pi's shrinkwrap pins a vulnerable nested brace-expansion
+## ~~DEPADV-01: Pi's shrinkwrap pins a vulnerable nested brace-expansion~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: the nested copy is gone. `package-lock.json` holds Pi 1.9.1, which ships no shrinkwrap, and its only `brace-expansion` entry is the root one at 5.0.12. The peer-floor fixture lock is at Pi 1.9.1 and 5.0.12 too. `npm audit` was not run in this review. Original report follows.
 
 Carried from the json-output close (DEP-07-03-01 in the 07/ deferred items).
 
@@ -4084,7 +4126,9 @@ D-76-04) or record D-76-04 as a divergence with an ID. A switch is test-first
 in `test/domain/source.test.ts`, keeps the `#` arm's rule (D-12, D-MF-07),
 and adds a CHANGELOG line, because it changes which sources parse.
 
-## APPLY1-01: a dependent shipped with the newer dependency it needs takes two `apply` runs
+## ~~APPLY1-01: a dependent shipped with the newer dependency it needs takes two `apply` runs~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: the body records the resolution of 2026-10-25 (APPLY1-D1), and the heading was left unmarked. Scenarios in `features/plugin/apply.feature` and `features/plugin/pending.feature` cover the one-run case. Original report follows.
 
 **Resolved 2026-10-25** (decision APPLY1-D1, user option C; reworked after two
 review rounds, APPLY1-REVIEW and APPLY1-REVIEW-2): the catalog moves run as one
@@ -4270,6 +4314,8 @@ So `fetch` and `browse` can show a version that `list` and `info` do not. Fix: r
 
 ## LCHARN-01: cucumber harness hardening left by lifecycle-coverage
 
+**Reviewed 2026-12-13** (backlog review). Partly covered. An unknown run token now throws (`features/lib/run-tokens.ts`), the clone step projects revision tokens, the clone reader asserts that `sources-staging/` is empty, and `features/plugin/list-filters.feature` exists. The "git credential child processes" part is moot (D-SG-27). Open: a network guard at the socket level, and `sources/` folders with no `.git`.
+
 Small fixes to the step library and the harness under `features/`. None changes product behavior.
 
 - Network guard (phase 1 WR-06, notes lines 41 and 369): nothing fails a scenario when Pi connects to a host other than 127.0.0.1. Only `PI_OFFLINE=1` (`test/e2e/_rpc.ts:190`), `--offline`, the GitHub base-URL override, and the NFR-5 lint rule limit it. A real guard needs a socket-wrapping preload through `NODE_OPTIONS` in `test/e2e/_rpc.ts` (shared with e2e), a report channel per scenario, and a plan for `git credential` child processes, which the preload does not cover. `01-VERIFICATION.md:205,211`.
@@ -4280,6 +4326,8 @@ Small fixes to the step library and the harness under `features/`. None changes 
 - Flake: `test/edge/handlers/plugin/browse.test.ts:449` and `:511` wait a fixed 50 ms. One run failed under heavy load (notes line 425). Wait on the event instead.
 
 ## LCTEST-01: behavioral and unit test gaps left by lifecycle-coverage
+
+**Reviewed 2026-12-13** (backlog review). Partly covered. Scenarios now exist for the joined range (`update-dependencies.feature`), the failure after the swap (`update.feature`), and the enable, list, fetch, and failed-add cases. The Device Flow and migration bullets are moot (D-SG-27, RMV-02). Open: the prune keep-dependency check reads only the record, and the apply mixed-edit, CR-04 tag closure, and MPA-01 cache cases were not found.
 
 Each item is behavior that works today but that no scenario (or no unit case) proves. A regression in one of them passes every gate.
 
@@ -4429,7 +4477,9 @@ dependency declarations in `state.json`, so that path-source records keep
 theirs. Then the load verdict and the uninstall guard can move to installed
 declarations for full Claude Code parity (E2).
 
-## GITROOTDEPS-01: a cold-cache git install ignores its own `plugin.json` dependencies
+## ~~GITROOTDEPS-01: a cold-cache git install ignores its own `plugin.json` dependencies~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: the body records the close of 2026-10-29, and the heading was left unmarked. Original report follows.
 
 Proposed by plugin-lifecycle Phase 2 (02-02). The install cascade reads the
 root from the warm clone cache only, before the root is cloned, so a git-source
@@ -4499,6 +4549,8 @@ anywhere: `import` (D-PL6-19), reconcile, and `marketplace update` ignore it.
 
 ## GLKRES-01: git and lock residue left by plugin-lifecycle Phase 7
 
+**Reviewed 2026-12-13** (backlog review). Partly covered. Bullet 5 is done: the failed row of apply's catalog move carries the cause (`orchestrators/reconcile/notify.ts`, #342). The fix that bullet 4 names is gone with `isomorphic-git` (D-SG-01). Bullets 4, 6, and 7 stand, and bullets 1 to 3 were not checked again.
+
 Proposed by plugin-lifecycle Phase 7 (07-10).
 
 - Candidate-clone window: update, reinstall, and converge create the candidate clone in preflight and record it only at finalize, so a locked GC from another process can delete it. Record the key in the intent mark, or hold one lock from copy to finalize.
@@ -4524,6 +4576,8 @@ Observed by quick task 261027-9oq, not changed:
 - The rows of the dependencies the step installed before it threw are lost (the WR-02 limit).
 
 ## STALESHA-01: enabling a legacy path record with a stale `resolvedSha`
+
+**Reviewed 2026-12-13** (backlog review). The premise is partly out of date. A record of an older release no longer loads (GEN-01), and `reset` rebuilds it as declared. Nobody checked whether a current path can still write a path record with `resolvedSha`.
 
 Observed by quick task 261027-cyg. Enabling such a record materializes it again
 at its stale pin (GIT-01 `recordedSourcePin`), which fails for a marketplace
@@ -4569,6 +4623,8 @@ Trigger: a Pi release that closes #10470. Users on an older Pi still need the de
 
 ## SKILLNAME-01: Claude Code's skill display name in Pi
 
+**Reviewed 2026-12-13** (backlog review). Partly covered. A plugin skill takes its Pi name from its frontmatter `name` since 0.24.0 (#343). Open: Claude's `<plugin>:<name>` display form, for which Pi 1.9.1 has no display-name field.
+
 Deferred by component-features Phase 2 (D-CF2-02). Claude Code shows a skill with a frontmatter `name` as `<plugin>:<name>` in its `/` menu and as `(<plugin>:<name>)` in the model's skill list. Pi has no display-name field, so Pi lists only `/skill:<plugin>-<folder>`. Trigger: Pi adds a skill display name or alias field (the D-CF2-10 report asks for one).
 
 ## SKILLALIAS-02: unprobed alias rules across plugins
@@ -4576,6 +4632,8 @@ Deferred by component-features Phase 2 (D-CF2-02). Claude Code shows a skill wit
 Deferred by component-features Phase 2 (D-CF2-02, DC-25). Upstream's order for a bare alias that two plugins claim, and whether upstream matches slash names case-insensitively, were not probed. The alias table uses loader order (user root, then project root, then state order) and exact case. Probe Claude Code 2.1.316 or later before changing either.
 
 ## SKILLMODEL-01: arguments and context commands for model-invoked skills
+
+**Reviewed 2026-12-13** (backlog review). Partly covered. A skill file that the model reads itself gets its `${CLAUDE_*}` variables filled since 0.22.0 (D-CF1-03, `features/skill/model-reads.feature`). Open: arguments and `!` commands for such a skill.
 
 Deferred by component-features Phase 1 and Phase 2 (D-CF1-03). When the model loads a skill on its own, Pi gives it the raw file, so arguments, `${CLAUDE_*}` variables, and `!` commands stay literal. Trigger: Pi adds an extension hook on the model's skill path (the D-CF2-10 report asks for one).
 
@@ -4605,13 +4663,17 @@ Noted by component-features Phase 7. The workflow listing step in `features/step
 
 ## WFLHARNESS-01: harness follow-ups from the workflow code review
 
+**Reviewed 2026-12-13** (backlog review). Partly out of date. IN-06 is gone: no workflow step reads `get_state`. IN-08 stands (`features/lib/field-rows.ts`). IN-10 was not checked.
+
 Deferred by component-features Phase 7 (07-REVIEW.md). Both touch files that were frozen during the component phases.
 
 - IN-08: the `lines` column of `the command reports these results:` still joins a diagnostic's lines with `", "` (`features/lib/field-rows.ts`), so each workflow install scenario states every note twice: once joined, and once per line in `the workflow install diagnostic reports these lines:`. Render a diagnostic's `lines` without the ambiguous join, then let the per-line step replace the column. The projection is shared by every feature that states a `lines` column, so the change rewrites tables across the whole suite.
 - IN-06: the workflow notices step reads Pi's session id with a `get_state` RPC request inside a `Then`. Keep the session id of a recorded turn in the world (`features/support/world.ts`), so the step reads it from the turn.
 - IN-10 (optional): give the world one compared marker for each part of a workflow run (the notices and the run outcome), so each step marks only its own part and the world fails when either part goes unstated.
 
-## MCPBG-01: a harness whose background subagents load the profile's companions
+## ~~MCPBG-01: a harness whose background subagents load the profile's companions~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: a real pi-subagents background child now calls a plugin MCP tool in a scenario, under both the `adapter` and the `builtin` profile: "A real background child runs its plugin tool hooks and completes" (`features/plugin/subagent-child.feature`, `@mcp`) and "Explicit background and MCP grants keep a child in the background" (`features/agent/frontmatter.feature`). The harness is `features/lib/real-subagent-child.ts`. Original report follows.
 
 Added 2026-11-01 (component-features Phase 6, D-CF6-10). In the cucumber harness a pi-subagents background child (`async: true`) loads neither the profile Pi's `--extension` companions nor the scripted model, so no scenario can show an agent calling a plugin MCP tool in the background. MCP-07's working call is untested. Updated 2026-11-02: pi-subagents 0.84.0 also drops every bridged server in a background child (bug A, `directTools: "search"` rejected) and mismatches the cache key of a server that uses `${VAR:-default}` (bug B); patches are drafted in `.planning/upstream/pi-subagents-mcp-direct-tools.patch` for the user's review. Trigger: a pi-subagents release with both fixes, then a harness change that passes the profile's companions and model to the detached runner. When that release ships: raise the `pi-subagents` optional-peer floor in `package.json` (and the test-peer cache in `scripts/install-test-peers.mjs`) to it, re-run the D-CF6-10 scenario in `features/mcp-server/invocation.feature` (its pinned "Unresolved MCP direct-tool selectors" text comes from bug A and will change), and update `docs/mcp-compatibility.md`, which names both bugs. Keep `async: true` for MCP agents: the foreground refusal is pi-subagents design, not one of the bugs. Updated 2026-11-12 (parity-gaps, PG-AGENT-02, D-PG1-01, D-PG1-02): the release trigger is met; pi-subagents 0.87.0 has both fixes, the optional-peer range is `>=0.87.0`, and the suites run 0.88.0. The D-CF6-10 scenarios in `features/mcp-server/agent-grants.feature` are pinned to the 0.88.0 foreground results, and `docs/mcp-compatibility.md` no longer names the bugs as open. The remaining AGTASYNC-01 harness change must demonstrate a background child calling a plugin MCP tool. No live run of a background child on pi-subagents 0.88.0 is recorded. This entry remains open.
 
@@ -4631,7 +4693,9 @@ Added 2026-11-01 (component-features Phase 6, D-CF6-01). Claude Code unpacks an 
 
 Added 2026-11-01 (component-features Phase 6, D-CF6-01 residual). A path such as `servers.json` still loads, where Claude Code 2.1.316 refuses the `plugin.json`. It was kept so plugins that install today keep installing. Trigger: a decision to follow upstream, which would make such plugins `(unavailable) {malformed mcp}`.
 
-## MCPMIG-01: the MCP move says the plugin no longer declares a skipped server
+## ~~MCPMIG-01: the MCP move says the plugin no longer declares a skipped server~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: moot. The move that printed the message is gone: release 0.24.0 no longer moves plugin MCP servers from `mcp.json` to `mcp-adapter.json` (RMV-03), and `features/mcp-server/legacy-move.feature` is replaced by `legacy-entries.feature`. Original report follows.
 
 Added 2026-11-01 (component-features Phase 6, review WR-04, D-CF6-02). The AMIG-01 move reports `<server> (<plugin>) [<scope>] <plugin> no longer declares it.` for a server that the plugin still declares in a file source, but that the resolver skipped as malformed. Reconcile owns the message. Either report such a server under the existing `malformed mcp` reason, or word the line so it does not say the plugin dropped the server. The change is user-visible, so it needs a cucumber scenario, and it also changes the LM13 scenario of `features/mcp-server/legacy-move.feature` ("A load skips a malformed server, moves its valid sibling, and removes the skipped server's old entry"), whose comment names MCPMIG-01 and "Entries that the move removes" in `docs/mcp-compatibility.md`.
 
@@ -4639,7 +4703,9 @@ Added 2026-11-01 (component-features Phase 6, review WR-04, D-CF6-02). The AMIG-
 
 Added 2026-11-01 (component-features Phase 6, review WR-01 and WR-02). Waits for a user decision. The root `.mcp.json` follows links anywhere, which matches Claude Code (measured). An `mcpServers` reference refuses any link, even one inside the plugin root (MCPR-04, NFR-10), where Claude Code follows it. The options: keep both as documented; let references follow links that resolve inside the plugin root (parity, amends MCPR-04); or contain the root `.mcp.json` too, for example with the realpath boundary of D-PL2-17 and D-PL2-24 (a new divergence that needs its own license). Separately, the refusal note says `escapes plugin root` for a link inside the root. `locateReference` could check `error instanceof SymlinkRefusedError` and say that the path crosses a link.
 
-## MCPCANARY-01: re-run the live MCP adapter canary on pi-mcp-adapter 7.0.0
+## ~~MCPCANARY-01: re-run the live MCP adapter canary on pi-mcp-adapter 7.0.0~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: moot. `test/live-uat/mcp-adapter-canary.mjs` was removed with #353, and no document names it. Original report follows.
 
 Added 2026-11-01 (component-features Phase 6, D-CF6-04). `test/live-uat/mcp-adapter-canary.mjs` already pins pi-mcp-adapter 7.0.0, but its recorded result is the 2026-10-09 run on 5.2.0. Run it live on 7.0.0 and Pi 1.4.0, and add an "Observed result (<date>, pi-mcp-adapter 7.0.0, pi 1.4.0)" section to `test/live-uat/README.md` beside the 5.2.0 one. Then name the new run in `docs/mcp-compatibility.md`: the header's extra `/reload` after an upgrade, measured on 2026-10-09 on Pi 1.0.0, and the Further reading line that says the recorded result is from 5.2.0.
 
@@ -4663,11 +4729,15 @@ Deferred by component-features Phase 4 (D-CF4-05). Map an agent's `memory` onto 
 
 Deferred by component-features Phase 4 (D-CF4-04 residual). Claude Code's third lookup for a preloaded skill is the first skill whose name ends in `:<entry>`, which can be a skill of another plugin. The bridge looks only in the agent's own plugin.
 
-## AGTCHILD-01: a `PI_SUBAGENT_CHILD` guard for the load-time reconcile
+## ~~AGTCHILD-01: a `PI_SUBAGENT_CHILD` guard for the load-time reconcile~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: done by D-MB-12. `platform/subagent-child.ts` reads `PI_SUBAGENT_CHILD=1`, and the load skips autoapply in a background child (`orchestrators/reconcile/load.ts`). Scenarios are in `features/plugin/subagent-child.feature`. Original report follows.
 
 Deferred by component-features Phase 4 (`04-PI-SUBAGENTS.md` Q5). When pi-claude-marketplace is installed as a Pi package, a pi-subagents background child loads it and runs the load-time reconcile, and `apply` when `autoapply` is on. Skip both in a child.
 
-## AGTASYNC-01: an `async: true` agent scenario
+## ~~AGTASYNC-01: an `async: true` agent scenario~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: a real pi-subagents background child now calls a plugin MCP tool in a scenario, under both the `adapter` and the `builtin` profile: "A real background child runs its plugin tool hooks and completes" (`features/plugin/subagent-child.feature`, `@mcp`) and "Explicit background and MCP grants keep a child in the background" (`features/agent/frontmatter.feature`). The route is a real child with a loopback scripted provider, not the faux provider route that this entry proposed. Original report follows.
 
 Deferred by component-features Phase 4 (D-CF4-10, AGT-04). The detached runner's `JITI_ALIAS` maps the bare `@earendil-works/pi-ai` to `./compat` by prefix, so the scripted model's `@earendil-works/pi-ai/providers/faux` import fails in a background child. Either import the faux provider in `features/lib/scripted-model/extension.ts` through a specifier that the alias table maps, or wait for pi-subagents to fix the alias (report item 2, AGTSUB-01). The shared call log also needs a way to order parent and child calls.
 
@@ -4740,9 +4810,13 @@ Noted by component-features Phase 3 (Phase 2 follow-up) and the project-hook pro
 
 ## SKILLCLASH-01: the skill-command clash check misses declared command files and map entries
 
+**Reviewed 2026-12-13** (backlog review). Partly covered. `commandUpstreamNames` (`bridges/skills/skill-names.ts`) reads declared command files and map keys (D-CF3-03, D-CF3-05). Open: a cucumber scenario for that clash.
+
 Noted by component-features Phase 3 (Phase 2 follow-up, D-CF3-03, D-CF3-05). `bridges/skills/skill-names.ts::commandUpstreamNames` reads each `componentPaths.commands` entry as a directory and does not read `componentPaths.commandMap`. So neither a declared command file nor an object-map key adds a name to the D-CF2-03 clash set. A skill with the same name as such a command is staged, and both names reach Pi, where Claude Code keeps the command and skips the skill. The fix changes what install stages, so it needs a cucumber scenario.
 
-## SKILLSTATE-01: the skill invocation saves a state migration
+## ~~SKILLSTATE-01: the skill invocation saves a state migration~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: moot. The state migration is gone (RMV-01), and `persistMigration` exists nowhere in the extension. Original report follows.
 
 Noted by component-features Phase 3 (Phase 2 follow-up). `orchestrators/skill-invocation.ts` loads the state with a persisted migration to word its reinstall line, while `orchestrators/command-invocation.ts` reads a snapshot (`persistMigration: false`). Make the skills side read-only too, or record why it saves.
 
@@ -4761,7 +4835,9 @@ Closed 2026-11-03 (user decision): hooks now get the plugin's one data folder, `
 
 Noted by component-features Phase 3 (03-03). Hooks set `CLAUDE_PLUGIN_DATA` to `<dataRoot>/<pluginId>` (`bridges/hooks/hook-env.ts`; `features/hook/tool-use.feature` expects `{project dir}/.pi/pi-claude-marketplace/data/demo`). Skills and commands record `pluginDataDir(marketplace, plugin)`, which is `data/<marketplace>/<plugin>`. Claude Code gives a plugin one data folder. Decide which root is right and align the other.
 
-## PIAPITYPES-01: the unused `ThinkingLevel` and `InputSource` boundary types
+## ~~PIAPITYPES-01: the unused `ThinkingLevel` and `InputSource` boundary types~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: `platform/pi-api.ts` no longer exports `ThinkingLevel` or `InputSource`. Original report follows.
 
 Noted by component-features Phase 3. `platform/pi-api.ts` exports `ThinkingLevel` and `InputSource` under `fallow-ignore-next-line unused-type` markers that name the invocation handlers as their consumers, but neither handler imports them: `edge/command-invocation.ts` and `edge/skill-aliases.ts` call `pi.getThinkingLevel()` and compare `event.source` with literals. Either import the types there (and where the effort is mapped) and delete both markers, which keeps NFR-11's rule that Pi types come through the boundary, or delete the two exports, their markers, and their checks in `test/platform/pi-api.test.ts`.
 
@@ -4776,6 +4852,8 @@ Noted by component-features Phase 5 (DUBIOUS-CHOICES P5-DC-23 item 5). `test/ind
 Deferred by component-features Phase 5 (D-CF5-06). A Pi launch with `--continue`, `--resume`, `--session`, or `--fork` sends SessionStart `startup`, where Claude Code sends `resume` or `fork`. Detect them through the session header: `parentSession` means fork, existing entries mean resume. Its scenario needs a launcher change in the cucumber harness.
 
 ## HOOKHEAL-01: let reconcile restore dropped `clear`, `compact`, and `fork` hook groups
+
+**Reviewed 2026-12-13** (backlog review). Likely moot, by inference only. A scope from before 0.24.0 is rebuilt by `reset`, which installs each plugin again (D-NBC-01, D-NBC-04), so an install that predates the session matcher change no longer exists. No test shows it.
 
 Update 2026-11-15 (parity-gaps, Phase 6, D-PG6-21): an installed plugin whose `UserPromptExpansion` group was dropped at install gets it at its next `update` or `reinstall`; a load does not restore it.
 
@@ -4799,7 +4877,9 @@ Deferred by component-features Phase 5 (D-CF5-28, 05-09 addendum). Add `tool_use
 
 Update 2026-11-08 (behavioral-gaps Phase 4): `is_interrupt` shipped in the PostToolUseFailure payload, always `false` (D-BG-401); `tool_use_id`, `duration_ms`, and `mcp_server` stay deferred (D-BG-403).
 
-## HOOKOUTPUT-01: other `updatedToolOutput` shapes
+## ~~HOOKOUTPUT-01: other `updatedToolOutput` shapes~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: done by D-PG2-05 and D-PG2-06. A valid PostToolUse `updatedToolOutput` is rendered back to Pi, and `updatedMCPToolOutput` is read for a recognized MCP tool when the modern field is absent (`bridges/hooks/wire-protocol.ts`, `docs/hooks-compatibility.md`). Original report follows.
 
 Deferred by component-features Phase 5. A PostToolUse `updatedToolOutput` is read only in Pi's `content`-array form. Read it in the tool's own output shape too, and read `updatedMCPToolOutput`.
 
@@ -4849,7 +4929,9 @@ Noted by component-features Phase 5 (D-CF5-25). A Stop `decision: "block"` with 
 
 Noted by component-features Phase 5. Stdout of several JSON lines, where the first line starts with `{` and the last ends with `}`, is a parse failure here. Claude Code reads it as plain text when no line sets a field. Probe and align.
 
-## HOOKSTOPCAP-01: the Stop re-entry cap and upstream's per-tool-call reset
+## ~~HOOKSTOPCAP-01: the Stop re-entry cap and upstream's per-tool-call reset~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: done by D-PG2-11. `docs/hooks-compatibility.md` states the cap: eight blocks continue, the ninth is overridden once, and any native model tool call resets the count. Original report follows.
 
 Noted by component-features Phase 5. Claude Code resets its 8-block Stop re-entry cap per tool call. Check the STOP-07 cap against it, and fix the "8-block cap ... identical" sentence in `docs/hooks-compatibility.md` if they differ.
 
@@ -4875,6 +4957,8 @@ Closed 2026-11-02 by `209a4ba` (user decision: match Claude Code 2.1.316). Both 
 
 ## HOOKREVIEW-01: the open info findings of the hooks code review
 
+**Reviewed 2026-12-13** (backlog review). The review file moved to `.planning/milestones/component-features-phases/05-hooks/05-REVIEW.md`. IN-11 is closed (`209a4ba`). The other 11 findings were not checked again.
+
 Deferred by component-features Phase 5 (DUBIOUS-CHOICES P5-DC-24). The 12 info findings of `.planning/phases/05-hooks/05-REVIEW.md` (iteration 3) are still open. Triage each into a fix or a recorded decision.
 
 ## PIEXPAND-01: drop the zero-width-space prefix once Pi can skip a transform's expansion
@@ -4886,6 +4970,8 @@ Added 2026-11-02 (component-features, user decision A.1 item 6). When the extens
 Recorded by the project locality decision (DC-41, D-LOC-01, which reverses WPTH-02). A project install now saves its workflow envelopes in `<cwd>/.pi/workflows/saved/`. pi-dynamic-workflows 3.15.0 reads that directory as a full source, after `~/.pi/workflows/projects/<key>/saved/` and before the user's `saved/`, with no warning. But since engine PR #19 (June 2026) the engine writes its own saves and runtime state under `~/.pi/workflows/projects/<key>/`, and its module header says so that projects do not collect `.pi/workflows` directories. A later engine release that drops the in-project source would hide every project install's workflows with no error. No engine patch was made (user's choice). Watch each engine release: `src/workflow-saved.ts::createWorkflowStorage` must keep the `legacy` source, and `features/workflow/storage.feature` runs a project workflow against the declared engine floor. If the source is dropped, decide with the user between asking upstream to keep it and an opt-in move to the engine's project directory.
 
 ## BEHAVGAP-01: behavioral test gaps after component-features
+
+**Reviewed 2026-12-13** (backlog review). Partly covered. Item 1 is moot (D-SG-27). Item 3 is covered (`features/hook/async.feature`, `features/hook/stop-failure.feature`). Item 4 is moot (RMV-01, RMV-02; see `features/plugin/reset-upgrade.feature`). Item 5 is covered (see MCPBG-01). Item 6 is mostly covered (see LCTEST-01). Open: item 7 in part, and item 8 (AGTINFO-01).
 
 Added 2026-11-03 (user request). Every `/claude:plugin` verb and every component kind has feature files, but these behaviors have no cucumber scenario or only a partial one. A regression in any of them passes every gate. Each item ships with a scenario that fails without the behavior.
 
@@ -4945,7 +5031,9 @@ Noted 2026-11-05 (mcp-builtin, MCPV2-01, D-MB-10). Under Pi's built-in MCP, the 
 
 Noted 2026-11-05 (mcp-builtin, MCPV2-02). The extension does not map Claude deny rules for plugin MCP tools onto Pi's built-in MCP, so Pi exposes a denied tool like any other. The milestone kept deny rules out of its scope and named this a version 2 requirement. Candidate direction: at registration, map a Claude deny rule that names a plugin MCP tool or server to Pi's `toolExposure: "hidden"` for that tool or server.
 
-## MCPV2-03: let background pi-subagents children call plugin MCP tools under built-in MCP
+## ~~MCPV2-03: let background pi-subagents children call plugin MCP tools under built-in MCP~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: a real pi-subagents background child now calls a plugin MCP tool in a scenario, under both the `adapter` and the `builtin` profile: "A real background child runs its plugin tool hooks and completes" (`features/plugin/subagent-child.feature`, `@mcp`) and "Explicit background and MCP grants keep a child in the background" (`features/agent/frontmatter.feature`). Original report follows.
 
 Noted 2026-11-05 (mcp-builtin, MCPV2-03, MCPBG-01). At the time, no real background-child run showed a plugin MCP tool call under Pi's built-in MCP. The milestone deferred this because D-MB-12 forbids installation-state changes in a background child, while the registration path had not been checked for one. The proposed paths were child registration without a state write or passing the parent's registrations to the child. Updated 2026-11-12: the parent-only premise is out of date by `builtin-registration-step.ts`: a background child runs the same registration steps for its own session (D-MB-12), and the file has no `isSubagentChild` check. AGTASYNC-01 still needs a real background-child run to show the call.
 
@@ -4983,7 +5071,9 @@ Noted 2026-11-05 (mcp-builtin, 05-CONTEXT deferred ideas). Under Pi's built-in M
 
 Noted 2026-11-05 (mcp-builtin, T-05-07, P5-DC-15). When pi-mcp-adapter and Pi's built-in MCP are both loaded, a built-in tool whose name Pi cut inside the namespace, called with a string `tool` and no `action`, is still skipped as a proxy call, so its hooks do not run. The milestone deferred the hardening because the case needs both implementations loaded and a cut name. Candidate direction: skip only a tool that pi-mcp-adapter registered, never a tool whose `sourceInfo.path` is `builtin:mcp`.
 
-## HOOKMATCH-01: close the hook matcher parity gaps with Claude Code 2.1.318
+## ~~HOOKMATCH-01: close the hook matcher parity gaps with Claude Code 2.1.318~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: done by D-PG2-10. A matcher of exact names splits on a comma or a pipe, and any other matcher compiles as an unanchored regex (`features/hook/matchers.feature`). Original report follows.
 
 Noted 2026-11-05 (mcp-builtin, P5-DC-16). Claude Code 2.1.318 reads a matcher made only of `[a-zA-Z0-9_|, -]` as a list of exact names, with spaces and commas allowed, and any other matcher as an unanchored regex. This project accepts only `[A-Za-z0-9_|-]` and matches server prefixes with `startsWith`. The milestone deferred this because Phase 5 changed only the names that hooks see. Candidate direction: port the matcher rule of Claude Code, with scenarios for the list form and the regex form.
 
@@ -4995,7 +5085,9 @@ Noted 2026-11-05 (mcp-builtin, P5-DC-24, MHK-02). MHK-02's case with no MCP impl
 
 Noted 2026-11-05 (mcp-builtin, P3-DC-122). `pending` previews a declared install of a partially available plugin as `(will partially install)`, but `apply` refuses that install. The mismatch predates the milestone for every partially available kind. Phase 3 makes it reachable for an `sse` plugin under Pi's built-in MCP. Candidate direction: choose one behavior for both commands, from what Claude Code does with a declared plugin that installs only in part. The user's review on 2026-11-06 left it in BACKLOG.
 
-## GRANTLEGACY-01: exact translation of legacy agent grants under built-in MCP
+## ~~GRANTLEGACY-01: exact translation of legacy agent grants under built-in MCP~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: moot. A row that stores no grant forms is never translated (RMV-05, `bridges/agents/grant-rewrite.ts`). An agent of an earlier release is rebuilt by `/claude:plugin reset`. Original report follows.
 
 Noted 2026-11-05 (mcp-builtin, P4-DC-06, P4-DC-30). An agent that an earlier release installed gets a textual translation of its MCP grants at the first built-in session. Two gaps remain. A per-tool `excludeTools` name longer than 64 characters stays in the pi-mcp-adapter form. A grant of a server that built-in MCP cannot run (`sse`) is translated instead of dropped with the staging warning. Candidate direction: compute Pi's hashed name for long names, and drop unsupported grants with the warning.
 
@@ -5029,6 +5121,8 @@ Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-07, P6-PLN-04). `GetPluginIndex
 
 ## EDGEDEPSCASES-01: restructure the `loadManifestForMarketplace` test cases
 
+**Reviewed 2026-12-13** (backlog review). Partly covered. The four blocks are now one `describe("loadManifestForMarketplace")` in `test/orchestrators/edge-deps.test.ts`. Open: the conditional label and the computed title.
+
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-09). `test/orchestrators/edge-deps.test.ts` has four top-level `describe` blocks for `loadManifestForMarketplace`, and two of their loops choose a label with a conditional in the loop body. Both break `.agents/skills/typescript-unit-tests/rules/cases.md`. The title "with N verdict read(s)" counts debug lines, which equal the reads only for its legacy-record fixture. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: put the label in each data row, title each row by the lines it logs, and merge the four blocks into one.
 
 ## CONTAINCATCH-01: `isPluginRootContained` reads every error as an uncontained plugin root
@@ -5040,6 +5134,8 @@ Noted 2026-11-06 (mcp-builtin, UF-1, NFR-10, D-P6-23). `isPluginRootContained` i
 Noted 2026-11-06 (mcp-builtin, D-MB-10, MSEL-02, BLT-06). The extension registers built-in MCP servers at `session_start` (`builtinRegistrationStep`) and again after the load reconcile (`resyncBuiltinRegistrations`), both in `orchestrators/mcp/builtin-registration-step.ts`. The sync skips a server whose listed config has the same JSON text, so the second pass is meant to change nothing. A config that Pi lists with its keys in another order registers again (MSEL-02). No test runs both passes against one registry and checks that the second pass registers and unregisters nothing. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: a unit test of the step that runs both passes over one recording registry with the same records, and asserts that the second pass makes no registry call.
 
 ## SUBCHILDVAR-01: the background-child check depends on the name `PI_SUBAGENT_CHILD`
+
+**Reviewed 2026-12-13** (backlog review). The AMIG-01 move that this entry names is gone (RMV-03). The substance stands: no test reads the variable name from the installed pi-subagents.
 
 Noted 2026-11-06 (mcp-builtin, MGRT-02, D-MB-12). `platform/subagent-child.ts` tells a pi-subagents background child by the variable `PI_SUBAGENT_CHILD=1`, which pi-subagents 0.84.0 sets. pi-subagents is a soft dependency that the extension never imports. If pi-subagents renames the variable, the check fails silently. A child then runs autoapply when it is on, the AMIG-01 MCP move, and the agent grants step, so it can change installation state. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: a test that reads the name from the pi-subagents floor that `scripts/install-test-peers.mjs` installs, or a request that pi-subagents export the name.
 
@@ -5123,11 +5219,15 @@ Noted 2026-11-07 (mcp-builtin, from quick 261107-36g). When a plugin has a resol
 
 Noted 2026-11-08 (behavioral-gaps Phase 15, P15-DC-02). An unnamed `marketplace autoupdate` or `noautoupdate` under a held state lock reports the `(unknown)` aggregate subject, which unit tests pin. It could name the recorded marketplaces, as an unnamed `marketplace update` does. The flip without `--scope`, which writes the project scope and then fails on a held user lock, has no scenario. Candidate direction: name the recorded marketplaces in the failed row, and add a scenario for the cross-scope flip.
 
-## STATEREAD-01: some commands report a newer `state.json` without `{unreadable}`
+## ~~STATEREAD-01: some commands report a newer `state.json` without `{unreadable}`~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: done by GEN-03. Every command except reset, help, and reload gives one `state-generation-refused` row for a scope of another generation (`features/plugin/state-generation-refusal.feature`). Original report follows.
 
 Noted 2026-11-08 (behavioral-gaps Phase 7, P7-DC-03). A `state.json` from a newer schema gets `{unreadable}` from the load, `list`, `disable`, `pending`, and `apply`. `install` reports the plugin row failed with no reason, `update` reports `{unreadable manifest}`, and `uninstall` and `info` report an internal error whose cause is cut to `state.json at [path]`. All of them refuse and change nothing. Candidate direction: give those verbs' orchestrators the same `{unreadable}` row, and pin each with a scenario.
 
-## STATEVER-01: an old record with no plugins keeps its old schema version
+## ~~STATEVER-01: an old record with no plugins keeps its old schema version~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: moot. There is no migration: `loadState` reads one generation only (GEN-01, RMV-01). Original report follows.
 
 Noted 2026-11-08 (behavioral-gaps Phase 7, P7-DC-06). A schema 1 or 2 `state.json` with no plugin records keeps its old `schemaVersion` on disk, because `loadState` writes only when it fills a field. Candidate direction: write the current schema version whenever the migration ran, even with no field filled.
 
@@ -5137,11 +5237,15 @@ Noted 2026-11-08 (behavioral-gaps Phase 12, D-BG-1202). Claude Code 2.1.319 asks
 
 Narrowed 2026-11-09 (quick 261109-cpm, D-BG-1203): at the user's request, the picker no longer marks `Project local` as `(Recommended)`. It still lists `Project local`, `Project`, and `User (global)`, in that order. Two differences stay open: Claude Code's order (user, project, local) and its option wording. Candidate direction: reorder the screen to user, project, project local, and update the scope-screen rows that the `Choosing User (global) in the terminal picker ...` scenario of `features/plugin/browse.feature` pins.
 
-## DFLOWGAPS-01: Device Flow paths with no scenario
+## ~~DFLOWGAPS-01: Device Flow paths with no scenario~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: moot. Device Flow was removed in 0.24.0 (D-SG-27). Original report follows.
 
 Noted 2026-11-08 (behavioral-gaps Phase 11, P11-DC-04). Device Flow in print mode (`DeviceFlowUnavailableError`) has no scenario; a sign-in stand-in that fails its code request has no scenario; GitLab's Device Flow has no stand-in or scenario. Candidate direction: add a scenario for each, and a GitLab stand-in beside the GitHub one.
 
-## DFLOWREASON-01: a denied and an expired sign-in read the same
+## ~~DFLOWREASON-01: a denied and an expired sign-in read the same~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: moot. Device Flow was removed in 0.24.0 (D-SG-27). Original report follows.
 
 Noted 2026-11-08 (behavioral-gaps Phase 11, P11-DC-02). A denied and an expired GitHub sign-in both show the bare `authentication required` row (GAUTH-05); the product's own reason texts reach only the debug log. Candidate direction: give each a user-facing reason, if the user wants to tell them apart.
 
@@ -5225,7 +5329,9 @@ Noted 2026-11-08 (behavioral-gaps Phase 2). the `{"async": true}` first stdout l
 
 Noted 2026-11-08 (behavioral-gaps Phase 2). a new session in a live Pi now stops the earlier session's project-scope async hooks, as the user-scope factory reap already did; Claude Code leaves them running. Keep, or reap only at load?
 
-## AMIGTRUST-01: should the load's AMIG-01 MCP move skip a project Pi does not trust?
+## ~~AMIGTRUST-01: should the load's AMIG-01 MCP move skip a project Pi does not trust?~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: moot. The load no longer moves or rewrites `mcp.json` entries (RMV-03, `features/mcp-server/legacy-entries.feature`). Original report follows.
 
 Noted 2026-11-08 (behavioral-gaps, debug session `adapter-profile-parallel-flakes`). In a project Pi does not trust, the load's apply step covers the user scope only (D-LOC-01). But the read-only pass in `orchestrators/reconcile/load.ts` still covers the project scope, and its AMIG-01 MCP move (`migrateLegacyMcpEntries`, through `orchestrators/reconcile/read-pass.ts`) rewrites `<project>/.pi/mcp.json` and `<project>/.pi/mcp-adapter.json` with no trust check. `features/mcp-server/legacy-move.feature:206` depends on that. It runs in the run's shared Pi, which has no trust entry, so once the scenario writes `<project>/.pi/mcp.json` Pi decides the project is untrusted (RPC, `defaultProjectTrust: "ask"`, no UI), and the move still happens. That scenario was also the one that left the shared Pi distrusting the project for later scenarios, which `d04a5106` fixed in the harness. Claude Code loads no project-scope plugin before the workspace is trusted. Open question: should the move skip an untrusted project, as the apply step does? If it should, the scenario needs a trusted profile Pi, plus an untrusted twin that shows nothing moves.
 
@@ -5234,6 +5340,8 @@ Noted 2026-11-08 (behavioral-gaps, debug session `adapter-profile-parallel-flake
 Noted 2026-11-08 (behavioral-gaps, debug session `adapter-profile-parallel-flakes`). cucumber 13.3.0 runs `--parallel` workers as threads of one process (`lib/runtime/parallel/adapter.js`, `node:worker_threads`). `features/support/isolated-pi-home.ts` points a worker's `process.env.HOME` and `PI_CODING_AGENT_DIR` at the run's sandbox, and `os.tmpdir()` follows the worker's `TMPDIR`. But a probe showed that `os.homedir()` in a worker still returns the real home (`/home/acolomba`). So product code that a step runs in the worker, such as the plugin completion provider, would read or write the user's `~/.pi` if it read `os.homedir()` instead of `HOME` or `PI_CODING_AGENT_DIR`. No path in the scenarios that failed did. Open question: does any worker-side code path reach `os.homedir()`? If one does, should the harness fail a scenario that resolves the real home, or should `.agents/skills/cucumber/rules/world-and-stand-ins.md` say that only the variables are isolated?
 
 ## UNREADABLECOMPANIONS-01: should a scope whose installation record a load cannot read stop serving its MCP servers, agents, and saved workflows?
+
+**Reviewed 2026-12-13** (backlog review). Partly covered. The agent grants step skips a scope of another generation (GEN-02, `orchestrators/mcp/agent-grants-step.ts`). Open: the companions still serve that scope's adapter servers, agents, and saved workflows.
 
 Noted 2026-11-09 (behavioral-gaps, P7-DC-04, D-BG-705). When a load cannot read a scope's `state.json`, it stops offering that scope's skills and prompts. Hooks, the plugin `bin/` PATH entries, and the built-in MCP registrations already stop. Three kinds are still served, because their companions read their own files: the pi-mcp-adapter servers in `<scopeRoot>/mcp-adapter.json` (and the legacy `mcp.json`), the agents in `<scopeRoot>/agents/`, read by pi-subagents, and the saved workflows, read by the workflow engine. Claude Code loads none of a plugin's components when its registries cannot be read. Withdrawing these kinds needs a write, which a load must not make (APL-D1), to files a newer release may own. It could also need a Pi or companion hook that hides them at load. The agent grants step (`orchestrators/mcp/agent-grants-step.ts`) also never reads `state.json`, so at `session_start` it can still rewrite the generated agent files of such a scope. Open question: is there a way to withdraw them that writes nothing, such as a companion-side filter, or should the grants step at least skip a scope whose record it cannot read?
 
@@ -5434,11 +5542,15 @@ Noted 2026-11-14 (parity-gaps, Phase 5, research U2). The synchronous missing-sc
 
 Noted 2026-11-14 (parity-gaps, Phase 5 security audit, advisory; present before Phase 5). `terminalSafeHookNotice` strips VT escapes and Cc controls but not Unicode format characters (Cf), such as the bidi overrides U+202A to U+202E and U+2066 to U+2069. A hook can change how its own notice reads after the bridge's label prefix, now also through the stderr line of a failure notice (D-PG5-11).
 
-## HOOKOUTLEAFLINK-01: no saveHookOutput owner case for a link at the file itself
+## ~~HOOKOUTLEAFLINK-01: no saveHookOutput owner case for a link at the file itself~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: the case exists: "NFR-10: refuses a saved file name that links to a file outside the data root" (`test/bridges/hooks/hook-output-files.test.ts`). Original report follows.
 
 Noted 2026-11-14 (parity-gaps, Phase 5 security audit, residual). In the background lane the saved file's name holds the dispatch id, which the hook's environment carries as `PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH`, so a hook can predict it. The leaf lstat of `assertPathInside` refuses a link planted there (`test/shared/path-safety.test.ts`, the final-segment case), but no `test/bridges/hooks/hook-output-files.test.ts` case pins it for `saveHookOutput`. Add one.
 
-## HOOKOUTSWEEPDOC-01: the compatibility page does not state the limits of the saved-output sweep
+## ~~HOOKOUTSWEEPDOC-01: the compatibility page does not state the limits of the saved-output sweep~~ -- CLOSED
+
+**CLOSED 2026-12-13** by the backlog review: `docs/hooks-compatibility.md` now names the limits: only regular files named `hook-<id>-<source>.txt`, no link or sub-folder, and no untrusted project. Original report follows.
 
 Noted 2026-11-14 (parity-gaps, Phase 5 security audit, residual). `docs/hooks-compatibility.md` says each load removes the files in `_shared/hook-output/` that are older than 30 days. The sweep removes only regular files named `hook-<id>-<source>.txt`, keeps links and sub-folders, and skips an untrusted project, whose old files stay until Pi trusts it again. Name these limits on the page.
 
@@ -5474,6 +5586,8 @@ Noted 2026-11-15 (parity-gaps, Phase 6 review WR-03). The follow-up context entr
 
 ## MCPSERVERNAMEREAD-01: the hooks bridge does not guard a server-name read that throws
 
+**Reviewed 2026-12-13** (backlog review). Partly covered. The doc half is done (`docs/hooks-compatibility.md`), and RMV-04 removed the second resolution. Open: `bridges/hooks/mcp-server-table.ts` still awaits `readNames` with no catch.
+
 Noted 2026-11-15 (parity-gaps, Phase 6 re-review IN2-01). `mcpServerEntries` (`bridges/hooks/mcp-server-table.ts`) awaits the injected `readMcpServerNames` without a catch, inside the extension's startup hydrate. The production reader (`recordedMcpServerNames`) never throws, so this holds today; a later reader that throws would fail the load (NFR-2). The re-review also notes that the `mcp_server` row of `docs/hooks-compatibility.md` omits some cases where the field is left out (the plugin no longer in the manifest, an unavailable re-resolution, a root mismatch), where its `reinstall` remedy cannot help (IN2-02).
 
 ## TYPEDEXPANSIONDRIFT-01: the typed-line resolver copies the alias and command handlers' rules
@@ -5489,6 +5603,8 @@ Noted 2026-11-14 (parity-gaps, Phase 7, D-PG7-02 residual). The agents repair qu
 Noted 2026-11-14 (parity-gaps, Phase 8, spike S5 row a1, T-08-17). A background pi-subagents child of a bridged agent with no `tools` list is offered the engine's `workflow` and `workflow_control` tools (pi-subagents 0.88.1, engine 3.15.0), where Claude Code gives a subagent neither; `disallowedTools: Workflow` does not remove them. Decide whether the converter should write `excludeTools: workflow, workflow_control` (or map a `Workflow` deny to them) for such an agent (D-PG8-14, 08-RESEARCH.md item 12).
 
 ## AGTWFDOCS-01: two documentation follow-ups from the Phase 8 review
+
+**Reviewed 2026-12-13** (backlog review). Partly covered. IN3-01 is done: `docs/mcp-compatibility.md` calls the refused install a divergence and names AGENT-10. Open: IN3-02, where `docs/workflows-compatibility.md` still names `keywordTriggerEnabled` only.
 
 Noted 2026-11-15 (parity-gaps, Phase 8, 08-REVIEW.md IN3-01 and IN3-02).
 
