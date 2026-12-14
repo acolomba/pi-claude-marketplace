@@ -379,6 +379,8 @@ interface PluginTree {
   readonly hooks?: boolean;
   /** hooks.json whose kept handler carries a rewake field without `asyncRewake: true`. */
   readonly orphanRewakeHooks?: boolean;
+  /** hooks.json with a SessionStart `prompt` hook beside a UserPromptSubmit command hook. */
+  readonly hookTypeMismatchHooks?: boolean;
   /** `.lsp.json` convention file -- a component kind the resolver cannot support. */
   readonly lsp?: boolean;
   /** A single well-formed `workflows/` script (ENBL-07's stagedWorkflows signal). */
@@ -393,25 +395,43 @@ interface PluginTree {
   readonly dependencies?: readonly string[];
 }
 
+function hooksConfigOf(tree: PluginTree): object | undefined {
+  if (tree.hookTypeMismatchHooks === true) {
+    return {
+      SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+      UserPromptSubmit: [{ hooks: [{ type: "command", command: "echo hi" }] }],
+    };
+  }
+
+  if (tree.orphanRewakeHooks === true) {
+    return {
+      PreToolUse: [
+        {
+          matcher: "",
+          hooks: [{ type: "command", command: "echo orphan", rewakeMessage: "wake me" }],
+        },
+      ],
+    };
+  }
+
+  if (tree.hooks === true) {
+    return { PreToolUse: [{ matcher: "", hooks: [{ type: "command", command: "echo hi" }] }] };
+  }
+
+  return undefined;
+}
+
 /**
  * The `hooks.json` arm, extracted so `writePluginTree` stays inside the
- * project's cognitive-complexity ceiling: both the orphan-rewake variant and
- * the workflow arm landed on that one function, and it is the arm that carries
- * a nested conditional of its own.
+ * project's cognitive-complexity ceiling.
  */
 async function writeHooksConfig(pluginRoot: string, tree: PluginTree): Promise<void> {
-  if (tree.hooks !== true && tree.orphanRewakeHooks !== true) {
+  const hooksConfig = hooksConfigOf(tree);
+  if (hooksConfig === undefined) {
     return;
   }
 
-  const hook =
-    tree.orphanRewakeHooks === true
-      ? { type: "command", command: "echo orphan", rewakeMessage: "wake me" }
-      : { type: "command", command: "echo hi" };
-  await writeUnder(
-    path.join(pluginRoot, "hooks", "hooks.json"),
-    JSON.stringify({ PreToolUse: [{ matcher: "", hooks: [hook] }] }),
-  );
+  await writeUnder(path.join(pluginRoot, "hooks", "hooks.json"), JSON.stringify(hooksConfig));
 }
 
 async function writePluginTree(
@@ -3007,6 +3027,65 @@ describe("applyReconcile", () => {
       ["orphan"],
     );
     assert.deepStrictEqual(peerRuntime.getRoutingBucket("PreToolUse"), []);
+    assert.deepStrictEqual(clonedUrls(), []);
+    verifyBoundary();
+  });
+
+  test("HTYP-01 / D-RG1-02: an install whose prompt hook sits on SessionStart names the hook type mismatch on its installed row", async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "install-mismatch");
+    const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+      mismatch: { hookTypeMismatchHooks: true, skill: "clean" },
+    });
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({
+        marketplaces: { mp: { source: marketplaceRoot } },
+        plugins: { "mismatch@mp": {} },
+      }),
+    );
+    await seedState(project, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {
+        mp: marketplaceRecord({
+          cwd,
+          scope: "project",
+          marketplace: "mp",
+          rawSource: marketplaceRoot,
+          manifestPath,
+          marketplaceRoot,
+        }),
+      },
+    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps, clonedUrls } = createOfflineGitOps();
+    const ownerRuntime = createHooksRuntime();
+    ownerRuntime.recordProjectTrust(cwd, true);
+    const hooksRouting = createHooksRouting(ownerRuntime, { readHooksJson });
+
+    // act
+    await applyReconcileWithRouting({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      completionCache: createCompletionCache(),
+      gitOps,
+      hooksRouting,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n  ● mismatch v1.0.0 (installed) {hook type mismatch}\n\nReconcile: 1 success\n\n/reload to pick up changes",
+      },
+    ]);
+    assert.deepStrictEqual(
+      ownerRuntime.getRoutingBucket("UserPromptSubmit").map((entry) => entry.pluginId),
+      ["mismatch"],
+    );
+    assert.deepStrictEqual(ownerRuntime.getRoutingBucket("SessionStart"), []);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });

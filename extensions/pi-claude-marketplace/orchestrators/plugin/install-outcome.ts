@@ -1845,23 +1845,27 @@ export function installedPluginOutcome(
 }
 
 /**
- * SURF-05 / WARN-01: the degradation signals a completed ledger run leaves on
- * the root's own `(installed)` row -- `orphanRewake` from the resolver and one
- * `degradedKinds` entry per component kind whose frontmatter did not parse.
+ * SURF-05 / WARN-01 / HTYP-01: the degradation signals a completed ledger run
+ * leaves on the root's own `(installed)` row -- `orphanRewake` from the
+ * resolver, `hookTypeMismatch` when the resolver recorded at least one hook
+ * whose type Claude Code does not run on its event, and one `degradedKinds`
+ * entry per component kind whose frontmatter did not parse.
  * Every projection of a root summary spreads this one derivation
  * (`installedPluginOutcome` here, the reload dependency-install outcome in
  * `install-flow.ts`), so a signal added to it reaches each row without a
- * per-projection edit. Both members are omitted when the run raised neither
+ * per-projection edit. Each member is omitted when the run did not raise it
  * (NREG-01).
  */
 export function ledgerDegradationSignals(
   summary: InstallLedgerSummary,
-): Pick<LedgerDegradationSignals, "orphanRewake" | "degradedKinds"> {
+): Pick<LedgerDegradationSignals, "orphanRewake" | "hookTypeMismatch" | "degradedKinds"> {
   const degradedKinds = Array.from(
     new Set(summary.frontmatterDegradations.map((degradation) => degradation.kind)),
   );
+  const hookTypeMismatches = summary.resolved.hookTypeMismatches ?? [];
   return {
     ...(summary.resolved.orphanRewake === true && { orphanRewake: true }),
+    ...(hookTypeMismatches.length > 0 && { hookTypeMismatch: true }),
     ...(degradedKinds.length > 0 && { degradedKinds }),
   };
 }

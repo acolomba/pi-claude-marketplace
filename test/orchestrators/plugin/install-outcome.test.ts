@@ -375,6 +375,7 @@ test("projects the complete empty-plugin summary and preserves a caller pin", as
     resolved: {
       ...ledgerOutcome.summary.resolved,
       declaredMcpServers: { server: { command: "node" } },
+      hookTypeMismatches: [{ event: "SessionStart", handlerType: "prompt", matcher: "" }],
       orphanRewake: true,
       state: "partially-available" as const,
       unsupported: ["hooks"],
@@ -387,6 +388,7 @@ test("projects the complete empty-plugin summary and preserves a caller pin", as
   };
   assert.deepStrictEqual(ledgerDegradationSignals(richSummary), {
     degradedKinds: ["skill", "command"],
+    hookTypeMismatch: true,
     orphanRewake: true,
   });
   assert.deepStrictEqual(installedPluginOutcome(richSummary, ["warning"], true), {
@@ -394,6 +396,7 @@ test("projects the complete empty-plugin summary and preserves a caller pin", as
     declaresMcp: { kind: "mcp", runEvery: "both" },
     declaresWorkflows: true,
     degradedKinds: ["skill", "command"],
+    hookTypeMismatch: true,
     landedDisabled: true,
     orphanRewake: true,
     postCommitWarnings: ["warning"],
