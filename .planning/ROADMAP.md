@@ -197,8 +197,8 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. A plugin whose `plugin.json` declares `hooks` as a path, an inline object, or an array of either installs with no `{unsupported hooks}` reason for that field, and its hooks run. For each event, the hooks of `hooks/hooks.json` run first, then those of the manifest in the order it declares them (HSRC-01).
   2. A manifest path that names `hooks/hooks.json` loads that file once. A hooks file that a path names and that lacks the `hooks` wrapper fails with Claude Code's text, and a path that leaves the plugin root is refused (HSRC-02).
-  3. With a `plugin.json` present, a marketplace entry's inline `hooks` replace the matchers of each event that the entry declares, and the other events keep theirs. With no `plugin.json`, the entry's inline `hooks` are the plugin's hooks, and `hooks/hooks.json` does not load (HSRC-03, HSRC-04).
-  4. A path or array form in a marketplace entry, and an entry with `strict: false` that declares components beside a `plugin.json` that also does, are reported with Claude Code's reason, and no hook from the refused source runs. Install, update, reinstall, enable, and `info` report the same hooks for one plugin, and `info` shows the hooks of each source (HSRC-04, HSRC-05).
+  3. With a `plugin.json` present, a marketplace entry's inline `hooks` replace the matchers of each event that the entry declares, those of `hooks/hooks.json` included, and the other events keep theirs. With no `plugin.json`, the entry's inline `hooks` are the plugin's hooks, and the hooks of `hooks/hooks.json` do not load (HSRC-03, HSRC-04).
+  4. A path or array form in a marketplace entry, and an entry with `strict: false` that declares components beside a `plugin.json`, are reported with Claude Code's reason, and no hook from the refused source runs. Install, update, reinstall, enable, and `info` report the same hooks for one plugin, and `info` shows the hooks of each source (HSRC-04, HSRC-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
 **Plans**: TBD
 
