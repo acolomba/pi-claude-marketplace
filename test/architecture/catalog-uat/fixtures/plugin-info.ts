@@ -251,6 +251,35 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-RG1-02: one note for each hook whose type Claude Code does not run on
+    // its event, in declaration order, with and without a matcher. Free text:
+    // an empty brace and `info` severity.
+    "available-with-hook-type-mismatch-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "available",
+          name: "session-helper",
+          version: "0.5.0",
+          description: "Greets each new session.",
+          notes: [
+            'hook on SessionStart of type "prompt" will not run: ' +
+              "Claude Code does not run prompt hooks on SessionStart",
+            'hook on SessionStart (matcher "startup") of type "prompt" will not run: ' +
+              "Claude Code does not run prompt hooks on SessionStart",
+          ],
+          componentsResolved: true,
+          components: {
+            skills: ["greet"],
+          },
+        },
+      },
+    },
+
     "state-only-installed-single-scope": {
       pi: piWithBothLoaded(),
       message: {

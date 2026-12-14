@@ -3347,6 +3347,21 @@ The plugin ships a workflow script that runs an agent type in the plugin's own n
     note: workflow script "changelog.js" in "workflows" runs agent type "commit-commands:reviewer", which this plugin does not install; the workflow engine runs a default agent in its place, where Claude Code fails the step
 ```
 
+### Info -- a hook Claude Code does not run on its event (D-RG1-02)
+
+The plugin is not installed, and its hooks file declares a hook whose handler type Claude Code does not run on that hook's event. The row shows one `note:` line for each such hook, after every component line, in the order the hooks file declares them. The line names the event, the matcher when the hook has one, the handler type, and the cause. The wording is in the future tense, because the hook is never staged. A `note:` line adds no reason and no reload hint, and the row stays severity `info`. `info` reads only the plugin's own files to find these hooks, so it uses no network.
+
+<!-- catalog-state: available-with-hook-type-mismatch-note -->
+
+```text
+● community-mp [user] <no autoupdate>
+  ○ session-helper v0.5.0 (available)
+    Greets each new session.
+    skills: greet
+    note: hook on SessionStart of type "prompt" will not run: Claude Code does not run prompt hooks on SessionStart
+    note: hook on SessionStart (matcher "startup") of type "prompt" will not run: Claude Code does not run prompt hooks on SessionStart
+```
+
 ### Success -- installed single scope with dependency constraints
 
 Same as above, but each dependency carries the constraint its manifest declared, in one parenthetical after the address (D-01-30). A version range renders bare, because a range is self-evidently a version. A sha renders labelled and short-formed to seven characters, because a 40-hex string is not. When an element declares both, the version comes first and a comma separates them inside the one parenthetical. An element that declares neither renders the bare address, as the state above shows. The line is ordered by dependency name, not by the rendered string (D-01-04). Severity `info`.
