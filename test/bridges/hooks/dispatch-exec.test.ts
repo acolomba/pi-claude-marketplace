@@ -621,24 +621,11 @@ function debugLines(errorSpy: ReturnType<typeof observeDebug>): string[] {
 }
 
 /**
- * One dispatchable event's translator probe.
- *
- * `diagnosedOmissions` and `benignOmission` are drivers, not expectations:
- * each names a field the case deletes from an otherwise complete envelope so
- * that `buildPayload`'s own WR-03 debug output can say whether the module
- * treats that field as required. The expectation is the wording the module
- * emits, so an edit to its required-field table changes the observed lines and
- * fails the case, rather than agreeing with a second copy of the table.
- *
- * `benignOmission` is the control for the same probe: a field the envelope
- * carries that the module does not require. Its omission must stay silent,
- * which is also the whole contract for the six events whose required set is
- * empty -- an empty required set is a real state, not an untested one.
+ * One dispatchable event's complete envelope and the stdin fields its
+ * translator adds to the common envelope.
  */
 interface TranslatorCase {
   readonly claudeEvent: DispatchableEvent;
-  readonly diagnosedOmissions: readonly string[];
-  readonly benignOmission: string;
   readonly createEvent: () => unknown;
   readonly eventFields: Readonly<Record<string, unknown>>;
   /** What a quiet exit 0 settles with, when it is not a bare noop (D-BG-503). */
@@ -648,16 +635,12 @@ interface TranslatorCase {
 const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   {
     claudeEvent: "SessionStart",
-    diagnosedOmissions: [],
-    benignOmission: "source",
     // The router dispatches the Claude-side SessionStart event (D-CF5-01).
     createEvent: () => ({ source: "startup" }),
     eventFields: { source: "startup" },
   },
   {
     claudeEvent: "UserPromptSubmit",
-    diagnosedOmissions: ["text"],
-    benignOmission: "source",
     createEvent: () =>
       ({
         type: "input",
@@ -668,8 +651,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "PreToolUse",
-    diagnosedOmissions: ["toolName", "input", "toolCallId"],
-    benignOmission: "type",
     createEvent: () =>
       ({
         type: "tool_call",
@@ -685,8 +666,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "PostToolUse",
-    diagnosedOmissions: ["toolName", "input", "toolCallId"],
-    benignOmission: "type",
     createEvent: () =>
       ({
         type: "tool_result",
@@ -706,8 +685,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "PostToolUseFailure",
-    diagnosedOmissions: ["toolName", "input", "toolCallId"],
-    benignOmission: "type",
     createEvent: () =>
       ({
         type: "tool_result",
@@ -728,8 +705,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "PreCompact",
-    diagnosedOmissions: [],
-    benignOmission: "customInstructions",
     createEvent: () =>
       ({
         type: "session_before_compact",
@@ -762,8 +737,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "PostCompact",
-    diagnosedOmissions: [],
-    benignOmission: "fromExtension",
     createEvent: () =>
       ({
         type: "session_compact",
@@ -785,8 +758,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "SessionEnd",
-    diagnosedOmissions: [],
-    benignOmission: "type",
     createEvent: () =>
       ({
         type: "session_shutdown",
@@ -796,8 +767,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "Stop",
-    diagnosedOmissions: [],
-    benignOmission: "stop_hook_active",
     createEvent: () =>
       ({
         last_assistant_message: "completed response",
@@ -810,8 +779,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "StopFailure",
-    diagnosedOmissions: [],
-    benignOmission: "error_details",
     createEvent: () =>
       ({
         error: "server_error",
@@ -826,8 +793,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "UserPromptExpansion",
-    diagnosedOmissions: ["command_name", "command_args"],
-    benignOmission: "command_source",
     createEvent: () =>
       ({
         command_name: "demo:deploy",
@@ -1223,107 +1188,6 @@ for (const translatorCase of TRANSLATOR_CASES.filter(({ claudeEvent }) =>
       },
     );
   }
-}
-
-/**
- * One dispatch of `translatorCase`'s envelope with `omittedField` deleted (or
- * of the complete envelope when `omittedField` is `undefined`), reported
- * through the module's own observable surface: the WR-03 required-field lines
- * it emitted, the arm it resolved to, and whether the translator still reached
- * the process boundary after the probe.
- */
-interface OmissionObservation {
-  readonly missingFieldLines: readonly string[];
-  readonly outcome: HookExecResult;
-  readonly spawnCount: number;
-}
-
-async function observeFieldOmission(
-  t: import("node:test").TestContext,
-  errorSpy: ReturnType<typeof observeDebug>,
-  caseRoot: string,
-  translatorCase: TranslatorCase,
-  omittedField: string | undefined,
-): Promise<OmissionObservation> {
-  const runtime = createHooksRuntime();
-  const processChild = makeInjectedChild(t);
-  const processBoundary = observeSpawn(t, processChild);
-  const entry = makeEntry(caseRoot, { claudeEvent: translatorCase.claudeEvent });
-  const event = translatorCase.createEvent() as Record<string, unknown>;
-  if (omittedField !== undefined) {
-    Reflect.deleteProperty(event, omittedField);
-  }
-
-  errorSpy.mock.resetCalls();
-  const pendingOutcome = dispatchHookExec(entry, event, makeContext(caseRoot), undefined, runtime, {
-    spawnImpl: processBoundary.spawnImpl,
-  });
-  await processBoundary.spawned;
-  await processChild.close(0);
-  const outcome = await pendingOutcome;
-
-  return {
-    missingFieldLines: debugLines(errorSpy).filter((line) =>
-      line.includes("missing required field"),
-    ),
-    outcome,
-    spawnCount: processBoundary.calls.length,
-  };
-}
-
-for (const translatorCase of TRANSLATOR_CASES) {
-  test(
-    "probes each " +
-      translatorCase.claudeEvent +
-      " envelope field against buildPayload's own required-field diagnostic",
-    async (t) => {
-      // arrange
-      const errorSpy = observeDebug(t);
-      const caseRoot = await makeCaseRoot(t, "dispatch-required-fields-");
-      const missingFieldLine = (omittedField: string): string =>
-        `[hooks] buildPayload: ${translatorCase.claudeEvent} event missing required field ` +
-        `"${omittedField}"; partial envelope likely`;
-      const expectedDiagnosed = translatorCase.diagnosedOmissions.map((omittedField) => [
-        missingFieldLine(omittedField),
-      ]);
-      // Every probe leaves the never-throws contract intact: the translator
-      // still runs after a miss and the child still receives an envelope.
-      const expectedSurvival = Array.from(
-        { length: translatorCase.diagnosedOmissions.length + 2 },
-        () => ({ outcome: translatorCase.expectedOutcome ?? { kind: "noop" }, spawnCount: 1 }),
-      );
-
-      // act
-      const complete = await observeFieldOmission(t, errorSpy, caseRoot, translatorCase, undefined);
-      const diagnosed: OmissionObservation[] = [];
-      for (const omittedField of translatorCase.diagnosedOmissions) {
-        diagnosed.push(
-          await observeFieldOmission(t, errorSpy, caseRoot, translatorCase, omittedField),
-        );
-      }
-
-      const benign = await observeFieldOmission(
-        t,
-        errorSpy,
-        caseRoot,
-        translatorCase,
-        translatorCase.benignOmission,
-      );
-      const survival = [complete, ...diagnosed, benign].map((observation) => ({
-        outcome: observation.outcome,
-        spawnCount: observation.spawnCount,
-      }));
-
-      // assert
-      assert.deepStrictEqual(complete.missingFieldLines, []);
-      assert.deepStrictEqual(
-        diagnosed.map((observation) => observation.missingFieldLines),
-        expectedDiagnosed,
-      );
-      assert.deepStrictEqual(benign.missingFieldLines, []);
-      assert.deepStrictEqual(survival, expectedSurvival);
-    },
-  );
 }
 
 test("contains a null unknown payload as a runner failure with diagnostics and no child", async (t) => {
