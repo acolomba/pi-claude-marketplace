@@ -150,11 +150,11 @@ export interface InstallMissingDependencyOptions {
  * MISS-01 / MISS-02: the outcome of installing one missing dependency and its
  * closure.
  *
- * SURF-05 / WARN-01: the `installed` arm inherits the root ledger run's
- * degradation signals from `LedgerDegradationSignals` rather than declaring
- * them, the same picked pair `PluginInstalledOutcome` carries, so `apply.ts`
- * stamps the root member's row exactly as `applyPluginInstalls`'s success arm
- * does. Both are omitted when the run raised neither (NREG-01).
+ * SURF-05 / WARN-01 / HTYP-01: the `installed` arm inherits the root ledger
+ * run's degradation signals from `LedgerDegradationSignals` rather than
+ * declaring them, the same picked signals `PluginInstalledOutcome` carries, so
+ * `apply.ts` stamps the root member's row exactly as `applyPluginInstalls`'s
+ * success arm does. Each is omitted when the run did not raise it (NREG-01).
  */
 export type InstallMissingDependencyOutcome =
   | ({
@@ -164,7 +164,7 @@ export type InstallMissingDependencyOutcome =
       readonly stagingWarnings?: readonly StagingWarning[];
       /** AFILE-04: the cascade's MCP config notices; omitted when none (NREG-01). */
       readonly mcpConfigNotices?: readonly McpConfigNotice[];
-    } & Pick<LedgerDegradationSignals, "orphanRewake" | "degradedKinds">)
+    } & Pick<LedgerDegradationSignals, "orphanRewake" | "hookTypeMismatch" | "degradedKinds">)
   | { readonly status: "skipped" }
   | {
       readonly status: "failed";

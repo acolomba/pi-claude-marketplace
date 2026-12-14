@@ -133,7 +133,7 @@ export const CASCADE_CONTEXT = {
 /** One member the cascade materialized, as the row composer needs to read it. */
 export interface CascadeInstalledRow extends Pick<
   LedgerDegradationSignals,
-  "orphanRewake" | "degradedKinds"
+  "orphanRewake" | "hookTypeMismatch" | "degradedKinds"
 > {
   readonly key: string;
   readonly version: string;
@@ -249,6 +249,10 @@ export function composeCascadeMemberRow(
 
   if (member.orphanRewake === true) {
     reasons.push("orphan rewake");
+  }
+
+  if (member.hookTypeMismatch === true) {
+    reasons.push("hook type mismatch");
   }
 
   const malformed = malformedReasonsForKinds(member.degradedKinds);

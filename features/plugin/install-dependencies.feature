@@ -76,6 +76,32 @@ Feature: Plugin install dependencies
       | tools            | project           | app@tools | app       | installed |                 | project | 1.0.0   |
       | tools            | project           | lib@tools | lib@tools | installed | malformed skill | project | 1.0.0   |
 
+  Scenario: Installing a plugin whose dependency has a prompt hook on SessionStart names the mismatch on the dependency's row
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the published plugin "lib" of the marketplace "tools" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "SessionStart": [{ "hooks": [{ "type": "prompt", "prompt": "Check the session." }] }],
+          "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "true" }] }]
+        }
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name      | status    | reasons            | scope   | version |
+      | tools            | project           | app@tools | app       | installed |                    | project | 1.0.0   |
+      | tools            | project           | lib@tools | lib@tools | installed | hook type mismatch | project | 1.0.0   |
+
   Scenario: Installing a fresh dependency partially reports its own partial status
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with dependencies:

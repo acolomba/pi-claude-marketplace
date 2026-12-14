@@ -213,6 +213,44 @@ describe("missing dependency transaction", () => {
     });
   });
 
+  test("HTYP-01: carries the root's hook type mismatch on the outcome and on its member", async (t) => {
+    await withHermeticHome(async (owner) => {
+      // arrange
+      const { cwd, marketplaceRoot } = await catalog(t, owner.root, { dep: { version: "1.0.0" } });
+      const hooksDir = path.join(marketplaceRoot, "plugins", "dep", "hooks");
+      await mkdir(hooksDir, { recursive: true });
+      await writeFile(
+        path.join(hooksDir, "hooks.json"),
+        JSON.stringify({
+          hooks: {
+            SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+            UserPromptSubmit: [{ hooks: [{ type: "command", command: "true" }] }],
+          },
+        }),
+      );
+      const install = createInstallMissingDependencyLedger(
+        owner.transaction,
+        owner.hooksRouting,
+        owner.completionCache,
+        FILE_CAPABILITIES,
+        {},
+      );
+
+      // act
+      const outcome = await install(missingArgs(cwd));
+
+      // assert
+      assert.deepStrictEqual(
+        outcome.status === "installed" && {
+          hookTypeMismatch: outcome.hookTypeMismatch,
+          orphanRewake: outcome.orphanRewake,
+          members: outcome.members.map((member) => [member.key, member.hookTypeMismatch]),
+        },
+        { hookTypeMismatch: true, orphanRewake: undefined, members: [["dep@mp", true]] },
+      );
+    });
+  });
+
   test("projects a missing member as the failed closure subject", async (t) => {
     await withHermeticHome(async (owner) => {
       // arrange
