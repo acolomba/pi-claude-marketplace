@@ -266,19 +266,30 @@ describe("refresh", () => {
     const { locations, manifestPath, indexFile } = await createSearchScope(t);
     const searchIndexes = createSearchIndexStore(loadMarketplaceManifest);
     await searchIndexes.refresh(locations, "market-a");
+    const saved = await readIndexFile(indexFile);
+    const staleEntries = [{ name: "stale-a" }, { name: "stale-b" }];
     await writeFile(
       indexFile,
-      editedPayload(await readIndexFile(indexFile), (payload) => ({
-        ...payload,
-        entries: [{ name: "stale" }],
-      })),
+      redigestedPayload(
+        saved,
+        JSON.stringify({
+          ...(JSON.parse(saved.payloadText) as SavedPayload),
+          entries: staleEntries,
+        }),
+      ),
       "utf8",
+    );
+    const staleIndex = await createSearchIndexStore(rejectingReader(t)).open(
+      locations,
+      "market-a",
+      manifestPath,
     );
 
     // act
     await searchIndexes.refresh(locations, "market-a");
 
     // assert
+    assert.deepStrictEqual(staleIndex.entries, staleEntries);
     assert.deepStrictEqual(await readSavedSummary(indexFile), {
       schemaVersion: 2,
       manifestPath,
@@ -438,7 +449,10 @@ describe("open", () => {
   });
 
   for (const { kind, rewrite } of [
-    { kind: "is not JSON", rewrite: () => "{not json" },
+    {
+      kind: "holds a payload that is not JSON under its own digest",
+      rewrite: (saved: SavedIndexFile) => redigestedPayload(saved, "{not json"),
+    },
     { kind: "has no second line", rewrite: ({ header }: SavedIndexFile) => JSON.stringify(header) },
     {
       kind: "has a header that is not JSON",
