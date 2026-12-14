@@ -537,9 +537,12 @@ central 900-line module; `list`'s tests and scenarios guard it.
 
 ### P2-DC-14: what a whole word is
 
-A match is a whole word when the characters around it are not letters or
-digits. Hyphens and underscores split words, so `review` is a whole word
-in `code-review` and `code_review`.
+A match is a whole word when the characters around it are not letters,
+digits, or combining marks. Hyphens and underscores split words, so
+`review` is a whole word in `code-review` and `code_review`. Combining
+marks were added after the code review (WR-04): without them, a word
+prefix in Devanagari or in decomposed accented text ranked as a whole
+word.
 
 ### P2-DC-15: errors other than a bad catalog
 
@@ -782,3 +785,21 @@ not load, matches by name only. A term that is only in its description
 finds nothing for it, even though `list` shows the installed row. The
 fix of review finding WR-01 makes the search show nothing there, where
 before it showed a wrong `(available)` row.
+
+### P2-DC-49: the fix for same-name plugins changed how rows are ranked
+
+After the code review (WR-02), the search ranks each row by the name and
+description that the row itself carries, and no longer by the catalog
+entry behind it. The fixer checked that every row kind carries the
+catalog entry's description. Three existing unit tests had test rows
+without a description, so their rows and expected text gained one. The
+second review pass checks this.
+
+### P2-DC-50: the no-network unit check was removed, not replaced
+
+The handler test had a network trap that could not fail (WR-05). The
+fixer removed it and did not add a `fetch` trap, because the test's
+marketplaces are local paths and such a trap could not fail either. The
+no-network proof is the lint rule that bans git and network names in
+the search module, and the scenario that checks the git host gets no
+request.

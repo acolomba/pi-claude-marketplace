@@ -1,6 +1,6 @@
 ---
 phase: 02-search-command
-reviewed: 2026-12-14T14:41:54Z
+reviewed: 2026-12-14T15:30:26Z
 depth: standard
 files_reviewed: 53
 files_reviewed_list:
@@ -59,9 +59,9 @@ files_reviewed_list:
   - test/shared/notify-context.test.ts
 findings:
   critical: 0
-  warning: 5
-  info: 3
-  total: 8
+  warning: 3
+  info: 4
+  total: 7
   necessity: 0
 status: issues_found
 ---
@@ -169,7 +169,7 @@ A clean "nothing matched" for a query that should match is the failure SRCH-08 a
 **Failing scenario (verified):**
 - `rankMatch(["रिव"], "रिव्यू", undefined)` gives `wholeWordMatches: 1`. The next character is the virama U+094D (Mn).
 - `rankMatch(["ह"], "हिंदी", undefined)` gives a whole word. Almost every consonant prefix in Devanagari, Bengali, Thai, and similar scripts does the same.
-- `rankMatch(["re"], "réview", undefined)` (NFD "réview") gives a whole word, but `rankMatch(["re"], "review", undefined)` gives a substring.
+- `rankMatch(["re"], "réview", undefined)` (NFD "réview") gives a whole word, but `rankMatch(["re"], "review", undefined)` gives a substring.
 
 This breaks the rule's own example: `review` is not a whole word in `reviewer`. The code follows the literal text of P2-DC-14 ("neither a letter nor a digit"), so the decision text needs the same change.
 
@@ -215,5 +215,90 @@ Amend P2-DC-14 / RANK-03, and add the Devanagari and NFD cases to `test/domain/s
 ---
 
 _Reviewed: 2026-12-14T14:41:54Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: standard_
+
+## Pass 2
+
+**Reviewed:** 2026-12-14T15:30:26Z
+**Scope:** the fix commits `775d65c7` (WR-01), `cd012a82` (WR-02), `7140616d` (WR-04), `52b898aa` (WR-05), `eb92436a` (IN-01): `git diff d52c6b50 HEAD -- . ':(exclude).planning'`, 9 files. Read in full: `orchestrators/plugin/search.ts`, `domain/search-match.ts`, the changed parts of `list-flow.ts` (`selectionOf`, `enumerateMarketplacePlugins`, `computeOrphanFold`, `buildMarketplaceMessage`, `loadPluginListPayload`), and their row sources `list-installed-row.ts`, `list-candidate-row.ts`, and `list-orphan-fold.ts`. Also read: the changed tests, the new scenario, `02-REVIEW-FIX.md`, and `02-CONTEXT.md`.
+
+**Checks run (no repository writes):** `npx tsc --noEmit` is clean. `npx eslint` without a cache is clean on the three source files and the three changed unit tests. Two scratch scripts from pass 1 ran again on real trees under a scratch HOME: `fold.mts` (unreadable and readable clone catalog) and `dup.mts`. The pass 1 superset fuzz ran again: 30,000 queries, 0 misses. A whole-word probe ran over ASCII, digits, astral letters and marks, text edges, and emoji. One mutant ran: a scratch copy of `search.ts` with the selection's match filter removed, under a scratch copy of `search.test.ts`.
+
+### Pass 1 findings after the fixes
+
+| Finding | Result | Evidence |
+| ------- | ------ | -------- |
+| WR-01 | closed | `fold.mts unreadable`: `list` shows `● alpha [project] v1.0.0 (installed)`, and `search reviews` now gives `Plugin search: nothing matched.` instead of the `(available)` row. `search alpha` gives `● alpha@mp1 [project] v1.0.0 (installed)`. With `readable`, search shows the folded row with its description, as `list` does. The exclusion cannot hide a row that `list` shows. `composeInstalledListRow` returns only the five statuses that `foldOrphanListRows` folds (`list-installed-row.ts:265-331`, `list-orphan-fold.ts:31-38`). Search passes no status filter. So with a selection, `foldedNames` is every installed name of the clone (the selected ones folded and the rest added at `list-flow.ts:628`). Without a selection, `list` folds the same set. A disabled, stale, or `{not in manifest}` record is folded in `list` too. Without a selection, `selectionOf` returns `() => true`, `unselected` is empty, and `select` runs once per enumerated record, at the same point as before: for an own block after the failed-header guard (`list-flow.ts:665`, `:687`), and for the clone before its enumeration (`:609-624`). The new `list-flow.test.ts` case fails without the fix: the project pick `[]` composes no row, `foldedNames` is empty, and the user pick composes `alpha` as available. |
+| WR-02 | closed (one test regression: WR-06) | `dup.mts`: `search reviews` shows only `alpha v1.0.0 "Reviews code"`, and `search ships` shows only `v2.0.0 "Ships builds"`. Every row kind carries its catalog entry's description, read by `list`'s loader. Available, remote, partially-available, unavailable, and the probe-failure row use `candidateRowFields` (`list-candidate-row.ts:44-53`, `:104-113`, `:139-160`). Installed, upgradable, partially-installed, partially-upgradable, and disabled use `descriptionField` from the `lookupDeclaredPlugin` entry (`list-installed-row.ts:257-262`). No row takes a description from `plugin.json`. `{not in manifest}` rows and rows whose catalog did not load carry none, and the selection matches those by name only (`search.ts:82-87`), so SRCH-05 is intact. A folded row and its selection read the clone's own catalog. The order is unchanged (`compareSearchHits`), and the tally is `matches.length`, the number of rows shown. With duplicate entries, an installed row takes the first entry's description, so a term that only the second entry holds selects the name but the row check drops the row. That agrees with the one row `list` shows. |
+| WR-03 | open (accepted by the operator) | Not changed. |
+| WR-04 | closed (one side effect: IN-05) | ASCII (`code review`, `code-review`, `code_review`, `reviewer`), digits (`2review`, `v22`), astral letters before and after, and occurrences at either edge of the text give the same classes as before. The virama, NFD acute, and astral-mark cases are now substrings. `fieldMatch` returns `"none"` only when no occurrence exists (`search-match.ts:37-55`), so the change moves the rank only. Which plugins match does not change, and the Phase 1 superset contract holds by construction. The fuzz run again found 0 misses. |
+| WR-05 | closed | The trap, its assertions, and the NFR-5 claim are gone. The header points to the scenario at `search.feature:313` and to BLOCK F. The two delegating cases still assert the exact single emission, so they prove "searches and shows its matches". The second case (`Review --scope project`) is really a `--scope` case, but its `SRCH-04` title is harmless. |
+| IN-01 | closed | The doc line matches the code. The block scope is `pluginScopeOrFallback(row, block.scope)` (`search.ts:120`), and `wireSearchRows` copies it (`notification-json.ts:185-190`). |
+| IN-02 | open (accepted, locked rule) | Not changed. |
+| IN-03 | open (accepted) | Not changed. |
+
+The new scenario at `search.feature:290` can fail. If the fold broke, the project block would also list `beta` and `alpha` and the tally would no longer be 2. If `rankedRows` used `block.scope`, `alpha` would read `user`. It does not cover the WR-01 state, as the fix report says. No comment in the fix diff cites a review ID or a phase. `.planning/DUBIOUS-CHOICES.md:538-542` (P2-DC-14) still says "letters or digits". It is outside this review's scope, but the decision text now disagrees with the code.
+
+### Pass 2 warnings
+
+#### WR-06: No test guards the selection's own match check any more, so SPD-01 can regress silently
+
+**File:** `extensions/pi-claude-marketplace/orchestrators/plugin/search.ts:101-105`, `test/orchestrators/plugin/search.test.ts:188-213`, `:619-648`
+
+**Issue:** Since the WR-02 fix, `rankedRows` (`search.ts:114-125`) checks every composed row again with the same `rankMatch`. A row that the selection should not have let through is now dropped before output. The `rankMatch` filter in `selectMatches` is now the only thing that keeps SPD-01 ("composes rows only for the hits it shows. It resolves no other plugin on disk"), and no test observes it. Without that filter, every name the index proposes (a superset) and every undeclared installed plugin is composed, so each one is resolved on disk.
+
+The mutant shows this. A scratch copy of `search.ts` has `.filter((entry) => rankMatch(...) !== undefined)` replaced by `.filter(() => true)`. All 16 tests of `search.test.ts` still pass, as they do on the real source. Two titles claim more than their assertions prove:
+- "SRCH-04: re-checks each index candidate against the loaded catalog entry": the fake rows for `deploy` and `ghost` carry no description, so the row check drops them whether or not the selection did.
+- "SRCH-05: matches a declared installed plugin through its catalog entry once": the fake row source composes one row per name and the selection is a `Set`, so the case cannot fail by counting twice. Its fixture also puts `{not in manifest}` beside a catalog description, and `composeRecordRow` cannot build that row (`list-installed-row.ts:257-262`, `:317-319`).
+
+**Failing scenario:** A change drops the selection's match check, or trusts the index proposals as they are. Search then composes and resolves on disk every proposed plugin of every catalog. No unit test and no scenario fails.
+
+**Fix:** Have `createRowSource` record the set that each `select` call returns, and assert it in the re-check case:
+
+```ts
+// createRowSource
+const picks: ReadonlySet<string>[] = [];
+// ... after `const picked = await select(...)`:
+picks.push(picked);
+// in "SRCH-04: re-checks each index candidate ...":
+assert.deepStrictEqual(picks, [new Set(["code-review"])]);
+```
+
+Another way: give the fake `deploy` row a description that holds "review" while its catalog entry does not. A composed `deploy` row would then show, and the case would fail. In the "once" case, build the declared row without the `not in manifest` reason.
+
+#### WR-07: The visible output changes of WR-02 and WR-04 ship with no scenario that fails without them
+
+**File:** `features/plugin/search.feature` (no such scenario), for the changes at `extensions/pi-claude-marketplace/orchestrators/plugin/search.ts:114-143` and `extensions/pi-claude-marketplace/domain/search-match.ts:15-16`
+
+**Issue:** CLAUDE.md, under "Behavioral tests": "A change to `/claude:plugin` behavior that a user can see ships with a cucumber scenario under `features/` that fails without the change. Unit tests and direct coverage do not replace it." WR-02 changes which rows `search` prints for a catalog that has two entries with one name, and it changes the tally. WR-04 changes the rank order of the results. Each has a unit test that fails without it, but no scenario does. The fix report says that the one new scenario (`search.feature:290`) passes both before and after its fix. WR-01 has the same gap. Its state (the clone's catalog does not load while the user record's catalog does) may not be reachable through the scenario steps, because the clone shares the user record's `marketplaceRoot`. If it is not reachable, say so in the fix record, so that the unit test stands in for the scenario on purpose.
+
+**Failing scenario:** Revert `cd012a82` or `7140616d`. The whole cucumber suite stays green.
+
+**Fix:** Add two scenarios to `search.feature`:
+1. Use `offers these plugins with descriptions:` with two `alpha` rows (1.0.0 "Reviews code", 2.0.0 "Ships builds"). `search reviews` lists only `alpha` 1.0.0, and the tally is 1. First confirm that the publishing step accepts a repeated name.
+2. A rank case where only a combining mark decides the class. Plugin `a` has the description "réview kit" in NFD (`re` + U+0301 + `view`), and plugin `b` has "re tool". `search re` lists `b` before `a`. Without the fix, both are whole-word matches and the order is `a`, `b`. Check that the pre-commit text fixers keep the NFD sequence in the feature file. If they do not, use a Devanagari description.
+
+### Pass 2 info
+
+#### IN-04: Rows with equal keys now exist, and their order depends on the input, against the comment and CONTEXT
+
+**File:** `extensions/pi-claude-marketplace/domain/search-match.ts:105-109`, `extensions/pi-claude-marketplace/orchestrators/plugin/search.ts:136-141`
+**Issue:** Since the WR-02 fix, two rows can share name, marketplace, and scope (two catalog entries with one name). When their ranks are equal, `compareSearchHits` returns 0, and the stable sort keeps the row source's order, which is the catalog order. This was checked on a real tree: `search alpha` over [1.0.0 "Reviews code", 2.0.0 "Ships builds"] lists 1.0.0 first, and over the same two entries in reverse order it lists 2.0.0 first. RANK-04 still holds (the same catalog gives the same list). But the doc comment ("the order is total and never depends on the input order") and `02-CONTEXT.md:40` ("so the order is total") are no longer true for these rows.
+**Fix:** Say in the comment and in CONTEXT that rows sharing every key keep the catalog order, as in `list`. Another way: add a last key, such as the version, then the description.
+
+#### IN-05: A variation selector or a mark on a non-letter now counts as part of a word
+
+**File:** `extensions/pi-claude-marketplace/domain/search-match.ts:15-16`
+**Issue:** `\p{M}` counts every mark as a word character, whatever it attaches to. Emoji variation selector-16 (U+FE0F) is Mn, so `rankMatch(["fast"], "⚡️fast", undefined)` now gives `wholeWordMatches: 0`, while `"⚡fast"` gives 1. A mark after a space (`" ́fast"`) also gives 0. Only the rank changes.
+**Fix:** Count a mark only after a letter or a number. Keep the start pattern, because a mark right after an occurrence belongs to the occurrence's last character.
+
+```ts
+const ENDS_WITH_WORD_CHARACTER = /(?:\p{L}|\p{N})\p{M}*$/u;
+```
+
+Probe results for this pattern: NFD `re` + acute gives true, the virama case true, emoji + VS16 false, space + mark false, an astral letter true, an astral mark after a letter true.
+
+_Reviewed (pass 2): 2026-12-14T15:30:26Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
