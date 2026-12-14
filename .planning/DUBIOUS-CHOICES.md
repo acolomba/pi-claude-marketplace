@@ -23,6 +23,18 @@ copy as `.planning/DUBIOUS-CHOICES.md`, as earlier milestones did.
   built the index anyway because you decided on a library.
 - **P1-DC-02:** the library only narrows the candidates. The run's own code
   decides what matches and how it ranks.
+- **P1-DC-34 with P2-DC-55:** a link at a scope's `cache/` folder sends
+  the search index file outside the scope, and `search` now triggers
+  that write. A cloned repository could ship such a link in `.pi/`.
+  Not fixed, not accepted.
+
+### Medium
+
+- **P2-DC-19:** the JSON form of a search (matches and failed catalogs in
+  two lists) becomes a public contract.
+- **P2-DC-46:** an apostrophe in a term changes the terms silently.
+- **P2-DC-16:** catalog text reaches the terminal with its control
+  characters, in `list` and in `search`.
 
 ## Session-level choices
 
@@ -803,3 +815,67 @@ marketplaces are local paths and such a trap could not fail either. The
 no-network proof is the lint rule that bans git and network names in
 the search module, and the scenario that checks the git host gets no
 request.
+
+### P2-DC-51: the whole-word rule changed twice after review
+
+The rule now reads: the character before a match is part of a word when
+it is a letter or a digit, with any combining marks after it; the
+character after a match is part of a word when it is a letter, a digit,
+or a combining mark. The second review pass found that the first fix
+also treated an emoji's variation selector as a word character (IN-05).
+The recorded decision text was updated both times. Only the rank order
+depends on this rule, never whether a plugin matches.
+
+### P2-DC-52: scenarios that hold special characters
+
+Two new scenarios hold text that must keep exact code points: an accent
+written as a letter plus a combining mark, and an emoji with a variation
+selector. An editor or formatter that normalizes text would change what
+they test without any visible difference. The commit hooks left them as
+written. The third review pass checks whether a guard is needed.
+
+### P2-DC-53: a scenario with an unusual marketplace layout
+
+To show the fix of review finding WR-01 from the user's side, a scenario
+adds one folder as a user-scope marketplace and a manifest file inside
+that folder as a project-scope marketplace, then breaks the project's
+file. Both records then share one root and read two catalogs. A real
+user could do this, but would rarely.
+
+### P2-DC-54: the fixer added two scenarios beyond its brief
+
+The second fixer added a scenario for its own rank change (emoji) and
+one for the WR-01 state, which the brief only asked it to assess. Both
+fail without the fix they name, so they stay.
+
+### P2-DC-55 (Medium, open): search is a new way to reach the cache link gap
+
+The Phase 1 audit left one gap open (P1-DC-34): if `cache/` under a
+scope's extension root is a link to somewhere else, the index file is
+written there. The Phase 2 audit confirmed with a probe that `search`
+now triggers this write: it wrote `<outside>/search/tools.json`. For
+the project scope the root is `<cwd>/.pi/`, so a cloned repository
+could ship the link together with a `state.json`. The file name and the
+content are fixed by the extension (a JSON index), so the attacker
+chooses the folder, not the content. The tab-completion cache had the
+same gap before this milestone. The severity is medium, below the
+level that blocks a phase. The run did not fix it, because the fix
+belongs to the shared cache location and to both caches. Nobody has
+accepted it.
+
+### P2-DC-56 (Medium, closed by a fix): a review fix made the search slow on huge descriptions
+
+The second fix of the whole-word rule (P2-DC-51) used a pattern that
+reads all the text before each match. On a 60,000-character
+description that repeats the term, one search took 6 seconds, and a
+1 MB description would hold Pi for about half an hour. Normal catalogs
+do not show it. The third review pass and the security audit both
+found it (WR-08, T-02-01). A third fix round replaces the pattern with
+a check at the match position.
+
+### P2-DC-57: a fourth fix round, with no fourth review pass
+
+The review loop is capped at three passes. The third pass still found
+two warnings and two info items, so the run fixes them and then checks
+the result itself (timing probe, unit tests, scenarios, full check)
+and with the security auditor, instead of a fourth review pass.

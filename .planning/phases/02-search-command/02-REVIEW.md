@@ -1,6 +1,6 @@
 ---
 phase: 02-search-command
-reviewed: 2026-12-14T15:30:26Z
+reviewed: 2026-12-14T16:15:15Z
 depth: standard
 files_reviewed: 53
 files_reviewed_list:
@@ -300,5 +300,114 @@ const ENDS_WITH_WORD_CHARACTER = /(?:\p{L}|\p{N})\p{M}*$/u;
 Probe results for this pattern: NFD `re` + acute gives true, the virama case true, emoji + VS16 false, space + mark false, an astral letter true, an astral mark after a letter true.
 
 _Reviewed (pass 2): 2026-12-14T15:30:26Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: standard_
+
+## Pass 3
+
+**Reviewed:** 2026-12-14T16:15:15Z
+**Scope:** the second round of fix commits: `39fa5dd9` (IN-05), `d946dac2` (IN-04), `288364a6` (WR-06), and `4cd44f8e` (WR-07). That is `git diff ee16c2a1 HEAD -- . ':(exclude).planning'`, 4 files: `domain/search-match.ts`, `test/domain/search-match.test.ts`, `test/orchestrators/plugin/search.test.ts`, and `features/plugin/search.feature`. Also read: the "Pass 2" sections of this file and `02-REVIEW-FIX.md`, the IN-04 and IN-05 sentences of `02-CONTEXT.md`, `orchestrators/plugin/search.ts`, the candidate loop of `list-flow.ts` and `orderRows` in `list-orphan-fold.ts`, the file-source root rule in `orchestrators/marketplace/add.ts:2125-2131`, `.pre-commit-config.yaml`, and the cucumber skill with its `features.md` and `steps.md` rules.
+
+**Checks run (no repository writes, no `npm run` script):**
+
+- A probe of `rankMatch` on the current source: ASCII (`code review`, `code-review`, `code_review`, `reviewer`), digits (`2review`, `v22`), an astral letter on each side, NFD `re` + U+0301, the virama, `ह` in `हिंदी`, U+26A1 with and without U+FE0F, a space and then a mark, a mark at the start of the text, a letter with the astral mark U+1D167, a digit and then a mark, a ZWJ emoji sequence, a keycap (`1` U+FE0F U+20E3), 50 marks after a letter, and lone surrogates.
+- Timings of the whole-word scan with the pass 1, pass 2, and pass 3 patterns, on a long run of marks and on texts of 3,000, 10,000, and 100,000 characters with one occurrence every two characters.
+- A byte-level read of the committed feature file (`git show 4cd44f8e:features/plugin/search.feature`).
+- Three mutants of `orchestrators/plugin/search.ts`, each run against a scratch copy of `search.test.ts` that imports the real modules: the selection's filter replaced by `() => true`; the index proposals trusted as they are; and every entry with no description let through.
+
+### Pass 2 findings after the fixes
+
+| Finding | Result | Evidence |
+| ------- | ------ | -------- |
+| WR-06 | closed (one gap left: IN-06) | With `.filter(() => true)` in `selectMatches`, the case "SRCH-04 / SPD-01: re-checks each index candidate ..." fails: `picks` is `Set(2) {'code-review', 'deploy'}`, and the other 15 cases pass. A second mutant, which trusts the index proposals and filters only the undeclared installed plugins, fails the same case. So the selection's filter of catalog entries is now guarded. The renamed SRCH-05 case is honest: "ships" is only in the catalog description, and the fake row now has the shape that `composeRecordRow` builds for a declared plugin (no `reasons` key). If the selection matched this plugin by name only, it would select nothing, and the case would fail. |
+| WR-07 | closed (one weak scenario: WR-09) | All four scenarios use existing steps, use `Given`, `When`, and `Then` only, have sentence-case titles that cite IDs and no review or phase references, and compare the whole tally and the whole row set. The fix report shows each one failing when its fix is reverted, and the code supports each claim. **(a)** The duplicate-name scenario (`search.feature:216`) is a legitimate catalog: two entries with one name and one source can appear in a real `marketplace.json`, and `list` shows both. `publishes this manifest:` is the step that `refused-name.feature` and `hook/configuration.feature` already use for raw catalogs. But a "keep the first row of a name" implementation passes it (WR-09). **(b)** The committed file holds exactly two `r e U+0301 v i e w` cells, two `U+26A1 U+FE0F` cells, and no precomposed `é`. No configured fixer can rewrite them: Prettier formats only `.js`, `.json`, and `.ts`, and the texthooks hooks (`fix-smartquotes`, `fix-spaces`, `fix-unicode-dashes`, `fix-ligatures`, `forbid-bidi-controls`) change neither a combining mark nor U+FE0F. If an editor applied NFC to the NFD cell, `re` would no longer be a substring of `réview`. Scenario `:172` would then list one row and fail. So that cell needs no guard. If an editor dropped U+FE0F from scenario `:194`, the scenario would still pass, but it would no longer prove the IN-05 change, because a bare `⚡` was never a word character. The unit cases build the same strings with `String.fromCodePoint`, so the rule stays guarded either way. A one-line `#` comment above `:194` (feature files already hold such comments, such as `companion-missing.feature:60`) would warn a future editor. It is optional, and I do not count it as a finding. **(c)** The WR-01 scenario (`:388`) uses only what a user can do. A file source's root is the folder two levels above the manifest file (`add.ts:2131`). So when the user scope adds the folder `tools` and the project scope adds `tools/project/marketplace.json`, the two records share one root and read two catalogs. That is the same upstream rule, and no harness trick is involved. The second `has the file ... with this text:` step stands for a hand edit that breaks the project's catalog. The title is long, but it says the precondition and the result, and the full row table proves that `alpha` does not show. |
+| IN-04 | closed | The comment (`search-match.ts:108-114`) and `02-CONTEXT.md:40` match the code. `compareSearchHits` returns 0 only for one rank, one exact name, one exact marketplace, and one scope. `Array.prototype.sort` is stable. The row source puts the available rows of one block in catalog order (the candidate loop at `list-flow.ts:429`), and `orderRows` (`list-orphan-fold.ts:50-64`) sorts by name and scope only, with a stable sort. An installed name gets only one row. |
+| IN-05 | closed, but its pattern adds a slowdown (WR-08) | Probe results for the current source: NFD `re` + acute, the virama, `ह`, a letter or digit followed by any marks (50 included), and the astral mark after a letter are all substrings. Emoji + U+FE0F, a bare emoji, a ZWJ sequence, a space and then a mark, and a mark at the start of the text are all whole words. ASCII, digits, astral letters, and the edges of the text give the same classes as before. A keycap `1️⃣` counts as a word, because its base is a digit; that agrees with the rule. A run of 100,000 marks costs about 4 ms per test, so the pattern has no catastrophic backtracking: each run of marks is read once after the letter that starts it. The Phase 1 index superset contract still holds. `fieldMatch` returns `"none"` only when `indexOf` finds no occurrence (`search-match.ts:40-58`). The pattern decides only between `"substring"` and `"whole word"`, so it changes the rank, not which plugins match. But the scan cost grows with the square of the text length (WR-08). |
+
+Accepted findings that stay open: WR-03, IN-02, and IN-03 (operator decisions, pass 1).
+
+### Pass 3 warnings
+
+#### WR-08: The IN-05 pattern makes the whole-word scan grow with the square of the text, so one long catalog description can stall Pi for seconds or minutes
+
+**File:** `extensions/pi-claude-marketplace/domain/search-match.ts:18`, `:47-49`
+
+**Issue:** `fieldMatch` tests `ENDS_WITH_WORD_CHARACTER` against `text.slice(0, at)` once for each occurrence until it finds a whole word. The pass 1 and pass 2 patterns (`(?:\p{L}|\p{N})$` and `(?:\p{L}|\p{N}|\p{M})$`) match one code point before `$`. For that shape, V8 checks only the end of the string, so each test costs the same at any length. The pass 3 pattern `(?:\p{L}|\p{N})\p{M}*$` has no fixed length, so V8 tries every start position from the start of the slice. Each test then costs time in proportion to the text before the occurrence, and a field with many occurrences and no whole word costs time in proportion to the square of its length. `rankMatch` runs on the main thread, and a search calls it up to twice for each matching entry (once in `selectMatches`, once in `rankedRows`). A catalog author controls the description, and no code limits its length.
+
+**Failing scenario (measured, one `fieldMatch` call, term `a`, no whole-word occurrence):**
+
+| Text | pass 2 pattern | pass 3 pattern |
+| ---- | -------------- | -------------- |
+| 3,000 chars of `ab` | 0.8 ms | 8.1 ms |
+| 3,000 chars of `a` + U+0301 | 2.1 ms | 115 ms |
+| 10,000 chars of `ab` | 0.6 ms | 86 ms |
+| 10,000 chars of `a` + U+0301 | 1.2 ms | 1,399 ms |
+| 100,000 chars of `ab` | 5.9 ms | 8,873 ms |
+| 100,000 chars of `a` + U+0301 | 13 ms | 133,249 ms |
+
+A realistic description of 2,000 English characters costs about 2 ms with the term `e`, so normal catalogs do not show it. A catalog with one 100,000-character description freezes the user's Pi session for minutes on a one-letter search, and the time is lost twice for that entry. IN-05 introduced this slowdown. At `ee16c2a1` the same inputs took milliseconds.
+
+**Fix:** Look back from the occurrence instead of scanning the slice. A sticky lookbehind tested at `at` on the whole text reads only the run of marks before the occurrence and one code point before that:
+
+```ts
+// The text before `at` ends in a letter or number and any marks after it.
+const WORD_BEFORE = /(?<=(?:\p{L}|\p{N})\p{M}*)/uy;
+
+function endsInWord(text: string, at: number): boolean {
+  WORD_BEFORE.lastIndex = at;
+  return WORD_BEFORE.test(text);
+}
+// in fieldMatch:
+if (!endsInWord(text, at) && !STARTS_WITH_WORD_CHARACTER.test(text.slice(at + term.length))) {
+```
+
+A fuzz of 300,000 random strings of letters, digits, marks (BMP and astral), U+FE0F, astral letters, emoji, spaces, and punctuation gave the same answer as the current pattern for every string. The answers differ only when `at` falls between the two halves of a surrogate pair, which needs a term that starts with a lone low surrogate. The 100,000-character `a` + U+0301 case then takes 10.5 ms. A loop that walks back over marks one code point at a time and then tests one code point with `/^(?:\p{L}|\p{N})$/u` works as well. Keep the comment's V8 note next to whichever form lands. The existing RANK-03 cases prove the classes. No timing test is needed, because the change is in the structure of the code.
+
+**Before the phase closes:** must be fixed. It is a regression of this round, the fix is a few lines, and the existing unit cases already pin the behavior it must keep.
+
+#### WR-09: The duplicate-name scenario passes an implementation that keeps the first row of a name
+
+**File:** `features/plugin/search.feature:216-245` (the catalog at `:221-231`)
+
+**Issue:** The cucumber skill's first review question is "Would a plausible wrong implementation still pass the scenario?". The matching entry ("Reviews code") is the first of the two. The pre-fix code kept the last composed row for a name, so it fails the scenario, which is what the fix report proved. But an implementation that keeps the first composed row of a name, or that drops a second row with the same name, marketplace, and scope, shows "Reviews code" and a tally of 1, and passes. That is a likely shape for a future "deduplicate the rows" change, which IN-04's equal-key rows invite. The unit case "RANK-03: shows and counts every matching catalog entry of one name" catches a first-row implementation. The scenario that ships for this user-visible change does not.
+
+**Failing scenario:** `searchBlocks` gains `if (!seen.has(key)) { seen.add(key); keep(row); }` before it ranks the rows. `search reviews` still shows `alpha@tools [user] 1.0.0 (available) "Reviews code"` and `Plugin search: 1 matched`. The scenario passes.
+
+**Fix:** Put the matching entry between two entries that do not match, so a first-row implementation shows "Ships builds" and a last-row implementation shows "Ships tests":
+
+```json
+"plugins": [
+  { "name": "alpha", "source": "./plugins/alpha", "version": "1.0.0", "description": "Ships builds" },
+  { "name": "alpha", "source": "./plugins/alpha", "version": "1.0.0", "description": "Reviews code" },
+  { "name": "alpha", "source": "./plugins/alpha", "version": "1.0.0", "description": "Ships tests" }
+]
+```
+
+The title, the tally, and the row table stay as they are. Make the same change in the unit case "SRCH-02: of two catalog entries with one name ..." (`search.test.ts:320`), which has the same weakness. Then revert `cd012a82` and check that the scenario still fails.
+
+**Before the phase closes:** fix it. It is a change to one doc string. The product behavior is correct, so the operator can accept it instead, but only by writing that decision down.
+
+### Pass 3 info
+
+#### IN-06: The WR-06 assertion guards only the catalog-entry half of the selection
+
+**File:** `test/orchestrators/plugin/search.test.ts:567-594`, for `extensions/pi-claude-marketplace/orchestrators/plugin/search.ts:101-105`
+**Issue:** `picks` is asserted in one case only, and that case has two entries with descriptions. In a mutant, the selection lets through every entry that has no description. That includes every installed plugin that the catalog does not declare (`undeclaredInstalled` gives `{ name }` only) and every catalog entry with no description. With that mutant, all 16 cases pass: `rankedRows` drops the extra rows before output. So when a catalog dropped an installed plugin, or failed to load, SPD-01 ("composes rows only for the hits it shows") can still regress without a failing test.
+**Fix:** Return `picks` in "SRCH-05: a dropped plugin does not match a term outside its name" and assert `assert.deepStrictEqual(picks, [new Set()])`. Optionally, assert `[new Set(["reviewer", "deploy"])]` in "SRCH-04: checks every loaded entry when the index does not open", where `lint` has no description.
+**Before the phase closes:** can be accepted. An undeclared installed plugin is rare, and the rows shown stay correct. The fix is two lines, though.
+
+#### IN-07: A variation selector after an emoji term makes the occurrence only a substring
+
+**File:** `extensions/pi-claude-marketplace/domain/search-match.ts:12-13`, `:19`
+**Issue:** The comment says that "a mark right after an occurrence sits on the occurrence's last character, so it continues the word". That is true only when the last character is a letter or a number. `rankMatch(["⚡"], "go ⚡️ fast", undefined)` gives `wholeWordMatches: 0`, and the same text without U+FE0F gives 1. This is the after-side twin of IN-05. Only the rank changes.
+**Fix:** Accept it and change the comment to "a mark right after an occurrence that ends in a letter or number continues the word". Alternatively, skip the marks after the occurrence when its last code point is not a letter or a number. That needs a rule change in 02-CONTEXT.md and P2-DC-14.
+**Before the phase closes:** can be accepted. Emoji search terms are rare, and the match does not change.
+
+### Pass 3 notes
+
+- No comment or test title in the fix diff cites a review ID, a pass, or a phase. `SPD-01` is a real requirement (`.planning/REQUIREMENTS.md`). `picks` is used, and no test helper is left unused.
+- `.planning/DUBIOUS-CHOICES.md` P2-DC-14 still says "letters or digits". The fix report records this as a follow-up. It is outside this review's scope.
+
+_Reviewed (pass 3): 2026-12-14T16:15:15Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
