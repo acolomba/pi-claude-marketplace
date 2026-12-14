@@ -11220,6 +11220,216 @@ test("HTYP-01: an unavailable plugin gets no hook note", async () => {
   });
 });
 
+/** An http hook on PreToolUse: Claude Code runs it, and this extension drops it. */
+const HTTP_PRE_TOOL_USE_GROUP = {
+  matcher: "Bash",
+  hooks: [{ type: "http", url: "https://example.com/hook" }],
+};
+const HOOKS_GIT_URL = "https://example.com/hooks-plugin";
+
+/**
+ * Seeds the installed path plugin `p` of the marketplace `mp`, whose record
+ * holds the given unsupported kinds, with one skill and `hooks` as its current
+ * files.
+ */
+async function seedInstalledHooksPlugin(
+  home: string,
+  cwd: string,
+  hooks: Record<string, unknown>,
+  unsupported: readonly string[] = [],
+): Promise<void> {
+  const mpRoot = await seedPathMarketplace({
+    scope: "user",
+    scopeRoot: path.join(home, ".pi", "agent"),
+    cwd,
+    mpName: "mp",
+    manifest: { name: "mp", plugins: [{ name: "p", source: "./p", version: "1.0.0" }] },
+    installed: { p: { version: "1.0.0", unsupported } },
+    installablePluginDirs: ["p"],
+    componentFiles: { p: ["skills/s1/SKILL.md"] },
+  });
+  await seedPluginFile(mpRoot, "p", "hooks/hooks.json", JSON.stringify({ hooks }));
+}
+
+/**
+ * Seeds the installed git plugin `gplug` of the marketplace `mp`, whose record
+ * holds the given unsupported kinds. With `hooks`, its mirror is warm and holds
+ * one skill and them as its hooks file; without, no clone is on disk.
+ */
+async function seedInstalledGitHooksPlugin(
+  home: string,
+  cwd: string,
+  hooks: Record<string, unknown> | undefined,
+  unsupported: readonly string[] = [],
+): Promise<void> {
+  await seedPathMarketplace({
+    scope: "user",
+    scopeRoot: path.join(home, ".pi", "agent"),
+    cwd,
+    mpName: "mp",
+    manifest: {
+      name: "mp",
+      plugins: [{ name: "gplug", source: HOOKS_GIT_URL, version: "1.0.0" }],
+    },
+    installed: { gplug: { version: "1.0.0", unsupported } },
+  });
+  if (hooks === undefined) {
+    return;
+  }
+
+  await seedWarmMirror({
+    scope: "user",
+    cwd,
+    cloneUrl: HOOKS_GIT_URL,
+    pluginJson: { name: "gplug" },
+    componentFiles: ["skills/s1/SKILL.md"],
+  });
+  const mirrorDir = await locationsFor("user", cwd).pluginCloneDir(pluginMirrorKey(HOOKS_GIT_URL));
+  await seedPluginFile(mirrorDir, ".", "hooks/hooks.json", JSON.stringify({ hooks }));
+}
+
+test("HTYP-01: info on an installed plugin notes its mismatched hook from the current hooks file", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedInstalledHooksPlugin(home, cwd, {
+      SessionStart: [{ matcher: "startup", hooks: [PROMPT_HANDLER] }],
+      UserPromptSubmit: [{ hooks: [{ type: "command", command: "true" }] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          "    skills: p-skill",
+          SESSION_START_STARTUP_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HTYP-01: info on a partially installed plugin notes only its mismatched hook and keeps unsupported hooks in its reasons", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedInstalledHooksPlugin(
+      home,
+      cwd,
+      {
+        PreToolUse: [HTTP_PRE_TOOL_USE_GROUP],
+        SessionStart: [{ hooks: [PROMPT_HANDLER] }],
+      },
+      ["hooks"],
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ◉ p v1.0.0 (partially-installed) {unsupported hooks}",
+          "    skills: p-skill",
+          SESSION_START_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("INFO-05 / NFR-5: info on an installed git plugin with no cached clone notes no hook and clones nothing", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedInstalledGitHooksPlugin(home, cwd, undefined);
+    const cloneCache = mock<InfoCloneCacheSeam>({ name: "clone cache" });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "gplug",
+      scope: "user",
+      cwd,
+      cloneCacheSeam: cloneCache,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● gplug v1.0.0 (installed)",
+          "    skills: gplug-skill",
+        ].join("\n"),
+      },
+    ]);
+    verify(cloneCache);
+  });
+});
+
+test("RSTA-04 / HTYP-01: a warm installed git plugin that resolves installable notes its hook type mismatch", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedInstalledGitHooksPlugin(home, cwd, { SessionStart: [{ hooks: [PROMPT_HANDLER] }] });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "gplug", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● gplug v1.0.0 (installed)",
+          "    skills: gplug-skill",
+          SESSION_START_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("RSTA-04 / D-78-04: a warm installed git plugin that resolves partially-available keeps its record's facts and notes no hook type mismatch", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedInstalledGitHooksPlugin(
+      home,
+      cwd,
+      {
+        PreToolUse: [HTTP_PRE_TOOL_USE_GROUP],
+        SessionStart: [{ hooks: [PROMPT_HANDLER] }],
+      },
+      ["hooks"],
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "gplug", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ◉ gplug v1.0.0 (partially-installed) {unsupported hooks}",
+          "    skills: gplug-skill",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // WGATE-01 / WGATE-03: the engine-gate advisory on the read-only surface.
 //

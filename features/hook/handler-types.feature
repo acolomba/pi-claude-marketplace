@@ -104,3 +104,38 @@ Feature: Hook handler types
     Then the hooks record these runs:
       | event            | session | prompt   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | UserPromptSubmit | first   | say done | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: Info on an installed plugin with a prompt hook on SessionStart notes the hook and its matcher
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "SessionStart": [{ "matcher": "startup", "hooks": [{ "type": "prompt", "prompt": "Check the session." }] }],
+          "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "true" }] }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                   |
+      | marketplace details autoupdate | false                                                                                                                         |
+      | marketplace name               | fixtures                                                                                                                      |
+      | marketplace scope              | project                                                                                                                       |
+      | needs reload                   | false                                                                                                                         |
+      | plugin components hooks        | [{"event":"UserPromptSubmit"}]                                                                                                |
+      | plugin components resolved     | true                                                                                                                          |
+      | plugin components skills       | demo-skill                                                                                                                    |
+      | plugin id                      | demo@fixtures                                                                                                                 |
+      | plugin name                    | demo                                                                                                                          |
+      | plugin notes                   | hook on SessionStart (matcher "startup") of type "prompt" will not run: Claude Code does not run prompt hooks on SessionStart |
+      | plugin reasons                 |                                                                                                                               |
+      | plugin scope                   | project                                                                                                                       |
+      | plugin status                  | installed                                                                                                                     |
+      | plugin version                 | 1.0.0                                                                                                                         |
+      | severity                       | info                                                                                                                          |
