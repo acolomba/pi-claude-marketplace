@@ -39,6 +39,7 @@ import {
   parseRequiredPluginMarketplaceRef,
   rejectArguments,
   rejectUnknownFlag,
+  statusFilterOptions,
   withParsedArgs,
   withScopeOnlyArgs,
   type ParsedMapModelArgs,
@@ -97,6 +98,66 @@ test("rejectUnknownFlag names the first long flag with the caller's usage", () =
     { message: `Unknown flag: "--bogus".\n\n${UNINSTALL_USAGE}`, severity: "error" },
   ]);
   verifyBoundary();
+});
+
+describe("statusFilterOptions", () => {
+  test("sets no status filter for an empty flag set", () => {
+    // arrange
+    const flags = new Set<string>();
+
+    // act
+    const filters = statusFilterOptions(flags);
+
+    // assert
+    assert.deepStrictEqual(filters, {});
+  });
+
+  for (const { flag, filters } of [
+    { flag: "--installed", filters: { installed: true } },
+    { flag: "--available", filters: { available: true } },
+    { flag: "--unavailable", filters: { unavailable: true } },
+    { flag: "--partial", filters: { partial: true } },
+    { flag: "--remote", filters: { remote: true } },
+  ]) {
+    test(`sets only its own status filter for ${flag} (SRCH-10)`, () => {
+      // arrange
+      const flags = new Set([flag]);
+
+      // act
+      const options = statusFilterOptions(flags);
+
+      // assert
+      assert.deepStrictEqual(options, filters);
+    });
+  }
+
+  test("sets all five status filters when all five flags are present", () => {
+    // arrange
+    const flags = new Set(["--remote", "--partial", "--unavailable", "--available", "--installed"]);
+
+    // act
+    const filters = statusFilterOptions(flags);
+
+    // assert
+    assert.deepStrictEqual(filters, {
+      installed: true,
+      available: true,
+      unavailable: true,
+      partial: true,
+      remote: true,
+    });
+  });
+
+  test("sets nothing for a token that is not a status filter flag", () => {
+    // arrange
+    const flags = new Set(["--scope", "installed", "--local"]);
+
+    // act
+    const filters = statusFilterOptions(flags);
+
+    // assert
+    assert.deepStrictEqual(filters, {});
+  });
 });
 
 describe("rejectArguments", () => {

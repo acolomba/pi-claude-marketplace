@@ -17,7 +17,7 @@ import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { parseArgs } from "../../args.ts";
 import { parseFlagNames } from "../../flag-catalog.ts";
 
-import { withParsedArgs } from "./shared.ts";
+import { statusFilterOptions, withParsedArgs } from "./shared.ts";
 
 import type { SubcommandHandler } from "../../router.ts";
 
@@ -75,11 +75,7 @@ export function makeListHandler(): SubcommandHandler {
       cwd: ctx.cwd,
       ...(nonFlagPositionals[0] !== undefined && { marketplace: nonFlagPositionals[0] }),
       ...(parsed.scope !== undefined && { scope: parsed.scope }),
-      ...(filterFlags.has("--installed") && { installed: true }),
-      ...(filterFlags.has("--available") && { available: true }),
-      ...(filterFlags.has("--unavailable") && { unavailable: true }),
-      ...(filterFlags.has("--partial") && { partial: true }),
-      ...(filterFlags.has("--remote") && { remote: true }),
+      ...statusFilterOptions(filterFlags),
     });
   });
 }
