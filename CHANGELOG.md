@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Internal: a weekly CI run now tests the extension against the newest Pi and the newest companion extensions. (#366)
+
 - Internal: two kinds of test no longer hang at random on macOS, and the coverage check now stops a stuck test after 5 minutes and names it. (#364)
 
 - The upgrade warning and the command refusals now name `/claude:plugin reset --keep-data`, so a user who follows them keeps the data of every plugin. (#363)
