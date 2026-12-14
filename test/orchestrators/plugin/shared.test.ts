@@ -29,6 +29,7 @@ import {
   loadTargetLayers,
   localOnlyMarketplaceRefusal,
   hookTypeMismatchText,
+  ledgerHookReasons,
   logHookTypeMismatches,
   MarketplaceNotAddedSignal,
   missIsNotInstalled,
@@ -3728,6 +3729,36 @@ describe("degradationFromEnable", () => {
     // assert
     assert.deepStrictEqual(signals, {});
   });
+});
+
+describe("ledgerHookReasons", () => {
+  for (const { label, signals, expected } of [
+    { label: "no hook signal", signals: {}, expected: [] },
+    { label: "an orphan rewake", signals: { orphanRewake: true }, expected: ["orphan rewake"] },
+    {
+      label: "a hook type mismatch",
+      signals: { hookTypeMismatch: true },
+      expected: ["hook type mismatch"],
+    },
+    {
+      label: "both signals, orphan rewake first",
+      signals: { hookTypeMismatch: true, orphanRewake: true },
+      expected: ["orphan rewake", "hook type mismatch"],
+    },
+    {
+      label: "false signals",
+      signals: { hookTypeMismatch: false, orphanRewake: false },
+      expected: [],
+    },
+  ]) {
+    test(`SURF-05 / HTYP-01: names the reasons of ${label}`, () => {
+      // act
+      const reasons = ledgerHookReasons(signals);
+
+      // assert
+      assert.deepStrictEqual(reasons, expected);
+    });
+  }
 });
 
 function captureDebugLines(t: TestContext): string[] {

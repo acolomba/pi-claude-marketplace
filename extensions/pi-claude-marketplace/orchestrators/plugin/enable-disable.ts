@@ -110,6 +110,7 @@ import {
   emitMarketplaceNotAdded,
   missIsNotInstalled,
   enableRowDependencies,
+  ledgerHookReasons,
   localOnlyMarketplaceRefusal,
   overwriteDisabledMemberEntries,
   pluginLayerVerdict,
@@ -516,6 +517,8 @@ async function materializeEnableRoot(
       unsupported: [...resolved.unsupported],
     }),
     ...(resolved.orphanRewake === true && { orphanRewake: true }),
+    ...(resolved.hookTypeMismatches !== undefined &&
+      resolved.hookTypeMismatches.length > 0 && { hookTypeMismatch: true }),
     ...(degradedKinds.length > 0 && { degradedKinds }),
     // SEV-01 / D-98-02: the LENGTH of the staged-name arrays only. The names
     // themselves must never reach a rendered row -- the row needs the
@@ -2974,6 +2977,7 @@ function freshOutcomeToTypedResult(
     ...(outcome.unsupported !== undefined &&
       outcome.unsupported.length > 0 && { unsupported: outcome.unsupported }),
     ...(outcome.orphanRewake === true && { orphanRewake: true }),
+    ...(outcome.hookTypeMismatch === true && { hookTypeMismatch: true }),
     ...(outcome.degradedKinds !== undefined &&
       outcome.degradedKinds.length > 0 && { degradedKinds: outcome.degradedKinds }),
     ...(outcome.stagedAgents === true && { stagedAgents: true }),
@@ -3236,10 +3240,11 @@ function dispatchOutcome(args: {
  * (NREG-01).
  *
  * SURF-05 / WARN-01: the row also carries the ledger's other two degradation
- * signals in `install-flow.ts`'s emit order -- `{orphan rewake}` first, then the
- * per-kind `{malformed skill}` / `{malformed command}` tokens, then the dropped
- * kinds -- so the brace stays byte-comparable across the two verbs that share
- * the ledger.
+ * signals in `install-flow.ts`'s emit order -- `{orphan rewake}` first, then
+ * `{hook type mismatch}` (HTYP-01), then the per-kind `{malformed skill}` /
+ * `{malformed command}` tokens, then the dropped kinds -- so the brace stays
+ * byte-comparable across the two verbs that share the ledger. The hook type
+ * mismatch moves no severity (D-RG1-02).
  *
  * Severity: `info` for a dropped-kind-only re-enable per SEV-03 -- the partial
  * shortfall predates the enable (the record was already degraded when it was
@@ -3262,10 +3267,7 @@ function freshEnableRow(
 ): EnableMsg {
   const unsupported = outcome.unsupported ?? [];
   const malformed = malformedReasonsForKinds(outcome.degradedKinds);
-  const reasons: ContentReason[] = [
-    ...(outcome.orphanRewake === true ? (["orphan rewake"] as const) : []),
-    ...malformed,
-  ];
+  const reasons: ContentReason[] = [...ledgerHookReasons(outcome), ...malformed];
   // WLIF-06: the tail token, in the same position the update composer gives it,
   // so a reader scanning a column of rows meets it in the same place whichever
   // verb produced them. One token per plugin however many names were retired.

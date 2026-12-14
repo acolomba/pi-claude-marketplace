@@ -210,6 +210,20 @@ export function logHookTypeMismatches(
 }
 
 /**
+ * SURF-05 / HTYP-01: the hook reasons that lead a materialized row's brace,
+ * `{orphan rewake}` then `{hook type mismatch}`, each once per plugin. The enable
+ * and update rows read them here so the order cannot drift between the verbs.
+ */
+export function ledgerHookReasons(
+  signals: Pick<LedgerDegradationSignals, "orphanRewake" | "hookTypeMismatch">,
+): ContentReason[] {
+  return [
+    ...(signals.orphanRewake === true ? (["orphan rewake"] as const) : []),
+    ...(signals.hookTypeMismatch === true ? (["hook type mismatch"] as const) : []),
+  ];
+}
+
+/**
  * SEV-01 / D-98-02: derive the closed-set `Dependency[]` an enable row declares
  * from the ledger's signals -- the same derivation `install-flow.ts` runs off
  * `installCtx.stagedAgentNames` / `stagedWorkflowNames` and the declared

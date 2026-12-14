@@ -82,7 +82,7 @@ import { malformedReasonsForKinds } from "../../shared/notify-reasons.ts";
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 import { redactedGitFailure } from "../../shared/redact-absolute-paths.ts";
 import { carriedClone } from "../github-transport.ts";
-import { enableRowDependencies } from "../plugin/shared.ts";
+import { enableRowDependencies, ledgerHookReasons } from "../plugin/shared.ts";
 import {
   constraintCauseFor,
   revisionCommits,
@@ -1050,11 +1050,7 @@ export function enabledRowFromOutcome(
 ): PluginInstalledMessage | PluginPartiallyInstalledMessage {
   const unsupported = outcome.unsupported ?? [];
   const malformed = malformedReasonsForKinds(outcome.degradedKinds);
-  const reasons: ContentReason[] = [
-    ...(outcome.orphanRewake === true ? (["orphan rewake"] as const) : []),
-    ...(outcome.hookTypeMismatch === true ? (["hook type mismatch"] as const) : []),
-    ...malformed,
-  ];
+  const reasons: ContentReason[] = [...ledgerHookReasons(outcome), ...malformed];
   const severity = malformed.length > 0 ? "warning" : "info";
   const dependencies = enableRowDependencies(outcome);
   if (unsupported.length > 0) {

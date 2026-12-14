@@ -4966,6 +4966,123 @@ test("standalone enable renders the exact orphan-rewake byte form", async () => 
   });
 });
 
+const SESSION_START_PROMPT_HOOKS = {
+  SessionStart: [
+    {
+      hooks: [
+        { command: "echo start", type: "command" },
+        { prompt: "Check the session.", type: "prompt" },
+      ],
+    },
+  ],
+};
+
+test("HTYP-01: orchestrated enable of a plugin with a prompt hook on SessionStart carries the hook type mismatch", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedRealDisabledMarketplace(home, {
+      hooksJson: SESSION_START_PROMPT_HOOKS,
+      marketplaceName: "mp",
+      pluginName: "foo",
+      version: "1.2.3",
+    });
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    const outcome = await setPluginEnabled({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "mp",
+      notifications: { mode: "orchestrated" },
+      run: runWithNothingLoaded(),
+      plugin: "foo",
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      hookTypeMismatch: true,
+      name: "foo",
+      status: "enabled",
+      version: "1.2.3",
+    });
+  });
+});
+
+test("HTYP-01 / D-RG1-02: standalone enable names the hook type mismatch at info severity", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedRealDisabledMarketplace(home, {
+      hooksJson: SESSION_START_PROMPT_HOOKS,
+      marketplaceName: "mp",
+      pluginName: "foo",
+      version: "1.2.3",
+    });
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "mp",
+      run: runWithNothingLoaded(),
+      plugin: "foo",
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [user]\n  ● foo v1.2.3 (installed) {hook type mismatch}\n\n/reload to pick up changes",
+      },
+    ]);
+  });
+});
+
+test("HTYP-01: standalone enable puts hook type mismatch after orphan rewake and before the malformed tokens", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedRealDisabledMarketplace(home, {
+      hooksJson: {
+        ...SESSION_START_PROMPT_HOOKS,
+        PreToolUse: [
+          {
+            hooks: [{ command: "echo orphan", rewakeMessage: "wake me", type: "command" }],
+            matcher: "",
+          },
+        ],
+      },
+      malformedSkill: true,
+      marketplaceName: "mp",
+      pluginName: "foo",
+      version: "1.2.3",
+    });
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "mp",
+      run: runWithNothingLoaded(),
+      plugin: "foo",
+      scope: "user",
+    });
+
+    // assert
+    assert.equal(notifications.length, 1);
+    assert.match(
+      notifications[0]!.message,
+      /\(installed\) \{orphan rewake, hook type mismatch, malformed skill\}\n/u,
+    );
+    assert.equal(notifications[0]!.severity, "warning");
+  });
+});
+
 test("orchestrated invalid local config returns an exact typed failure and leaves state unchanged", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
