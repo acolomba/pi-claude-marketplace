@@ -811,6 +811,38 @@ test("SRCH-09: of 25 matches, selects and composes only the first 20 and counts 
   verifyBoundary();
 });
 
+test("SRCH-09 / SPD-02: from a catalog in mixed order, selects the first 20 matches in rank and name order", async () => {
+  // arrange
+  const names = reviewNames(25);
+  const mixed = names.map((_, index) => names[(index * 7) % names.length] ?? "");
+  const { loadRows, picks } = createRowSource([toolsOffering(mixed)]);
+  const { store } = createIndexStore({ tools: mixed });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+
+  // act
+  await searchPlugins({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: WORKSPACE,
+    terms: ["review"],
+    limit: 20,
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: [
+        ...toolsLines(names.slice(0, 20)),
+        "",
+        "Plugin search: 25 matched, 5 not shown",
+      ].join("\n"),
+    },
+  ]);
+  assert.deepStrictEqual(picks, [[new Set()], [new Set(names.slice(0, 20))]]);
+  verifyBoundary();
+});
+
 test("SRCH-09: a list exactly as long as the limit has no not-shown part", async () => {
   // arrange
   const names = reviewNames(3);

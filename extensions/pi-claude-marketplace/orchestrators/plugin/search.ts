@@ -168,6 +168,27 @@ async function rankAllCandidates(
   return { hits, failed: blocks.filter((block) => block.status === "failed") };
 }
 
+/**
+ * SRCH-09 / SPD-02: the first `limit` hits, as a stable sort of every hit and
+ * a cut would give them. The name step of the comparison is costly, and a
+ * broad term matches thousands of plugins, so the search keeps only the best
+ * `limit` in order: a hit that does not sort before the last one kept costs
+ * one comparison.
+ */
+function firstHits(hits: readonly SearchHit[], limit: number): readonly SearchHit[] {
+  const kept: SearchHit[] = [];
+  for (const hit of hits) {
+    const last = kept.at(-1);
+    if (kept.length < limit || (last !== undefined && compareSearchHits(hit, last) < 0)) {
+      const after = kept.findIndex((probe) => compareSearchHits(probe, hit) > 0);
+      kept.splice(after === -1 ? kept.length : after, 0, hit);
+      kept.splice(limit);
+    }
+  }
+
+  return kept;
+}
+
 /** The chosen names of each selection call. */
 function chosenNames(chosen: readonly SearchHit[]): ReadonlyMap<string, ReadonlySet<string>> {
   const names = new Map<string, Set<string>>();
@@ -268,9 +289,7 @@ export function createSearchPlugins(
       ...(opts.filters ?? {}),
     };
     const first = await rankAllCandidates(store, loadRows, opts, mode, base);
-    const chosen = mode.cutBeforeCompose
-      ? [...first.hits].sort(compareSearchHits).slice(0, opts.limit)
-      : first.hits;
+    const chosen = mode.cutBeforeCompose ? firstHits(first.hits, opts.limit) : first.hits;
     if (chosen.length === 0) {
       notifySearch(opts, [], first.failed, 0);
       return;
