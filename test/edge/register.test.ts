@@ -1530,13 +1530,13 @@ for (const mode of ["json", "rpc"] as const) {
       args: "help marketplace extra",
       commandId: "plugin help",
       message: "Too many arguments.",
-      usage: "Usage: /claude:plugin help [marketplace]",
+      usage: "Usage: /claude:plugin help [marketplace|search]",
     },
     {
       args: "help invalid",
       commandId: "plugin help",
       message: 'Unknown help topic: "invalid".',
-      usage: "Usage: /claude:plugin help [marketplace]",
+      usage: "Usage: /claude:plugin help [marketplace|search]",
     },
     {
       args: "marketplace help extra",
@@ -3951,7 +3951,7 @@ const COMMAND_ARGUMENT_CASES = [
     // `help` takes one topic, so a token after a valid topic is surplus.
     verb: "help",
     operand: "marketplace",
-    usage: "help [marketplace]",
+    usage: "help [marketplace|search]",
   },
   {
     verb: "marketplace help",

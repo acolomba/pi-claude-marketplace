@@ -1,6 +1,6 @@
 // edge/handlers/plugin/help.ts
 //
-// Thin-shim handler factory for `/claude:plugin help [marketplace]`.
+// Thin-shim handler factory for `/claude:plugin help [marketplace|search]`.
 // Displays the canonical usage block at info severity without requiring
 // an invalid subcommand to read the documentation. The top-level usage is the
 // host's: it lists `reload` only where the host takes later commands
@@ -16,7 +16,7 @@ import { rejectUnknownFlag } from "./shared.ts";
 
 import type { SubcommandHandler } from "../../router.ts";
 
-const USAGE = "Usage: /claude:plugin help [marketplace]";
+const USAGE = "Usage: /claude:plugin help [marketplace|search]";
 
 const SEARCH_HELP = [
   SEARCH_USAGE,

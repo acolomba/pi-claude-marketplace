@@ -2608,8 +2608,8 @@ const RAW_SURFACE_ROWS: {
     expectedArguments: ["Unknown plugin\n\nUsage: /claude:plugin install <name>", "error"],
   },
   "usage-info": {
-    surface: { kind: "usage-info", usage: "Usage: /claude:plugin help [marketplace]" },
-    expectedArguments: ["Usage: /claude:plugin help [marketplace]", "info"],
+    surface: { kind: "usage-info", usage: "Usage: /claude:plugin help [marketplace|search]" },
+    expectedArguments: ["Usage: /claude:plugin help [marketplace|search]", "info"],
   },
   "autoapply-status": {
     surface: {

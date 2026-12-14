@@ -100,7 +100,7 @@ test("help with unknown topic emits usage error at error severity", async () => 
   // assert
   assert.deepStrictEqual(notifications, [
     {
-      message: 'Unknown help topic: "unknown".\n\nUsage: /claude:plugin help [marketplace]',
+      message: 'Unknown help topic: "unknown".\n\nUsage: /claude:plugin help [marketplace|search]',
       severity: "error",
     },
   ]);
@@ -122,7 +122,10 @@ for (const { args, message } of [
 
     // assert
     assert.deepStrictEqual(notifications, [
-      { message: `${message}\n\nUsage: /claude:plugin help [marketplace]`, severity: "error" },
+      {
+        message: `${message}\n\nUsage: /claude:plugin help [marketplace|search]`,
+        severity: "error",
+      },
     ]);
     verifyBoundary();
   });
@@ -190,7 +193,7 @@ for (const mode of ["json", "rpc"] as const) {
           severity: "error",
           needsReload: false,
           message: 'Unknown help topic: "unknown".',
-          usage: "Usage: /claude:plugin help [marketplace]",
+          usage: "Usage: /claude:plugin help [marketplace|search]",
         },
       },
     ]);

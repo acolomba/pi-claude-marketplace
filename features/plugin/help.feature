@@ -23,11 +23,11 @@ Feature: Plugin help
   Scenario: Help for an unknown topic is rejected with the help usage
     When the user runs "/claude:plugin help bogus"
     Then the result has these fields:
-      | kind         | usage-error                              |
-      | severity     | error                                    |
-      | needs reload | false                                    |
-      | message      | Unknown help topic: "bogus".             |
-      | usage        | Usage: /claude:plugin help [marketplace] |
+      | kind         | usage-error                                      |
+      | severity     | error                                            |
+      | needs reload | false                                            |
+      | message      | Unknown help topic: "bogus".                     |
+      | usage        | Usage: /claude:plugin help [marketplace\|search] |
 
   Scenario: Help for the search topic shows the search usage
     When the user runs "/claude:plugin help search"
