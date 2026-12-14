@@ -199,7 +199,7 @@ export function topLevelUsage(host: SessionHost): string {
     ...USAGE_LINES_BEFORE_RELOAD,
     ...(reload ? [RELOAD_USAGE_LINE] : []),
     `  marketplace <${MARKETPLACE_SPELLINGS}> ...   (alias: market)`,
-    "  help [marketplace]",
+    "  help [marketplace|search]",
   ].join("\n");
 }
 

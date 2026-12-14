@@ -180,7 +180,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
-  "  help [marketplace]";
+  "  help [marketplace|search]";
 
 // RELOADCMD-D1: the usage of a host that takes no later commands.
 const EXPECTED_ONE_SHOT_USAGE =
@@ -204,7 +204,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
-  "  help [marketplace]";
+  "  help [marketplace|search]";
 
 interface HermeticScope {
   readonly cwd: string;

@@ -308,7 +308,7 @@ const TOP_LEVEL_USAGE_FLAGS: Record<
  * token is the verb itself. A top-level verb reads `topLevelUsage`; a
  * `marketplace <sub>` verb reads `MARKETPLACE_USAGE` by its sub-verb, except
  * `marketplace help`, which that block does not list and which `topLevelUsage`
- * documents on its `help [marketplace]` line. The header lines describe no
+ * documents on its `help [marketplace|search]` line. The header lines describe no
  * catalog verb, so none can match.
  */
 function usageLineFor(verb: CatalogVerb): string {

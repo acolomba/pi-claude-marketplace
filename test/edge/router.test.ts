@@ -117,7 +117,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
-  "  help [marketplace]";
+  "  help [marketplace|search]";
 
 // RELOADCMD-D1: the usage of a host that takes no later commands, the bytes of
 // the usage before the reload subcommand existed.
@@ -142,7 +142,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
-  "  help [marketplace]";
+  "  help [marketplace|search]";
 
 test("preserves ordered duplicate rejections around a handler emission on the same run", async () => {
   // arrange
