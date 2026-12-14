@@ -594,13 +594,15 @@ See Patterns 1-5. Existing anchors (read this session): `hookIdentity` (dispatch
 | A6 | `docs/hooks-compatibility.md` "Environment variables" section lists hook variables | Q11 | A missed doc row |
 | A7 | `delete env.CLAUDE_EFFORT` passes lint | Pattern 5 | Use `Reflect.deleteProperty` |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Unknown `type` (Q1b).** Claude Code skips the entry and keeps the plugin (MEDIUM). CONTEXT: the plan stops at this point and records the finding. Recommendation: a maintainer checkpoint task; keep today's behavior until answered.
-2. **Installed `info` source for third-result hooks (Q4).** Recommendation: the catalog read of `installedPathFacts`; confirm A2 before planning the info task.
-3. **Where the one debug line is written (Q5).** With mismatched hooks left out of the staged file, the hydrate never sees them. Recommendation: at the resolver/install parse, once per plugin.
-4. **Existing partial records (Pitfall 2).** Converge on an `unsupported` shrink, or document? Recommendation: document; ask.
-5. **SC2 timeout scenario (Q8).** It cannot fail without the change. Recommendation: point SC2 at the existing `failures.feature` row, or add a labeled regression guard.
+Each question is settled in `01-CONTEXT.md`, section "Settled after the phase research".
+
+1. **Unknown `type` (Q1b).** Claude Code skips the entry and keeps the plugin (MEDIUM). RESOLVED: an unknown type stays `{unsupported hooks}`, as today, with no maintainer checkpoint. A type that the 2.1.346 table does not know may be one that a newer Claude Code runs.
+2. **Installed `info` source for third-result hooks (Q4).** RESOLVED: `info` reads the plugin's current hooks file, and `state.json` gains no field (GEN-01). Assumption A2 is confirmed: in `orchestrators/plugin/info.ts`, `installableFacts` and `nonInstallablePathFacts` both pass the resolved plugin to `previewFileAdvisories`, so a path-source plugin gets its notes. One corner stays: `buildInstalledGitRow` returns `recorded` unless the state is `installable`, so an installed git-source plugin whose current files resolve `partially-available` gets no note.
+3. **Where the one debug line is written (Q5).** RESOLVED: at the install, update, and enable parse, through `hookDebugLog`, and not at `/reload`.
+4. **Existing partial records (Pitfall 2).** RESOLVED: a plugin that is already `--partial` stays partial until an update or a reinstall. `docs/hooks-compatibility.md` says so, and `apply` is not widened.
+5. **SC2 timeout scenario (Q8).** RESOLVED: the existing row in `features/hook/failures.feature` and the unit tests guard success criterion 2. No new scenario.
 
 ## Environment Availability
 

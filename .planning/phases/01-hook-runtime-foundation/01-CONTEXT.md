@@ -77,6 +77,14 @@ Read on 2026-12-14 from the saved copy of `https://code.claude.com/docs/en/hooks
 - An evidence file, `docs/research/claude-hook-handler-types.md`, pins the (event, type) table, the default timeout of each type and event, the required fields of each type, and the strings that support them, with the Claude Code version and the date.
 - BACKLOG `HOOKENV-01` says what this phase delivered and what stays open.
 
+### Decisions with an ID
+
+The sections above hold the detail of each decision. This list names them in one place.
+
+- **D-RG1-01:** The extension never sets `CLAUDE_CODE_SESSION_ATTENDED`, and it keeps a value that Pi inherited.
+- **D-RG1-02:** A hook whose type its event does not take leaves the plugin installable without `--partial`. The install row carries `{hook type mismatch}`, and `info` names the hook.
+- **D-RG1-03:** `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` do not reach Bash tool commands. This is a named Pi gap, and it amends D-CF5-16.
+
 ### Decided autonomously
 
 - [Admission] Q: "Where does the (event, type) table live?" → Selected: "A new module under domain/components/hooks/, beside partition.ts, which reads it" — one file, and only the partition and the timeout module read it.

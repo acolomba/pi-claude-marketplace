@@ -154,14 +154,36 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 **Decision first**: No gate. The phase records one decision with an ID: `CLAUDE_CODE_SESSION_ATTENDED` stays unset, because Claude Code 2.1.346 documents no contract for it (HVAR-03).
 **Research first**: No. The phase pins the (event, type) table and the default timeout of each type in an evidence file. It checks whether `CLAUDE_EFFORT` already reaches hook commands before it adds the variable.
 **Research flag**: No. SUMMARY.md calls this a refactor with a known shape.
-**Notes**: This is the seam that Phases 11 to 14 each extend with one executor and one table entry, so a declined handler type leaves out only its table entry. The phase builds one payload builder for both dispatch lanes (the second `TRANSLATORS` copy in `async-rewake/registry.ts` goes), readers for a JSON answer and for an `{ok, reason}` answer, the closed (event, type) table with a compile-time completeness proof, the timeout and dedupe key of each type, the required fields of each type in the hook schema, and one abort and timeout contract (one `AbortController` per run bound to `ctx.signal`, and `unref()` on every timer). The variables reach hook commands through `prepareHookEnv` only. The compatibility rows for `Interrupt`, `PreSkillShellCommand`, `PreModelSwitch`, and the other `Notification` types may land here; Phase 17 checks them.
+**Notes**: This is the seam that Phases 11 to 14 each extend with one executor and one table entry, so a declined handler type leaves out only its table entry. The phase builds one payload builder for both dispatch lanes (the second `TRANSLATORS` copy in `async-rewake/registry.ts` goes), the closed (event, type) table with a compile-time completeness proof, the timeout and dedupe key of each type, and the required fields of each type in the hook schema. It does not build the reader for an `{ok, reason}` answer, an exported reader for a JSON answer, or the shared abort contract (one `AbortController` per run bound to `ctx.signal`, and `unref()` on every timer): the first of Phases 11 to 14 that needs one builds it (`01-CONTEXT.md`, "Decided autonomously"). The variables reach hook commands through `prepareHookEnv` only. The compatibility rows for `Interrupt`, `PreSkillShellCommand`, `PreModelSwitch`, and the other `Notification` types may land here; Phase 17 checks them.
 **Success Criteria** (what must be TRUE):
   1. A plugin with a hook whose type its event does not take (a `prompt` hook on `SessionStart`, for example), or whose type this extension does not run yet, installs with that hook named in the install report and in `info`. The hook never runs, and no hook disappears without a report (HTYP-01).
   2. A `command` hook blocks a call, adds context, changes tool input, and fails exactly as before. A hook that hangs ends at its `timeout`, or at Claude Code's default for its type, and the turn goes on (HTYP-02).
   3. Every hook command sees `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDE_PID` (the id of the Pi process), in the synchronous lane and in the async-rewake lane. Pi's own `process.env` gains neither variable (HVAR-01).
   4. When the session has an effort level that Claude Code names, a hook command sees `CLAUDE_EFFORT` with the value of the `effort.level` field of its stdin. The extension sets `CLAUDE_CODE_SESSION_ATTENDED` for no hook command (D-RG1-01), and `docs/env-vars.md` lists each of the four variables with its delivery or its reason (HVAR-02, HVAR-03).
   5. Each behavior of this phase that a user can see has a cucumber scenario that fails without the change.
-**Plans**: TBD
+**Plans**: 11 plans
+
+Plans:
+**Wave 1**
+- [ ] 01-01-PLAN.md — Hook variables: `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` in both lanes, the `{pi pid}` token, and the scripted table edit (wave 1)
+- [ ] 01-02-PLAN.md — The (event, type) table, the three results in the partition, the per-type required fields, and the evidence file (wave 1)
+- [ ] 01-03-PLAN.md — The `hook type mismatch` reason in the closed set, the JSON reason list, and two catalog states (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 01-04-PLAN.md — The mismatch through the resolver to the install row, the ledger signal, the debug line, and the `type` column of recording hooks (wave 2)
+- [ ] 01-05-PLAN.md — The handler-type router and the per-type default timeouts (wave 2)
+- [ ] 01-10-PLAN.md — The launch-environment step and two scenarios: the session effort level replaces an inherited one, none at `minimal`, and an inherited attended flag stays (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 01-06-PLAN.md — The reason on the apply, cascade, and reconcile rows (wave 3)
+- [ ] 01-08-PLAN.md — The `info` note for each mismatched hook (wave 3)
+- [ ] 01-11-PLAN.md — One payload builder for both dispatch lanes (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 01-07-PLAN.md — The reason on the enable, import, update, and convergence rows (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 01-09-PLAN.md — Decision rows D-RG1-01 to D-RG1-03, `docs/env-vars.md`, `docs/hooks-compatibility.md`, and BACKLOG `HOOKENV-01` (wave 5)
 
 #### Phase 2: Hook Sources
 
@@ -350,7 +372,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 **Decision first**: Yes. Do `agent` hooks ship, with pi-subagents as the runner? If so, is a substitute for Claude Code's 50-turn bound (a timeout, or `toolBudget`) accepted as a recorded divergence?
 **Research first**: Yes, a spike. Can the delegation request be sent from inside a `tool_call` handler (the pi-subagents docs ask for a supported event callback instead), and how is a read-only agent registered at run time?
 **Research flag**: Yes. SUMMARY.md: delegation from inside `tool_call`, and recursion.
-**Notes**: The phase reuses Phase 6's delegation client and depth marker, and Phase 1's `{ok, reason}` reader, so it does not depend on Phase 12. It uses foreground children only. The turn limit is the same pi-subagents gap as `maxTurns` in Phase 15. If declined, HTYP-06 closes in state 2.
+**Notes**: The phase reuses Phase 6's delegation client and depth marker, and the `{ok, reason}` reader. Phase 1 does not build that reader: Phase 12 builds it if it ships first, and this phase builds it if Phase 12 is declined, so this phase does not depend on Phase 12. It uses foreground children only. The turn limit is the same pi-subagents gap as `maxTurns` in Phase 15. If declined, HTYP-06 closes in state 2.
 **Success Criteria** (what must be TRUE):
   1. The decision is recorded with an ID before the plan, and HTYP-06 closes in one of the three states of REQUIREMENTS.md.
   2. If accepted: with pi-subagents loaded, an `agent` hook runs its prompt as a child with a limited tool set, and the child's `{ok, reason, impossible}` answer acts for each event as in Claude Code.
