@@ -317,19 +317,21 @@ test("RANK-01: interleaves the hits of every marketplace and scope in rank order
   verifyBoundary();
 });
 
-test("SRCH-02: of two catalog entries with one name, shows only the entry whose own description matches", async () => {
+test("SRCH-02: of three catalog entries with one name, shows only the entry whose own description matches", async () => {
   // arrange
   const { loadRows } = createRowSource([
     {
       pluginScope: "user",
       mpName: "tools",
       manifest: catalog("tools", [
-        { name: "alpha", description: "Reviews code" },
         { name: "alpha", description: "Ships builds" },
+        { name: "alpha", description: "Reviews code" },
+        { name: "alpha", description: "Ships tests" },
       ]),
       rows: [
-        { ...available("alpha"), description: "Reviews code" },
-        { ...available("alpha"), version: "2.0.0", description: "Ships builds" },
+        { ...available("alpha"), description: "Ships builds" },
+        { ...available("alpha"), version: "2.0.0", description: "Reviews code" },
+        { ...available("alpha"), version: "3.0.0", description: "Ships tests" },
       ],
     },
   ]);
@@ -344,7 +346,7 @@ test("SRCH-02: of two catalog entries with one name, shows only the entry whose 
   assert.deepStrictEqual(notifications, [
     {
       message: [
-        "○ alpha@tools [user] v1.0.0 (available)",
+        "○ alpha@tools [user] v2.0.0 (available)",
         "    Reviews code",
         "",
         "Plugin search: 1 matched",

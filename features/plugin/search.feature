@@ -213,7 +213,7 @@ Feature: Plugin search
       | tools       | zap-kit@tools  | zap-kit  | available |         | user  | 1.0.0   | ⚡️review tool |
       | tools       | base-kit@tools | base-kit | available |         | user  | 1.0.0   | reviewer tool |
 
-  Scenario: Of two catalog entries with one name, only the entry whose own description matches shows (SRCH-02)
+  Scenario: Of three catalog entries with one name, only the entry whose own description matches shows (SRCH-02)
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name  | version |
@@ -224,8 +224,9 @@ Feature: Plugin search
         "name": "tools",
         "owner": { "name": "features" },
         "plugins": [
+          { "name": "alpha", "source": "./plugins/alpha", "version": "1.0.0", "description": "Ships builds" },
           { "name": "alpha", "source": "./plugins/alpha", "version": "1.0.0", "description": "Reviews code" },
-          { "name": "alpha", "source": "./plugins/alpha", "version": "1.0.0", "description": "Ships builds" }
+          { "name": "alpha", "source": "./plugins/alpha", "version": "1.0.0", "description": "Ships tests" }
         ]
       }
       """
