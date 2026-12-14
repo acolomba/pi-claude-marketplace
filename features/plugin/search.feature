@@ -767,3 +767,7 @@ Feature: Plugin search
       | --partial     | "search review --partial "     | Show partially available plugins       |
       | --remote      | "search review --remote "      | Show remote plugins                    |
       | --limit       | "search review --limit "       | Show at most <n> matches (default: 20) |
+
+  Scenario: After --limit the completions offer nothing (SCMD-02)
+    When the user requests plugin completions for "search review --limit -"
+    Then the plugin completion set for "search review --limit -" has no suggestions

@@ -667,6 +667,55 @@ test("TC-3 offers the scope flag, list's status filters, and the limit flag for 
   ]);
 });
 
+// SCMD-02, ER-F05: the token after the limit flag is its value, so a flag
+// offered there would be read as the value. The empty list, not null, keeps
+// Pi from offering anything there.
+for (const prefix of ["search review --limit ", "search review --limit -"]) {
+  test(`SCMD-02 offers an empty list after the limit flag for ${JSON.stringify(prefix)}`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = await seedResolver(t, "limit-value");
+
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
+
+    // assert
+    assert.deepStrictEqual(suggestions, []);
+  });
+}
+
+for (const { prefix, labels } of [
+  {
+    prefix: "search review --limit 5 -",
+    labels: [
+      "--scope",
+      "--installed",
+      "--available",
+      "--unavailable",
+      "--partial",
+      "--remote",
+      "--limit",
+    ],
+  },
+  {
+    prefix: "list --limit -",
+    labels: ["--scope", "--installed", "--available", "--unavailable", "--partial", "--remote"],
+  },
+]) {
+  test(`SCMD-02 still offers the verb's flags for ${JSON.stringify(prefix)}`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = await seedResolver(t, "limit-flags");
+
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
+
+    // assert
+    assert.deepStrictEqual(
+      suggestions?.map(({ label }) => label),
+      labels,
+    );
+  });
+}
+
 test("TC-3 resolves the ls alias to the list flag entries", async (t) => {
   // arrange
   const { completionCache, resolver } = await seedResolver(t, "flags-ls");

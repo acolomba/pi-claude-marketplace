@@ -34,3 +34,11 @@ Then(
     this.markCompletionsCompared(prefix);
   },
 );
+
+Then(
+  "the plugin completion set for {string} has no suggestions",
+  function (this: ScenarioWorld, prefix: string): void {
+    assert.deepStrictEqual(this.completionsFor(prefix), []);
+    this.markCompletionsCompared(prefix);
+  },
+);
