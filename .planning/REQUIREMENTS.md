@@ -47,7 +47,7 @@
 - [ ] **SIDX-02**: The index is one file per scope and marketplace under the scope's extension root, written atomically, and also held in memory.
 - [ ] **SIDX-03**: `marketplace add`, `marketplace update`, and `marketplace remove`, and every command that runs their code, rewrite or drop the marketplace's index.
 - [x] **SIDX-04**: Each search compares the catalog's size and modification time with the index, so a change that another Pi process or a hand edit made rebuilds the index.
-- [ ] **SIDX-05**: A missing, unreadable, or older-format index file is rebuilt and never fails the search. `reset` removes the index with the other derived files.
+- [x] **SIDX-05**: A missing, unreadable, or older-format index file is rebuilt and never fails the search. `reset` removes the index with the other derived files.
 
 ### Speed (SPD)
 
@@ -109,7 +109,7 @@
 | SIDX-02 | Phase 1 | Pending |
 | SIDX-03 | Phase 1 | Pending |
 | SIDX-04 | Phase 1 | Complete |
-| SIDX-05 | Phase 1 | Pending |
+| SIDX-05 | Phase 1 | Complete |
 | SPD-01 | Phase 1 | Pending |
 | SPD-02 | Phase 3 | Pending |
 | SCMD-01 | Phase 3 | Pending |

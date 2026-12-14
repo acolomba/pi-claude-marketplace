@@ -5,16 +5,16 @@ milestone_name: Plugin Search
 current_phase: 01
 current_phase_name: Search Index
 status: executing
-stopped_at: Completed 01-03-PLAN.md
-last_updated: "2026-12-14T07:58:18.009Z"
+stopped_at: Completed 01-04-PLAN.md
+last_updated: "2026-12-14T08:29:01.325Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 01 execution started
-state_head: 778d03d3fdc6419011f1fcf9ebd2bcc7f1b89d75
+state_head: 43f6ef79e048357ce55872f1b84b6d5c3aea3e81
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 5
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (Search Index) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 01 execution started
 
@@ -806,6 +806,7 @@ archived milestone artifacts.
 | Phase 01 P01 | 27 min | 2 tasks | 14 files |
 | Phase 01 P02 | 13 min | 2 tasks | 4 files |
 | Phase 01 P03 | 15 min | 2 tasks | 5 files |
+| Phase 01 P04 | 12 min | 2 tasks | 7 files |
 
 ## Decisions
 
@@ -1043,6 +1044,7 @@ archived milestone artifacts.
 - [Phase 01]: Search index envelope schemaVersion stays 1 after the long-word and lone-surrogate rules: nothing shipped the earlier rules, and an index saved under them still keeps the SIDX-01 contract
 - [Phase 01]: Search index store keeps one memory copy per absolute index file path { manifestPath, stamp, index }; open order is stat, memory, file, rebuild (SIDX-04), and a failed save logs and still records the copy
 - [Phase 01]: PUP-2 search index step keys on the swap kind replaced only: refreshFramed returns the locked body's value, and syncOnce rebuilds the index after the scope lock is released (SIDX-03, GLK-04)
+- [Phase 01]: Search index drop never rejects: it deletes the memory copy and the index file in one try (rm with force, no recursive), logs a failure under search-index, and runs in marketplace remove before the partial-removal return and in reset after each swept marketplace's completion-cache drop (SIDX-03, SIDX-05)
 
 ### mcp-4 decisions
 
@@ -1448,8 +1450,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-14T07:58:17.865Z
-Stopped at: Completed 01-03-PLAN.md
+Last session: 2026-12-14T08:29:01.182Z
+Stopped at: Completed 01-04-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
