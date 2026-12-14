@@ -879,3 +879,40 @@ The review loop is capped at three passes. The third pass still found
 two warnings and two info items, so the run fixes them and then checks
 the result itself (timing probe, unit tests, scenarios, full check)
 and with the security auditor, instead of a fourth review pass.
+
+### P2-DC-58: the whole-word check is now explicit code, not one pattern
+
+The third fix replaces the pattern with a short walk over the characters
+next to a match. The fixer did not use the reviewer's proposed pattern,
+because a probe showed it gives a wrong answer when a match position
+falls inside a surrogate pair. Old and new code agreed on 300,000 random
+cases. My own timing at 1 MB of hostile text: 6 to 300 ms per call
+(before the fix: minutes).
+
+### P2-DC-59: the speed tests measure time
+
+Four unit tests fail if one match over 200,000 repeats takes more than 5
+seconds (it takes under 0.1 s; the old code took minutes). A test that
+measures time can fail on a badly overloaded machine. The margin is
+about 50 times. `node:test`'s own timeout cannot fail a synchronous
+test, so the tests time themselves. The fixer also noted that an older,
+unrelated test (`test/domain/skill-sibling-paths.test.ts`, "100,000
+parent segments") relies on such a timeout and so can never fail on
+time. Not changed here; backlog candidate.
+
+### P2-DC-60: a very long search term is still slow
+
+One shape still costs more than its length: a term of thousands of
+characters that overlaps itself, over a long text that repeats it (a
+100,000-character term over 200,000 characters took 7 seconds). Only
+the user's own term can cause it; a catalog alone cannot. The security
+audit recorded it as a note, not as a threat. A cap on term length
+would close it. Not done.
+
+### P2-DC-61: two behaviors have unit tests but no scenario
+
+The verifier noted two things that no cucumber scenario shows, though
+unit tests cover them: the tie step "project scope before user scope"
+for the same plugin and marketplace, and a search in Pi's RPC mode (it
+shares the JSON path that a JSON-mode scenario covers). The verifier
+did not count them as gaps.

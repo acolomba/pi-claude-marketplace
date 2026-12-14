@@ -96,7 +96,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
   to a phase.
 
 - [x] **Phase 1: Search Index** - Each recorded catalog has a current index of plugin names and descriptions, and a query reads the index before anything else (completed 2026-12-14)
-- [ ] **Phase 2: Search Command** - A user runs `/claude:plugin search <term>...` and reads one ranked list from every catalog and every installed plugin
+- [x] **Phase 2: Search Command** - A user runs `/claude:plugin search <term>...` and reads one ranked list from every catalog and every installed plugin (completed 2026-12-14)
 - [ ] **Phase 3: Filters, Limit, and Speed** - The status filters and a row limit narrow a search, `help` and the completions show the full command line, and a measurement shows the speed
 - [ ] **Phase 4: Documentation** - The output catalog, the READMEs, the CHANGELOG, the decision rows, `AGENTS.md`, and the codebase map describe `search`
 
@@ -244,7 +244,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
   3. Each row names the plugin as `plugin@marketplace` and carries the glyph, scope, status, version, and reasons that `list` shows for the same plugin in the same scope, in the grammar that discuss fixes, with or without the description as discuss decides. In `json` and `rpc` modes, the JSON strategy carries the same rows in rank order (SROW-01, SROW-02, SROW-03, SROW-04).
   4. A search with no match prints one info line and no rows. A catalog that cannot be read is reported, and the other marketplaces still show their matches. A search sends no network request, and a git-source plugin with no clone shows as `(remote)`, as in `list` (SRCH-06, SRCH-07, SRCH-08).
   5. In a scope of another generation, `search` refuses with the `reset` remedy, as every command except `reset`, `help`, and `reload` does. Each behavior of this phase has a cucumber scenario under `features/plugin/` that fails without the change (SCMD-03).
-**Plans**: 4/4 plans executed in 3 waves
+**Plans**: 4/4 plans complete in 3 waves
 
 - [x] 02-01-PLAN.md — A selection on `list`'s row source, and the match and rank module (wave 1)
 - [x] 02-02-PLAN.md — The `plugin-search` output kind: text, JSON, schema, and docs (wave 1)
@@ -287,7 +287,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Search Index | 5/5 | Complete    | 2026-12-14 |
-| 2. Search Command | 4/4 | In Progress | - |
+| 2. Search Command | 4/4 | Complete    | 2026-12-14 |
 | 3. Filters, Limit, and Speed | 0/0 | Not started | - |
 | 4. Documentation | 0/0 | Not started | - |
 

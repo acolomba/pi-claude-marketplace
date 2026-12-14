@@ -16,29 +16,29 @@
 ### Search command (SRCH)
 
 - [ ] **SRCH-01**: User can run `/claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]`. With no `--scope`, it searches both scopes. A search with no term is a usage error.
-- [ ] **SRCH-02**: A plugin matches when every term appears in its name or its description, ignoring case, as a whole word or as a substring.
-- [ ] **SRCH-03**: A quoted term matches a string with spaces as an exact phrase.
-- [ ] **SRCH-04**: The search covers every marketplace catalog that the consulted scopes record and every installed plugin, merged by marketplace, scope, and name.
-- [ ] **SRCH-05**: An installed plugin that the catalog dropped still shows, with its `{not in manifest}` reason as in `list`.
-- [ ] **SRCH-06**: A search with no match reports one info line and no rows. The wording is per discuss.
-- [ ] **SRCH-07**: `search` never touches the network. A git-source plugin with no clone shows as `(remote)`, as in `list`.
-- [ ] **SRCH-08**: A marketplace whose catalog cannot be read is reported and does not hide the results of the other marketplaces. The form of the report is per discuss.
+- [x] **SRCH-02**: A plugin matches when every term appears in its name or its description, ignoring case, as a whole word or as a substring.
+- [x] **SRCH-03**: A quoted term matches a string with spaces as an exact phrase.
+- [x] **SRCH-04**: The search covers every marketplace catalog that the consulted scopes record and every installed plugin, merged by marketplace, scope, and name.
+- [x] **SRCH-05**: An installed plugin that the catalog dropped still shows, with its `{not in manifest}` reason as in `list`.
+- [x] **SRCH-06**: A search with no match reports one info line and no rows. The wording is per discuss.
+- [x] **SRCH-07**: `search` never touches the network. A git-source plugin with no clone shows as `(remote)`, as in `list`.
+- [x] **SRCH-08**: A marketplace whose catalog cannot be read is reported and does not hide the results of the other marketplaces. The form of the report is per discuss.
 - [ ] **SRCH-09**: A search shows at most a default number of rows, and `--limit <n>` sets another number. A cut list says how many matches it left out. The default and the wording are per discuss.
 - [ ] **SRCH-10**: The status filters of `list` (`--installed`, `--available`, `--unavailable`, `--partial`, `--remote`) keep only the matches with that status. Two filters keep the matches of either one, as in `list`.
 
 ### Ranking (RANK)
 
-- [ ] **RANK-01**: The results are one flat list, best match first, across all marketplaces and both scopes.
-- [ ] **RANK-02**: A match in the name ranks above a match in the description.
-- [ ] **RANK-03**: A whole-word match ranks above a substring match.
-- [ ] **RANK-04**: Equal matches have a fixed order, so the same search over the same catalogs prints the same list. The order is per discuss.
+- [x] **RANK-01**: The results are one flat list, best match first, across all marketplaces and both scopes.
+- [x] **RANK-02**: A match in the name ranks above a match in the description.
+- [x] **RANK-03**: A whole-word match ranks above a substring match.
+- [x] **RANK-04**: Equal matches have a fixed order, so the same search over the same catalogs prints the same list. The order is per discuss.
 
 ### Result rows (SROW)
 
-- [ ] **SROW-01**: Each row names the plugin as `plugin@marketplace` and carries the glyph, scope, status, version, and reasons of a `list` row. The exact grammar is per discuss.
-- [ ] **SROW-02**: A row's status, version, and reasons equal what `list` shows for the same plugin in the same scope.
-- [ ] **SROW-03**: Whether a row shows the plugin's description, as a `list` row does, is per discuss.
-- [ ] **SROW-04**: In `json` and `rpc` modes, the JSON strategy carries the same rows in rank order.
+- [x] **SROW-01**: Each row names the plugin as `plugin@marketplace` and carries the glyph, scope, status, version, and reasons of a `list` row. The exact grammar is per discuss.
+- [x] **SROW-02**: A row's status, version, and reasons equal what `list` shows for the same plugin in the same scope.
+- [x] **SROW-03**: Whether a row shows the plugin's description, as a `list` row does, is per discuss.
+- [x] **SROW-04**: In `json` and `rpc` modes, the JSON strategy carries the same rows in rank order.
 - [ ] **SROW-05**: `docs/output-catalog.md` documents the new row form and each output of `search`.
 
 ### Index (SIDX)
@@ -58,7 +58,7 @@
 
 - [ ] **SCMD-01**: `/claude:plugin help` lists `search`, and `/claude:plugin help search` shows its usage.
 - [ ] **SCMD-02**: The completions offer `search` and each of its flags, and the flag catalog is their one source.
-- [ ] **SCMD-03**: In a scope of another generation, `search` refuses with the `reset` remedy, as every command except `reset`, `help`, and `reload` does.
+- [x] **SCMD-03**: In a scope of another generation, `search` refuses with the `reset` remedy, as every command except `reset`, `help`, and `reload` does.
 - [ ] **SCMD-04**: Cucumber scenarios under `features/plugin/` cover the matching, the ranking, the merge with installed plugins, the filters, the limit, the search with no match, and the absence of network requests. Each fails without the change.
 
 ### Documentation (SDOC)
@@ -87,23 +87,23 @@
 | Requirement | Phase | Status |
 | ----------- | ----- | ------ |
 | SRCH-01 | Phase 3 | Pending |
-| SRCH-02 | Phase 2 | Pending |
-| SRCH-03 | Phase 2 | Pending |
-| SRCH-04 | Phase 2 | Pending |
-| SRCH-05 | Phase 2 | Pending |
-| SRCH-06 | Phase 2 | Pending |
-| SRCH-07 | Phase 2 | Pending |
-| SRCH-08 | Phase 2 | Pending |
+| SRCH-02 | Phase 2 | Complete |
+| SRCH-03 | Phase 2 | Complete |
+| SRCH-04 | Phase 2 | Complete |
+| SRCH-05 | Phase 2 | Complete |
+| SRCH-06 | Phase 2 | Complete |
+| SRCH-07 | Phase 2 | Complete |
+| SRCH-08 | Phase 2 | Complete |
 | SRCH-09 | Phase 3 | Pending |
 | SRCH-10 | Phase 3 | Pending |
-| RANK-01 | Phase 2 | Pending |
-| RANK-02 | Phase 2 | Pending |
-| RANK-03 | Phase 2 | Pending |
-| RANK-04 | Phase 2 | Pending |
-| SROW-01 | Phase 2 | Pending |
-| SROW-02 | Phase 2 | Pending |
-| SROW-03 | Phase 2 | Pending |
-| SROW-04 | Phase 2 | Pending |
+| RANK-01 | Phase 2 | Complete |
+| RANK-02 | Phase 2 | Complete |
+| RANK-03 | Phase 2 | Complete |
+| RANK-04 | Phase 2 | Complete |
+| SROW-01 | Phase 2 | Complete |
+| SROW-02 | Phase 2 | Complete |
+| SROW-03 | Phase 2 | Complete |
+| SROW-04 | Phase 2 | Complete |
 | SROW-05 | Phase 4 | Pending |
 | SIDX-01 | Phase 1 | Complete |
 | SIDX-02 | Phase 1 | Complete |
@@ -114,7 +114,7 @@
 | SPD-02 | Phase 3 | Pending |
 | SCMD-01 | Phase 3 | Pending |
 | SCMD-02 | Phase 3 | Pending |
-| SCMD-03 | Phase 2 | Pending |
+| SCMD-03 | Phase 2 | Complete |
 | SCMD-04 | Phase 3 | Pending |
 | SDOC-01 | Phase 4 | Pending |
 | SDOC-02 | Phase 4 | Pending |
