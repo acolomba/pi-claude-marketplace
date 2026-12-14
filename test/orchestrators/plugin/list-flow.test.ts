@@ -60,12 +60,16 @@ import {
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 
 import type { ParsedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
-import type { ListPluginsOptions } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-flow.ts";
+import type {
+  ListPluginsOptions,
+  PluginListPayloadOptions,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-flow.ts";
 import type {
   ExtensionContext,
   SoftDepStatus,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
+import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 type ListPluginsWithoutConnections = Omit<ListPluginsOptions, "ctx" | "run">;
 
@@ -125,6 +129,8 @@ test("does not turn a list append fault into a business-failure cascade", async 
 void ({ cwd: "/workspace", scope: "user" } satisfies ListPluginsWithoutConnections);
 // @ts-expect-error list is filesystem/state-only and exposes no Git transport option
 void ({ cwd: "/workspace", gitOps: {} } satisfies ListPluginsWithoutConnections);
+// @ts-expect-error the list command shows every row and takes no selection
+void ({ cwd: "/workspace", select: undefined } satisfies ListPluginsWithoutConnections);
 
 interface NotifyRecord {
   message: string;
@@ -4887,6 +4893,350 @@ test("loadPluginListPayload preserves input order for case-tied marketplaces in 
     assert.deepStrictEqual(marketplaces, [
       { name: "Bravo", scope: "project", plugins: [] },
       { name: "bravo", scope: "project", plugins: [] },
+    ]);
+    verify(ctx);
+  });
+});
+
+type SelectionInput = Parameters<NonNullable<PluginListPayloadOptions["select"]>>[0];
+
+interface SelectionCall {
+  readonly pluginScope: Scope;
+  readonly mpName: string;
+  readonly mpRecord: SelectionInput["mpRecord"];
+  readonly manifestNames: readonly string[] | undefined;
+}
+
+/** A selection that picks fixed names per plugin scope and records every question. */
+function selectionByScope(picks: Readonly<Record<Scope, readonly string[]>>): {
+  readonly select: NonNullable<PluginListPayloadOptions["select"]>;
+  readonly calls: SelectionCall[];
+} {
+  const calls: SelectionCall[] = [];
+  const select = (input: SelectionInput): Promise<ReadonlySet<string>> => {
+    calls.push({
+      pluginScope: input.pluginScope,
+      mpName: input.mpName,
+      mpRecord: input.mpRecord,
+      manifestNames: input.manifest?.plugins.map((entry) => entry.name),
+    });
+    return Promise.resolve(new Set(picks[input.pluginScope]));
+  };
+
+  return { select, calls };
+}
+
+async function recordedMarketplace(
+  scope: Scope,
+  cwd: string,
+  mpName: string,
+): Promise<SelectionInput["mpRecord"] | undefined> {
+  const state = await loadState(locationsFor(scope, cwd).extensionRoot);
+  return state.marketplaces[mpName];
+}
+
+test("SRCH-04 / SPD-01: a selection composes rows only for the selected names, and an unselected installed plugin is not offered as available", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp1",
+      manifest: {
+        name: "mp1",
+        plugins: [
+          { name: "a", source: "./a", version: "1.0.0" },
+          { name: "b", source: "./b", version: "2.0.0" },
+          { name: "c", source: "./c", version: "3.0.0" },
+        ],
+      },
+      installed: { a: { version: "1.0.0" } },
+      installablePluginDirs: ["a", "b", "c"],
+    });
+    const { select, calls } = selectionByScope({ user: ["b"], project: [] });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    const marketplaces = await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      select,
+    });
+
+    // assert
+    assert.deepStrictEqual(marketplaces, [
+      {
+        name: "mp1",
+        scope: "user",
+        plugins: [{ status: "available", name: "b", version: "2.0.0" }],
+      },
+    ]);
+    assert.deepStrictEqual(calls, [
+      {
+        pluginScope: "user",
+        mpName: "mp1",
+        mpRecord: await recordedMarketplace("user", cwd, "mp1"),
+        manifestNames: ["a", "b", "c"],
+      },
+    ]);
+    verify(ctx);
+  });
+});
+
+test("SRCH-05: a selected installed record that its catalog no longer declares keeps its `{not in manifest}` row", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp1",
+      manifest: { name: "mp1", plugins: [{ name: "b", source: "./b", version: "2.0.0" }] },
+      installed: { stranded: { version: "1.0.0" } },
+      installablePluginDirs: ["b"],
+    });
+    const { select } = selectionByScope({ user: ["stranded"], project: [] });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    const marketplaces = await loadPluginListPayload({
+      ctx,
+      cwd,
+      scope: "user",
+      mcpImplementation: "adapter",
+      select,
+    });
+
+    // assert
+    assert.deepStrictEqual(marketplaces, [
+      {
+        name: "mp1",
+        scope: "user",
+        plugins: [
+          {
+            status: "installed",
+            name: "stranded",
+            dependencies: [],
+            version: "1.0.0",
+            reasons: ["not in manifest"],
+            severity: "info",
+            needsReload: false,
+          },
+        ],
+      },
+    ]);
+    verify(ctx);
+  });
+});
+
+/** A user marketplace `mp1` offering alpha and beta, with a project clone that installed alpha. */
+async function seedFoldOfferingAlphaAndBeta(
+  home: string,
+  cwd: string,
+  cloneManifest: "readable" | "unreadable",
+): Promise<void> {
+  const userRoot = path.join(home, ".pi", "agent");
+  await seedMarketplace({
+    scope: "user",
+    scopeRoot: userRoot,
+    cwd,
+    mpName: "mp1",
+    manifest: {
+      name: "mp1",
+      plugins: [
+        { name: "alpha", source: "./alpha", version: "1.0.0" },
+        { name: "beta", source: "./beta", version: "2.0.0" },
+      ],
+    },
+    installablePluginDirs: ["alpha", "beta"],
+  });
+  const sharedMpRoot = path.join(userRoot, "marketplaces", "mp1");
+  await seedFoldedProjectClone({
+    cwd,
+    marketplaceRoot: sharedMpRoot,
+    manifestPath: path.join(
+      sharedMpRoot,
+      ".claude-plugin",
+      cloneManifest === "readable" ? "marketplace.json" : "does-not-exist.json",
+    ),
+    pluginName: "alpha",
+    version: "1.0.0",
+  });
+}
+
+const FOLDED_ALPHA_ROW = {
+  status: "installed",
+  name: "alpha",
+  dependencies: [],
+  version: "1.0.0",
+  scope: "project",
+  severity: "info",
+  needsReload: false,
+} as const;
+
+test("SRCH-04: the fold asks the selection for the project clone's record and the user record, and shows a folded row the project call selects", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedFoldOfferingAlphaAndBeta(home, cwd, "readable");
+    const { select, calls } = selectionByScope({ project: ["alpha"], user: ["beta"] });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    const marketplaces = await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      select,
+    });
+
+    // assert
+    assert.deepStrictEqual(marketplaces, [
+      {
+        name: "mp1",
+        scope: "user",
+        plugins: [FOLDED_ALPHA_ROW, { status: "available", name: "beta", version: "2.0.0" }],
+      },
+    ]);
+    assert.deepStrictEqual(calls, [
+      {
+        pluginScope: "project",
+        mpName: "mp1",
+        mpRecord: await recordedMarketplace("project", cwd, "mp1"),
+        manifestNames: ["alpha", "beta"],
+      },
+      {
+        pluginScope: "user",
+        mpName: "mp1",
+        mpRecord: await recordedMarketplace("user", cwd, "mp1"),
+        manifestNames: ["alpha", "beta"],
+      },
+    ]);
+    verify(ctx);
+  });
+});
+
+test("SRCH-04: a folded row the project call does not select shows no row", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedFoldOfferingAlphaAndBeta(home, cwd, "readable");
+    const { select } = selectionByScope({ project: [], user: ["beta"] });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    const marketplaces = await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      select,
+    });
+
+    // assert
+    assert.deepStrictEqual(marketplaces, [
+      {
+        name: "mp1",
+        scope: "user",
+        plugins: [{ status: "available", name: "beta", version: "2.0.0" }],
+      },
+    ]);
+    verify(ctx);
+  });
+});
+
+test("SRCH-05: the fold asks for an unreadable clone catalog with no manifest and still shows a selected installed record of the clone", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedFoldOfferingAlphaAndBeta(home, cwd, "unreadable");
+    const { select, calls } = selectionByScope({ project: ["alpha"], user: [] });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    const marketplaces = await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      select,
+    });
+
+    // assert
+    assert.deepStrictEqual(marketplaces, [
+      { name: "mp1", scope: "user", plugins: [FOLDED_ALPHA_ROW] },
+    ]);
+    assert.deepStrictEqual(
+      calls.map(({ pluginScope, manifestNames }) => ({ pluginScope, manifestNames })),
+      [
+        { pluginScope: "project", manifestNames: undefined },
+        { pluginScope: "user", manifestNames: ["alpha", "beta"] },
+      ],
+    );
+    verify(ctx);
+  });
+});
+
+test("BOUND-01: a marketplace whose catalog cannot be read keeps its failed block and is never asked for a selection", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp1",
+      manifestPathOverride: path.join(userRoot, "marketplaces", "mp1", "no-such.json"),
+      installed: { stranded: { version: "1.0.0" } },
+    });
+    const { select, calls } = selectionByScope({ user: ["stranded"], project: [] });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    const marketplaces = await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      select,
+    });
+
+    // assert
+    assert.deepStrictEqual(marketplaces, [
+      { name: "mp1", scope: "user", status: "failed", severity: "error", plugins: [] },
+    ]);
+    assert.deepStrictEqual(calls, []);
+    verify(ctx);
+  });
+});
+
+test("SRCH-04: an empty selection keeps every marketplace block in order with no plugin rows", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    for (const mpName of ["zeta", "alpha"]) {
+      await seedMarketplace({
+        scope: "user",
+        scopeRoot: userRoot,
+        cwd,
+        mpName,
+        manifest: { name: mpName, plugins: [{ name: "p", source: "./p", version: "1.0.0" }] },
+        installed: { q: { version: "1.0.0" } },
+        installablePluginDirs: ["p"],
+      });
+    }
+
+    const { select } = selectionByScope({ user: [], project: [] });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    const marketplaces = await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      select,
+    });
+
+    // assert
+    assert.deepStrictEqual(marketplaces, [
+      { name: "alpha", scope: "user", plugins: [] },
+      { name: "zeta", scope: "user", plugins: [] },
     ]);
     verify(ctx);
   });

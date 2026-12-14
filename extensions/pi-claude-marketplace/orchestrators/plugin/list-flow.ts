@@ -182,14 +182,30 @@ export interface PluginListPayloadOptions {
   /** MREC-03 / D-P3-05: the active MCP implementation, whose view each row
    *  shows. A caller with a run passes `run.softDeps.mcpImplementation`. */
   readonly mcpImplementation: ActiveMcpImplementation;
+  /**
+   * SRCH-04 / SRCH-05: names the plugins whose rows the source composes. The
+   * source asks it once per enumerated marketplace record, before it composes
+   * any row of that record; `manifest` is undefined when the record's catalog
+   * did not load. A caller that passes none gets every row, which is what
+   * `list`, `browse`, and the LLM list tool do.
+   */
+  readonly select?: (input: {
+    readonly pluginScope: Scope;
+    readonly mpName: string;
+    readonly mpRecord: ExtensionState["marketplaces"][string];
+    readonly manifest: MarketplaceManifest | undefined;
+  }) => Promise<ReadonlySet<string>>;
 }
 
 /**
  * Options bag for {@link listPlugins}. The edge layer constructs this
  * from `/claude:plugin list` argv parsing; the MCP implementation comes from
- * the run.
+ * the run. The list command shows every row, so it takes no selection.
  */
-export interface ListPluginsOptions extends Omit<PluginListPayloadOptions, "mcpImplementation"> {
+export interface ListPluginsOptions extends Omit<
+  PluginListPayloadOptions,
+  "mcpImplementation" | "select"
+> {
   /**
    * D-05: the command run. Resolve composes each row's soft-dependency
    * markers from `PluginInstalledMessage.dependencies` and the run's snapshot.
@@ -301,6 +317,28 @@ type ListReason =
   | "unreadable"
   | "unparseable";
 
+/** SPD-01: the caller's selection for one marketplace record, as a name predicate. */
+async function selectionOf(
+  opts: PluginListPayloadOptions,
+  record: {
+    readonly pluginScope: Scope;
+    readonly mpName: string;
+    readonly mpRecord: ExtensionState["marketplaces"][string];
+    readonly scopedManifest: ScopedManifest;
+  },
+): Promise<(name: string) => boolean> {
+  if (opts.select === undefined) {
+    return () => true;
+  }
+
+  const { scopedManifest, ...input } = record;
+  const picked = await opts.select({
+    ...input,
+    manifest: scopedManifest.ok ? scopedManifest.manifest : undefined,
+  });
+  return (name) => picked.has(name);
+}
+
 /**
  * Enumerate plugin notification messages for a single (marketplace-record,
  * plugin-scope) pair. Walks the marketplace's installed plugin records
@@ -354,12 +392,15 @@ async function enumerateMarketplacePlugins(args: {
     pluginScopeConfig,
     excludeFromAvailable = new Set<string>(),
   } = args;
+  const selected = await selectionOf(opts, { pluginScope, mpName, mpRecord, scopedManifest });
   const rows: PayloadListMsg[] = [];
   const installedRecords = mpRecord.plugins;
+  // Every installed name, selected or not: an unselected installed plugin
+  // must not come back as an `(available)` row either.
   const installedNames = new Set(Object.keys(installedRecords));
 
   // Installed bucket.
-  for (const pluginName of Object.keys(installedRecords)) {
+  for (const pluginName of Object.keys(installedRecords).filter(selected)) {
     // eslint-disable-next-line no-await-in-loop -- bounded by the marketplace's installed records, one row each
     const row = await composeInstalledListRow({
       pluginName,
@@ -382,7 +423,9 @@ async function enumerateMarketplacePlugins(args: {
     return rows;
   }
 
-  for (const manifestEntry of scopedManifest.manifest.plugins) {
+  for (const manifestEntry of scopedManifest.manifest.plugins.filter((entry) =>
+    selected(entry.name),
+  )) {
     if (installedNames.has(manifestEntry.name)) {
       continue;
     }
