@@ -1,10 +1,10 @@
 ---
 phase: 02-search-command
-fixed_at: 2026-12-14T16:05:38Z
+fixed_at: 2026-12-14T17:33:45Z
 review_path: .planning/phases/02-search-command/02-REVIEW.md
-iteration: 2
-findings_in_scope: 12
-fixed: 9
+iteration: 3
+findings_in_scope: 16
+fixed: 13
 skipped: 3
 status: partial
 ---
@@ -188,7 +188,117 @@ The `texthooks` fixers left the feature file byte-for-byte unchanged: `cmp` afte
 
 - `.planning/DUBIOUS-CHOICES.md` P2-DC-14 still says a whole word is bounded by characters that are "not letters or digits". After IN-05 the rule is: before an occurrence, not a letter or a number with any marks after it; after it, not a letter, a number, or a mark. This run left that file unchanged, as in pass 1.
 
+## Pass 3
+
+**Fixed at:** 2026-12-14T17:33:45Z
+**Source review:** `.planning/phases/02-search-command/02-REVIEW.md`, section "Pass 3"
+**Iteration:** 3
+
+**Summary:**
+
+- Findings in scope: 4 (2 warnings, 2 info)
+- Fixed: 4 (WR-08 with IN-07 in one commit, then IN-06, then WR-09)
+- Skipped: 0
+- The frontmatter counts are for all three passes together: 16 in scope, 13 fixed, 3 skipped (WR-03, IN-02, IN-03 from pass 1).
+- Verification ran in the main checkout of the `features/plugin-search` worktree (no isolated review-fix worktree). Each mutant was either a scratch copy outside the repository or a temporary edit of a tracked file, undone with `git checkout --` before anything was staged.
+
+### WR-08: The whole-word scan grows with the square of the text (also IN-07)
+
+**Disposition:** fixed: requires human verification (the scan changed; the rule did not)
+**Commit:** `06be6977` fix(search): check a whole word at the occurrence, not over the text
+**Files modified:** `extensions/pi-claude-marketplace/domain/search-match.ts`, `test/domain/search-match.test.ts`
+
+**Applied fix:** I used an explicit walk, not the sticky lookbehind. A probe showed that V8 moves a sticky `/u` pattern back to the start of a surrogate pair when `lastIndex` falls between its halves. At that position, the lookbehind and a sticky after-test both answered `true` where the old patterns answered `false`. The walk gives the old answer there by construction.
+
+- `endsInWord(text, at)` walks back over the run of marks right before the occurrence and then tests one code point with `/^(?:\p{L}|\p{N})$/u`. `codePointBefore` reads each code point from the two code units before a position with `/.$/su`. Those two units always hold the whole last code point of `text.slice(0, end)`, and a surrogate half whose partner lies at or after `end` stays alone, as it does in the slice.
+- `startsWord(text, at)` tests `/^(?:\p{L}|\p{N}|\p{M})/u` on `text.slice(at, at + 2)`. The first code point of `text.slice(at)` depends only on those two code units, so the answer is the same as before and the cost is constant.
+- `fieldMatch` now runs the after-check first. Without this order, a term made of marks in a long run of marks walks back over the whole run at every occurrence, which is quadratic again. With the order, only the last occurrence in a run walks back.
+- The alternation form stays (`(?:\p{L}|\p{N})`), and so does the V8 note.
+- The comment describes the rule and why each check reads only the code points next to the occurrence (cost). **IN-07 is folded in here:** the comment now says that a mark right after an occurrence makes it a substring, even after an emoji term (an emoji before U+FE0F). The rule did not change, so 02-CONTEXT.md did not change.
+
+**Equivalence (scratch run, not committed):** the HEAD `search-match.ts` (old) and the new one gave the same `rankMatch` result on 300,000 random cases, with **0 differences**. Each text has 0 to 9 code points from: `a`, `b`, `Z`, `7`, `0`, space, `-`, U+0301, U+094D, the astral mark U+1D167, the astral letter U+10400, the emoji U+1F600 and U+26A1, U+FE0F, and the lone surrogates U+D801 and U+DC00. In 70% of cases the term is a slice of 1 to 3 code units of the text, which can split a surrogate pair. Otherwise it is 0 to 2 random items. Results: 136,349 whole-word, 89,941 substring, 73,710 no match. 71,573 terms start or end with a surrogate code unit. Script: `/tmp/claude-1000/s/148827282301/scratchpad/fix3/equiv.ts`.
+
+**Timings** (one `rankMatch(["a"], "x", text)` call, Node 26.15.0, `/tmp/claude-1000/s/148827282301/scratchpad/fix3/time.ts`). "Chars" is the code-unit length of the text:
+
+| Text | 10,000 chars old / new | 100,000 chars old / new | 200,000 chars old / new |
+| ---- | ---------------------- | ----------------------- | ----------------------- |
+| `ab` repeated | 77 ms / 1.7 ms | 7,561 ms / 3.7 ms | 32,232 ms / 7.3 ms |
+| `a` + U+0301 repeated | 1,114 ms / 2.7 ms | 117,775 ms / 7.6 ms | 531,114 ms / 13.4 ms |
+| `a` repeated | 150 ms / 3.8 ms | 15,481 ms / 7.7 ms | 62,279 ms / 15.8 ms |
+| `b` U+0301 `a` space repeated | 541 ms / 3.8 ms | 57,164 ms / 11.0 ms | 228,258 ms / 24.5 ms |
+| U+0301 repeated, term U+0301 | 1,668 ms / 3.8 ms | 180,383 ms / 27.8 ms | 694,559 ms / 62.6 ms |
+
+At 400,000 chars the new code takes 15 to 116 ms, so its cost is linear.
+
+**Tests:** All 54 existing cases pass with no changed expectation. There are four new cost rows, "RANK-03: a whole-word check costs the same at any position in 200,000 repeats of <unit>". Each row builds the description with `unit.repeat(200_000)` and asserts `{ searchRank, withinFiveSeconds }` as one value:
+
+| Row | Unit, term | What it pins |
+| --- | ---------- | ------------ |
+| r1 | `a` + U+0301, `a` | the review's case |
+| r2 | `a`, `a` | the review's case |
+| r3 | `b` U+0301 `a` space, `a` | the walk back: only here does the after-check let every occurrence through |
+| r4 | U+0301, U+0301 | the after-check runs first |
+
+All four rows run in 19 to 93 ms (the focused run). I did not use `{ timeout }`. A `node:test` timeout cannot fail a synchronous test: a scratch test that busy-waited for 500 ms under `{ timeout: 100 }` passed. So each row measures its own time, and the 5-second bound leaves a wide margin for a slow CI runner.
+
+**Fails without the fix** (scratch copies of the committed test file, each importing a mutant, one row per process):
+
+| Mutant | r1 | r2 | r3 | r4 |
+| ------ | -- | -- | -- | -- |
+| A: the HEAD source (old slice patterns) | fails after 1,982 s | fails after 68 s | fails after 3,762 s | fails after 745 s |
+| B: the new code with the before-check first | passes, 118 ms | passes, 89 ms | passes, 112 ms | fails after 3,419 s |
+| C: the new code with the old slice pattern as the before-check | passes, 56 ms | passes, 50 ms | fails after 3,767 s | passes, 51 ms |
+
+Each failure is the assertion `withinFiveSeconds: false`, and `searchRank` is correct. On the old code, a failing row takes minutes to report, because a synchronous call cannot be interrupted.
+
+**Gates for this commit:** focused tests 58 of 58 pass. `npm run test:coverage:direct -- extensions/pi-claude-marketplace/domain/search-match.ts` exits 0 (100% lines, branches, and functions). `npx tsc --noEmit`, ESLint on both files, and `npm run fallow` each exit 0. The pre-commit hook passed.
+
+### IN-06: The WR-06 assertion guards only the catalog-entry half of the selection
+
+**Disposition:** fixed
+**Commit:** `3f966dd8` test(search): assert what the selection picks for undeclared plugins
+**Files modified:** `test/orchestrators/plugin/search.test.ts`
+
+**Applied fix:** Two cases now return `picks` and assert it. They are the two cases for undeclared installed plugins, one for each source of `undeclaredInstalled`:
+
+- "SRCH-05: a dropped plugin does not match a term outside its name" (the catalog loaded but does not declare the plugin) asserts `[new Set()]`.
+- "SRCH-05: matches by name the installed plugins of a record whose catalog did not load" asserts `[new Set(["code-review"])]`.
+
+I left the optional SRCH-04 assertion for catalog entries with no description out of scope.
+
+**Fails without the behavior:** I made a temporary mutant of `search.ts` that lets through every entry with no description (`entry.description === undefined || rankMatch(...) !== undefined`). With it, 14 cases pass and 2 fail:
+
+- The dropped-plugin case: actual `[ Set(1) { 'code-review' } ]`, expected `[ Set(0) {} ]`.
+- The case where the catalog did not load: actual `[ Set(2) { 'code-review', 'deploy' } ]`, expected `[ Set(1) { 'code-review' } ]`.
+
+### WR-09: The duplicate-name scenario passes an implementation that keeps the first row of a name
+
+**Disposition:** fixed
+**Commit:** `f8f28aa6` test(search): put the matching duplicate entry between two others
+**Files modified:** `features/plugin/search.feature`, `test/orchestrators/plugin/search.test.ts`
+
+**Applied fix:**
+
+- **The scenario:** the catalog lists three `alpha` entries in this order: "Ships builds", "Reviews code", "Ships tests". The tally and the row table are unchanged. The title now says "Of three catalog entries with one name, ...", because "two" was no longer true.
+- **The unit case:** the same three descriptions, with the versions 1.0.0, 2.0.0, and 3.0.0, so the output shows which row was kept. The expected row is now `v2.0.0 "Reviews code"`. Its title says "of three catalog entries".
+
+**Fails without the behavior:** I made two temporary mutants of `searchBlocks`. Each keeps one row of a name before the ranking: keep-first uses `findIndex`, and keep-last uses `findLastIndex`.
+
+- **Unit case:** both mutants fail it. The actual output is `Plugin search: nothing matched.`, against the `v2.0.0` "Reviews code" row. The existing RANK-03 case for every matching entry fails as well.
+- **Scenario** (adapter profile, by name): both mutants fail it at "Then the result has these fields". The result has no tally, because nothing matched.
+
+**Gates for this commit:** `npm run check:features` exits 0. `npm run test:cucumber:profile -- --profile adapter features/plugin/search.feature`: 22 scenarios, 22 passed. Focused tests 16 of 16 pass. `npx tsc --noEmit`, ESLint, and `npm run fallow` each exit 0.
+
+### Gates at `f8f28aa6`
+
+`npm run test:modules` and `npm run test:unpaired` each exit 0. `npm run check` was not run; the orchestrator runs it.
+
+### For a reviewer
+
+- I used the explicit walk, not the review's sticky lookbehind, because the lookbehind gives a different answer when a term splits a surrogate pair (see WR-08).
+- The cost rows measure their own time with a 5-second bound instead of `{ timeout }`. The existing case "returns a line of 100,000 parent segments unchanged" in `test/domain/skill-sibling-paths.test.ts` relies on `{ timeout: 2000 }` for a synchronous call, so it cannot fail on time. That case is outside this change.
+
 ---
 
 _Fixer: Claude (gsd-code-fixer)_
-_Iteration: 2_
+_Iteration: 3_
