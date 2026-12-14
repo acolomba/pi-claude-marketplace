@@ -111,7 +111,7 @@ const ICON_PARTIALLY_AVAILABLE = "⊖";
  * PL-4 column-66 description truncation. Strings longer than 66 chars are
  * sliced to 63 chars and suffixed with `"..."`, landing exactly at column 66.
  * The column limit applies to the description TEXT; the 4-space indent prefix
- * is NOT counted. File-private; only used in `composePluginLines`.
+ * is NOT counted. File-private; only used in `composeRowTailLines`.
  */
 const DESCRIPTION_MAX_COLS = 66;
 function truncateDescription(s: string): string {
@@ -457,6 +457,22 @@ const PLUGIN_ROW_LAYOUT = {
 } as const satisfies Record<PluginNotificationMessage["status"], PluginRowLayout>;
 
 function formatPluginRow(row: ResolvedRow, mpScope: Scope): string {
+  return formatRowTokens(row, row.name, (layout) =>
+    renderScopeBracket(layout.scope && "scope" in row ? row.scope : undefined, mpScope),
+  );
+}
+
+/**
+ * A plugin row named by `subject`: the layout's icon, the subject, the scope
+ * bracket `scopeBracket` draws from the layout (`""` for none), the version
+ * slot, the status, and the reasons. The layout is read only after the
+ * missing-policy check, because a diagnostic row's status may have none.
+ */
+function formatRowTokens(
+  row: ResolvedRow,
+  subject: string,
+  scopeBracket: (layout: PluginRowLayout) => string,
+): string {
   if (row.missingPolicy === true) {
     return `${"name" in row ? row.name : "?"} (failed) {internal: no render arm for "${row.status}"}`;
   }
@@ -467,8 +483,8 @@ function formatPluginRow(row: ResolvedRow, mpScope: Scope): string {
     row.status === "will install" && row.partial === true ? "will partially install" : row.status;
   return joinTokens([
     layout.icon,
-    row.name,
-    renderScopeBracket(layout.scope && "scope" in row ? row.scope : undefined, mpScope),
+    subject,
+    scopeBracket(layout),
     version,
     `(${status})`,
     composeReasons(row.reasons),
@@ -1188,8 +1204,12 @@ export function composePluginLines<R extends ResolvedRow>(
       : never),
   mpScope: Scope,
 ): string[] {
-  const lines: string[] = [`  ${formatPluginRow(p, mpScope)}`];
+  return [`  ${formatPluginRow(p, mpScope)}`, ...composeRowTailLines(p)];
+}
 
+/** The 4-space lines under a plugin row: description, clone note, hint, and failure. */
+function composeRowTailLines(p: ResolvedRow): string[] {
+  const lines: string[] = [];
   if (isDescriptionBearingRow(p) && p.description !== undefined && p.description.length > 0) {
     lines.push(`    ${truncateDescription(p.description)}`);
   }
