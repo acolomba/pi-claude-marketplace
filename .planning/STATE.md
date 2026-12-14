@@ -4,17 +4,17 @@ milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 01
 current_phase_name: Hook Runtime Foundation
-status: executing
-stopped_at: Completed 01-07-PLAN.md
-last_updated: "2026-12-14T21:18:14.470Z"
+status: verifying
+stopped_at: Completed 01-09-PLAN.md
+last_updated: "2026-12-14T21:43:58.303Z"
 last_activity: 2026-12-14
-last_activity_desc: Plan 01-07 complete (the hook type mismatch reason on the enable, import, update, and convergence rows)
-state_head: 456f6afeaf848b281775af02872bb7e045dbf16e
+last_activity_desc: Plan 01-09 complete (decision rows D-RG1-01 to D-RG1-03, docs/env-vars.md, docs/hooks-compatibility.md, BACKLOG HOOKENV-01)
+state_head: 4e019a6841476599a3d2ec2586041e3a865acb51
 progress:
   total_phases: 17
   completed_phases: 0
   total_plans: 11
-  completed_plans: 10
+  completed_plans: 11
   percent: 0
 ---
 
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 01 (Hook Runtime Foundation) — EXECUTING
 Plan: 11 of 11
-Status: Ready to execute
-Last activity: 2026-12-14 — Plan 01-07 complete (the hook type mismatch reason on the enable, import, update, and convergence rows)
+Status: Phase complete — ready for verification
+Last activity: 2026-12-14 — Plan 01-09 complete (decision rows D-RG1-01 to D-RG1-03, docs/env-vars.md, docs/hooks-compatibility.md, BACKLOG HOOKENV-01)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -814,6 +814,7 @@ archived milestone artifacts.
 | Phase 01 P08 | 17 min | 2 tasks | 8 files |
 | Phase 01 P11 | 18 min | 2 tasks | 6 files |
 | Phase 01 P07 | 25 min | 3 tasks | 17 files |
+| Phase 01 P09 | 8 min | 3 tasks | 4 files |
 
 ## Decisions
 
@@ -1068,6 +1069,9 @@ archived milestone artifacts.
 - [Phase 01]: The enable and update families name {hook type mismatch} right after {orphan rewake} and move no severity channel (HTYP-01, D-RG1-02)
 - [Phase 01]: The update parse writes the hook type mismatch debug line before its early return, so a version whose only hooks are of the third result still logs them; reinstall shares that parse (HTYP-01)
 - [Phase 01]: The reinstall row names neither {orphan rewake} nor {hook type mismatch}; info names the hook (HTYP-01)
+- [Phase 01]: D-RG1-01 (settled autonomously, pending review): the extension never sets CLAUDE_CODE_SESSION_ATTENDED; an inherited value passes through
+- [Phase 01]: D-RG1-02 (settled autonomously, pending review): a hook whose type its event does not take never runs, the plugin installs without --partial with {hook type mismatch}, and a known type without its required field makes the hooks file malformed
+- [Phase 01]: D-RG1-03 (settled autonomously, pending review; amends D-CF5-16): CLAUDE_CODE_CHILD_SESSION, CLAUDE_PID, and CLAUDE_EFFORT reach hook commands and not Bash tool commands, a named Pi gap
 
 ### mcp-4 decisions
 
@@ -1473,8 +1477,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-14T21:18:14.312Z
-Stopped at: Completed 01-07-PLAN.md
+Last session: 2026-12-14T21:43:58.117Z
+Stopped at: Completed 01-09-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

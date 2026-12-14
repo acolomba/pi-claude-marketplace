@@ -55,14 +55,14 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 
 ### Hook variables (HVAR)
 
-- [ ] **HVAR-01**: Every hook command sees `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDE_PID` (the process id of the Pi process that runs the hook) in its environment, in the synchronous and the async-rewake lanes alike. Neither variable is put on `process.env`.
-- [ ] **HVAR-02**: Every hook command sees `CLAUDE_EFFORT` when the session has an effort level that Claude Code names. Its value equals the `effort.level` field of the same hook's stdin.
-- [ ] **HVAR-03**: `CLAUDE_CODE_SESSION_ATTENDED` stays unset, by a recorded decision: Claude Code 2.1.346 documents no contract for it. `docs/env-vars.md` lists each of the four variables with its delivery or its reason.
+- [x] **HVAR-01**: Every hook command sees `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDE_PID` (the process id of the Pi process that runs the hook) in its environment, in the synchronous and the async-rewake lanes alike. Neither variable is put on `process.env`.
+- [x] **HVAR-02**: Every hook command sees `CLAUDE_EFFORT` when the session has an effort level that Claude Code names. Its value equals the `effort.level` field of the same hook's stdin.
+- [x] **HVAR-03**: `CLAUDE_CODE_SESSION_ATTENDED` stays unset, by a recorded decision: Claude Code 2.1.346 documents no contract for it. `docs/env-vars.md` lists each of the four variables with its delivery or its reason.
 
 ### Hook handler types (HTYP)
 
-- [ ] **HTYP-01**: Hook handler types are admitted by one closed table of (event, type) pairs that follows Claude Code 2.1.346. A hook whose type its event does not take, or whose type this extension does not run, is reported at install and in `info`. It never runs and never disappears in silence.
-- [ ] **HTYP-02**: Every handler type returns its result through the decision model that `command` hooks use, so a block, added context, an input change, and a failure act the same for each type. Each type has Claude Code's default timeout, and a hook that hangs ends at its timeout and does not hold the turn.
+- [x] **HTYP-01**: Hook handler types are admitted by one closed table of (event, type) pairs that follows Claude Code 2.1.346. A hook whose type its event does not take, or whose type this extension does not run, is reported at install and in `info`. It never runs and never disappears in silence.
+- [x] **HTYP-02**: Every handler type returns its result through the decision model that `command` hooks use, so a block, added context, an input change, and a failure act the same for each type. Each type has Claude Code's default timeout, and a hook that hangs ends at its timeout and does not hold the turn.
 - [ ] **HTYP-03**: An `http` hook sends its input as a JSON `POST` to its `url` and reads the response as Claude Code does (an empty 2xx, a JSON 2xx, any other body, a non-2xx status, a failed connection, a timeout, and `onFailure`). Header values take only the variables in `allowedEnvVars`. **[decision]**
 - [ ] **HTYP-04**: The network use of an `http` hook has a decision row under NFR-5, and one sanctioned request module under the `fetch-chokepoint` rule. The URL allowlist has a recorded home, a recorded default when it is absent, and a recorded rule for redirects, for private and loopback addresses, and for a run with no user present. A refused request names the reason. **[decision]**
 - [ ] **HTYP-05**: A `prompt` hook sends its prompt, with the hook input in place of `$ARGUMENTS`, to a model, and reads the answer `{ok, reason, impossible}`. `ok: false` acts for each event as in Claude Code, `continueOnBlock` included. The model for the call, in a main session and in a pi-subagents child, follows a recorded rule, and the call has its place in the network policy. **[decision]**
@@ -142,11 +142,11 @@ Filled by the roadmap.
 | HEVT-08 | Phase 4 | Pending |
 | HEVT-09 | Phase 9 | Pending |
 | HEVT-10 | Phase 16 | Pending |
-| HVAR-01 | Phase 1 | Pending |
-| HVAR-02 | Phase 1 | Pending |
-| HVAR-03 | Phase 1 | Pending |
-| HTYP-01 | Phase 1 | Pending |
-| HTYP-02 | Phase 1 | Pending |
+| HVAR-01 | Phase 1 | Complete |
+| HVAR-02 | Phase 1 | Complete |
+| HVAR-03 | Phase 1 | Complete |
+| HTYP-01 | Phase 1 | Complete |
+| HTYP-02 | Phase 1 | Complete |
 | HTYP-03 | Phase 11 | Pending |
 | HTYP-04 | Phase 11 | Pending |
 | HTYP-05 | Phase 12 | Pending |
