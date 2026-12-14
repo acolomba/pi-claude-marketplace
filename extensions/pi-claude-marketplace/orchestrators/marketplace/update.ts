@@ -112,6 +112,7 @@ import {
 import { effectiveMarketplaceAutoupdate } from "../../domain/official-marketplaces.ts";
 import { hasInvalidConfigLayer, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { searchIndexStore } from "../../persistence/search-index-io.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
@@ -1023,6 +1024,11 @@ async function refreshOneMarketplace(refresh: RefreshOneArgs): Promise<void> {
       // still runs above; only the user-facing warning is suppressed.
       hookDebugLog(`post-update cache drop failed: ${errorMessage(err)}`);
     }
+
+    // SIDX-03: a changed catalog rebuilds its search index after the state
+    // save and before the plugin cascade. The step logs its own failure, so it
+    // cannot fail the update (NFR-3).
+    await searchIndexStore.refresh(locations, name);
   }
 
   // CASCADE OUTSIDE the outer guard. Honors MU-4 literal

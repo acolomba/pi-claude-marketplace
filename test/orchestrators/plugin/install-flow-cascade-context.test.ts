@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
@@ -394,6 +394,34 @@ test("settles saved marketplaces in list order", async () => {
 
   // assert
   assert.deepStrictEqual(settled, ["first", "second"]);
+});
+
+test("SIDX-03: settling a marketplace that an install added writes its search index", async (t) => {
+  // arrange
+  const cwd = await temporaryCwd(t, "install-cascade-search-index-");
+  const record = await seedCatalogRecord(cwd, "mp", {
+    plugins: [{ name: "app", source: "./app", description: "App plugin" }],
+  });
+  const locations = locationsFor("project", cwd);
+  await mkdir(locations.extensionRoot, { recursive: true });
+  await saveState(locations.extensionRoot, {
+    ...structuredClone(DEFAULT_STATE),
+    marketplaces: { mp: record },
+  });
+
+  // act
+  await settleAddedMarketplaces(
+    [{ marketplace: "mp", rawSource: "./mp", cloneDir: undefined }],
+    DEFAULT_MARKETPLACE_ADD,
+    locations,
+    createCompletionCache(),
+  );
+  const envelope = JSON.parse(await readFile(await locations.searchIndexFile("mp"), "utf8")) as {
+    readonly entries: unknown;
+  };
+
+  // assert
+  assert.deepStrictEqual(envelope.entries, [{ name: "app", description: "App plugin" }]);
 });
 
 test("collects each installed plugin key", () => {

@@ -5220,6 +5220,69 @@ test("drops a changed target after persistence and before its plugin cascade", a
   });
 });
 
+test("SIDX-03: a marketplace update that changes the catalog rewrites its search index", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({
+      cwd,
+      name: "official",
+      ref: "main",
+      lastSuccessfulManifest: '{"name":"valid-marketplace","plugins":[]}',
+    });
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps();
+    const locations = locationsFor("project", cwd);
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+      pluginUpdate: () => Promise.reject(new Error("no plugin cascade expected")),
+    });
+    const envelope = JSON.parse(
+      await readFile(await locations.searchIndexFile("official"), "utf8"),
+    ) as { readonly entries: unknown };
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      { message: `● official [project] (updated)\n${HTTPS_CLONE_LINE}` },
+    ]);
+    assert.deepStrictEqual(envelope.entries, [
+      { name: "hello", description: "Hello plugin (test fixture)" },
+    ]);
+  });
+});
+
+test("SIDX-03: a marketplace update that finds the catalog unchanged writes no search index", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({ cwd, name: "official", ref: "main" });
+    const { ctx, run } = makeCtx();
+    const { gitOps } = createGitOps();
+    const locations = locationsFor("project", cwd);
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "official",
+      scope: "project",
+      cwd,
+      gitOps,
+      pluginUpdate: () => Promise.reject(new Error("no plugin cascade expected")),
+    });
+
+    // assert
+    assert.strictEqual(await pathExists(await locations.searchIndexFile("official")), false);
+  });
+});
+
 test("leaves completion rows intact when a marketplace refresh has no effect", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
