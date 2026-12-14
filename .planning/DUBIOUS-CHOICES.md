@@ -1058,3 +1058,16 @@ The plan said to carry the count "when it is defined". The executor
 carries it only when it is above 0, so a search never prints
 `0 not shown` and never writes `"omitted": 0`, which the JSON schema
 refuses.
+
+### P3-DC-19: an installed plugin is now matched without the index
+
+Before, the index proposed a declared installed plugin and the search
+then checked it. Now the search checks every installed plugin's name
+and description itself, because the row source hands them over. The
+result is the same; the index only serves plugins that are not
+installed.
+
+### P3-DC-20: with a status filter, the first pass does not sort
+
+With `--available`, `--unavailable`, `--partial`, or `--remote`, every
+match is composed, so the search sorts once, after the rows exist.
