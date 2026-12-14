@@ -34,9 +34,12 @@
 //
 // Containment: the script writes only under `<repo>/tmp/pi-uat/search-timing/`.
 // Before it creates a file or loads the extension, it refuses to run unless
-// PI_CODING_AGENT_DIR resolves to `<repo>/tmp/pi-uat/search-timing/agent`, an
-// existing empty directory, and `<repo>/tmp/pi-uat/search-timing/work` does not
-// exist. It then points HOME into the work directory.
+// PI_CODING_AGENT_DIR is an absolute path that resolves to
+// `<repo>/tmp/pi-uat/search-timing/agent`, an existing empty directory, and
+// `<repo>/tmp/pi-uat/search-timing/work` does not exist. A first-search child
+// refuses unless the parent's work directory exists. Each process then sets
+// PI_CODING_AGENT_DIR to that resolved path, points HOME into the work
+// directory, and moves into the project directory.
 //
 // Run from the repository root:
 //   rm -rf tmp/pi-uat/search-timing && mkdir -p tmp/pi-uat/search-timing/agent && PI_CODING_AGENT_DIR=$(pwd)/tmp/pi-uat/search-timing/agent node test/live-uat/search-timing.mjs
@@ -131,6 +134,10 @@ function checkSandbox(child) {
     refuse("PI_CODING_AGENT_DIR is unset.");
   }
 
+  if (!path.isAbsolute(raw)) {
+    refuse(`PI_CODING_AGENT_DIR (${raw}) is not an absolute path.`);
+  }
+
   const resolved = path.resolve(raw);
   if (resolved !== AGENT) {
     refuse(`PI_CODING_AGENT_DIR (${raw} -> ${resolved}) is not ${AGENT}.`);
@@ -141,7 +148,7 @@ function checkSandbox(child) {
   }
 
   if (child) {
-    if (!isDirectory(WORK) || !isDirectory(PROJECT)) {
+    if (!isDirectory(WORK) || !isDirectory(HOME_DIR) || !isDirectory(PROJECT)) {
       refuse(`the first-search child needs the parent's work directory ${WORK}.`);
     }
 
@@ -374,8 +381,16 @@ function printTable(rows) {
   process.stdout.write(`${lines.join("\n")}\n`);
 }
 
+/** Runs after `checkSandbox`, before the extension loads, in the parent and in each child. */
+function enterSandbox() {
+  process.env.PI_CODING_AGENT_DIR = AGENT;
+  process.env.HOME = HOME_DIR;
+  process.chdir(PROJECT);
+}
+
 async function childMain() {
   checkSandbox(true);
+  enterSandbox();
   const command = await startHost();
   const ms = await timedSearch(command, NARROW, 5);
   process.stdout.write(`${JSON.stringify({ ms })}\n`);
@@ -386,8 +401,7 @@ async function parentMain() {
   const machine = machineLines();
   await mkdir(HOME_DIR, { recursive: true });
   await mkdir(PROJECT, { recursive: true });
-  process.env.HOME = HOME_DIR;
-  process.chdir(PROJECT);
+  enterSandbox();
 
   const plugins = catalogPlugins();
   process.stdout.write(`[search-timing] writing ${PLUGIN_COUNT} plugins under ${CATALOG}\n`);
