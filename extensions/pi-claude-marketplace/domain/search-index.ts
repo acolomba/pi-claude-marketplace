@@ -7,10 +7,11 @@
 // candidate against its text and ranks it, because MiniSearch scores cannot
 // carry fixed rank classes.
 //
-// Each word is stored with all of its endings of two or more code points, so a
-// word-prefix query finds a term that sits inside a longer word. A query word
-// shorter than two code points cannot reach the index, so a term list with no
-// such word makes every plugin a candidate.
+// Each word of up to 64 code points is stored with all of its endings of two or
+// more code points, so a word-prefix query finds a term that sits inside a
+// longer word. A query word shorter than two code points cannot reach the
+// index, so a term list with no such word makes every plugin a candidate. Every
+// length rule counts code points.
 
 import MiniSearch from "minisearch";
 
@@ -54,6 +55,11 @@ interface IndexedEntry {
 // MiniSearch's default splitter, kept here so that the index and the query split alike.
 const WORD_SPLITTER = /[\n\r\p{Z}\p{P}]+/u;
 const MIN_WORD_POINTS = 2;
+const MAX_EXPANDED_WORD_POINTS = 64;
+// Every stored ending starts on a code-point boundary, so a query word that
+// holds half of a surrogate pair can match no ending. Dropping such a word only
+// widens the candidates, so the contract holds for any string.
+const LONE_SURROGATE = /\p{Cs}/u;
 
 // The whole text is lowercased before the split, as the contract lowercases whole strings.
 function wordsOf(text: string): string[] {
@@ -63,8 +69,19 @@ function wordsOf(text: string): string[] {
     .filter((word) => word.length > 0);
 }
 
+function isLongWord(word: string): boolean {
+  return Array.from(word).length > MAX_EXPANDED_WORD_POINTS;
+}
+
+// Storing every ending of a long word grows the index with the square of its
+// length, so a hostile catalog could inflate it. A long word is stored whole,
+// and its plugin is a candidate for every query instead.
 function endingsOf(word: string): string[] {
   const points = Array.from(word);
+  if (points.length > MAX_EXPANDED_WORD_POINTS) {
+    return [word];
+  }
+
   const endings: string[] = [];
   for (let start = 0; points.length - start >= MIN_WORD_POINTS; start += 1) {
     endings.push(points.slice(start).join(""));
@@ -74,7 +91,9 @@ function endingsOf(word: string): string[] {
 }
 
 function queryWordsOf(term: string): string[] {
-  return wordsOf(term).filter((word) => Array.from(word).length >= MIN_WORD_POINTS);
+  return wordsOf(term).filter(
+    (word) => Array.from(word).length >= MIN_WORD_POINTS && !LONE_SURROGATE.test(word),
+  );
 }
 
 const INDEX_OPTIONS: Options<IndexedEntry> = {
@@ -89,11 +108,19 @@ function normalized(entry: SearchEntry): SearchEntry {
     : { name: entry.name, description: entry.description };
 }
 
+function holdsLongWord(entry: SearchEntry): boolean {
+  return [entry.name, entry.description ?? ""].some((text) => wordsOf(text).some(isLongWord));
+}
+
 function indexOver(
   origin: SearchOrigin,
   entries: readonly SearchEntry[],
   miniSearch: MiniSearch<IndexedEntry>,
 ): SearchIndex {
+  // Recomputed from the entries, so the saved file needs no field for it.
+  const alwaysCandidates = new Set<number>(
+    entries.flatMap((entry, position) => (holdsLongWord(entry) ? [position] : [])),
+  );
   return {
     entries,
     savedIndex: () => miniSearch.toJSON(),
@@ -116,7 +143,7 @@ function indexOver(
           .map((hit) => hit.id as number),
       );
       return entries.flatMap((entry, position) =>
-        hits.has(position) ? [{ ...origin, ...entry }] : [],
+        hits.has(position) || alwaysCandidates.has(position) ? [{ ...origin, ...entry }] : [],
       );
     },
   };
@@ -133,7 +160,10 @@ export function buildSearchIndex(
   return indexOver(origin, kept, miniSearch);
 }
 
-/** Reads back a saved index, or returns undefined when it does not load. */
+/**
+ * Reads back a saved index, or returns undefined when it does not load or
+ * holds another number of documents than `entries`.
+ */
 export function loadSearchIndex(
   origin: SearchOrigin,
   entries: readonly SearchEntry[],
@@ -142,6 +172,10 @@ export function loadSearchIndex(
   try {
     // The envelope schema leaves the saved index unknown, and loadJS validates it.
     const miniSearch = MiniSearch.loadJS<IndexedEntry>(savedIndex as AsPlainObject, INDEX_OPTIONS);
+    if (miniSearch.documentCount !== entries.length) {
+      return undefined;
+    }
+
     return indexOver(origin, entries.map(normalized), miniSearch);
   } catch {
     return undefined;
