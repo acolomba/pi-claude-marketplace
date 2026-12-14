@@ -2,41 +2,41 @@
 gsd_state_version: "1.0"
 milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
-current_phase: 01
-current_phase_name: Hook Runtime Foundation
-status: verifying
-stopped_at: Completed 01-09-PLAN.md
-last_updated: "2026-12-14T21:43:58.303Z"
+current_phase: 2
+current_phase_name: Hook Sources
+status: planning
+stopped_at: Phase 01 complete, ready to plan Phase 2
+last_updated: "2026-12-14T23:09:34.901Z"
 last_activity: 2026-12-14
-last_activity_desc: Plan 01-09 complete (decision rows D-RG1-01 to D-RG1-03, docs/env-vars.md, docs/hooks-compatibility.md, BACKLOG HOOKENV-01)
-state_head: 4e019a6841476599a3d2ec2586041e3a865acb51
+last_activity_desc: Phase 01 complete, transitioned to Phase 2
+state_head: 486a7c8c94ebc222c64a1b775d3f237988ebd536
 progress:
   total_phases: 17
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 11
   completed_plans: 11
-  percent: 0
+  percent: 6
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-14 when the runtime-gaps milestone started)
+See: `.planning/PROJECT.md` (updated 2026-12-14 after runtime-gaps Phase 1)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 01 — Hook Runtime Foundation
+**Current focus:** Phase 2 — Hook Sources
 
 ## Current Position
 
-Phase: 01 (Hook Runtime Foundation) — EXECUTING
-Plan: 11 of 11
-Status: Phase complete — ready for verification
-Last activity: 2026-12-14 — Plan 01-09 complete (decision rows D-RG1-01 to D-RG1-03, docs/env-vars.md, docs/hooks-compatibility.md, BACKLOG HOOKENV-01)
+Phase: 2 — Hook Sources
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-14 — Phase 01 complete, transitioned to Phase 2
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [█░░░░░░░░░] 6%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -1474,11 +1474,21 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 - [Milestone] Phases 1-7 read stale verification (later phases touched files
   their reports cover); the milestone audit must re-verify them.
 - ASYNC-04 product gap: the next Pi start does not stop async rewake hooks a dead Pi left in the project scope; reapOrphans runs only at bridge registration with cwd homedir() (index.ts:153, event-router.ts:1077) and the project hydrate reaps nothing. Phase 2 must fix or license it (01-05-SUMMARY Issues)
+- [runtime-gaps Phase 1] Both timeout call sites pass `handlerType: "command"`
+  (`bridges/hooks/dispatch-exec.ts`, `bridges/hooks/async-rewake/registry.ts`).
+  The first of Phases 11 to 14 that adds an executor must pass the entry's own
+  type, and must give the router's `executors` seam a type that is not the
+  command executor's (review finding IN-05).
+- [runtime-gaps Phase 1] Open for the maintainer: the reinstall row and
+  import's install row carry no `{hook type mismatch}` (IN-01); no scenario
+  pins `CLAUDE_PID` in a pi-subagents child (IN-06); threat T-01-22 (low) is
+  open below the gate in `01-SECURITY.md`; D-RG1-01 to D-RG1-03 wait for
+  review.
 
 ## Session Continuity
 
-Last session: 2026-12-14T21:43:58.117Z
-Stopped at: Completed 01-09-PLAN.md
+Last session: 2026-12-14T23:15:00.000Z
+Stopped at: Phase 01 complete, ready to plan Phase 2
 Resume file: None
 
 ### Phase 2 completion-helper notes

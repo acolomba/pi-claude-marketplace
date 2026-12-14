@@ -1429,6 +1429,13 @@ the 36 json-output requirements in
 
 ### Validated
 
+- ✓ Every plugin hook runs through one router that admits a handler type only
+  on the events where Claude Code 2.1.346 runs it, with Claude Code's default
+  timeout for each type and one payload builder for both dispatch lanes; a
+  hook whose type never runs on its event is left out and reported as
+  `{hook type mismatch}`; hook commands get `CLAUDE_CODE_CHILD_SESSION`,
+  `CLAUDE_PID`, and `CLAUDE_EFFORT` -- runtime-gaps Phase 1 (HTYP-01..02,
+  HVAR-01..03)
 - ✓ Every git operation runs the user's system `git` through one hardened
   process module, with typed failures, SSH sources and Claude Code's
   SSH-or-HTTPS choice, only the machine's own credentials, redacted failure
@@ -3175,3 +3182,5 @@ _Last updated: 2026-12-14 after the start of milestone runtime-gaps and the main
 _Last updated: 2026-12-14 after the maintainer decision D-RG-02: the project works within Pi's feature set and proposes no change to Pi itself._
 
 _Last updated: 2026-12-14 after D-RG1-01 to D-RG1-03, settled autonomously and pending the maintainer's review, recorded the hook handler types and the three hook variables. D-RG1-03 amends D-CF5-16._
+
+_Last updated: 2026-12-14 after runtime-gaps Phase 1 completed. HTYP-01, HTYP-02, and HVAR-01 to HVAR-03 are verified, and Validated gains the Phase 1 entry._

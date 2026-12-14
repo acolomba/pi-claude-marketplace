@@ -128,7 +128,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 - **Release.** The version bump offer belongs to the pull request step, not
   to a phase.
 
-- [ ] **Phase 1: Hook Runtime Foundation** - Every hook runs through one router with Claude Code's (event, type) table and timeouts, and hook commands get the documented Claude Code variables
+- [x] **Phase 1: Hook Runtime Foundation** - Every hook runs through one router with Claude Code's (event, type) table and timeouts, and hook commands get the documented Claude Code variables (completed 2026-12-14)
 - [ ] **Phase 2: Hook Sources** - Hooks from `plugin.json` and the marketplace entry merge with `hooks/hooks.json` as in Claude Code
 - [ ] **Phase 3: Model Switch Hooks** - `PostModelSwitch` runs after Pi changes the model and its text reaches the next request; `PreModelSwitch` is a named Pi gap
 - [ ] **Phase 4: Subagent Hooks** - Tool hooks that name `Agent`, and the `SubagentStart` and `SubagentStop` events, run on pi-subagents runs
@@ -161,7 +161,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
   3. Every hook command sees `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDE_PID` (the id of the Pi process), in the synchronous lane and in the async-rewake lane. Pi's own `process.env` gains neither variable (HVAR-01).
   4. When the session has an effort level that Claude Code names, a hook command sees `CLAUDE_EFFORT` with the value of the `effort.level` field of its stdin. The extension sets `CLAUDE_CODE_SESSION_ATTENDED` for no hook command (D-RG1-01), and `docs/env-vars.md` lists each of the four variables with its delivery or its reason (HVAR-02, HVAR-03).
   5. Each behavior of this phase that a user can see has a cucumber scenario that fails without the change.
-**Plans**: 11/11 plans executed
+**Plans**: 11/11 plans complete
 
 Plans:
 **Wave 1**
@@ -554,7 +554,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. Hook Runtime Foundation | 11/11 | In Progress | - |
+| 1. Hook Runtime Foundation | 11/11 | Complete    | 2026-12-14 |
 | 2. Hook Sources | 0/0 | Not started | - |
 | 3. Model Switch Hooks | 0/0 | Not started | - |
 | 4. Subagent Hooks | 0/0 | Not started | - |
