@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 01
 current_phase_name: Hook Runtime Foundation
 status: executing
-stopped_at: Completed 01-10-PLAN.md
-last_updated: "2026-12-14T19:22:35.999Z"
+stopped_at: Completed 01-06-PLAN.md
+last_updated: "2026-12-14T19:53:47.806Z"
 last_activity: 2026-12-14
-last_activity_desc: Plan 01-10 complete (launch-environment scenarios for the hook effort and attended flag)
-state_head: 320a1da8b09fa1305feab0c0605a612f6e92a7ae
+last_activity_desc: Plan 01-06 complete (hook type mismatch on the apply, reconcile, and install cascade rows)
+state_head: 646cc6c17200dc725f81681083eb473719414f4f
 progress:
   total_phases: 17
   completed_phases: 0
   total_plans: 11
-  completed_plans: 6
+  completed_plans: 7
   percent: 0
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (Hook Runtime Foundation) — EXECUTING
-Plan: 7 of 11
+Plan: 8 of 11
 Status: Ready to execute
-Last activity: 2026-12-14 — Plan 01-10 complete (launch-environment scenarios for the hook effort and attended flag)
+Last activity: 2026-12-14 — Plan 01-06 complete (hook type mismatch on the apply, reconcile, and install cascade rows)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -810,6 +810,7 @@ archived milestone artifacts.
 | Phase 01 P04 | 21 min | 3 tasks | 16 files |
 | Phase 01 P05 | 19 min | 2 tasks | 11 files |
 | Phase 01 P10 | 7 min | 2 tasks | 2 files |
+| Phase 01 P06 | 29 min | 2 tasks | 15 files |
 
 ## Decisions
 
@@ -1056,6 +1057,8 @@ archived milestone artifacts.
 - [Phase 01]: routeHookHandler takes an optional trailing executors record so a unit test can observe the call; production passes none (HTYP-01)
 - [Phase 01]: A declared timeout above 1.5 s on a blocking SessionEnd hook stays capped at the budget for every handler type (D-BG-604 kept, HTYP-02)
 - [Phase 01]: The launch-environment Given takes a two-column name and value table, fails on a repeated name, and sets no variable in the cucumber worker (HVAR-02, HVAR-03)
+- [Phase 01]: The hook type mismatch reason rides every carrier of {orphan rewake} in the install family, right after it, and moves no severity channel (HTYP-01, D-RG1-02)
+- [Phase 01]: Apply's dependency-install arm stamps the ledger signals on the root member's row only, as it does for orphanRewake (HTYP-01)
 
 ### mcp-4 decisions
 
@@ -1461,8 +1464,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-14T19:22:35.842Z
-Stopped at: Completed 01-10-PLAN.md
+Last session: 2026-12-14T19:53:47.655Z
+Stopped at: Completed 01-06-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
