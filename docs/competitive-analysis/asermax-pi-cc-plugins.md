@@ -3,26 +3,68 @@
 - **Analysis date:** 2026-08-10.
 - **Subject:** repository `asermax/pi-cc-plugins`, commit `98cb6e51c9f4f8a93220584884a9ec3aee5771d3`, package `@asermax/pi-cc-plugins` v1.6.0, MIT, author asermax.
 - **Baseline:** `pi-claude-marketplace` v0.13.0, MIT.
-- **Since the baseline:** the extension now runs the system `git` instead of `isomorphic-git`, accepts SSH git addresses, and fetches git submodules (D-SG-01, D-SG-17, D-SG-36). The claims below about its git transport, SSH, and submodules describe v0.13.0.
+- **Updated:** 2026-12-13, against `@asermax/pi-cc-plugins` v2.0.1. Read "December 2026 update" first. Everything after that section describes v1.6.0.
+- **Since the baseline:** this project is at v0.24.0. The claims below about us describe v0.13.0, and many are out of date: [README.md](README.md) lists what we came to support since then. Among other things, the extension now runs the system `git` instead of `isomorphic-git`, accepts SSH git addresses, and fetches git submodules (D-SG-01, D-SG-17, D-SG-36).
 - **Path convention:** competitor paths are relative to their repository root. Our paths are relative to this repository's root.
 - **Snapshot rule:** every claim about `@asermax/pi-cc-plugins` describes that one commit. A later release can differ.
 - **Market signals:** the counts in the competitor overview come from the GitHub and npm APIs, queried on 2026-08-10 for the 30-day window that ends 2026-08-09.
 - **UNVERIFIED items:** two claims in this document carry the mark UNVERIFIED. Nobody verified them against source. Do not rely on them.
-- **Length:** this document is much shorter than the `@nklisch/pi-plugins` analysis, because the subject is much smaller. Their tree is 3,489 lines over 18 TypeScript files, against 79,579 for `@nklisch/pi-plugins` and 57,552 for us. Four sections that the house format carries are empty here, and each one says why.
-- **Decision this informs:** where to build, where to reach parity, and where to differentiate.
+- **Length:** this document is much shorter than the `@nklisch/pi-plugins` analysis, because the subject is much smaller. Their tree is 3,489 lines over 18 TypeScript files, against 79,579 for `@nklisch/pi-plugins` and 57,552 for us. Three sections that the house format carries are empty here, and each one says why.
+- **Decision this informs:** what to build next, and what to leave alone.
+
+## December 2026 update
+
+Checked on 2026-12-13 against commit `abb517a` (v2.0.1, 2026-10-26). The clone was read, and nothing was run.
+
+### What changed
+
+There were three releases: 1.6.1 (2026-09-07), 2.0.0 (2026-09-30), and 2.0.1 (2026-10-26). There has been no commit for about seven weeks.
+
+- **2.0.0 moved MCP to Pi's built-in MCP.** Servers are registered for each session with `pi.registerMcpServer()`, and nothing is written to `.pi/mcp.json`. On `session_start` it removes its old entries from that file. Their README now tells users to uninstall pi-mcp-adapter. A server that Pi cannot validate, such as one of type `sse`, is skipped with a warning. Server names stay `{plugin}__{server}`, and `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` are still not substituted.
+- **1.6.1 follows symlinks.** Skill and agent discovery walks symlinked entries with loop protection.
+- **2.0.1 truncates skill descriptions** at 1,024 characters.
+
+### What did not change
+
+| Question                                           | Answer                                                 |
+| -------------------------------------------------- | ------------------------------------------------------ |
+| Hooks, slash commands                              | Still none                                             |
+| Marketplaces, install and uninstall commands       | Still none. It is still a `ccPlugins` list in settings |
+| The frontmatter sanitizer defects                  | Not fixed. `tags: [a, b]` still becomes a string       |
+| The agent cache key that omits the subpath         | Not fixed                                              |
+| The two manifest paths that escape the plugin root | Not fixed                                              |
+| Agents keep `model` and `tools`                    | No                                                     |
+| The reference count without a lock                 | Not fixed                                              |
+
+### Signals
+
+| Signal                     | August 2026 | December 2026 |
+| -------------------------- | ----------- | ------------- |
+| npm downloads, 30 days     | 299         | 209           |
+| GitHub stars, forks        | 1, 1        | 1, 1          |
+| Source lines without tests | 1,738       | 1,737         |
+
+### The recommendations, in December 2026
+
+| #   | Recommendation                                         | State                                                                                      |
+| --- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| 1   | Adopt standalone `.claude/skills` and `.claude/agents` | Out of scope, 2026-12-13. See the scope decisions in [README.md](README.md)                |
+| 2   | Repair inline frontmatter scalars that fail to parse   | Closed. A skill or agent whose frontmatter strict YAML rejects keeps its fields (D-PG7-01) |
+
+On MCP, both projects now use Pi's built-in MCP. We also keep pi-mcp-adapter as a choice, so a user who follows their README and removes the adapter loses nothing with us.
 
 ## Executive summary
 
 - They are not a plugin manager. They are a declarative loader. The user writes an array of repository references into Pi's `settings.json`. Every session start then clones, converts, and re-materializes the lot. There is no install verb, no uninstall verb, no state file, and no slash command.
 - They read no marketplace. The token `marketplace` appears nowhere in their source, their README, or their agent guide. A Claude marketplace repository that ships forty plugins under `plugins/<name>/` reaches them only as forty hand-written `#subpath=` entries.
-- They translate three component kinds to our six. Skills, agents, and MCP servers work. Slash commands and hooks are absent. Unlike our other competitor, they never declare either one a non-goal. The two are just missing.
+- They translate three component kinds to our six. Skills, agents, and MCP servers work. Slash commands and hooks are absent. Unlike `@nklisch/pi-plugins`, they never declare either one a non-goal. The two are just missing.
 - Their one original idea is skill frontmatter repair. Claude Code accepts loose YAML that Pi's strict parser rejects, so they rewrite the copied `SKILL.md` before Pi reads it. We degrade such a skill to a placeholder description instead. Their instinct is better than ours.
 - Their build of that idea is broken. Their own `sanitizeSkillMarkdown` at this commit turns `tags: [a, b]` into the string `"[a, b]"`. It also turns a valid multi-line plain scalar into YAML that no parser accepts. The feature they lead with damages the documents it must rescue.
 - Four more correctness defects sit in the same tree. An agent cache key omits the subpath, so one plugin can overwrite another plugin's agent. Two manifest-declared paths escape the plugin root. A reference count has no lock and no crash recovery. And the documentation describes a soft-dependency gate that the code does not have.
 - One capability gap merits our attention. It is small and cheap. They read the user's own `~/.claude/skills` and `~/.claude/agents`, and the project equivalents, behind two boolean settings. We read Claude's `settings.json` for plugin declarations and never open those directories. For a user who leaves Claude Code, that is a real hole in a migration story we already claim.
-- Market signals favor us on every axis. They opened on npm two days before us and have published 9 versions to our 35. Over the 30 days to 2026-08-09 they took 299 downloads to our 2,547. They hold 1 star, 1 fork, 0 issues, and 0 pull requests ever opened.
-- Their release history has a ten-week gap between v1.5.0 on 2026-05-26 and v1.6.0 on 2026-08-05. Read that as a side project that woke up, not as a competitor that builds momentum.
-- The strategic reading is short. This is not a threat to plan against. It is one product idea worth taking and one capability gap worth closing, and both are small.
+- Market signals are small. They opened on npm two days before us and have published 9 versions to our 35. Over the 30 days to 2026-08-09 they had 299 downloads to our 2,547. They hold 1 star, 1 fork, 0 issues, and 0 pull requests ever opened.
+- Their release history has a ten-week gap between v1.5.0 on 2026-05-26 and v1.6.0 on 2026-08-05. Read that as a side project that its author came back to.
+- The reading is short. This project gives us one product idea worth taking and one capability gap to weigh, and both are small.
 
 ## Competitor overview
 
@@ -58,7 +100,7 @@ Two readings follow.
 
 The first is the ten-week silence. Versions v1.0.0 through v1.5.0 all shipped between 2026-05-10 and 2026-05-26. Then nothing arrived until v1.6.0 on 2026-08-05. Their last-bucket rise from 30 to 198 downloads matches that release date. It is a release artifact, not a trend.
 
-The second is that they reached npm first and are still eight times behind on downloads. Priority did not convert into reach.
+The second is that they reached npm first and have about one eighth of our downloads.
 
 ### How much to trust these numbers
 
@@ -91,7 +133,7 @@ Cast into the same template:
 
 ### Why the framing difference matters
 
-The two products answer different questions. The difference is worth naming, because it decides who each one wins.
+The two products answer different questions. The difference is worth naming, because it decides which user each one suits.
 
 They answer this question: "I have Claude repositories on disk or on GitHub, and I want their contents in Pi." That user edits a JSON array once and never thinks about it again. There is nothing to install, nothing to update except a flag, and nothing to uninstall.
 
@@ -99,11 +141,11 @@ We answer a different one: "I use the Claude plugin ecosystem, and I want it in 
 
 The frame is also their ceiling. A loader has no place to put a marketplace, a version, a transaction, or a lifecycle verb. Each one of those is an addition to their product, not a completion of it.
 
-### Positioning gaps
+### What neither description says
 
-One position sits unclaimed and within reach. It is the same one the `@nklisch/pi-plugins` analysis found: migration. They read a Claude user's own `.claude` directories. We read a Claude user's installed plugin set. Nobody claims the whole story, and we are closer to it than either competitor.
+Neither project describes the whole move from Claude Code to Pi. They read a Claude user's own `.claude` directories. We read a Claude user's installed plugin set.
 
-Their position has one soft spot we can press without building anything. "Zero ceremony" holds only while nothing goes wrong. There is no way to ask their extension what it loaded, why a plugin failed, or what changes on the next start. Our `list`, `info`, and `pending` verbs answer all three.
+"Zero ceremony" holds while nothing goes wrong. Their extension has no way to say what it loaded, why a plugin failed, or what changes on the next start. Our `list`, `info`, and `pending` verbs answer all three.
 
 ## Scope and philosophy
 
@@ -374,83 +416,24 @@ We do not read the user's own `.claude` directories. Against a competitor that d
 
 We do not repair loose frontmatter either, and the placeholder we substitute costs the user the skill's real description. Both gaps have the same uncomfortable shape: a 3,489-line side project noticed a user problem in our own category before we did. Neither gap is hard to close. That is the part worth sitting with.
 
-Everything else on our weakness list is real but is not a gap against this competitor. No trust model, no interactive manager, no machine-readable output, no update discovery. They have none of it either.
-
-## Opportunities
-
-Two, and both are small.
-
-Adopting standalone `.claude/skills` and `.claude/agents` closes the one real capability gap. It also strengthens the migration position we already own. The seam is `orchestrators/import/`, which already reads Claude's configuration directory and already resolves both scopes. The work is a new source of components, not a new subsystem.
-
-Repairing single-line frontmatter values gives us their headline feature without their defect. Our `rewrite-frontmatter.ts` already replaces exactly one node span and leaves siblings byte-identical. That is the correct shape. Extend it to quote an inline scalar that fails to parse, and nothing else. That is a bounded change to a module built for it.
-
-## Threats
-
-This section is nearly empty. The reason is worth stating rather than padding.
-
-`@asermax/pi-cc-plugins` does not threaten our position. It is a solo side project with one star, no issues, and no external contributions. It has no marketplace model, no lifecycle, and a ten-week publication gap. It reaches a different and smaller user than we do. Its architecture sets its ceiling, not its author's pace.
-
-Two things are worth watching rather than acting on. If Pi's own skill loader relaxes its frontmatter strictness, their strongest reason to exist disappears, and so does the value of our copying it. And `.claude` directory support is a small, obvious feature. Any Pi extension author can add it in an afternoon, so the risk is not that they beat us to it. The risk is that a third project does, and the migration position we have not yet claimed gets claimed by someone else.
-
-## Strategic implications
-
-### Build
-
-Standalone `.claude/skills` and `.claude/agents` adoption, at user and project scope, behind an explicit opt-in. This is the only item in this document that changes what a user can do.
-
-Inline frontmatter repair for values that fail to parse. Scope it to single-line scalars and apply it through the existing single-node rewrite path.
-
-### Accelerate
-
-Nothing. No item in this analysis justifies reordering existing work.
-
-### Deprioritize
-
-Their re-derivation model. Recomputing everything at session start is simple, and it is why they need no state. It also puts network work on the session-start path and repeats every conversion defect on every start. Our transactional install with load-time reconcile is the better trade, and their evidence does not overturn it.
-
-Their reference-count mechanism. The problem it addresses is real: concurrent sessions in one project. The implementation is a lockless read-modify-write with no crash recovery. We already hold a cross-process lock that solves the same class of problem correctly.
-
-### Differentiate or reach parity
-
-| Area                             | Stance            | Reason                                                               |
-| -------------------------------- | ----------------- | -------------------------------------------------------------------- |
-| Marketplace model                | Differentiate     | They have none, and a loader has nowhere to put one                  |
-| Component coverage               | Differentiate     | Six kinds to three, and they declare no non-goals to hide behind     |
-| Lifecycle and inspection         | Differentiate     | Nothing on their side answers what is installed or what failed       |
-| Versions, pins, and reinstall    | Differentiate     | They follow a branch tip with no way back                            |
-| Transactional safety             | Differentiate     | No transaction, no rollback, and no lock on their side               |
-| Standalone `.claude` directories | Parity            | The one capability they have and we do not                           |
-| Frontmatter repair               | Parity, then pass | Their implementation corrupts documents. A correct one wins outright |
-| Zero-ceremony configuration      | Do not chase      | It is the same design choice that costs them everything else         |
-
-### Monitor
-
-Whether a `commands/` or `hooks/` scan appears in their tree. That signals a change of ambition rather than a bug fix.
-
-Whether the frontmatter sanitizer gets rewritten around a real YAML parser.
-
-Whether the ten-week publication gap resumes after v1.6.0.
-
-Whether Pi's own skill loader relaxes its frontmatter strictness. That removes the reason to build our own repair.
+Everything else on our weakness list is real and is not specific to this comparison. No trust model, no interactive manager, no machine-readable output, no update discovery. They have none of it either.
 
 ## Prioritized recommendations
 
 | #   | Recommendation                                         | Why this rank                                                                                                          | Size            | Reuses on our side                                                                                               |
 | --- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 1   | Adopt standalone `.claude/skills` and `.claude/agents` | The only real capability gap here. It also strengthens the migration position we already hold and do not claim         | Not stated      | `orchestrators/import/`, which already reads Claude's config directory and resolves both scopes                  |
+| 1   | Adopt standalone `.claude/skills` and `.claude/agents` | The only real capability gap here. It adds to the migration path we already have                                       | Not stated      | `orchestrators/import/`, which already reads Claude's config directory and resolves both scopes                  |
 | 2   | Repair inline frontmatter scalars that fail to parse   | Gives us their headline feature without their defect, and it improves every skill that today degrades to a placeholder | Smallest change | `bridges/skills/rewrite-frontmatter.ts`, which already replaces one node span and leaves siblings byte-identical |
 
 Two cautions attach to item 2. Repair only single-line scalars. Their line-by-line rule is what turns `[a, b]` into a string and breaks multi-line plain scalars, and both failures reproduce from their exported function. And keep the existing degrade arm as the fallback. A synthesized block that parses beats a repair attempt that does not.
 
-No third recommendation follows from this competitor. Everything else worth building came out of the `@nklisch/pi-plugins` analysis and is already ranked there.
+No third recommendation follows from this project. Everything else worth building came out of the `@nklisch/pi-plugins` analysis and is already ranked there. The section "December 2026 update" gives the state of both rows.
 
 ## Sections deliberately left empty
 
-Four sections that the house format carries have nothing real in them for this subject. Padding them misrepresents the comparison.
+Three sections that the house format carries have nothing real in them for this subject. Padding them misrepresents the comparison.
 
 There is no **design-patterns-worth-borrowing** section beyond the two recommendations above. A 3,489-line loader has no subsystem worth modelling ours on.
-
-There is no **nightmare scenario**. The plausible worst case is that they add `.claude` directory support first. That is recommendation 1 arriving from the other direction, and it changes nothing about our position.
 
 There is no **cautions about adopting their machinery** section, because we adopt none of it. The two items we take are a product idea and a text transformation, not a mechanism.
 

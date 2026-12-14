@@ -3,6 +3,8 @@
 - **Analysis date:** 2026-08-10.
 - **Subject:** repository `ross-jill-ws/pi-claude-plugins`, commit `554f19c1ad25a8219bc470f683824a9346530c8c`, package `pi-claude-plugins` v0.2.0, MIT, author Ross Zhu.
 - **Baseline:** `pi-claude-marketplace` v0.13.0, MIT.
+- **Updated:** 2026-12-13. The subject has not changed since the commit above. Read "December 2026 update" first.
+- **Since the baseline:** this project is at v0.24.0. The claims below about us describe v0.13.0, and many are out of date: [README.md](README.md) lists what we came to support since then.
 - **Path convention:** competitor paths are relative to their repository root. Our paths are relative to this repository's root.
 - **Snapshot rule:** every claim about `pi-claude-plugins` describes that one commit. A later release can differ.
 - **Tarball check:** the published 0.2.0 tarball holds three files. Its `extensions/index.ts` is byte-identical to the git HEAD above, so a read of the git tree is equivalent to a read of what users install.
@@ -10,23 +12,58 @@
 - **UNVERIFIED items:** two claims in this document carry the mark UNVERIFIED. Nobody verified them against source. Do not rely on them.
 - **Decision this informs:** whether a passthrough mode belongs in our product, and what to do about a package name that is nearly ours.
 
+## December 2026 update
+
+Checked on 2026-12-13. The head of the repository is still commit `554f19c`, so there are no commits and no releases since August. The package is still v0.2.0 and still 221 lines.
+
+### What did not change
+
+| Question                           | Answer                                     |
+| ---------------------------------- | ------------------------------------------ |
+| A write path or an install command | Still none. It is still a read-only mirror |
+| Hooks, MCP servers, agents         | Still none                                 |
+| `CLAUDE_CONFIG_DIR`                | Still not read. `~/.claude` is hard-coded  |
+
+### What happened around it
+
+- Four community pull requests are open, with no comment and no review from the maintainer: one to respect `quietStartup` (2026-08-02), and three from one author on 2026-08-25. Those three add discovery in the `plugins/cache` layout with `skillOverrides`, layered settings across user, project, and local, and an override layer for Pi only. Only their titles were read.
+- The repository has four forks, last pushed between 2026-06-27 and 2026-08-25. Users are patching it for themselves.
+- The idea of this project went further in other hands. `pi-code`, `pi-homeport`, `one-code-extension`, and `@anthara/pi-claude` all read Claude Code's installed plugins in place, and they cover more component kinds. See [README.md](README.md).
+
+### Signals
+
+| Signal                 | August 2026 | December 2026 |
+| ---------------------- | ----------- | ------------- |
+| npm downloads, 30 days | 358         | 239           |
+| GitHub stars, forks    | 1, 3        | 1, 4          |
+| Open pull requests     | 1           | 4             |
+
+### The recommendations, in December 2026
+
+| #   | Recommendation                                        | State                                                                                                         |
+| --- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 1   | Package description and README positioning            | Partly closed. Our README lists six kinds. It does not open with "no Claude Code needed"                      |
+| 2   | Mirror mode, exposing Claude's installed set in place | Out of scope. Declined 2026-08-13, and restated 2026-12-13. See the scope decisions in [README.md](README.md) |
+| 3   | Claude-versus-Pi enablement drift report              | Open, with no backlog item                                                                                    |
+| 4   | A component-coverage comparison page in our docs      | Open, with no backlog item                                                                                    |
+
 ## Executive summary
 
 The verdict comes first, because it changes how you read everything below.
 
 `pi-claude-plugins` is not a plugin manager. It is a read-only mirror of a Claude Code installation. It installs nothing, downloads nothing, and writes nothing to disk. The whole product is 221 lines in one TypeScript file. On each `resources_discover` event it walks `~/.claude/plugins/marketplaces` and filters the tree by what Claude Code already enabled. It then hands Pi a list of file paths that stay where they are. If you remove the extension, no trace remains, because it wrote none.
 
-That makes it a competitor to a job, not to a product. The job is "get my Claude skills into Pi." One segment of users already runs Claude Code, already installed plugins there, and wants only skills and slash commands. For that segment their answer is one `pi install` and nothing else. Ours is one `pi install`, then a marketplace add, then an install per plugin, then a reload. On that segment they win, and no feature we ship changes the arithmetic.
+It does one job: "get my Claude skills into Pi." One segment of users already runs Claude Code, already installed plugins there, and wants only skills and slash commands. For that segment their answer is one `pi install` and nothing else. Ours is one `pi install`, then a marketplace add, then an install per plugin, then a reload. For that segment theirs is the shorter path, and no feature we ship changes the arithmetic.
 
-Everywhere else they deliver nothing. They translate two component kinds of five: skills and commands. Agents, MCP servers, and hooks are declared non-goals in their own README. They need Claude Code on the machine, so a machine without it gets no value. They hard-code `~/.claude` and never read `CLAUDE_CONFIG_DIR`, which Claude Code itself reads. They parse no `plugin.json`, so a plugin that declares custom component paths is invisible to them.
+Outside that segment it has little to offer. They translate two component kinds of five: skills and commands. Agents, MCP servers, and hooks are declared non-goals in their own README. They need Claude Code on the machine, so a machine without it gets no value. They hard-code `~/.claude` and never read `CLAUDE_CONFIG_DIR`, which Claude Code itself reads. They parse no `plugin.json`, so a plugin that declares custom component paths is invisible to them.
 
 Their `resources_discover` handler has no error containment. A malformed `~/.claude/settings.json` throws a `SyntaxError` out of the handler on every Pi load. Our equivalent path catches the same failure and Pi continues to load. That is the guarantee we call NFR-2.
 
 The engineering signals are thin. No tests, no CI, no lint, no `tsconfig.json`, and no `engines` field. Seven commits over four months. One star, three forks, and one open pull request from an outside contributor. That contributor reports that the extension prints to stdout on every session start, and the report is correct.
 
-The name is the real problem. `pi-claude-plugins` sits against `pi-claude-marketplace` in the same npm registry, for the same host, over an adjacent problem. Both are MIT and both are TypeScript. Theirs is five weeks older. A user who searches npm gets both results and cannot tell them apart by name. This costs us nothing today only because they took 358 downloads in the 30 days to 2026-08-09, against our 2,547.
+The two package names are close. `pi-claude-plugins` sits against `pi-claude-marketplace` in the same npm registry, for the same host, over an adjacent problem. Both are MIT and both are TypeScript. Theirs is five weeks older. A user who searches npm gets both results and cannot tell them apart by name. The effect is small today, because they had 358 downloads in the 30 days to 2026-08-09, against our 2,547.
 
-One thing from their product is worth taking: a product mode we do not have. Our architecture assumes installation, through resolve, stage, commit, record, and reconcile. Theirs assumes projection. A user who runs both hosts today must maintain two plugin lists that drift apart. A mirror mode on our side closes that gap and removes their only advantage. Our `import` orchestrator already reads Claude's settings files in both scopes.
+One thing from their product is worth taking: a product mode we do not have. Our architecture assumes installation, through resolve, stage, commit, record, and reconcile. Theirs assumes projection. A user who runs both hosts today must maintain two plugin lists that drift apart. A mirror mode on our side would close that gap. Our `import` orchestrator already reads Claude's settings files in both scopes.
 
 The full ranking is in the prioritized recommendations section.
 
@@ -90,11 +127,11 @@ Three consequences follow, and only the third needs action.
 
 The first is support noise. A user who runs their extension and expects ours will report that `/claude:plugin` does not exist. A user who runs ours and expects theirs will report that installed Claude plugins do not appear on their own. Both reports land in whichever repository is easier to find, and ours is easier to find.
 
-The second is a defect in their acquisition path that sends the confusion back to us. Their README install command reads `pi install npm:pi-claude-plugin`, singular, at lines 38 and 44. The package is `pi-claude-plugins`, plural. A user who follows their README installs nothing. This is their bug and not our advantage to press. It does mean that the confused traffic returns to a search results page where both packages appear.
+The second is a defect in their acquisition path that sends the confusion back to us. Their README install command reads `pi install npm:pi-claude-plugin`, singular, at lines 38 and 44. The package is `pi-claude-plugins`, plural. A user who follows their README installs nothing. This is their bug. It does mean that the confused traffic returns to a search results page where both packages appear.
 
-The third consequence matters most. In a small ecosystem, the project that describes the category most clearly claims the category name, not the project that ships the most code. Their package description reads: "Pi extension that exposes Claude marketplace plugin skills from `~/.claude/plugins/marketplaces` into the current pi session." That sentence states exactly what the product does. Ours reads: "Access Claude plugin marketplaces from Pi Coding Agent." That describes a category instead of a behavior, and their product can claim it too without a lie.
+The third consequence matters most. A package description that states exactly what the product does helps a user choose. Their package description reads: "Pi extension that exposes Claude marketplace plugin skills from `~/.claude/plugins/marketplaces` into the current pi session." That sentence states exactly what the product does. Ours reads: "Access Claude plugin marketplaces from Pi Coding Agent." That describes a category instead of a behavior, and it fits their product too.
 
-The fix costs writing time. Our description must say that we install plugins from Claude marketplaces without a Claude Code installation, and that we translate six component kinds. Both statements are true today. Both separate us from them in one line. Neither appears anywhere a search result shows.
+The fix costs writing time. Our description must say that we install plugins from Claude marketplaces without a Claude Code installation, and that we translate six component kinds. Both statements are true today. Both tell the two projects apart in one line. Neither appears anywhere a search result shows.
 
 ## Positioning analysis
 
@@ -122,9 +159,9 @@ Ours, cast the same way:
 
 ### Why the framing difference matters
 
-Their frame gives them something no feature comparison can take away. Claude Code owns installation, enablement, updates, and scope. Each of those is therefore out of their scope by construction rather than by omission. They cannot have an update bug, because they never update. They cannot corrupt state, because they hold none. They cannot fail a rollback, because they never write.
+Their frame gives them a real advantage. Claude Code owns installation, enablement, updates, and scope. Each of those is therefore out of their scope by construction rather than by omission. They cannot have an update bug, because they never update. They cannot corrupt state, because they hold none. They cannot fail a rollback, because they never write.
 
-Our frame carries the opposite load. We own acquisition, translation, staging, commit, rollback, reconcile, and enablement. Each is a surface where we can be wrong. That is the price of a product that works without Claude Code. It is the right price, and it is a trade rather than a win.
+Our frame carries the opposite load. We own acquisition, translation, staging, commit, rollback, reconcile, and enablement. Each is a surface where we can be wrong. That is the price of a product that works without Claude Code. It is the right price for that goal, and it is a trade.
 
 The frame also decides who each product serves. Theirs serves the dual-host user who keeps Claude Code as the primary tool and wants Pi to see the same skills. Ours serves the user who leaves Claude Code, or who never had it. These populations overlap today, because most early Pi adopters came from Claude Code. They will overlap less as Pi grows.
 
@@ -343,66 +380,16 @@ We are heavy where they are light, and for one segment of users that is the only
 
 We also hold duplicate enablement state with no reconciliation against Claude Code's own, and that is a defect rather than a trade. A user who enables a plugin in Claude Code has no way to tell us about it short of a full import.
 
-## Opportunities
-
-The clearest opening is the product mode they invented and we lack. A mirror or link mode exposes Claude's installed plugins in place, with no staged copies and no recorded state. It serves the dual-host user we currently force to choose. Our `import` orchestrator already reads Claude's settings files in both scopes, with `CLAUDE_CONFIG_DIR` support. The discovery half therefore exists, and only the projection half is missing. This work removes their advantage and keeps ours.
-
-The second opening is positioning, and it costs writing time. Our package description names a category that their product can also claim. Two facts separate us in one line: we install without Claude Code, and we translate six component kinds. That line belongs at the exact point where a user compares two similar names in a search result.
-
-The third is smaller and worth the effort anyway. Their weakest real behavior, quiet delivery of two component kinds of five, is invisible to the user. A short comparison page in our documentation states which components each approach carries. Users who choose correctly do not file confused issues against us.
-
-## Threats
-
-The distribution threat is mild. They took 358 downloads against our 2,547, and their own README install command does not work. They are not taking users from us in numbers we need to model.
-
-The name threat is the real one, and it is durable. Two adjacent names in one registry generate confusion. Neither project can fix that with features, and the confusion costs the larger project more, because more traffic lands on it. This does not get better on its own, and it gets worse if either project grows.
-
-The simplicity threat deserves attention, because it is structural rather than competitive. Their product proves that a large fraction of the perceived value, which is Claude skills visible in Pi, costs 221 lines. Any user who learns that will ask what our other 57,000 lines buy them. The answer is good, but we have to give it, and today we give it nowhere a prospective user reads.
-
-The last threat is the mildest and the easiest for them. MCP and hook passthrough are not hard to add to a projection design, because both are file-based and they already walk the tree. If they ever do add them, the criticism about quiet partial delivery weakens a lot. Nothing in their commit history points that way.
-
-## Strategic implications
-
-### Build
-
-A mirror mode, which exposes Claude's installed plugin set in place, with no staged copies and no state. This is the single item that answers this competitor completely.
-
-A reconciliation report between Claude Code's enabled plugin set and ours. The dual-host user then sees the drift, even before we can fix it for them.
-
-### Accelerate
-
-The package description and README positioning change. It costs writing time, and it works on the exact search-result surface where the name collision does its damage.
-
-### Deprioritize
-
-Everything else about this competitor. There is no trust model to match, no automation surface to reach, and no security engineering to study. One read of their file, as this document did, is the correct total investment.
-
-### Differentiate or reach parity
-
-| Area                              | Stance        | Reason                                                    |
-| --------------------------------- | ------------- | --------------------------------------------------------- |
-| Component coverage                | Differentiate | They carry two kinds of five and say so                   |
-| Independence from Claude Code     | Differentiate | Their product cannot exist without it                     |
-| Declarative portable config       | Differentiate | They have no equivalent and cannot grow one without state |
-| Setup cost for a Claude Code user | Parity        | A mirror mode closes it, and nothing else will            |
-| Single enablement source          | Parity        | Duplicate state is our defect, not our trade              |
-| Freshness of staged content       | Parity, later | A mirror mode solves it for the mirrored case             |
-| Auditability                      | Do not chase  | We cannot win it, and tests are the answer to it          |
-
-### Monitor
-
-Whether MCP or hook passthrough ever appears in their tree. Whether the open pull request is merged, which is the cheapest signal of whether the project is maintained at all. Whether their download counts break out of the low hundreds. And whether name confusion starts to appear as issues filed against our repository, which is the first measurable cost of the collision.
-
 ## Prioritized recommendations
 
-| #   | Recommendation                                        | Why this rank                                                                                                                 | Size            | Reuses on our side                                                 |
-| --- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------ |
-| 1   | Package description and README positioning            | Costs writing time, answers the name collision where it does damage, and states two true differentiators that nobody sees now | Smallest change | The existing README and `package.json`                             |
-| 2   | Mirror mode, exposing Claude's installed set in place | The only item that answers this competitor completely, and it removes a real cost we impose on dual-host users                | Milestone-sized | `orchestrators/import/settings.ts` and `orchestrators/discover.ts` |
-| 3   | Claude-versus-Pi enablement drift report              | Makes the duplicate-state defect visible before we can remove it, and it extends `pending` naturally                          | Not stated      | The `pending` verb and the notification catalog                    |
-| 4   | A component-coverage comparison page in our docs      | Helps users pick correctly, which reduces the confused issues that the name collision otherwise routes to us                  | Smallest change | `docs/` and the component tables in this document                  |
+| #   | Recommendation                                        | Why this rank                                                                                        | Size            | Reuses on our side                                                 |
+| --- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------ |
+| 1   | Package description and README positioning            | Costs writing time, and tells the two packages apart at the point where a user compares them         | Smallest change | The existing README and `package.json`                             |
+| 2   | Mirror mode, exposing Claude's installed set in place | It removes a real cost for a user who runs both tools                                                | Milestone-sized | `orchestrators/import/settings.ts` and `orchestrators/discover.ts` |
+| 3   | Claude-versus-Pi enablement drift report              | Makes the duplicate-state defect visible before we can remove it, and it extends `pending` naturally | Not stated      | The `pending` verb and the notification catalog                    |
+| 4   | A component-coverage comparison page in our docs      | Helps users pick the right tool, which reduces confused issues                                       | Smallest change | `docs/` and the component tables in this document                  |
 
-There is no fifth item. Nothing else in their product is worth taking, and a longer table only flatters the analysis.
+There is no fifth item. The section "December 2026 update" gives the state of each row.
 
 ## Appendix: methodology and verification status
 

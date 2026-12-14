@@ -3,12 +3,82 @@
 - **Analysis date:** 2026-08-10.
 - **Subject:** repository `nklisch/pi-extensions`, commit `175142c7f6029f8676e5d9fcea3037520ff90b86`, package `@nklisch/pi-plugins` v0.3.5, MIT, author Nathan Klisch.
 - **Baseline:** `pi-claude-marketplace` v0.13.0, MIT.
-- **Since the baseline:** the extension now runs the system `git` instead of `isomorphic-git`, accepts SSH git addresses, and fetches git submodules (D-SG-01, D-SG-17, D-SG-36). The claims below about its git transport, SSH, and submodules describe v0.13.0.
+- **Updated:** 2026-12-13. `@nklisch/pi-plugins` is at v0.8.4, and its v0.5.0 replaced the code that this document describes. Read "December 2026 update" first. Everything after that section describes v0.3.5. It stays as a record of the designs we studied and of the decisions in Appendix D.
+- **Since the baseline:** this project is at v0.24.0. The claims below about us describe v0.13.0, and many are out of date: [README.md](README.md) lists what we came to support since then. Among other things, the extension now runs the system `git` instead of `isomorphic-git`, accepts SSH git addresses, and fetches git submodules (D-SG-01, D-SG-17, D-SG-36).
 - **Path convention:** competitor paths are relative to `packages/pi-plugins/`. Our paths are relative to the repository root.
 - **Snapshot rule:** every claim about `@nklisch/pi-plugins` describes that one commit. A later release can differ.
 - **Market signals:** the counts in the competitor overview come from the GitHub and npm APIs, queried on 2026-08-10 for the 30-day window that ends 2026-08-09.
 - **UNVERIFIED items:** three claims in this document carry the mark UNVERIFIED. Nobody verified them against source. Do not rely on them.
-- **Decision this informs:** where to build, where to reach parity, and where to differentiate.
+- **Decision this informs:** what to build next, and what to leave alone.
+
+## December 2026 update
+
+Checked on 2026-12-13 against commit `b8a00308599adec6d4c26045580f42854ec1274f` (2026-09-07). The clone was read, and nothing was run.
+
+### What happened
+
+- On 2026-08-26, v0.5.0 replaced the plugin host with a small one that keeps its state in the filesystem. The source went from 79,579 lines to 3,952.
+- Removed: SQLite, leases and journals, trust grants, `userConfig`, npm sources, project scope, `project sync`, `doctor`, the automation grammar, operation tokens, the adoption of Claude's marketplace declarations, background update notices, and the `SubagentStart` and `SubagentStop` hooks.
+- Their `docs/VISION.md` now says that anything that needs "a scheduler, lifecycle ledger, generated projection, rollback store, operation tokens, or custom control protocol … belongs outside this plugin host".
+- Installs from 0.4.2 and earlier are not carried over. Their `docs/ARCHITECTURE.md` says: "Old lifecycle state is not migrated".
+- The latest npm release is 0.8.4 (2026-09-06). The repository has had no commit since 2026-09-08. A v0.8.5 is in the changelog and is not published.
+
+### What it is now
+
+| Topic             | State at 0.8.4                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Components        | Skills, command hooks, and MCP servers. No slash commands and no agents                                                         |
+| Scope             | User only                                                                                                                       |
+| Marketplaces      | A GitHub shorthand, any git URL, a local directory, and `--ref`. It also reads `.agents/plugins/marketplace.json` and merges it |
+| Plugin sources    | A relative path, `local`, `git`, and `git-subdir`. Claude's `github` and `url` source objects are rejected. No npm              |
+| Unsupported parts | The whole bundle installs. An unsupported hook event or type becomes a warning. Commands and agents are ignored with no message |
+| Trust             | One prompt ("Plugin hooks and MCP servers are executable local code. Continue?") or `--yes`. No grants and no revoke            |
+| Updates           | A `.auto-update` marker for each plugin, an update pass at Pi startup, and `/plugins update-marked`. No scheduler               |
+| Hooks             | 9 events: the 11 of v0.3.5 without `SubagentStart` and `SubagentStop`. `if:` rules, `async`, and exec-form `args` are not read  |
+| Node floor        | `>=22.19.0`. `node:sqlite` is gone                                                                                              |
+| Terminal manager  | Rebuilt in 0.6.0, described below                                                                                               |
+
+Three hook behaviors follow from a reading of `src/hooks.ts`, and all three are UNVERIFIED at runtime. A hook that exits non-zero counts as failed and is skipped, so Claude's exit code 2 does not block. The block result of a `Stop` hook is discarded. A tool matcher is compared with Pi's lower-case tool names with case kept, so a Claude matcher such as `Bash` likely never matches.
+
+### The new terminal manager
+
+This is the one area where their current code does more than ours.
+
+- Four tabs: Installed, Discover, Marketplaces, and Issues.
+- `Ctrl+F` search across all added marketplaces, and a detail view that lists a plugin's runtime components.
+- Multi-select batches for install, update, enable, disable, and remove: one confirmation, the items run in order, and the user can cancel after the current item.
+- Marketplace checks that the user can cancel, and a setting to check when the manager opens.
+- One reload when the manager closes.
+
+Our `browse` picker installs, uninstalls, enables, disables, and inspects. It has no search, no batches, no update action, and no marketplace management. Claude Code's own manager has tabs, a filter, "Update now", and marketplace management. It has no batches.
+
+### Signals
+
+| Signal                          | August 2026 | December 2026                          |
+| ------------------------------- | ----------- | -------------------------------------- |
+| npm downloads, 30 days          | 5,203       | 606                                    |
+| npm downloads by month          |             | Aug 3,860, Sep 1,809, Oct 617, Nov 502 |
+| `@nklisch/pi-enhanced`, 30 days |             | 511                                    |
+| GitHub stars, forks             | 0, 0        | 1, 2                                   |
+| Source lines                    | 79,579      | 3,952                                  |
+| Open issues                     | 0           | 1, from an outside user, with no reply |
+
+### The recommendations, in December 2026
+
+| #   | Recommendation                        | State                                                                                                |
+| --- | ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 1   | Uninstall data disposition            | Closed: `--keep-data` (UDISP-01)                                                                     |
+| 2   | `userConfig` support                  | Partly closed: declared defaults are substituted. USRCFG-01 holds the rest. They removed theirs      |
+| 3   | Update discovery and notices          | Mostly closed: background autoupdate, the pending block at session start, and `apply`. AUTOUP-02     |
+| 4   | A `doctor` verb                       | Open, with no backlog item. They removed theirs                                                      |
+| 5   | npm plugin sources                    | Open: PSRC-01. They removed theirs                                                                   |
+| 6   | Machine-readable output               | Closed: MRO-01. Exit codes and pagination were declined in Appendix D                                |
+| 7   | Content-bound trust grants            | Open, with no backlog item. They removed theirs. Claude Code has no such grants                      |
+| 8   | An interactive terminal manager       | Partly closed: the `browse` picker. BROWSESCOPE-01 covers one screen                                 |
+| 9   | Portable project declaration and sync | Closed: `claude-plugins.json`, `claude-plugins.local.json`, `pending`, `apply`, `autoapply`, `reset` |
+| 10  | Codex compatibility                   | Out of scope, 2026-12-13. See the scope decisions in [README.md](README.md)                          |
+
+The cautions section advised against their SQLite, lease, and journal machinery. They removed all of it themselves.
 
 ## Executive summary
 
@@ -18,8 +88,8 @@
 - Hooks are the one axis where neither side leads outright. We activate ten Claude events and run an async-rewake lane they leave dormant. They intercept subagent lifecycle events we do not support, and they run eight handlers at once where we run one.
 - They translate no slash commands and no Claude agents. Both are explicit non-goals for them. Both work for us.
 - They are the larger tree: 79,579 lines over 417 TypeScript files against our 57,552 lines over 202 files. Their Node floor is `>=24` because they use `node:sqlite`. Ours is `>=20.19.0`.
-- The two positions differ more than the two feature sets do. They sell a native Pi plugin system that also reads Claude and Codex formats. We sell access to the Claude plugin ecosystem from Pi. Their frame lets them call a missing Claude feature a foreign non-goal rather than a gap.
-- Their strongest advantage is distribution, not product. The `@nklisch/pi-enhanced` harness bundles their plugin host in a one-install package. A user who installs that harness never compares plugin hosts.
+- The two projects describe themselves differently. Theirs is a native Pi plugin system that also reads Claude and Codex formats. Ours gives access to the Claude plugin ecosystem from Pi. In their description a missing Claude feature is outside the project's scope. In ours it is a gap.
+- Part of their reach comes from distribution. The `@nklisch/pi-enhanced` harness bundles their plugin host in a one-install package, so a user of the harness gets the plugin host with it.
 - Market signals are small and mixed on both sides. They lead on raw downloads. We lead on every engagement signal and on trend direction. The download gap is confounded by the harness bundle.
 - Neither project sandboxes plugin execution. Their containment sits at the supply-chain and consent layer. Ours sits at the write-target layer.
 - The highest-value borrowable item is plugin user configuration (`userConfig`). It raises install success for the least work and reuses substitution machinery we already own.
@@ -98,23 +168,15 @@ Cast into the same template:
 
 Their README lists four differentiator phrases: "marketplace discovery, inspection, and read-only foreign-state adoption"; "transactional install, enable, disable, update, recovery, and uninstall"; "deterministic `/plugins` commands and a Pi-native interactive manager"; and "offline-safe startup, update policy, diagnostics, and multiprocess coordination."
 
-### Why the framing difference matters
+### How the two descriptions differ
 
-This is the most strategically important finding in this document, and it is not a feature.
+They describe a native plugin system for Pi, with Claude and Codex formats as inputs. Inside that description, a Claude feature they do not support is outside the project's scope. Their `docs/COMPATIBILITY.md` lists Claude agents, partial installation, LSP, themes, monitors, and foreign permission systems as explicit non-goals.
 
-They claim the category of native plugin management. Claude and Codex are inputs to that system. The frame converts every unsupported Claude feature into a deliberate boundary. Their `docs/COMPATIBILITY.md` lists Claude agents, partial installation, LSP, themes, monitors, and foreign permission systems as explicit non-goals. Inside their own frame, a reader sees discipline.
+We describe access to Claude plugin marketplaces. Inside that description, a Claude feature we do not translate is a gap, because the name implies the whole ecosystem.
 
-We claim the category of Claude marketplace access. Inside that frame, every Claude feature we do not translate reads as an incomplete promise, because our category name implies the whole ecosystem.
+Each description suits a different user. Theirs suits a Pi user with no Claude history who wants a plugin system. Ours suits a Claude Code user who already owns plugins and wants them to keep working. That second user is the one who benefits from our slash commands, our agent translation, and our import of Claude's installed plugin set.
 
-The frames also decide who each product wins. Their frame wins a Pi user with no Claude history who wants a plugin system. Our frame wins a Claude Code user who already owns plugins and wants them to keep working. That second user is the one who benefits from our slash commands, our agent translation, and our import of Claude's installed plugin set.
-
-### Positioning gaps
-
-Two positions sit unclaimed and within reach. We are the only project that reads Claude's installed plugin set, and nobody claims migration as a headline. That is writing work, not engineering work. Graceful degradation is the same story: partial installs and soft-dependency degradation are ours alone, and neither our description nor our README leads with them.
-
-One position is too crowded to be worth anything. Both projects claim "native," as does much of the Pi extension ecosystem, and the word no longer separates one thing from another.
-
-Two of their positions are vulnerable. Their trust system is deep and genuine, but it ships with no revocation command and never live-probes remote MCP servers at consent time, and both gaps sit in their own code at this commit. Their offline-safe startup claim is one we can make more strongly than they can, because ours fails the build when it breaks and theirs is only a property of the code.
+Two things we do were not stated where a new reader looks: the import of Claude's installed plugin set, and partial installs with soft-dependency degradation.
 
 ## Scope and philosophy
 
@@ -525,73 +587,6 @@ Two smaller items do real damage in use. Uninstall deletes the plugin data direc
 
 The section "Where we are behind on our own terms" above carries the full self-reported list, including accepted residual risks.
 
-## Opportunities
-
-The cheapest wins here are positioning, not engineering. We are the only project that reads Claude's installed plugin set, and nobody claims migration as a headline, so that one costs the time it takes to write it down. Graceful degradation is the same kind of opening. Partial installs answer a real fear, that installing a plugin will fail wholesale, and their explicit non-goal means they cannot answer it without reversing a stated principle. Both projects promise offline safety, and only ours fails the build when the promise breaks, so the stronger version of their own claim is ours to make.
-
-On the build side, plugin user configuration is the standout. Their implementation cannot complete when a value is sensitive, so shipping the non-sensitive subset reuses `shared/vars.ts` and puts us ahead of them on an axis they built. Machine-readable output and stable exit codes unblock scripted use, which nothing we ship today supports. Their `>=24` Node floor shuts out the Node 20 and 22 installed base, and they cannot lower it without removing `node:sqlite`. The diagnostic registry is worth copying at the level of shape rather than system: stable codes with a closed remediation vocabulary slot into the closed status and reason sets we already maintain and gate.
-
-## Threats
-
-The serious one is distribution. Their `pi-enhanced` package ships the plugin host inside a one-install harness that promises the whole setup with no versions to coordinate. A user who adopts that harness gets a plugin host by default, runs no comparison, and never weighs product merit at all. We can lose without ever being evaluated, and no amount of component coverage answers that.
-
-Category capture is the slower version of the same problem. If "native plugin management for Pi" becomes the accepted name for this category, our position reads as a narrower compatibility shim rather than a peer. A related risk sits in security. If content-bound trust becomes what users expect from a plugin host, our install-time model turns into a stated deficiency rather than a simpler design, and their work there is genuine enough that we could not answer it quickly.
-
-Three more are worth tracking rather than acting on. Codex support compounds for them and not for us if those marketplaces grow. A solo maintainer with no review overhead ships fast, and thirty-one releases in three weeks is faster than a feature comparison suggests. And they maintain forks of the MCP adapter and subagents that we soft-depend on upstream, so if their forks lead and upstream lags, our degradation path gets worse through no action of ours.
-
-The last threat is the one that should keep us honest, because it is the easiest for them. Slash commands and partial installs are our two largest structural advantages, and both are stated non-goals rather than technical barriers. A change of mind removes both. Their `foreign-identity` module already retains the metadata that a commands implementation would need.
-
-### The nightmare scenario
-
-They add slash commands and partial installs, keep their trust and manager work, and the `pi-enhanced` harness becomes the default way Pi users acquire extensions. Our differentiation narrows to Claude installed-set import and a lower Node floor, and neither is visible at the moment a user picks a harness.
-
-The early warning signs are specific: any commit that adds a `commands/` convention scan, any edit to the explicit non-goals list in their `docs/COMPATIBILITY.md`, and any growth in `pi-enhanced` adoption relative to standalone `pi-plugins`.
-
-## Strategic implications
-
-### Build
-
-- Uninstall data disposition. It closes a data-loss path, and it is the smallest change here.
-- Plugin user configuration, non-sensitive subset first.
-- Update discovery and notices, with notification decoupled from automatic-update policy.
-- Machine-readable output and a stable exit-code vocabulary.
-
-### Accelerate
-
-- Positioning that names migration and graceful degradation. It costs writing time and answers the category-capture threat directly.
-- The doctor registry shape, because it reuses catalogs we already maintain and gate.
-
-### Deprioritize
-
-- Their SQLite, lease, and journal state machinery. The cautions section gives the evidence.
-- Codex compatibility, until the Codex marketplace population justifies it.
-- Execution sandboxing. Neither project has it, and no user is choosing on it today.
-
-### Differentiate or reach parity
-
-| Area                             | Stance            | Reason                                                |
-| -------------------------------- | ----------------- | ----------------------------------------------------- |
-| Component coverage               | Differentiate     | Their non-goals make this hard for them to answer     |
-| Partial installs and degradation | Differentiate     | Reversing it contradicts a stated principle of theirs |
-| Claude migration                 | Differentiate     | We have the capability already and do not claim it    |
-| Offline guarantees               | Differentiate     | Ours is enforced, theirs is conventional              |
-| Plugin user configuration        | Parity, then pass | Their sensitive-value path cannot complete            |
-| Automation surface               | Parity            | Table stakes for scripted use                         |
-| Diagnostics                      | Parity            | Adopt the shape, not the system                       |
-| Interactive manager              | Parity, later     | Highest visible impact, and milestone-sized           |
-| Trust model                      | Parity, later     | Real value, but it must ship with a continuity rule   |
-| Network hardening                | Do not chase      | No seam on our side, and no user is choosing on it    |
-| Codex support                    | Monitor           | Revisit when the marketplace population moves         |
-
-### Monitor
-
-- Any commit that adds a `commands/` convention scan to their tree.
-- Any change to the explicit non-goals list in their `docs/COMPATIBILITY.md`.
-- Growth of `pi-enhanced` downloads compared with standalone `pi-plugins`.
-- Whether they lower the Node floor by removing `node:sqlite`.
-- Whether a trust-revocation verb appears.
-- Their star and issue counts, as a reach signal independent of the bundle.
-
 ## Design patterns worth borrowing
 
 Each item below is a pattern rather than a feature, and each names the seam it would attach to on our side.
@@ -640,11 +635,11 @@ The size column carries the estimate made during the source review. Where that r
 | 7   | Content-bound trust grants                                     | Real security value, but it must ship together with a trust-continuity rule or every update breaks trust. Add the revoke verb that theirs lacks                                              | Milestone-sized | Our deterministic content-hash version derivation                                            |
 | 8   | An interactive terminal manager                                | Highest visible impact of any item here. Read their v0.1.2 to v0.1.5 changelog first: they rebuilt it three times                                                                            | Milestone-sized | The `@earendil-works/pi-tui` dependency we already carry, and `edge/completions/provider.ts` |
 | 9   | Portable project declaration and sync                          | A team-onboarding story that our configuration pair partly covers today but does not complete                                                                                                | Not stated      | `claude-plugins.json` and `claude-plugins.local.json`                                        |
-| 10  | Codex compatibility                                            | Strategic rather than urgent, and it roughly doubles the addressable marketplace population                                                                                                  | Not stated      | Not stated                                                                                   |
+| 10  | Codex compatibility                                            | Not urgent. It roughly doubles the number of marketplaces we can read                                                                                                                        | Not stated      | Not stated                                                                                   |
 
 Two rows carry a caution. On item 5, copy their packument, tarball, and no-lifecycle-scripts approach, and do not copy the SHA-512 absolutism that their own backlog flags as harmful. On item 8, read their v0.1.2 to v0.1.5 changelog before any design work, because they rebuilt the manager three times inside four minor releases.
 
-One recommendation sits outside the table, because it is not a build item and it carries no engineering cost: state the migration and degradation positions in our README and our package description. Both capabilities ship today. Neither is claimed. The positioning analysis explains why that omission helps a competitor whose frame turns missing Claude features into deliberate boundaries.
+One recommendation sits outside the table, because it is not a build item: state the migration and degradation capabilities in our README and our package description. Both ship today.
 
 ## Appendix A: headline metrics
 
@@ -842,11 +837,11 @@ Three claims in this document are UNVERIFIED. Nobody verified them against sourc
 2. The exact contents of their tab-completion provider. Reading their completion provider source at the pinned commit would settle it.
 3. Whether they expose LLM-callable tools equivalent to our two read-only tools. Reading their tool registration at the pinned commit would settle it.
 
-Re-cut this document when `@nklisch/pi-plugins` publishes a new minor version. Their release span at the time of writing is v0.1.0 to v0.3.5, from 2026-07-24 to 2026-08-08, so every claim here has a short shelf life.
+The section "December 2026 update" gives the state of each row.
 
 ## Appendix D: automation-surface scope decisions (2026-08-13)
 
-The "machine-readable output, stable exit codes, pagination" cluster in `## Where each one beats us` and recommendation #6/#11 in the two ranked tables above was followed up with a direct inspection of our own pinned `@earendil-works/pi-coding-agent`, to separate what is a genuine Pi convention from what `@nklisch/pi-plugins` built themselves with no more platform support than we have. The operator's decision: adopt only what Pi itself defines, and build no bespoke automation grammar. Recorded here so the reasoning survives past the conversation that produced it.
+The "machine-readable output, stable exit codes, pagination" cluster in recommendation #6 above, which was item 11 in the August summary, was followed up with a direct inspection of our own pinned `@earendil-works/pi-coding-agent`, to separate what is a genuine Pi convention from what `@nklisch/pi-plugins` built themselves with no more platform support than we have. The operator's decision: adopt only what Pi itself defines, and build no bespoke automation grammar. Recorded here so the reasoning survives past the conversation that produced it.
 
 **Adopted: structured output keyed by `ctx.mode`.** `ExtensionContext.mode: "tui" | "rpc" | "json" | "print"` (`dist/core/extensions/types.d.ts:208-213`) and `pi.appendEntry<T>(customType, data)` (`types.d.ts:923`) are both genuine, documented Pi conventions, confirmed present in our own pinned package. Tracked as backlog `MRO-01`.
 

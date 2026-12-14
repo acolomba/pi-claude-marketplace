@@ -3,12 +3,45 @@
 - **Analysis date:** 2026-08-10.
 - **Subject:** repository `zico20047/zmarketplace`, commit `3e727e5eb2f6ec4db74c4243e23093950181d02c`, package `zmarketplace` v0.7.8, MIT, author zico20047.
 - **Baseline:** `pi-claude-marketplace` v0.13.0, MIT.
-- **Since the baseline:** the extension now runs the system `git` instead of `isomorphic-git`, accepts SSH git addresses, and fetches git submodules (D-SG-01, D-SG-17, D-SG-36). The claims below about its git transport, SSH, and submodules describe v0.13.0.
+- **Updated:** 2026-12-13. The subject has not changed since the commit above. Read "December 2026 update" first.
+- **Since the baseline:** this project is at v0.24.0. The claims below about us describe v0.13.0, and many are out of date: [README.md](README.md) lists what we came to support since then. Among other things, the extension now runs the system `git` instead of `isomorphic-git`, accepts SSH git addresses, and fetches git submodules (D-SG-01, D-SG-17, D-SG-36).
 - **Path convention:** competitor paths are relative to their repository root. Our paths are relative to the root of this repository.
 - **Snapshot rule:** every claim about `zmarketplace` describes that one commit. A later release can differ.
 - **Market signals:** the counts in the competitor overview come from the GitHub and npm APIs, queried on 2026-08-10 for the 30-day window that ends 2026-08-09.
 - **UNVERIFIED items:** three claims in this document carry the mark UNVERIFIED. Nobody verified them against source. Do not rely on them.
-- **Decision this informs:** whether to compete, to ignore, or to integrate.
+- **Decision this informs:** whether to build the same thing, to leave it alone, or to integrate.
+
+## December 2026 update
+
+Checked on 2026-12-13. The head of the repository is still commit `3e727e5` (2026-07-18), so there are no commits and no releases in about five months. The whole history of the project is four days: 45 commits and 10 npm versions between 2026-07-14 and 2026-07-18.
+
+### What did not change
+
+| Question                                        | Answer                                                                               |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| A Pi install path for Claude plugins            | Still none. `src/registries/claude.ts:71` still emits `claude plugin install <name>` |
+| The audit that reports a scan that never ran    | Not fixed                                                                            |
+| The three registries that return nothing        | Not fixed in code. Their behavior today was not run, so it is UNVERIFIED             |
+| The remote field that reaches a shell unchecked | Not fixed                                                                            |
+
+### Signals
+
+| Signal                 | August 2026 | December 2026 |
+| ---------------------- | ----------- | ------------- |
+| npm downloads, 30 days | 1,741       | 236           |
+| GitHub stars           | 1           | 3             |
+
+### The recommendations, in December 2026
+
+| #    | Recommendation                                              | State                                                                                                       |
+| ---- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 1, 2 | A pull request for a Pi install path, and the defect report | No longer apply. Nobody is there to merge a pull request                                                    |
+| 3    | A `search` verb over added marketplaces                     | Open, with no backlog item. `list` filters and the `browse` picker exist. Claude Code has no search command |
+| 4    | Pre-install disclosure of writes, hooks, and MCP servers    | Partly closed. `info` and `fetch` show a plugin's components before an install                              |
+| 5    | `search` over the two Anthropic catalogs without an add     | Open, with no backlog item                                                                                  |
+| 6    | A check that our npm keywords show us in their index        | Not done, and no longer useful                                                                              |
+
+The integration case below is kept as written. It no longer applies while the repository is inactive.
 
 ## Executive summary
 
@@ -18,7 +51,7 @@ It never reads a Claude plugin manifest and never translates a component. It wri
 
 The correct classification is **complement**, not competitor. They own discovery and evaluation. We own installation and translation. The two products sit at different stages of one funnel, and neither does the job of the other at this commit.
 
-The most interesting finding here is a broken seam rather than a competitive threat. Their Claude adapter already indexes 2,575 plugins from the two Anthropic catalogs (`src/registries/claude.ts:8-11`). Their installed-package detector already reads the `settings.json` file of Pi (`src/core/installed.ts:42-51`). But a user who selects a plugin from the Claude marketplace gets an install menu with `claude plugin install npm:<name>` and no Pi option (`src/index.ts:229`). A Pi user can find 2,575 Claude plugins in that tool and install none of them into Pi. We are the missing path. One entry in their ecosystem loop connects the two products.
+The most interesting finding here is a broken seam. Their Claude adapter already indexes 2,575 plugins from the two Anthropic catalogs (`src/registries/claude.ts:8-11`). Their installed-package detector already reads the `settings.json` file of Pi (`src/core/installed.ts:42-51`). But a user who selects a plugin from the Claude marketplace gets an install menu with `claude plugin install npm:<name>` and no Pi option (`src/index.ts:229`). A Pi user can find 2,575 Claude plugins in that tool and install none of them into Pi. We are the missing path. One entry in their ecosystem loop connects the two products.
 
 Their engineering has real quality in small places. The product has zero runtime dependencies across 2,459 lines of source. Every `fetch` call carries a timeout. `Promise.allSettled` isolates a dead registry, so one failure never breaks a search. Their tar reader guards against gzip bombs before decompression. Their source scanner precomputes line offsets, after a naive version blocked their CI for 46 minutes (`src/core/audit.ts:64-79`).
 
@@ -28,7 +61,7 @@ Three of their seven registries return nothing today. The Smithery endpoint answ
 
 The project is quiet. The last commit is 2026-07-18 and the last npm publish is 2026-07-17. That is more than three weeks with no activity. Registry adapters are the code that decays first when upstream APIs move.
 
-The action here is integration rather than a build plan. We must build one thing for ourselves: a discovery surface. We have none today, and this competitor is the evidence that the gap matters.
+The action here is integration rather than a build plan. We must build one thing for ourselves: a discovery surface. We have none today, and this project is the evidence that the gap matters.
 
 ## Classification: complement
 
@@ -367,50 +400,7 @@ What each side gains is asymmetric but real. They gain a working Pi install path
 
 Two risks come with this. Their project is dormant, so a pull request can sit unmerged for a long time. Their audit also runs against the plugin before the handoff, and a green verdict on an unscanned Claude plugin attaches our name to a false assurance. Both facts shape how we approach them rather than whether we do. A fix for the `deepScanned` flag is a two-line change that we can offer in the same pull request.
 
-Competition instead of integration is the weaker option. A cross-ecosystem search means maintenance of six registry adapters, against APIs that already broke three of theirs in less than a month, to serve five ecosystems that we do not support.
-
-## Opportunities and threats
-
-The opportunity is asymmetric and cheap. Two pull requests against a dormant repository connect their index to our installer and correct the audit flag that misreports Claude plugins. Neither is our code to maintain afterward.
-
-The second opportunity is ours alone to build: a discovery surface for the Claude marketplaces that we already read. We hold the parsed manifests in `domain/manifest-cache.ts` and a completion cache already. A `search` verb over added marketplaces, and optionally over the two Anthropic catalogs, is a small feature against machinery that we own. Their existence is the evidence that the gap matters.
-
-The third is pre-install disclosure, which means a statement rather than a scanner. State what the plugin writes, which hooks it registers on which events, and which MCP servers it launches, all derived from resolver output that we already compute. That answers the question their audit tries to answer, and it answers from facts rather than from pattern matches.
-
-The threats section is short because there is little to put in it. This project does not install Claude plugins, holds no state, has one star, and last shipped 24 days ago. It cannot displace us, and it shows no sign of an attempt.
-
-Two second-order risks still need tracking. If discovery becomes the entry point for agent packages, the owner of discovery steers the install choice, and that surface offers Pi users no Claude path today. Their audit also renders a verdict on our package whenever a user asks. On current weights that verdict is critical, and their CLI refuses the install. Neither risk is about their product beating ours. Both are about their product describing ours to a user.
-
-## Strategic implications
-
-### Build
-
-Build a `search` verb over added marketplaces, ranked and filterable, that reuses the manifest cache. Then build pre-install disclosure from the resolver: writes, hooks, and MCP servers, stated before the install runs.
-
-### Accelerate
-
-Nothing on their account. The discovery gap was worth a fix before this competitor existed. They are evidence, not a deadline.
-
-### Deprioritize
-
-Deprioritize a cross-ecosystem index. Maintenance of six registry adapters, to serve five hosts we do not support, is the wrong trade, and three of their seven adapters are already broken. Deprioritize a source scanner built on regular expressions, for the reasons in the defects section.
-
-### Differentiate or reach parity
-
-| Area                      | Stance        | Reason                                                           |
-| ------------------------- | ------------- | ---------------------------------------------------------------- |
-| Claude plugin translation | Differentiate | They do none of it and do not try                                |
-| Transactional install     | Differentiate | No comparable machinery exists on their side                     |
-| Claude migration          | Differentiate | Still unclaimed by anyone in this market                         |
-| Discovery and search      | Parity        | We have nothing, and the gap blocks first use                    |
-| Pre-install disclosure    | Differentiate | Answer their question from facts rather than regular expressions |
-| Cross-ecosystem reach     | Do not chase  | Five of six hosts are outside our scope                          |
-| Heuristic source scanning | Do not chase  | Their own weights invert the signal                              |
-| Interactive selection UI  | Parity, later | Milestone-sized, and tracked in the pi-plugins analysis          |
-
-### Monitor
-
-Monitor whether they publish again. Twenty-four days of silence in a tree of registry adapters is the signal that matters most. Monitor whether a Pi install option appears for `claude`-sourced results, and whether the `deepScanned` flag is corrected. Monitor whether their installed-package detector grows to read Claude plugin state, which moves the classification from complement toward adjacent. Monitor whether any Pi-facing discovery surface, theirs or another, gains real adoption.
+A cross-ecosystem search of our own is the weaker option. It means maintenance of six registry adapters, against APIs that already broke three of theirs in less than a month, to serve five ecosystems that we do not support.
 
 ## Prioritized recommendations
 
