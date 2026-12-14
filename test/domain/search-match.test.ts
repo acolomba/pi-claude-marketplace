@@ -239,6 +239,45 @@ describe("rankMatch", () => {
     assert.deepStrictEqual(searchRank, expectedRank);
   });
 
+  for (const { label, term, unit, rank } of [
+    {
+      label: "a letter and a combining mark",
+      term: "a",
+      unit: `a${String.fromCodePoint(0x301)}`,
+      rank: { nameMatches: 0, wholeWordMatches: 0 },
+    },
+    { label: "one letter", term: "a", unit: "a", rank: { nameMatches: 0, wholeWordMatches: 0 } },
+    {
+      label: "a letter, a combining mark, the term, and a space",
+      term: "a",
+      unit: `b${String.fromCodePoint(0x301)}a `,
+      rank: { nameMatches: 0, wholeWordMatches: 0 },
+    },
+    {
+      label: "a combining mark searched for as the term",
+      term: String.fromCodePoint(0x301),
+      unit: String.fromCodePoint(0x301),
+      rank: { nameMatches: 0, wholeWordMatches: 1 },
+    },
+  ]) {
+    test(`RANK-03: a whole-word check costs the same at any position in 200,000 repeats of ${label}`, () => {
+      // arrange
+      const expectedRank: SearchRank = rank;
+      const description = unit.repeat(200_000);
+      const started = performance.now();
+
+      // act
+      const searchRank = rankMatch([term], "x", description);
+
+      // assert
+      const withinFiveSeconds = performance.now() - started < 5_000;
+      assert.deepStrictEqual(
+        { searchRank, withinFiveSeconds },
+        { searchRank: expectedRank, withinFiveSeconds: true },
+      );
+    });
+  }
+
   test("RANK-02: a substring in the name beats a whole word in the description", () => {
     // arrange
     const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 0 };

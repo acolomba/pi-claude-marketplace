@@ -6,17 +6,47 @@ import { compareNames } from "../shared/compare-name-scope.ts";
 
 import type { Scope } from "../shared/types.ts";
 
-// RANK-03: a word character is a Unicode letter or number. A combining mark
-// belongs to the character it follows: the text before an occurrence ends in
-// a word when it ends in a letter or number and any marks after it, so a mark
-// after a space or an emoji joins no word. A mark right after an occurrence
-// sits on the occurrence's last character, so it continues the word. The two
-// patterns read the whole code point next to an occurrence, so an astral
-// letter is never split into surrogates. No pattern is ever built from a term.
-// The alternation is deliberate: V8 misses an astral letter at the end of the
-// text for the class form `[\p{L}\p{N}]$`.
-const ENDS_WITH_WORD_CHARACTER = /(?:\p{L}|\p{N})\p{M}*$/u;
+// RANK-03: a word character is a Unicode letter or number, and a combining
+// mark belongs to the character it follows. The text before an occurrence
+// ends in a word when it ends in a letter or number and any marks after it,
+// so a mark after a space or an emoji joins no word. The text after an
+// occurrence starts a word when it starts with a letter, number, or mark, so
+// a mark right after an occurrence makes it a substring, even after an emoji
+// term (an emoji before U+FE0F).
+// Each check reads only the code points next to the occurrence, never the
+// whole text on either side, so a scan costs time in proportion to the length
+// of the text, not its square. A surrogate pair is one code point only when
+// both halves lie on one side of the occurrence. No pattern is ever built
+// from a term. The alternation is deliberate: V8 misses an astral letter at
+// the end of the text for the class form `[\p{L}\p{N}]$`.
+const LETTER_OR_NUMBER = /^(?:\p{L}|\p{N})$/u;
+const MARK = /^\p{M}$/u;
+const LAST_CODE_POINT = /.$/su;
 const STARTS_WITH_WORD_CHARACTER = /^(?:\p{L}|\p{N}|\p{M})/u;
+
+// The last code point of `text.slice(0, end)`, or "" at the start of the
+// text. The two code units before `end` always hold all of it.
+function codePointBefore(text: string, end: number): string {
+  return LAST_CODE_POINT.exec(text.slice(Math.max(0, end - 2), end))?.[0] ?? "";
+}
+
+// The walk reads only the run of marks right before the occurrence and the
+// one code point before that run.
+function endsInWord(text: string, at: number): boolean {
+  let end = at;
+  let character = codePointBefore(text, end);
+  while (MARK.test(character)) {
+    end -= character.length;
+    character = codePointBefore(text, end);
+  }
+
+  return LETTER_OR_NUMBER.test(character);
+}
+
+// The two code units at `at` always hold the whole first code point after it.
+function startsWord(text: string, at: number): boolean {
+  return STARTS_WITH_WORD_CHARACTER.test(text.slice(at, at + 2));
+}
 
 /** RANK-02 / RANK-03: how many terms match best in the name, and as a whole word. */
 export interface SearchRank {
@@ -36,7 +66,9 @@ type FieldMatch = "none" | "substring" | "whole word";
 // Any whole-word occurrence makes the field a whole-word match, so the scan
 // tests every occurrence, overlapping ones included. `indexOf` finds an empty
 // term again at the end of the text, so the scan stops when a find does not
-// move forward.
+// move forward. The check after an occurrence runs first: inside a run of
+// marks only the last occurrence of a term made of marks reaches the walk
+// back, so the scan of such a run stays linear.
 function fieldMatch(text: string, term: string): FieldMatch {
   let found: FieldMatch = "none";
   for (
@@ -44,10 +76,7 @@ function fieldMatch(text: string, term: string): FieldMatch {
     at >= from;
     from = at + 1, at = text.indexOf(term, from)
   ) {
-    if (
-      !ENDS_WITH_WORD_CHARACTER.test(text.slice(0, at)) &&
-      !STARTS_WITH_WORD_CHARACTER.test(text.slice(at + term.length))
-    ) {
+    if (!startsWord(text, at + term.length) && !endsInWord(text, at)) {
       return "whole word";
     }
 
