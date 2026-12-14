@@ -283,6 +283,8 @@ Phases with standard patterns (skip research-phase):
 
 ### Pi and companion gaps with drafted upstream requests
 
+Superseded for Pi by D-RG-02 (2026-12-14): the project works within Pi's feature set and drafts no request to Pi. Items 1, 2, and 7 stay only as a record of the missing Pi APIs. Items 3 to 6 name companion gaps and keep their requests.
+
 Only these are blockers. Each names the missing API.
 
 1. **Pi: a tool call from an event handler (closes the built-in half of C1).** Missing: `executeTool(name, args, { signal })` on `ExtensionAPI` or `ExtensionContext`. In Pi 1.9.1 and 1.10.0 it exists only on `ExtensionToolContext` (`types.d.ts:295-306`). Draft: "Extensions that run Claude Code `mcp_tool` hooks need to call an MCP tool from an event handler, not from a tool's `execute()`. Please expose `executeTool` on `ExtensionContext`, or add a built-in MCP call method, with the same validation, hooks, and permission checks, and a re-entrancy rule for a call made inside a `tool_call` handler."

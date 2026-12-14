@@ -13,7 +13,7 @@
 
 1. Shipped, with a cucumber scenario that fails without the change.
 2. Closed by a recorded decision with an ID in `.planning/PROJECT.md`.
-3. Closed as a named Pi or companion gap: the exact missing API, the report the user sees for it, and a drafted upstream request under `.planning/upstream/`.
+3. Closed as a named Pi or companion gap: the exact missing API and the report the user sees for it. A companion gap (pi-subagents, pi-mcp-adapter) also gets a drafted upstream request under `.planning/upstream/`. A Pi gap gets none: the project works within Pi's feature set and proposes no change to Pi itself (D-RG-02).
 
 A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a state 3 reason. It is a question for the maintainer.
 
@@ -45,7 +45,7 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 - [ ] **HEVT-01**: A `PostModelSwitch` hook runs after the session model changes, on Pi's `model_select` event, for each source that Pi reports. A source that Claude Code has and Pi never reports (a restore on resume, if the phase finds no emitter) closes as a named Pi gap. Its stdin carries `from_model`, `to_model`, `requested_model`, and `source`, and the fields that Pi cannot supply are omitted by a recorded rule. A plugin that declares the event is no longer partial for it.
 - [ ] **HEVT-02**: The matcher of a `PostModelSwitch` hook follows a recorded rule from a Pi model id to the name that Claude Code matches. A matcher that this rule can never satisfy is reported at install and never fails to run in silence. The rule is per discuss (HKMS-01).
 - [ ] **HEVT-03**: Text that a `PostModelSwitch` hook returns (`additionalContext` or plain output) reaches the model with the next request, and after several switches only the last target's text is sent, as in Claude Code 2.1.346.
-- [ ] **HEVT-04**: `PreModelSwitch` closes as a named Pi gap: Pi has no event before a model change that a handler can cancel. The plugin reports the event as unsupported, and the upstream request is drafted.
+- [ ] **HEVT-04**: `PreModelSwitch` closes as a named Pi gap: Pi has no event before a model change that a handler can cancel. The plugin reports the event as unsupported. No request to Pi is drafted (D-RG-02).
 - [ ] **HEVT-05**: A `SubagentStart` hook runs when a pi-subagents child starts, in each run kind that gives a signal. Its stdin carries `agent_id` and `agent_type`, and its `additionalContext` reaches the child before the child's first prompt where the run kind allows it.
 - [ ] **HEVT-06**: A `SubagentStop` hook runs when a pi-subagents child finishes. Its stdin carries `agent_id`, `agent_type`, `stop_hook_active`, and, where a source exists, `last_assistant_message` and `agent_transcript_path`. A block keeps the child running in each run kind that allows it.
 - [ ] **HEVT-07**: Each subagent run fires each of the two events exactly once, whether the parent session or the child dispatches it. A run kind with no signal, or with no way to block, closes as a named pi-subagents gap with a drafted request, and `docs/hooks-compatibility.md` lists it.
@@ -67,7 +67,7 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 - [ ] **HTYP-04**: The network use of an `http` hook has a decision row under NFR-5, and one sanctioned request module under the `fetch-chokepoint` rule. The URL allowlist has a recorded home, a recorded default when it is absent, and a recorded rule for redirects, for private and loopback addresses, and for a run with no user present. A refused request names the reason. **[decision]**
 - [ ] **HTYP-05**: A `prompt` hook sends its prompt, with the hook input in place of `$ARGUMENTS`, to a model, and reads the answer `{ok, reason, impossible}`. `ok: false` acts for each event as in Claude Code, `continueOnBlock` included. The model for the call, in a main session and in a pi-subagents child, follows a recorded rule, and the call has its place in the network policy. **[decision]**
 - [ ] **HTYP-06**: An `agent` hook runs its prompt as a pi-subagents child with a limited tool set and reads the same answer. What pi-subagents cannot give (the turn limit, for example) closes as a named gap with a drafted request. Without pi-subagents, the hook is reported as unsupported. **[decision]**
-- [ ] **HTYP-07**: An `mcp_tool` hook calls the named tool of the named plugin server on each route that lets an extension call an MCP tool, and reads the answer as Claude Code does. A route with no such call (Pi's built-in MCP at 1.9.1) closes as a named Pi gap with a drafted request, and the plugin reports the hook as unsupported under that implementation. **[research]**
+- [ ] **HTYP-07**: An `mcp_tool` hook calls the named tool of the named plugin server on each route that lets an extension call an MCP tool, and reads the answer as Claude Code does. A route with no such call (Pi's built-in MCP at 1.9.1) closes as a named Pi gap with no request to Pi (D-RG-02), and the plugin reports the hook as unsupported under that implementation. **[research]**
 - [ ] **HTYP-08**: A child session that a hook or a skill starts cannot start further children without limit. The child carries a marker, and a recorded depth limit stops the chain with a notice.
 
 ### Skill and command frontmatter at run time (FMRUN)
@@ -89,7 +89,7 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 ### Records and open rows (GAPS)
 
 - [ ] **GAPS-01**: Every requirement above ends in one of the three closing states, and the milestone summary lists each requirement that did not ship, with its decision ID or its named gap. The milestone audit fails on a requirement with no state.
-- [ ] **GAPS-02**: Each drafted upstream request is a file under `.planning/upstream/` that names the project (Pi, pi-subagents, or pi-mcp-adapter), the missing API, and the capability it unblocks.
+- [ ] **GAPS-02**: Each drafted upstream request is a file under `.planning/upstream/` that names the companion (pi-subagents or pi-mcp-adapter), the missing API, and the capability it unblocks. No file there names Pi itself (D-RG-02).
 - [ ] **GAPS-03**: The compatibility documents describe what ships: `docs/hooks-compatibility.md` (events, handler types, matchers, sources), `docs/env-vars.md`, `docs/research/claude-hooks-vs-pi-events.md` (the `model_select` and pi-subagents statements that SAEVT-01 and HKMS-01 name), the skill and command frontmatter tables, the READMEs, and `docs/output-catalog.md` for each new or removed message.
 - [ ] **GAPS-04**: The BACKLOG entries that this milestone closes or changes say so (SAEVT-01, HKMS-01, HOOKMERGE-01, HOOKENV-01, AGTMEM-01, SKILLMODEL-01), and the two Claude Code events found outside the scope (`Interrupt` and `PreSkillShellCommand`) each have an entry.
 - [ ] **GAPS-05**: A companion floor that a capability raises is raised in every place that names it (`package.json`, the lock, `test/integration/optional-peer-suite-versions.json`, the documents, AGENTS.md), by an amendment of D-CPR-01 or D-CPR-02.
@@ -178,4 +178,4 @@ Filled by the roadmap.
 ---
 
 _Requirements defined: 2026-12-14_
-_Last updated: 2026-12-14 after the roadmap mapped each requirement to a phase_
+_Last updated: 2026-12-14 after D-RG-02 removed the drafted requests to Pi itself_

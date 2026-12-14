@@ -107,6 +107,10 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
   `.agents/skills/claude-code-compat-research`, before a scenario pins them.
   The backlog designs HKMS-01 and SAEVT-01 are stale, so their dispositions
   are only hypotheses.
+- **Pi's feature set (D-RG-02).** The project works within what Pi offers.
+  No phase proposes a change to Pi itself or drafts a request to Pi. A gap
+  in Pi closes with the missing API named and the report the user sees. A
+  gap in a companion still gets a drafted request.
 - **Closing states.** Every requirement ends in one of the three states of
   REQUIREMENTS.md. A project rule (NFR-5, a rule-pack chokepoint, the choice
   of runner) is never a state 3 reason. It is a question for the maintainer.
@@ -189,7 +193,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
   1. When the session model changes, a `PostModelSwitch` hook runs for each source that Pi reports. Its stdin carries `from_model`, `to_model`, `requested_model`, and `source`, a field that Pi cannot supply is left out by the recorded rule, and a plugin that declares the event is no longer partial for it (HEVT-01).
   2. A `PostModelSwitch` matcher matches through the recorded rule from a Pi model id to Claude Code's name. A matcher that the rule can never satisfy is reported at install (HEVT-02).
   3. Text that the hook returns, as `additionalContext` or as plain output, reaches the model with the next request. After several switches, only the last target's text is sent (HEVT-03).
-  4. A plugin that declares `PreModelSwitch` reports the event as unsupported. That event, and any model-change source that Pi never reports, is a named Pi gap with a drafted request under `.planning/upstream/` (HEVT-01, HEVT-04).
+  4. A plugin that declares `PreModelSwitch` reports the event as unsupported. That event, and any model-change source that Pi never reports, is a named Pi gap with no request to Pi (D-RG-02; HEVT-01, HEVT-04).
   5. Each behavior has a cucumber scenario that fails without the change.
 **Plans**: TBD
 
@@ -298,7 +302,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 **Decision first**: Yes. Do skill frontmatter `hooks` ship? If so, does the model's read of a `SKILL.md` file (the `edge/skill-read.ts` signal) count as an invocation? The signal exists but is imprecise.
 **Research first**: Yes. What does Claude Code do with a skill's hooks on `/reload`, `/clear`, and `/resume`, and which trust rule applies? The docs changed since 2.1.322.
 **Research flag**: Yes. SUMMARY.md: the `/reload` rule, trust, and the start signal.
-**Notes**: The phase reuses Phase 2's `parseHooksValue` and adds a session overlay to `HooksRuntime`. If the read signal is rejected, the missing Pi event for a skill that the model loads is part of FMRUN-08's named gap, drafted in Phase 17. If declined, FMRUN-06 closes in state 2.
+**Notes**: The phase reuses Phase 2's `parseHooksValue` and adds a session overlay to `HooksRuntime`. If the read signal is rejected, the missing Pi event for a skill that the model loads is part of FMRUN-08's named gap, recorded in Phase 17. If declined, FMRUN-06 closes in state 2.
 **Success Criteria** (what must be TRUE):
   1. The decision is recorded with an ID before the plan, and FMRUN-06 closes in one of the three states of REQUIREMENTS.md.
   2. If accepted: when the user types a skill, or the model runs it through the `run_plugin_command` tool, the skill's frontmatter hooks become active and stay active until the session ends or is replaced.
@@ -366,7 +370,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 **Success Criteria** (what must be TRUE):
   1. A research report names each route with its evidence, and HTYP-07 closes in the state that the evidence gives.
   2. On each route that the evidence confirms, an `mcp_tool` hook calls the named tool of the named plugin server, and its answer acts as in Claude Code.
-  3. Under an MCP implementation with no route (Pi's built-in MCP at 1.9.1), the plugin reports the hook as unsupported, and a drafted request under `.planning/upstream/` names the missing Pi API.
+  3. Under an MCP implementation with no route (Pi's built-in MCP at 1.9.1), the plugin reports the hook as unsupported, and the named Pi gap states the missing Pi API with no request to Pi (D-RG-02).
   4. Each behavior has a cucumber scenario, under both MCP profiles, that fails without the change.
 **Plans**: TBD
 
@@ -382,7 +386,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 **Success Criteria** (what must be TRUE):
   1. If the research confirms the field at the floor, a plugin agent with `memory: user` or `memory: project` installs with the memory field of pi-subagents and a path for each agent. Otherwise AGFD-01 closes as a named gap. `memory: local` closes as a named gap or a recorded decision (AGFD-01).
   2. `maxTurns` and `isolation` each close in one of the three states of REQUIREMENTS.md, and install reports each field that it drops, as today (AGFD-02).
-  3. Each translated field has a cucumber scenario that fails without the change, and each named gap has a drafted request under `.planning/upstream/`.
+  3. Each translated field has a cucumber scenario that fails without the change, and each named pi-subagents gap has a drafted request under `.planning/upstream/`.
 **Plans**: TBD
 
 #### Phase 16: Hooks for a Typed Shell Line
@@ -408,11 +412,11 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 **Decision first**: Yes. The heal path for plugins that an earlier release installed without their declared hooks: an update, a reinstall, or `reset` after a generation change under GEN-01 (which makes every user run `reset`). One decision covers every admission change of Phases 2, 3, 4, and 9 to 14 (HSRC-06).
 **Research first**: No.
 **Research flag**: No.
-**Notes**: FMRUN-08 maps here, not to Phase 5: each phase that honors a field removes its own warning, and this phase checks the whole set once the decisions of Phases 7, 8, and 10 are known. It also files the Pi gap for the model's own read of a skill file, which depends on Phase 10's start-signal decision. The phase runs one combined documentation pass and a real-Pi check of the skill-setting restore paths, and of `http` hooks if Phase 11 accepted them.
+**Notes**: FMRUN-08 maps here, not to Phase 5: each phase that honors a field removes its own warning, and this phase checks the whole set once the decisions of Phases 7, 8, and 10 are known. It also records the Pi gap for the model's own read of a skill file, which depends on Phase 10's start-signal decision. The phase runs one combined documentation pass and a real-Pi check of the skill-setting restore paths, and of `http` hooks if Phase 11 accepted them.
 **Success Criteria** (what must be TRUE):
   1. A plugin that an earlier release installed without its declared hooks gets them through the recorded command, and the README and `docs/hooks-compatibility.md` name that command (HSRC-06).
   2. Install warns for each skill and command field that the extension does not honor, and for no field that it honors. What cannot apply when the model reads a skill file itself is a named Pi gap that extends SKILLMODEL-01 (FMRUN-08).
-  3. Every requirement has a closing state, and the milestone summary lists each requirement that closed in state 2 or 3 with its decision ID or its named gap. Each drafted request is a file under `.planning/upstream/` that names the project, the missing API, and the capability it unblocks (GAPS-01, GAPS-02).
+  3. Every requirement has a closing state, and the milestone summary lists each requirement that closed in state 2 or 3 with its decision ID or its named gap. Each drafted request is a file under `.planning/upstream/` that names the companion, the missing API, and the capability it unblocks, and no file there names Pi itself (D-RG-02; GAPS-01, GAPS-02).
   4. `docs/hooks-compatibility.md`, `docs/env-vars.md`, `docs/research/claude-hooks-vs-pi-events.md`, the skill and command frontmatter tables, the READMEs, and `docs/output-catalog.md` describe what the milestone delivered. The BACKLOG entries SAEVT-01, HKMS-01, HOOKMERGE-01, HOOKENV-01, AGTMEM-01, and SKILLMODEL-01 say how they closed or changed, and `Interrupt` and `PreSkillShellCommand` each have an entry (GAPS-03, GAPS-04).
   5. A companion floor that a capability raised is raised in `package.json`, the lock, `test/integration/optional-peer-suite-versions.json`, the documents, and `AGENTS.md`, by an amendment of D-CPR-01 or D-CPR-02 (GAPS-05).
 **Plans**: TBD
