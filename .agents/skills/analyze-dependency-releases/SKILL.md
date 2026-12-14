@@ -26,7 +26,7 @@ Report what changed in our runtime dependencies since the versions we declare, m
 
 The Pi packages share one repository and one release train, so one clone and one tag range serve all three. If a tag in the range is missing, check the repository's tag names (`git tag --list`) before you conclude anything.
 
-The range of each package is (floor, target\]. Also note the version that `node_modules` holds and, for the optional peers, the version that `test/integration/optional-peer-suite-versions.json` pins. CI tests the floor, so a break that only the latest release has does not show up in CI.
+The range of each package is (floor, target\]. Also note the version that `node_modules` holds and, for the optional peers, the version that `test/integration/optional-peer-suite-versions.json` pins. Pull request CI tests the floor, so a break that only the latest release has does not show up there. The weekly Pi canary (`.github/workflows/canary-pi.yml`) tests the latest release of each package.
 
 Our ranges have no upper bound, so a user can run any release in the range, not only the floor or the latest. A release in the middle of the range that breaks us is a real finding even when a later release fixes it: the floor then has to skip it.
 

@@ -93,8 +93,7 @@ Ordered by how directly each one bears on a Claude plugin that a user installs t
 13. Managed-settings control of plugins and of MCP servers. `[S]` `[D]`
 14. Its own project approval step. `[S]`
 15. A `/hooks` view of each resolved hook and its source. `[S]`
-16. A weekly CI run against the newest Pi. `[S]`
-17. The items in [Outside our scope](pi-code-areas.md#16-outside-our-scope).
+16. The items in [Outside our scope](pi-code-areas.md#16-outside-our-scope).
 
 ## What we do that pi-code does not
 
@@ -168,7 +167,7 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 | PC-18 | Managed-settings control of plugins                              | FORCEREMOVE-01, MKTNAME-01 | Yes                        | A scope decision: managed settings are Claude Code files                | M    |
 | PC-19 | Plugin output styles                                             | None                       | Yes, a component kind      | A prompt seam, a place for the active choice, and a command to choose   | M    |
 | PC-20 | Ask for project trust at the point of use                        | PITRUSTPATHS-01            | Not applicable             | A decision to use `ProjectTrustStore` from the Pi peer                  | M    |
-| PC-21 | A scheduled CI run against the newest Pi and companions          | None                       | Not applicable             | Nothing                                                                 | S    |
+| PC-21 | A scheduled CI run against the newest Pi and companions          | None                       | Not applicable             | Nothing. Done in `.github/workflows/canary-pi.yml`                      | S    |
 | PC-22 | A test and a README note for pi-code beside this extension       | None                       | Not applicable             | Nothing                                                                 | S    |
 | PC-23 | Expansion on the model's skill path through a tool               | SKILLMODEL-01              | Yes                        | A decision to move plugin skills out of Pi's skill loader, or beside it | L    |
 
@@ -200,7 +199,7 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 
 **PC-20, trust at the point of use.** Read `internal/project-approval.ts` in full before the discussion. The open question is whether `ProjectTrustStore` and `hasTrustRequiringProjectResources` are a stable part of the Pi peer.
 
-**PC-21, a Pi canary.** The cheapest item here, and it guards our most common class of break. Our version must also install the newest pi-subagents, pi-mcp-adapter, and workflow engine, because those are the peers that move under us.
+**PC-21, a Pi canary.** The cheapest item here, and it guards our most common class of break. Done after this analysis: `.github/workflows/canary-pi.yml` runs each Monday against the newest Pi packages and the newest pi-subagents, pi-mcp-adapter, and workflow engine, because those are the peers that move under us. It runs the type check and the integration, behavioral, and pinned e2e tests, and not the whole gate. A red run gates no pull request and no release.
 
 **PC-23, a skill tool.** The largest change in this list. It closes SKILLMODEL-01 and gives the Claude Code skill name. It also changes how the model finds plugin skills, and it must be weighed against Pi's own skill listing.
 

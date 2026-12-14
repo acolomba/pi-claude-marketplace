@@ -70,7 +70,7 @@ Each line ends with where the item stands for us. "Out of scope" refers to the s
 
 ### `pi-code`
 
-The full list of 17 items, with source lines, is in [pi-code.md](pi-code.md).
+The full list of 16 items, with source lines, is in [pi-code.md](pi-code.md).
 
 - Hook handler types `http`, `prompt`, `agent`, and `mcp_tool`: HOOK-20 covers two of them.
 - `SubagentStart` and `SubagentStop`: SAEVT-01. `PostModelSwitch`: HKMS-01. `Notification` with `idle_prompt`: no item.
