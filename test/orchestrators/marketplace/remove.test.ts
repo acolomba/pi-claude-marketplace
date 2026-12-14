@@ -449,6 +449,55 @@ test("invalidates committed full removal after persistence and before data hygie
   notification.verifyInteractions();
 });
 
+test("SIDX-03: marketplace remove deletes the marketplace's search index", async (testContext) => {
+  // arrange
+  const { cwd, locations } = await projectCase(testContext);
+  const marketplace = "indexed-remove";
+  await seedMarketplace(locations, {
+    cwd,
+    name: marketplace,
+    source: pathSource("./indexed-remove"),
+    plugins: { tool: pluginRecord() },
+  });
+  await saveConfig(
+    locations.baseConfigJsonPath,
+    {
+      schemaVersion: 1,
+      marketplaces: { [marketplace]: { source: "./indexed-remove" } },
+      plugins: { [`tool@${marketplace}`]: { enabled: true } },
+    },
+    locations.scopeRoot,
+  );
+  const indexFile = await locations.searchIndexFile(marketplace);
+  await mkdir(path.dirname(indexFile), { recursive: true });
+  await writeFile(indexFile, "{}");
+  const notification = notificationBoundary(1);
+  const cascade: typeof cascadeUnstagePlugin = () =>
+    Promise.resolve({ ok: true, dropped: emptyDropped() });
+
+  // act
+  const outcome = await removeMarketplace({
+    completionCache: createCompletionCache(),
+    ctx: notification.ctx,
+    run: notification.run,
+    name: marketplace,
+    scope: "project",
+    cwd,
+    cascade,
+  });
+
+  // assert
+  assert.strictEqual(outcome, undefined);
+  assert.strictEqual(await pathExists(indexFile), false);
+  assert.deepStrictEqual(notification.calls, [
+    {
+      message:
+        "● indexed-remove [project] (removed)\n  ○ tool (uninstalled)\n\n/reload to pick up changes",
+    },
+  ]);
+  notification.verifyInteractions();
+});
+
 test("invalidates a partial removal while retaining failed plugin data", async (testContext) => {
   // arrange
   const { cwd, locations } = await projectCase(testContext);

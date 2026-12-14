@@ -76,6 +76,7 @@ import {
 import { loadConfig } from "../../persistence/config-io.ts";
 import { deleteMarketplaceConfigEntryWithCascade } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { searchIndexStore } from "../../persistence/search-index-io.ts";
 import { loadState, type ExtensionState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage, MarketplaceNotFoundError, StateLockHeldError } from "../../shared/errors.ts";
@@ -1177,7 +1178,8 @@ async function removeMarketplaceFootprint(
  *
  * D-03-INV: the marketplace-names cache and the per-marketplace plugin cache
  * file are unlinked because the marketplace set changed and this marketplace
- * is gone.
+ * is gone. The marketplace's search index file and memory copy go with them
+ * (SIDX-03).
  *
  * MR-7: the marketplace data dir and clone dirs are retained when ANY plugin
  * failed, so they are only reclaimed on the all-unstaged arm, and only when
@@ -1218,6 +1220,10 @@ async function runPostRemoveCleanup(args: {
     // D-18-01: cache hygiene is never the primary user-facing path.
     hookDebugLog(`post-remove cache invalidation failed: ${errorMessage(err)}`);
   }
+
+  // SIDX-03: the index leaves with the marketplace's caches, before the
+  // partial-removal return; `drop` never rejects (D-18-01).
+  await searchIndexStore.drop(locations, name);
 
   for (const cleaned of args.successfullyUnstaged) {
     // eslint-disable-next-line no-await-in-loop -- bounded IO: one recursive data-dir delete at a time
