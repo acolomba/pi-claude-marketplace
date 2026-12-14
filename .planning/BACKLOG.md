@@ -5678,3 +5678,49 @@ Noted 2026-11-23 (integration-rescope, Phase 6.1, HKRL-01 research). A parity qu
 Closed 2026-11-23 by quick task 261123-gti (`c099652`, `146a28b`): an async SessionStart answer that the conversation already holds is not added again, as in Claude Code 2.1.295 (raw uncapped texts, nearest SessionStart context, same hook or a synchronous one). The three known gaps are in `docs/hooks-compatibility.md`. The original note follows.
 
 Noted 2026-11-23 (integration-rescope, Phase 6.1, HKRL-02). An `async` SessionStart hook's answer (`claude-hook-async-response`, sent with `deliverAs: "nextTurn"` and no label, `extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts`) carries no `details` and no SessionStart label, so HKRL-02's duplicate removal does not see it, and it may repeat on every resume. Claude Code 2.1.295 fixed the same repeat upstream ("Fixed an async SessionStart hook's unchanged context being added to the conversation again on every resume"). The work: give the async answer the same `details` shape and apply the resume/fork duplicate removal to it, with a scenario that fails without the change.
+
+## OUTSTYLE-01: plugin output styles
+
+Noted 2026-12-14 (pi-code comparison, candidate PC-19; left out of the runtime-gaps milestone by the maintainer). `outputStyles` is a Claude Code component kind: Markdown files in a plugin's `output-styles/` folder, or the paths the manifest field names, each of which changes the system prompt. This extension counts the kind as unsupported (`domain/unsupported-components.ts`), so a plugin that ships one is `partially-available`. `docs/prd/parity-gaps-prd.md` put the kind out of scope before any research, and nobody has read the upstream contract for it or checked Pi for a seam.
+
+What is known, read in source and not run:
+
+- Pi's `before_agent_start` event carries the current system prompt, and a handler can return a changed one (`dist/core/extensions/types.d.ts` of Pi 1.9.1).
+- `pi-code` runs output styles from that event. To replace Pi's coding instructions it searches the prompt for one fixed sentence of Pi's own text, so a Pi release that rewords the sentence turns a replace into an append with no error (`docs/competitive-analysis/pi-code-areas.md`, area 12). Read that as a caution.
+- `@anthara/pi-claude` lists output styles in its README. Its source is not public.
+- In the 150 plugins of one Claude Code cache (2026-12-14), one plugin ships an output style.
+
+Decisions to settle first:
+
+- Which Pi seam changes the system prompt, and what "replace" means on Pi (`keep-coding-instructions`).
+- Where the active style is stored for each scope, and which command chooses it. Claude Code has `/output-style` and the `outputStyle` setting.
+- `force-for-plugin`: an install would change the session's prompt with no further act by the user, so the install report must say so.
+
+Scope when picked up: research the upstream contract with `.agents/skills/claude-code-compat-research`, then install the styles as a component kind with the stage, commit, and unstage steps of the other kinds, and add a cucumber scenario for each rule.
+
+## CCTOOLS-01: Pi tools for the Claude Code tools that Pi lacks
+
+Noted 2026-12-14 (pi-code comparison; left out of the runtime-gaps milestone by the maintainer, who may take it up later). Claude Code plugins name tools that Pi does not have. Today each such name is dropped or never matches. This item is the work to register tools of our own and to use them for the coverage they unlock. The parity rule is parity with what Claude Code can do, not only with what the official plugins use.
+
+What a missing tool costs today:
+
+- **Agent grants:** `WebFetch`, `WebSearch`, `TodoWrite`, `NotebookEdit`, and `AskUserQuestion` in an agent's `tools` are dropped, because Pi has no built-in tool for them (`docs/prd/parity-gaps-prd.md`, section 8.3).
+- **Hook matchers:** the hook table maps eight built-in tools (`domain/components/hook-tool-names.ts`). A hook whose matcher names `WebFetch`, `WebSearch`, `TodoWrite`, `NotebookEdit`, `AskUserQuestion`, `Skill`, or `ToolSearch` installs and never runs.
+- **Skills on the model's path:** Claude Code's `Skill` tool expands a skill's arguments and context commands when the model starts it. Pi's skill path gives the model the raw file (SKILLMODEL-01). `pi-code` closes this with a `plugin_skill` tool (candidate PC-23).
+- **`allowed-tools`, `disallowed-tools`, and skill or command bodies** that name one of these tools refer to nothing.
+
+Candidate tools, each with its own decision:
+
+- A skill tool that expands a plugin skill as the typed path does. It closes SKILLMODEL-01, and it changes how the model finds plugin skills, so weigh it against Pi's own skill listing.
+- `TodoWrite`, and the task tools if the upstream contract ties them together. The parity-gaps PRD put the task tools out of scope as a rebuild of a subsystem.
+- `WebFetch` and `WebSearch`. Each needs an NFR-5 decision row and a network caller that the rule pack admits.
+- `AskUserQuestion`, on Pi's UI primitives, with a rule for a run that cannot ask.
+- `NotebookEdit`.
+
+Questions to settle first:
+
+- Whether this extension registers the tools, or a companion extension does, as pi-subagents does for agents. A tool that every session sees changes sessions that use no plugin.
+- Whether a tool is active always, or only while an installed plugin names it.
+- The Claude Code name against Pi's naming: the tool's own name, and the name that hooks and grants see.
+
+For each tool that lands: map it in both tool-name tables (the hook table and `TOOL_MAP` in `bridges/agents/convert.ts`), send the Claude-shaped `tool_input`, and add a scenario that fails without it. `pi-code` registers its own versions of these tools, and its `docs/` folder lists how each differs from Claude Code (`docs/competitive-analysis/pi-code.md`).

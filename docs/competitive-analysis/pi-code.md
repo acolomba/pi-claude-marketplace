@@ -165,11 +165,11 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 | PC-16 | `import` carries saved plugin option values                      | USRCFG-01                  | Not applicable             | USRCFG-01 step 2: a place for a saved value                             | S    |
 | PC-17 | A live path for a local marketplace's plugin                     | None                       | `[N]`                      | Research: what Claude Code does for a directory marketplace             | M    |
 | PC-18 | Managed-settings control of plugins                              | FORCEREMOVE-01, MKTNAME-01 | Yes                        | A scope decision: managed settings are Claude Code files                | M    |
-| PC-19 | Plugin output styles                                             | None                       | Yes, a component kind      | A prompt seam, a place for the active choice, and a command to choose   | M    |
+| PC-19 | Plugin output styles                                             | OUTSTYLE-01                | Yes, a component kind      | A prompt seam, a place for the active choice, and a command to choose   | M    |
 | PC-20 | Ask for project trust at the point of use                        | PITRUSTPATHS-01            | Not applicable             | A decision to use `ProjectTrustStore` from the Pi peer                  | M    |
 | PC-21 | A scheduled CI run against the newest Pi and companions          | None                       | Not applicable             | Nothing. Done in `.github/workflows/canary-pi.yml`                      | S    |
 | PC-22 | A test and a README note for pi-code beside this extension       | None                       | Not applicable             | Nothing                                                                 | S    |
-| PC-23 | Expansion on the model's skill path through a tool               | SKILLMODEL-01              | Yes                        | A decision to move plugin skills out of Pi's skill loader, or beside it | L    |
+| PC-23 | Expansion on the model's skill path through a tool               | SKILLMODEL-01, CCTOOLS-01  | Yes                        | A decision to move plugin skills out of Pi's skill loader, or beside it | L    |
 
 ### Notes for each candidate
 

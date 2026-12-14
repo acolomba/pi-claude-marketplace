@@ -62,7 +62,7 @@ Each line ends with where the item stands for us. "Out of scope" refers to the s
 - `http`, `prompt`, and `agent` hook handlers: HOOK-20 covers `prompt` and `mcp_tool` only.
 - `FileChanged`: HOOK-18. `SubagentStart` and `SubagentStop`: SAEVT-01.
 - `Setup`, `Notification`, and `InstructionsLoaded`: no item. We read these as Pi capability gaps.
-- Output styles: no item.
+- Output styles: OUTSTYLE-01.
 - Plugin `settings.json` `agent`: no item.
 - MCP `headersHelper`: MCP-04, for pi-mcp-adapter only.
 - A "Not supported" table with a reason for every row: no item.
@@ -75,7 +75,7 @@ The full list of 16 items, with source lines, is in [pi-code.md](pi-code.md).
 - Hook handler types `http`, `prompt`, `agent`, and `mcp_tool`: HOOK-20 covers two of them.
 - `SubagentStart` and `SubagentStop`: SAEVT-01. `PostModelSwitch`: HKMS-01. `Notification` with `idle_prompt`: no item.
 - The `hooks` field of `plugin.json`, and hook matchers for `Agent`, `Task`, `Skill`, `WebFetch`, and `TodoWrite`: see the candidate items in `pi-code.md`.
-- Output styles: no item.
+- Output styles: OUTSTYLE-01.
 - Skill and command frontmatter `model`, `effort`, `context: fork`, `disallowed-tools`, and `hooks`: see the candidate items in `pi-code.md`.
 - MCP servers with `headersHelper`, `ws`, or `sse`, with no companion extension: MCP-04 for `headersHelper`.
 - Agent fields `maxTurns`, `memory`, and `isolation`, and agents with no companion extension: AGTMEM-01 for `memory`.
@@ -165,7 +165,7 @@ The lists below sort each open item by its relation to Claude Code, because Clau
 - **`FileChanged`:** needs our own file watcher. PRD row HOOK-18.
 - **`SubagentStart`, `SubagentStop`:** SAEVT-01.
 - **`PostToolBatch`:** only in part, because Pi's turn boundary is not Claude's batch boundary. No item.
-- **Output styles, themes, monitors:** the PRD lists these kinds as not bridged. Nobody has checked what Pi offers for output styles.
+- **Output styles, themes, monitors:** the PRD lists these kinds as not bridged. OUTSTYLE-01 covers output styles.
 - **Plugin `settings.json` `agent`:** runs one of the plugin's agents as the main thread. No item. PRD row CORE-04 covers only that an inert `settings.json` must not block an install.
 - **`headersHelper`:** under pi-mcp-adapter only. PRD row MCP-04.
 - **`local` scope:** possible, and declined by SC-1.
