@@ -16,6 +16,11 @@ import path from "node:path";
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
 import { isInPeerCache } from "../lib/companions.ts";
+import {
+  PI_LAUNCH_ENVIRONMENT_EXTENSION,
+  readAppliedLaunchEnvironments,
+  writeLaunchEnvironment,
+} from "../lib/pi-launch-environment.ts";
 import { listedCommands } from "../lib/pi-rpc.ts";
 import { expandTokens, projectTokens } from "../lib/run-tokens.ts";
 import {
@@ -72,6 +77,28 @@ Given(
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld) {
     await this.usePiWithProfile({ companions: [], reasoningModel: true });
+  },
+);
+
+// A profile Pi's environment is fixed when it starts, so a variable that Pi
+// inherits from the user's shell, such as CLAUDE_EFFORT (HVAR-02) or
+// CLAUDE_CODE_SESSION_ATTENDED (D-RG1-01), reaches it through the launch file.
+// The variable is never set in this worker.
+Given(
+  "pi runs with a scripted model that reasons and inherits these variables:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, table: DataTable) {
+    const [header, ...rows] = table.raw();
+    assert.deepStrictEqual(header, ["name", "value"]);
+    const variables = Object.fromEntries(rows.map(([name = "", value = ""]) => [name, value]));
+    assert.strictEqual(Object.keys(variables).length, rows.length, "a variable appears twice");
+    await writeLaunchEnvironment(this.tokens.home, variables);
+    await this.usePiWithProfile({
+      companions: [],
+      reasoningModel: true,
+      extraExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
+    });
+    assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
   },
 );
 
