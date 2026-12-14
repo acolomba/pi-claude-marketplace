@@ -690,10 +690,10 @@ A search row has every field of a [Plugin row](#plugin-row), plus `marketplace`.
 
 <!-- use: plugin-row -->
 
-| Field path    | Type   | Presence | Meaning                                                |
-| ------------- | ------ | -------- | ------------------------------------------------------ |
-| `marketplace` | string | required | Name of the marketplace that lists the plugin.         |
-| `scope`       | Scope  | required | Scope of the marketplace record that lists the plugin. |
+| Field path    | Type   | Presence | Meaning                                                                                                                         |
+| ------------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `marketplace` | string | required | Name of the marketplace that lists the plugin.                                                                                  |
+| `scope`       | Scope  | required | For an installed plugin, the scope it is installed in. For any other plugin, the scope of the marketplace record that lists it. |
 
 <!-- /fields -->
 
