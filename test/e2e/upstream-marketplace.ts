@@ -1,7 +1,7 @@
 /**
  * @fileoverview The upstream Claude plugin marketplace that the e2e suites
  * install from: a shallow checkout of the pinned commit (or `main` for the
- * nightly run), added as a path source and installed through a mock Pi.
+ * marketplace canary), added as a path source and installed through a mock Pi.
  */
 
 import { execFile } from "node:child_process";
