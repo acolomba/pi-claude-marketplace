@@ -283,8 +283,9 @@ function notifySearch(
 
 /**
  * SRCH-09: the matches left out, out of `total`. No row shown leaves nothing
- * to cut, and a catalog that shrank between the passes never makes it
- * negative.
+ * to cut. A catalog that changes between the passes can compose fewer of the
+ * chosen rows: the tally then counts the rows shown and the matches never
+ * chosen, and the count left out is never negative.
  */
 function omittedCount(total: number, shown: number, limit: number): number {
   return shown === 0 ? 0 : Math.max(0, total - limit);
