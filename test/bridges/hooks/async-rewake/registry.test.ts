@@ -2756,7 +2756,7 @@ test(
     const stdinEnd = child.stdin === null ? Promise.resolve([]) : once(child.stdin, "end");
     const stdoutEnd = once(child.stdout, "end");
     const stderrEnd = once(child.stderr, "end");
-    const processEnvironment = { ...process.env };
+    const { CLAUDE_EFFORT: _inheritedEffort, ...processEnvironment } = process.env;
     const expectedEnvironment = {
       ...processEnvironment,
       CLAUDE_PROJECT_DIR: root,
@@ -2773,6 +2773,8 @@ test(
       CLAUDECODE: "1",
       CLAUDE_CODE_SESSION_ID: "session-lifecycle",
       CLAUDE_SESSION_ID: "session-lifecycle",
+      CLAUDE_CODE_CHILD_SESSION: "1",
+      CLAUDE_PID: String(process.pid),
     } satisfies NodeJS.ProcessEnv;
     const expectedStdin = JSON.stringify({
       session_id: "session-lifecycle",

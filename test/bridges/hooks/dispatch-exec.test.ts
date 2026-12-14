@@ -231,7 +231,7 @@ test("executes a blocking hook through the portable process boundary", async (t)
   });
   const expectedEnvironment = Object.fromEntries(
     Object.entries(process.env).filter(
-      (entry): entry is [string, string] => entry[1] !== undefined,
+      (entry): entry is [string, string] => entry[0] !== "CLAUDE_EFFORT" && entry[1] !== undefined,
     ),
   );
   Object.assign(expectedEnvironment, {
@@ -247,6 +247,8 @@ test("executes a blocking hook through the portable process boundary", async (t)
     CLAUDECODE: "1",
     CLAUDE_CODE_SESSION_ID: "portable-session",
     CLAUDE_SESSION_ID: "portable-session",
+    CLAUDE_CODE_CHILD_SESSION: "1",
+    CLAUDE_PID: String(process.pid),
   });
   const expectedObservation = {
     argv: [literalArgument, stdoutCapturePath, stderrCapturePath, environmentCapturePath],

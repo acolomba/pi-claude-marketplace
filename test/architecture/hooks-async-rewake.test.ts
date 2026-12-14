@@ -322,6 +322,13 @@ test("keeps PreToolUse hook environments equal across sync and async lanes excep
       "D-07-03: expected one sync and one async spawn; lane parity over an unspawned lane proves nothing",
     );
     assertLaneParity(syncEnvironment, asyncEnvironment);
+    assert.deepStrictEqual(
+      {
+        CLAUDE_CODE_CHILD_SESSION: syncEnvironment.CLAUDE_CODE_CHILD_SESSION,
+        CLAUDE_PID: syncEnvironment.CLAUDE_PID,
+      },
+      { CLAUDE_CODE_CHILD_SESSION: "1", CLAUDE_PID: String(process.pid) },
+    );
     assert.strictEqual(
       asyncEnvironment["PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH"],
       "dispatch-pretool-parity",
