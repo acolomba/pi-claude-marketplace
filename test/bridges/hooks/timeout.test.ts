@@ -5,8 +5,9 @@
 //
 // This file pins what THIS module decides: seconds in, seconds out; the
 // per-event defaults Claude Code documents for a turn-blocking handler; the
-// flat 600 s a background handler keeps; and degradation to that default for a
-// value the schema admits but this module cannot use.
+// default of each handler type, which a background handler keeps on every
+// event (HTYP-02); and degradation to the default for a value the schema
+// admits but this module cannot use.
 //
 // It deliberately does NOT pin the surrounding chain.
 // `test/bridges/hooks/exec-timer.test.ts` pins the net conversion factor at the
@@ -20,6 +21,10 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import { resolveTimeoutSeconds } from "../../../extensions/pi-claude-marketplace/bridges/hooks/timeout.ts";
+import { BUCKET_A_EVENTS } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
+
+import type { BucketAEvent } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
+import type { ClaudeHandlerType } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts";
 
 test("preserves a positive integer timeout", () => {
   // arrange
@@ -28,6 +33,7 @@ test("preserves a positive integer timeout", () => {
     event: "PreToolUse",
     pluginId: "integer-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -44,6 +50,7 @@ test("preserves a positive fractional timeout", () => {
     event: "SessionEnd",
     pluginId: "fractional-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -60,6 +67,7 @@ test("defaults a blocking UserPromptSubmit timeout to 30 seconds", () => {
     event: "UserPromptSubmit",
     pluginId: "prompt-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -76,6 +84,7 @@ test("defaults a blocking SessionEnd timeout to 1.5 seconds", () => {
     event: "SessionEnd",
     pluginId: "session-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -92,6 +101,7 @@ test("defaults another blocking event timeout to 600 seconds", () => {
     event: "PostToolUse",
     pluginId: "tool-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -108,6 +118,7 @@ test("defaults a blocking UserPromptExpansion timeout to 600 seconds (D-PG6-18)"
     event: "UserPromptExpansion",
     pluginId: "expansion-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -124,6 +135,7 @@ test("defaults a background event timeout to 600 seconds", () => {
     event: "SessionEnd",
     pluginId: "background-plugin",
     lane: "background",
+    handlerType: "command",
   } as const;
 
   // act
@@ -154,6 +166,7 @@ test("defaults a declared zero timeout and reports the unusable value", (t) => {
     event: "PreToolUse",
     pluginId: "zero-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -189,6 +202,7 @@ test("defaults a declared negative timeout and reports the unusable value", (t) 
     event: "UserPromptSubmit",
     pluginId: "negative-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -224,6 +238,7 @@ test("defaults a declared string timeout and reports the unusable value", (t) =>
     event: "SessionEnd",
     pluginId: "string-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -259,6 +274,7 @@ test("defaults a declared NaN timeout and reports the serialized unusable value"
     event: "PostToolUse",
     pluginId: "nan-plugin",
     lane: "background",
+    handlerType: "command",
   } as const;
 
   // act
@@ -294,6 +310,7 @@ test("defaults a declared positive-infinity timeout and reports the serialized v
     event: "UserPromptSubmit",
     pluginId: "positive-infinity-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -329,6 +346,7 @@ test("defaults a declared negative-infinity timeout and reports the serialized v
     event: "SessionEnd",
     pluginId: "negative-infinity-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -364,6 +382,7 @@ test("keeps an absent timeout quiet while applying its event default", (t) => {
     event: "PreToolUse",
     pluginId: "absent-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -381,6 +400,7 @@ test("preserves a large valid positive timeout without an upper clamp", () => {
     event: "PreToolUse",
     pluginId: "large-timeout-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -391,7 +411,7 @@ test("preserves a large valid positive timeout without an upper clamp", () => {
 });
 
 // Turns the hooks debug channel on for one case and collects its lines.
-function sessionEndDebugLines(t: TestContext): string[] {
+function hookDebugLines(t: TestContext): string[] {
   const previous = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
   t.after(() => {
     if (previous === undefined) {
@@ -410,12 +430,13 @@ function sessionEndDebugLines(t: TestContext): string[] {
 
 test("caps a longer declared blocking SessionEnd timeout at the 1.5 second budget (D-BG-604)", (t) => {
   // arrange
-  const lines = sessionEndDebugLines(t);
+  const lines = hookDebugLines(t);
   const options = {
     raw: 60,
     event: "SessionEnd",
     pluginId: "long-end-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -432,12 +453,13 @@ test("caps a longer declared blocking SessionEnd timeout at the 1.5 second budge
 
 test("keeps a declared blocking SessionEnd timeout equal to the budget", (t) => {
   // arrange
-  const lines = sessionEndDebugLines(t);
+  const lines = hookDebugLines(t);
   const options = {
     raw: 1.5,
     event: "SessionEnd",
     pluginId: "budget-end-plugin",
     lane: "blocking",
+    handlerType: "command",
   } as const;
 
   // act
@@ -450,12 +472,179 @@ test("keeps a declared blocking SessionEnd timeout equal to the budget", (t) => 
 
 test("keeps a longer declared background SessionEnd timeout", (t) => {
   // arrange
-  const lines = sessionEndDebugLines(t);
+  const lines = hookDebugLines(t);
   const options = {
     raw: 60,
     event: "SessionEnd",
     pluginId: "background-end-plugin",
     lane: "background",
+    handlerType: "command",
+  } as const;
+
+  // act
+  const timeoutSeconds = resolveTimeoutSeconds(options);
+
+  // assert
+  assert.strictEqual(timeoutSeconds, 60);
+  assert.deepStrictEqual(lines, []);
+});
+
+const TYPE_DEFAULTS = [
+  { handlerType: "command", seconds: 600 },
+  { handlerType: "http", seconds: 600 },
+  { handlerType: "mcp_tool", seconds: 600 },
+  { handlerType: "prompt", seconds: 30 },
+  { handlerType: "agent", seconds: 60 },
+] as const satisfies ReadonlyArray<{ handlerType: ClaudeHandlerType; seconds: number }>;
+
+for (const { handlerType, seconds } of TYPE_DEFAULTS) {
+  test(`HTYP-02: defaults a blocking PreToolUse ${handlerType} hook to ${seconds} seconds`, () => {
+    // arrange
+    const options = {
+      raw: undefined,
+      event: "PreToolUse",
+      pluginId: "typed-plugin",
+      lane: "blocking",
+      handlerType,
+    } as const;
+
+    // act
+    const timeoutSeconds = resolveTimeoutSeconds(options);
+
+    // assert
+    assert.strictEqual(timeoutSeconds, seconds);
+  });
+
+  test(`HTYP-02: gives a blocking ${handlerType} hook the turn-blocking event defaults first`, () => {
+    // arrange
+    const events = ["UserPromptSubmit", "SessionEnd"] as const;
+
+    // act
+    const timeouts = events.map((event) =>
+      resolveTimeoutSeconds({
+        raw: undefined,
+        event,
+        pluginId: "typed-plugin",
+        lane: "blocking",
+        handlerType,
+      }),
+    );
+
+    // assert
+    assert.deepStrictEqual(timeouts, [30, 1.5]);
+  });
+
+  test(`HTYP-02: defaults a background ${handlerType} hook to ${seconds} seconds on every event`, () => {
+    // arrange
+    const expectedTimeouts = BUCKET_A_EVENTS.map(() => seconds);
+
+    // act
+    const timeouts = BUCKET_A_EVENTS.map((event: BucketAEvent) =>
+      resolveTimeoutSeconds({
+        raw: undefined,
+        event,
+        pluginId: "typed-plugin",
+        lane: "background",
+        handlerType,
+      }),
+    );
+
+    // assert
+    assert.deepStrictEqual(timeouts, expectedTimeouts);
+  });
+
+  test(`HTYP-02: keeps a declared 5 second timeout of a ${handlerType} hook on every lane and every event but SessionEnd`, () => {
+    // arrange
+    const lanes = ["blocking", "background"] as const;
+    const events = BUCKET_A_EVENTS.filter((event) => event !== "SessionEnd");
+    const expectedTimeouts = lanes.flatMap(() => events.map(() => 5));
+
+    // act
+    const timeouts = lanes.flatMap((lane) =>
+      events.map((event: BucketAEvent) =>
+        resolveTimeoutSeconds({ raw: 5, event, pluginId: "typed-plugin", lane, handlerType }),
+      ),
+    );
+
+    // assert
+    assert.deepStrictEqual(timeouts, expectedTimeouts);
+  });
+}
+
+test("HTYP-02: keeps a declared 600 second timeout of a prompt hook over its 30 second defaults", () => {
+  // arrange
+  const events = ["PreToolUse", "UserPromptSubmit"] as const;
+
+  // act
+  const timeouts = events.map((event) =>
+    resolveTimeoutSeconds({
+      raw: 600,
+      event,
+      pluginId: "prompt-plugin",
+      lane: "blocking",
+      handlerType: "prompt",
+    }),
+  );
+
+  // assert
+  assert.deepStrictEqual(timeouts, [600, 600]);
+});
+
+test("HTYP-02: gives a background UserPromptSubmit agent hook its type default, not the event default", () => {
+  // arrange
+  const options = {
+    raw: undefined,
+    event: "UserPromptSubmit",
+    pluginId: "agent-plugin",
+    lane: "background",
+    handlerType: "agent",
+  } as const;
+
+  // act
+  const timeoutSeconds = resolveTimeoutSeconds(options);
+
+  // assert
+  assert.strictEqual(timeoutSeconds, 60);
+});
+
+for (const { label, raw, shown } of [
+  { label: "zero", raw: 0, shown: "0" },
+  { label: "negative", raw: -1, shown: "-1" },
+  { label: "string", raw: "10", shown: '"10"' },
+  { label: "NaN", raw: Number.NaN, shown: "null" },
+]) {
+  test(`HTYP-02: defaults a declared ${label} timeout of a prompt hook to 30 seconds and reports it`, (t) => {
+    // arrange
+    const lines = hookDebugLines(t);
+    const options = {
+      raw,
+      event: "PreToolUse",
+      pluginId: "prompt-plugin",
+      lane: "blocking",
+      handlerType: "prompt",
+    } as const;
+
+    // act
+    const timeoutSeconds = resolveTimeoutSeconds(options);
+
+    // assert
+    assert.strictEqual(timeoutSeconds, 30);
+    assert.deepStrictEqual(lines, [
+      `[hooks] resolveTimeoutSeconds: unusable timeout ${shown} on prompt-plugin/PreToolUse ` +
+        "(blocking); using the 30s default",
+    ]);
+  });
+}
+
+test("HTYP-02: keeps an absent timeout of an agent hook quiet", (t) => {
+  // arrange
+  const lines = hookDebugLines(t);
+  const options = {
+    raw: undefined,
+    event: "PostToolUse",
+    pluginId: "agent-plugin",
+    lane: "blocking",
+    handlerType: "agent",
   } as const;
 
   // act

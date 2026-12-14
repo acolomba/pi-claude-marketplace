@@ -16,9 +16,9 @@
 //
 // HOOK_HANDLER_SCHEMA admits `timeout` at any type, the same lenient stance it
 // takes with the asyncRewake family, so this module is the sole narrowing
-// point. One exported function resolves the field, its lane, and its per-event
-// default together: both exec lanes call it, so neither can pair a value with
-// the wrong default.
+// point. One exported function resolves the field, its lane, its per-event
+// default, and the default of its handler type together: both exec lanes call
+// it, so neither can pair a value with the wrong default.
 //
 // Lives beside its two consumers rather than in `shared/` because the default
 // table keys on `BucketAEvent`, and `.fallowrc.json` allows the `shared` zone
@@ -27,15 +27,22 @@
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
+import type { ClaudeHandlerType } from "../../domain/components/hooks/handler-types.ts";
 
 /**
- * Claude Code's default for a `command` handler. It documents the same 600 s
- * for `http` and `mcp_tool` handlers, and 30 s / 60 s for `prompt` / `agent`;
- * the bridge supports none of those handler types -- `partitionGroupHandlers`
- * drops every non-`command` handler at parse time -- so no other default has
- * anything to attach to.
+ * HTYP-02: Claude Code's default for each handler type, which applies when
+ * neither the handler nor a turn-blocking event sets a timeout.
+ * `docs/research/claude-hook-handler-types.md` holds the upstream evidence.
+ * Only `command` hooks run today, and each type keeps its default here, so a
+ * type that starts to run already has it.
  */
-const COMMAND_DEFAULT_SECONDS = 600;
+const HANDLER_TYPE_DEFAULT_SECONDS: Readonly<Record<ClaudeHandlerType, number>> = {
+  command: 600,
+  http: 600,
+  mcp_tool: 600,
+  prompt: 30,
+  agent: 60,
+};
 
 /**
  * Claude Code's SessionEnd budget, in seconds. A plugin hook's own `timeout`
@@ -48,8 +55,8 @@ const SESSION_END_BUDGET_SECONDS = 1.5;
  *
  * Total rather than `Partial` on purpose: a new `BucketAEvent` is a compile
  * error at this literal, which forces a decision about its budget instead of
- * silently inheriting 600 s. `undefined` reads as "upstream does not lower this
- * one". The same argument is made for `NON_TOOL_EVENT_FIELDS` in
+ * silently inheriting the type default. `undefined` reads as "upstream does
+ * not lower this one". The same argument is made for `NON_TOOL_EVENT_FIELDS` in
  * `domain/components/hook-events.ts`.
  *
  * `UserPromptSubmit` is an exact match for upstream's 30 s. `SessionEnd` takes
@@ -103,10 +110,12 @@ function capSessionEndTimeout(
 /**
  * Resolve a hook handler's timeout, in SECONDS.
  *
- * A positive, finite `raw` is the handler's own declared value. Anything else
- * -- absent, non-number, zero, negative, non-finite -- yields the default for
- * the lane and event, so malformed config degrades rather than breaking
- * dispatch.
+ * A positive, finite `raw` is the handler's own declared value, and it wins
+ * over every default. Anything else -- absent, non-number, zero, negative,
+ * non-finite -- yields the default, so malformed config degrades rather than
+ * breaking dispatch. On the `blocking` lane the default is the event's
+ * turn-blocking default when it has one, else the default of `handlerType`
+ * (HTYP-02).
  *
  * `lane` decides which default applies, and it matters. Upstream lowers the
  * budget on `UserPromptSubmit` and `SessionEnd` because the handler holds up
@@ -114,8 +123,8 @@ function capSessionEndTimeout(
  * also runs in the background) is registered and left to run while
  * dispatch returns immediately, so those budgets have no rationale there and
  * would silently truncate long-running background work, and `background`
- * keeps the 600 s `command` default on every event. A plain `async` hook has
- * no timer at all and does not reach this function (D-PG5-17).
+ * keeps the default of its handler type on every event. A plain `async` hook
+ * has no timer at all and does not reach this function (D-PG5-17).
  *
  * A value that was DECLARED but cannot be used emits a `hookDebugLog` line
  * naming it. Absence is not a degrade and stays quiet -- most handlers declare
@@ -133,16 +142,16 @@ export function resolveTimeoutSeconds(opts: {
   readonly event: BucketAEvent;
   readonly pluginId: string;
   readonly lane: "blocking" | "background";
+  readonly handlerType: ClaudeHandlerType;
 }): number {
-  const { raw, event, pluginId, lane } = opts;
+  const { raw, event, pluginId, lane, handlerType } = opts;
   if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
     return capSessionEndTimeout(raw, event, pluginId, lane);
   }
 
+  const typeDefault = HANDLER_TYPE_DEFAULT_SECONDS[handlerType];
   const fallback =
-    lane === "blocking"
-      ? (BLOCKING_EVENT_DEFAULT_SECONDS[event] ?? COMMAND_DEFAULT_SECONDS)
-      : COMMAND_DEFAULT_SECONDS;
+    lane === "blocking" ? (BLOCKING_EVENT_DEFAULT_SECONDS[event] ?? typeDefault) : typeDefault;
 
   if (raw !== undefined) {
     hookDebugLog(

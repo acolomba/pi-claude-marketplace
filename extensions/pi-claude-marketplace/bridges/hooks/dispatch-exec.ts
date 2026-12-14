@@ -395,6 +395,8 @@ async function spawnAndCollect(
     pluginId: entry.pluginId,
     // This lane awaits the child, so the turn waits with it.
     lane: "blocking",
+    // The router sends this executor command hooks only (HTYP-01).
+    handlerType: "command",
   });
   const ladderLabel = `${entry.pluginId}/${entry.claudeEvent}`;
 

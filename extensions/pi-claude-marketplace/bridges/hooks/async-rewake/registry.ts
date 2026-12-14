@@ -275,6 +275,8 @@ function ladderFor(entry: RoutingEntry, lane: BackgroundLane): (child: ChildLike
     // This lane returns as soon as the child is registered, so upstream's
     // turn-blocking reductions do not apply -- see ../timeout.ts.
     lane: "background",
+    // The router sends this executor command hooks only (HTYP-01).
+    handlerType: "command",
   });
   return (child) => installTimerLadder(child, timeoutSeconds, label);
 }
