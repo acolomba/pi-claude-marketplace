@@ -1,21 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: new-backwards-compatibility
-status: Awaiting next milestone
-stopped_at: Milestone new-backwards-compatibility closed; PR
-last_updated: "2026-12-12T23:21:15.724Z"
-last_activity: 2026-12-12
-last_activity_desc: "Completed quick task 261209-chk: raise the Pi floor to 1.8.0"
-state_head: d1295758af5f24cc8692a945439e01927078843f
-milestone_name: New Backwards Compatibility
-current_phase: null
-current_phase_name: null
+milestone: plugin-search
+status: planning
+last_updated: "2026-12-14T03:52:02.672Z"
+last_activity: 2026-12-13
+milestone_name: Plugin Search
 progress:
-  total_phases: 7
-  completed_phases: 7
-  total_plans: 74
-  completed_plans: 74
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -31,10 +26,11 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: Milestone new-backwards-compatibility complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone; PR #353 merged to main 2026-12-08 (squash `5b2a3900`)
-Last activity: 2026-12-12 — Completed quick task 261212-n4t: Raise the pi-subagents floor to 0.89.2 and write openUi false on every plugin server entry
+Status: Defining requirements
+Last activity: 2026-12-13 — Milestone plugin-search started
+
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
 

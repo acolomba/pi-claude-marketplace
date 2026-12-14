@@ -21,6 +21,62 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
+## Current Milestone: plugin-search -- Plugin Search
+
+**Goal:** Add `/claude:plugin search <term>... [--scope user|project]`, a
+fast search that uses no network, over the plugin names and descriptions of
+every marketplace catalog and every installed plugin.
+
+**Target features:**
+
+- One flat list, ranked best match first across all marketplaces. Each row
+  shows the plugin as `plugin@marketplace`, with the status, scope, version,
+  and reasons of a `list` row. This is a new row form for the renderer and for
+  `docs/output-catalog.md`, because `list` puts the marketplace in a block
+  header. Its exact grammar is open.
+- Matching: a plugin must match every term, each in its name or its
+  description. A quoted term matches a string with spaces as an exact phrase.
+- Ranking: a match in the name beats a match in the description, and a whole
+  word beats a substring.
+- An index of plugin names and descriptions, built with an established
+  TypeScript library and brought up to date whenever the marketplace copy
+  changes.
+- Speed: the command must be very fast ("like fd"). It queries the index
+  first and composes rows only for the hits.
+- Installed plugins are searched too and merged with the catalog results, so
+  an installed plugin that the catalog dropped still shows, with its
+  `{not in manifest}` reason as in `list`.
+- The command surface and documentation: help, completions, the flag catalog,
+  the README, the CHANGELOG, and a cucumber scenario under `features/`.
+
+**Key context:**
+
+- Upstream (Claude Code 2.1.346, checked 2026-12-13): `claude plugin --help`
+  lists no search subcommand. The only search is type-to-filter in the
+  `/plugin` panel, and its matched fields and ordering are not documented. The
+  command is a Pi-side addition like `browse` and `fetch`, not a divergence,
+  and it needs a recorded decision.
+- `search` joins the NFR-5 list of commands that must not touch the network,
+  which needs a decision row.
+- Starting design, open to refinement: MiniSearch 7.2.0 (TypeScript, MIT, no
+  dependencies) as a new runtime dependency; one index file per scope and
+  marketplace under the scope's extension root (inside NFR-10 containment),
+  also held in memory; `marketplace add`, `update`, and `remove` rewrite or
+  drop it, as the `dropMarketplaceCache` call sites of
+  `shared/completion-cache.ts` do; each search compares the manifest's size
+  and mtime, so a change from another Pi process or by hand still rebuilds the
+  index.
+- Spike (MiniSearch 7.2.0, scratch directory): four fields, `name`,
+  `description`, and a suffix-expanded copy of each for substring matches;
+  boosts name 8, name substring 2, description 2, description substring 0.5;
+  `prefix: true`; `combineWith: "AND"`. MiniSearch has no phrase search, so a
+  quoted phrase is an AND of its words plus a check that the phrase appears in
+  the stored name or description. At 5,000 synthetic plugins: build 470 ms,
+  serialize 195 ms (2.7 MB of JSON), `loadJSON` 150 ms, worst-case query 25 ms.
+- Out of scope: type-to-filter in `browse` (the maintainer will rewrite the
+  browse TUI after this work), an LLM tool for search, and indexing `tags` or
+  `keywords`.
+
 ## Previous Milestone: new-backwards-compatibility -- New Backwards Compatibility (branch: features/new-backwards-compatibility, started 2026-12-05, completed 2026-12-07, PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`, released in npm 0.24.0)
 
 **Goal:** Make `claude-plugins.json` the only source of truth, so that the
@@ -1330,8 +1386,11 @@ window ledger is fully disposed at `.planning/WINDOWS.md`. PR #181 merged on 202
 
 ### Active
 
-No milestone is active, and there is no REQUIREMENTS.md until the next one
-starts. The 24 new-backwards-compatibility requirements are validated and
+The plugin-search milestone is active (started 2026-12-13). Its requirements
+are in [REQUIREMENTS.md](REQUIREMENTS.md) once they are defined; the
+`## Current Milestone` section above holds its goal and target features.
+
+The 24 new-backwards-compatibility requirements are validated and
 archived in
 [milestones/new-backwards-compatibility-REQUIREMENTS.md](milestones/new-backwards-compatibility-REQUIREMENTS.md).
 The 35
@@ -3098,3 +3157,5 @@ _Last updated: 2026-12-09 after the maintainer decision D-PFL-01 raised the Pi f
 _Last updated: 2026-12-12 after the amendment of D-PFL-01 raised the Pi floor to 1.9.1 and closed BACKLOG FLOOR-01._
 
 _Last updated: 2026-12-12 after the amendments of D-CPR-01 and D-PG9-07 raised the pi-subagents floor to 0.89.2, wrote the `openUi: false` default, and closed BACKLOG MCPOPENUI-01._
+
+_Last updated: 2026-12-13 when the plugin-search milestone started._
