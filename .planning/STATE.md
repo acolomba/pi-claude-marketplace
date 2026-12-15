@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 03
 current_phase_name: Model Switch Hooks
 status: executing
-stopped_at: Completed 03-06-PLAN.md
-last_updated: "2026-12-15T18:57:28.567Z"
+stopped_at: Completed 03-07-PLAN.md
+last_updated: "2026-12-15T20:00:21.672Z"
 last_activity: 2026-12-15
-last_activity_desc: Completed 03-06, ready to execute plan 03-07
-state_head: e7d4404371e8962480f85428fbc0cc263aeef7bb
+last_activity_desc: Completed 03-07, ready to execute plan 03-08
+state_head: def1e7db3570732ef00f4fb2fefa21cbdba59f70
 progress:
   total_phases: 17
   completed_phases: 2
   total_plans: 28
-  completed_plans: 25
+  completed_plans: 26
   percent: 12
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 3 (Model Switch Hooks) — EXECUTING
-Plan: 7 of 9
-Status: Executing; plan 03-06 complete, ready to execute plan 03-07
-Last activity: 2026-12-15 — Completed 03-06 (`{hook matcher mismatch}` on every row that `{hook type mismatch}` reaches: the install cascade, apply, enable, import, and update)
+Plan: 8 of 9
+Status: Executing; plan 03-07 complete, ready to execute plan 03-08
+Last activity: 2026-12-15 — Completed 03-07 (terminal switches run the PostModelSwitch hooks with source `command` or `picker`; a resumed session on another model runs them with source `resume` after SessionStart)
 
 Progress: [█░░░░░░░░░] 12%
 
@@ -829,6 +829,7 @@ archived milestone artifacts.
 | Phase 03 P04 | 30 min | 2 tasks | 16 files |
 | Phase 03 P05 | 30 min | 2 tasks | 27 files |
 | Phase 03 P06 | 50 min | 3 tasks | 31 files |
+| Phase 03 P07 | 56 min | 2 tasks | 9 files |
 
 ## Decisions
 
@@ -1113,6 +1114,9 @@ archived milestone artifacts.
 - [Phase 03]: HEVT-02: a PostModelSwitch matcher that matches no Claude Code model name, or does not compile, installs without --partial with one {hook matcher mismatch} at info, and info shows one note per distinct matcher; the hook is still staged (D-RG3-02)
 - [Phase 03]: The cascade member row, apply's install and backfill rows read their hook reasons through ledgerHookReasons, so the order of orphan rewake, hook type mismatch, and hook matcher mismatch is written once (HEVT-02)
 - [Phase 03]: Apply's backfill row carries {hook matcher mismatch} like {hook type mismatch}, covered by unit cases and no scenario (D-RG3-02)
+- [Phase 03]: A switch and a resume share one run start, startSwitchRun, which reads the PostModelSwitch bucket before it builds the event, so a session with no such hook reads no settings, branch, or scoped model
+- [Phase 03]: The resume check counts a settings default only when the registry knows it and has configured auth for it, as Pi's own startup does
+- [Phase 03]: The resume run starts after await sessionStartHandler in session_start, for Claude source resume only, and only where PostModelSwitch dispatches in the current session
 
 ### mcp-4 decisions
 
@@ -1528,8 +1532,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-15T18:57:27.991Z
-Stopped at: Completed 03-06-PLAN.md
+Last session: 2026-12-15T20:00:21.071Z
+Stopped at: Completed 03-07-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
