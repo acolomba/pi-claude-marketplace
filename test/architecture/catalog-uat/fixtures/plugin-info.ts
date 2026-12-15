@@ -281,6 +281,33 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-RG3-02: one note for each distinct PostModelSwitch matcher that matches
+    // no Claude Code model name. The hook is staged, so the hooks line keeps its
+    // matcher. Free text: an empty brace and `info` severity.
+    "available-with-hook-matcher-mismatch-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "available",
+          name: "model-watch",
+          version: "0.5.0",
+          description: "Logs each model switch.",
+          notes: [
+            'hook on PostModelSwitch (matcher "opus") matches no Claude Code model name: ' +
+              "it runs only for a model that Claude Code has no name for",
+          ],
+          componentsResolved: true,
+          components: {
+            hooks: [{ event: "PostModelSwitch", matcher: "opus" }],
+          },
+        },
+      },
+    },
+
     // D-RG2-02: the reason for a refused hooks source is
     // the first note. Free text: the reason stays `unsupported hooks`.
     "unavailable-with-hooks-source-note": {

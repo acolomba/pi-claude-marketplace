@@ -3377,6 +3377,21 @@ The plugin is not installed, and its hooks file declares a hook whose handler ty
     note: hook on SessionStart (matcher "startup") of type "prompt" will not run: Claude Code does not run prompt hooks on SessionStart
 ```
 
+### Info -- a PostModelSwitch matcher that matches no Claude Code model name (D-RG3-02)
+
+The plugin is not installed, and its hooks file declares a `PostModelSwitch` hook under a matcher that matches no Claude Code model name, such as `opus`. The hook is staged, so the `hooks:` line lists it with its matcher. It runs only for a model that Claude Code has no name for. The row shows one `note:` line for each distinct matcher, however many hooks its group holds, after the hook type mismatch notes. A `note:` line adds no reason and no reload hint, and the row stays severity `info`. `info` reads only the plugin's own files to find these matchers, so it uses no network.
+
+<!-- catalog-state: available-with-hook-matcher-mismatch-note -->
+
+```text
+● community-mp [user] <no autoupdate>
+  ○ model-watch v0.5.0 (available)
+    Logs each model switch.
+    hooks:
+      PostModelSwitch(opus)
+    note: hook on PostModelSwitch (matcher "opus") matches no Claude Code model name: it runs only for a model that Claude Code has no name for
+```
+
 ### Info -- a hooks source Claude Code refuses (D-RG2-02)
 
 The plugin is not installed, and one of its hooks sources is refused: a file that the `hooks` field of its `plugin.json` names and that does not exist, has no `hooks` wrapper, or lies outside the plugin; an inline object of that field or of the marketplace entry that fails the hook schema; or a `hooks/hooks.json` that is not valid JSON or fails the hook schema. So the plugin is not installable, and the row shows `(unavailable)` with the `{unsupported hooks}` reason. The first `note:` line gives the reason, and it names the source. A path shows as the manifest writes it, and an absolute path shows as its last segment, so the row does not disclose a path of the machine. A reason about a file that a path names starts with that path, as in `./extra/hooks.json: Stop: must be array`. A control or format character of the plugin's text, such as a line break in a path or an event name, shows escaped, as `\u{a}`, so the note stays one line. An inline object shows as Claude Code names it: `hooks.<index>` for an element of the manifest array, `hooks` for a lone manifest object, and `marketplace entry hooks` for the entry's object, followed by the failed place, as in `hooks.1.SessionStart: must be array`. A `hooks/hooks.json` reason starts with `hooks.json`. Any other `note:` line comes after it. A `note:` line adds no reason and no reload hint, and the row stays severity `info`. `info` reads only the plugin's own files, so it uses no network.
