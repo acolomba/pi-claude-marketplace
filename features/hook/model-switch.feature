@@ -344,6 +344,28 @@ Feature: Hook model switch
       | 1    | user | hello                                              |
       | 1    | user | PostModelSwitch hook additional context: ctx-haiku |
 
+  Scenario: A model switch after the plugin is uninstalled drops the hook context of an earlier switch
+    Given pi runs with the scripted model and the extra models "claude-opus-4-6" and "claude-haiku-4-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event           | matcher         | form   | output                                                                                    |
+      | opus | PostModelSwitch | claude-opus-4-6 | script | {"hookSpecificOutput":{"hookEventName":"PostModelSwitch","additionalContext":"ctx-opus"}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    Given the user has switched the model to "claude-opus-4-6" and waited for 1 hook run
+    Given the user has run "/claude:plugin uninstall demo@fixtures --scope project"
+    When the user switches the model to "claude-haiku-4-5" and prompts "hello"
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | hello |
+
   Scenario: A late result of an older model switch is dropped
     Given pi runs with the scripted model and the extra models "claude-opus-4-6" and "claude-haiku-4-5"
     Given the marketplace "fixtures" is published as a dir source

@@ -156,8 +156,10 @@ function showSwitchNotices(
 }
 
 // Starts the PostModelSwitch run of the switch that `switched` builds, which
-// it builds only when a hook is routed, and puts the run in the slot. A run
-// never rejects: a failure is logged and leaves no context.
+// it builds only when a hook is routed, and puts the run in the slot. The slot
+// is emptied first, so a switch that starts no run never leaves an older
+// switch's text for the next request. A run never rejects: a failure is
+// logged and leaves no context.
 function startSwitchRun(
   pi: ExtensionAPI,
   runtime: HooksRuntime,
@@ -165,6 +167,7 @@ function startSwitchRun(
   ctx: ExtensionContext,
   switched: () => PostModelSwitchEvent | undefined,
 ): void {
+  runtime.clearModelSwitch();
   const bucket = runtime.getRoutingBucket("PostModelSwitch");
   if (bucket.length === 0) {
     return;

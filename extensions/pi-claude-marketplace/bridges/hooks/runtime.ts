@@ -159,6 +159,8 @@ export interface HooksRuntime {
    * leaves the slot, so its late values never reach a request.
    */
   readonly beginModelSwitch: (run: Promise<readonly string[]>) => void;
+  /** D-RG3-05: empties the slot, for a switch that starts no hook run. */
+  readonly clearModelSwitch: () => void;
   /** D-RG3-05: the slot of the last model switch, or `undefined` when it is empty. */
   readonly peekModelSwitchSlot: () => ModelSwitchSlot | undefined;
   /**
@@ -444,6 +446,10 @@ export function createHooksRuntime(): HooksRuntime {
 
     beginModelSwitch(run: Promise<readonly string[]>): void {
       modelSwitchSlot = { run };
+    },
+
+    clearModelSwitch(): void {
+      modelSwitchSlot = undefined;
     },
 
     peekModelSwitchSlot(): ModelSwitchSlot | undefined {

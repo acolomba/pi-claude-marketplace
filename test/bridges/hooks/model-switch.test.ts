@@ -712,6 +712,67 @@ test("D-RG3-05: a switch with an empty bucket leaves the slot empty", async () =
   assert.strictEqual(runtime.peekModelSwitchSlot(), undefined);
 });
 
+test("D-RG3-05: a switch with an empty bucket empties the slot of an earlier switch", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor } = recordingExecutor(() =>
+    Promise.resolve({ kind: "mutate", additionalContext: "earlier" }),
+  );
+  await switchAndYield(runtime, executor, switchTo("claude-opus-4-6"), contextOf("rpc"));
+  runtime.setRoutingBucket("PostModelSwitch", []);
+
+  // act
+  await switchAndYield(runtime, executor, switchTo("claude-haiku-4-5"), contextOf("rpc"));
+
+  // assert
+  assert.strictEqual(runtime.peekModelSwitchSlot(), undefined);
+});
+
+test("D-RG3-05: a switch whose input fails to build empties the slot of an earlier switch", async (t) => {
+  // arrange
+  captureDebugLog(t);
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor } = recordingExecutor(() =>
+    Promise.resolve({ kind: "mutate", additionalContext: "earlier" }),
+  );
+  await switchAndYield(runtime, executor, switchTo("claude-opus-4-6"), contextOf("rpc"));
+  const failingUsage = (): never => {
+    throw new Error("usage unavailable");
+  };
+
+  // act
+  await switchAndYield(
+    runtime,
+    executor,
+    switchTo("claude-haiku-4-5"),
+    contextOf("rpc", failingUsage),
+  );
+
+  // assert
+  assert.strictEqual(runtime.peekModelSwitchSlot(), undefined);
+});
+
+test("D-RG3-05: a restored model keeps the slot of an earlier switch", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor } = recordingExecutor(() =>
+    Promise.resolve({ kind: "mutate", additionalContext: "earlier" }),
+  );
+  await switchAndYield(runtime, executor, switchTo("claude-opus-4-6"), contextOf("rpc"));
+  const earlier = runtime.peekModelSwitchSlot();
+
+  // act
+  await switchAndYield(
+    runtime,
+    executor,
+    switchTo("claude-haiku-4-5", { source: "restore" }),
+    contextOf("rpc"),
+  );
+
+  // assert
+  assert.strictEqual(runtime.peekModelSwitchSlot(), earlier);
+});
+
 // An RPC context and a Pi API that capture the hook notices a switch shows.
 function noticeHost(): {
   readonly context: ExtensionContext;

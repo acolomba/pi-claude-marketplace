@@ -316,6 +316,18 @@ test("hands the model-switch slot out once, and only while it holds the same run
   );
 });
 
+test("empties the model-switch slot on request (D-RG3-05)", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.beginModelSwitch(Promise.resolve(["earlier"]));
+
+  // act
+  runtime.clearModelSwitch();
+
+  // assert
+  assert.strictEqual(runtime.peekModelSwitchSlot(), undefined);
+});
+
 test("empties the model-switch slot at registration (D-RG3-05)", () => {
   // arrange
   const runtime = createHooksRuntime();
