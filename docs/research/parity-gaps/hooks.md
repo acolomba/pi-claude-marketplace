@@ -310,6 +310,7 @@ Three defects in one parser.
 - **Proof**: an RPC `set_model` in the harness, then a prompt; the model call carries `PostModelSwitch hook additional context: …`.
 - **How common**: 0 of 7. Low.
 - **Confidence**: medium (Claude's "canonical name" has no Pi equivalent; Pi model ids differ).
+- **Status**: closed in runtime-gaps by D-RG3-01 to D-RG3-05. The bridge follows Claude Code 2.1.346 (`docs/research/claude-model-switch-hooks.md`). The matcher reads Claude Code's name of the model, not the model id, `requested_model` is the Pi model id, and the cost fields are Pi's estimate. `PreModelSwitch` stays a named Pi gap (HEVT-04).
 
 ### HOOK-10 -- `CLAUDE_ENV_FILE` is written but never applied
 

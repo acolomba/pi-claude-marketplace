@@ -84,7 +84,7 @@ Ordered by how directly each one bears on a Claude plugin that a user installs t
 04. Output styles, with `force-for-plugin`. `[S]`
 05. Skill and command frontmatter: `model`, `effort`, `context: fork`, `disallowed-tools`, `hooks`, and a working `user-invocable: false`. `[S]` `[D]`
 06. Expansion of a skill on the model's path, through the `plugin_skill` tool. `[S]`
-07. `PostModelSwitch`, and `Notification` with `idle_prompt`. `[S]`
+07. `Notification` with `idle_prompt`. `[S]`
 08. Hook matchers for `Agent`, `Task`, `Skill`, `WebFetch`, and `TodoWrite`. `[D]`
 09. MCP servers with `headersHelper`, `ws`, or `sse`, with no companion extension. `[S]`
 10. Plugin option values that the user saved in Claude Code. `[S]`
@@ -152,7 +152,7 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 | PC-03 | Run `agent` hooks                                                | None                       | Yes, experimental upstream | pi-subagents as the runner, and a result that returns to the hook       | M    |
 | PC-04 | Run `mcp_tool` hooks                                             | None                       | Yes, a documented type     | A way to call a tool of a server that Pi or the adapter connects        | M    |
 | PC-05 | `SubagentStart` and `SubagentStop`                               | PG-HOOK-07b, SAEVT-01      | Yes                        | pi-subagents events for chain and parallel runs, and the last message   | L    |
-| PC-06 | `PostModelSwitch`                                                | HKMS-01                    | Yes                        | The matcher decision in HKMS-01                                         | S    |
+| PC-06 | `PostModelSwitch`                                                | HKMS-01                    | Yes                        | None. Closed in runtime-gaps by D-RG3-01 to D-RG3-05                    | S    |
 | PC-07 | `Notification` with `idle_prompt`                                | None                       | Yes, one type of the event | The upstream timing rule, read from the documents or the binary         | S    |
 | PC-08 | `PreToolUse` for a typed `!` line                                | None                       | `[N]`                      | Research: does Claude Code run hooks for a typed shell line             | S    |
 | PC-09 | Map the pi-subagents tool to `Agent` and `Task` in hook matchers | None                       | Yes                        | The `tool_input` form that a hook expects for `Agent`                   | S    |
@@ -183,7 +183,7 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 
 **PC-05, subagent events.** pi-code owns its runner, so it has both moments. We depend on pi-subagents. SAEVT-01, updated 2026-12-12, says that pi-subagents 0.90.0 emits a lifecycle event for a single foreground run, and none for chain and parallel runs. pi-code's payload choices are a useful reference: context from `SubagentStart` goes in front of the child's first prompt, and `SubagentStop` is notify-only.
 
-**PC-06, `PostModelSwitch`.** HKMS-01 already holds the design. pi-code adds one data point: it matches the matcher against the Pi model id, and sends `requested_model: null`.
+**PC-06, `PostModelSwitch`.** HKMS-01 already holds the design. pi-code adds one data point: it matches the matcher against the Pi model id, and sends `requested_model: null`. We closed it in runtime-gaps: the matcher reads Claude Code's name of the model (D-RG3-01), and `requested_model` is the Pi model id.
 
 **PC-07, `idle_prompt`.** A timer after the end of a turn, cancelled by input, by the next turn, and by a session switch. The other `Notification` types stay unsupported. The cost is one more ⚠ row: an event that we support for one type only.
 

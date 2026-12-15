@@ -63,7 +63,9 @@ Dependencies resolve, including `allowCrossMarketplaceDependenciesOn` (from the 
 | Settings `env`         | User settings always. Project settings after the project is trusted                                                   |
 | Workflows              | Not mentioned                                                                                                         |
 
-The hook events it lists and we do not run: `Setup`, `FileChanged`, `SubagentStart`, `SubagentStop`, `Notification`, `PostModelSwitch`, `InstructionsLoaded`, `PostToolBatch`, `WorktreeCreate`, and `WorktreeRemove`. It bridges `Setup` from its own `--init` and `--maintenance` flags, and `FileChanged` from its own file watcher.
+The hook events it lists and we do not run: `Setup`, `FileChanged`, `SubagentStart`, `SubagentStop`, `Notification`, `InstructionsLoaded`, `PostToolBatch`, `WorktreeCreate`, and `WorktreeRemove`. It bridges `Setup` from its own `--init` and `--maintenance` flags, and `FileChanged` from its own file watcher.
+
+It also lists `PostModelSwitch`, which we run on Pi's `model_select` event since runtime-gaps (D-RG3-01 to D-RG3-05).
 
 ## Trust
 

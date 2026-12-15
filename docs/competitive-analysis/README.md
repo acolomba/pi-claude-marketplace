@@ -73,7 +73,7 @@ Each line ends with where the item stands for us. "Out of scope" refers to the s
 The full list of 16 items, with source lines, is in [pi-code.md](pi-code.md).
 
 - Hook handler types `http`, `prompt`, `agent`, and `mcp_tool`: HOOK-20 covers two of them.
-- `SubagentStart` and `SubagentStop`: SAEVT-01. `PostModelSwitch`: HKMS-01. `Notification` with `idle_prompt`: no item.
+- `SubagentStart` and `SubagentStop`: SAEVT-01. `PostModelSwitch`: HKMS-01, closed in runtime-gaps by D-RG3-01 to D-RG3-05. `Notification` with `idle_prompt`: no item.
 - The `hooks` field of `plugin.json`, and hook matchers for `Agent`, `Task`, `Skill`, `WebFetch`, and `TodoWrite`: see the candidate items in `pi-code.md`.
 - Output styles: OUTSTYLE-01.
 - Skill and command frontmatter `model`, `effort`, `context: fork`, `disallowed-tools`, and `hooks`: see the candidate items in `pi-code.md`.
