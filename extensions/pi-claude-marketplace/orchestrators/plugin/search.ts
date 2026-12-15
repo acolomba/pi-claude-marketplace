@@ -117,30 +117,35 @@ function recordDisplayNames(displayNames: DisplayNames, input: SelectInput): voi
   }
 }
 
-/**
- * SRCH-02 / SMF-01: the best hit of one plugin, ranked with each display name
- * recorded under its key, or undefined when it does not match. Both passes
- * rank this way, so two entries that share a key match, and rank, alike.
- */
-function bestHit(
-  terms: readonly string[],
+/** The hit of one plugin, or undefined when it does not match. */
+type HitOf = (
   plugin: { readonly name: string; readonly description?: string | undefined },
   marketplace: string,
   scope: Scope,
-  displayNames: DisplayNames,
-): SearchHit | undefined {
-  const { name, description } = plugin;
-  const key = displayNameKey(scope, marketplace, name, description);
-  let best: SearchHit | undefined;
-  for (const displayName of displayNames.get(key) ?? [undefined]) {
-    const rank = rankMatch(terms, { name, displayName, description, marketplace });
-    const hit = rank === undefined ? undefined : { name, marketplace, scope, rank };
-    if (hit !== undefined && (best === undefined || compareSearchHits(hit, best) < 0)) {
-      best = hit;
-    }
-  }
+) => SearchHit | undefined;
 
-  return best;
+/**
+ * SRCH-02 / SMF-01: ranks a plugin with each display name recorded under its
+ * key and takes the best hit. Both passes rank this way, so two entries that
+ * share a key match, and rank, alike. Each key is ranked once, so a catalog
+ * that repeats one entry does not cost the square of its length.
+ */
+function hitOfEachKey(terms: readonly string[], displayNames: DisplayNames): HitOf {
+  const hits = new Map<string, SearchHit | undefined>();
+  return ({ name, description }, marketplace, scope) => {
+    const key = displayNameKey(scope, marketplace, name, description);
+    if (!hits.has(key)) {
+      const [best] = [...(displayNames.get(key) ?? [undefined])]
+        .flatMap((displayName) => {
+          const rank = rankMatch(terms, { name, displayName, description, marketplace });
+          return rank === undefined ? [] : [{ name, marketplace, scope, rank }];
+        })
+        .sort(compareSearchHits);
+      hits.set(key, best);
+    }
+
+    return hits.get(key);
+  };
 }
 
 /**
@@ -152,7 +157,7 @@ function candidateHits(
   opts: SearchPluginsOptions,
   mode: SearchMode,
   input: SelectInput,
-  displayNames: DisplayNames,
+  hitOf: HitOf,
 ): readonly SearchHit[] {
   if (opts.scope !== undefined && opts.scope !== input.pluginScope) {
     return [];
@@ -163,7 +168,7 @@ function candidateHits(
     ...(mode.rankNotInstalled ? input.candidates.filter((candidate) => !candidate.installed) : []),
   ];
   return ranked.flatMap((candidate) => {
-    const hit = bestHit(opts.terms, candidate, input.mpName, input.pluginScope, displayNames);
+    const hit = hitOf(candidate, input.mpName, input.pluginScope);
     return hit === undefined ? [] : [hit];
   });
 }
@@ -189,11 +194,12 @@ async function rankAllCandidates(
       return Promise.resolve(new Set());
     },
   });
+  const hitOf = hitOfEachKey(opts.terms, displayNames);
   const hits: SearchHit[] = [];
   for (const input of calls) {
     // One push per hit: spreading a catalog of 130,000 matches into one
     // call overflows the stack.
-    for (const hit of candidateHits(opts, mode, input, displayNames)) {
+    for (const hit of candidateHits(opts, mode, input, hitOf)) {
       hits.push(hit);
     }
   }
@@ -268,13 +274,12 @@ function chosenNames(chosen: readonly SearchHit[]): ReadonlyMap<string, Readonly
  * entry matches by its name and its marketplace name (SRCH-05, D-PS-11).
  */
 function rankedRows(
-  terms: readonly string[],
   block: SearchBlock,
-  displayNames: DisplayNames,
+  hitOf: HitOf,
 ): { readonly hit: SearchHit; readonly row: SearchRow }[] {
   return block.plugins.flatMap((row) => {
     const scope = pluginScopeOrFallback(row, block.scope);
-    const hit = bestHit(terms, row, block.name, scope, displayNames);
+    const hit = hitOf(row, block.name, scope);
     return hit === undefined ? [] : [{ hit, row }];
   });
 }
@@ -285,14 +290,13 @@ function rankedRows(
  * not compose is one `list` does not show either, so it has no row here.
  */
 function searchBlocks(
-  terms: readonly string[],
   blocks: readonly SearchBlock[],
-  displayNames: DisplayNames,
+  hitOf: HitOf,
 ): { readonly matches: readonly SearchBlock[]; readonly failed: readonly SearchBlock[] } {
   const failed = blocks.filter((block) => block.status === "failed");
   const matches = blocks
     .filter((block) => block.status !== "failed")
-    .flatMap((block) => rankedRows(terms, block, displayNames))
+    .flatMap((block) => rankedRows(block, hitOf))
     .sort((a, b) => compareSearchHits(a.hit, b.hit))
     .map(({ hit, row }) => ({ name: hit.marketplace, scope: hit.scope, plugins: [row] }));
   return { matches, failed };
@@ -372,7 +376,7 @@ export function createSearchPlugins(
         );
       },
     });
-    const { matches, failed } = searchBlocks(opts.terms, blocks, displayNames);
+    const { matches, failed } = searchBlocks(blocks, hitOfEachKey(opts.terms, displayNames));
     const shown = matches.slice(0, opts.limit);
     const total = mode.cutBeforeCompose ? first.hits.length : matches.length;
     notifySearch(opts, shown, failed, omittedCount(total, shown.length, opts.limit));

@@ -1510,17 +1510,46 @@ Where the marketplace name of an existing scenario holds one of its search
 terms, the marketplace-name match would add rows. The run renames that
 fixture marketplace and keeps the expected rows.
 
-### P5-DC-07 (Medium, open): a display name that is not text fails its catalog
+### P5-DC-07 (Low, open): a display name that is not text is ignored
 
-The catalog entry schema now names `displayName` as optional text. Before,
-the field was unknown, so a catalog with a number or an object there still
-loaded. Now that catalog fails to load in every command, as one with a
-`description` that is not text does today. Claude Code 2.1.322 gives the
-field the same type: its entry schema extends the manifest schema. The
-softer choice is to ignore a display name that is not text.
+The run first made such a value fail its whole catalog. The code review
+showed that Claude Code 2.1.322 sets aside only that entry, so the run
+copied that. A second review then showed a harm: the entry set aside hid
+the plugin's dependencies, and a cleanup could remove a dependency in
+use. The run took it out. The search now ignores a display name that is
+not text, and the plugin works as it did before the field was read. The
+backlog entry ENTRYSTUB-01 holds the parity question for every field.
 
-### P5-DC-08 (Low, open): two equal entries share one display name
+### P5-DC-08 (Low, open): two equal entries rank alike
 
 The search finds a row's display name by scope, marketplace, plugin name,
-and description. If a catalog lists two entries that share all four, the
-first one's display name counts for both. A test states this limit.
+and description. If a catalog lists two entries that share all four, both
+rows show when the display name of either one matches, and the count
+agrees with the rows. So one of the two rows can be a row whose own
+display name does not match. The other choice hides a real match, or puts
+the display name into the JSON rows. D-PS-11 records this rule.
+
+### P5-DC-09 (Low, open): the plan check was not repeated
+
+The check of the six plans found no blocker, two warnings, and two notes.
+The run accepted the size of the first plan (16 files, mostly reversed
+patches), fixed the rest by hand, and did not run the check again.
+
+### P5-DC-10 (Low, open): plans ran one at a time in this worktree
+
+The GSD guard asks for one git worktree for each agent. An agent worktree
+has no `node_modules`, so no check runs there. The run recorded "no
+isolation" through the GSD command for it and ran one agent at a time.
+
+### P5-DC-11 (Low, open): the third rank number settles one term only
+
+For a search of one term, a match in the marketplace name alone sorts
+below a description match. With several terms, whole-word matches still
+compare first, so a plugin that a term reaches only through its
+marketplace name can sort above one whose terms all match its own text.
+The order of earlier searches stays as it was. D-PS-11 now says this.
+
+### P5-DC-12 (Low, open): the number of terms has no limit
+
+The security check measured 2.4 s for a line of 10,000 one-letter terms.
+Only the user's own command line can do that, so the run adds no limit.

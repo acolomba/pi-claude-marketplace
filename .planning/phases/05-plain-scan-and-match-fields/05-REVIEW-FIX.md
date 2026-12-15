@@ -134,3 +134,11 @@ None -- no security-relevant surface outside the plan's `<threat_model>` was int
 _Fixed: 2026-12-15_
 _Fixer: Claude (gsd-code-fixer)_
 _Iteration: 1_
+
+## After the second review
+
+The second review (`05-REVIEW-2.md`) found one blocker and two warnings in these fixes. The orchestrator fixed them.
+
+- **B-1:** the entry stub for a bad display name is taken out. `domain/manifest.ts`, `domain/plugin-resolver.ts`, and their tests are again as before the WR-02 fix. The entry schema accepts any `displayName`, and `list`'s candidates carry it only when it is text. So WR-02 stays fixed, because the catalog loads, and no other command changes. The scenario shows that the entry still matches by its name.
+- **W-1:** the rule for two entries that share one name and one description stays, and it is logged for the maintainer (P5-DC-08). Each key is now ranked once, which removes the cost that the security audit measured (F-05-01).
+- **W-2:** the comment it names went with the stub. The wider parity question is backlog entry ENTRYSTUB-01.
