@@ -442,6 +442,22 @@ Filter the list by plugin status, installed, available for installation, partial
 /claude:plugin list --unavailable
 ```
 
+Search the plugins of every configured marketplace by name or description. A plugin matches when each term is in its name or in its description. To search for a phrase, put it in quotes. The best matches come first.
+
+```text
+/claude:plugin search review
+/claude:plugin search "code review"
+```
+
+To keep only the matches with a given status, use the status flags of `list`. A search shows up to 20 plugins. Use `--limit` to show a different number of plugins, and `--scope` to search one scope only.
+
+```text
+/claude:plugin search review --available
+/claude:plugin search review --limit 5 --scope project
+```
+
+A search does not use the network. It reads only the marketplaces that are already on your machine. It also finds an installed plugin that its marketplace no longer lists.
+
 Show details for one plugin.
 
 ```text
