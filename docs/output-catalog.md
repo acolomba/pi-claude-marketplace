@@ -604,6 +604,27 @@ A degraded record that is ALSO absent from a manifest that loaded prepends `not 
 
 ______________________________________________________________________
 
+## `/claude:plugin search <term>...`
+
+Plugin-search surface. The command prints one flat list of the plugins whose name or description holds every term, with the best match first. It searches every marketplace of both scopes, or of one scope with `--scope`. Each row names its marketplace after `@` and its scope in brackets. The icon, version, status, and reasons of a row are the same as in the `list` row of the same plugin and scope (SROW-01, SROW-02). The catalogs that cannot be read follow the rows. Every output ends with the tally line, except the output for no match. The search uses no network (NFR-5, D-PS-03).
+
+### `search review` -- ranked rows from two marketplaces
+
+<!-- catalog-state: search-ranked -->
+
+```text
+○ code-review@extras [project] v2.0.0 (available)
+● code-review@tools [user] v1.0.0 (installed)
+● old-review@tools [user] v0.9.0 (installed) {not in manifest}
+○ review-bot@extras [project] v1.0.0 (available)
+
+Plugin search: 4 matched
+```
+
+All four plugins have `review` as a whole word in their names. So they sort by plugin name, then by marketplace, then by scope (RANK-04). `old-review` is installed but is no longer in its catalog, so it shows the `{not in manifest}` reason of its `list` row. Severity `info`.
+
+______________________________________________________________________
+
 ## `/claude:plugin install <plugin>@<marketplace>`
 
 Single-plugin command. The grammar uses the always-marketplace-header form: a bare marketplace header (`mp.status === undefined`, no details) carries the marketplace identity and the plugin row indents two spaces beneath.

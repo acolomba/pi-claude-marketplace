@@ -16,13 +16,14 @@ import type { CatalogFixture, FixtureMap } from "./fixture-types.ts";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CATALOG_PATH = path.join(REPO_ROOT, "docs/output-catalog.md");
-const EXPECTED_MODULE_COUNT = 24;
-const EXPECTED_SECTION_COUNT = 25;
-const EXPECTED_STATE_COUNT = 346;
-const EXPECTED_UTF8_BYTES = 63_726;
+const EXPECTED_MODULE_COUNT = 25;
+const EXPECTED_SECTION_COUNT = 26;
+const EXPECTED_STATE_COUNT = 347;
+const EXPECTED_UTF8_BYTES = 63_967;
 
 const FIXTURE_SECTION_ORDER = [
   "/claude:plugin list",
+  "/claude:plugin search <term>...",
   "/claude:plugin install <plugin>@<marketplace>",
   "/claude:plugin uninstall <plugin>@<marketplace>",
   "/claude:plugin prune",
