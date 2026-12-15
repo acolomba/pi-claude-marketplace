@@ -12,8 +12,8 @@
 // `installable: false` (e.g. unsupported hooks, persistence-vs-disk
 // disagreement) still enumerates components from disk via
 // `composeResolvedComponents` on the not-installable variant -- both
-// variants carry symmetric `componentPaths` / `mcpServers` /
-// `hooksConfigPath`.
+// variants carry symmetric `componentPaths` / `mcpServers`, and the hooks
+// line comes from the composed `hooksValue` of every hook source (HSRC-05).
 //
 // RSTA-01 / RSTA-04 / RSTA-05 / RSTA-06 / D-80-04: a git source (url /
 // git-subdir / github) is classified from its fs-only clone/mirror
@@ -25,7 +25,6 @@
 // that warm `pluginRoot`. Reading the warm clone is fs-only -- never a
 // fetch -- so NFR-5 holds.
 
-import { homedir } from "node:os";
 import path from "node:path";
 
 import { discoverPluginAgents } from "../../bridges/agents/index.ts";
@@ -43,10 +42,7 @@ import {
 import { BUCKET_A_EVENTS } from "../../domain/components/hook-events.ts";
 import {
   hookSummaryEntriesFromPersisted,
-  parseHooksConfig,
   projectHookSummaryEntries,
-  type DroppedHook,
-  type HookConfigParseResult,
 } from "../../domain/components/hooks.ts";
 import {
   isRenderableDependencyToken,
@@ -740,7 +736,9 @@ async function readOwnManifestDependencies(
  * (matcher-group granularity), so the dropped block mirrors the supported
  * block's one-line-per-group convention (FSTAT-07 dropped-component detail).
  */
-function projectDroppedHookEntries(dropped: readonly DroppedHook[]): readonly HookSummaryEntry[] {
+function projectDroppedHookEntries(
+  dropped: NonNullable<MaterializablePlugin["droppedHooks"]>,
+): readonly HookSummaryEntry[] {
   const entries: HookSummaryEntry[] = [];
   const seen = new Set<string>();
   for (const drop of dropped) {
@@ -768,89 +766,11 @@ function projectDroppedHookEntries(dropped: readonly DroppedHook[]): readonly Ho
 }
 
 /**
- * MATCH-03 projectRoot fallback: the info surface's one `parseHooksConfig`
- * invocation, mirroring the resolver's `readStandaloneHooks` call site.
- *
- * `skipIfMap: true` short-circuits the `if`-predicate side-Map, so `compileIf`
- * is never invoked and `ifCtx` is never read -- the info surface consumes only
- * the parsed value. The context is nonetheless built from a REAL `cwd` supplied
- * by the caller rather than fabricated here, so the day `skipIfMap` is dropped
- * there is ONE place that decides which project root predicates compile
- * against.
- */
-function parseHooksForInfo(raw: string, cwd: string): HookConfigParseResult<null> {
-  const ifCtx = { homedir: homedir(), cwd, projectRoot: cwd };
-  // `skipIfMap: true` means the compiler is never invoked, so a bound builtin
-  // stands in for it: an arrow literal here would be a function no test can
-  // reach, and direct coverage counts functions.
-  const noopCompileIf = JSON.parse.bind(JSON, "null") as () => null;
-  return parseHooksConfig(raw, ifCtx, noopCompileIf, { skipIfMap: true });
-}
-
-/**
- * Read & re-parse `<pluginRoot>/<resolved.hooksConfigPath>` from disk
- * and project to `HookSummaryEntry[]`. The resolver discards the parsed
- * value (it only records `hooksConfigPath`), so the info renderer must
- * re-open the file at info-render time. Returns `undefined` when the
- * file has no `hooksConfigPath` (the plugin declares no hooks). A defensive
- * re-parse failure projects through empty defaults, so the renderer omits the
- * hooks block.
- *
- * PHOOK-05 / D-71-05: `parseHooksConfig` returns the FILTERED supported
- * subset as `value` plus the `dropped` enumeration. For a partially-available
- * plugin the row records `hooksConfigPath`, so info routes HERE (the strict
- * reader) rather than the lenient bail reader -- the dropped enumeration
- * must therefore render on THIS path or it vanishes. The supported entries
- * render plain (declaration order); the dropped entries render
- * `(unsupported)`-suffixed afterwards, re-derived from the SAME pure parse
- * (no separate threading -- the partition is deterministic).
- *
- * I/O failures (EACCES / ENOENT after resolve) PROPAGATE so the row
- * builder's outer catch can classify via the existing `narrowProbeError`
- * ladder unchanged. The error never reaches the user as a hooks-specific
- * REASON -- it surfaces as the same `{permission denied}` / `{unreadable}`
- * the other component-kind probes emit.
- */
-async function readHookSummaryEntries(
-  reader: PluginInfoReader,
-  pluginRoot: string,
-  hooksConfigPath: string,
-): Promise<readonly HookSummaryEntry[] | undefined> {
-  const raw = await reader.readTextFile(path.join(pluginRoot, hooksConfigPath));
-  // The manifest-backed call chain that reaches this reader does not thread the
-  // command's `cwd` (only `ScopedLocations`, which does not carry one), so the
-  // process cwd stands in. Inert today -- `parseHooksForInfo` never reads the
-  // context -- but it is the one site that would need the real cwd if
-  // `skipIfMap` were ever dropped.
-  const result = parseHooksForInfo(raw, process.cwd());
-  if (!result.ok) {
-    // The re-parse failure itself is already logged inside `parseHooksConfig`;
-    // this call-site log adds the plugin path context that generic message
-    // lacks.
-    hookDebugLog(
-      `info: hooks re-parse failed for ${path.join(pluginRoot, hooksConfigPath)}: ${result.reason}`,
-    );
-  }
-
-  const parsed = { value: {}, dropped: [], ...result };
-  const supported = projectHookSummaryEntries(parsed.value);
-  const dropped = projectDroppedHookEntries(parsed.dropped);
-  return [...supported, ...dropped];
-}
-
-/**
  * INFO-05 / HOOK-01: best-effort hooks reader for the info surface ONLY.
- * Runs whenever `resolved.hooksConfigPath === undefined`, which covers
- * two distinct cases: (a) the resolver bailed on supportability (the
- * strict parser flipped `installable: false` because declared events
- * fall outside bucket A, the matcher-supportability gate refused, etc.)
- * and (b) the plugin declares no hooks file at all -- `hooks/hooks.json`
- * does not exist on disk. Case (b) is handled harmlessly by the ENOENT
- * branch below, which returns `undefined` and the row simply omits the
- * `hooks:` block. The strict resolver-side parser
- * (`domain/components/hooks.ts::parseHooksConfig`, HOOK-01) is unchanged
- * -- install correctness is non-negotiable; this helper is a READ-ONLY
- * info-surface augmentation that never feeds the install path.
+ * Runs when the resolved plugin carries no composed `hooksValue`: the
+ * plugin has no supported hook, or the resolver could not read its hooks.
+ * When `hooks/hooks.json` does not exist, it returns `undefined` and the row
+ * omits the `hooks:` block. It never feeds the install path.
  *
  * Returns one lenient entry per declared event whose `groups` array is
  * non-empty (entries with an empty / whitespace-only event key are
@@ -858,8 +778,7 @@ async function readHookSummaryEntries(
  * as a blank row), with `supported` set to the bucket-A membership of
  * the event key.
  *
- * Error contract -- parity with `readEntriesOrEmpty` and with the
- * strict sibling `readHookSummaryEntries`: ENOENT / ENOTDIR / SyntaxError
+ * Error contract, as `readEntriesOrEmpty`: ENOENT / ENOTDIR / SyntaxError
  * / wrong-shape collapse to `undefined`; EACCES / EPERM / EIO and every
  * other programmer-bug throw PROPAGATE to the row builder's outer catch
  * for classification via `narrowProbeError`. NFR-5: reads
@@ -945,15 +864,37 @@ function parseLenientHooksJson(raw: string): unknown {
 }
 
 /**
+ * HSRC-05: the hooks line of a resolved plugin. The resolver's composed
+ * `hooksValue` gives the supported groups in staged order, then the dropped
+ * hooks, with no file read. Without it, the INFO-05 lenient read runs.
+ */
+async function hookSummaryEntriesOf(
+  reader: PluginInfoReader,
+  pluginRoot: string,
+  resolved: {
+    readonly hooksValue?: MaterializablePlugin["hooksValue"];
+    readonly droppedHooks?: MaterializablePlugin["droppedHooks"];
+  },
+): Promise<readonly HookSummaryEntry[] | undefined> {
+  if (resolved.hooksValue === undefined) {
+    return readLenientHookSummary(reader, pluginRoot);
+  }
+
+  return [
+    ...projectHookSummaryEntries(resolved.hooksValue),
+    ...projectDroppedHookEntries(resolved.droppedHooks ?? []),
+  ];
+}
+
+/**
  * Compose the resolved-components field of a `PluginInfoRow`. Walks
  * `resolved.componentPaths` to discover per-kind component names on
  * disk. MREC-04: for MCP servers, `resolved` is the active implementation's
  * view: every declared server it does not leave out is written, in declared
  * order, and each one it leaves out rides beside them with the feature that
  * blocks it under that implementation.
- * For hooks, re-parses `<pluginRoot>/<resolved.hooksConfigPath>` and
- * projects the result to `HookSummaryEntry[]` (the resolver discards
- * the parsed value -- info.ts must re-open the file). Empty per-kind
+ * For hooks, the resolver's composed value of every source gives the entries
+ * (HSRC-05, `hookSummaryEntriesOf`). Empty per-kind
  * arrays return `undefined` so the renderer omits the line (the
  * renderer assumes pre-sorted input and does not sort defensively).
  *
@@ -989,7 +930,9 @@ async function composeResolvedComponents(
     };
     readonly declaredMcpServers: Record<string, unknown>;
     readonly droppedMcpServers?: readonly DroppedMcpServer[];
-    readonly hooksConfigPath?: string;
+    /** HSRC-05: carried by the materializable arms only. */
+    readonly hooksValue?: MaterializablePlugin["hooksValue"];
+    readonly droppedHooks?: MaterializablePlugin["droppedHooks"];
     /** D-PG4-01: carried by the materializable arms only. */
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
     /** HTYP-01: carried by the materializable arms only. */
@@ -1042,22 +985,10 @@ async function composeResolvedComponents(
     scans,
   );
 
-  // SURF-01 / D-63-07: hooks branch. Read-and-project happens ONCE at
-  // message-construction time (no string re-derivation at render time).
-  // I/O failures propagate to the row-builder catch where
-  // `narrowProbeError` classifies via the existing ladder (no new REASON,
-  // no new code path).
-  //
-  // INFO-05: when the resolver did NOT record `hooksConfigPath` (the
-  // strict parser bailed; row is a path-resolvable
-  // `(unavailable) {unsupported hooks}` carrier), fall back to the
-  // best-effort `readLenientHookSummary` so the info surface still lists
-  // every top-level event the plugin declared, tagging non-bucket-A
-  // events as `(unsupported)`.
-  const hooks =
-    resolved.hooksConfigPath === undefined
-      ? await readLenientHookSummary(reader, pluginRoot)
-      : await readHookSummaryEntries(reader, pluginRoot, resolved.hooksConfigPath);
+  // SURF-01 / D-63-07: the hooks line is projected once, at message build
+  // time. A lenient read failure propagates to the row builder's catch, where
+  // `narrowProbeError` classifies it.
+  const hooks = await hookSummaryEntriesOf(reader, pluginRoot, resolved);
 
   const { workflows, notes } = await previewFileAdvisories(pluginName, pluginRoot, resolved);
 
@@ -2209,7 +2140,7 @@ type NotInstallableRowFields =
  * resolver returned the not-installable variant. NFR-7 keeps
  * `pluginRoot` off that variant, so it is re-derived locally; the
  * not-installable variant carries the same `componentPaths` /
- * `mcpServers` / `hooksConfigPath` shape `composeResolvedComponents`
+ * `mcpServers` / `hooksValue` shape `composeResolvedComponents`
  * consumes. A discovery throw (EACCES on a component dir, etc.) falls
  * back to `componentsResolved: false` with `narrowProbeError(err)`
  * appended to the resolver reasons.

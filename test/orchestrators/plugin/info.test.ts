@@ -4577,8 +4577,8 @@ test("D-100-08 / ENBL-17: bare info (no --scope) with a disabled record in one s
 //
 // The byte-form of the `hooks:` block itself is locked end-to-end in
 // `test/shared/notification-dispatch.test.ts` (the SURF-02 / D-63-04 renderer unit case). These
-// orchestrator-level fixtures verify the integration: the info.ts
-// re-parse from disk produces the `HookSummaryEntry[]` that flows into
+// orchestrator-level fixtures verify the integration: the resolver's
+// composed hooks value produces the `HookSummaryEntry[]` that flows into
 // the renderer at the correct alphabetical slot.
 // ---------------------------------------------------------------------------
 
@@ -4694,7 +4694,7 @@ test("SURF-01 / D-63-04: unavailable plugin (malformed hooks/hooks.json) suppres
     });
 
     // Malformed hooks.json: resolver flips installable: false. The
-    // resolver does NOT record `hooksConfigPath` when the parse fails,
+    // resolver records no `hooksValue` when the parse fails,
     // so the not-installable variant carries no hooks bucket -- the
     // row renders without a `hooks:` block. With no other components on
     // disk the components map is empty, so the path-source INFO-05
@@ -5001,7 +5001,7 @@ test("INFO-05: (unavailable) {unsupported hooks} path-source plugin enumerates o
     assert.equal(notifications[0]!.severity, undefined);
     // Per-kind component lines appear even though the resolver returned
     // not-installable; no `hooks:` line because the resolver bailed
-    // before recording `hooksConfigPath`; no `components: not resolved`
+    // before recording `hooksValue`; no `components: not resolved`
     // marker (reserved for non-path sources).
     assert.equal(
       notifications[0]!.message,
@@ -5233,7 +5233,7 @@ test("INFO-05: lenient reader lists `Notification (unsupported)` on a path-resol
     // A single top-level `Notification` event, which is not in
     // BUCKET_A_EVENTS. The partition filters it to the EMPTY subset,
     // so the plugin resolves `partially-available` WITHOUT recording
-    // `hooksConfigPath` -- info therefore routes to the lenient reader, which
+    // `hooksValue` -- info therefore routes to the lenient reader, which
     // still enumerates `Notification (unsupported)` from the source file.
     const pluginDir = path.join(mpRoot, "ralph");
     await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
@@ -5257,7 +5257,7 @@ test("INFO-05: lenient reader lists `Notification (unsupported)` on a path-resol
   });
 });
 
-test("PHOOK-05 / D-71-05: strict reader lists the kept `PostToolUse(Bash)` group plus the dropped `Notification (unsupported)` on a mixed partially-available row", async () => {
+test("PHOOK-05 / D-71-05: info lists the kept `PostToolUse(Bash)` group plus the dropped `Notification (unsupported)` on a mixed partially-available row", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -5276,10 +5276,9 @@ test("PHOOK-05 / D-71-05: strict reader lists the kept `PostToolUse(Bash)` group
     // Mixed shape: PostToolUse (bucket-A, with a matcher) + Notification
     // (non-bucket-A). The partition keeps the supportable PostToolUse(Bash)
     // group and drops the Notification event, so the plugin resolves
-    // `partially-available` and records `hooksConfigPath`. Info therefore routes to
-    // the STRICT reader, which extracts the matcher (`PostToolUse(Bash)`) and
-    // now also enumerates the dropped Notification event (FSTAT-07
-    // dropped-component detail).
+    // `partially-available` and records `hooksValue`. Info therefore projects
+    // the composed value, with the matcher (`PostToolUse(Bash)`), and then
+    // the dropped Notification event (FSTAT-07 dropped-component detail).
     const pluginDir = path.join(mpRoot, "mixed");
     await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
     await writeFile(
@@ -5300,13 +5299,13 @@ test("PHOOK-05 / D-71-05: strict reader lists the kept `PostToolUse(Bash)` group
     assert.equal(notifications.length, 1);
     const msg = notifications[0]!.message;
     assert.match(msg, /\(partially-available\) \{unsupported hooks\}/);
-    // Kept group first (with its matcher, via the strict reader), then the
+    // Kept group first (with its matcher, from the composed value), then the
     // dropped Notification event carrying the (unsupported) suffix.
     assert.match(msg, /\n {4}hooks:\n {6}PostToolUse\(Bash\)\n {6}Notification \(unsupported\)/);
   });
 });
 
-test("strict reader enumerates a dropped invalid matcher group as unsupported", async () => {
+test("info enumerates a dropped invalid matcher group as unsupported", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -5325,9 +5324,9 @@ test("strict reader enumerates a dropped invalid matcher group as unsupported", 
     // Intra-event matcher-group partition (D-71-02): PreToolUse declares a
     // supportable `Edit` group and an invalid regex `[` group. The
     // partition keeps the Edit group and drops the invalid group, so the plugin
-    // resolves `partially-available` with `hooksConfigPath` recorded. The strict
-    // reader renders the kept group plain and the dropped group at
-    // matcher-group granularity with the (unsupported) suffix.
+    // resolves `partially-available` with `hooksValue` recorded. Info renders
+    // the kept group plain and the dropped group at matcher-group granularity
+    // with the (unsupported) suffix.
     const pluginDir = path.join(mpRoot, "grouped");
     await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
     await writeFile(
@@ -5388,7 +5387,7 @@ test("INFO-05: invalid-JSON `hooks/hooks.json` suppresses the `hooks:` block on 
   });
 });
 
-test("PHOOK-05: an available plugin whose hooks.json mutates between resolve and the strict re-read renders `(available)` with no `hooks:` block", async () => {
+test("HSRC-05: info takes the hooks line from the resolution and reads the hooks file once", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -5404,13 +5403,8 @@ test("PHOOK-05: an available plugin whose hooks.json mutates between resolve and
       installablePluginDirs: ["raced"],
     });
 
-    // The resolver reads through the same injected reader as the SEPARATE
-    // strict re-read (`readHookSummaryEntries`), so the reader answers the
-    // FIRST read of this path -- the resolver's -- with the valid bytes on
-    // disk, recording `hooksConfigPath`, and every later read with malformed
-    // JSON. The only way the bytes seen by resolve and by the re-read can
-    // differ is a mutation in between (a TOCTOU race); this reader simulates
-    // that.
+    // Every read after the resolver's first one answers malformed JSON, so a
+    // second read would drop the hooks line.
     const pluginDir = path.join(mpRoot, "raced");
     const hooksConfigFile = path.join(pluginDir, "hooks", "hooks.json");
     await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
@@ -5448,15 +5442,172 @@ test("PHOOK-05: an available plugin whose hooks.json mutates between resolve and
       cwd,
     });
     // assert
-    assert.equal(notifications.length, 1);
-    const msg = notifications[0]!.message;
-    // The resolver already recorded the plugin as fully supported from its
-    // own (valid) read, so the row stays a plain `(available)` -- the
-    // re-parse failure is a display-only defensive fallback, not a
-    // resolution failure. An installed row reads its record (RMV-04), so
-    // only a plugin that is not installed reaches the re-read.
-    assert.match(msg, /○ raced v1\.0\.0 \(available\)$/m);
-    assert.doesNotMatch(msg, /hooks:/);
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ raced v1.0.0 (available)",
+          "    hooks:",
+          "      PreToolUse(Bash)",
+        ].join("\n"),
+      },
+    ]);
+    assert.equal(hooksConfigReads, 1);
+  });
+});
+
+test("HSRC-05: info lists the inline plugin.json hooks of a plugin with no hooks file in declared order", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "inline", source: "./inline", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["inline"],
+    });
+    const pluginDir = path.join(mpRoot, "inline");
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "inline",
+        version: "1.0.0",
+        hooks: {
+          PreToolUse: [
+            { matcher: "Bash", hooks: [{ type: "command", command: "echo bash" }] },
+            { matcher: "Edit", hooks: [{ type: "command", command: "echo edit" }] },
+          ],
+        },
+      }),
+      "utf8",
+    );
+
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "inline", scope: "user", cwd });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ inline v1.0.0 (available)",
+          "    hooks:",
+          "      PreToolUse(Bash)",
+          "      PreToolUse(Edit)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HSRC-05: info lists the groups of hooks/hooks.json before the inline groups of plugin.json", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "both", source: "./both", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["both"],
+    });
+    const pluginDir = path.join(mpRoot, "both");
+    await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, "hooks", "hooks.json"),
+      JSON.stringify({
+        hooks: {
+          PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo bash" }] }],
+        },
+      }),
+      "utf8",
+    );
+    await writeFile(
+      path.join(pluginDir, ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "both",
+        version: "1.0.0",
+        hooks: {
+          PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "echo edit" }] }],
+        },
+      }),
+      "utf8",
+    );
+
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "both", scope: "user", cwd });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ both v1.0.0 (available)",
+          "    hooks:",
+          "      PreToolUse(Bash)",
+          "      PreToolUse(Edit)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HSRC-05: info lists the supported inline hooks of a partially-available plugin, then the dropped ones", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "mixed", source: "./mixed", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["mixed"],
+    });
+    const pluginDir = path.join(mpRoot, "mixed");
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "mixed",
+        version: "1.0.0",
+        hooks: {
+          Notification: [{ hooks: [{ type: "command", command: "echo notify" }] }],
+          PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo post" }] }],
+        },
+      }),
+      "utf8",
+    );
+
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "mixed", scope: "user", cwd });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊖ mixed v1.0.0 (partially-available) {unsupported hooks}",
+          "    hooks:",
+          "      PostToolUse(Bash)",
+          "      Notification (unsupported)",
+        ].join("\n"),
+      },
+    ]);
   });
 });
 

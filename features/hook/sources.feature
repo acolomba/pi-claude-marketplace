@@ -72,3 +72,60 @@ Feature: Hook sources
     Then the hooks record these runs:
       | event            | session | prompt   | cwd           | transcript path | arguments    | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | UserPromptSubmit | first   | say done | {project dir} |                 | inline-guard | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: Info on a plugin whose plugin.json declares hooks inline names it available with its hooks
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "echo x" }] }] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                               |
+      | marketplace details autoupdate | false                                     |
+      | marketplace name               | fixtures                                  |
+      | marketplace scope              | project                                   |
+      | needs reload                   | false                                     |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"}] |
+      | plugin components resolved     | true                                      |
+      | plugin components skills       | demo-skill                                |
+      | plugin id                      | demo@fixtures                             |
+      | plugin name                    | demo                                      |
+      | plugin reasons                 |                                           |
+      | plugin status                  | available                                 |
+      | plugin version                 | 1.0.0                                     |
+      | severity                       | info                                      |
+
+  Scenario: Info on a plugin with hooks in hooks/hooks.json and in plugin.json lists the groups of hooks/hooks.json first
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "hooks": { "PreToolUse": [{ "matcher": "Edit", "hooks": [{ "type": "command", "command": "echo x" }] }] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                       |
+      | marketplace details autoupdate | false                                                                             |
+      | marketplace name               | fixtures                                                                          |
+      | marketplace scope              | project                                                                           |
+      | needs reload                   | false                                                                             |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"},{"event":"PreToolUse","matcher":"Edit"}] |
+      | plugin components resolved     | true                                                                              |
+      | plugin components skills       | demo-skill                                                                        |
+      | plugin id                      | demo@fixtures                                                                     |
+      | plugin name                    | demo                                                                              |
+      | plugin reasons                 |                                                                                   |
+      | plugin status                  | available                                                                         |
+      | plugin version                 | 1.0.0                                                                             |
+      | severity                       | info                                                                              |
