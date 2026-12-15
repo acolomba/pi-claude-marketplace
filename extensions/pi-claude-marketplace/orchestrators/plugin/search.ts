@@ -5,21 +5,17 @@
 // The search builds no row of its own. It asks `list`'s row source for the
 // rows of the plugins it selects, so every row equals the row `list` shows for
 // the same plugin and scope (SROW-02), and the failed catalogs are exactly
-// `list`'s. It asks twice. The first pass ranks every row candidate and
-// composes no row. The second composes the rows of the chosen hits: only the
-// rows shown when the filters do not depend on plugin files, else every match
-// (SRCH-09, SRCH-10). The index only proposes candidates, and each composed
-// row is ranked again by its own name and description.
+// `list`'s. It asks twice. The first pass ranks every candidate of each
+// catalog itself (D-PS-10) and composes no row. The second composes the rows
+// of the chosen hits: only the rows shown when the filters do not depend on
+// plugin files, else every match (SRCH-09, SRCH-10). Each composed row is
+// ranked again by its own name and description.
 //
-// NFR-5 / D-PS-03: read-only and network-free. This module names no git
-// surface, so BLOCK F in `eslint.config.js` lints it like `list-flow.ts`. Its
-// only write is the index file that `store.open` keeps under the scope's
-// extension root (NFR-10).
+// NFR-5 / D-PS-03: read-only and network-free, and it writes no file. This
+// module names no git surface, so BLOCK F in `eslint.config.js` lints it like
+// `list-flow.ts`.
 
 import { compareSearchHits, rankMatch } from "../../domain/search-match.ts";
-import { locationsFor } from "../../persistence/locations.ts";
-import { hookDebugLog } from "../../shared/debug-log.ts";
-import { errorMessage } from "../../shared/errors.ts";
 import { pluginScopeOrFallback } from "../../shared/notification-types.ts";
 import { notifySearchWithContext, type MarketplaceRows } from "../../shared/notify-context.ts";
 
@@ -27,7 +23,6 @@ import { loadPluginListPayload, type PluginListPayloadOptions } from "./list-flo
 import { SEARCH_CONTEXT } from "./search.messaging.ts";
 
 import type { SearchHit } from "../../domain/search-match.ts";
-import type { SearchIndexStore } from "../../persistence/search-index-io.ts";
 import type { ExtensionContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -54,7 +49,6 @@ export interface SearchPluginsOptions {
 type SearchRow = Exclude<ListMsg, { status: "failed" }>;
 type SearchBlock = MarketplaceRows<SearchRow>;
 type SelectInput = Parameters<NonNullable<PluginListPayloadOptions["select"]>>[0];
-type RowCandidate = SelectInput["candidates"][number];
 type RowSourceOptions = Omit<PluginListPayloadOptions, "select">;
 
 /**
@@ -90,56 +84,21 @@ function selectionKey(scope: Scope, mpName: string): string {
 }
 
 /**
- * SRCH-04: the candidates that the index proposes. When the index does not
- * open, every candidate is kept, so a catalog that `list` reads never fails
- * here.
+ * SRCH-02 / SRCH-05: the hits among one call's candidates, the installed ones
+ * first. An installed candidate with no catalog entry matches by name only.
  */
-async function proposedCandidates(
-  store: SearchIndexStore,
-  opts: SearchPluginsOptions,
-  input: SelectInput,
-  candidates: readonly RowCandidate[],
-): Promise<readonly RowCandidate[]> {
-  try {
-    const index = await store.open(
-      locationsFor(input.pluginScope, opts.cwd),
-      input.mpName,
-      input.mpRecord.manifestPath,
-    );
-    const proposed = new Set(index.candidates(opts.terms).map((candidate) => candidate.name));
-    return candidates.filter((candidate) => proposed.has(candidate.name));
-  } catch (err) {
-    hookDebugLog(
-      `search index open failed for ${input.mpName}: ${errorMessage(err)}`,
-      "search-index",
-    );
-    return candidates;
-  }
-}
-
-/**
- * SRCH-02 / SRCH-05: the hits among one call's candidates. The index narrows
- * only the candidates that are not installed; an installed one is ranked
- * directly, and with no catalog entry it matches by name only.
- */
-async function candidateHits(
-  store: SearchIndexStore,
+function candidateHits(
   opts: SearchPluginsOptions,
   mode: SearchMode,
   input: SelectInput,
-): Promise<readonly SearchHit[]> {
+): readonly SearchHit[] {
   if (opts.scope !== undefined && opts.scope !== input.pluginScope) {
     return [];
   }
 
-  const notInstalled = mode.rankNotInstalled
-    ? input.candidates.filter((candidate) => !candidate.installed)
-    : [];
   const ranked = [
     ...(mode.rankInstalled ? input.candidates.filter((candidate) => candidate.installed) : []),
-    ...(notInstalled.length === 0
-      ? []
-      : await proposedCandidates(store, opts, input, notInstalled)),
+    ...(mode.rankNotInstalled ? input.candidates.filter((candidate) => !candidate.installed) : []),
   ];
   return ranked.flatMap((candidate) => {
     const rank = rankMatch(opts.terms, candidate.name, candidate.description);
@@ -151,7 +110,6 @@ async function candidateHits(
 
 /** The first pass: every hit of every call, and no row composed. */
 async function rankAllCandidates(
-  store: SearchIndexStore,
   loadRows: typeof loadPluginListPayload,
   opts: SearchPluginsOptions,
   mode: SearchMode,
@@ -160,14 +118,14 @@ async function rankAllCandidates(
   const hits: SearchHit[] = [];
   const blocks = await loadRows({
     ...base,
-    select: async (input) => {
+    select: (input) => {
       // One push per hit: spreading a catalog of 130,000 matches into one
       // call overflows the stack.
-      for (const hit of await candidateHits(store, opts, mode, input)) {
+      for (const hit of candidateHits(opts, mode, input)) {
         hits.push(hit);
       }
 
-      return new Set();
+      return Promise.resolve(new Set());
     },
   });
   return { hits, failed: blocks.filter((block) => block.status === "failed") };
@@ -297,7 +255,7 @@ function omittedCount(total: number, shown: number, limit: number): number {
 }
 
 /**
- * Binds the search to an index store. `loadRows` is `list`'s row source; a
+ * The search over `loadRows`, `list`'s row source. A
  * rejection of it, such as a `state.json` that does not parse, propagates to
  * the command's error report and is never shown as an empty search (SRCH-08).
  *
@@ -308,7 +266,6 @@ function omittedCount(total: number, shown: number, limit: number): number {
  * rows that the row source's filters keep (SRCH-10).
  */
 export function createSearchPlugins(
-  store: SearchIndexStore,
   loadRows: typeof loadPluginListPayload = loadPluginListPayload,
 ): (opts: SearchPluginsOptions) => Promise<void> {
   return async (opts) => {
@@ -320,7 +277,7 @@ export function createSearchPlugins(
       mcpImplementation: opts.run.softDeps.mcpImplementation,
       ...(opts.filters ?? {}),
     };
-    const first = await rankAllCandidates(store, loadRows, opts, mode, base);
+    const first = await rankAllCandidates(loadRows, opts, mode, base);
     const chosen = mode.cutBeforeCompose ? firstHits(first.hits, opts.limit) : first.hits;
     if (chosen.length === 0) {
       notifySearch(opts, [], first.failed, 0);

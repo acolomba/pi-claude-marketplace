@@ -20,7 +20,6 @@
 
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 
-import { searchIndexStore } from "../../persistence/search-index-io.ts";
 import { runPhases } from "../../transaction/phase-ledger.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
 import { cascadeUnstagePlugin } from "../marketplace/shared.ts";
@@ -213,11 +212,11 @@ const NODE_PLUGIN_INFO_READER: PluginInfoReader = {
 export const getPluginInfo = createGetPluginInfo(NODE_PLUGIN_INFO_READER);
 
 /**
- * Searches the consulted catalogs through the file-backed index store, whose
- * only write is the index file under each scope's extension root (D-PS-03).
- * Reaching the value runs no work of its own -- only invoking it does.
+ * Searches by scanning the consulted catalogs, and writes no file (D-PS-03,
+ * D-PS-10). Reaching the value runs no work of its own -- only invoking it
+ * does.
  */
-export const searchPlugins = createSearchPlugins(searchIndexStore);
+export const searchPlugins = createSearchPlugins();
 
 /**
  * Composes the update operations the extension entry point binds for

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -10,7 +10,6 @@ import {
   type SearchPluginsOptions,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/search.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { searchIndexStore } from "../../../extensions/pi-claude-marketplace/persistence/search-index-io.ts";
 import {
   buildInstalledPluginRecord,
   materializeMarketplaceTree,
@@ -23,7 +22,6 @@ import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification
 import type { MarketplaceManifest } from "../../../extensions/pi-claude-marketplace/domain/manifest.ts";
 import type { loadPluginListPayload } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-flow.ts";
 import type { ListMsg } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list.messaging.ts";
-import type { SearchIndexStore } from "../../../extensions/pi-claude-marketplace/persistence/search-index-io.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { MarketplaceRows } from "../../../extensions/pi-claude-marketplace/shared/notify-context.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
@@ -218,37 +216,7 @@ function withDefaultLimit(
   return (opts) => searchPlugins({ limit: 20, ...opts });
 }
 
-/** An index whose candidates are `proposals[marketplace]`, or one that never opens. */
-function createIndexStore(proposals: Readonly<Record<string, readonly string[]>> | "unopenable"): {
-  readonly store: SearchIndexStore;
-  readonly opened: string[];
-} {
-  const opened: string[] = [];
-  const store: SearchIndexStore = {
-    open: (locations, marketplace, manifestPath) => {
-      opened.push(`${locations.scope} ${marketplace} ${manifestPath}`);
-      if (proposals === "unopenable") {
-        return Promise.reject(new Error("index unreadable"));
-      }
-
-      return Promise.resolve({
-        entries: [],
-        savedIndex: () => null,
-        candidates: () =>
-          (proposals[marketplace] ?? []).map((name) => ({
-            scope: locations.scope,
-            marketplace,
-            name,
-          })),
-      });
-    },
-    refresh: () => Promise.reject(new Error("the search never refreshes an index")),
-    drop: () => Promise.reject(new Error("the search never drops an index")),
-  };
-  return { store, opened };
-}
-
-test("SRCH-04 / SPD-01: re-checks each index candidate against the loaded catalog entry and selects only the matches", async () => {
+test("SCAN-01 / SPD-01: ranks each loaded catalog entry and selects only the matches", async () => {
   // arrange
   const { loadRows, picks } = createRowSource([
     {
@@ -261,9 +229,8 @@ test("SRCH-04 / SPD-01: re-checks each index candidate against the loaded catalo
       rows: [available("code-review"), available("deploy"), available("ghost")],
     },
   ]);
-  const { store } = createIndexStore({ tools: ["code-review", "deploy", "ghost"] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
@@ -276,7 +243,7 @@ test("SRCH-04 / SPD-01: re-checks each index candidate against the loaded catalo
   verifyBoundary();
 });
 
-test("SRCH-04: checks every loaded entry when the index does not open", async () => {
+test("SCAN-01: ranks every loaded catalog entry by its name and description", async () => {
   // arrange
   const { loadRows } = createRowSource([
     {
@@ -294,9 +261,8 @@ test("SRCH-04: checks every loaded entry when the index does not open", async ()
       ],
     },
   ]);
-  const { store, opened } = createIndexStore("unopenable");
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
@@ -313,7 +279,6 @@ test("SRCH-04: checks every loaded entry when the index does not open", async ()
       ].join("\n"),
     },
   ]);
-  assert.deepStrictEqual(opened, [`user tools ${manifestPathOf("user", "tools")}`]);
   verifyBoundary();
 });
 
@@ -348,12 +313,8 @@ test("RANK-01: interleaves the hits of every marketplace and scope in rank order
       rows: [available("review")],
     },
   ]);
-  const { store } = createIndexStore({
-    zeta: ["lint", "review"],
-    acme: ["review", "reviewer"],
-  });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
@@ -394,9 +355,8 @@ test("SRCH-02: of three catalog entries with one name, shows only the entry whos
       ],
     },
   ]);
-  const { store } = createIndexStore({ tools: ["alpha"] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["reviews"] });
@@ -431,9 +391,8 @@ test("RANK-03: shows and counts every matching catalog entry of one name, each r
       ],
     },
   ]);
-  const { store } = createIndexStore({ tools: ["alpha"] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
@@ -467,9 +426,8 @@ test("SRCH-08: a catalog that cannot be read follows the matches at error severi
     ],
     [{ name: "broken", scope: "user", status: "failed", severity: "error", plugins: [] }],
   );
-  const { store } = createIndexStore({ tools: ["reviewer"] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
@@ -492,7 +450,7 @@ test("SRCH-08: a catalog that cannot be read follows the matches at error severi
   verifyBoundary();
 });
 
-test("--scope user opens no project index, selects nothing there, and passes the run's MCP implementation", async () => {
+test("SCAN-01: --scope user selects nothing in the project scope and passes the run's MCP implementation", async () => {
   // arrange
   const { loadRows, requests } = createRowSource([
     {
@@ -508,9 +466,8 @@ test("--scope user opens no project index, selects nothing there, and passes the
       rows: [available("reviewer")],
     },
   ]);
-  const { store, opened } = createIndexStore({ tools: ["reviewer"] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
   const run = runWithSoftDeps({
     piSubagentsLoaded: false,
     mcpImplementation: "builtin",
@@ -524,7 +481,6 @@ test("--scope user opens no project index, selects nothing there, and passes the
   assert.deepStrictEqual(notifications, [
     { message: "○ reviewer@tools [user] v1.0.0 (available)\n\nPlugin search: 1 matched" },
   ]);
-  assert.deepStrictEqual(opened, [`user tools ${manifestPathOf("user", "tools")}`]);
   assert.deepStrictEqual(requests, [
     { cwd: WORKSPACE, scope: "user", mcpImplementation: "builtin" },
     { cwd: WORKSPACE, scope: "user", mcpImplementation: "builtin" },
@@ -542,9 +498,8 @@ test("SROW-02: shows the composed row with the reasons list shows", async () => 
       rows: [available("reviewer", ["lsp"])],
     },
   ]);
-  const { store } = createIndexStore({ tools: ["reviewer"] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
@@ -568,9 +523,8 @@ test("drops a hit whose row the row source did not compose, and counts no match"
       rows: [],
     },
   ]);
-  const { store } = createIndexStore({ tools: ["reviewer"] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
@@ -580,21 +534,19 @@ test("drops a hit whose row the row source did not compose, and counts no match"
   verifyBoundary();
 });
 
-test("opens no index for a record whose catalog did not load", async () => {
+test("SCAN-01: selects nothing from a record whose catalog did not load", async () => {
   // arrange
   const { loadRows } = createRowSource([
     { pluginScope: "project", mpName: "tools", manifest: undefined, rows: [] },
   ]);
-  const { store, opened } = createIndexStore({ tools: ["reviewer"] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
 
   // assert
   assert.deepStrictEqual(notifications, [{ message: "Plugin search: nothing matched." }]);
-  assert.deepStrictEqual(opened, []);
   verifyBoundary();
 });
 
@@ -609,9 +561,8 @@ test("SRCH-05: matches an installed plugin that the loaded catalog dropped by it
       rows: [installed("code-review"), available("deploy")],
     },
   ]);
-  const { store } = createIndexStore({ tools: [] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["view"] });
@@ -637,9 +588,8 @@ test("SRCH-05: a dropped plugin does not match a term outside its name", async (
       rows: [installed("code-review")],
     },
   ]);
-  const { store } = createIndexStore({ tools: [] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -666,9 +616,8 @@ test("SRCH-05: matches by name the installed plugins of a record whose catalog d
       rows: [installed("code-review"), installed("deploy")],
     },
   ]);
-  const { store, opened } = createIndexStore({ tools: [] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
@@ -680,7 +629,6 @@ test("SRCH-05: matches by name the installed plugins of a record whose catalog d
         "● code-review@tools [project] v1.0.0 (installed) {not in manifest}\n\nPlugin search: 1 matched",
     },
   ]);
-  assert.deepStrictEqual(opened, []);
   assert.deepStrictEqual(picks, [[new Set()], [new Set(["code-review"])]]);
   verifyBoundary();
 });
@@ -706,9 +654,8 @@ test("SRCH-05: matches a declared installed plugin by its catalog entry's descri
       ],
     },
   ]);
-  const { store } = createIndexStore({ tools: ["code-review"] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -784,9 +731,8 @@ test("SRCH-09: counts every match of a catalog too large to pass as the argument
   // arrange
   const names = reviewNames(200_000);
   const { loadRows } = createRowSource([toolsOffering(names, names.slice(0, 1))]);
-  const { store } = createIndexStore({ tools: names });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -814,9 +760,8 @@ test("SRCH-09: of 25 matches, selects and composes only the first 20 and counts 
   // arrange
   const names = reviewNames(25);
   const { loadRows, picks } = createRowSource([toolsOffering(names)]);
-  const { store } = createIndexStore({ tools: names });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -846,9 +791,8 @@ test("SRCH-09 / SPD-02: from a catalog in mixed order, selects the first 20 matc
   const names = reviewNames(25);
   const mixed = names.map((_, index) => names[(index * 7) % names.length] ?? "");
   const { loadRows, picks } = createRowSource([toolsOffering(mixed)]);
-  const { store } = createIndexStore({ tools: mixed });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -877,9 +821,8 @@ test("SRCH-09: a list exactly as long as the limit has no not-shown part", async
   // arrange
   const names = reviewNames(3);
   const { loadRows } = createRowSource([toolsOffering(names)]);
-  const { store } = createIndexStore({ tools: names });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -973,11 +916,8 @@ for (const { limit, lines, chosen, tally } of [
   test(`SRCH-09 / RANK-01: with --limit ${limit} of 6 matches with rank ties, selects and shows the first in rank, name, and catalog order`, async () => {
     // arrange
     const { loadRows, picks } = createRowSource([toolsWithRankTies()]);
-    const { store } = createIndexStore({
-      tools: ["lint", "review-b", "beta", "review-a", "audit"],
-    });
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-    const searchPlugins = createSearchPlugins(store, loadRows);
+    const searchPlugins = createSearchPlugins(loadRows);
 
     // act
     await searchPlugins({
@@ -1004,9 +944,8 @@ test("SRCH-09: lists a failed catalog after the rows shown, uncut and uncounted"
     [toolsOffering(names)],
     [{ name: "broken", scope: "user", status: "failed", severity: "error", plugins: [] }],
   );
-  const { store } = createIndexStore({ tools: names });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -1051,9 +990,8 @@ test("SRCH-09 / WR-02: selects two matching catalog entries of one name by that 
       ],
     },
   ]);
-  const { store } = createIndexStore({ tools: ["beta"] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -1083,9 +1021,8 @@ test("SRCH-09: when fewer rows compose than were chosen, shows the rows it has a
   // arrange
   const names = reviewNames(25);
   const { loadRows } = createRowSource([toolsOffering(names, names.slice(0, 15))]);
-  const { store } = createIndexStore({ tools: names });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -1113,9 +1050,8 @@ test("SRCH-09: when no chosen row composes, counts no match and no row left out"
   // arrange
   const names = reviewNames(3);
   const { loadRows } = createRowSource([toolsOffering(names, [])]);
-  const { store } = createIndexStore({ tools: names });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -1137,9 +1073,8 @@ test("SRCH-09: with no match, loads the rows once and reports the failed catalog
     [toolsOffering(["deploy"])],
     [{ name: "broken", scope: "user", status: "failed", severity: "error", plugins: [] }],
   );
-  const { store } = createIndexStore({ tools: [] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
@@ -1161,7 +1096,7 @@ test("SRCH-09: with no match, loads the rows once and reports the failed catalog
   verifyBoundary();
 });
 
-test("SRCH-04: ranks a record's installed plugins without opening its index", async () => {
+test("SCAN-01: ranks a record's installed plugins directly", async () => {
   // arrange
   const { loadRows } = createRowSource([
     {
@@ -1172,9 +1107,8 @@ test("SRCH-04: ranks a record's installed plugins without opening its index", as
       rows: [declaredInstalled("code-review")],
     },
   ]);
-  const { store, opened } = createIndexStore({ tools: ["code-review"] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
@@ -1183,37 +1117,10 @@ test("SRCH-04: ranks a record's installed plugins without opening its index", as
   assert.deepStrictEqual(notifications, [
     { message: "● code-review@tools [user] v1.0.0 (installed)\n\nPlugin search: 1 matched" },
   ]);
-  assert.deepStrictEqual(opened, []);
   verifyBoundary();
 });
 
-test("SRCH-04: the index narrows only the plugins that are not installed", async () => {
-  // arrange
-  const { loadRows } = createRowSource([
-    {
-      pluginScope: "user",
-      mpName: "tools",
-      manifest: catalog("tools", [{ name: "code-review" }, { name: "reviewer" }]),
-      installed: ["code-review"],
-      rows: [declaredInstalled("code-review"), available("reviewer")],
-    },
-  ]);
-  const { store, opened } = createIndexStore({ tools: [] });
-  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
-
-  // act
-  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
-
-  // assert
-  assert.deepStrictEqual(notifications, [
-    { message: "● code-review@tools [user] v1.0.0 (installed)\n\nPlugin search: 1 matched" },
-  ]);
-  assert.deepStrictEqual(opened, [`user tools ${manifestPathOf("user", "tools")}`]);
-  verifyBoundary();
-});
-
-test("SRCH-10: with --installed alone, ranks only the installed plugins, opens no index, and cuts them to the limit", async () => {
+test("SRCH-10 / SCAN-01: with --installed alone, ranks only the installed plugins and cuts them to the limit", async () => {
   // arrange
   const installedNames = reviewNames(30);
   const spares = reviewNames(5, "a-review");
@@ -1223,9 +1130,8 @@ test("SRCH-10: with --installed alone, ranks only the installed plugins, opens n
       spares.map((name) => available(name)),
     ),
   ]);
-  const { store, opened } = createIndexStore({ tools: spares });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -1247,7 +1153,6 @@ test("SRCH-10: with --installed alone, ranks only the installed plugins, opens n
     },
   ]);
   assert.deepStrictEqual(picks, [[new Set()], [new Set(installedNames.slice(0, 20))]]);
-  assert.deepStrictEqual(opened, []);
   assert.deepStrictEqual(requests, [
     { cwd: WORKSPACE, mcpImplementation: "none", filters: ["installed"] },
     { cwd: WORKSPACE, mcpImplementation: "none", filters: ["installed"] },
@@ -1265,9 +1170,8 @@ test("SRCH-10: with --available, selects every match that is not installed and c
       ...remoteNames.map((name) => remote(name)),
     ]),
   ]);
-  const { store } = createIndexStore({ tools: [...availableNames, ...remoteNames] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -1306,9 +1210,8 @@ test("SRCH-10: with --installed --available, selects every match and counts the 
       remote("b-review-01"),
     ]),
   ]);
-  const { store } = createIndexStore({ tools: [...availableNames, "b-review-01"] });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -1341,9 +1244,8 @@ test("SRCH-10: a filter that no match passes counts no match", async () => {
   // arrange
   const names = reviewNames(2, "a-review");
   const { loadRows, picks } = createRowSource([toolsOffering(names)]);
-  const { store } = createIndexStore({ tools: names });
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
 
   // act
   await searchPlugins({
@@ -1398,16 +1300,20 @@ async function seedProjectTools(cwd: string): Promise<void> {
   });
 }
 
-test("SROW-02 / SRCH-07: shows list's rows of the same tree and writes the index under the scope", async (t) => {
+test("SROW-02 / SRCH-07 / SCAN-01: shows list's rows of the same tree, writes no file, and leaves an earlier index file as it was", async (t) => {
   // arrange
-  const { cwd } = await createHermeticEnvironment(t, "plugin-search-");
+  const { cwd, root } = await createHermeticEnvironment(t, "plugin-search-");
   await seedProjectTools(cwd);
+  const leftover = path.join(locationsFor("project", cwd).extensionRoot, "cache/search/tools.json");
+  await mkdir(path.dirname(leftover), { recursive: true });
+  await writeFile(leftover, "{");
   const listed = createNotificationBoundary(1);
   const searched = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(searchIndexStore));
+  const searchPlugins = withDefaultLimit(createSearchPlugins());
+  await listPlugins({ ctx: listed.ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+  const treeBeforeSearch = (await readdir(root, { recursive: true })).sort();
 
   // act
-  await listPlugins({ ctx: listed.ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
   await searchPlugins({ ctx: searched.ctx, run: runWithNothingLoaded(), cwd, terms: ["review"] });
 
   // assert
@@ -1438,10 +1344,8 @@ test("SROW-02 / SRCH-07: shows list's rows of the same tree and writes the index
       ].join("\n"),
     },
   ]);
-  assert.strictEqual(
-    (await stat(await locationsFor("project", cwd).searchIndexFile("tools"))).isFile(),
-    true,
-  );
+  assert.deepStrictEqual((await readdir(root, { recursive: true })).sort(), treeBeforeSearch);
+  assert.strictEqual(await readFile(leftover, "utf8"), "{");
   listed.verifyBoundary();
   searched.verifyBoundary();
 });
@@ -1453,7 +1357,7 @@ test("SRCH-08: a state.json that does not parse rejects the search and emits not
   await mkdir(extensionRoot, { recursive: true });
   await writeFile(path.join(extensionRoot, "state.json"), "{");
   const { ctx, verifyBoundary } = createNotificationBoundary(0);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(searchIndexStore));
+  const searchPlugins = withDefaultLimit(createSearchPlugins());
 
   // act & assert
   await assert.rejects(
