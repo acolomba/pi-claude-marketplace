@@ -960,10 +960,10 @@ All counts are nonnegative integers. The failure and warning counts are always p
 
 <!-- fields: success-tally -->
 
-| Field path | Type                | Presence | Meaning                                  |
-| ---------- | ------------------- | -------- | ---------------------------------------- |
-| `count`    | nonnegative integer | required | Successful rows.                         |
-| `verb`     | string              | optional | Operation named by the successful count. |
+| Field path | Type                | Presence | Meaning                                                                                                                             |
+| ---------- | ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `count`    | nonnegative integer | required | Successful rows. In a `plugin-search` payload, it counts every match that the search found, also the matches that `omitted` counts. |
+| `verb`     | string              | optional | Operation named by the successful count.                                                                                            |
 
 <!-- /fields -->
 

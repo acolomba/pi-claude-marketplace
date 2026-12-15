@@ -1,6 +1,6 @@
 # Command Output Catalog
 
-Per-command rendered output for each user-visible state. Every output follows the structured `NotificationMessage` contract, which is owned by `extensions/pi-claude-marketplace/shared/notification-types.ts`, rendered by `notification-grammar.ts`, folded by `notification-summary.ts`, and emitted by `notification-dispatch.ts`. Redaction is in `redact-absolute-paths.ts`, and stable name/scope ordering is in `compare-name-scope.ts`. Every fenced output block in this catalog is byte-equal to what `notify()` emits given a corresponding structured fixture, and the blocks of the two state-generation sections are byte-equal to what `notifyStateGenerationSkipped` and `notifyStateGenerationRefused` emit; `test/architecture/catalog-uat/catalog-contract.test.ts` drives that byte-equality as the user-contract gate.
+Per-command rendered output for each user-visible state. Every output follows the structured `NotificationMessage` contract, which is owned by `extensions/pi-claude-marketplace/shared/notification-types.ts`, rendered by `notification-grammar.ts`, folded by `notification-summary.ts`, and emitted by `notification-dispatch.ts`. Redaction is in `redact-absolute-paths.ts`, and stable name/scope ordering is in `compare-name-scope.ts`. Every fenced output block in this catalog is byte-equal to what `notify()` emits given a corresponding structured fixture, and the blocks of the two state-generation sections are byte-equal to what `notifyStateGenerationSkipped` and `notifyStateGenerationRefused` emit, and the blocks of the search section are byte-equal to what `notifySearchWithContext`, `notifyUsageError`, and `notifyUsageInfo` emit; `test/architecture/catalog-uat/catalog-contract.test.ts` drives that byte-equality as the user-contract gate.
 
 ## Conventions
 
@@ -16,7 +16,7 @@ Per-command rendered output for each user-visible state. Every output follows th
 
 ### Always-marketplace-header form
 
-Every `notify()` output begins with a marketplace header at column 0; plugin rows are indented two spaces beneath. A single-plugin install renders as a marketplace header + one indented plugin row; a header-only command (`marketplace add`, `marketplace autoupdate`, `bootstrap`, an _empty_ `marketplace remove`, `marketplace update` with no plugin children) renders the header alone with `plugins: []`. A non-empty `marketplace remove` renders the header plus one indented `(uninstalled)` row per unstaged plugin (D-22-02). The grammar is uniform across every command surface.
+Every `notify()` output begins with a marketplace header at column 0; plugin rows are indented two spaces beneath. A single-plugin install renders as a marketplace header + one indented plugin row; a header-only command (`marketplace add`, `marketplace autoupdate`, `bootstrap`, an _empty_ `marketplace remove`, `marketplace update` with no plugin children) renders the header alone with `plugins: []`. A non-empty `marketplace remove` renders the header plus one indented `(uninstalled)` row per unstaged plugin (D-22-02). The grammar is uniform across every command surface. The result of `search` is the one exception: its rows stand at column 0, with no marketplace header (see [Search row shape](#search-row-shape)).
 
 ### Marketplace header shape
 
@@ -38,15 +38,15 @@ On THIS list surface (mp.status === undefined) the marker token `<autoupdate>` a
 ```
 
 - `<icon>` -- one of `●` / `○` / `⊘` / `⊖` / `◉` / `◌` / `◍` per the effective-state rule above. The seven characters are the seven `ICON_*` constants `shared/notification-grammar.ts` exports; the COMPAT-01 gate pins each code point and the export count.
-- `<name>` -- the plugin name from `p.name`. The `@<marketplace>` suffix is NEVER emitted on a plugin row; the marketplace is already in the header above.
-- `[<scope>]` -- emitted ONLY in the orphan-fold case (plugin's `scope` field is explicitly set AND differs from the marketplace's scope). Same-scope rows omit the bracket because the header carries it. The `available`, `partially-available`, and `unavailable` variants have no `scope` field at all (SNM-11 carve-out) and never emit the bracket.
+- `<name>` -- the plugin name from `p.name`. The `@<marketplace>` suffix is NEVER emitted on a plugin row; the marketplace is already in the header above. A `search` row is the exception: it has no header, so it names its marketplace as `<name>@<marketplace>` (see [Search row shape](#search-row-shape)).
+- `[<scope>]` -- emitted ONLY in the orphan-fold case (plugin's `scope` field is explicitly set AND differs from the marketplace's scope). Same-scope rows omit the bracket because the header carries it. The `available`, `partially-available`, and `unavailable` variants have no `scope` field at all (SNM-11 carve-out) and never emit the bracket. A `search` row is the exception: every search row emits the bracket, `available` rows included (see [Search row shape](#search-row-shape)).
 - `<version-token>` -- `v<version>` on most variants when `version` is set; `v<from> → v<to>` on the `updated` variant (required from-/to-fields per D-15-04), and on the pending-tense `will update` row (D-14); on a `reinstalled`, `partially-installed`, or `failed` row whose producer knows a move (UPR-03); on a same-version move to a new commit each side is followed by its short commit in parentheses, `v1.0.0 (a1b2c3d) → v1.0.0 (2222333)` (UPR-02). A persisted PI-7 hash-version (`hash-<12hex>`) renders as a git-style short SHA `v#<7hex>` -- the `hash-` prefix is stripped and only the first 7 of the 12 hex chars are shown (matching git `--short=7`); e.g. `hash-2ea95f85703d` renders `v#2ea95f8`. Persistence is unchanged (`state.json` keeps the full `hash-<12hex>`, PI-7 intact, no migration); the short form exists only at render time (SNM-35, D-23-04 / D-23-05).
 - `(<status>)` -- the discriminator literal. `(manual recovery)` includes the space verbatim.
 - `{<reasons>}` -- single brace block, comma-space separated, emitted only on the 17 reason-bearing variants and only when the composed reasons list is non-empty. A variant is reason-bearing when its message interface in `shared/notification-types.ts` declares a `reasons` field; that set is `installed | updated | reinstalled | uninstalled | available | unavailable | upgradable | failed | skipped | manual recovery | will uninstall | will update | disabled | partially-installed | partially-upgradable | partially-available | remote`, listed in `PluginStatus` order. The remaining 3 of the 20 plugin statuses (`will install`, `will enable`, `will disable`) have no `reasons` field and therefore cannot carry a brace. On `installed`, `updated`, `reinstalled`, `uninstalled`, `available`, `will uninstall`, `will update`, `disabled` and `remote` the `reasons` field is OPTIONAL, and a producer with nothing to state omits it: for example, the list inventory row stamps `installed` for the durable absence fact (INV-01) and the install cascade stamps it for `orphan rewake` (SURF-05). When the composed list is empty -- no typed reasons and no soft-dependency marker -- `composeReasons` returns the empty string and NO brace is emitted, so the row renders with the status token as its last token.
 
 ### Conditional plugin-row scope bracket
 
-The plugin-row `[<scope>]` bracket is emitted ONLY when the plugin's `scope` field is set and differs from the parent marketplace's scope (the orphan-fold case per D-16-17). Same-scope rows inherit the marketplace's scope from the header and omit the bracket. The `available` and `unavailable` variants have no `scope` field by construction (SNM-11) and never carry the bracket regardless of context.
+The plugin-row `[<scope>]` bracket is emitted ONLY when the plugin's `scope` field is set and differs from the parent marketplace's scope (the orphan-fold case per D-16-17). Same-scope rows inherit the marketplace's scope from the header and omit the bracket. The `available` and `unavailable` variants have no `scope` field by construction (SNM-11) and never carry the bracket regardless of context. The result of `search` is the exception: every search row carries the bracket, because no header carries the scope (see [Search row shape](#search-row-shape)).
 
 ### Indentation discipline
 
@@ -55,8 +55,27 @@ The plugin-row `[<scope>]` bracket is emitted ONLY when the plugin's `scope` fie
 - Per-plugin cause-chain trailer (`failed | manual recovery` variants carrying `cause?: Error`) at 4-space indent below the plugin row.
 - `rollbackPartial` child rows on `failed` variants at 4-space indent (each phase: `[<phase>] (rollback failed)`); each phase's optional `cause?: Error` renders a 6-space-indent cause-chain trailer below it.
 - One blank line between marketplace blocks.
+- Exception: the rows of `search` stand at column 0, with the description line at 4-space indent (see [Search row shape](#search-row-shape)).
 
 This 0 / 2 / 4 / 6 ladder is the byte-exact contract `notify()` emits at the `ctx.ui.notify` boundary, captured **before** any markdown/tui display layer. The interactive pi-tui markdown renderer can add a single leading space when it displays the message, so a header may **appear** at one space and plugin rows at three (a "1/3" visual). That appearance is a display-layer artifact, not a renderer deviation: the binding contract is the pre-tui byte ladder above, which `test/architecture/catalog-uat/catalog-contract.test.ts` (byte-equality against this document) and the renderer indent cases in `test/shared/notification-dispatch.test.ts` (explicit leading whitespace inside the expected strings) both lock at 0 / 2 / 4 / 6 (SNM-38 / G-MIL-03, D-25-09 -- refuted: not a renderer bug).
+
+### Search row shape
+
+`/claude:plugin search` prints one ranked list of rows, not a block per marketplace:
+
+```text
+<icon> <plugin>@<marketplace> [<scope>] <version-token>? (<status>) {<reasons>}?
+    <description>
+```
+
+- The rows stand at column 0, with no marketplace header, because the list is ranked across marketplaces.
+- The marketplace of the row follows the plugin name, after `@`.
+- The `[<scope>]` bracket is on every row, also with `--scope`.
+- The icon, the version token, the status, and the reasons are the ones of the `list` row for the same plugin and scope (SROW-02).
+- The description line follows the row when the plugin has a description. It is at a 4-space indent and is cut at 66 characters, as in `list` (SROW-03).
+- A catalog that cannot be read shows its failed marketplace header, such as `⊘ broken [user] (failed)`, after the rows and one blank line (SRCH-08). Then the output starts with the line `A marketplace operation has failed.` and a blank line.
+- The tally line reads `Plugin search:`, then the failure count when a catalog failed, then `<m> matched`, then `<n> not shown` only when the limit cut the list (SRCH-09). `<m>` counts every match, also the matches that are not shown.
+- With no row and no failed catalog, the whole output is `Plugin search: nothing matched.` (SRCH-06).
 
 ### Clone transport lines
 
@@ -606,7 +625,7 @@ ______________________________________________________________________
 
 ## `/claude:plugin search <term>...`
 
-Plugin-search surface. The command prints one flat list of the plugins whose name or description holds every term, with the best match first. It searches every marketplace of both scopes, or of one scope with `--scope`. Each row names its marketplace after `@` and its scope in brackets. The icon, version, status, and reasons of a row are the same as in the `list` row of the same plugin and scope (SROW-01, SROW-02). The catalogs that cannot be read follow the rows. Every output ends with the tally line, except the output for no match. The search uses no network (NFR-5, D-PS-03).
+Plugin-search surface. The command prints one flat list of the plugins whose name or description holds every term, with the best match first. It searches every marketplace of both scopes, or of one scope with `--scope`. Each row names its marketplace after `@` and its scope in brackets. The icon, version, status, and reasons of a row are the same as in the `list` row of the same plugin and scope (SROW-01, SROW-02). The catalogs that cannot be read follow the rows. Every output ends with the tally line, except the output for no match. The search uses no network (NFR-5, D-PS-03). [Search row shape](#search-row-shape) gives the form of a row and of the tally line.
 
 ### `search review` -- ranked rows from two marketplaces
 
@@ -754,7 +773,7 @@ search requires at least one <term>.
 Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
 ```
 
-The handler checks the line before it reads a file. It reports the first problem it finds, in this order: an unknown flag, a bad `--limit` value, no term, and a blank term. Each usage error prints the usage line of `search` under its message. Severity `error`.
+The handler checks the line before it reads a file. After the `--scope` checks of the shared parser, it reports the first problem it finds, in this order: an unknown flag, a bad `--limit` value, no term, and a blank term. Each usage error prints the usage line of `search` under its message. Severity `error`.
 
 ### Usage error -- a blank term
 
@@ -5732,7 +5751,7 @@ Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavai
 ```text
 Too many arguments.
 
-Usage: /claude:plugin help [marketplace]
+Usage: /claude:plugin help [marketplace|search]
 ```
 
 `/claude:plugin reload` refuses with an empty usage block in two cases (RELOADCMD-D1). A one-shot run (print or json mode) gets the first block. A reload while a prompt runs or Pi compacts gets the second, Claude Code's words for its busy refusal.
@@ -5745,7 +5764,7 @@ Reload is unavailable: this Pi run does not accept later commands, so the next r
 The session is busy, so plugins were not reloaded. Ask again once it is idle.
 ```
 
-The shared argument parser applies these messages to `list`/`ls`, `pending`, `import`, `bootstrap`, `browse`, `reload`, and `help`. The renderer emits the message and usage blocks with one blank line between them.
+The shared argument parser applies these messages to `list`/`ls`, `pending`, `import`, `bootstrap`, `browse`, `reload`, `help`, and `search`. `search` takes any number of terms, so it never prints `Too many arguments.`, and the [search section](#claudeplugin-search-term) shows each of its usage errors. The renderer emits the message and usage blocks with one blank line between them.
 
 ## State lock failures
 
