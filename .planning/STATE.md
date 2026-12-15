@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 2
 current_phase_name: Hook Sources
 status: executing
-stopped_at: Completed 02-02-PLAN.md
-last_updated: "2026-12-15T03:04:22.179Z"
+stopped_at: Completed 02-03-PLAN.md
+last_updated: "2026-12-15T04:17:01.350Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 2 execution started
-state_head: 2c3d0795fa337f1a353e087c519d577c2667c195
+state_head: 01b401cc36cd73b9b46d1cb58fd17a01554e5123
 progress:
   total_phases: 17
   completed_phases: 1
   total_plans: 19
-  completed_plans: 13
+  completed_plans: 14
   percent: 6
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 2 (Hook Sources) — EXECUTING
-Plan: 3 of 8
+Plan: 4 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 2 execution started
 
@@ -817,6 +817,7 @@ archived milestone artifacts.
 | Phase 01 P09 | 8 min | 3 tasks | 4 files |
 | Phase 02 P01 | 30 min | 2 tasks | 20 files |
 | Phase 02 P02 | 30 min | 2 tasks | 12 files |
+| Phase 02 P03 | 37 min | 3 tasks | 24 files |
 
 ## Decisions
 
@@ -1079,6 +1080,9 @@ archived milestone artifacts.
 - [Phase 02]: Install, update, and reinstall stage the resolver's hooksValue with no second read of the hooks file (HSRC-05)
 - [Phase 02]: Info takes a plugin's hooks line from the resolver arm (hooksValue, then hooksDeclaredEvents) and reads no hooks file for it; only the stand-in of an unavailable plugin without declared events keeps the INFO-05 lenient read of hooks/hooks.json (HSRC-05)
 - [Phase 02]: The resolver carries hooksDeclaredEvents on both arm kinds for a plugin whose composed hooks stage nothing, the D-NSC-01 unavailable arm included (HSRC-05)
+- [Phase 02]: Install, enable, and update fill the hook router from the staged copy <hooksDir>/<plugin>/hooks.json through stagedHooksPath (assertSafeName plus assertPathInside), never from the plugin's own hooks file (HSRC-05, NFR-10)
+- [Phase 02]: Each router fill builds the staged-copy path inside its post-save try block, so a refused path is a debug line and never fails the command
+- [Phase 02]: hooksConfigPath and the composer standardFileRead are removed; hooksValue is the one signal that a plugin has hooks
 
 ### mcp-4 decisions
 
@@ -1494,8 +1498,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-15T03:04:13.429Z
-Stopped at: Completed 02-02-PLAN.md
+Last session: 2026-12-15T04:17:00.958Z
+Stopped at: Completed 02-03-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
