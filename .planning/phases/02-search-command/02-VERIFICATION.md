@@ -1,9 +1,17 @@
 ---
 phase: 02-search-command
-verified: 2026-12-14T00:00:00Z
+verified: 2026-12-14T23:55:00Z
 status: passed
 score: 12/12 must-haves verified
 covered_files:
+  - ".planning/phases/02-search-command/02-01-PLAN.md"
+  - ".planning/phases/02-search-command/02-01-SUMMARY.md"
+  - ".planning/phases/02-search-command/02-02-PLAN.md"
+  - ".planning/phases/02-search-command/02-02-SUMMARY.md"
+  - ".planning/phases/02-search-command/02-03-PLAN.md"
+  - ".planning/phases/02-search-command/02-03-SUMMARY.md"
+  - ".planning/phases/02-search-command/02-04-PLAN.md"
+  - ".planning/phases/02-search-command/02-04-SUMMARY.md"
   - "docs/json-output.md"
   - "extensions/pi-claude-marketplace/domain/search-match.ts"
   - "extensions/pi-claude-marketplace/edge/flag-catalog.ts"
@@ -57,17 +65,12 @@ covered_files:
   - "test/shared/notification-types.test.ts"
   - "test/shared/notification-wire.test.ts"
   - "test/shared/notify-context.test.ts"
-  - ".planning/phases/02-search-command/02-01-PLAN.md"
-  - ".planning/phases/02-search-command/02-01-SUMMARY.md"
-  - ".planning/phases/02-search-command/02-02-PLAN.md"
-  - ".planning/phases/02-search-command/02-02-SUMMARY.md"
-  - ".planning/phases/02-search-command/02-03-PLAN.md"
-  - ".planning/phases/02-search-command/02-03-SUMMARY.md"
-  - ".planning/phases/02-search-command/02-04-PLAN.md"
-  - ".planning/phases/02-search-command/02-04-SUMMARY.md"
-covered_digest: "v4:sha256:e15f815d09bf464a0f59e6c103e62a74f05f1a635cb492b6506801808d32c6f0"
+covered_digest: "v4:sha256:b114f1961c7780b0732713c12aaab1b608568f1ded9ab282bacbde1534bd23ad"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification: true
+gaps: []
+deferred: []
 ---
 
 # Phase 2: Search Command Verification Report
@@ -75,7 +78,52 @@ overrides_applied: 0
 **Phase Goal:** A user runs `/claude:plugin search <term>... [--scope user|project]` and reads one ranked list of the plugins that match, from every catalog that the consulted scopes record and from every installed plugin, in every output mode, with no network.
 **Verified:** 2026-12-14 at HEAD `3440058a`
 **Status:** passed
-**Re-verification:** No, initial verification
+**Re-verification:** Yes. The first pass passed 12/12 at `3440058a`. Phases 3 and 4 then changed covered files; see the section "Re-verification at d4aa9abf".
+
+## Re-verification at d4aa9abf
+
+`verification.status` printed `stale`: Phases 3 and 4 changed 29 files that this report covers. The report was committed at `9238f2c2`; `git log 9238f2c2..HEAD` over the covered non-planning files lists 22 commits, all from Phase 3 (status filters, `--limit`, the cut-list count, `help search`, completions, two performance commits, a large-catalog fix) and Phase 4 (docs, plus three scenario rows). I read the code at HEAD for every truth and requirement and ran the tests. I ran no cucumber, `npm run check`, lint, or fallow command.
+
+**Changes since the first report, and their effect on the must-haves**
+
+| What a later phase changed | Where | Judgment |
+|---|---|---|
+| The handler takes `--installed`, `--available`, `--unavailable`, `--partial`, `--remote`, and `--limit <n>`. Its order is now bad `--scope` (through `parseArgs`), unknown flag, `--limit` value, no term, blank term. `SEARCH_USAGE` is the long line. | `edge/handlers/plugin/search.ts:23-24,85-122`; `flag-catalog.ts:227` (`search: [...STATUS_FILTER_FLAG_ENTRIES, LIMIT_FLAG_ENTRY]`) | Intent kept. Truth 8 ("no status filter, `--limit`, `help search` exists", `search: []`) and the handler order of truth 11 are superseded on purpose by SRCH-01, SRCH-09, SRCH-10, SCMD-01, SCMD-02. The terms still reach `rankMatch` as typed (SRCH-03). |
+| The orchestrator runs two passes. The first ranks every candidate with `rankMatch` and composes no row; the second composes only the chosen rows. `firstHits` keeps the best `limit` by binary search. | `orchestrators/plugin/search.ts:117-135,158-181,263-283` | Intent kept. Every shown row is still `list`'s own row from `loadPluginListPayload` (SROW-02), and is ranked again by its own name and description (`rankedRows`, `:211-222`). SRCH-02, SRCH-04, SRCH-05, RANK-01 hold. |
+| The tally can carry `not shown`; the wire `plugin-search` member has an optional `omitted` (integer, at least 1). | `notification-grammar.ts:1389-1396`; `notification-wire.ts:626-634`; `notification-json.ts:359-360`; `search.ts:241-250,254-259` | Intent kept. Failed catalogs are never cut and stay after the shown rows (SRCH-08). The no-match line is still printed only when both sections are empty (`notification-grammar.ts:1091-1093`, SRCH-06). |
+| `list-flow.ts` passes each selection call its row `candidates` (name, description, installed) and folds an unselected installed name only under a passive or `--installed` filter. | `list-flow.ts:197,378-395,694-698` | Truth 6 and truth 9 still hold: with no `select`, `selectionOf` answers `() => true` (`:382-384`), so `list`, `browse`, and the LLM tool are unchanged. `list.test.ts`, `browse.test.ts`, `tools.test.ts`: 116 pass. |
+| `compareNames` uses one module-level `Intl.Collator`. | `shared/compare-name-scope.ts:9-12` | RANK-04 order is unchanged: `compareSearchHits` still orders by name rank, whole-word rank, `compareNames` of name and marketplace, `project` before `user`, then code units (`search-match.ts:144-155`). |
+| `features/plugin/search.feature` has 45 scenarios (34 blocks; the usage outline has 9 rows, the status-filter outline 4). The refusal feature still has the `search demo` row (`state-generation-refusal.feature:44`). | `features/plugin/search.feature`, `help.feature` | Truth 12 ("22 scenarios") is superseded: the 22 of Phase 2 are all still present, and Phase 3 and 4 added 23. SCMD-03 holds. |
+
+**Re-checked at HEAD, each with a file and a test**
+
+- SRCH-02..05: `search-match.ts:96-140` (`toLowerCase`, plain substring tests, no `new RegExp`, grep finds none), `search.ts:90-135` and `:211-222`; `search.test.ts` 36 pass; `search-match.test.ts` 58 pass; scenarios at `search.feature:7,30,81,104,126,222,369,425,448`.
+- SRCH-06: `notification-grammar.ts:1083-1093`; scenario `search.feature:254`.
+- SRCH-07: `search.ts`, `search.messaging.ts`, `search-match.ts`, and the handler import no git, ssh, fetch, or child-process module (grep finds only the `list-flow.ts` header comment that states the rule). `search.ts` is not in `NETWORK_SEAMS` (`eslint.config.js` has no `search` entry). Scenario `search.feature:479` and the `--remote` scenario at `:640` assert that the git host gets no request.
+- SRCH-08: `search.ts:173-181,263-283`; scenarios `search.feature:266,528`.
+- RANK-01..04: `search-match.ts:96-155`; unit cases for RANK-01..04 pass, including the permutation test; scenarios `:149,178,200,369`.
+- SROW-01..04: `notification-grammar.ts:1096-1102` (`formatRowTokens` with `plugin@marketplace` and `[scope]`, then `composeRowTailLines`, which `composePluginLines` also uses at `:1239`); `search.messaging.ts:9-12` reuses `LIST_CONTEXT.rowPolicies`; `notification-json.ts:166-190`; scenarios `:266,347,398`.
+- SCMD-03: `search` is a handler route (`router.ts:326`), the gate is unchanged, `GATED_COMMAND_IDS` has `plugin search`.
+- D-PS-02 and D-PS-03 rows: `.planning/PROJECT.md:2819-2820`; NFR-5 at `:2114`. The AGENTS.md copy of NFR-5 now names `search` (`AGENTS.md:63`), so the deferral recorded in truth 7 is closed by Phase 4.
+- Debt markers (`TBD`, `FIXME`, `XXX`, `TODO`, `HACK`, `PLACEHOLDER`) in the search source files and `search.feature`: none.
+
+**Tests at HEAD** (isolated Pi home, one file or one group per run)
+
+| Test file or group | Result |
+|---|---|
+| `test/orchestrators/plugin/search.test.ts` | 36 pass, 0 fail |
+| `test/domain/search-match.test.ts` | 58 pass, 0 fail |
+| `test/edge/handlers/plugin/search.test.ts` | 33 pass, 0 fail |
+| `test/orchestrators/plugin/search.messaging.test.ts` | 2 pass, 0 fail |
+| `test/orchestrators/plugin/list-flow.test.ts` | 132 pass, 0 fail |
+| `test/orchestrators/plugin/operations.test.ts` | 20 pass, 0 fail |
+| The other 25 files of the first report's list (the eight notification files, `notify-context`, `compare-name-scope`, router, register, state-generation-gate, flag-catalog, completions provider, `wire-schema`, `json-output-docs`, `flag-catalog-drift`, `notify-closed-set-locks`, `soft-dep-marker-policy`), one run | 2619 pass, 0 fail |
+| `list`, `browse`, and `tools` handler tests | 116 pass, 0 fail |
+| `npx tsc --noEmit` | exit 0, no output |
+
+No must-have, requirement, or prohibition regressed. Three letters were superseded on purpose by later phases (truth 8, the handler order in truth 11, the scenario count in truth 12); the intent of each Phase 2 truth holds at HEAD. The score stays 12/12 and the status stays `passed`. The full-gate line at the end of this report is the Phase 2 close-out at `3440058a`; the final-tree gate belongs to the milestone audit.
+
+---
 
 ## Goal Achievement
 

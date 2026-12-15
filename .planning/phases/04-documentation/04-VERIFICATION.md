@@ -32,7 +32,7 @@ covered_files:
   - "test/architecture/catalog-uat/fixture-types.ts"
   - "test/architecture/catalog-uat/fixtures/plugin-search.ts"
   - "test/live-uat/README.md"
-covered_digest: "v4:sha256:a24ebff666bf03eda467da799255856693de97e1b2abde86d2638652609f0fdc"
+covered_digest: "v4:sha256:9ba7c4bc0922baf05a1a702b571a9542f331ea80141c58df59640ba98eb08c2d"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -162,3 +162,7 @@ None. No `TBD`, `FIXME`, or `XXX` marker in the phase's changed files, other tha
 
 _Verified: 2026-12-14 (re-verified at 1568d3ea)_
 _Verifier: Claude (gsd-verifier)_
+
+## Restamp after the milestone audit (ff950aa6)
+
+The milestone audit added four scenarios to `features/plugin/search.feature` (a search after a marketplace update, after a marketplace remove, after a reset, and after a hand edit of a local catalog), in commit `ff950aa6`. The commit changes no other file, and no scenario that this report relies on changed. The orchestrator regenerated `covered_digest` for that one covered file and did not run the verifier again. `npm run check` on `ff950aa6` is the evidence that the tree still passes.

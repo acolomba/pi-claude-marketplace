@@ -1,6 +1,6 @@
 ---
 phase: 03-filters-limit-and-speed
-verified: 2026-12-14T20:00:00Z
+verified: 2026-12-14T23:30:00Z
 status: passed
 score: 38/38 must-haves verified (5 roadmap criteria, 33 plan truths)
 covered_files:
@@ -42,7 +42,7 @@ covered_files:
   - "schema/claude-plugin.schema.json"
   - "test/live-uat/search-timing.mjs"
   - "test/orchestrators/plugin/search.test.ts"
-covered_digest: "v4:sha256:ad71f95146c82c61edd7361fc4c156fa5670b454f660a821a79abc5661633796"
+covered_digest: "v4:sha256:28e7ad7b48dd781f86421419cb6ffeca6ece2aad58838b1f36425d65a053f381"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification: true
@@ -53,9 +53,9 @@ deferred: []
 # Phase 3: Filters, Limit, and Speed Verification Report
 
 **Phase Goal:** A user narrows a search with the status filters of `list` and with a row limit, and `help` and the completions show the full command line. A recorded measurement shows that a search on a large catalog stays within its time budget.
-**Verified:** 2026-12-14 (first pass at 497b6346; re-verified at HEAD 391c8848)
+**Verified:** 2026-12-14 (first pass at 497b6346; re-verified at 391c8848 and again at d4aa9abf)
 **Status:** passed
-**Re-verification:** Yes. The first pass passed 38/38 at 497b6346. Commit 391c8848 then changed one source file, so I re-read the diff and re-ran the affected tests.
+**Re-verification:** Yes. The first pass passed 38/38 at 497b6346. Commit 391c8848 then changed one source file, so I re-read the diff and re-ran the affected tests. Phase 4 then changed documents, one export, and three feature rows; see the section "Re-verification at d4aa9abf".
 
 The phase goal is met. The code exists, it is wired, and the tests that I ran pass. I did not run the cucumber suite or `npm run check` (the orchestrator runs them; the full `npm run check` passed on 391c8848, exit 0, 2,634 adapter and 249 builtin scenarios, as the orchestrator reports). I judged the scenarios by reading them and the red-run evidence in the summaries.
 
@@ -71,13 +71,25 @@ The only source change since 497b6346 is in `orchestrators/plugin/search.ts`, `r
 
 No must-have changes status. The score stays 38/38.
 
+## Re-verification at d4aa9abf
+
+`verification.status` printed `stale` because Phase 4 changed three covered files: `docs/json-output.md`, `extensions/pi-claude-marketplace/edge/handlers/plugin/help.ts`, and `features/plugin/search.feature`. I read each diff from 391c8848 to d4aa9abf.
+
+- **`help.ts`.** `SEARCH_HELP` gained `export` and a `fallow-ignore-next-line unused-export` marker. `git diff e5005db5..HEAD -- extensions/` shows no other production change. The text, the usage line, and the help topic are the same, so criterion 4 (SCMD-01) holds.
+- **`features/plugin/search.feature`.** The usage-error outline was renamed to "A search with no usable term, limit, or scope reports a usage error" and gained three rows: `--scope` with no value, `--scope team`, and `--bad --scope team` (the scope error comes before the unknown flag). No existing scenario or row changed. The handler (`edge/handlers/plugin/search.ts:85-122`) is unchanged: `withParsedArgs(parseArgs, ...)` refuses a bad `--scope` first, then `rejectUnknownFlag`, then `--limit`, then terms. The new rows therefore agree with the code and add coverage for SRCH-01 and SCMD-04. The file now holds 45 scenarios and outline rows.
+- **`docs/json-output.md`.** The `count` row of the success tally now says that in a `plugin-search` payload it counts every match, also the ones `omitted` counts. The `omitted` row (line 422) still reads "positive integer, optional, present only when the list is cut" and matches `notification-wire.ts` (`minimum: 1`). SRCH-09 is documented correctly.
+- **Other covered files** (`list-flow.ts`, `search.ts`, `notification-*.ts`, `schema/`, `search-timing.mjs`, the unit tests, the other features): no commit after 391c8848 touches them. The measurement is unaffected because no code on the measured path changed.
+- **Tests** (isolated Pi home): `test/edge/handlers/plugin/help.test.ts` 23 pass, 0 fail; `test/edge/handlers/plugin/search.test.ts` 33 pass, 0 fail; `test/orchestrators/plugin/search.test.ts` 36 pass, 0 fail; `test/architecture/json-output-docs.test.ts` 121 pass, 0 fail. `npx tsc --noEmit`: exit 0. I did not run the cucumber suite, `npm run check`, lint, or fallow.
+
+No must-have, requirement (SRCH-01, SRCH-09, SRCH-10, SPD-02, SCMD-01, SCMD-02, SCMD-04), or prohibition regressed. The score stays 38/38 and the status stays `passed`.
+
 ## Goal Achievement
 
 ### Roadmap success criteria
 
 | # | Criterion | Status | Evidence |
 |---|-----------|--------|----------|
-| 1 | SRCH-01: the full command line runs; no `--scope` searches both scopes; no term is a usage error | VERIFIED | `edge/handlers/plugin/search.ts:22-23` (`SEARCH_USAGE` holds the whole line), `:25` (`parseFlagNames("search")`), `:85-122` (scan, refusals, then `searchPlugins` with `terms`, `limit`, `filters`, optional `scope`). With no `parsed.scope` the search passes none, and `orchestrators/plugin/search.ts:131` keeps every scope. Scenarios: "Matches from two marketplaces in both scopes form one ranked list", "The scope flag keeps the rows of that scope", Outline "A search with no usable term or limit reports a usage error" (row `search`) in `features/plugin/search.feature`. Unit: `test/edge/handlers/plugin/search.test.ts`. |
+| 1 | SRCH-01: the full command line runs; no `--scope` searches both scopes; no term is a usage error | VERIFIED | `edge/handlers/plugin/search.ts:22-23` (`SEARCH_USAGE` holds the whole line), `:25` (`parseFlagNames("search")`), `:85-122` (scan, refusals, then `searchPlugins` with `terms`, `limit`, `filters`, optional `scope`). With no `parsed.scope` the search passes none, and `orchestrators/plugin/search.ts:131` keeps every scope. Scenarios: "Matches from two marketplaces in both scopes form one ranked list", "The scope flag keeps the rows of that scope", Outline "A search with no usable term, limit, or scope reports a usage error" (row `search`) in `features/plugin/search.feature`. Unit: `test/edge/handlers/plugin/search.test.ts`. |
 | 2 | SRCH-10: each filter keeps only matches of that status; two filters keep either, as in `list` | VERIFIED | The search copies no predicate. `statusFilterOptions` (`edge/handlers/plugin/shared.ts:208`) builds the five flags, `orchestrators/plugin/search.ts:316` spreads them into both row-source calls, and `list-flow.ts` `shouldShow` (`:247`) stays the one rule. `list.ts` uses the same helper. Scenarios: Outline "A status filter keeps only the matches that list shows with that status (SRCH-10)" (installed, available, unavailable, partial), "Two status filters keep the matches of either one", "The remote filter keeps the git-source plugin not yet cloned, and the git host receives no request", "A status filter that no match passes says nothing matched". Unit: `search.test.ts` SRCH-10 cases (`:1186`, `:1228`, `:1269`, `:1310`). |
 | 3 | SRCH-09: at most 20 rows by default, `--limit <n>` sets another number, a cut list says how many it left out, rows composed only for the rows shown | VERIFIED | Default: `flag-catalog.ts:174` (`DEFAULT_SEARCH_LIMIT = 20`), passed by `search.ts:80`. Cut: `orchestrators/plugin/search.ts:201-216` (`firstHits`, `placeOf`), `:271-292` (`notifySearch`, `omittedCount`). Text: `notification-grammar.ts` `successParts` gives `Plugin search: 21 matched, 1 not shown`. JSON: `notification-json.ts` `wireOmittedField`, `notification-wire.ts` `omitted: Integer(minimum 1)`, `schema/claude-plugin.schema.json`, `docs/json-output.md`. Compose only what shows: `search.ts:319-329` (`cutBeforeCompose` is true unless one of the four file-status filters is set; the second pass selects only the chosen names). With the four file-status filters every match is composed, as CONTEXT says (P3-DC-03). Scenarios: "A search shows the first 20 matches and says how many it did not show", "The limit flag sets how many matches show, and the tally counts the rest", "Pi's JSON mode gives the number of matches the limit leaves out", "A limit above the number of matches leaves nothing out", "The limit flag may stand before the terms", "When the limit flag stands more than once, the last one counts", "The limit applies to the matches that the status filter keeps". Unit: `search.test.ts:783` (25 matches: select and compose only 20), `:814`, `:846`, `:943` (limit table), `:1052`, `:1082`. |
 | 4 | SCMD-01, SCMD-02: `help` lists `search`; `help search` shows usage; completions offer `search` and each flag; the flag catalog is the one source | VERIFIED | `help.ts:19-28,53-56` (`help search` topic, usage `Usage: /claude:plugin help [marketplace\|search]`), `router.ts:180` (top-level `search` line unchanged), `router.ts:202` (`help [marketplace\|search]`). Catalog: `flag-catalog.ts:153-177,227` (`search: [...STATUS_FILTER_FLAG_ENTRIES, LIMIT_FLAG_ENTRY]`). The handler reads `parseFlagNames("search")`, and completions read `completionFlagEntries`. `test/architecture/flag-catalog-drift.test.ts` pins the parse set and the omitted set. Scenarios: `help.feature` "Help shows the plugin usage", "Help for the search topic shows the search usage", "Help for an unknown topic is rejected with the help usage"; `search.feature` "The completions offer the search command (SCMD-02)", "Search completes its flags (SCMD-02)", "After --limit the completions offer nothing (SCMD-02)". |
@@ -163,7 +175,7 @@ Every budget held on 497b6346. The record in `03-MEASUREMENT.md` now also holds 
 
 ## SCMD-04: the scenario set
 
-`features/plugin/search.feature` has these scenarios (Phase 2 and Phase 3): matching (term inside a word; name or description with case ignored; every term; quoted phrase; combining mark and variation selector), ranking (field and whole word, ties by name), merge with installed plugins (installed status, dropped entry, project clone shown once, project clone not offered as available), the merge of two marketplaces in both scopes, the scope flag, a failed catalog, the search with no match, the filters (four outline rows, two filters together, `--remote`, a filter no match passes), the limit (default 20 with 21 matches, `--limit` in text and JSON, above the match count, before the terms, last one wins, with a filter), the usage-error outline (six rows), the completions (`search`, its flags, none after `--limit`), and the git-source scenarios with no host request (NFR-5). `help.feature` covers `help search`, the new usage line, and the new last line of the top-level usage. `usage-errors.feature` and `state-generation-refusal.feature` pin the new help usage.
+`features/plugin/search.feature` has these scenarios (Phase 2 and Phase 3): matching (term inside a word; name or description with case ignored; every term; quoted phrase; combining mark and variation selector), ranking (field and whole word, ties by name), merge with installed plugins (installed status, dropped entry, project clone shown once, project clone not offered as available), the merge of two marketplaces in both scopes, the scope flag, a failed catalog, the search with no match, the filters (four outline rows, two filters together, `--remote`, a filter no match passes), the limit (default 20 with 21 matches, `--limit` in text and JSON, above the match count, before the terms, last one wins, with a filter), the usage-error outline (nine rows since Phase 4), the completions (`search`, its flags, none after `--limit`), and the git-source scenarios with no host request (NFR-5). `help.feature` covers `help search`, the new usage line, and the new last line of the top-level usage. `usage-errors.feature` and `state-generation-refusal.feature` pin the new help usage.
 
 "Each one fails without the change". Evidence by scenario group:
 
@@ -250,5 +262,9 @@ None required. No truth is left present-but-behavior-unverified: the transitions
 
 ---
 
-_Verified: 2026-12-14 (re-verified at 391c8848)_
+_Verified: 2026-12-14 (re-verified at 391c8848 and d4aa9abf)_
 _Verifier: Claude (gsd-verifier)_
+
+## Restamp after the milestone audit (ff950aa6)
+
+The milestone audit added four scenarios to `features/plugin/search.feature` (a search after a marketplace update, after a marketplace remove, after a reset, and after a hand edit of a local catalog), in commit `ff950aa6`. The commit changes no other file, and no scenario that this report relies on changed. The orchestrator regenerated `covered_digest` for that one covered file and did not run the verifier again. `npm run check` on `ff950aa6` is the evidence that the tree still passes.

@@ -1270,3 +1270,30 @@ The catalog says that `search` checks `--scope` first, then an unknown
 flag, then `--limit`, then the terms. One scenario row now pins the
 first step. The order of the other steps is pinned only by the unit
 tests of the handler.
+
+## Milestone audit
+
+### MA-DC-01: four scenarios added during the audit
+
+The integration check found that no behavioral scenario ran a search
+after a command that changes a catalog. I had four added: a search
+after `marketplace update`, after `marketplace remove`, after `reset`,
+and after a hand edit of a local catalog. A recorded failing run on a
+stale index backs the update, edit, and reset scenarios. The remove
+scenario guards the command flow only: the rows of a removed
+marketplace come from the scope's records, so it passes even when the
+index file is not dropped.
+
+### MA-DC-02: two verification reports restamped without a new verifier run
+
+The four scenarios changed a file that the Phase 3 and Phase 4
+verification reports cover, so the completion tool called both stale.
+I regenerated their fingerprints and added a note to each. The full
+check on the final tree is the evidence.
+
+### MA-DC-03 (Medium, open): SPD-01 is marked complete, but holds in part
+
+SPD-01 says a search composes rows only for the hits it shows. With
+`--available`, `--unavailable`, `--partial`, or `--remote` it composes
+every match (D-PS-05, P3-DC-03). The audit reports SPD-01 as partial.
+Either change the requirement's wording or change the behavior.
