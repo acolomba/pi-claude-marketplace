@@ -3,13 +3,13 @@
 **Defined:** 2026-12-13
 **Core Value:** A Pi user can run `/claude:plugin install <plugin>@<marketplace>` and, after `/reload`, have every supported Claude plugin component appear as a working Pi-native artifact -- atomically, recoverably, and with soft-dependency degradation that never blocks the install.
 
-**Milestone goal:** add `/claude:plugin search <term>... [--scope user|project]`, a fast search that uses no network, over the plugin names and descriptions of every marketplace catalog and every installed plugin.
+**Milestone goal:** add `/claude:plugin search <term>... [--scope user|project]`, a fast search that uses no network, over the plugin names, display names, descriptions, and marketplace names of every marketplace catalog and every installed plugin.
 
 **Evidence:** the 2026-12-13 handoff brief. Upstream (Claude Code 2.1.346): `claude plugin --help` lists no search subcommand, and the only search is type-to-filter in the `/plugin` panel, whose matched fields and ordering are not documented. A spike with MiniSearch 7.2.0 in a scratch directory: four fields (`name`, `description`, and a suffix-expanded copy of each for substring matches), boosts name 8, name substring 2, description 2, description substring 0.5, `prefix: true`, `combineWith: "AND"`. At 5,000 synthetic plugins: build 470 ms, serialize 195 ms (2.7 MB of JSON), `loadJSON` 150 ms, worst-case query 25 ms. MiniSearch has no phrase search, so a quoted phrase is an AND of its words plus a check that the phrase appears in the stored name or description. No domain research ran.
 
 **Open decisions:** a requirement that says "per discuss" depends on a question the owning phase answers in discuss and records as a decision. The open questions are: the exact grammar of a result row and whether it shows the description (SROW-01, SROW-03); the default row limit and how a cut list is reported (SRCH-09); the wording of a search with no match (SRCH-06); how an unreadable catalog is reported (SRCH-08); the order of equal matches (RANK-04); and the time budget and catalog size of the measurement (SPD-02).
 
-**Starting design:** MiniSearch 7.2.0 (TypeScript, MIT, no dependencies) as a new runtime dependency. One index file per scope and marketplace under the scope's extension root, also held in memory. The `dropMarketplaceCache` call sites of `shared/completion-cache.ts` are the model for the rewrite and the drop. The design is open to refinement in discuss and plan; the requirements below are not.
+**Starting design** (replaced on 2026-12-15 by a plain scan, SCAN-01): MiniSearch 7.2.0 (TypeScript, MIT, no dependencies) as a new runtime dependency. One index file per scope and marketplace under the scope's extension root, also held in memory. The `dropMarketplaceCache` call sites of `shared/completion-cache.ts` are the model for the rewrite and the drop. The design is open to refinement in discuss and plan; the requirements below are not.
 
 **Review of 2026-12-15:** the maintainer reviewed the decision log (`.planning/DUBIOUS-CHOICES.md`) after Phases 1 to 4 and changed three things. Phases 5 and 6 carry them out.
 
@@ -24,7 +24,7 @@ New open questions for the discuss steps: the longest term (SCAN-03), which file
 ### Search command (SRCH)
 
 - [x] **SRCH-01**: User can run `/claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]`. With no `--scope`, it searches both scopes. A search with no term is a usage error.
-- [x] **SRCH-02**: A plugin matches when every term appears in its name or its description, ignoring case, as a whole word or as a substring.
+- [x] **SRCH-02**: A plugin matches when every term appears in its name or its description, ignoring case, as a whole word or as a substring. SMF-01 and SMF-02 add the display name and the marketplace name.
 - [x] **SRCH-03**: A quoted term matches a string with spaces as an exact phrase.
 - [x] **SRCH-04**: The search covers every marketplace catalog that the consulted scopes record and every installed plugin, merged by marketplace, scope, and name.
 - [x] **SRCH-05**: An installed plugin that the catalog dropped still shows, with its `{not in manifest}` reason as in `list`.
@@ -112,7 +112,7 @@ Retired on 2026-12-15 by the review. Phase 5 removes the index (SCAN-01). The li
 | ------- | ------ |
 | Type-to-filter in `browse` | Decided 2026-12-13: the command only. The maintainer will rewrite the browse TUI after this work. |
 | An LLM tool for search | Decided 2026-12-13: not in this milestone. The two read-only tools stay as they are. |
-| Indexing `tags` or `keywords` | Decided 2026-12-13: names and descriptions only, although upstream defines both fields. |
+| Matching `tags` or `keywords` | Decided 2026-12-13: not matched, although upstream defines both fields. Kept on 2026-12-15, when the display name and the marketplace name were added. |
 | A network refresh before a search | `search` is in the NFR-5 list of commands that use no network. `marketplace update` refreshes a catalog. |
 
 ## Traceability

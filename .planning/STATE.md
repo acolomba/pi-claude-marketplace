@@ -5,15 +5,15 @@ milestone_name: Plugin Search
 current_phase: 5
 current_phase_name: Plain Scan and Match Fields
 status: executing
-stopped_at: Milestone reopened on 2026-12-15 after the review of the decision log; Phases 5 and 6 added, Phase 5 (Plain Scan and Match Fields) is next, at its discuss step
-last_updated: "2026-12-15T04:37:34.524Z"
+stopped_at: Milestone reopened on 2026-12-15 after the review of the decision log; Phases 5 and 6 added, Phase 5 (Plain Scan and Match Fields) is planned and is next to execute
+last_updated: "2026-12-15T14:00:33.600Z"
 last_activity: 2026-12-15
 last_activity_desc: Review of the decision log; Phases 5 and 6 added
-state_head: 1568d3eafa7437686b55ea2b2d228057d8fa9e0b
+state_head: d2b49fa231590c8ff1d74a0dac642955167054b9
 progress:
   total_phases: 6
   completed_phases: 4
-  total_plans: 19
+  total_plans: 25
   completed_plans: 19
   percent: 67
 ---
@@ -32,8 +32,8 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 5 of 6 (Plain Scan and Match Fields)
-Plan: not planned yet
-Status: Ready to discuss
+Plan: 0 of 6 executed
+Status: Ready to execute
 Last activity: 2026-12-15 — The maintainer reviewed the decision log; the milestone was reopened and Phases 5 and 6 were added
 
 Progress: [███████░░░] 67%

@@ -1482,10 +1482,16 @@ name match on one term still outranks everything else, as before.
 
 ### P5-DC-03 (Low, open): the display name is read from the catalog entry only
 
-Upstream reads `displayName` from the catalog entry and marks it
-`@internal`. The run adds the field to the catalog entry and not to
-`plugin.json`. An installed plugin that its catalog dropped has no display
-name.
+The filter of Claude Code's panel reads `displayName` from the catalog
+entry. Claude Code 2.1.322 also declares the field in `plugin.json`, as
+the "Human-readable name shown in UI", and its title function reads the
+`plugin.json` value for a loaded plugin. The run adds the field to the
+catalog entry only. So a search does not match a display name that only
+the `plugin.json` of an installed plugin holds, and an installed plugin
+that its catalog dropped has no display name. The backlog entry
+DISPLAYNAME-01 holds the rest. An earlier line of this log said that
+upstream marks the field `@internal`. That was wrong: the mark is on a
+skill's field of the same name.
 
 ### P5-DC-04 (Low, open): index files of earlier builds of this branch stay
 
@@ -1503,3 +1509,18 @@ records the measurement once.
 Where the marketplace name of an existing scenario holds one of its search
 terms, the marketplace-name match would add rows. The run renames that
 fixture marketplace and keeps the expected rows.
+
+### P5-DC-07 (Medium, open): a display name that is not text fails its catalog
+
+The catalog entry schema now names `displayName` as optional text. Before,
+the field was unknown, so a catalog with a number or an object there still
+loaded. Now that catalog fails to load in every command, as one with a
+`description` that is not text does today. Claude Code 2.1.322 gives the
+field the same type: its entry schema extends the manifest schema. The
+softer choice is to ignore a display name that is not text.
+
+### P5-DC-08 (Low, open): two equal entries share one display name
+
+The search finds a row's display name by scope, marketplace, plugin name,
+and description. If a catalog lists two entries that share all four, the
+first one's display name counts for both. A test states this limit.

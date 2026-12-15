@@ -326,7 +326,14 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
   3. A term that is longer than the limit is refused with a usage error and the usage text, and a scenario shows it (SCAN-03).
   4. `search <term>` lists a plugin whose `displayName` holds the term, ranked with the name matches, and a plugin whose marketplace name holds the term, ranked below the description matches. Scenarios show both (SMF-01, SMF-02).
   5. The D-PS-02 row in PROJECT.md states the upstream filter as read on 2026-12-15, and a new decision row records the removal of the index and reverses D-PS-01 (SMF-03).
-**Plans**: TBD
+**Plans**: 6 plans in 5 waves
+
+- [ ] 05-01-PLAN.md — The search scans with no saved data, and the marketplace and update commands stop writing it (wave 1)
+- [ ] 05-02-PLAN.md — A term of more than 256 code points is refused (wave 1)
+- [ ] 05-03-PLAN.md — The two index modules, the library, and the index path are removed (wave 2)
+- [ ] 05-04-PLAN.md — A term matches the display name (wave 3)
+- [ ] 05-05-PLAN.md — A term matches the marketplace name, ranked below a description match (wave 4)
+- [ ] 05-06-PLAN.md — The decision rows, the codebase map, the timing script, the READMEs, and the CHANGELOG entry (wave 5)
 
 ### Phase 6: Shared Status Cache
 
@@ -354,7 +361,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 | 2. Search Command | 4/4 | Complete    | 2026-12-14 |
 | 3. Filters, Limit, and Speed | 7/7 | Complete    | 2026-12-14 |
 | 4. Documentation | 3/3 | Complete    | 2026-12-14 |
-| 5. Plain Scan and Match Fields | 0/TBD | Not started | - |
+| 5. Plain Scan and Match Fields | 0/6 | Planned | - |
 | 6. Shared Status Cache | 0/TBD | Not started | - |
 
 ## Carried Forward

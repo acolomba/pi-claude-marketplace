@@ -29,7 +29,7 @@ The maintainer made the first three decisions on 2026-12-15, in the review of `.
 - **D-PS-10 (maintainer, 2026-12-15): the search scans; the index and MiniSearch are removed.** It reverses D-PS-01. The D-PS-01 row stays and gains a note that D-PS-10 reversed it. Evidence, measured on 2026-12-15 with the production modules on synthetic catalogs, median of 15 runs: a scan takes 0.3 ms at 300 plugins, 2 to 3 ms at 5,000, and 25 to 40 ms at 50,000. The index answers a rare term in 0.2, 0.25, and 2 ms and a common term in 1, 7 to 14, and 130 to 220 ms. Its load takes 46, 317, and 3,200 ms, once in each Pi process, before the file read and the checksum. About 150 rare-term searches in one session pay the load back. The largest real catalog holds 316 plugins.
 - **D-PS-11 (maintainer, 2026-12-15): a term also matches the display name and the marketplace name.** This follows the filter of Claude Code's `/plugin` panel. A display-name match ranks as a name match. A marketplace-name match ranks below a description match.
 - **D-PS-12 (settled here, P5-DC-01): a term has at most 256 code points.** A longer term is a usage error.
-- **D-PS-02 is corrected (SMF-03).** Its sentence "Upstream's match rules and order are not documented and could not be read from the binary" is replaced by the evidence below.
+- **D-PS-02:** this row is corrected (SMF-03). Its sentence "Upstream's match rules and order are not documented and could not be read from the binary" is replaced by the evidence below.
 
 ### Upstream evidence for D-PS-02 and D-PS-11
 
@@ -40,7 +40,7 @@ Read on 2026-12-15 from the source text inside the Claude Code 2.1.322 binary (t
 - Installed tests `name`, `displayName`, and `description`.
 - Neither tests `tags`, `keywords`, or `category`.
 - The filter keeps the list's order: suggested plugins first, then install count, then name.
-- `displayName` is an optional string of a catalog entry, marked `@internal` in upstream's schema. 15 of the 316 entries of `claude-plugins-official` carry one.
+- `displayName` is an optional string. Claude Code 2.1.322 declares it in the plugin manifest schema as the "Human-readable name shown in UI" that "falls back to `name` when omitted", and the panel's filter reads it from the catalog entry (`entry.displayName`). 15 of the 316 entries of `claude-plugins-official` carry one.
 
 Differences that stay, both decided by the maintainer on 2026-12-13: several terms are ANDed, and the results are ranked. The names under which other marketplaces list a plugin belong to upstream's plugin directory, which this extension does not have.
 
