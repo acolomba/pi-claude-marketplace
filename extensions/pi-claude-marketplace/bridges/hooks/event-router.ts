@@ -350,8 +350,11 @@ async function readAndCachePluginHooksWith(
  * changes nothing more.
  *
  * D-RG3-05: a run that no rewake started waits for the hooks of the last
- * model switch, and their context goes first in the run's message. A
- * registration that went stale during that wait changes nothing more.
+ * model switch, and their context goes first in the run's message. The run
+ * start is recorded and the prompt contexts are drained before that wait,
+ * because Pi already counts the run as active then: a steer typed during the
+ * wait runs the `input` handlers, which empty the buffer. A registration that
+ * went stale during the wait sends nothing.
  */
 function createBeforeAgentStartHandler(
   runtime: HooksRuntime,
@@ -382,12 +385,14 @@ function createBeforeAgentStartHandler(
 
     const startedByRewake =
       event.messageType === "custom" && event.message.customType === REWAKE_CUSTOM_TYPE;
+    runtime.recordRunStart(startedByRewake);
+    const promptParts = promptContextParts(runtime.drainPendingPromptContext());
     const switchPart = startedByRewake ? undefined : await takeModelSwitchPart(runtime);
     if (runtime.currentGeneration() !== capturedGeneration) {
       return undefined;
     }
 
-    return startRun(runtime, startedByRewake, switchPart);
+    return hookContextMessage([switchPart, ...promptParts]);
   };
 }
 
@@ -443,17 +448,11 @@ function promptContextParts(
   );
 }
 
-// Records how the run started and drains the prompt context buffer into one
-// message, after the model switch's part.
-function startRun(
-  runtime: HooksRuntime,
-  startedByRewake: boolean,
-  switchPart: { readonly type: "text"; readonly text: string } | undefined,
+// The hidden message that holds the parts that have text, in order.
+function hookContextMessage(
+  parts: readonly ({ readonly type: "text"; readonly text: string } | undefined)[],
 ): BeforeAgentStartEventResult | undefined {
-  runtime.recordRunStart(startedByRewake);
-  const content = [switchPart, ...promptContextParts(runtime.drainPendingPromptContext())].filter(
-    (part) => part !== undefined,
-  );
+  const content = parts.filter((part) => part !== undefined);
   if (content.length === 0) {
     return undefined;
   }

@@ -1477,6 +1477,7 @@ test("readAndCachePluginHooks leaves the cache unchanged after a parse failure",
 async function beforeAgentStartFixture(t: TestContext): Promise<{
   readonly runtime: HooksRuntime;
   readonly handler: (...args: unknown[]) => unknown;
+  readonly promptHandler: (...args: unknown[]) => unknown;
   readonly context: ExtensionContext;
 }> {
   const runtime = createHooksRuntime();
@@ -1486,6 +1487,7 @@ async function beforeAgentStartFixture(t: TestContext): Promise<{
   return {
     runtime,
     handler: registeredHandler(registrations, "before_agent_start"),
+    promptHandler: registeredHandler(registrations, "input"),
     context: makeContext(root, root),
   };
 }
@@ -2155,7 +2157,34 @@ test("D-RG3-05: a switch during the wait keeps its own slot for the next run sta
   ]);
 });
 
-test("D-RG3-05: a registration that went stale during the wait sends nothing and drains nothing", async (t) => {
+test("D-RG3-05: a steer typed during the wait keeps the starting prompt's context in its run", async (t) => {
+  // arrange
+  const { runtime, handler, promptHandler, context } = await beforeAgentStartFixture(t);
+  const hooks = createDeferred<readonly string[]>();
+  runtime.beginModelSwitch(hooks.promise);
+  runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+
+  // act
+  const turn = handler(PROMPT_TURN, context);
+  await promptHandler(
+    { type: "input", text: "steer", source: "interactive", streamingBehavior: "steer" },
+    context,
+  );
+  hooks.resolve(["switch"]);
+
+  // assert
+  assert.deepStrictEqual(
+    await turn,
+    contextMessage(
+      "PostModelSwitch hook additional context: switch",
+      "UserPromptSubmit hook additional context: prompt context",
+    ),
+  );
+});
+
+// The prompt contexts leave the buffer at the run start, so a registration
+// that goes stale during the wait loses them with the run it no longer owns.
+test("D-RG3-05: a registration that went stale during the wait sends nothing and loses the prompt contexts", async (t) => {
   // arrange
   const { runtime, handler, context } = await beforeAgentStartFixture(t);
   const hooks = createDeferred<readonly string[]>();
@@ -2170,7 +2199,7 @@ test("D-RG3-05: a registration that went stale during the wait sends nothing and
   // assert
   assert.deepStrictEqual(
     { turn: await turn, pending: runtime.pendingPromptContextEntries() },
-    { turn: undefined, pending: [PROMPT_CONTEXT] },
+    { turn: undefined, pending: [] },
   );
 });
 
