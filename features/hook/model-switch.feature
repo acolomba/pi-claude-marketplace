@@ -318,3 +318,114 @@ Feature: Hook model switch
       | 2    | assistant | Done.                                              |
       | 2    | user      | second                                             |
       | 2    | user      | PostModelSwitch hook additional context: ctx-haiku |
+
+  Scenario: A PostModelSwitch systemMessage is shown to the user and not sent to the model
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event           | matcher         | form   | output                       |
+      | speaker | PostModelSwitch | claude-opus-4-6 | script | {"systemMessage":"switched"} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the hooks show the user these messages:
+      | severity | text                                           |
+      | info     | PostModelSwitch:claude-opus-4-6 says: switched |
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | hello |
+
+  Scenario: A PostModelSwitch hook that exits with code 2 shows its stderr to the user only
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event           | matcher         | form   | exit code | stderr |
+      | guard | PostModelSwitch | claude-opus-4-6 | script | 2         | nope   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the hooks show the user these messages:
+      | severity | text                                                                                     |
+      | info     | PostModelSwitch:claude-opus-4-6 hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: nope |
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | hello |
+
+  Scenario: A failing PostModelSwitch hook shows a failure notice
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event           | matcher         | form   | exit code | stderr | output   |
+      | broken | PostModelSwitch | claude-opus-4-6 | script | 1         | boom   | not json |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the hooks show the user these messages:
+      | severity | text                                                                                   |
+      | info     | PostModelSwitch:claude-opus-4-6 hook error: Failed with non-blocking status code: boom |
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | hello |
+
+  Scenario: A PostModelSwitch hook that answers continue false stops nothing
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event           | matcher         | form   | output                                 |
+      | stopper | PostModelSwitch | claude-opus-4-6 | script | {"continue":false,"stopReason":"halt"} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the hooks show the user no messages
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | hello |
+
+  Scenario: A PostModelSwitch hook that answers decision block blocks nothing
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event           | matcher         | form   | output                             |
+      | blocker | PostModelSwitch | claude-opus-4-6 | script | {"decision":"block","reason":"no"} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the hooks show the user no messages
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | hello |

@@ -17,16 +17,22 @@
 // Each dispatched switch puts its hook run in the runtime's model-switch
 // slot, which the next run start waits for, so the context of the last
 // switch's hooks reaches the next request (D-RG3-05).
+//
+// When a switch's run settles, the user sees what its hooks say and how they
+// failed, and the model sees none of it (HEVT-03). A `continue: false` and a
+// JSON block decision change nothing (D-RG3-05). A run whose bridge
+// generation went stale has no outcomes, so it shows nothing.
 
 import { canonicalModelName } from "../../domain/components/hooks/claude-model-names.ts";
 import { matcherFiresOnCommandName } from "../../domain/components/hooks/matcher.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 
-import { collectBucketOutcomes, contextValues } from "./dispatch.ts";
+import { collectBucketOutcomes, contextValues, showOutcomeNotices } from "./dispatch.ts";
+import { hookMatchLabel } from "./hook-labels.ts";
 
 import type { ExtensionAPI, ExtensionContext, ModelSelectEvent } from "../../platform/pi-api.ts";
-import type { HookExecutor } from "./dispatch.ts";
+import type { BucketOutcome, HookExecutor } from "./dispatch.ts";
 import type { PostModelSwitchEvent } from "./payloads/post-model-switch.ts";
 import type { HooksRuntime } from "./runtime.ts";
 
@@ -42,6 +48,23 @@ function postModelSwitchEvent(
     source: "sdk",
     ...(typeof contextTokens === "number" ? { context_tokens: contextTokens } : {}),
   };
+}
+
+function showSwitchNotices(
+  pi: ExtensionAPI,
+  runtime: HooksRuntime,
+  ctx: ExtensionContext,
+  canonical: string | undefined,
+  outcomes: readonly BucketOutcome[],
+): void {
+  const stops = outcomes.filter(({ result }) => result.kind === "stop").length;
+  if (stops > 0) {
+    hookDebugLog(`PostModelSwitch: ${stops} continue false answer(s) ignored`);
+  }
+
+  const label =
+    canonical === undefined ? "PostModelSwitch" : hookMatchLabel("PostModelSwitch", canonical);
+  showOutcomeNotices(runtime, ctx, pi, "PostModelSwitch", label, outcomes);
 }
 
 function startModelSwitchHooks(
@@ -76,10 +99,15 @@ function startModelSwitchHooks(
       pi,
       (entry) => canonical === undefined || matcherFiresOnCommandName(entry.matcher, canonical),
       executor,
-    ).then(contextValues, (error: unknown) => {
-      hookDebugLog(`PostModelSwitch: hook run failed: ${errorMessage(error)}`);
-      return [];
-    }),
+    )
+      .then((outcomes) => {
+        showSwitchNotices(pi, runtime, ctx, canonical, outcomes);
+        return contextValues(outcomes);
+      })
+      .catch((error: unknown) => {
+        hookDebugLog(`PostModelSwitch: hook run failed: ${errorMessage(error)}`);
+        return [];
+      }),
   );
 }
 

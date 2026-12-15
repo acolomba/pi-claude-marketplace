@@ -476,12 +476,16 @@ async function runAndFold(
 // Hook notices (HOOK-05 / D-CF5-14 / D-CF5-24)
 // ──────────────────────────────────────────────────────────────────────────
 
-/** The events whose hooks a composite handler runs and whose notices it shows. */
-type NoticeEvent = CompositeDispatchEvent | "PostToolUse" | "PostToolUseFailure";
+/**
+ * The events whose notices a composite handler or `showOutcomeNotices` shows:
+ * PostModelSwitch's too (HEVT-03).
+ */
+type NoticeEvent =
+  CompositeDispatchEvent | "PostToolUse" | "PostToolUseFailure" | "PostModelSwitch";
 
 /** The events whose failure notices `failureNotices` builds: Stop's too. */
 export type FailureNoticeEvent =
-  CompositeDispatchEvent | "PostToolUse" | "PostToolUseFailure" | "Stop";
+  CompositeDispatchEvent | "PostToolUse" | "PostToolUseFailure" | "PostModelSwitch" | "Stop";
 
 // D-CF5-14: every hook's non-empty `systemMessage`, in routing order.
 function systemMessages(outcomes: readonly BucketOutcome[]): string[] {
@@ -500,6 +504,7 @@ function showsSystemMessages(claudeEvent: NoticeEvent): boolean {
     case "UserPromptSubmit":
     case "UserPromptExpansion":
     case "SessionStart":
+    case "PostModelSwitch":
       return true;
     case "SessionEnd":
     case "PreCompact":
@@ -537,7 +542,8 @@ function systemMessageNotices(
  * block shows in its hook's line after a manual compaction (D-BG-501).
  * A PreCompact block cancels the compaction and shows one notice that names
  * every blocking hook, as Claude Code reports a blocked compaction. A tool
- * block goes to the model instead.
+ * block goes to the model instead. A PostModelSwitch block changes nothing
+ * (D-RG3-05).
  */
 function blockNotices(
   claudeEvent: NoticeEvent,
@@ -576,11 +582,31 @@ function blockNotices(
     case "PostCompact":
       return [];
 
+    case "PostModelSwitch":
+      return modelSwitchBlockNotices(label, folded.outcomes);
+
     case "PreToolUse":
     case "PostToolUse":
     case "PostToolUseFailure":
       return [];
   }
+}
+
+/**
+ * HEVT-03 / D-RG3-05: an exit 2 of a PostModelSwitch hook shows its stderr as
+ * the event's hook error, as SessionStart shows it. A JSON block decision
+ * gives no notice and one debug line.
+ */
+function modelSwitchBlockNotices(label: string, outcomes: readonly BucketOutcome[]): string[] {
+  const blocked = blocks(outcomes);
+  const decided = blocked.filter(({ fromStderr }) => !fromStderr).length;
+  if (decided > 0) {
+    hookDebugLog(`dispatch: ${decided} PostModelSwitch block decision(s) ignored`);
+  }
+
+  return blocked
+    .filter(({ fromStderr }) => fromStderr)
+    .map(({ reason, command }) => hookErrorText(label, reason, command, true));
 }
 
 /**
@@ -662,6 +688,7 @@ function showsFailures(claudeEvent: FailureNoticeEvent): boolean {
     case "UserPromptExpansion":
     case "SessionStart":
     case "PreCompact":
+    case "PostModelSwitch":
       return true;
     case "SessionEnd":
     case "PostCompact":
@@ -828,6 +855,21 @@ function showHookNotices(
   } catch (error: unknown) {
     hookDebugLog(`dispatch: hook notice failed: ${errorMessage(error)}`);
   }
+}
+
+/**
+ * HEVT-03: shows the user every notice of `outcomes`, labeled `label`, for a
+ * dispatcher that collects its own outcomes (D-CF5-14, D-PG5-10).
+ */
+export function showOutcomeNotices(
+  runtime: HooksRuntime,
+  ctx: ExtensionContext,
+  pi: ExtensionAPI,
+  claudeEvent: Exclude<FailureNoticeEvent, "Stop">,
+  label: string,
+  outcomes: readonly BucketOutcome[],
+): void {
+  showHookNotices(runtime, ctx, pi, hookNotices(claudeEvent, label, foldOutcomes(outcomes)));
 }
 
 // ──────────────────────────────────────────────────────────────────────────

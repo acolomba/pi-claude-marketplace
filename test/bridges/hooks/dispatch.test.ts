@@ -8,6 +8,7 @@ import {
   compositeHandlerFor,
   failureNotices,
   matcherFiresOnClosedSetValue,
+  showOutcomeNotices,
   toolResultCompositeHandler,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
 import {
@@ -4897,6 +4898,81 @@ describe("hook notices (HOOK-05 / D-CF5-14)", () => {
 });
 
 const EXIT_FAILURE = { kind: "noop", failure: { kind: "exit", stderr: "boom\n" } } as const;
+
+describe("showOutcomeNotices (HEVT-03 / D-RG3-05)", () => {
+  const LABEL = "PostModelSwitch:claude-opus-4-6";
+
+  for (const { name, results, notices, debug } of [
+    {
+      name: "a system message after the label",
+      results: { speaker: { kind: "noop", systemMessage: "switched" } },
+      notices: ["PostModelSwitch:claude-opus-4-6 says: switched"],
+      debug: [],
+    },
+    {
+      name: "the stderr of an exit 2 as the hook error",
+      results: { guard: { kind: "block", reason: "nope", fromStderr: true } },
+      notices: ["PostModelSwitch:claude-opus-4-6 hook error: [printf guard]: nope"],
+      debug: [],
+    },
+    {
+      name: "no notice and one debug line for a JSON block decision",
+      results: { guard: { kind: "block", reason: "no" } },
+      notices: [],
+      debug: ["[hooks] dispatch: 1 PostModelSwitch block decision(s) ignored"],
+    },
+    {
+      name: "no notice for a hook that stops",
+      results: { stopper: { kind: "stop", stopReason: "halt" } },
+      notices: [],
+      debug: [],
+    },
+    {
+      name: "the failure notice of a hook that exited with an error",
+      results: { failer: EXIT_FAILURE },
+      notices: [
+        "PostModelSwitch:claude-opus-4-6 hook error: Failed with non-blocking status code: boom",
+      ],
+      debug: [],
+    },
+  ] satisfies ReadonlyArray<{
+    readonly name: string;
+    readonly results: Readonly<Record<string, HookExecResult>>;
+    readonly notices: readonly string[];
+    readonly debug: readonly string[];
+  }>) {
+    test(`shows ${name}`, (t) => {
+      // arrange
+      const debugLines = observeHookDebug(t);
+      const runtime = createHooksRuntime();
+      const host = createNoticeHost("/workspace/model-switch-notices");
+      const outcomes = Object.entries<HookExecResult>(results).map(
+        ([pluginId, result], declarationIndex) => ({
+          entry: createRoutingEntry({
+            pluginId,
+            claudeEvent: "PostModelSwitch",
+            rawMatcher: "",
+            declarationIndex,
+          }),
+          result,
+        }),
+      );
+
+      // act
+      showOutcomeNotices(runtime, host.context, host.pi, "PostModelSwitch", LABEL, outcomes);
+
+      // assert
+      assert.deepStrictEqual(
+        {
+          entries: host.capture.entries,
+          debug: debugLines().filter((line) => line.startsWith("[hooks]")),
+        },
+        { entries: notices.map((text) => hookNoticeEntry(text)), debug },
+      );
+      host.capture.assertValid();
+    });
+  }
+});
 
 describe("failure notices (D-PG5-10 / D-PG5-12)", () => {
   const SESSION_START = { source: "startup" } satisfies ClaudeSessionStartEvent;

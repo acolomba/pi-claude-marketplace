@@ -8,6 +8,7 @@ import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/br
 import { parseNameMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { createJsonCapture } from "../../edge/json-capture.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 
 import type { HookExecutor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
@@ -448,4 +449,95 @@ test("D-RG3-05: a switch with an empty bucket leaves the slot empty", async () =
 
   // assert
   assert.strictEqual(runtime.peekModelSwitchSlot(), undefined);
+});
+
+// An RPC context and a Pi API that capture the hook notices a switch shows.
+function noticeHost(): {
+  readonly context: ExtensionContext;
+  readonly pi: ExtensionAPI;
+  readonly capture: ReturnType<typeof createJsonCapture>;
+} {
+  const capture = createJsonCapture();
+  const context = Object.defineProperties(contextOf("rpc"), {
+    ui: { get: () => capture.ui },
+  });
+  const host = { appendEntry: capture.entrySink.appendEntry } as unknown as ExtensionAPI;
+  return { context, pi: host, capture };
+}
+
+// The texts of the hook notices `capture` holds.
+function noticeTexts(capture: ReturnType<typeof createJsonCapture>): unknown[] {
+  return capture.entries.map(({ payload }) => (payload as { readonly text?: unknown }).text);
+}
+
+// Switches to `id` with `host`'s Pi API and waits for the switch's hook run.
+async function switchWithNotices(
+  runtime: HooksRuntime,
+  executor: HookExecutor,
+  id: string,
+  host: ReturnType<typeof noticeHost>,
+): Promise<void> {
+  modelSelectHandlerFor(
+    host.pi,
+    runtime,
+    runtime.currentGeneration(),
+    executor,
+  )(switchTo(id), host.context);
+  await runtime.peekModelSwitchSlot()?.run;
+}
+
+for (const [target, notice] of [
+  ["us.anthropic.claude-opus-4-6-v1", "PostModelSwitch:claude-opus-4-6 says: switched"],
+  ["my-gateway-model", "PostModelSwitch says: switched"],
+] as const) {
+  test(`HEVT-03: a switch to ${target} shows its hooks' system message as "${notice}"`, async () => {
+    // arrange
+    const runtime = runtimeWith([switchEntry("speaker")]);
+    const { executor } = recordingExecutor(() =>
+      Promise.resolve({ kind: "noop", systemMessage: "switched" }),
+    );
+    const host = noticeHost();
+
+    // act
+    await switchWithNotices(runtime, executor, target, host);
+
+    // assert
+    assert.deepStrictEqual(noticeTexts(host.capture), [notice]);
+    host.capture.assertValid();
+  });
+}
+
+test("D-RG3-05: a hook that answers continue false shows nothing and logs one line", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const runtime = runtimeWith([switchEntry("stopper")]);
+  const { executor } = recordingExecutor(() =>
+    Promise.resolve({ kind: "stop", stopReason: "halt" }),
+  );
+  const host = noticeHost();
+
+  // act
+  await switchWithNotices(runtime, executor, "claude-opus-4-6", host);
+
+  // assert
+  assert.deepStrictEqual(
+    { notices: noticeTexts(host.capture), logged },
+    { notices: [], logged: ["[hooks] PostModelSwitch: 1 continue false answer(s) ignored"] },
+  );
+});
+
+test("HEVT-03: a run whose bridge generation went stale shows no notice", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("speaker")]);
+  const { executor } = recordingExecutor(() => {
+    runtime.advanceGeneration();
+    return Promise.resolve({ kind: "noop", systemMessage: "late" });
+  });
+  const host = noticeHost();
+
+  // act
+  await switchWithNotices(runtime, executor, "claude-opus-4-6", host);
+
+  // assert
+  assert.deepStrictEqual(noticeTexts(host.capture), []);
 });
