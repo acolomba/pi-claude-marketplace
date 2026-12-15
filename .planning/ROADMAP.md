@@ -129,7 +129,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
   to a phase.
 
 - [x] **Phase 1: Hook Runtime Foundation** - Every hook runs through one router with Claude Code's (event, type) table and timeouts, and hook commands get the documented Claude Code variables (completed 2026-12-14)
-- [ ] **Phase 2: Hook Sources** - Hooks from `plugin.json` and the marketplace entry merge with `hooks/hooks.json` as in Claude Code
+- [x] **Phase 2: Hook Sources** - Hooks from `plugin.json` and the marketplace entry merge with `hooks/hooks.json` as in Claude Code (completed 2026-12-15)
 - [ ] **Phase 3: Model Switch Hooks** - `PostModelSwitch` runs after Pi changes the model and its text reaches the next request; `PreModelSwitch` is a named Pi gap
 - [ ] **Phase 4: Subagent Hooks** - Tool hooks that name `Agent`, and the `SubagentStart` and `SubagentStop` events, run on pi-subagents runs
 - [ ] **Phase 5: Skill Effort and Tool Limits** - A skill's `effort` and `disallowed-tools` apply during its run and are restored on every way the run ends
@@ -200,7 +200,7 @@ Plans:
   3. With a `plugin.json` present, a marketplace entry's inline `hooks` replace the matchers of each event that the entry declares, those of `hooks/hooks.json` included, and the other events keep theirs. With no `plugin.json`, the entry's inline `hooks` are the plugin's hooks, and the hooks of `hooks/hooks.json` do not load (HSRC-03, HSRC-04).
   4. A path or array form in a marketplace entry, and an entry with `strict: false` that declares components beside a `plugin.json`, are reported with Claude Code's reason, and no hook from the refused source runs. Install, update, reinstall, enable, and `info` report the same hooks for one plugin, and `info` shows the hooks of each source (HSRC-04, HSRC-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
-**Plans**: 8/8 plans executed
+**Plans**: 8/8 plans complete
 
 Plans:
 **Wave 1**
@@ -580,7 +580,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Hook Runtime Foundation | 11/11 | Complete    | 2026-12-14 |
-| 2. Hook Sources | 8/8 | In Progress | - |
+| 2. Hook Sources | 8/8 | Complete    | 2026-12-15 |
 | 3. Model Switch Hooks | 0/0 | Not started | - |
 | 4. Subagent Hooks | 0/0 | Not started | - |
 | 5. Skill Effort and Tool Limits | 0/0 | Not started | - |

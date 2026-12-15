@@ -1429,6 +1429,13 @@ the 36 json-output requirements in
 
 ### Validated
 
+- ✓ A plugin's hooks are one composed value of `hooks/hooks.json`, the `hooks`
+  field of `plugin.json` (a path, an inline object, or an array of either),
+  and the inline `hooks` of the marketplace entry, merged in Claude Code
+  2.1.346's order; install, update, reinstall, enable, and `info` read that
+  one value; a malformed source, an entry's path or array form, and a
+  `strict: false` conflict are reported with Claude Code's sentence --
+  runtime-gaps Phase 2 (HSRC-01..05)
 - ✓ Every plugin hook runs through one router that admits a handler type only
   on the events where Claude Code 2.1.346 runs it, with Claude Code's default
   timeout for each type and one payload builder for both dispatch lanes; a
@@ -3189,3 +3196,5 @@ _Last updated: 2026-12-14 after D-RG1-01 to D-RG1-03, settled autonomously and p
 _Last updated: 2026-12-14 after runtime-gaps Phase 1 completed. HTYP-01, HTYP-02, and HVAR-01 to HVAR-03 are verified, and Validated gains the Phase 1 entry._
 
 _Last updated: 2026-12-15 after D-RG2-01 to D-RG2-03, settled autonomously and pending the maintainer's review, recorded the hook sources and the `strict: false` conflict. D-RG2-01 amends D-CF5-20, and D-RG2-03 amends MM-5._
+
+_Last updated: 2026-12-15 after runtime-gaps Phase 2 completed. HSRC-01 to HSRC-05 are verified, and Validated gains the Phase 2 entry._
