@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: plugin-search
 milestone_name: Plugin Search
-current_phase: 4
-current_phase_name: Documentation
-status: completed
-stopped_at: Phase 4 (Documentation) complete and verified; all 4 phases are complete and the milestone audit is done (tech_debt, no blocker)
+current_phase: 5
+current_phase_name: Plain Scan and Match Fields
+status: executing
+stopped_at: Milestone reopened on 2026-12-15 after the review of the decision log; Phases 5 and 6 added, Phase 5 (Plain Scan and Match Fields) is next, at its discuss step
 last_updated: "2026-12-15T04:37:34.524Z"
-last_activity: 2026-12-14
-last_activity_desc: Milestone audit done, status tech_debt
+last_activity: 2026-12-15
+last_activity_desc: Review of the decision log; Phases 5 and 6 added
 state_head: 1568d3eafa7437686b55ea2b2d228057d8fa9e0b
 progress:
-  total_phases: 4
+  total_phases: 6
   completed_phases: 4
   total_plans: 19
   completed_plans: 19
-  percent: 100
+  percent: 67
 ---
 
 # Project State
@@ -27,16 +27,16 @@ See: .planning/PROJECT.md (updated 2026-12-13 when the plugin-search milestone s
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone plugin-search: all 4 phases complete, audit done, milestone close next
+**Current focus:** Milestone plugin-search, Phase 5 (Plain Scan and Match Fields): added by the review of 2026-12-15, discuss next
 
 ## Current Position
 
-Phase: 4 of 4 (Documentation)
-Plan: 3 of 3
-Status: All phases complete; milestone audit done (tech_debt, no blocker)
-Last activity: 2026-12-14 — Phase 4 (Documentation) complete: 3 plans, 3 code review passes, security audit, verification passed
+Phase: 5 of 6 (Plain Scan and Match Fields)
+Plan: not planned yet
+Status: Ready to discuss
+Last activity: 2026-12-15 — The maintainer reviewed the decision log; the milestone was reopened and Phases 5 and 6 were added
 
-Progress: [██████████] 100%
+Progress: [███████░░░] 67%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3

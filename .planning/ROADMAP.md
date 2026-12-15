@@ -38,6 +38,12 @@ SROW-01..05, SIDX-01..05, SPD-01..02, SCMD-01..04, SDOC-01..03). No research
 ran: the evidence is the 2026-12-13 handoff brief and the MiniSearch 7.2.0
 spike that REQUIREMENTS.md summarizes.
 
+On 2026-12-15 the maintainer reviewed the decision log after Phases 1 to 4
+and added Phases 5 and 6 (14 new requirements: SCAN-01..03, SMF-01..03,
+SCACHE-01..06, SCMD-05, SDOC-04). SIDX-01..05 are retired, and SPD-01 and
+SPD-02 are open again. The evidence is in REQUIREMENTS.md (Review of
+2026-12-15).
+
 #### Order and gates
 
 Phases run in numeric order, one at a time, because each one builds on the
@@ -51,6 +57,14 @@ limit, completes the command line, `help`, and the completions, measures the
 speed on a large catalog, and closes the scenario set (SCMD-04).
 Documentation is last.
 
+Phases 5 and 6 come from the review of 2026-12-15 and run after Phase 4, in
+order. Phase 5 removes the index, so the search scans each catalog, and adds
+the two match fields of upstream's filter. Phase 6 moves the plugin status
+cache below the edge layer, makes `list` and `search` read it, and checks
+that every command that changes a status drops it. Each of the two phases
+updates the documents that its change makes wrong, and Phase 6 checks the
+whole set (SDOC-04). The milestone is audited and closed again after Phase 6.
+
 SRCH-01 is the whole command line, so it maps to Phase 3, where its last flag
 lands. Phase 2 runs the command with its terms and `--scope` only.
 
@@ -60,6 +74,8 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 | 2 | `edge/router.ts`; a new search handler under `edge/handlers/plugin/`; a new search orchestrator; the row classification it shares with `list`; the notification family (the new result row and its JSON strategy); `features/plugin/` | SROW-01 and SROW-03 (the row grammar, and whether a row shows the description); SRCH-06 (the wording of a search with no match); SRCH-08 (how an unreadable catalog is reported); RANK-04 (the order of equal matches) | light (what the `/plugin` panel's filter matches and how it orders, for the decision record) |
 | 3 | `edge/flag-catalog.ts`; the search handler and orchestrator; `edge/completions/`; a speed measurement; `features/plugin/` | SRCH-09 (the default row limit, and how a cut list says what it left out); SPD-02 (the time budget and the catalog size) | no |
 | 4 | `docs/output-catalog.md`, `README.md`, `README.*.md`, `CHANGELOG.md`, `.planning/PROJECT.md`, `AGENTS.md`, `.planning/codebase/` | none | no |
+| 5 | `domain/search-index.ts` and `persistence/search-index-io.ts` (removed, with their tests and their call sites in the marketplace commands, plugin update, and `reset`); `package.json` and `package-lock.json`; `orchestrators/plugin/search.ts`; `domain/search-match.ts`; the catalog entry schema (`displayName`); the search handler; `features/plugin/`; the documents that name the index | SCAN-03 (the longest term) | no (the upstream filter was read on 2026-12-15) |
+| 6 | `shared/completion-cache.ts` and the cache fill in `edge/completions/data.ts`; `orchestrators/plugin/list-flow.ts` and its row modules; `orchestrators/plugin/search.ts`; every orchestrator that changes a plugin's row; `persistence/locations.ts` (the cache folder); `test/live-uat/search-timing.mjs`; `features/` | SCACHE-04 (the stamped files and the time limit); SPD-02 (the budget of a search with a status filter) | yes (which commands change a row, and which of them drop the cache today) |
 
 #### Milestone rules
 
@@ -99,6 +115,8 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 - [x] **Phase 2: Search Command** - A user runs `/claude:plugin search <term>...` and reads one ranked list from every catalog and every installed plugin (completed 2026-12-14)
 - [x] **Phase 3: Filters, Limit, and Speed** - The status filters and a row limit narrow a search, `help` and the completions show the full command line, and a measurement shows the speed (completed 2026-12-14)
 - [x] **Phase 4: Documentation** - The output catalog, the READMEs, the CHANGELOG, the decision rows, `AGENTS.md`, and the codebase map describe `search` (completed 2026-12-14)
+- [ ] **Phase 5: Plain Scan and Match Fields** - The search scans each catalog with no index and no search library, and a term also matches the display name and the marketplace name
+- [ ] **Phase 6: Shared Status Cache** - `list` and `search` read a plugin's status from one cache, and every command that changes a status drops it
 
 <details>
 <summary>✅ new-backwards-compatibility — New Backwards Compatibility — SHIPPED 2026-12-07</summary>
@@ -294,6 +312,40 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 - [x] 04-02-PLAN.md — The READMEs, the CHANGELOG entry, and the live-UAT guide (wave 1)
 - [x] 04-03-PLAN.md — The decision rows, the NFR-5 line of AGENTS.md, and the codebase map (wave 1)
 
+### Phase 5: Plain Scan and Match Fields
+
+**Goal**: A search finds its matches by scanning the entries of each catalog, with no index file and no search library, prints the same results as before, and also matches a term against a plugin's display name and its marketplace's name.
+**Depends on**: Phase 4
+**Requirements**: SCAN-01, SCAN-02, SCAN-03, SMF-01, SMF-02, SMF-03
+**Open questions**: SCAN-03 (the longest term that a search accepts).
+**Research flag**: None. The upstream filter was read from the Claude Code 2.1.322 binary on 2026-12-15, and REQUIREMENTS.md records it.
+**Notes**: The removal is a deletion: the `minisearch` dependency, `domain/search-index.ts`, `persistence/search-index-io.ts`, the `searchIndexFile` path, the refresh and drop calls in `marketplace add`, `update`, and `remove`, in plugin update's marketplace sync, and in `reset`, and their tests. The match and the rank already come from `domain/search-match.ts`, so the results do not change (SCAN-02). The extension reads no `displayName` today. A match in the display name ranks as a name match, and a match in the marketplace name ranks below a description match. A row does not show the display name; `list` and `info` do not either, and that gap goes to the backlog. This phase corrects the documents that name the index or MiniSearch (`AGENTS.md`, `.planning/codebase/`, the D-PS-01 row, the READMEs and the CHANGELOG entry if they name it), so that the tree is consistent when the phase ends.
+**Success Criteria** (what must be TRUE):
+  1. `package.json` and `package-lock.json` do not list `minisearch`, no module imports it, and no command reads, writes, or removes a search index file (SCAN-01).
+  2. Every search scenario and unit test that Phases 2 and 3 added still passes with its expected rows, order, and counts unchanged, apart from the tests of the removed modules (SCAN-02).
+  3. A term that is longer than the limit is refused with a usage error and the usage text, and a scenario shows it (SCAN-03).
+  4. `search <term>` lists a plugin whose `displayName` holds the term, ranked with the name matches, and a plugin whose marketplace name holds the term, ranked below the description matches. Scenarios show both (SMF-01, SMF-02).
+  5. The D-PS-02 row in PROJECT.md states the upstream filter as read on 2026-12-15, and a new decision row records the removal of the index and reverses D-PS-01 (SMF-03).
+**Plans**: TBD
+
+### Phase 6: Shared Status Cache
+
+**Goal**: `list`, `search`, and the completions read a plugin's status and row from one cache for each scope and marketplace, every command that changes a row drops that cache, and a search with a status filter is as fast as one without.
+**Depends on**: Phase 5
+**Requirements**: SCACHE-01, SCACHE-02, SCACHE-03, SCACHE-04, SCACHE-05, SCACHE-06, SPD-01, SPD-02, SCMD-05, SDOC-04
+**Open questions**: SCACHE-04 (the files that stamp the cache, and its time limit); SPD-02 (the budget of a search with a status filter).
+**Research flag**: Yes. Research lists every command and background step that can change a plugin's status, version, reasons, or description in a scope and marketplace, and says for each one whether it drops the cache today. A first look on 2026-12-15 found no cache call in `fetch`, `enable`, `disable`, and the cleanup of unused plugin clones.
+**Notes**: The cache exists as the plugin index of `shared/completion-cache.ts`: name, status, and version for each scope and marketplace, in memory and in a file, 10 minutes at most, stamped with the active MCP implementation. The code that fills it is in `edge/completions/data.ts`, which an orchestrator may not import, so the fill moves down a layer. The maintainer accepted on 2026-12-15 that the cache holds the whole row, and that a change made outside the extension's commands can show late, within the time limit. `list` must print the same rows as before. The linked `cache/` folder (T-01-02) is fixed here for every cache file. The timing script runs again, and D-PS-05 and D-PS-06 are updated.
+**Success Criteria** (what must be TRUE):
+  1. One module below the edge layer fills the cache, and `list`, `search`, and the completions all read a plugin's status through it (SCACHE-01).
+  2. With a current cache, `list` and `search`, with any status filter, read no file of a plugin they print or count, and their rows equal the rows before the change (SCACHE-02, SPD-01).
+  3. For each command that SCACHE-03 names, a test shows that a `list` or a `search` right after the command prints the new status (SCACHE-03).
+  4. A catalog that changed on disk, a cache file that does not load, and a cache of another format each give a fresh read with no error (SCACHE-04, SCACHE-05).
+  5. With `cache/` or a folder under it replaced by a link, no command writes or removes a file outside the scope's extension root (SCACHE-06).
+  6. The timing script's recorded run meets the budgets, with a budget for a search with a status filter (SPD-02).
+  7. Scenarios cover a `list` and a `search` after a status change, and the documents describe the search and the cache as they stand (SCMD-05, SDOC-04).
+**Plans**: TBD
+
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
@@ -302,6 +354,8 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 | 2. Search Command | 4/4 | Complete    | 2026-12-14 |
 | 3. Filters, Limit, and Speed | 7/7 | Complete    | 2026-12-14 |
 | 4. Documentation | 3/3 | Complete    | 2026-12-14 |
+| 5. Plain Scan and Match Fields | 0/TBD | Not started | - |
+| 6. Shared Status Cache | 0/TBD | Not started | - |
 
 ## Carried Forward
 

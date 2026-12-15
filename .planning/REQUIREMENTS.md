@@ -11,6 +11,14 @@
 
 **Starting design:** MiniSearch 7.2.0 (TypeScript, MIT, no dependencies) as a new runtime dependency. One index file per scope and marketplace under the scope's extension root, also held in memory. The `dropMarketplaceCache` call sites of `shared/completion-cache.ts` are the model for the rewrite and the drop. The design is open to refinement in discuss and plan; the requirements below are not.
 
+**Review of 2026-12-15:** the maintainer reviewed the decision log (`.planning/DUBIOUS-CHOICES.md`) after Phases 1 to 4 and changed three things. Phases 5 and 6 carry them out.
+
+- The index is removed. Measured on 2026-12-15 with the production modules: a scan of 5,000 plugins takes 2 to 3 ms; the index answers a rare term in 0.25 ms and a common term in 7 to 14 ms, and its load of 317 ms needs about 150 rare-term searches in one session to pay back. SIDX-01 to SIDX-05 are retired, and SCAN-01 to SCAN-03 replace them.
+- A term also matches the display name and the marketplace name, as the filter of Claude Code's `/plugin` panel does (SMF-01 to SMF-03). Read from the Claude Code 2.1.322 binary on 2026-12-15: the panel tests the whole typed text, lowercased, as a substring of the name, the display name, the description, and, on Discover, the marketplace name. It has no fuzzy match, no tags, and no ranking.
+- `list` and `search` read a plugin's status from the cache that the completions fill, and every command that changes a status drops it (SCACHE-01 to SCACHE-06). SPD-01 and SPD-02 are open again, in new words.
+
+New open questions for the discuss steps: the longest term (SCAN-03), which files stamp the cache and its time limit (SCACHE-04).
+
 ## v1 Requirements
 
 ### Search command (SRCH)
@@ -43,6 +51,8 @@
 
 ### Index (SIDX)
 
+Retired on 2026-12-15 by the review. Phase 5 removes the index (SCAN-01). The lines stay as the record of what Phase 1 built.
+
 - [x] **SIDX-01**: An established TypeScript search library indexes plugin names and descriptions, and only those two fields.
 - [x] **SIDX-02**: The index is one file per scope and marketplace under the scope's extension root, written atomically, and also held in memory.
 - [x] **SIDX-03**: `marketplace add`, `marketplace update`, and `marketplace remove`, and every command that runs their code, rewrite or drop the marketplace's index.
@@ -51,8 +61,29 @@
 
 ### Speed (SPD)
 
-- [x] **SPD-01**: A search queries the index first and composes rows only for the hits it shows. It resolves no other plugin on disk.
-- [x] **SPD-02**: A recorded measurement shows that a search meets a time budget on a large catalog. The budget and the catalog size are per discuss.
+- [ ] **SPD-01** (new words on 2026-12-15): A search composes rows only for the hits it shows, with any status filter, and it reads no other plugin's files while the status cache is current. Before: "A search queries the index first and composes rows only for the hits it shows. It resolves no other plugin on disk." Phase 3 met that rule only with no status filter or with `--installed` alone (D-PS-05).
+- [ ] **SPD-02** (open again on 2026-12-15): A recorded measurement shows that a search meets a time budget on a large catalog. The budgets are 150 ms for a narrow search and 300 ms for a one-letter search on 5,000 plugins (D-PS-06, kept by the review). The measurement runs again after Phases 5 and 6, and a search with a status filter gets a budget, which is per discuss.
+
+### Plain scan (SCAN)
+
+- [ ] **SCAN-01**: The search finds its matches by reading the entries of each catalog, with no index: no search library, no index file, and no command that writes or drops one. `minisearch` leaves `package.json` and `package-lock.json`.
+- [ ] **SCAN-02**: The change keeps every result. For the same terms, flags, and catalogs, a search prints the same rows in the same order with the same count as before the change.
+- [ ] **SCAN-03**: A term longer than a fixed number of characters is a usage error. The number is per discuss.
+
+### Match fields (SMF)
+
+- [ ] **SMF-01**: A term also matches a plugin's display name, the `displayName` of its catalog entry. Such a match ranks as a match in the name.
+- [ ] **SMF-02**: A term also matches the name of the plugin's marketplace. Such a match ranks below a match in the description.
+- [ ] **SMF-03**: The D-PS-02 decision row states the filter of Claude Code's `/plugin` panel as read from the 2.1.322 binary on 2026-12-15, and the two differences that stay: several terms, and the ranking.
+
+### Status cache (SCACHE)
+
+- [ ] **SCACHE-01**: `list`, `search`, and the completions read a plugin's status from one cache for each scope and marketplace, held in memory and in a file. The code that fills the cache sits below the edge layer.
+- [ ] **SCACHE-02**: The cache holds what a row needs (status, version, reasons, and description), so `list` and `search` print a plugin's row with no read of the plugin's files while the cache is current. Each command prints the same rows as before the change.
+- [ ] **SCACHE-03**: Every command that can change a plugin's row drops the cache of each scope and marketplace it changed: `install`, `uninstall`, `update`, `reinstall`, `enable`, `disable`, `fetch`, `prune`, `import`, `apply`, `reset`, a load with `autoapply`, the background autoupdate, and `marketplace add`, `remove`, `update`, and `autoupdate`, with the dependency plugins that each one installs, moves, or removes. For each command, a test shows that the next read is fresh.
+- [ ] **SCACHE-04**: A change that no command of the extension made shows at once when it changes a file that the cache is stamped with, and within the cache's time limit otherwise. The stamped files (the catalog at least) and the time limit are per discuss.
+- [ ] **SCACHE-05**: A cache file that is missing, unreadable, or of another format is rebuilt and never fails a command.
+- [ ] **SCACHE-06**: No cache file is written or removed outside the scope's extension root when `cache/` or a folder under it is a link (threat T-01-02 of Phase 1).
 
 ### Command surface (SCMD)
 
@@ -60,12 +91,14 @@
 - [x] **SCMD-02**: The completions offer `search` and each of its flags, and the flag catalog is their one source.
 - [x] **SCMD-03**: In a scope of another generation, `search` refuses with the `reset` remedy, as every command except `reset`, `help`, and `reload` does.
 - [x] **SCMD-04**: Cucumber scenarios under `features/plugin/` cover the matching, the ranking, the merge with installed plugins, the filters, the limit, the search with no match, and the absence of network requests. Each fails without the change.
+- [ ] **SCMD-05**: Cucumber scenarios under `features/` cover the display-name match, the marketplace-name match, the term that is too long, and a `list` and a `search` after a command that changes a status. Each fails without the change.
 
 ### Documentation (SDOC)
 
 - [x] **SDOC-01**: `README.md` and its translations document `search`.
 - [x] **SDOC-02**: `CHANGELOG.md` records the command.
 - [x] **SDOC-03**: Decision rows record `search` as a Pi-side addition to Claude Code's command set, its place in the NFR-5 list of commands that use no network, and the new runtime dependency. `AGENTS.md` and `.planning/codebase/` describe the result.
+- [ ] **SDOC-04**: The output catalog, the READMEs, the CHANGELOG entry, the decision rows, `AGENTS.md`, and `.planning/codebase/` describe the search and the cache as Phases 5 and 6 leave them. The D-PS-01 row is marked as reversed.
 
 ## Future Requirements
 
@@ -105,13 +138,13 @@
 | SROW-03 | Phase 2 | Complete |
 | SROW-04 | Phase 2 | Complete |
 | SROW-05 | Phase 4 | Complete |
-| SIDX-01 | Phase 1 | Complete |
-| SIDX-02 | Phase 1 | Complete |
-| SIDX-03 | Phase 1 | Complete |
-| SIDX-04 | Phase 1 | Complete |
-| SIDX-05 | Phase 1 | Complete |
-| SPD-01 | Phase 1 | Complete |
-| SPD-02 | Phase 3 | Complete |
+| SIDX-01 | Phase 1 | Retired (Phase 5) |
+| SIDX-02 | Phase 1 | Retired (Phase 5) |
+| SIDX-03 | Phase 1 | Retired (Phase 5) |
+| SIDX-04 | Phase 1 | Retired (Phase 5) |
+| SIDX-05 | Phase 1 | Retired (Phase 5) |
+| SPD-01 | Phase 6 | Pending |
+| SPD-02 | Phase 6 | Pending |
 | SCMD-01 | Phase 3 | Complete |
 | SCMD-02 | Phase 3 | Complete |
 | SCMD-03 | Phase 2 | Complete |
@@ -119,14 +152,28 @@
 | SDOC-01 | Phase 4 | Complete |
 | SDOC-02 | Phase 4 | Complete |
 | SDOC-03 | Phase 4 | Complete |
+| SCAN-01 | Phase 5 | Pending |
+| SCAN-02 | Phase 5 | Pending |
+| SCAN-03 | Phase 5 | Pending |
+| SMF-01 | Phase 5 | Pending |
+| SMF-02 | Phase 5 | Pending |
+| SMF-03 | Phase 5 | Pending |
+| SCACHE-01 | Phase 6 | Pending |
+| SCACHE-02 | Phase 6 | Pending |
+| SCACHE-03 | Phase 6 | Pending |
+| SCACHE-04 | Phase 6 | Pending |
+| SCACHE-05 | Phase 6 | Pending |
+| SCACHE-06 | Phase 6 | Pending |
+| SCMD-05 | Phase 6 | Pending |
+| SDOC-04 | Phase 6 | Pending |
 
 **Coverage:**
 
-- v1 requirements: 33 total
-- Mapped to phases: 33
+- v1 requirements: 47 total (5 retired)
+- Mapped to phases: 47
 - Unmapped: 0
 
 ---
 
 *Requirements defined: 2026-12-13*
-*Last updated: 2026-12-13 after the roadmap mapped every requirement to a phase*
+*Last updated: 2026-12-15 after the review of the decision log added Phases 5 and 6*
