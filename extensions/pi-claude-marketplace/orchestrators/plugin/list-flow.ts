@@ -96,6 +96,7 @@ import {
 } from "./list-orphan-fold.ts";
 import { LIST_CONTEXT, type ListMsg } from "./list.messaging.ts";
 
+import type { PluginEntry } from "../../domain/components/plugin.ts";
 import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
 import type { ParsedSource } from "../../domain/source.ts";
 import type { ExtensionContext } from "../../platform/pi-api.ts";
@@ -201,6 +202,8 @@ export interface PluginListPayloadOptions {
     readonly manifest: MarketplaceManifest | undefined;
     readonly candidates: readonly {
       readonly name: string;
+      /** SMF-01: the display name of the catalog entry, when it has one. */
+      readonly displayName?: string;
       readonly description: string | undefined;
       readonly installed: boolean;
     }[];
@@ -348,6 +351,10 @@ interface SelectionRecord {
   readonly catalogOffer: CatalogOffer;
 }
 
+function displayNameOf(entry: PluginEntry): { readonly displayName?: string } {
+  return entry.displayName === undefined ? {} : { displayName: entry.displayName };
+}
+
 /** SRCH-09: the rows `enumerateMarketplacePlugins` composes when every name is selected. */
 function rowCandidatesOf(record: SelectionRecord): RowCandidate[] {
   const { mpRecord, scopedManifest, catalogOffer } = record;
@@ -356,6 +363,7 @@ function rowCandidatesOf(record: SelectionRecord): RowCandidate[] {
     const lookup = manifestLookupFor(scopedManifest, name);
     return {
       name,
+      ...(lookup.kind === "declared" && displayNameOf(lookup.entry)),
       description: lookup.kind === "declared" ? lookup.entry.description : undefined,
       installed: true,
     };
@@ -367,7 +375,12 @@ function rowCandidatesOf(record: SelectionRecord): RowCandidate[] {
   const installed = new Set(installedNames);
   for (const entry of scopedManifest.manifest.plugins) {
     if (!installed.has(entry.name) && !catalogOffer.excluding.has(entry.name)) {
-      candidates.push({ name: entry.name, description: entry.description, installed: false });
+      candidates.push({
+        name: entry.name,
+        ...displayNameOf(entry),
+        description: entry.description,
+        installed: false,
+      });
     }
   }
 

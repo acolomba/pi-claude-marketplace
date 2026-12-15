@@ -1,6 +1,6 @@
 Feature: Plugin search
 
-  The search shows the plugins whose name or description holds every search term,
+  The search shows the plugins whose name, display name, or description holds every search term,
   across the marketplaces of both scopes, with the best match first. The scenarios
   run the real extension in a headless Pi, with local marketplaces.
 
@@ -259,6 +259,37 @@ Feature: Plugin search
     Then the result lists these plugins:
       | marketplace | id          | name  | status    | reasons | scope | version | description  |
       | tools       | alpha@tools | alpha | available |         | user  | 1.0.0   | Reviews code |
+
+  Scenario: A term matches the display name of a plugin, which ranks with the name matches (SMF-01)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name        | version |
+      | code-review | 1.0.0   |
+      | deploy      | 1.0.0   |
+      | lint        | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "code-review", "source": "./plugins/code-review", "version": "1.0.0" },
+          { "name": "deploy", "source": "./plugins/deploy", "version": "1.0.0", "displayName": "Review Deployer" },
+          { "name": "lint", "source": "./plugins/lint", "version": "1.0.0", "description": "Review helper" }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search review" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ○ code-review@tools [user] v1.0.0 (available)
+      ○ deploy@tools [user] v1.0.0 (available)
+      ○ lint@tools [user] v1.0.0 (available)
+          Review helper
+
+      Plugin search: 3 matched
+      """
 
   Scenario: A search with no match says so
     Given the marketplace "tools" is published as a dir source

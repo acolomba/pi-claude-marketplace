@@ -1,6 +1,6 @@
-// `/claude:plugin search`: one ranked list of the plugins whose name or
-// description holds every term (SRCH-02 to SRCH-05, RANK-01), cut to a limit
-// (SRCH-09).
+// `/claude:plugin search`: one ranked list of the plugins whose name, display
+// name, or description holds every term (SRCH-02 to SRCH-05, SMF-01, RANK-01),
+// cut to a limit (SRCH-09).
 //
 // The search builds no row of its own. It asks `list`'s row source for the
 // rows of the plugins it selects, so every row equals the row `list` shows for
@@ -9,7 +9,8 @@
 // catalog itself (D-PS-10) and composes no row. The second composes the rows
 // of the chosen hits: only the rows shown when the filters do not depend on
 // plugin files, else every match (SRCH-09, SRCH-10). Each composed row is
-// ranked again by its own name and description.
+// ranked again by its own name and description and its candidate's display
+// name.
 //
 // NFR-5 / D-PS-03: read-only and network-free, and it writes no file. This
 // module names no git surface, so BLOCK F in `eslint.config.js` lints it like
@@ -101,7 +102,11 @@ function candidateHits(
     ...(mode.rankNotInstalled ? input.candidates.filter((candidate) => !candidate.installed) : []),
   ];
   return ranked.flatMap((candidate) => {
-    const rank = rankMatch(opts.terms, candidate.name, candidate.description);
+    const rank = rankMatch(opts.terms, {
+      name: candidate.name,
+      displayName: candidate.displayName,
+      description: candidate.description,
+    });
     return rank === undefined
       ? []
       : [{ name: candidate.name, marketplace: input.mpName, scope: input.pluginScope, rank }];
@@ -189,19 +194,63 @@ function chosenNames(chosen: readonly SearchHit[]): ReadonlyMap<string, Readonly
   return names;
 }
 
+/** SMF-01: the key of a composed row's display name. */
+function displayNameKey(
+  scope: Scope,
+  mpName: string,
+  name: string,
+  description: string | undefined,
+): string {
+  return JSON.stringify([scope, mpName, name, description]);
+}
+
+/**
+ * SMF-01: records the display name of each selected candidate of one call that
+ * has one. A composed row carries no display name, so the second pass finds it
+ * here by the row's scope, marketplace, name, and description. The first
+ * candidate of a key wins.
+ */
+function recordDisplayNames(
+  displayNames: Map<string, string>,
+  input: SelectInput,
+  selected: ReadonlySet<string>,
+): void {
+  for (const candidate of input.candidates) {
+    const key = displayNameKey(
+      input.pluginScope,
+      input.mpName,
+      candidate.name,
+      candidate.description,
+    );
+    if (
+      candidate.displayName !== undefined &&
+      selected.has(candidate.name) &&
+      !displayNames.has(key)
+    ) {
+      displayNames.set(key, candidate.displayName);
+    }
+  }
+}
+
 /**
  * SRCH-02 / RANK-01: the composed rows that match, each ranked by its own name
- * and description. A row carries the description of its catalog entry, so two
- * entries with one name are checked and ranked apart; a row with no catalog
- * entry matches by name only (SRCH-05).
+ * and description and the display name recorded under its scope, marketplace,
+ * name, and description (SMF-01). A row carries the description of its
+ * catalog entry, so two entries with one name are checked and ranked apart; a
+ * row with no catalog entry matches by name only (SRCH-05).
  */
 function rankedRows(
   terms: readonly string[],
   block: SearchBlock,
+  displayNames: ReadonlyMap<string, string>,
 ): { readonly hit: SearchHit; readonly row: SearchRow }[] {
   return block.plugins.flatMap((row) => {
-    const rank = rankMatch(terms, row.name, row.description);
     const scope = pluginScopeOrFallback(row, block.scope);
+    const rank = rankMatch(terms, {
+      name: row.name,
+      displayName: displayNames.get(displayNameKey(scope, block.name, row.name, row.description)),
+      description: row.description,
+    });
     return rank === undefined
       ? []
       : [{ hit: { name: row.name, marketplace: block.name, scope, rank }, row }];
@@ -216,11 +265,12 @@ function rankedRows(
 function searchBlocks(
   terms: readonly string[],
   blocks: readonly SearchBlock[],
+  displayNames: ReadonlyMap<string, string>,
 ): { readonly matches: readonly SearchBlock[]; readonly failed: readonly SearchBlock[] } {
   const failed = blocks.filter((block) => block.status === "failed");
   const matches = blocks
     .filter((block) => block.status !== "failed")
-    .flatMap((block) => rankedRows(terms, block))
+    .flatMap((block) => rankedRows(terms, block, displayNames))
     .sort((a, b) => compareSearchHits(a.hit, b.hit))
     .map(({ hit, row }) => ({ name: hit.marketplace, scope: hit.scope, plugins: [row] }));
   return { matches, failed };
@@ -264,6 +314,10 @@ function omittedCount(total: number, shown: number, limit: number): number {
  * left out. A catalog that changed between the passes can compose fewer; the
  * search shows the rows it has. Otherwise it composes every hit and counts the
  * rows that the row source's filters keep (SRCH-10).
+ *
+ * SMF-01: the second pass's selection records the display names of the
+ * candidates it selects, and each composed row is ranked with the one recorded
+ * under its scope, marketplace, name, and description.
  */
 export function createSearchPlugins(
   loadRows: typeof loadPluginListPayload = loadPluginListPayload,
@@ -285,12 +339,16 @@ export function createSearchPlugins(
     }
 
     const names = chosenNames(chosen);
+    const displayNames = new Map<string, string>();
     const blocks = await loadRows({
       ...base,
-      select: (input) =>
-        Promise.resolve(names.get(selectionKey(input.pluginScope, input.mpName)) ?? new Set()),
+      select: (input) => {
+        const selected = names.get(selectionKey(input.pluginScope, input.mpName)) ?? new Set();
+        recordDisplayNames(displayNames, input, selected);
+        return Promise.resolve(selected);
+      },
     });
-    const { matches, failed } = searchBlocks(opts.terms, blocks);
+    const { matches, failed } = searchBlocks(opts.terms, blocks, displayNames);
     const shown = matches.slice(0, opts.limit);
     const total = mode.cutBeforeCompose ? first.hits.length : matches.length;
     notifySearch(opts, shown, failed, omittedCount(total, shown.length, opts.limit));

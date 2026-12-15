@@ -36,6 +36,7 @@ describe("PLUGIN_ENTRY_SCHEMA", () => {
         description: { type: "string" },
         version: { type: "string" },
         defaultEnabled: { type: "boolean" },
+        displayName: { type: "string" },
         skills: {},
         commands: {},
         agents: {},
@@ -153,6 +154,14 @@ describe("PLUGIN_ENTRY_VALIDATOR", () => {
         name: "plugin",
         source: "./plugin",
         mcpServers: ["./plugin.mcp.json", { local: { command: "node" } }],
+      },
+    },
+    {
+      entryShape: "a display name",
+      pluginEntry: {
+        name: "plugin",
+        source: "./plugin",
+        displayName: "Plugin",
       },
     },
     {

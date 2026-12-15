@@ -5302,7 +5302,7 @@ async function describeFoldCatalog(home: string): Promise<void> {
   );
 }
 
-test("SRCH-09 / WR-02: a block's own call names its installed records, then one candidate per catalog entry not installed, each with the name and description of its row", async () => {
+test("SRCH-09 / WR-02 / SMF-01: a block's own call names its installed records, then one candidate per catalog entry not installed, each with the name and description of its row and the display name of its entry", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedMarketplace({
@@ -5313,8 +5313,20 @@ test("SRCH-09 / WR-02: a block's own call names its installed records, then one 
       manifest: {
         name: "mp1",
         plugins: [
-          { name: "alpha", source: "./alpha", version: "1.0.0", description: "Reviews code" },
-          { name: "beta", source: "./beta", version: "2.0.0", description: "Checks style" },
+          {
+            name: "alpha",
+            source: "./alpha",
+            version: "1.0.0",
+            displayName: "Alpha Reviewer",
+            description: "Reviews code",
+          },
+          {
+            name: "beta",
+            source: "./beta",
+            version: "2.0.0",
+            displayName: "Beta Styler",
+            description: "Checks style",
+          },
           { name: "beta", source: "./beta", version: "2.0.0", description: "Lints" },
           { name: "gamma", source: "./gamma", version: "3.0.0" },
         ],
@@ -5338,8 +5350,18 @@ test("SRCH-09 / WR-02: a block's own call names its installed records, then one 
       {
         pluginScope: "user",
         candidates: [
-          { name: "alpha", description: "Reviews code", installed: true },
-          { name: "beta", description: "Checks style", installed: false },
+          {
+            name: "alpha",
+            displayName: "Alpha Reviewer",
+            description: "Reviews code",
+            installed: true,
+          },
+          {
+            name: "beta",
+            displayName: "Beta Styler",
+            description: "Checks style",
+            installed: false,
+          },
           { name: "beta", description: "Lints", installed: false },
           { name: "gamma", description: undefined, installed: false },
         ],

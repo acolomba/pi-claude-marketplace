@@ -1,6 +1,6 @@
 // The match and the rank of plugin search: pure functions of the search terms
-// and of one plugin's name and description (SRCH-02, SRCH-03, RANK-01 to
-// RANK-04).
+// and of one plugin's name, display name, and description (SRCH-02, SRCH-03,
+// SMF-01, RANK-01 to RANK-04).
 
 import { compareNames } from "../shared/compare-name-scope.ts";
 
@@ -54,6 +54,13 @@ export interface SearchRank {
   readonly wholeWordMatches: number;
 }
 
+/** SRCH-02 / SMF-01: the text of one plugin that a term can match. */
+export interface SearchFields {
+  readonly name: string;
+  readonly displayName: string | undefined;
+  readonly description: string | undefined;
+}
+
 export interface SearchHit {
   readonly name: string;
   readonly marketplace: string;
@@ -86,25 +93,34 @@ function fieldMatch(text: string, term: string): FieldMatch {
   return found;
 }
 
+// D-PS-11: the better class of the name and the display name.
+function nameFieldMatch(name: string, displayName: string | undefined, term: string): FieldMatch {
+  const inName = fieldMatch(name, term);
+  if (inName === "whole word" || displayName === undefined) {
+    return inName;
+  }
+
+  const inDisplayName = fieldMatch(displayName, term);
+  return inDisplayName === "none" ? inName : inDisplayName;
+}
+
 /**
  * SRCH-02 / SRCH-03: the rank key of a plugin that every term matches, or
  * undefined. A term matches when its `toLowerCase()` form is a substring of
- * the lowercased name or description; a quoted phrase is one term. Each term
- * counts its best class: whole word in the name, substring in the name, whole
- * word in the description, substring in the description.
+ * the lowercased name, display name, or description; a quoted phrase is one
+ * term. Each term counts its best class: whole word in the name, substring in
+ * the name, whole word in the description, substring in the description. The
+ * name class is the better of the name and the display name (D-PS-11).
  */
-export function rankMatch(
-  terms: readonly string[],
-  name: string,
-  description: string | undefined,
-): SearchRank | undefined {
-  const foldedName = name.toLowerCase();
-  const foldedDescription = (description ?? "").toLowerCase();
+export function rankMatch(terms: readonly string[], fields: SearchFields): SearchRank | undefined {
+  const foldedName = fields.name.toLowerCase();
+  const foldedDisplayName = fields.displayName?.toLowerCase();
+  const foldedDescription = (fields.description ?? "").toLowerCase();
   let nameMatches = 0;
   let wholeWordMatches = 0;
   for (const term of terms) {
     const folded = term.toLowerCase();
-    const inName = fieldMatch(foldedName, folded);
+    const inName = nameFieldMatch(foldedName, foldedDisplayName, folded);
     const best = inName === "none" ? fieldMatch(foldedDescription, folded) : inName;
     if (best === "none") {
       return undefined;

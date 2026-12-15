@@ -7,9 +7,14 @@ import {
 } from "../../extensions/pi-claude-marketplace/domain/search-match.ts";
 
 import type {
+  SearchFields,
   SearchHit,
   SearchRank,
 } from "../../extensions/pi-claude-marketplace/domain/search-match.ts";
+
+function fieldsOf(name: string, description: string | undefined): SearchFields {
+  return { name, displayName: undefined, description };
+}
 
 describe("rankMatch", () => {
   for (const { terms, name, description, rank } of [
@@ -43,7 +48,7 @@ describe("rankMatch", () => {
       const expectedRank: SearchRank = rank;
 
       // act
-      const searchRank = rankMatch(terms, name, description);
+      const searchRank = rankMatch(terms, fieldsOf(name, description));
 
       // assert
       assert.deepStrictEqual(searchRank, expectedRank);
@@ -55,7 +60,7 @@ describe("rankMatch", () => {
     const terms = ["code", "deploy"];
 
     // act
-    const searchRank = rankMatch(terms, "code-review", "Reviews code");
+    const searchRank = rankMatch(terms, fieldsOf("code-review", "Reviews code"));
 
     // assert
     assert.equal(searchRank, undefined);
@@ -66,7 +71,7 @@ describe("rankMatch", () => {
     const terms = ["security"];
 
     // act
-    const searchRank = rankMatch(terms, "lint", "Lints code");
+    const searchRank = rankMatch(terms, fieldsOf("lint", "Lints code"));
 
     // assert
     assert.equal(searchRank, undefined);
@@ -77,7 +82,7 @@ describe("rankMatch", () => {
     const terms = ["pull"];
 
     // act
-    const searchRank = rankMatch(terms, "lint", undefined);
+    const searchRank = rankMatch(terms, fieldsOf("lint", undefined));
 
     // assert
     assert.equal(searchRank, undefined);
@@ -88,7 +93,7 @@ describe("rankMatch", () => {
     const expectedRank: SearchRank = { nameMatches: 0, wholeWordMatches: 0 };
 
     // act
-    const searchRank = rankMatch([], "x", undefined);
+    const searchRank = rankMatch([], fieldsOf("x", undefined));
 
     // assert
     assert.deepStrictEqual(searchRank, expectedRank);
@@ -99,7 +104,7 @@ describe("rankMatch", () => {
     const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 0 };
 
     // act
-    const searchRank = rankMatch([""], "x", undefined);
+    const searchRank = rankMatch([""], fieldsOf("x", undefined));
 
     // assert
     assert.deepStrictEqual(searchRank, expectedRank);
@@ -119,7 +124,7 @@ describe("rankMatch", () => {
       const expectedRank: SearchRank | undefined = rank;
 
       // act
-      const searchRank = rankMatch(terms, name, undefined);
+      const searchRank = rankMatch(terms, fieldsOf(name, undefined));
 
       // assert
       assert.deepStrictEqual(searchRank, expectedRank);
@@ -132,7 +137,7 @@ describe("rankMatch", () => {
       const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1 };
 
       // act
-      const searchRank = rankMatch(["review"], name, undefined);
+      const searchRank = rankMatch(["review"], fieldsOf(name, undefined));
 
       // assert
       assert.deepStrictEqual(searchRank, expectedRank);
@@ -145,7 +150,7 @@ describe("rankMatch", () => {
       const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 0 };
 
       // act
-      const searchRank = rankMatch(["review"], name, undefined);
+      const searchRank = rankMatch(["review"], fieldsOf(name, undefined));
 
       // assert
       assert.deepStrictEqual(searchRank, expectedRank);
@@ -184,7 +189,7 @@ describe("rankMatch", () => {
       const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 0 };
 
       // act
-      const searchRank = rankMatch([term], name, undefined);
+      const searchRank = rankMatch([term], fieldsOf(name, undefined));
 
       // assert
       assert.deepStrictEqual(searchRank, expectedRank);
@@ -210,7 +215,7 @@ describe("rankMatch", () => {
       const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1 };
 
       // act
-      const searchRank = rankMatch(["review"], name, undefined);
+      const searchRank = rankMatch(["review"], fieldsOf(name, undefined));
 
       // assert
       assert.deepStrictEqual(searchRank, expectedRank);
@@ -222,7 +227,7 @@ describe("rankMatch", () => {
     const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1 };
 
     // act
-    const searchRank = rankMatch(["review"], "reviewer review", undefined);
+    const searchRank = rankMatch(["review"], fieldsOf("reviewer review", undefined));
 
     // assert
     assert.deepStrictEqual(searchRank, expectedRank);
@@ -233,7 +238,7 @@ describe("rankMatch", () => {
     const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1 };
 
     // act
-    const searchRank = rankMatch(["a-a"], "xa-a-a", undefined);
+    const searchRank = rankMatch(["a-a"], fieldsOf("xa-a-a", undefined));
 
     // assert
     assert.deepStrictEqual(searchRank, expectedRank);
@@ -267,7 +272,7 @@ describe("rankMatch", () => {
       const started = performance.now();
 
       // act
-      const searchRank = rankMatch([term], "x", description);
+      const searchRank = rankMatch([term], fieldsOf("x", description));
 
       // assert
       const withinFiveSeconds = performance.now() - started < 5_000;
@@ -283,7 +288,7 @@ describe("rankMatch", () => {
     const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 0 };
 
     // act
-    const searchRank = rankMatch(["review"], "reviewer", "Review tool");
+    const searchRank = rankMatch(["review"], fieldsOf("reviewer", "Review tool"));
 
     // assert
     assert.deepStrictEqual(searchRank, expectedRank);
@@ -304,7 +309,7 @@ describe("rankMatch", () => {
       const expectedRank: SearchRank | undefined = rank;
 
       // act
-      const searchRank = rankMatch(terms, name, description);
+      const searchRank = rankMatch(terms, fieldsOf(name, description));
 
       // assert
       assert.deepStrictEqual(searchRank, expectedRank);
@@ -320,7 +325,7 @@ describe("rankMatch", () => {
       const expectedRank: SearchRank | undefined = rank;
 
       // act
-      const searchRank = rankMatch(terms, name, undefined);
+      const searchRank = rankMatch(terms, fieldsOf(name, undefined));
 
       // assert
       assert.deepStrictEqual(searchRank, expectedRank);
@@ -336,7 +341,7 @@ describe("rankMatch", () => {
       const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1 };
 
       // act
-      const searchRank = rankMatch(terms, "lint-tool", "Reviewer of code");
+      const searchRank = rankMatch(terms, fieldsOf("lint-tool", "Reviewer of code"));
 
       // assert
       assert.deepStrictEqual(searchRank, expectedRank);
@@ -352,7 +357,7 @@ describe("rankMatch", () => {
       const name = "lint-tool";
 
       // act
-      const searchRank = rankMatch(terms, name, "Reviewer of code");
+      const searchRank = rankMatch(terms, fieldsOf(name, "Reviewer of code"));
 
       // assert
       assert.equal(searchRank, undefined);
@@ -364,11 +369,49 @@ describe("rankMatch", () => {
     const expectedRank: SearchRank = { nameMatches: 2, wholeWordMatches: 2 };
 
     // act
-    const searchRank = rankMatch(["review", "review"], "code-review", undefined);
+    const searchRank = rankMatch(["review", "review"], fieldsOf("code-review", undefined));
 
     // assert
     assert.deepStrictEqual(searchRank, expectedRank);
   });
+
+  for (const { fields, rank } of [
+    {
+      fields: { name: "deploy", displayName: "Review Deployer", description: undefined },
+      rank: { nameMatches: 1, wholeWordMatches: 1 },
+    },
+    {
+      fields: { name: "deploy", displayName: "Reviewer Deployer", description: undefined },
+      rank: { nameMatches: 1, wholeWordMatches: 0 },
+    },
+    {
+      fields: { name: "reviewer", displayName: "Code Review", description: undefined },
+      rank: { nameMatches: 1, wholeWordMatches: 1 },
+    },
+    {
+      fields: { name: "code-review", displayName: "Code Review", description: undefined },
+      rank: { nameMatches: 1, wholeWordMatches: 1 },
+    },
+    {
+      fields: { name: "deploy", displayName: "Reviewer", description: "Review helper" },
+      rank: { nameMatches: 1, wholeWordMatches: 0 },
+    },
+    {
+      fields: { name: "deploy", displayName: "Deployer", description: undefined },
+      rank: undefined,
+    },
+  ] satisfies { fields: SearchFields; rank: SearchRank | undefined }[]) {
+    test(`SMF-01 / D-PS-11: ranks review in ${fields.name} / ${fields.displayName} / ${String(fields.description)} as ${JSON.stringify(rank)}`, () => {
+      // arrange
+      const expectedRank = rank;
+
+      // act
+      const searchRank = rankMatch(["review"], fields);
+
+      // assert
+      assert.deepStrictEqual(searchRank, expectedRank);
+    });
+  }
 });
 
 function hit(

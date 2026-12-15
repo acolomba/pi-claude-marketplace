@@ -82,7 +82,11 @@ function recordOf(seeded: SeededRecord): MarketplaceRecord {
 
 function catalog(
   mpName: string,
-  entries: readonly { readonly name: string; readonly description?: string }[],
+  entries: readonly {
+    readonly name: string;
+    readonly displayName?: string;
+    readonly description?: string;
+  }[],
 ): MarketplaceManifest {
   return {
     name: mpName,
@@ -124,15 +128,21 @@ type RowCandidates = Parameters<
 function candidatesOf(seeded: SeededRecord): RowCandidates {
   const installedNames = seeded.installed ?? [];
   const entries = seeded.manifest?.plugins ?? [];
+  const displayNameOf = (entry: { readonly displayName?: string } | undefined) =>
+    entry?.displayName === undefined ? {} : { displayName: entry.displayName };
   return [
-    ...installedNames.map((name) => ({
-      name,
-      description: entries.find((entry) => entry.name === name)?.description,
-      installed: true,
-    })),
+    ...installedNames.map((name) => {
+      const entry = entries.find((candidate) => candidate.name === name);
+      return { name, ...displayNameOf(entry), description: entry?.description, installed: true };
+    }),
     ...entries
       .filter((entry) => !installedNames.includes(entry.name))
-      .map((entry) => ({ name: entry.name, description: entry.description, installed: false })),
+      .map((entry) => ({
+        name: entry.name,
+        ...displayNameOf(entry),
+        description: entry.description,
+        installed: false,
+      })),
   ];
 }
 
@@ -1116,6 +1126,116 @@ test("SCAN-01: ranks a record's installed plugins directly", async () => {
   // assert
   assert.deepStrictEqual(notifications, [
     { message: "● code-review@tools [user] v1.0.0 (installed)\n\nPlugin search: 1 matched" },
+  ]);
+  verifyBoundary();
+});
+
+for (const { kind, installedNames, row, message } of [
+  {
+    kind: "a catalog entry",
+    installedNames: [],
+    row: available("deploy"),
+    message: "○ deploy@tools [user] v1.0.0 (available)\n\nPlugin search: 1 matched",
+  },
+  {
+    kind: "an installed plugin",
+    installedNames: ["deploy"],
+    row: declaredInstalled("deploy"),
+    message: "● deploy@tools [user] v1.0.0 (installed)\n\nPlugin search: 1 matched",
+  },
+]) {
+  test(`SMF-01: a display name alone selects ${kind}, and its row shows the plugin name`, async () => {
+    // arrange
+    const { loadRows, picks } = createRowSource([
+      {
+        pluginScope: "user",
+        mpName: "tools",
+        manifest: catalog("tools", [{ name: "deploy", displayName: "Review Deployer" }]),
+        installed: installedNames,
+        rows: [row],
+      },
+    ]);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
+
+    // act
+    await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
+
+    // assert
+    assert.deepStrictEqual(notifications, [{ message }]);
+    assert.deepStrictEqual(picks, [[new Set()], [new Set(["deploy"])]]);
+    verifyBoundary();
+  });
+}
+
+test("SMF-01 / D-PS-11: a display-name match sorts above a description match whose name sorts first", async () => {
+  // arrange
+  const { loadRows } = createRowSource([
+    {
+      pluginScope: "user",
+      mpName: "tools",
+      manifest: catalog("tools", [
+        { name: "alpha", description: "Review helper" },
+        { name: "zeta-deploy", displayName: "Review Deployer" },
+      ]),
+      rows: [{ ...available("alpha"), description: "Review helper" }, available("zeta-deploy")],
+    },
+  ]);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
+
+  // act
+  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: [
+        "○ zeta-deploy@tools [user] v1.0.0 (available)",
+        "○ alpha@tools [user] v1.0.0 (available)",
+        "    Review helper",
+        "",
+        "Plugin search: 2 matched",
+      ].join("\n"),
+    },
+  ]);
+  verifyBoundary();
+});
+
+test("SMF-01: two entries with one name and one description share the first entry's display name, so both rows show", async () => {
+  // arrange
+  const { loadRows } = createRowSource([
+    {
+      pluginScope: "user",
+      mpName: "tools",
+      manifest: catalog("tools", [
+        { name: "deploy", displayName: "Review Deployer", description: "Ships builds" },
+        { name: "deploy", displayName: "Deployer", description: "Ships builds" },
+      ]),
+      rows: [
+        { ...available("deploy"), description: "Ships builds" },
+        { ...available("deploy"), version: "2.0.0", description: "Ships builds" },
+      ],
+    },
+  ]);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
+
+  // act
+  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: [
+        "○ deploy@tools [user] v1.0.0 (available)",
+        "    Ships builds",
+        "○ deploy@tools [user] v2.0.0 (available)",
+        "    Ships builds",
+        "",
+        "Plugin search: 2 matched",
+      ].join("\n"),
+    },
   ]);
   verifyBoundary();
 });
