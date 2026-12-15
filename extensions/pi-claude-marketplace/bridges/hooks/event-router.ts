@@ -49,7 +49,11 @@ import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
-import { BUCKET_A_EVENTS, type BucketAEvent } from "../../domain/components/hook-events.ts";
+import {
+  BUCKET_A_EVENTS,
+  MATCHER_RULES,
+  type BucketAEvent,
+} from "../../domain/components/hook-events.ts";
 import {
   parseHooksConfig,
   parseMatcher,
@@ -533,13 +537,15 @@ function collectAllCachedPlugins(routingState: EventRouterRoutingState): CacheEn
  * matcher, and a tool name for the rest.
  */
 function routedMatcher(claudeEvent: BucketAEvent, rawMatcher: string): ParsedMatcher {
-  if (claudeEvent === "UserPromptExpansion") {
-    return parseNameMatcher(rawMatcher);
+  switch (MATCHER_RULES[claudeEvent]) {
+    case "tool":
+    case "closed-set":
+      return parseMatcher(rawMatcher);
+    case "none":
+      return parseMatcher("");
+    case "name":
+      return parseNameMatcher(rawMatcher);
   }
-
-  return parseMatcher(
-    claudeEvent === "UserPromptSubmit" || claudeEvent === "Stop" ? "" : rawMatcher,
-  );
 }
 
 /**

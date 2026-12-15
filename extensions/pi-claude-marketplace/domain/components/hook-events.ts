@@ -123,6 +123,32 @@ export const TOOL_EVENTS = [
 export type ToolEvent = (typeof TOOL_EVENTS)[number];
 
 /**
+ * How a matcher of an event is read: as a tool name (`tool`), as a value of a
+ * closed set (`closed-set`), as an open name (`name`), or not at all (`none`).
+ */
+type MatcherRule = "tool" | "closed-set" | "name" | "none";
+
+/**
+ * The matcher rule of each admitted event. Every reader of a matcher switches
+ * on this table, with no `default` arm: a new event fails to compile here
+ * until it has a rule, and a new rule fails to compile in every switch until
+ * the switch handles it.
+ */
+export const MATCHER_RULES = {
+  SessionStart: "closed-set",
+  UserPromptSubmit: "none",
+  PreToolUse: "tool",
+  PostToolUse: "tool",
+  PostToolUseFailure: "tool",
+  PreCompact: "closed-set",
+  PostCompact: "closed-set",
+  SessionEnd: "closed-set",
+  Stop: "none",
+  StopFailure: "closed-set",
+  UserPromptExpansion: "name",
+} as const satisfies Readonly<Record<BucketAEvent, MatcherRule>>;
+
+/**
  * Compatibility name for the exact admitted event union and the key domain
  * for the dispatch/rewake/translator tables (D-87-04). Both dispatch owners
  * accept the admitted union directly and index exhaustive records without a

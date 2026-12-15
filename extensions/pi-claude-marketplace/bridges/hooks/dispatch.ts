@@ -54,7 +54,7 @@
 
 import { homedir } from "node:os";
 
-import { closedSetMatcherValues } from "../../domain/components/hook-events.ts";
+import { closedSetMatcherValues, MATCHER_RULES } from "../../domain/components/hook-events.ts";
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
 import {
   claudeFormToolName,
@@ -953,6 +953,9 @@ export type CompositeDispatchEvent = Exclude<
   "PostToolUse" | "PostToolUseFailure" | "Stop" | "StopFailure"
 >;
 
+/** The matcher rules of the composite events, the arms `entryFires` handles. */
+type CompositeMatcherRule = (typeof MATCHER_RULES)[CompositeDispatchEvent];
+
 /**
  * D-CF5-13: a prompt's context belongs to that prompt's own turn. Context an
  * earlier `input` buffered for a turn that never started (a prompt another
@@ -1646,22 +1649,35 @@ function entryFires(
     return matcherFiresOnToolEvent(entry.matcher, view.tool);
   }
 
-  if (claudeEvent === "UserPromptExpansion") {
-    return matcherFiresOnCommandName(
-      entry.matcher,
-      (view.event as UserPromptExpansionEvent).command_name,
-    );
+  const rule: CompositeMatcherRule = MATCHER_RULES[claudeEvent];
+  switch (rule) {
+    case "none":
+      return true;
+    case "name":
+      return matcherFiresOnCommandName(
+        entry.matcher,
+        (view.event as UserPromptExpansionEvent).command_name,
+      );
+    case "closed-set":
+    case "tool":
+      return matchValueFires(claudeEvent, entry, view.event);
   }
+}
 
+function matchValueFires(
+  claudeEvent: CompositeDispatchEvent,
+  entry: RoutingEntry,
+  event: unknown,
+): boolean {
   // A late SessionStart runs only the hooks of the plugins that it names (HOOKLATESS-D1).
   if (
     claudeEvent === "SessionStart" &&
-    !sessionStartRunsPlugin(view.event as ClaudeSessionStartEvent, entry)
+    !sessionStartRunsPlugin(event as ClaudeSessionStartEvent, entry)
   ) {
     return false;
   }
 
-  const value = matchValue(claudeEvent, view.event);
+  const value = matchValue(claudeEvent, event);
   return value === undefined || matcherFiresOnClosedSetValue(entry, value);
 }
 

@@ -46,13 +46,21 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
 import type { HookExecResult } from "./exec-result.ts";
 
-// D-CF5-13 / D-PG6-20: the events on which Claude Code adds plain stdout as
-// context.
-const PLAIN_CONTEXT_EVENTS: ReadonlySet<BucketAEvent> = new Set([
-  "SessionStart",
-  "UserPromptSubmit",
-  "UserPromptExpansion",
-]);
+// D-CF5-13 / D-PG6-20: whether Claude Code adds plain stdout as context on
+// each event.
+const PLAIN_STDOUT_IS_CONTEXT = {
+  SessionStart: true,
+  UserPromptSubmit: true,
+  PreToolUse: false,
+  PostToolUse: false,
+  PostToolUseFailure: false,
+  PreCompact: false,
+  PostCompact: false,
+  SessionEnd: false,
+  Stop: false,
+  StopFailure: false,
+  UserPromptExpansion: true,
+} as const satisfies Readonly<Record<BucketAEvent, boolean>>;
 
 // D-PG5-08: Claude Code reads an exit 2 of a hook on these events as
 // a missing script, not a block, when stdout is blank and stderr matches
@@ -114,7 +122,7 @@ export function parseHookStdout(
 // D-CF5-13: plain stdout on exit 0 is context on SessionStart and
 // UserPromptSubmit, and is ignored on every other event.
 function plainStdoutResult(trimmed: string, claudeEvent: BucketAEvent): HookExecResult {
-  if (PLAIN_CONTEXT_EVENTS.has(claudeEvent)) {
+  if (PLAIN_STDOUT_IS_CONTEXT[claudeEvent]) {
     return { kind: "mutate", additionalContext: trimmed };
   }
 

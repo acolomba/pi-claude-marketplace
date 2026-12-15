@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   BUCKET_A_EVENTS,
   closedSetMatcherValues,
+  MATCHER_RULES,
   NON_TOOL_EVENT_CLOSED_SETS,
   NON_TOOL_EVENT_FIELDS,
   TOOL_EVENTS,
@@ -96,6 +97,31 @@ describe("DispatchableEvent", () => {
 
     // assert
     assert.deepStrictEqual(events, BUCKET_A_EVENTS);
+  });
+});
+
+describe("MATCHER_RULES", () => {
+  test("publishes the matcher rule of every admitted event", () => {
+    // arrange
+    const expectedRules = {
+      SessionStart: "closed-set",
+      UserPromptSubmit: "none",
+      PreToolUse: "tool",
+      PostToolUse: "tool",
+      PostToolUseFailure: "tool",
+      PreCompact: "closed-set",
+      PostCompact: "closed-set",
+      SessionEnd: "closed-set",
+      Stop: "none",
+      StopFailure: "closed-set",
+      UserPromptExpansion: "name",
+    } as const;
+
+    // act
+    const rules = MATCHER_RULES;
+
+    // assert
+    assert.deepStrictEqual(rules, expectedRules);
   });
 });
 

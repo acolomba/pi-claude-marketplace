@@ -36,7 +36,10 @@ import {
   BUCKET_A_EVENTS,
   type BucketAEvent,
 } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
-import { parseMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
+import {
+  parseMatcher,
+  parseNameMatcher,
+} from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -65,7 +68,10 @@ import type {
   HooksRuntime,
   HooksRuntimeChildEntry,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
-import type { HooksConfig } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
+import type {
+  HooksConfig,
+  ParsedMatcher,
+} from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type {
   AgentEndEvent,
@@ -2483,6 +2489,55 @@ test("D-PG6-19: rebuildRoutingTables parses a UserPromptExpansion matcher as a c
     ],
     [{ command: "tool-list", matcher: { kind: "tool-set", toolNames: new Set(["bash"]) } }],
   ]);
+});
+
+test("rebuildRoutingTables parses the matchers of every admitted event by the event's matcher rule", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const rawMatchers = ["", "*", "Bash|startup", "demo:.*", "["];
+  const parseOf: Record<BucketAEvent, (rawMatcher: string) => ParsedMatcher> = {
+    SessionStart: parseMatcher,
+    UserPromptSubmit: () => parseMatcher(""),
+    PreToolUse: parseMatcher,
+    PostToolUse: parseMatcher,
+    PostToolUseFailure: parseMatcher,
+    PreCompact: parseMatcher,
+    PostCompact: parseMatcher,
+    SessionEnd: parseMatcher,
+    Stop: () => parseMatcher(""),
+    StopFailure: parseMatcher,
+    UserPromptExpansion: parseNameMatcher,
+  };
+  const config: HooksConfig = Object.fromEntries(
+    BUCKET_A_EVENTS.map((event) => [
+      event,
+      rawMatchers.map((matcher) => ({
+        matcher,
+        hooks: [{ type: "command" as const, command: `${event} ${matcher}` }],
+      })),
+    ]),
+  );
+  seedPluginConfig(
+    runtime,
+    "project",
+    "catalog",
+    "every-event",
+    asAbsolutePluginRoot("/router/project/every-event"),
+    config,
+    new Map(),
+  );
+
+  // act
+  createHooksRouting(runtime, { readHooksJson }).rebuildRoutingTables();
+  const routed = BUCKET_A_EVENTS.map((event) =>
+    runtime.getRoutingBucket(event).map((entry) => entry.matcher),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    routed,
+    BUCKET_A_EVENTS.map((event) => rawMatchers.map((rawMatcher) => parseOf[event](rawMatcher))),
+  );
 });
 
 test("D-PG10-10 rebuildRoutingTables gives every routing entry of a plugin its options", () => {
