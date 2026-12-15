@@ -89,14 +89,14 @@ Feature: Hook model switch
     Given the user has reloaded pi
     Given the user has switched the model to "claude-opus-4-6" and waited for 1 hook run
     Given the scripted model plays these steps:
-      | reply  |
-      | Hello. |
+      | reply  | context tokens |
+      | Hello. | 1000           |
     Given the user has prompted "hello"
     When the user starts pi again, continues the last session on its model, and waits for 2 hook runs
     Then the hooks record these runs:
       | event           | session | source | model           | from model | to model        | requested model | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_ENV_FILE                                                           | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | SessionStart    | first   | resume | claude-opus-4-6 |            |                 |                 |                | {project dir} | {session file}  | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PostModelSwitch | first   | resume |                 | faux-1     | claude-opus-4-6 | claude-opus-4-6 | 1870           | {project dir} | {session file}  | switch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo |                                                                           | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostModelSwitch | first   | resume |                 | faux-1     | claude-opus-4-6 | claude-opus-4-6 | 1000           | {project dir} | {session file}  | switch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo |                                                                           | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: Cycling the model in RPC mode runs the PostModelSwitch hook with source sdk
     Given pi runs with the scripted model and the extra model "claude-opus-4-6"
