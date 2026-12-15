@@ -265,7 +265,7 @@ Feature: Plugin search
     Given the marketplace "tools" offers these plugins:
       | name        | version |
       | code-review | 1.0.0   |
-      | deploy      | 1.0.0   |
+      | zeta-deploy | 1.0.0   |
       | lint        | 1.0.0   |
     Given the marketplace "tools" publishes this manifest:
       """
@@ -274,7 +274,7 @@ Feature: Plugin search
         "owner": { "name": "features" },
         "plugins": [
           { "name": "code-review", "source": "./plugins/code-review", "version": "1.0.0" },
-          { "name": "deploy", "source": "./plugins/deploy", "version": "1.0.0", "displayName": "Review Deployer" },
+          { "name": "zeta-deploy", "source": "./plugins/zeta-deploy", "version": "1.0.0", "displayName": "Review Deployer" },
           { "name": "lint", "source": "./plugins/lint", "version": "1.0.0", "description": "Review helper" }
         ]
       }
@@ -284,7 +284,7 @@ Feature: Plugin search
     Then pi's terminal shows this result of the command:
       """
       ○ code-review@tools [user] v1.0.0 (available)
-      ○ deploy@tools [user] v1.0.0 (available)
+      ○ zeta-deploy@tools [user] v1.0.0 (available)
       ○ lint@tools [user] v1.0.0 (available)
           Review helper
 
