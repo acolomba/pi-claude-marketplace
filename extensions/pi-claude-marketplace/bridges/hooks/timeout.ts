@@ -56,7 +56,7 @@ const SESSION_END_BUDGET_SECONDS = 1.5;
  * Total rather than `Partial` on purpose: a new `BucketAEvent` is a compile
  * error at this literal, which forces a decision about its budget instead of
  * silently inheriting the type default. `undefined` reads as "upstream does
- * not lower this one". The same argument is made for `NON_TOOL_EVENT_FIELDS` in
+ * not lower this one". The same argument is made for `MATCHER_RULES` in
  * `domain/components/hook-events.ts`.
  *
  * `UserPromptSubmit` is an exact match for upstream's 30 s. `SessionEnd` takes

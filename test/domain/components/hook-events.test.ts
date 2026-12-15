@@ -6,7 +6,6 @@ import {
   closedSetMatcherValues,
   MATCHER_RULES,
   NON_TOOL_EVENT_CLOSED_SETS,
-  NON_TOOL_EVENT_FIELDS,
   TOOL_EVENTS,
   type BucketAEvent,
   type DispatchableEvent,
@@ -122,28 +121,6 @@ describe("MATCHER_RULES", () => {
 
     // assert
     assert.deepStrictEqual(rules, expectedRules);
-  });
-});
-
-describe("NON_TOOL_EVENT_FIELDS", () => {
-  test("publishes every non-tool matcher field", () => {
-    // arrange
-    const expectedFields = {
-      SessionStart: "source",
-      SessionEnd: "reason",
-      PreCompact: "trigger",
-      PostCompact: "trigger",
-      UserPromptSubmit: null,
-      Stop: null,
-      StopFailure: "error",
-      UserPromptExpansion: "command_name",
-    } as const;
-
-    // act
-    const fields = NON_TOOL_EVENT_FIELDS;
-
-    // assert
-    assert.deepStrictEqual(fields, expectedFields);
   });
 });
 

@@ -1,11 +1,9 @@
 import {
   BUCKET_A_EVENTS,
   closedSetMatcherValues,
+  MATCHER_RULES,
   NON_TOOL_EVENT_CLOSED_SETS,
-  NON_TOOL_EVENT_FIELDS,
-  TOOL_EVENTS,
   type BucketAEvent,
-  type ToolEvent,
 } from "../hook-events.ts";
 
 import { classifyHandler, type ClaudeHandlerType } from "./handler-types.ts";
@@ -39,7 +37,6 @@ export interface HooksPartition {
 type MatcherCondition = Extract<DroppedHook, { kind: "group" }>["cond"];
 
 const BUCKET_A_MEMBERS = new Set<string>(BUCKET_A_EVENTS);
-const TOOL_EVENT_MEMBERS = new Set<string>(TOOL_EVENTS);
 
 function toolMatcherCondition(rawMatcher: string): MatcherCondition | null {
   const matcher = parseMatcher(rawMatcher);
@@ -54,28 +51,20 @@ function toolMatcherCondition(rawMatcher: string): MatcherCondition | null {
   return null;
 }
 
-function nonToolMatcherCondition(
-  event: Exclude<BucketAEvent, ToolEvent>,
+// D-BG-302, CLOSEDLIST-01: a list is kept when one listed value is in the set.
+function closedSetMatcherCondition(
+  event: keyof typeof NON_TOOL_EVENT_CLOSED_SETS,
   rawMatcher: string,
 ): MatcherCondition | null {
-  // D-PG6-19: a command name has no closed set; only an invalid pattern drops.
-  if (event === "UserPromptExpansion") {
-    return parseNameMatcher(rawMatcher).kind === "invalid-pattern" ? "regex" : null;
-  }
-
-  if (NON_TOOL_EVENT_FIELDS[event] === null) {
-    return null;
-  }
-
-  // D-BG-302, CLOSEDLIST-01: a list is kept when one listed value is in the set.
-  const closedSet = NON_TOOL_EVENT_CLOSED_SETS[event as keyof typeof NON_TOOL_EVENT_CLOSED_SETS];
+  const closedSet = NON_TOOL_EVENT_CLOSED_SETS[event];
   return closedSetMatcherValues(event, rawMatcher).some((value) => closedSet.has(value))
     ? null
     : "closed-set";
 }
 
 function matcherCondition(event: BucketAEvent, rawMatcher: string): MatcherCondition | null {
-  if (TOOL_EVENT_MEMBERS.has(event)) {
+  const rule = MATCHER_RULES[event];
+  if (rule === "tool") {
     return toolMatcherCondition(rawMatcher);
   }
 
@@ -83,7 +72,18 @@ function matcherCondition(event: BucketAEvent, rawMatcher: string): MatcherCondi
     return null;
   }
 
-  return nonToolMatcherCondition(event as Exclude<BucketAEvent, ToolEvent>, rawMatcher);
+  switch (rule) {
+    case "none":
+      return null;
+    case "name":
+      // D-PG6-19: a command name has no closed set; only an invalid pattern drops.
+      return parseNameMatcher(rawMatcher).kind === "invalid-pattern" ? "regex" : null;
+    case "closed-set":
+      return closedSetMatcherCondition(
+        event as keyof typeof NON_TOOL_EVENT_CLOSED_SETS,
+        rawMatcher,
+      );
+  }
 }
 
 function partitionHandlers(
