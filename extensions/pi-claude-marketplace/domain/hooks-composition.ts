@@ -29,6 +29,7 @@ import {
   parseHooksValue,
   type DroppedHook,
   type HooksConfig,
+  type HooksValueForm,
   type MismatchedHook,
 } from "./components/hooks.ts";
 
@@ -37,10 +38,12 @@ import type { StatKindReader } from "./resolver-types.ts";
 /**
  * The composed hooks of a plugin, or the note that refuses it. A refusal also
  * carries `refusal`, the reason without the note's prefix, which info shows
- * (HSRC-02, D-RG2-02). An inline source's reason names the source, as Claude
- * Code words it: `hooks.<index>` for an element of the manifest array,
- * `hooks` for a lone manifest object, and `marketplace entry hooks` for the
- * entry's object.
+ * (HSRC-02, D-RG2-02). The reason names the source. A reason about
+ * `hooks/hooks.json` starts with `hooks.json`, and a reason about a file that
+ * a manifest path names starts with that path as the manifest writes it. An
+ * inline source is named as Claude Code names it: `hooks.<index>` for an
+ * element of the manifest array, `hooks` for a lone manifest object, and
+ * `marketplace entry hooks` for the entry's object.
  */
 export type ComposedHooks =
   | {
@@ -105,23 +108,27 @@ function refused(reason: string, debug: (line: string) => void): Refusal {
   return { ok: false, note: `malformed hooks.json: ${reason}`, refusal: reason };
 }
 
-// Parses the text of a hooks file in `form`. `notJson` words a JSON failure.
+// Parses the text of a hooks file in `form`. `notJson` words a JSON failure,
+// and `named` words every other failure.
 function parseFileText(
   raw: string,
-  form: "standard-file" | "named-file",
-  notJson: (message: string) => string,
+  form: Exclude<HooksValueForm, "inline">,
+  wording: {
+    readonly notJson: (message: string) => string;
+    readonly named: (reason: string) => string;
+  },
   debug: (line: string) => void,
 ): { readonly ok: true; readonly hooks: FileHooks } | Refusal {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch (err: unknown) {
-    return refused(notJson(errorMessage(err)), debug);
+    return refused(wording.notJson(errorMessage(err)), debug);
   }
 
   const checked = parseHooksValue(parsed, form);
   if (!checked.ok) {
-    return refused(checked.reason, debug);
+    return refused(wording.named(checked.reason), debug);
   }
 
   return { ok: true, hooks: { events: checked.events, declaresModule: checked.declaresModule } };
@@ -139,7 +146,7 @@ async function readStandardFile(
   return parseFileText(
     raw,
     "standard-file",
-    (message) => `hooks.json is not valid JSON: ${message}`,
+    { notJson: (message) => `hooks.json is not valid JSON: ${message}`, named: (reason) => reason },
     context.debug,
   );
 }
@@ -199,9 +206,11 @@ async function loadNamedFile(
     return refused(`Path not found: ${raw} (hooks)`, context.debug);
   }
 
-  // Read failures keep their identity for the outer probe classifier.
+  // Read failures keep their identity for the outer probe classifier. Every
+  // reason names the file as the manifest writes it.
   const text = await context.readFileText(absolutePath);
-  const parsed = parseFileText(text, "named-file", (message) => message, context.debug);
+  const named = (reason: string): string => `${raw}: ${reason}`;
+  const parsed = parseFileText(text, "named-file", { notJson: named, named }, context.debug);
   if (!parsed.ok) {
     return parsed;
   }

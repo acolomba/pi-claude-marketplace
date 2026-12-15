@@ -5923,6 +5923,34 @@ test("HSRC-02: info names the refused inline element of the manifest hooks array
   });
 });
 
+test("HSRC-02: info names a refused named hooks file by the path its manifest writes", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const { pluginDir } = await seedRefusedHooksSource(home, cwd, "./extra/lib.json");
+    await mkdir(path.join(pluginDir, "extra"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, "extra", "lib.json"),
+      JSON.stringify({ hooks: { Stop: "not-an-array" } }),
+      "utf8",
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
+          "    note: ./extra/lib.json: Stop: must be array",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("HSRC-02: info names the refused inline hooks object of the marketplace entry", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange

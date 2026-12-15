@@ -168,26 +168,40 @@ function hooksCandidate(parsed: unknown): unknown {
 // hand-off + discriminated result.
 // ──────────────────────────────────────────────────────────────────────────
 
+/** The three forms of a hooks value (HSRC-01, HSRC-02). */
+export type HooksValueForm = "standard-file" | "inline" | "named-file";
+
 /**
  * Format the first validator error into a single-line message that names the
- * failed location in dots, as Claude Code does. A file names it after
- * `hooks.json failed schema validation:`, or `<root>`. An inline value names
- * it after the value, so the caller puts the value's own name in front:
- * `.SessionStart.0: must be object` reads as `hooks.0.SessionStart.0: must be
- * object` (HSRC-02). A dotted location also keeps info's path redaction from
- * reading a JSON pointer as an absolute path.
+ * failed location in dots, as Claude Code does, with each key as written: the
+ * JSON Pointer escapes `~1` and `~0` read as `/` and `~`. `hooks/hooks.json`
+ * names it after `hooks.json failed schema validation:`, or `<root>`. A named
+ * file gives the location, or `<root>`, and the caller puts the file's path in
+ * front. An inline value names it after the value, so the caller puts the
+ * value's own name in front: `.SessionStart.0: must be object` reads as
+ * `hooks.0.SessionStart.0: must be object` (HSRC-02). A dotted location also
+ * keeps info's path redaction from reading a JSON pointer as an absolute path.
  */
-function hookValidationReason(value: unknown, inline: boolean): string {
+function hookValidationReason(value: unknown, form: HooksValueForm): string {
   type HookValidationError = ReturnType<typeof HOOKS_VALIDATOR.Errors>[number];
 
   // This function is called only after Check(value) returned false, so the
   // compiled validator guarantees a non-empty diagnostic collection.
   const [first] = HOOKS_VALIDATOR.Errors(value) as [HookValidationError, ...HookValidationError[]];
 
-  const location = first.instancePath.replaceAll("/", ".");
-  return inline
-    ? `${location}: ${first.message}`
-    : `hooks.json failed schema validation: ${location.slice(1) || "<root>"}: ${first.message}`;
+  const location = first.instancePath
+    .split("/")
+    .slice(1)
+    .map((key) => `.${key.replaceAll("~1", "/").replaceAll("~0", "~")}`)
+    .join("");
+  switch (form) {
+    case "inline":
+      return `${location}: ${first.message}`;
+    case "named-file":
+      return `${location.slice(1) || "<root>"}: ${first.message}`;
+    case "standard-file":
+      return `hooks.json failed schema validation: ${location.slice(1) || "<root>"}: ${first.message}`;
+  }
 }
 
 /**
@@ -280,7 +294,7 @@ function namedFileCandidate(
 
 function formCandidate(
   value: unknown,
-  form: "standard-file" | "inline" | "named-file",
+  form: HooksValueForm,
 ): { ok: true; candidate: unknown } | { ok: false; reason: string } {
   switch (form) {
     case "standard-file":
@@ -306,12 +320,12 @@ function formCandidate(
  * The success arm holds the event map before any partition, so a caller can
  * compose several sources and partition once. `declaresModule` is `true` only
  * for a file value with a non-empty `modules` array. The reason of an inline
- * value starts at the failed location in dots, with no name, so the caller
- * names the value in front of it. Pure: it writes no debug line.
+ * value or a named file does not name its source, so the caller names it in
+ * front of the reason. Pure: it writes no debug line.
  */
 export function parseHooksValue(
   value: unknown,
-  form: "standard-file" | "inline" | "named-file",
+  form: HooksValueForm,
 ): { ok: true; events: HooksConfig; declaresModule: boolean } | { ok: false; reason: string } {
   const selected = formCandidate(value, form);
   if (!selected.ok) {
@@ -322,7 +336,7 @@ export function parseHooksValue(
   if (!HOOKS_VALIDATOR.Check(candidate)) {
     return {
       ok: false,
-      reason: hookValidationReason(candidate, form === "inline"),
+      reason: hookValidationReason(candidate, form),
     };
   }
 

@@ -348,9 +348,48 @@ test("HSRC-02: parseHooksValue never unwraps a second level in the named-file fo
   // assert
   assert.deepStrictEqual(parsed, {
     ok: false,
-    reason: "hooks.json failed schema validation: hooks: must be array",
+    reason: "hooks: must be array",
   });
 });
+
+test("HSRC-02: parseHooksValue gives a named-file schema failure its location from the event map, with no source", () => {
+  // arrange
+  const value = { hooks: { Stop: [BASH_GROUP], PreToolUse: "x" } };
+
+  // act
+  const parsed = parseHooksValue(value, "named-file");
+
+  // assert
+  assert.deepStrictEqual(parsed, { ok: false, reason: "PreToolUse: must be array" });
+});
+
+test("HSRC-02: parseHooksValue gives a named-file schema failure at the event map's root as <root>", () => {
+  // arrange
+  const value = { hooks: 5 };
+
+  // act
+  const parsed = parseHooksValue(value, "named-file");
+
+  // assert
+  assert.deepStrictEqual(parsed, { ok: false, reason: "<root>: must be object" });
+});
+
+for (const { form, reason } of [
+  { form: "standard-file", reason: "hooks.json failed schema validation: a/b~c: must be array" },
+  { form: "named-file", reason: "a/b~c: must be array" },
+  { form: "inline", reason: ".a/b~c: must be array" },
+] as const) {
+  test(`HSRC-02: parseHooksValue names an event key that holds / or ~ as written in the ${form} form`, () => {
+    // arrange
+    const events = { "a/b~c": "x" };
+
+    // act
+    const parsed = parseHooksValue(form === "inline" ? events : { hooks: events }, form);
+
+    // assert
+    assert.deepStrictEqual(parsed, { ok: false, reason });
+  });
+}
 
 for (const { description, value, reason } of [
   {

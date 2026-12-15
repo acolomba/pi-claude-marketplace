@@ -539,31 +539,35 @@ test("HSRC-02: tells two spellings that differ in case apart", async () => {
 });
 
 for (const { description, text, reason } of [
-  { description: "is not valid JSON", text: "not-json", reason: jsonErrorMessage("not-json") },
+  {
+    description: "is not valid JSON",
+    text: "not-json",
+    reason: `./extra.json: ${jsonErrorMessage("not-json")}`,
+  },
   {
     description: "is a bare event map",
     text: JSON.stringify({ Stop: [commandGroup("echo x")] }),
     reason:
-      "hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both",
+      "./extra.json: hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both",
   },
   {
     description: "is an empty object",
     text: "{}",
     reason:
-      "hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both",
+      "./extra.json: hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both",
   },
   {
     description: "is an array",
     text: "[]",
-    reason: "Invalid input: expected object, received array",
+    reason: "./extra.json: Invalid input: expected object, received array",
   },
   {
     description: "fails the hook schema",
     text: JSON.stringify({ hooks: { Stop: "not-an-array" } }),
-    reason: "hooks.json failed schema validation: Stop: must be array",
+    reason: "./extra.json: Stop: must be array",
   },
 ]) {
-  test(`D-RG2-02: refuses the plugin when a named file ${description}`, async () => {
+  test(`D-RG2-02: refuses the plugin when a named file ${description}, with a reason that names the file`, async () => {
     // arrange
     const files = fileTree({
       [STANDARD_FILE]: wrapped({ Stop: [commandGroup("echo f")] }),
