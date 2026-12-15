@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Internal: agents can now operate the interactive terminal and inspect screenshots with an isolated test harness. (#373)
+
 - Internal: a weekly CI run now tests the extension against the newest Pi and the newest companion extensions. (#366)
 
 - Internal: two kinds of test no longer hang at random on macOS, and the coverage check now stops a stuck test after 5 minutes and names it. (#364)
