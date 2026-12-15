@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Testing Patterns
 
-**Analysis Date:** 2026-12-07
+**Analysis Date:** 2026-12-14
 
 ## Test Framework
 
@@ -212,6 +212,7 @@ npm run test:coverage:direct:all   # direct.lcov only, the gated report
 
 **Live UAT (not a `.test.ts` category):**
 - `test/live-uat/*.mjs` — standalone, human-invoked scripted drivers (e.g. `manifest-absence-canary.mjs`, `workflow-storage-canary.mjs`) that exercise the extension against a live Pi process end-to-end; run manually via `node test/live-uat/<file>.mjs`, never picked up by any `npm test*` script or import graph
+- `test/live-uat/search-timing.mjs` is the exception to the live Pi process (SPD-02, D-PS-06). It loads the extension in one Node process with a stand-in for Pi and no live Pi. It times `/claude:plugin search` on a catalog of 5,000 plugins, prints the median, the fastest, and the slowest of 20 runs against each budget, and exits 1 when a budgeted row misses its budget. It refuses to start unless `PI_CODING_AGENT_DIR` is the empty `<repo>/tmp/pi-uat/search-timing/agent` directory. No check runs it, so there is no time gate. The second run of `.planning/phases/03-filters-limit-and-speed/03-MEASUREMENT.md` (2026-12-14, commit `497b6346`) gave these medians against their budgets: later `quartz relay` 37.5 ms (150), later `zzqxj` 11.9 ms (150), later `e` 89.0 ms (300), later `quartz relay --available` 30.8 ms (300), later `e --available` 14,547.5 ms (no budget), first `quartz relay` 290.2 ms (500), and changed `quartz relay` 684.8 ms (1,500). Commit `391c8848` came after that run and was not measured
 
 ## Common Patterns
 
@@ -235,4 +236,4 @@ test("concurrent writes serialize cleanly (NFR-1 -- write-file-atomic queue)", a
 
 ---
 
-*Testing analysis: 2026-12-07*
+*Testing analysis: 2026-12-14*

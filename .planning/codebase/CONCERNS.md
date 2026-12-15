@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Codebase Concerns
 
-**Analysis Date:** 2026-12-07
+**Analysis Date:** 2026-12-14
 
 ## Tech Debt
 
@@ -57,6 +57,13 @@ last_mapped_at: 2026-10-05
 - Trigger: any install driven through a cascade (reconcile install/update, bulk `import`) that fails mid-ledger
 - Impact: reconcile- or import-driven failures render a bare `(failed)` row where `/claude:plugin install` shows rollback detail.
 
+**A symlinked `cache/` directory sends the search index outside the scope (T-01-02 of the plugin-search milestone, medium, open):**
+- Symptoms: `searchIndexFile` refuses a symlink at `cache/search/` but follows one at `cache/`, because its `assertPathInside` check starts its walk at the cache directory and does not check that directory itself.
+- Files: `extensions/pi-claude-marketplace/persistence/locations.ts` (`searchIndexFile`; `pluginCacheFile` has the same limit, and `marketplaceNamesCacheFile` is a plain path in the same directory with no check), `extensions/pi-claude-marketplace/persistence/search-index-io.ts`
+- Trigger: a writer of the extension root plants the link. For the project scope, that root is `<cwd>/.pi/pi-claude-marketplace/`, so a cloned repository can ship the link with a `state.json`.
+- Impact: an ordinary `search` opens the index of a catalog that the scope records, and when the saved file is missing or out of date, it writes the index file through the link, outside the scope.
+- Fix approach: none accepted yet. Either the operator accepts the risk, or the cache getters start the containment walk at the extension root, which changes a pattern that the cache paths share. Sources: `.planning/phases/01-search-index/01-SECURITY.md` (T-01-02) and `.planning/phases/03-filters-limit-and-speed/03-SECURITY.md`.
+
 ## Reconciliation Model Limits
 
 **`apply` is config-to-record and record-to-catalog, not a deep diff against disk:**
@@ -79,4 +86,4 @@ last_mapped_at: 2026-10-05
 
 ---
 
-*Concerns audit: 2026-12-07*
+*Concerns audit: 2026-12-14*
