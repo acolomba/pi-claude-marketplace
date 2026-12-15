@@ -291,6 +291,39 @@ Feature: Plugin search
       Plugin search: 3 matched
       """
 
+  Scenario: A catalog whose display name is not text fails, and the other catalogs still match (SMF-01)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name        | version |
+      | code-review | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "broken" is published as a dir source
+    Given the marketplace "broken" offers these plugins:
+      | name   | version |
+      | deploy | 1.0.0   |
+    Given the marketplace "broken" is added to the user scope
+    Given the marketplace "broken" publishes this manifest:
+      """
+      {
+        "name": "broken",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "deploy", "source": "./plugins/deploy", "version": "1.0.0", "displayName": 1 }
+        ]
+      }
+      """
+    When the user runs "/claude:plugin search review" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Error: A marketplace operation has failed.
+
+      ○ code-review@tools [user] v1.0.0 (available)
+
+      ⊘ broken [user] (failed)
+
+      Plugin search: 1 failure, 1 matched
+      """
+
   Scenario: A search with no match says so
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
