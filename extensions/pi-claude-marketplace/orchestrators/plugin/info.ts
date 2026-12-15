@@ -767,10 +767,12 @@ function projectDroppedHookEntries(
 
 /**
  * INFO-05 / HOOK-01: best-effort hooks reader for the info surface ONLY.
- * Runs when the resolved plugin carries no composed `hooksValue`: the
- * plugin has no supported hook, or the resolver could not read its hooks.
- * When `hooks/hooks.json` does not exist, it returns `undefined` and the row
- * omits the `hooks:` block. It never feeds the install path.
+ * Runs only for the stand-in of an unavailable plugin that carries no
+ * declared hook events (`lenientHooksFile`), such as a plugin that a
+ * malformed source refused. Every other arm takes its hooks line from the
+ * resolver (HSRC-05). When `hooks/hooks.json` does not exist, it returns
+ * `undefined` and the row omits the `hooks:` block. It never feeds the
+ * install path.
  *
  * Returns one lenient entry per declared event whose `groups` array is
  * non-empty (entries with an empty / whitespace-only event key are
@@ -808,25 +810,22 @@ async function readLenientHookSummary(
     return undefined;
   }
 
-  const entries: HookSummaryEntry[] = [];
-  for (const [eventName, groups] of Object.entries(hooks)) {
-    if (eventName.trim().length === 0) {
-      continue;
-    }
+  const events = Object.entries(hooks)
+    .filter(
+      ([event, groups]: [string, unknown]) =>
+        event.trim().length > 0 && Array.isArray(groups) && groups.length > 0,
+    )
+    .map(([event]) => event);
+  return events.length === 0 ? undefined : lenientHookEntries(events);
+}
 
-    const groupCount = Array.isArray(groups) ? groups.length : 0;
-    if (groupCount === 0) {
-      continue;
-    }
-
-    entries.push({
-      kind: "lenient",
-      event: eventName,
-      supported: BUCKET_A_EVENTS_SET.has(eventName),
-    });
-  }
-
-  return entries.length === 0 ? undefined : entries;
+/** INFO-05: one lenient line per event, flagged by its bucket-A membership. */
+function lenientHookEntries(events: readonly string[]): readonly HookSummaryEntry[] {
+  return events.map((event) => ({
+    kind: "lenient",
+    event,
+    supported: BUCKET_A_EVENTS_SET.has(event),
+  }));
 }
 
 /**
@@ -863,27 +862,46 @@ function parseLenientHooksJson(raw: string): unknown {
   }
 }
 
+/** The hook fields of a resolved plugin, or of an info stand-in for one. */
+interface ResolvedHookFields {
+  /** HSRC-05: carried by the materializable arms only. */
+  readonly hooksValue?: MaterializablePlugin["hooksValue"];
+  readonly droppedHooks?: MaterializablePlugin["droppedHooks"];
+  /** HSRC-05: carried by every arm whose composed hooks stage nothing. */
+  readonly hooksDeclaredEvents?: readonly string[];
+  /**
+   * INFO-05: set on the stand-in of an unavailable plugin that carries no
+   * declared events, such as one a malformed source refused.
+   */
+  readonly lenientHooksFile?: true;
+}
+
 /**
- * HSRC-05: the hooks line of a resolved plugin. The resolver's composed
- * `hooksValue` gives the supported groups in staged order, then the dropped
- * hooks, with no file read. Without it, the INFO-05 lenient read runs.
+ * HSRC-05: the hooks line of a resolved plugin, with no file read when the
+ * resolver composed its hooks. `hooksValue` gives the supported groups in
+ * staged order, then the dropped hooks. `hooksDeclaredEvents` gives one
+ * lenient line per event. Only a stand-in with `lenientHooksFile` reads
+ * `hooks/hooks.json`, through the INFO-05 lenient reader.
  */
 async function hookSummaryEntriesOf(
   reader: PluginInfoReader,
   pluginRoot: string,
-  resolved: {
-    readonly hooksValue?: MaterializablePlugin["hooksValue"];
-    readonly droppedHooks?: MaterializablePlugin["droppedHooks"];
-  },
+  resolved: ResolvedHookFields,
 ): Promise<readonly HookSummaryEntry[] | undefined> {
-  if (resolved.hooksValue === undefined) {
-    return readLenientHookSummary(reader, pluginRoot);
+  if (resolved.hooksValue !== undefined) {
+    return [
+      ...projectHookSummaryEntries(resolved.hooksValue),
+      ...projectDroppedHookEntries(resolved.droppedHooks ?? []),
+    ];
   }
 
-  return [
-    ...projectHookSummaryEntries(resolved.hooksValue),
-    ...projectDroppedHookEntries(resolved.droppedHooks ?? []),
-  ];
+  if (resolved.hooksDeclaredEvents !== undefined) {
+    return lenientHookEntries(resolved.hooksDeclaredEvents);
+  }
+
+  return resolved.lenientHooksFile === true
+    ? readLenientHookSummary(reader, pluginRoot)
+    : undefined;
 }
 
 /**
@@ -916,7 +934,7 @@ async function composeResolvedComponents(
   reader: PluginInfoReader,
   env: ClaudeEnv,
   pluginRoot: string,
-  resolved: {
+  resolved: ResolvedHookFields & {
     readonly componentPaths: {
       readonly skills: readonly string[];
       readonly commands: readonly string[];
@@ -930,9 +948,6 @@ async function composeResolvedComponents(
     };
     readonly declaredMcpServers: Record<string, unknown>;
     readonly droppedMcpServers?: readonly DroppedMcpServer[];
-    /** HSRC-05: carried by the materializable arms only. */
-    readonly hooksValue?: MaterializablePlugin["hooksValue"];
-    readonly droppedHooks?: MaterializablePlugin["droppedHooks"];
     /** D-PG4-01: carried by the materializable arms only. */
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
     /** HTYP-01: carried by the materializable arms only. */
@@ -2329,6 +2344,17 @@ function asDeclaredList(raw: unknown): readonly unknown[] {
 }
 
 /**
+ * HSRC-05 / INFO-05: the hook fields of an unavailable plugin's stand-in. The
+ * declared events of a plugin with nothing to install (D-NSC-01) give its
+ * hooks line; any other unavailable plugin keeps the lenient file read.
+ */
+function unavailableHookFields(resolved: ResolvedPluginUnavailable): ResolvedHookFields {
+  return resolved.hooksDeclaredEvents === undefined
+    ? { lenientHooksFile: true }
+    : { hooksDeclaredEvents: resolved.hooksDeclaredEvents };
+}
+
+/**
  * Build the not-installable row fields for either non-installable arm.
  * `partially-available` carries the full component payload (read directly);
  * `unavailable` is minimal, so its component paths are re-derived
@@ -2373,6 +2399,7 @@ function buildNonInstallableRowFields(
             await rootSourceLenientSkillPaths(reader, pluginRoot, entry),
           ),
           declaredMcpServers: {},
+          ...unavailableHookFields(resolved),
         }),
         narrowResolverNotes(resolved.notes),
         source,
@@ -3105,6 +3132,7 @@ async function buildWarmGitNonInstallableRow(
             workflows: ["workflows"],
           },
           declaredMcpServers: {},
+          ...unavailableHookFields(resolved),
         };
   try {
     const composed = await composeResolvedComponents(

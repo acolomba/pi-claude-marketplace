@@ -136,15 +136,23 @@ function emptyResolution(): PartialResolution {
 }
 
 // D-64-05: the minimal unavailable arm, for a structural defect or for a
-// plugin with nothing to install. Takes only the notes; never spreads
+// plugin with nothing to install. Takes the notes and, for a plugin with
+// nothing to install, its declared hook events (HSRC-05); never spreads
 // `pluginRoot` / component lists / `componentPaths` / `mcpServers` so NFR-7
 // holds by construction.
-function unavailable(name: string, notes: string[]): ResolvedPluginUnavailable {
+function unavailable(
+  name: string,
+  notes: string[],
+  extras?: { readonly hooksDeclaredEvents?: string[] },
+): ResolvedPluginUnavailable {
   return {
     state: "unavailable",
     installable: false,
     name,
     notes,
+    ...(extras?.hooksDeclaredEvents !== undefined && {
+      hooksDeclaredEvents: extras.hooksDeclaredEvents,
+    }),
   };
 }
 
@@ -187,6 +195,9 @@ function materializableFields(
     ...(partial.mcpBundle !== undefined && { mcpBundle: partial.mcpBundle }),
     ...(partial.hooksConfigPath !== undefined && { hooksConfigPath: partial.hooksConfigPath }),
     ...(partial.hooksValue !== undefined && { hooksValue: partial.hooksValue }),
+    ...(partial.hooksDeclaredEvents !== undefined && {
+      hooksDeclaredEvents: partial.hooksDeclaredEvents,
+    }),
     ...(partial.declaredUserConfig !== undefined && {
       declaredUserConfig: partial.declaredUserConfig,
     }),
@@ -970,7 +981,7 @@ function decideResolution(
   }
 
   if (!hasSupportedComponent(partial)) {
-    return unavailable(name, unsupportedKindNotes(partial));
+    return unavailable(name, unsupportedKindNotes(partial), partial);
   }
 
   return partiallyAvailable(name, pluginRoot, partial, metadata);

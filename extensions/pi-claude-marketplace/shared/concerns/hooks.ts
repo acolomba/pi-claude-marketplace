@@ -27,12 +27,13 @@
 //   - tool event (untagged): statically carries `matcher: string`.
 //   - non-tool event (untagged): statically cannot carry a matcher.
 //   - lenient (tagged `kind: "lenient"`): produced by the info-surface
-//     readers for entries the install path will NOT materialize. Two
-//     producers: (1) the lenient reader when the resolver bailed (it did
-//     NOT record `hooksConfigPath`), and (2) the strict reader's
-//     dropped-handler enumeration for a partially-available plugin
-//     (PHOOK-05 / D-71-05) whose parseable hooks.json had one or more
-//     unsupportable events / matcher groups / handlers partitioned out.
+//     readers for entries the install path will NOT materialize. Its
+//     producers: (1) the declared events of a plugin whose composed hooks
+//     stage nothing, or the lenient read of an unavailable plugin's
+//     hooks.json (HSRC-05, INFO-05), and (2) the dropped-handler
+//     enumeration for a partially-available plugin (PHOOK-05 / D-71-05)
+//     whose composed hooks had one or more unsupportable events / matcher
+//     groups / handlers partitioned out.
 //     Carries an arbitrary `event: string` (may be `Stop`,
 //     `Notification`, or any other token the plugin author wrote), a
 //     `supported: boolean` bucket-A / supportability flag, and an

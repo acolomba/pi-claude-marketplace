@@ -249,6 +249,7 @@ test("omits materialization when every hook is dropped", async () => {
     unsupported: ["hooks"],
     notes: [],
     droppedHooks: [{ kind: "event", event: "Notification" }],
+    hooksDeclaredEvents: ["Notification"],
   });
 });
 
@@ -320,6 +321,7 @@ test("HTYP-01: records a type mismatch without marking hooks unsupported or mate
     unsupported: [],
     notes: [],
     hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+    hooksDeclaredEvents: ["SessionStart"],
   });
 });
 
@@ -373,6 +375,7 @@ test("HTYP-01: reports a dropped http hook as unsupported and still records the 
     notes: [],
     droppedHooks: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "http" }],
     hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "agent" }],
+    hooksDeclaredEvents: ["SessionStart", "PreToolUse"],
   });
 });
 
@@ -445,6 +448,7 @@ test("parallel resolutions keep independent deterministic state", async () => {
     unsupported: ["hooks"],
     notes: [],
     droppedHooks: [{ kind: "event", event: "Notification" }],
+    hooksDeclaredEvents: ["Notification"],
   });
 });
 
@@ -917,5 +921,6 @@ test("reports unsupported hooks once when the convention file drops an event and
     unsupported: ["hooks"],
     notes: [],
     droppedHooks: [{ kind: "event", event: "Notification" }],
+    hooksDeclaredEvents: ["Notification"],
   });
 });

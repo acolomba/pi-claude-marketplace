@@ -29,6 +29,11 @@ export interface HooksResolution extends Pick<ComponentPathResolution, "supporte
    * reinstall stage this value.
    */
   hooksValue?: HooksConfig;
+  /**
+   * HSRC-05: the declared events of a plugin whose composed hooks stage
+   * nothing, so info still shows each one. Absent when `hooksValue` is set.
+   */
+  hooksDeclaredEvents?: string[];
   orphanRewake?: boolean;
   droppedHooks?: DroppedHook[];
   /**
@@ -226,16 +231,22 @@ function recordHooksConfig(
     resolution.hookTypeMismatches = [...hooks.mismatched];
   }
 
-  if (Object.keys(hooks.value).length > 0) {
-    resolution.supported.push("hooks");
-    resolution.hooksValue = hooks.value;
-    if (hooks.standardFileRead) {
-      resolution.hooksConfigPath = DEFAULT_HOOKS_RELATIVE_PATH;
+  if (Object.keys(hooks.value).length === 0) {
+    if (hooks.declaredEvents.length > 0) {
+      resolution.hooksDeclaredEvents = [...hooks.declaredEvents];
     }
 
-    if (hasOrphanRewake(hooks.value)) {
-      resolution.orphanRewake = true;
-    }
+    return;
+  }
+
+  resolution.supported.push("hooks");
+  resolution.hooksValue = hooks.value;
+  if (hooks.standardFileRead) {
+    resolution.hooksConfigPath = DEFAULT_HOOKS_RELATIVE_PATH;
+  }
+
+  if (hasOrphanRewake(hooks.value)) {
+    resolution.orphanRewake = true;
   }
 }
 

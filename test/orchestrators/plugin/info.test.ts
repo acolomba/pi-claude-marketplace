@@ -5611,6 +5611,185 @@ test("HSRC-05: info lists the supported inline hooks of a partially-available pl
   });
 });
 
+/** A reader that counts the reads of one file and serves every read from disk. */
+function countingReader(countedFile: string): { reader: PluginInfoReader; reads: () => number } {
+  let reads = 0;
+  return {
+    reader: {
+      isRegularFile: (filePath) => NODE_READER.isRegularFile(filePath),
+      readTextFile: (filePath) => {
+        if (filePath === countedFile) {
+          reads += 1;
+        }
+
+        return NODE_READER.readTextFile(filePath);
+      },
+      listDirectory: (directoryPath) => NODE_READER.listDirectory(directoryPath),
+    },
+    reads: () => reads,
+  };
+}
+
+test("HSRC-05: info lists the declared events of a plugin whose inline hooks stage nothing, with no hooks file read", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "events", source: "./events", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["events"],
+      componentDirs: { events: ["skills"] },
+    });
+    const pluginDir = path.join(mpRoot, "events");
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "events",
+        version: "1.0.0",
+        hooks: {
+          SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check." }] }],
+          Notification: [{ hooks: [{ type: "command", command: "echo n" }] }],
+        },
+      }),
+      "utf8",
+    );
+    const hooksFile = countingReader(path.join(pluginDir, "hooks", "hooks.json"));
+
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await withDefaultMcpStatus(createGetPluginInfo(hooksFile.reader))({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "events",
+      scope: "user",
+      cwd,
+    });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊖ events v1.0.0 (partially-available) {unsupported hooks}",
+          "    hooks:",
+          "      SessionStart",
+          "      Notification (unsupported)",
+          '    note: hook on SessionStart of type "prompt" will not run: Claude Code does not run prompt hooks on SessionStart',
+        ].join("\n"),
+      },
+    ]);
+    assert.equal(hooksFile.reads(), 0);
+  });
+});
+
+test("HSRC-05 / D-NSC-01: info lists the declared events of a plugin that is unavailable because its only hooks drop", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "dropped", source: "./dropped", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["dropped"],
+    });
+    const pluginDir = path.join(mpRoot, "dropped");
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "dropped",
+        version: "1.0.0",
+        hooks: { Notification: [{ hooks: [{ type: "command", command: "echo n" }] }] },
+      }),
+      "utf8",
+    );
+    const hooksFile = countingReader(path.join(pluginDir, "hooks", "hooks.json"));
+
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await withDefaultMcpStatus(createGetPluginInfo(hooksFile.reader))({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "dropped",
+      scope: "user",
+      cwd,
+    });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ dropped v1.0.0 (unavailable) {unsupported hooks}",
+          "    hooks:",
+          "      Notification (unsupported)",
+        ].join("\n"),
+      },
+    ]);
+    assert.equal(hooksFile.reads(), 0);
+  });
+});
+
+test("INFO-05: info reads hooks/hooks.json leniently for a plugin that a malformed plugin.json makes unavailable", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "broken", source: "./broken", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["broken"],
+    });
+    const pluginDir = path.join(mpRoot, "broken");
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
+    await writeFile(path.join(pluginDir, ".claude-plugin", "plugin.json"), "{ not json", "utf8");
+    await writeFile(
+      path.join(pluginDir, "hooks", "hooks.json"),
+      JSON.stringify({
+        hooks: {
+          PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo b" }] }],
+          Notification: [{ hooks: [{ type: "command", command: "echo n" }] }],
+        },
+      }),
+      "utf8",
+    );
+
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "broken", scope: "user", cwd });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ broken v1.0.0 (unavailable) {unsupported source}",
+          "    hooks:",
+          "      PreToolUse",
+          "      Notification (unsupported)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // RSTA-01 / RSTA-04 / RSTA-05 / RSTA-06 / D-80-04 / NFR-5: git-source plugins
 // on the info surface. A NOT-installed git plugin (url / github / git-subdir)
@@ -9523,7 +9702,53 @@ test("a path source containing a NUL byte folds the resolver failure exactly", a
   });
 });
 
-test("a lenient hooks path targeting a directory folds the read failure exactly", async () => {
+for (const { shape, hooksFile } of [
+  { shape: "a hooks value that is not an object", hooksFile: { hooks: [] } },
+  {
+    shape: "only a blank event and an empty group list",
+    hooksFile: { hooks: { " ": [{ hooks: [{ type: "command", command: "echo b" }] }], Stop: [] } },
+  },
+]) {
+  test(`INFO-05: a lenient hooks read of ${shape} shows no hooks line`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const mpRoot = await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: {
+          name: "mp",
+          plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0" }],
+        },
+        installablePluginDirs: ["alpha"],
+      });
+      const pluginDir = path.join(mpRoot, "alpha");
+      await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
+      await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+      await writeFile(path.join(pluginDir, ".claude-plugin", "plugin.json"), "{ not json", "utf8");
+      await writeFile(
+        path.join(pluginDir, "hooks", "hooks.json"),
+        JSON.stringify(hooksFile),
+        "utf8",
+      );
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message:
+            "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unsupported source}",
+        },
+      ]);
+    });
+  });
+}
+
+test("HSRC-05: info reads no hooks file for an available plugin whose hooks/hooks.json is a directory", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const mpRoot = await seedPathMarketplace({
@@ -9549,10 +9774,43 @@ test("a lenient hooks path targeting a directory folds the read failure exactly"
 
     // assert
     assert.deepStrictEqual(notifications, [
+      { message: "● mp [user] <no autoupdate>\n  ○ alpha v1.0.0 (available)" },
+    ]);
+  });
+});
+
+test("INFO-05: a lenient hooks read of a directory folds the read failure exactly", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["alpha"],
+    });
+    const pluginDir = path.join(mpRoot, "alpha");
+    const directoryTarget = path.join(pluginDir, "hooks-target");
+    await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await mkdir(directoryTarget, { recursive: true });
+    await writeFile(path.join(pluginDir, ".claude-plugin", "plugin.json"), "{ not json", "utf8");
+    await symlink(directoryTarget, path.join(pluginDir, "hooks", "hooks.json"));
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
       {
         message:
           "● mp [user] <no autoupdate>\n" +
-          "  ○ alpha v1.0.0 (available) {unreadable}\n" +
+          "  ⊘ alpha v1.0.0 (unavailable) {unsupported source, unreadable}\n" +
           "    components: not resolved",
       },
     ]);

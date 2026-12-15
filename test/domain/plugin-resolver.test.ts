@@ -558,6 +558,65 @@ describe("resolveStrict", () => {
     });
   });
 
+  test("HSRC-05 / D-NSC-01: a plugin whose only hooks all drop resolves unavailable with its declared events", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          Notification: [{ hooks: [{ type: "command", command: "echo n" }] }],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "unavailable",
+      installable: false,
+      name: "p1",
+      notes: ["contains hooks"],
+      hooksDeclaredEvents: ["Notification"],
+    });
+  });
+
+  test("HSRC-05: a plugin.json whose only hook is a prompt hook on SessionStart resolves installable with its declared events", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({
+          name: "p1",
+          hooks: { SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check." }] }] },
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "installable",
+      installable: true,
+      name: "p1",
+      pluginRoot: localRoot,
+      supported: [],
+      unsupported: [],
+      notes: [],
+      componentPaths: { skills: [], commands: [], agents: [], workflows: [] },
+      mcpServers: {},
+      declaredMcpServers: {},
+      hooksDeclaredEvents: ["SessionStart"],
+      hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+      defaultEnabled: true,
+    });
+  });
+
   test("D-NSC-01: a hooks module in a hooks file plugin.json names resolves unavailable with contains hooks and contains mod", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");

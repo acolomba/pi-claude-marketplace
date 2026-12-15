@@ -197,6 +197,9 @@ interface MaterializableFields {
   // source, present when it holds at least one event. It is staged, never
   // saved in the installation record.
   hooksValue: Type.TOptional<Type.TUnsafe<HooksConfig>>;
+  // HSRC-05: the declared events of a plugin whose composed hooks stage
+  // nothing, for the info hooks line. Absent when `hooksValue` is present.
+  hooksDeclaredEvents: Type.TOptional<Type.TArray<Type.TString>>;
   orphanRewake: Type.TOptional<Type.TBoolean>;
   droppedHooks: Type.TOptional<
     Type.TArray<
@@ -249,6 +252,9 @@ type ResolvedPluginUnavailableSchema = Type.TObject<{
   installable: Type.TLiteral<false>;
   name: Type.TString;
   notes: Type.TArray<Type.TString>;
+  // HSRC-05 / D-NSC-01: the declared events of a plugin that no supported
+  // component makes installable, for the info hooks line.
+  hooksDeclaredEvents: Type.TOptional<Type.TArray<Type.TString>>;
 }>;
 
 /** Type-only schema for the exact three-arm resolver result union. */

@@ -31,6 +31,11 @@ export type ComposedHooks =
       readonly value: HooksConfig;
       readonly dropped: readonly DroppedHook[];
       readonly mismatched: readonly MismatchedHook[];
+      /**
+       * HSRC-05: the events of the composed map, before the partition, whose
+       * key is not blank and whose group list is not empty, in composed order.
+       */
+      readonly declaredEvents: readonly string[];
       /** `hooks/hooks.json` declares a hooks module. */
       readonly declaresModule: boolean;
       /** `hooks/hooks.json` exists and parsed. */
@@ -126,6 +131,12 @@ function mergeEvents(sources: readonly HooksConfig[]): HooksConfig {
   return Object.fromEntries(merged);
 }
 
+function declaredEventsOf(events: HooksConfig): string[] {
+  return Object.entries(events)
+    .filter(([event, groups]) => event.trim().length > 0 && groups.length > 0)
+    .map(([event]) => event);
+}
+
 /**
  * Composes the hooks of `hooks/hooks.json` and of the inline elements of the
  * manifest `hooks` field, then partitions the composed map once (HSRC-01,
@@ -157,12 +168,14 @@ export async function composeHooks(
 
   const sources =
     standard.hooks === undefined ? inline.events : [standard.hooks.events, ...inline.events];
-  const partition = partitionHooks(mergeEvents(sources));
+  const composed = mergeEvents(sources);
+  const partition = partitionHooks(composed);
   return {
     ok: true,
     value: partition.supported,
     dropped: partition.dropped,
     mismatched: partition.mismatched,
+    declaredEvents: declaredEventsOf(composed),
     declaresModule: standard.hooks?.declaresModule === true,
     standardFileRead: standard.hooks !== undefined,
   };

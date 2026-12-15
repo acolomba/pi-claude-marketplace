@@ -99,6 +99,7 @@ test("HSRC-01: puts the groups of hooks/hooks.json before the inline groups of t
     },
     dropped: [],
     mismatched: [],
+    declaredEvents: ["PreToolUse", "Stop"],
     declaresModule: false,
     standardFileRead: true,
   });
@@ -135,6 +136,7 @@ test("HSRC-01: composes the inline objects of a manifest array in array order", 
     },
     dropped: [],
     mismatched: [],
+    declaredEvents: ["SessionStart", "UserPromptSubmit"],
     declaresModule: false,
     standardFileRead: true,
   });
@@ -164,6 +166,7 @@ test("HSRC-01: keeps two identical groups of two sources side by side", async ()
     value: { Stop: [commandGroup("echo same"), commandGroup("echo same")] },
     dropped: [],
     mismatched: [],
+    declaredEvents: ["Stop"],
     declaresModule: false,
     standardFileRead: true,
   });
@@ -188,6 +191,7 @@ for (const hooks of [undefined, null, "", [], [""], {}, [{}], { Stop: [] }]) {
       value: { Stop: [commandGroup("echo f")] },
       dropped: [],
       mismatched: [],
+      declaredEvents: ["Stop"],
       declaresModule: false,
       standardFileRead: true,
     });
@@ -210,6 +214,7 @@ test("composes no hooks for a plugin with no hooks file and no manifest", async 
     value: {},
     dropped: [],
     mismatched: [],
+    declaredEvents: [],
     declaresModule: false,
     standardFileRead: false,
   });
@@ -236,6 +241,7 @@ test("HSRC-01: composes inline hooks alone when hooks/hooks.json is a directory"
     value: { UserPromptSubmit: [commandGroup("echo inline")] },
     dropped: [],
     mismatched: [],
+    declaredEvents: ["UserPromptSubmit"],
     declaresModule: false,
     standardFileRead: false,
   });
@@ -261,6 +267,7 @@ test("reads no hooks file that a manifest path names", async () => {
     value: {},
     dropped: [],
     mismatched: [],
+    declaredEvents: [],
     declaresModule: false,
     standardFileRead: false,
   });
@@ -287,6 +294,7 @@ test("reads no hooks that the marketplace entry declares", async () => {
     value: {},
     dropped: [],
     mismatched: [],
+    declaredEvents: [],
     declaresModule: false,
     standardFileRead: false,
   });
@@ -319,6 +327,7 @@ test("partitions the composed map once, so an inline drop and a mismatch are rep
     value: { UserPromptSubmit: [commandGroup("echo f")] },
     dropped: [{ kind: "event", event: "Notification" }],
     mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+    declaredEvents: ["UserPromptSubmit", "Notification", "SessionStart"],
     declaresModule: false,
     standardFileRead: true,
   });
@@ -340,6 +349,7 @@ test("reports a hooks module that hooks/hooks.json declares", async () => {
     value: {},
     dropped: [],
     mismatched: [],
+    declaredEvents: [],
     declaresModule: true,
     standardFileRead: true,
   });
@@ -364,11 +374,48 @@ test("T-02-01: keeps an author __proto__ event an own key that drops as an unkno
     value: { Stop: [commandGroup("echo s")] },
     dropped: [{ kind: "event", event: "__proto__" }],
     mismatched: [],
+    declaredEvents: ["__proto__", "Stop"],
     declaresModule: false,
     standardFileRead: false,
   });
   assert.ok(composed.ok);
   assert.strictEqual(Object.getPrototypeOf(composed.value), Object.prototype);
+});
+
+test("HSRC-05: lists the declared events in composed order, without a blank key or an empty group list", async () => {
+  // arrange
+  const files = fileTree({
+    [STANDARD_FILE]: JSON.stringify({ Notification: [commandGroup("echo n")], Stop: [] }),
+  });
+
+  // act
+  const composed = await composeHooks(
+    {
+      pluginRoot: PLUGIN_ROOT,
+      entry: {},
+      manifest: {
+        hooks: {
+          " ": [commandGroup("echo blank")],
+          SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check." }] }],
+        },
+      },
+    },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(composed, {
+    ok: true,
+    value: {},
+    dropped: [
+      { kind: "event", event: "Notification" },
+      { kind: "event", event: " " },
+    ],
+    mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+    declaredEvents: ["Notification", "SessionStart"],
+    declaresModule: false,
+    standardFileRead: true,
+  });
 });
 
 test("D-RG2-02: refuses the plugin when an inline element fails the hook schema", async () => {
