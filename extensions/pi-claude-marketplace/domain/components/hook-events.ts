@@ -211,14 +211,15 @@ export const MATCHER_RULES = {
 export type DispatchableEvent = BucketAEvent;
 
 /**
- * Literal union of non-tool bucket-A event names. The complement of
- * `ToolEvent` within `BucketAEvent`. Keying `NON_TOOL_EVENT_CLOSED_SETS` on
- * this (rather than `Partial<Record<BucketAEvent, ...>>`) makes it TOTAL: a
- * non-tool event added to `BUCKET_A_EVENTS` is a compile error at the table
- * literal until it has a closed set or joins the events its key type leaves
- * out.
+ * The bucket-A events whose matcher rule is `closed-set`. Keying
+ * `NON_TOOL_EVENT_CLOSED_SETS` on this makes the table total over exactly
+ * those events: an event whose rule is `closed-set` is a compile error at the
+ * table literal until it has a closed set, and an event with another rule
+ * cannot have one.
  */
-type NonToolEvent = Exclude<BucketAEvent, ToolEvent>;
+export type ClosedSetEvent = {
+  [E in BucketAEvent]: (typeof MATCHER_RULES)[E] extends "closed-set" ? E : never;
+}[BucketAEvent];
 
 /**
  * The closed StopFailure error-type vocabulary (SFAIL-03, D-88-02). Single
@@ -383,9 +384,4 @@ export const NON_TOOL_EVENT_CLOSED_SETS = {
   // is exact; a `|` list is admitted when one listed type is a member
   // (D-BG-302).
   StopFailure: new Set<string>(STOP_FAILURE_ERROR_TYPES),
-} satisfies Readonly<
-  Record<
-    Exclude<NonToolEvent, "UserPromptSubmit" | "Stop" | "UserPromptExpansion" | "PostModelSwitch">,
-    ReadonlySet<string>
-  >
->;
+} satisfies Readonly<Record<ClosedSetEvent, ReadonlySet<string>>>;

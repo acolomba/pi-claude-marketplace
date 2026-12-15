@@ -4,6 +4,7 @@ import {
   MATCHER_RULES,
   NON_TOOL_EVENT_CLOSED_SETS,
   type BucketAEvent,
+  type ClosedSetEvent,
 } from "../hook-events.ts";
 
 import { matcherMatchesNoModelName } from "./claude-model-names.ts";
@@ -63,9 +64,13 @@ function toolMatcherCondition(rawMatcher: string): MatcherCondition | null {
   return null;
 }
 
+function isClosedSetEvent(event: BucketAEvent): event is ClosedSetEvent {
+  return MATCHER_RULES[event] === "closed-set";
+}
+
 // D-BG-302, CLOSEDLIST-01: a list is kept when one listed value is in the set.
 function closedSetMatcherCondition(
-  event: keyof typeof NON_TOOL_EVENT_CLOSED_SETS,
+  event: ClosedSetEvent,
   rawMatcher: string,
 ): MatcherCondition | null {
   const closedSet = NON_TOOL_EVENT_CLOSED_SETS[event];
@@ -74,13 +79,21 @@ function closedSetMatcherCondition(
     : "closed-set";
 }
 
+function isMatchAll(rawMatcher: string): boolean {
+  return rawMatcher === "" || rawMatcher === "*";
+}
+
 function matcherCondition(event: BucketAEvent, rawMatcher: string): MatcherCondition | null {
+  if (isClosedSetEvent(event)) {
+    return isMatchAll(rawMatcher) ? null : closedSetMatcherCondition(event, rawMatcher);
+  }
+
   const rule = MATCHER_RULES[event];
   if (rule === "tool") {
     return toolMatcherCondition(rawMatcher);
   }
 
-  if (rawMatcher === "" || rawMatcher === "*") {
+  if (isMatchAll(rawMatcher)) {
     return null;
   }
 
@@ -94,11 +107,6 @@ function matcherCondition(event: BucketAEvent, rawMatcher: string): MatcherCondi
       // D-RG3-02: Claude Code stages every model-name matcher, an invalid
       // pattern included, and runs it for a model it has no name for.
       return null;
-    case "closed-set":
-      return closedSetMatcherCondition(
-        event as keyof typeof NON_TOOL_EVENT_CLOSED_SETS,
-        rawMatcher,
-      );
   }
 }
 
