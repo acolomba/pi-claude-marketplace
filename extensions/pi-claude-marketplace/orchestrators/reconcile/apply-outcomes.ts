@@ -179,10 +179,9 @@ export interface PluginInstalledOutcome
    * propagated through to the reconcile cascade caller. Mirrors the
    * `import/execute.ts::installOnePlannedPlugin` pattern -- post-commit hygiene warnings
    * (data-dir mkdir deferred, agent-foreign-content preserved,
-   * completion-cache refresh deferred, bridge-side soft warnings) are
-   * surfaced to the operator instead of silently dropped. Standalone-mode
-   * installs swallow these per D-19-01; orchestrated mode is the supported
-   * surfacing channel.
+   * bridge-side soft warnings) are surfaced to the operator instead of
+   * silently dropped. Standalone-mode installs swallow these per D-19-01;
+   * orchestrated mode is the supported surfacing channel.
    */
   readonly postCommitWarnings?: readonly string[];
   readonly stagingWarnings?: readonly StagingWarning[];

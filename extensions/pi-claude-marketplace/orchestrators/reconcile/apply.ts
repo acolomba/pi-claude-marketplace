@@ -2495,11 +2495,10 @@ export function reportApplyPasses(
   // S2 / PR #51: post-cascade hygiene warnings. The cascade carries plugin
   // transition rows (installed/uninstalled/failed) under IL-2's single-
   // emission discipline; the post-commit warnings (data dir mkdir
-  // deferred, completion-cache refresh deferred, agent foreign-content
-  // preserved, bridge-side soft warnings) describe deferred side effects
-  // AFTER the state mutation committed -- they have no clean
-  // representation in MarketplaceNotificationMessage and mirror import's
-  // pushDiagnostic channel. Surfacing them through a SECOND notify()
+  // deferred, agent foreign-content preserved, bridge-side soft warnings)
+  // describe deferred side effects AFTER the state mutation committed -- they
+  // have no clean representation in MarketplaceNotificationMessage and mirror
+  // import's pushDiagnostic channel. Surfacing them through a SECOND notify()
   // (warning severity) preserves the operator's ability to remediate
   // without contaminating the cascade body. This is the only sanctioned
   // exception to RECON-04's "single notify per applyReconcile" rule;

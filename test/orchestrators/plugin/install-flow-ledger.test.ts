@@ -8311,10 +8311,9 @@ test("Orchestrated-success: success path returns typed outcome, fires no notific
 // ───────────────────────────────────────────────────────────────────────────
 
 test("retry proof: install: completion-cache maintenance failure stays installed and retry is idempotent", async (t) => {
-  // The injected `unlink` refusal is not ENOENT, so dropMarketplaceCache
-  // re-throws and the orchestrator appends the deferral to postCommitWarnings
-  // instead of firing notifyWarning. Cache eviction is optimization-only, so
-  // the install stays committed and the retry is the already-installed arm.
+  // A failed cache drop goes to the debug log only (SCACHE-05), so the outcome
+  // has no warning. The install stays committed, and the retry answers that the
+  // plugin is already installed.
   await withHermeticHome(async ({ completionCache, installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-retry-cache-"));
     try {
@@ -8379,9 +8378,6 @@ test("retry proof: install: completion-cache maintenance failure stays installed
         declaresAgents: false,
         declaresMcp: false,
         declaresWorkflows: false,
-        postCommitWarnings: [
-          'Plugin "hello" installed; completion cache refresh deferred: cache maintenance denied',
-        ],
         resourcesChanged: true,
         status: "installed",
         version: "0.0.1",

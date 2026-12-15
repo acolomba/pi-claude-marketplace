@@ -378,13 +378,13 @@ export function notifyStateGenerationRefused(
  * (RAWS-02).
  *
  * Surfaces post-state-commit warnings (data-dir mkdir deferred,
- * completion-cache refresh deferred, agent foreign-content preserved,
- * bridge-side soft warnings) that have no representation in the
- * `MarketplaceNotificationMessage` cascade body. The reconcile apply pass
- * collects these from `InstallPluginOutcome.postCommitWarnings` across the
- * install bucket and calls this helper once -- a sanctioned exception to the
- * per-cascade single-notify discipline (RECON-04 / IL-2) that mirrors
- * `import/execute.ts`'s `pushDiagnostic` channel.
+ * agent foreign-content preserved, bridge-side soft warnings) that have no
+ * representation in the `MarketplaceNotificationMessage` cascade body. The
+ * reconcile apply pass collects these from
+ * `InstallPluginOutcome.postCommitWarnings` across the install bucket and calls
+ * this helper once -- a sanctioned exception to the per-cascade single-notify
+ * discipline (RECON-04 / IL-2) that mirrors `import/execute.ts`'s
+ * `pushDiagnostic` channel.
  *
  * The producers compose the header, which counts the lines, and redact the
  * lines (D-05). This helper builds the `diagnostic` kind, and the text strategy
