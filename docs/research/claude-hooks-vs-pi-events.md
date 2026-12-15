@@ -28,12 +28,12 @@ Establish whether the Claude Code plugin hook surface can be bridged to the Pi e
 
 ## Authoritative sources
 
-| Use                               | Source                                                                                                               | Fetched    |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------- |
-| Claude hook taxonomy              | <https://code.claude.com/docs/en/hooks>                                                                              | 2026-06-12 |
-| Pi event taxonomy                 | `@earendil-works/pi-coding-agent/docs/extensions.md` (shipped with peer dep, current 0.73.x)                         | 2026-06-12 |
-| Official marketplace plugin audit | `anthropics/claude-code` → `.claude-plugin/marketplace.json` at commit `ca9f6045fc90c8244f9e787fb57d54b380f9a27c`    | 2026-06-12 |
-| Soft-dep extension audit          | `pi-subagents@0.24.3` + `pi-mcp-adapter@2.6.1` (locally installed at `/home/acolomba/.npm-global/lib/node_modules/`) | 2026-06-13 |
+| Use                               | Source                                                                                                            | Fetched    |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------- |
+| Claude hook taxonomy              | <https://code.claude.com/docs/en/hooks>                                                                           | 2026-06-12 |
+| Pi event taxonomy                 | `@earendil-works/pi-coding-agent/docs/extensions.md` (shipped with peer dep, current 0.73.x)                      | 2026-06-12 |
+| Official marketplace plugin audit | `anthropics/claude-code` → `.claude-plugin/marketplace.json` at commit `ca9f6045fc90c8244f9e787fb57d54b380f9a27c` | 2026-06-12 |
+| Soft-dep extension audit          | `pi-subagents@0.24.3` + `pi-mcp-adapter@2.6.1` (locally installed at `~/.npm-global/lib/node_modules/`)           | 2026-06-13 |
 
 All three are version-sensitive. The Claude list is taken from the rendered docs page; the Pi list is taken from the docs file shipped inside the installed peer-dependency package (which is the authoritative copy at the version this project depends on); the marketplace audit reads each plugin's manifest and hook config at the specified commit and should be re-verified before being load-bearing in a phase decision.
 
@@ -419,7 +419,7 @@ Future-proofing: the bridge's hook-entry parser should round-trip unknown payloa
 
 ## Soft-dep extension event surfaces
 
-The bucket-F and bucket-G classifications above assumed only `pi-coding-agent` itself as the host runtime. Two soft-dep extensions this project already treats as first-class (`pi-subagents`, `pi-mcp-adapter`) add surface that changes the picture for four events. Audited 2026-06-13 against the locally-installed copies at `/home/acolomba/.npm-global/lib/node_modules/{pi-subagents,pi-mcp-adapter}/`.
+The bucket-F and bucket-G classifications above assumed only `pi-coding-agent` itself as the host runtime. Two soft-dep extensions this project already treats as first-class (`pi-subagents`, `pi-mcp-adapter`) add surface that changes the picture for four events. Audited 2026-06-13 against the locally-installed copies at `~/.npm-global/lib/node_modules/{pi-subagents,pi-mcp-adapter}/`.
 
 ### pi-subagents (v0.24.3)
 
