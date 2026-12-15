@@ -242,7 +242,7 @@ Plans:
   3. Text that the hook returns, as `additionalContext` or as plain output, reaches the model with the next request. After several switches, only the last target's text is sent (HEVT-03).
   4. A plugin that declares `PreModelSwitch` reports the event as unsupported. That event, and any model-change source that Pi never reports, is a named Pi gap with no request to Pi (D-RG-02; HEVT-01, HEVT-04).
   5. Each behavior has a cucumber scenario that fails without the change.
-**Plans**: 2/9 plans executed
+**Plans**: 3/9 plans executed
 
 Plans:
 
@@ -253,7 +253,7 @@ Plans:
 - [x] 03-02-PLAN.md — The canonical model-name fold, and the hooks run when the model changes through Pi's RPC request (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 03-03-PLAN.md — The hooks' text reaches the next request once, the last switch wins, and a prompt waits at most 5 seconds (wave 3)
+- [x] 03-03-PLAN.md — The hooks' text reaches the next request once, the last switch wins, and a prompt waits at most 5 seconds (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 03-04-PLAN.md — The reason `hook matcher mismatch` in the closed reason set, the wire schema, and the output catalog (wave 4)
@@ -610,7 +610,7 @@ Plans:
 | --- | --- | --- | --- |
 | 1. Hook Runtime Foundation | 11/11 | Complete    | 2026-12-14 |
 | 2. Hook Sources | 8/8 | Complete    | 2026-12-15 |
-| 3. Model Switch Hooks | 2/9 | In Progress | - |
+| 3. Model Switch Hooks | 3/9 | In Progress | - |
 | 4. Subagent Hooks | 0/0 | Not started | - |
 | 5. Skill Effort and Tool Limits | 0/0 | Not started | - |
 | 6. Forked Skills | 0/0 | Not started | - |
