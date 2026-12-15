@@ -227,7 +227,7 @@ test("HEVT-01: the handler returns before a hook run settles", async () => {
   );
 });
 
-test("HEVT-02: a switch with no previous model and no token count leaves both fields out", async () => {
+test("D-RG3-03: a switch with no previous model and no token count leaves both fields out", async () => {
   // arrange
   const runtime = runtimeWith([switchEntry("watcher")]);
   const { executor, calls } = recordingExecutor();
@@ -247,7 +247,7 @@ test("HEVT-02: a switch with no previous model and no token count leaves both fi
   );
 });
 
-test("HEVT-02: a session with no context usage leaves context_tokens out", async () => {
+test("D-RG3-03: a session with no context usage leaves context_tokens out", async () => {
   // arrange
   const runtime = runtimeWith([switchEntry("watcher")]);
   const { executor, calls } = recordingExecutor();
