@@ -707,6 +707,19 @@ The closed-set `Reason` token and the soft-dep marker share ONE brace block per 
 
 A hook in `helper`'s hooks file names a handler type that Claude Code does not run on that hook's event, such as a `prompt` hook on `SessionStart`. That hook never runs. The plugin still installs without `--partial`. The row carries one `{hook type mismatch}` reason, however many hooks are affected, and `info` names each hook. Severity `info`: like `{orphan rewake}`, the reason moves no severity channel.
 
+### Success with a hook matcher mismatch (D-RG3-02)
+
+<!-- catalog-state: success-with-hook-matcher-mismatch -->
+
+```text
+● official [user]
+  ● helper v1.0.0 (installed) {hook matcher mismatch}
+
+/reload to pick up changes
+```
+
+A `PostModelSwitch` hook in `helper`'s hooks file sits under a matcher that matches no Claude Code model name, such as `opus`. The hook is staged, and the plugin installs without `--partial`. The hook runs only for a model that Claude Code has no name for. The row carries one `{hook matcher mismatch}` reason, however many hooks are affected, and `info` names each matcher. Severity `info`: like `{hook type mismatch}`, the reason moves no severity channel.
+
 ### Partial-install success with a soft-dep marker (WR-03)
 
 <!-- catalog-state: success-partially-installed-with-soft-dep -->

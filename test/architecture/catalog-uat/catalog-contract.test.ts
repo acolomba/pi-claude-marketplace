@@ -18,8 +18,8 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const CATALOG_PATH = path.join(REPO_ROOT, "docs/output-catalog.md");
 const EXPECTED_MODULE_COUNT = 24;
 const EXPECTED_SECTION_COUNT = 25;
-const EXPECTED_STATE_COUNT = 352;
-const EXPECTED_UTF8_BYTES = 65_539;
+const EXPECTED_STATE_COUNT = 353;
+const EXPECTED_UTF8_BYTES = 65_642;
 
 const FIXTURE_SECTION_ORDER = [
   "/claude:plugin list",

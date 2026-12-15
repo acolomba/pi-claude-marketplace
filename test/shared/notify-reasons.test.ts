@@ -50,6 +50,9 @@ void ("installs disabled" satisfies FailureReason);
 void ("hook type mismatch" satisfies Reason);
 // @ts-expect-error D-RG1-02: a hook type mismatch is a command-private reason, not a failure
 void ("hook type mismatch" satisfies FailureReason);
+void ("hook matcher mismatch" satisfies Reason);
+// @ts-expect-error D-RG3-02: a hook matcher mismatch is a command-private reason, not a failure
+void ("hook matcher mismatch" satisfies FailureReason);
 
 void ("skill" satisfies DegradeKind);
 void ("command" satisfies DegradeKind);

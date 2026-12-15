@@ -312,7 +312,11 @@ export type Reason =
   // D-RG1-02: a hook whose type its event does not take in Claude Code
   // 2.1.346. One token per plugin at severity info, like `orphan rewake`: no
   // severity channel moves, and `info` names each hook.
-  | "hook type mismatch";
+  | "hook type mismatch"
+  // D-RG3-02: a PostModelSwitch matcher that matches no Claude Code model
+  // name. The hook still runs, for a model that Claude Code has no name for.
+  // One token per plugin at severity info, as `hook type mismatch` is.
+  | "hook matcher mismatch";
 
 /** Reasons that describe a content row rather than marketplace absence. */
 export type ContentReason = Exclude<

@@ -185,7 +185,8 @@
                           "requires builtin mcp",
                           "options not set",
                           "git missing",
-                          "hook type mismatch"
+                          "hook type mismatch",
+                          "hook matcher mismatch"
                         ]
                       }
                     },
@@ -361,7 +362,8 @@
                     "requires builtin mcp",
                     "options not set",
                     "git missing",
-                    "hook type mismatch"
+                    "hook type mismatch",
+                    "hook matcher mismatch"
                   ]
                 }
               },
@@ -576,7 +578,8 @@
                           "requires builtin mcp",
                           "options not set",
                           "git missing",
-                          "hook type mismatch"
+                          "hook type mismatch",
+                          "hook matcher mismatch"
                         ]
                       }
                     },
@@ -752,7 +755,8 @@
                     "requires builtin mcp",
                     "options not set",
                     "git missing",
-                    "hook type mismatch"
+                    "hook type mismatch",
+                    "hook matcher mismatch"
                   ]
                 }
               },
@@ -1031,7 +1035,8 @@
                       "requires builtin mcp",
                       "options not set",
                       "git missing",
-                      "hook type mismatch"
+                      "hook type mismatch",
+                      "hook matcher mismatch"
                     ]
                   }
                 },
@@ -1247,7 +1252,8 @@
                       "requires builtin mcp",
                       "options not set",
                       "git missing",
-                      "hook type mismatch"
+                      "hook type mismatch",
+                      "hook matcher mismatch"
                     ]
                   }
                 },
@@ -1537,7 +1543,8 @@
                             "requires builtin mcp",
                             "options not set",
                             "git missing",
-                            "hook type mismatch"
+                            "hook type mismatch",
+                            "hook matcher mismatch"
                           ]
                         }
                       },
@@ -1761,7 +1768,8 @@
                             "requires builtin mcp",
                             "options not set",
                             "git missing",
-                            "hook type mismatch"
+                            "hook type mismatch",
+                            "hook matcher mismatch"
                           ]
                         }
                       },
@@ -1920,7 +1928,8 @@
               "requires builtin mcp",
               "options not set",
               "git missing",
-              "hook type mismatch"
+              "hook type mismatch",
+              "hook matcher mismatch"
             ]
           }
         }

@@ -163,6 +163,7 @@ const REASONS = {
   "options not set": true,
   "git missing": true,
   "hook type mismatch": true,
+  "hook matcher mismatch": true,
 } as const satisfies Record<Reason, true>;
 
 const SEVERITIES = {

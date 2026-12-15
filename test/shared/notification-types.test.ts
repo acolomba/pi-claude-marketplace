@@ -185,6 +185,7 @@ const EXPECTED_REASONS = [
   "options not set",
   "git missing",
   "hook type mismatch",
+  "hook matcher mismatch",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [
