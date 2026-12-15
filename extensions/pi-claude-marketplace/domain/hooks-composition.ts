@@ -32,6 +32,7 @@ import {
   type HooksValueForm,
   type MismatchedHook,
 } from "./components/hooks.ts";
+import { forMessage } from "./workflow-script.ts";
 
 import type { StatKindReader } from "./resolver-types.ts";
 
@@ -102,10 +103,14 @@ const STANDARD_FILE = path.join("hooks", "hooks.json");
 
 // Every refusal keeps the `malformed hooks.json:` prefix, which the reason
 // classifiers read. The debug line holds the text without it, as
-// `parseHooksConfig` writes it.
+// `parseHooksConfig` writes it. The note and `refusal` reach info and a
+// failed row's cause, so each control and format character of the plugin's
+// text (an event key, a manifest path, the JSON parser's quote of the file)
+// is escaped there, as a refused skills path is (D-PG4-01).
 function refused(reason: string, debug: (line: string) => void): Refusal {
   debug(reason);
-  return { ok: false, note: `malformed hooks.json: ${reason}`, refusal: reason };
+  const shown = forMessage(reason);
+  return { ok: false, note: `malformed hooks.json: ${shown}`, refusal: shown };
 }
 
 // Parses the text of a hooks file in `form`. `notJson` words a JSON failure,

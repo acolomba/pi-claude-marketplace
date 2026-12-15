@@ -5951,6 +5951,56 @@ test("HSRC-02: info names a refused named hooks file by the path its manifest wr
   });
 });
 
+test("D-RG2-02: info escapes the control characters of a refused hooks source's reason", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const { pluginDir } = await seedRefusedHooksSource(home, cwd, undefined);
+    await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, "hooks", "hooks.json"),
+      JSON.stringify({ hooks: { "\u001b[2J\u001b[31mX": 5 } }),
+      "utf8",
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
+          String.raw`    note: hooks.json failed schema validation: \u{1b}[2J\u{1b}[31mX: must be array`,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-RG2-02: info shows a manifest hooks path that holds a line break on one note line", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedRefusedHooksSource(home, cwd, "./a\n    note: fake.json");
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
+          String.raw`    note: Path not found: ./a\u{a}    note: fake.json (hooks)`,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("HSRC-02: info names the refused inline hooks object of the marketplace entry", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange

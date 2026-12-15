@@ -1172,6 +1172,76 @@ test("D-RG2-02: refuses the plugin when hooks/hooks.json fails the hook schema",
   ]);
 });
 
+test("D-RG2-02: escapes the escape sequences of an event key in the refusal and keeps them in the debug line", async () => {
+  // arrange
+  const files = fileTree({
+    [STANDARD_FILE]: JSON.stringify({ hooks: { "\u001b[2J\u001b[31mX": 5 } }),
+  });
+
+  // act
+  const composed = await composeHooks(
+    { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: null },
+    files,
+  );
+
+  // assert
+  const shown = String.raw`hooks.json failed schema validation: \u{1b}[2J\u{1b}[31mX: must be array`;
+  assert.deepStrictEqual(composed, {
+    ok: false,
+    note: `malformed hooks.json: ${shown}`,
+    refusal: shown,
+  });
+  assert.deepStrictEqual(files.debugLines, [
+    "hooks.json failed schema validation: \u001b[2J\u001b[31mX: must be array",
+  ]);
+});
+
+test("D-RG2-02: escapes a line break that the JSON parser quotes from the file in the refusal", async () => {
+  // arrange
+  const text = '{"hooks": tru\n  ✓ fake-row v9 (installed)';
+  const files = fileTree({ [STANDARD_FILE]: text });
+
+  // act
+  const composed = await composeHooks(
+    { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: null },
+    files,
+  );
+
+  // assert
+  const message = jsonErrorMessage(text);
+  assert.ok(message.includes("\n"), "the parser quotes the line break in this Node version");
+  const shown = `hooks.json is not valid JSON: ${message.replaceAll("\n", String.raw`\u{a}`)}`;
+  assert.deepStrictEqual(composed, {
+    ok: false,
+    note: `malformed hooks.json: ${shown}`,
+    refusal: shown,
+  });
+});
+
+test("D-RG2-02: escapes a line break of a manifest path in the refusal", async () => {
+  // arrange
+  const files = fileTree({});
+
+  // act
+  const composed = await composeHooks(
+    {
+      pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
+      entry: {},
+      manifest: { hooks: "./a\n    note: fake.json" },
+    },
+    files,
+  );
+
+  // assert
+  const shown = String.raw`Path not found: ./a\u{a}    note: fake.json (hooks)`;
+  assert.deepStrictEqual(composed, {
+    ok: false,
+    note: `malformed hooks.json: ${shown}`,
+    refusal: shown,
+  });
+});
+
 test("propagates a read failure of hooks/hooks.json unchanged", async () => {
   // arrange
   const readError = Object.assign(new Error("denied"), { code: "EACCES" });
