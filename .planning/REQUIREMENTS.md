@@ -27,11 +27,11 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 
 ### Hook sources (HSRC)
 
-- [ ] **HSRC-01**: A plugin whose `plugin.json` declares `hooks` as a path, an inline object, or an array of either installs with those hooks. They run together with the hooks of `hooks/hooks.json`: the default file first, then what the manifest declares, in order, for each event. The plugin is no longer `partially-available` with `{unsupported hooks}` for this field (amends D-CF5-20).
-- [ ] **HSRC-02**: A manifest path that names `hooks/hooks.json` loads that file once (D-CF5-27 holds). A hooks file that a path names and that lacks the `hooks` wrapper fails as in Claude Code. A path that leaves the plugin root is refused (NFR-10).
-- [ ] **HSRC-03**: With a `plugin.json` present, inline `hooks` in the marketplace entry replace, for each event the entry declares, the matchers of every other source, `hooks/hooks.json` included. Events that only the manifest or `hooks/hooks.json` declares keep theirs.
-- [ ] **HSRC-04**: With no `plugin.json`, the marketplace entry is the manifest: its inline `hooks` are the plugin's hooks, and the hooks of `hooks/hooks.json` do not load. A path or array form in an entry, and an entry with `strict: false` that declares components beside a `plugin.json`, are reported with Claude Code's reason and run no hooks from the refused source.
-- [ ] **HSRC-05**: Install, update, reinstall, enable, and `info` read one composed hooks value, so they agree on which hooks a plugin has. `info` shows the hooks of every source.
+- [x] **HSRC-01**: A plugin whose `plugin.json` declares `hooks` as a path, an inline object, or an array of either installs with those hooks. They run together with the hooks of `hooks/hooks.json`: the default file first, then what the manifest declares, in order, for each event. The plugin is no longer `partially-available` with `{unsupported hooks}` for this field (amends D-CF5-20).
+- [x] **HSRC-02**: A manifest path that names `hooks/hooks.json` loads that file once (D-CF5-27 holds). A hooks file that a path names and that lacks the `hooks` wrapper fails as in Claude Code. A path that leaves the plugin root is refused (NFR-10).
+- [x] **HSRC-03**: With a `plugin.json` present, inline `hooks` in the marketplace entry replace, for each event the entry declares, the matchers of every other source, `hooks/hooks.json` included. Events that only the manifest or `hooks/hooks.json` declares keep theirs.
+- [x] **HSRC-04**: With no `plugin.json`, the marketplace entry is the manifest: its inline `hooks` are the plugin's hooks, and the hooks of `hooks/hooks.json` do not load. A path or array form in an entry, and an entry with `strict: false` that declares components beside a `plugin.json`, are reported with Claude Code's reason and run no hooks from the refused source.
+- [x] **HSRC-05**: Install, update, reinstall, enable, and `info` read one composed hooks value, so they agree on which hooks a plugin has. `info` shows the hooks of every source.
 - [ ] **HSRC-06**: A plugin that an earlier release installed without its declared hooks gets them through a documented command. Which command (an update, a reinstall, or `reset` after a generation change under GEN-01) is per discuss.
 
 ### Hook matchers (HMAT)
@@ -123,11 +123,11 @@ Filled by the roadmap.
 
 | Requirement | Phase | Status |
 | --- | --- | --- |
-| HSRC-01 | Phase 2 | Pending |
-| HSRC-02 | Phase 2 | Pending |
-| HSRC-03 | Phase 2 | Pending |
-| HSRC-04 | Phase 2 | Pending |
-| HSRC-05 | Phase 2 | Pending |
+| HSRC-01 | Phase 2 | Complete |
+| HSRC-02 | Phase 2 | Complete |
+| HSRC-03 | Phase 2 | Complete |
+| HSRC-04 | Phase 2 | Complete |
+| HSRC-05 | Phase 2 | Complete |
 | HSRC-06 | Phase 17 | Pending |
 | HMAT-01 | Phase 4 | Pending |
 | HMAT-02 | Phase 4 | Pending |
