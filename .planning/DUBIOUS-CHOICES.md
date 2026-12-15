@@ -1204,3 +1204,37 @@ this log.
 
 The roadmap set no research flag. The plans change different files,
 so they run one after another with one full check at the end.
+
+### P4-DC-04: three more decision rows, for the Phase 2 answers
+
+The planner found that the Phase 2 answers had no rows in PROJECT.md.
+It adds D-PS-07 (the row grammar and the JSON form), D-PS-08 (the
+wording of a search with no match), and D-PS-09 (how an unreadable
+catalog is reported). D-PS-07 records the JSON form of P2-DC-19 as a
+decision.
+
+### P4-DC-05 (Medium, open): D-PS-05 narrows what SPD-01 promises
+
+SPD-01 says the search composes rows only for the rows it shows. With
+`--available`, `--unavailable`, `--partial`, or `--remote` it composes
+every match (P3-DC-03). The new row D-PS-05 says so. REQUIREMENTS.md
+keeps its wording; change it if you want the two to agree.
+
+### P4-DC-06: the README names the default limit as a number
+
+The readme skill says to avoid counts that can go stale. The context
+asked for the default of 20, so the README states it. A catalog
+fixture guards the number in the `help search` text, not in the
+README.
+
+### P4-DC-07: the catalog's help text is a copy
+
+The text of `help search` is private to the help handler. The catalog
+fixture holds a copy, and a check compares each line with `help.ts`.
+
+### P4-DC-08: three untrue statements in the output catalog are listed, not fixed
+
+They are older than this milestone: one signature in the usage-errors
+part lacks an argument, one generic usage block is printed by no code,
+and one list of commands that share the parser leaves out `search`.
+The plan check judges whether this phase fixes the third.
