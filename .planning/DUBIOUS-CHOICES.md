@@ -1183,3 +1183,24 @@ now 89 ms (budget 300). The last one-line fix was not measured again.
 No separate validation agent ran for Phase 3. I marked each row green
 from the executors' reports, the review, and the full check, as in
 Phase 2.
+
+## Phase 4 (Documentation)
+
+### P4-DC-01 (Low, open): the CHANGELOG entry has a placeholder for the pull request number
+
+Every CHANGELOG entry ends with its pull request number. No pull
+request exists yet, so the entry ends with `(#PR)`. Replace it when
+the pull request is opened.
+
+### P4-DC-02: the Phase 3 answers become decision rows
+
+PROJECT.md gets rows D-PS-04 (the default limit of 20 and the `not
+shown` wording), D-PS-05 (a status filter makes the search read every
+match), and D-PS-06 (the time budgets and how they are measured). Each
+row says the autonomous run made the decision and names its entry in
+this log.
+
+### P4-DC-03: no research step, and one wave
+
+The roadmap set no research flag. The plans change different files,
+so they run one after another with one full check at the end.

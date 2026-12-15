@@ -27,13 +27,13 @@ See: .planning/PROJECT.md (updated 2026-12-13 when the plugin-search milestone s
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone plugin-search, Phase 4 (Documentation): ready to discuss
+**Current focus:** Milestone plugin-search, Phase 4 (Documentation): context gathered, ready for planning
 
 ## Current Position
 
 Phase: 4 of 4 (Documentation)
 Plan: Not started
-Status: Ready to discuss
+Status: Ready to plan
 Last activity: 2026-12-14 — Phase 3 (Filters, Limit, and Speed) complete: 7 plans, 2 code review passes, security audit, verification passed
 
 Progress: [████████░░] 75%
