@@ -72,18 +72,20 @@ interface SwitchView {
   readonly now: number;
 }
 
-// The clock and the environment of a switch. `clock` gives the time in
-// milliseconds since the epoch, and `env` names the cache retention.
-interface SwitchSurroundings {
-  readonly clock: () => number;
-  readonly env: Readonly<Record<string, string | undefined>>;
-}
-
-// The surroundings that `options` names, defaulted to the process's own.
-function surroundingsOf(options: {
+/**
+ * The clock and the environment of a switch, each defaulted to the process's
+ * own. `clock` gives the time in milliseconds since the epoch, and `env` names
+ * the cache retention.
+ */
+export interface ModelSwitchOptions {
   readonly clock?: () => number;
   readonly env?: Readonly<Record<string, string | undefined>>;
-}): SwitchSurroundings {
+}
+
+type SwitchSurroundings = Required<ModelSwitchOptions>;
+
+// The surroundings that `options` names, defaulted to the process's own.
+function surroundingsOf(options: ModelSwitchOptions): SwitchSurroundings {
   return { clock: options.clock ?? Date.now, env: options.env ?? process.env };
 }
 
@@ -248,19 +250,13 @@ function startModelSwitchHooks(
 /**
  * The `model_select` handler of one bridge generation: it starts the
  * PostModelSwitch hooks of a switch and returns before they finish.
- * `options.clock` gives the time of the switch in milliseconds since the
- * epoch, and `options.env` names the cache retention; they default to the
- * process's clock and environment.
  */
 export function modelSelectHandlerFor(
   pi: ExtensionAPI,
   runtime: HooksRuntime,
   capturedGeneration: number,
   executor?: HookExecutor,
-  options: {
-    readonly clock?: () => number;
-    readonly env?: Readonly<Record<string, string | undefined>>;
-  } = {},
+  options: ModelSwitchOptions = {},
 ): (event: ModelSelectEvent, ctx: ExtensionContext) => void {
   return (event, ctx) => {
     if (capturedGeneration !== runtime.currentGeneration()) {
@@ -280,17 +276,14 @@ export function modelSelectHandlerFor(
  * handler calls after the SessionStart hooks of a resumed session: it starts
  * the PostModelSwitch hooks with source `resume` when the restored model
  * differs from the model a fresh start uses, and returns before they finish
- * (HEVT-01, D-RG3-04). `options` is as for `modelSelectHandlerFor`.
+ * (HEVT-01, D-RG3-04).
  */
 export function resumeModelSwitchFor(
   pi: ExtensionAPI,
   runtime: HooksRuntime,
   capturedGeneration: number,
   executor?: HookExecutor,
-  options: {
-    readonly clock?: () => number;
-    readonly env?: Readonly<Record<string, string | undefined>>;
-  } = {},
+  options: ModelSwitchOptions = {},
 ): (ctx: ExtensionContext) => void {
   return (ctx) => {
     if (capturedGeneration !== runtime.currentGeneration()) {
