@@ -295,6 +295,45 @@ describe("promptCacheWarm", () => {
     assert.strictEqual(warm, true);
   });
 
+  test("is left out when the last answer's timestamp does not parse", () => {
+    // act
+    const warm = promptCacheWarm(
+      [answer("anthropic", "claude-opus-4-6", "not a time")],
+      OPUS,
+      "short",
+      ANSWERED_MS,
+    );
+
+    // assert
+    assert.strictEqual(warm, undefined);
+  });
+
+  test("is left out when the last answer's timestamp lies in the future", () => {
+    // act
+    const warm = promptCacheWarm(
+      [answer("anthropic", "claude-opus-4-6")],
+      OPUS,
+      "short",
+      ANSWERED_MS - 1,
+    );
+
+    // assert
+    assert.strictEqual(warm, undefined);
+  });
+
+  test("is warm when the last answer is from the same millisecond", () => {
+    // act
+    const warm = promptCacheWarm(
+      [answer("anthropic", "claude-opus-4-6")],
+      OPUS,
+      "short",
+      ANSWERED_MS,
+    );
+
+    // assert
+    assert.strictEqual(warm, true);
+  });
+
   test("is cold when the branch is empty", () => {
     // act
     const warm = promptCacheWarm([], OPUS, "short", ANSWERED_MS);

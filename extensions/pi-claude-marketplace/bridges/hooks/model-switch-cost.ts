@@ -116,8 +116,10 @@ function touchesCache(
  * The `prompt_cache_warm` of a switch from `model`: true when its latest
  * answer or cache warming request in `branch` is younger than its cache
  * lifetime at `retention`, and false when it is as old or older or when
- * `branch` holds none. It is left out when there is no previous model or its
- * lifetime is unknown. `now` is in milliseconds since the epoch.
+ * `branch` holds none. It is left out when there is no previous model, when
+ * its lifetime is unknown, or when the age of its latest touch is unknown: a
+ * timestamp that does not parse, or one after `now` (D-RG3-03). `now` is in
+ * milliseconds since the epoch.
  */
 export function promptCacheWarm(
   branch: ReturnType<ExtensionContext["sessionManager"]["getBranch"]>,
@@ -131,5 +133,14 @@ export function promptCacheWarm(
   }
 
   const touch = [...branch].reverse().find((entry) => touchesCache(entry, model));
-  return touch !== undefined && now - Date.parse(touch.timestamp) < seconds * 1000;
+  if (touch === undefined) {
+    return false;
+  }
+
+  const age = now - Date.parse(touch.timestamp);
+  if (!Number.isFinite(age) || age < 0) {
+    return undefined;
+  }
+
+  return age < seconds * 1000;
 }
