@@ -1,264 +1,201 @@
 ---
 phase: 02-hook-sources
-reviewed: 2026-12-15T08:05:24Z
+reviewed: 2026-12-15T09:12:06Z
 depth: standard
-iteration: 1
-files_reviewed: 62
+iteration: 2
+files_reviewed: 23
 files_reviewed_list:
-  - docs/competitive-analysis/pi-code-areas.md
+  - .planning/BACKLOG.md
+  - .planning/phases/02-hook-sources/02-REVIEW-FIX.md
   - docs/hooks-compatibility.md
   - docs/output-catalog.md
-  - docs/prd/parity-gaps-prd.md
-  - docs/prd/pi-claude-marketplace-prd.md
-  - docs/research/claude-hook-sources.md
-  - docs/research/parity-gaps/hooks.md
   - extensions/pi-claude-marketplace/bridges/hooks/stage.ts
   - extensions/pi-claude-marketplace/domain/components/hooks.ts
   - extensions/pi-claude-marketplace/domain/hooks-composition.ts
   - extensions/pi-claude-marketplace/domain/hooks-resolution.ts
-  - extensions/pi-claude-marketplace/domain/manifest.ts
   - extensions/pi-claude-marketplace/domain/plugin-resolver.ts
   - extensions/pi-claude-marketplace/domain/resolver-types.ts
-  - extensions/pi-claude-marketplace/domain/unsupported-components.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin/info.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/install-cascade.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-ledger.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-results.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/shared.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts
-  - extensions/pi-claude-marketplace/shared/concerns/hooks.ts
-  - extensions/pi-claude-marketplace/shared/probe-classifiers.ts
-  - features/hook/configuration.feature
+  - features/hook/handler-types.feature
   - features/hook/sources.feature
-  - features/lib/hook-files.ts
-  - features/lib/mcp-server-files.ts
-  - features/lib/published-marketplace.ts
-  - features/mcp-server/invalid-configs.feature
-  - features/mcp-server/sources.feature
-  - features/plugin/install-dependencies.feature
-  - features/step_definitions/hook/sources.steps.ts
-  - features/step_definitions/mcp-server/sources.steps.ts
-  - features/step_definitions/plugin/publishing.steps.ts
+  - features/skill/root-source-entries.feature
   - test/architecture/catalog-uat/catalog-contract.test.ts
   - test/architecture/catalog-uat/catalog-parser.test.ts
   - test/architecture/catalog-uat/catalog-wire.test.ts
   - test/architecture/catalog-uat/fixtures/plugin-info.ts
-  - test/architecture/cross-surface-reason-parity.test.ts
-  - test/architecture/hooks-foundation.test.ts
-  - test/bridges/hooks/index.test.ts
-  - test/bridges/hooks/stage.test.ts
   - test/domain/components/hooks.test.ts
   - test/domain/hooks-composition.test.ts
   - test/domain/hooks-resolution.test.ts
   - test/domain/plugin-resolver.test.ts
-  - test/orchestrators/plugin/enable-disable.test.ts
   - test/orchestrators/plugin/info.test.ts
-  - test/orchestrators/plugin/install-cascade.test.ts
-  - test/orchestrators/plugin/install-flow-ledger.test.ts
-  - test/orchestrators/plugin/install-flow-results.test.ts
-  - test/orchestrators/plugin/install-outcome.test.ts
-  - test/orchestrators/plugin/install.messaging.test.ts
-  - test/orchestrators/plugin/list-flow.test.ts
-  - test/orchestrators/plugin/reinstall-flow.test.ts
-  - test/orchestrators/plugin/shared.test.ts
-  - test/orchestrators/plugin/update-flow.test.ts
-  - test/orchestrators/plugin/update-swap.test.ts
-  - test/shared/probe-classifiers.test.ts
 findings:
   critical: 0
-  warning: 4
-  info: 5
-  total: 9
+  warning: 3
+  info: 2
+  total: 5
   necessity: 0
 status: issues_found
 ---
 
-# Phase 2: Code Review Report
+# Phase 2: Code Review Report (iteration 2)
 
-**Reviewed:** 2026-12-15T08:05:24Z
+**Reviewed:** 2026-12-15T09:12:06Z
 **Depth:** standard
-**Files Reviewed:** 62
+**Files Reviewed:** 23
 **Status:** issues_found
 
 ## Summary
 
-I reviewed the change `1c822565..HEAD` on `features/runtime-gaps`: the hook composer (`domain/hooks-composition.ts`), the split of `parseHooksValue` out of `parseHooksConfig`, the resolver fields (`hooksValue`, `hooksDeclaredEvents`, `hooksNamedFiles`, `hooksEntryFormRefused`, `refusal`), the `strict: false` preflight, the reason classifiers, the router fills from the staged copy (`stagedHooksPath`), `info`, the stage-time named-file check, the cucumber harness and scenarios, and the unit tests. I checked the code against `02-CONTEXT.md` and `02-UPSTREAM-PROBE.md`, and I ran one throwaway probe of `composeHooks` on edge inputs: nested arrays, numbers, booleans, a blank path, and `.`.
+I reviewed the fixes to the iteration 1 findings: `git diff da475565..HEAD`, 7 commits and 23 files. I checked each claim in 02-REVIEW-FIX.md against the code. I did not take the report's word for any of them.
+
+How I checked:
+
+- **Probe scripts.** Three probe scripts under the scratchpad, run with `node --import scripts/isolated-pi-home.mjs`. They called `composeHooks` and `parseHooksValue` with in-memory and real temporary trees, and ran `redactAbsolutePaths` on each refusal.
+- **Redaction surfaces.** I read every redaction site that the IN-03 question names, and the row builders that hold a resolver error as a cause.
+- **Upstream text.** I matched the D-CF5-27 debug sentence against the Claude Code 2.1.346 binary. It is the same: `names the standard hooks/hooks.json, which loads on its own; loaded once`.
+
+I ran no cucumber, no `npm run check`, and no unit test file.
 
 What holds:
 
-- **Order.** The composition order matches the probe: standard file, then each manifest element in order, then the entry's per-event replacement, where `[]` clears an event and `{}` changes nothing.
-- **No `plugin.json`.** The rule is implemented, and the standard file is still read.
-- **D-CF5-27 skip.** A manifest path that names `hooks/hooks.json` is skipped under any `path.resolve` spelling.
-- **`strict: false` conflict.** It checks the six keys as own properties, needs `=== false`, and counts an empty value. Both classifiers check it before every substring arm.
-- **Event maps.** They go through `Map` and `Object.fromEntries`, so `__proto__` stays an own key and drops as an unknown event.
-- **Removed names.** No reader still joins `pluginRoot` with a hooks path. `hooksConfigPath` and `standardFileRead` are gone, and so is every removed function name.
-- **Generation.** `persistence/state-io.ts` is unchanged, so `STATE_SCHEMA_VERSION` stays 4.
-- **Unit tests.** They use `withHermeticHome`, `withTempScopes`, or `os.tmpdir()`. None touches the real home directory.
-- **Recorded divergences.** I did not report any divergence that 02-CONTEXT.md or the BACKLOG entries record.
+- **WR-01.** The flag is on the unavailable arm. All three unavailable stand-ins in info carry it: the path source (`info.ts:2431`), the installed row (`info.ts:2889`), and the warm git row (`info.ts:3171`). The catalog pins moved by one in all four places. Nothing saves the field: `hooksEntryFormRefused` appears only in the resolver, the resolver types, and info.
+- **WR-03, WR-04, IN-01, IN-04.** Fixed as claimed. The WR-03 scenario now fails if `hasManifest` is wired wrong: the run table is an exact match, and `f-pre` would add a `PreToolUse` row.
+- **IN-05.** The early skip is safe. It takes `./hooks/hooks.json/`, `hooks//hooks.json`, `./hooks/./hooks.json`, and `../<plugin>/hooks/hooks.json` (probe). Each of these spellings also took the skip before the fix: the lexical containment check passed and then the standard-file check matched. So the only change is for a link inside the plugin, which is what the fix intended. A path that leaves the plugin and comes back loads nothing extra, because the standard file loads once anyway. An absolute path is still refused. A different case does not take the skip, which BACKLOG HOOKSRCCASE-01 records.
+- **WR-02, inline sources.** These are fixed. No classifier, debug consumer, or catalog fixture reads the old `/pointer` text. The remaining `/description: expected array` and `/hooks expected object` strings in `test/architecture/cross-surface-reason-parity.test.ts` and `install.messaging.test.ts` are made-up notes for the classifiers, which read only the `malformed hooks.json:` prefix. `<root>` appears only for a file. An inline root failure reads `hooks.0: must be object` or `marketplace entry hooks: must be object`, which is correct. `redactAbsolutePaths` no longer cuts a location, because a dotted location has no `/`.
+- **WR-02, side effects.** A plugin that is unavailable for another reason, with a healthy `hooks/hooks.json`, gets no hooks note: the composer sets `hooksRefusal` only when a hooks source fails. `list` and the row reasons do not change, because every note still starts with `malformed hooks.json:`.
 
 What is wrong:
 
-- **WR-01.** One refused case shows no Claude Code note in `info`: the entry path or array form on a plugin that has nothing else to install.
-- **WR-02.** The refusal text for an inline source names a file that does not exist and gives no element index.
-- **WR-03.** The cucumber scenario for the no-`plugin.json` rule cannot tell that rule from the entry's per-event replace.
-- **WR-04.** Several comments this phase left behind now describe the old single-file reader.
-
-I found no Critical defect.
+1. **Named-file reasons (WR-01).** The WR-02 fix names inline sources only. A file that a manifest path names, and that fails the schema or is not JSON, still gets a reason that names `hooks.json` or nothing. The new comments and both docs say that every reason names its source.
+2. **IN-03 (WR-02).** The fixer skipped IN-03 because every row cause goes through `redactCauseChain`. That is not true. The direct `enable` row shows the resolver's reasons as its cause, and it removes no path. This is my answer to the coordinator's question.
+3. **Control characters (WR-03).** The refusal reaches `info` with control characters intact. WR-02 added the standard file's JSON parser text and its raw event keys to this surface.
 
 ## Warnings
 
-### WR-01: The entry path or array form shows no note when the plugin has nothing else to install
+### WR-01: A named hooks file that fails the schema or is not JSON still gets a reason that does not name it
 
-**File:** `extensions/pi-claude-marketplace/domain/plugin-resolver.ts:1031`, `extensions/pi-claude-marketplace/orchestrators/plugin/info.ts:2373-2380`
-**Issue:**
+**File:** `extensions/pi-claude-marketplace/domain/components/hooks.ts:180-191`, `extensions/pi-claude-marketplace/domain/hooks-composition.ts:202-206`, `extensions/pi-claude-marketplace/domain/hooks-resolution.ts:28-33`, `docs/hooks-compatibility.md:628`, `docs/output-catalog.md:3369`
 
-- **What the decision says.** 02-CONTEXT.md ("A source that is refused", first bullet, and "What the user sees") says Claude Code's sentence for the entry's path or array form reaches the user as an `info` `note:` line.
-- **What the code does.** `hooksEntryFormRefused` rides only on the materializable arms (`materializableFields`). Take a plugin whose only declared component is an entry `hooks: "./x.json"`: no `hooks/hooks.json`, and no skills or other components. It resolves through the D-NSC-01 branch, `unavailable(name, unsupportedKindNotes(partial), partial)`. That arm carries `hooksDeclaredEvents` and `refusal` only, so the flag is lost.
-- **Result in `info`.** `unavailableHookFields` sets `lenientHooksFile`, and `previewFileAdvisories` never sees `hooksEntryFormRefused`. `info` shows `(unavailable) {unsupported hooks}` with no explanation.
-- **Proof.** The resolver test at `test/domain/plugin-resolver.test.ts:775-789` pins this arm as `{ state, installable, name, notes: ["contains hooks"] }`.
+**Issue:** `hookValidationReason` words every non-inline failure as `hooks.json failed schema validation: <location>`. `loadNamedFile` passes `(message) => message`, so a JSON failure gives V8's bare text. The probe used `plugin.json` with `"hooks": "./extra/lib.json"`:
 
-So the one refused case that D-CF5-20 still covers gets its sentence only when the plugin also has something installable.
+| `extra/lib.json` holds | `refusal` (the first `note:` in info) |
+| --- | --- |
+| `{"hooks":{"Stop":"x"}}` | `hooks.json failed schema validation: Stop: must be array` |
+| `not-json` | `Unexpected token 'o', "not-json" is not valid JSON` |
+| a command handler with no `command` | `hooks.json failed schema validation: Stop.0.hooks.0: must match "then" schema` |
 
-**Fix:**
+Three problems follow:
 
-1. Carry the flag on the unavailable arm, and read it in each unavailable stand-in.
+- **Wrong file.** The first and third rows match a broken `hooks/hooks.json` byte for byte, so the user looks in the wrong file. The plugin may have no `hooks/hooks.json` at all.
+- **Wrong location.** The location also leaves out the file's own `hooks.` key, because the check runs on the unwrapped value.
+- **No source.** The second row names no source.
 
-   ```ts
-   // resolver-types.ts, ResolvedPluginUnavailableSchema
-   hooksEntryFormRefused: Type.TOptional<Type.TLiteral<true>>;
+This iteration's text states the opposite:
 
-   // plugin-resolver.ts, unavailable() extras
-   ...(extras?.hooksEntryFormRefused === true && { hooksEntryFormRefused: true }),
+- The `hooksRefusal` comment says "It names the source: `hooks/hooks.json`, a file that a manifest path names, ...".
+- `docs/hooks-compatibility.md` says "the reason names the source ... A broken `hooks/hooks.json` gives a reason that starts with `hooks.json`".
+- `docs/output-catalog.md` says "it names the source".
 
-   // info.ts, unavailableHookFields and nonInstallablePathFacts
-   ...(resolved.hooksEntryFormRefused === true && { hooksEntryFormRefused: true }),
-   ```
+**Fix:** Name the file as the manifest writes it in the named-file reasons, the same way the `Path not found` and `Path escapes` reasons already do. Keep the `malformed hooks.json:` note prefix. For example:
 
-2. Add `hooksEntryFormRefused` to `ResolvedHookFields`.
-3. Add an `info` unit case, and a scenario whose plugin has only an entry hooks path.
+```ts
+// hooks-composition.ts, loadNamedFile
+const parsed = parseFileText(
+  text,
+  "named-file",
+  (message) => `${raw}: ${message}`,
+  context.debug,
+  (reason) => `${raw}: ${reason}`, // schema reasons, located from the file root: hooks.Stop
+);
+```
 
-### WR-02: The refusal of an inline source names `hooks.json` and gives no element index
+If `parseHooksValue` gives a located reason for the `named-file` form, the location should start at the file root (`hooks.Stop`), as in Claude Code. Add a composer case and an info case for a named file that fails the schema. If the reason stays as it is, correct the comment and the two docs instead.
 
-**File:** `extensions/pi-claude-marketplace/domain/hooks-composition.ts:238-241,305-306`, `extensions/pi-claude-marketplace/domain/components/hooks.ts:316-320`
-**Issue:**
+### WR-02: The IN-03 skip rests on a false claim: the `enable` row shows the resolver's reasons with no path removed
 
-- **Where the text comes from.** `parseHooksValue` always words a schema failure as `hooks.json failed schema validation: <instancePath>: <message>`. The composer copies it into `refusal` for a refused inline element of `plugin.json` and for a refused inline `hooks` object of the marketplace entry. `info` then shows it as the first `note:` line.
-- **What the probe gave.** A manifest `hooks: [{ SessionStart: [[...]] }]` gave `hooks.json failed schema validation: /SessionStart/0: must be object`. A manifest `hooks: [[]]` or an entry `hooks: 5` gave `hooks.json failed schema validation: <root>: must be object`.
-- **What the user sees.** The plugin may have no `hooks.json` at all, and the note does not say which array element or which file is wrong. Claude Code words the same defect as `hooks.0.SessionStart: ...` (probe section 3).
-- **Inconsistent with the standard file.** A malformed `hooks/hooks.json` itself gets no `refusal` and no note. So the one source that is named `hooks.json` is the one that shows no note.
-- **Comment.** The field comment on `hooksRefusal` (`hooks-resolution.ts:28-33`) says it holds "Claude Code's reason for a manifest hooks element". It also holds the entry's schema failure, which is neither a manifest element nor Claude Code's text.
+**File:** `extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts:3340-3370` (`enableFailedRow`, `cause: outcome.cause`), `:3102-3108`; `extensions/pi-claude-marketplace/shared/notification-resolve.ts:594-599`
 
-**Fix:**
+**Issue:** 02-REVIEW-FIX.md skips IN-03 because "every row cause is rebuilt through `redactCauseChain`". It cites `dependency-move.ts:423`, `install.messaging.ts:384`, and `reconcile/apply-outcomes.ts`. Those three sites do redact. The direct `enable` row does not:
 
-- Keep the `malformed hooks.json:` prefix on `note`, because both classifiers read it.
-- Word `refusal` by its source, for example `hooks.<index><instancePath>: <message>` for a manifest array element (and `hooks<instancePath>` for a lone object), and `marketplace entry hooks<instancePath>: <message>` for the entry.
-- One way: pass a label to a small wrapper in the composer instead of reusing `checked.reason` verbatim.
-- Update the `hooksRefusal` comment, and add `info` cases for an inline manifest element and for an entry object.
+- **How the path gets in.** Enabling a disabled plugin rebuilds it through `runInstallLedger`, and that path runs `requireInstallable(..., "install")`. A refused hooks source therefore throws `PluginShapeError` (`not-installable`, not partialable). Its message joins the resolver notes.
+- **Why the brace is empty.** `enableFailureReasons` returns `[]` for that shape. The comment at `enable-disable.messaging.ts:279` says so: "surfacing the cause via the 4-space-indent trailer".
+- **Why nothing redacts it.** `enableFailedRow` sets `cause: outcome.cause` raw. `resolveFailure` runs only `serializeCauseChain`, which removes credentials and leaves paths. Nothing in `notification-resolve.ts` or `notification-present.ts` redacts a `PluginFailedMessage` cause.
+- **What the user sees.** The existing test `WR-02: an enable whose persisted installable gate is stale ...` (`test/orchestrators/plugin/enable-disable.test.ts:3461`) pins exactly this shape: `cause: Plugin "foo-plugin" is not installable: contains lspServers`. With `"hooks": "/opt/author/x.json"` in the plugin's `plugin.json`, the same row reads `cause: Plugin "p" is not installable: malformed hooks.json: Path escapes plugin directory: /opt/author/x.json (hooks)`. `info` reduces that path to `x.json` (T-02-13).
+- **A path of the user's machine.** The same trailer also shows `source dir does not exist: <pluginRoot>` (`plugin-resolver.ts:710`) for a missing clone. That note is the user's own absolute path. It is older than this phase, and the D-07 and T-55-02-02 policy covers it.
+- **The orchestrated path.** The typed result at `enable-disable.ts:3106` carries `cause: errorMessage(outcome.cause)`, also unredacted. Import redacts the partials it renders. I did not trace whether it renders this string.
 
-### WR-03: The no-`plugin.json` scenario cannot tell HSRC-04 from HSRC-03
+What I checked and found safe:
 
-**File:** `features/hook/sources.feature:461-483`
-**Issue:**
+- **`update`.** Preflight's `candidateFailure` catches every resolver error. A `no-longer-installable` skip keeps its message only in `notes`, and the update row shows `notes` only for `dependents constrain`. Its raw-cause branches (`update-flow.ts:1100`, `:1315`) cannot receive this error.
+- **`install`.** It gives an entity row with closed reasons and no cause.
+- **`reinstall`.** It shows a cause only for layer refusals, a held lock, and unreadable declarations (`isRenderedCause`).
+- **`import`.** It rebuilds the message from the narrowed reason tokens.
+- **Dependency moves and `apply`.** They go through `redactCauseChain`.
+- **JSON mode.** It carries the same serialized cause as text mode, so it shares the `enable` gap and has no other.
 
-- **The scenario.** "A plugin with no plugin.json runs the hooks its marketplace entry declares" gives `hooks/hooks.json` one `UserPromptSubmit` hook (`f-guard`) and gives the entry one `UserPromptSubmit` hook (`e-guard`).
-- **What the rule adds.** HSRC-04 differs from the per-event replace of HSRC-03 in one way: with no `plugin.json`, the events the entry does not name are dropped too (probe section 5: "The hooks of F did not run, even for events the entry does not name").
-- **The gap.** Both files hook only the one event, so a plausible wrong implementation passes. For example, `applyEntryEvents(..., hasManifest)` always called with `true` still runs only `e-guard`.
-- **Where it is covered.** The behavior is covered only by the unit case `HSRC-04: with no plugin.json, the entry's hooks are the plugin's hooks...` in `test/domain/hooks-composition.test.ts:737`.
-- **Why that is not enough.** 02-CONTEXT.md lists "an entry with no `plugin.json`" among the scenarios that must each fail without the change. The cucumber skill requires a user-visible behavior to be a scenario that a wrong implementation fails.
+**Fix:** Redact the `enable` row's cause the way install does with `installDisplayCause`:
 
-**Fix:** Give `hooks/hooks.json` a second event that the entry does not name, such as a `PreToolUse` `Bash` `f-pre` hook. Then have the scripted model call `bash`, and assert with `the hooks record these runs in any order:` that only `e-guard` runs. Or add an `info` scenario that shows the hooks line holds only the entry's event.
+```ts
+// enable-disable.ts, enableFailedRow
+cause: redactCauseChain(outcome.cause),
+```
 
-### WR-04: Comments describe the single-file reader that this phase removed
+Do the same for the typed result's `cause` string. Or redact once where `PluginShapeError` builds its message. Add an `enable` test whose plugin's `plugin.json` names an absolute hooks path, and assert that the cause shows `x.json`.
 
-**File:**
+### WR-03: The hooks refusal reaches `info` with raw control characters, now including text from `hooks/hooks.json`
 
-- `extensions/pi-claude-marketplace/domain/plugin-resolver.ts:23-30`
-- `extensions/pi-claude-marketplace/domain/components/hooks.ts:3-8`, `:361-365`
-- `extensions/pi-claude-marketplace/bridges/hooks/stage.ts:36-49`
+**File:** `extensions/pi-claude-marketplace/orchestrators/plugin/info.ts:1094`, `extensions/pi-claude-marketplace/shared/notification-grammar.ts:1019-1021`, `extensions/pi-claude-marketplace/domain/hooks-composition.ts:103-106`
 
-**Issue:** Each comment states something that is no longer true:
+**Issue:** `previewFileAdvisories` passes the refusal through `redactAbsolutePaths` only. The renderer writes `    note: ${note}`, and `redactPluginInfo` removes credentials only. In the same list, a refused skill path goes through `forMessage`, which escapes `\p{Cc}` and `\p{Cf}` (`component-paths.ts:96`). The hooks refusal does not. The probe showed what passes through unchanged:
 
-- **`plugin-resolver.ts:23-30`.** The header says "the discovery path is the convention file `<pluginRoot>/hooks/hooks.json`, parsed through `parseHooksConfig`". The resolver now composes three sources through `composeHooks` and `parseHooksValue`, and it never calls `parseHooksConfig`.
-- **`components/hooks.ts:3-8`.** The file header says `parseHooksConfig` is "Consumed by `domain/plugin-resolver.ts`". Its only callers are now the two sites in `bridges/hooks/event-router.ts`.
-- **`components/hooks.ts:361-365`.** The `skipIfMap` JSDoc names "callers that only need the installable verdict (resolver `list`/`info` probe)". No such caller exists any more. BACKLOG HOOKSKIPIFMAP-01 records the dead option, but not the false comment.
-- **`stage.ts:36-49`.** The `hookConfigPathFor` JSDoc lists the read sites that "compose the same one-line join inline": `event-router.ts` and "the summary read in `orchestrators/plugin/info.ts`". It ends "The three stay in step". `info.ts` does not read the staged copy. This phase added a new read site with the same join, `stagedHooksPath` in `orchestrators/plugin/shared.ts:237-242`, and the comment does not name it.
+- **Event keys.** A `hooks/hooks.json` of `{"hooks":{"\u001b[2J\u001b[31mX":5}}` gives `hooks.json failed schema validation: \u001b[2J\u001b[31mX: must be array`. The escape sequences reach the terminal and can clear the screen or recolor text. WR-02 made this text an `info` note for the first time. In iteration 1, the standard file's refusal was not shown.
+- **JSON parser text.** `{"hooks": tru` followed by a newline and `  ✓ fake-row v9 (installed)` gives `hooks.json is not valid JSON: Unexpected token '\n', ..."ooks": tru\n  ✓ fake-...`. V8 quotes a window of the file with its line breaks, so a plugin can start a new line in `info` output that looks like a row. This text is also new to `info` in this iteration.
+- **Manifest paths.** `"hooks": "./a\n    note: fake.json"` gives `Path not found: ./a\n    note: fake.json (hooks)`, which forges a `note:` line. This surface dates from iteration 1, where I did not report it.
 
-The typescript-style rules class comment findings as Warning.
+The plugin's files are untrusted input. The rest of the extension escapes control characters in author text before showing it: `forMessage`, `terminalSafeHookNotice`, and `compactOutput`.
 
-**Fix:** Rewrite the three passages as present-tense facts:
+**Fix:** Escape the refusal where info shows it, as for the skill paths:
 
-- The resolver composes the hooks of every source through `domain/hooks-composition.ts`.
-- `parseHooksConfig` serves the event router's load of the staged copy.
-- The bridge's write path and its readers are `event-router.ts` and `orchestrators/plugin/shared.ts::stagedHooksPath`.
+```ts
+...(resolved.refusal === undefined ? [] : [forMessage(redactAbsolutePaths(resolved.refusal))]),
+```
 
-Drop the `info.ts` claim and the count. Fix the `skipIfMap` sentence now, or point it at HOOKSKIPIFMAP-01.
+Or escape in `refused()` for the `refusal` and `note` fields, and keep the raw text for the debug line, which `hookDebugLog` already makes safe. Add an info case with an escape sequence in an event key, and one with a line break in a manifest path.
 
 ## Info
 
-### IN-01: The resolve-time containment check and the read of a named file are separate steps
+### IN-01: The dotted location keeps JSON Pointer escapes
 
-**File:** `extensions/pi-claude-marketplace/domain/hooks-composition.ts:150-197`, `extensions/pi-claude-marketplace/bridges/hooks/stage.ts:244-253`
-**Issue:**
+**File:** `extensions/pi-claude-marketplace/domain/components/hooks.ts:187`
 
-- **The gap.** `containedNamedPath` runs `assertPathInside`, which refuses links. Then `loadNamedFile` calls `statKind`, which is `stat` and follows links, and then `readFileText`, which also follows links. A path segment swapped for a link between the check and the read is read through the link.
-- **What the stage check covers.** The stage-time `assertNamedFilesContained` checks the path again, but the staged bytes are the in-memory value from the resolve-time read. So the stage check cannot catch a swap that happened before the read and was undone after it. It also refuses a later swap that changed nothing that is staged.
-- **Risk.** It is low, because the plugin tree is the user's own clone or directory. But the stage check reads as a guard on the staged content, and it is not one.
+**Issue:** `first.instancePath.replaceAll("/", ".")` turns the pointer into dots, but it does not decode `~1` (`/`) or `~0` (`~`) in a segment. The probe used an event key `a/b~c` with a bad value and got `hooks.a~1b~0c: must be array`. Claude Code joins the raw keys and shows `hooks.a/b~c`. 02-REVIEW-FIX.md mentions this choice, but no decision records it.
 
-**Fix:** Do one of these:
+**Fix:** `instancePath.split("/").slice(1).map((s) => s.replaceAll("~1", "/").replaceAll("~0", "~")).join(".")`, with the empty-root case kept. Or record the choice beside HOOKSRCCASE-01.
 
-- Read the named file through a handle: open with `O_NOFOLLOW` and compare `fstat` with the `lstat` of the checked path.
-- Document in `assertNamedFilesContained` that it is a path-shape recheck (defense in depth, NFR-10) and does not cover the bytes read at resolve time.
+### IN-02: No test covers the entry-form note on the warm git stand-in
 
-### IN-02: A duplicate file is detected by exact path text, so a case-insensitive filesystem loads one file twice
+**File:** `extensions/pi-claude-marketplace/orchestrators/plugin/info.ts:3160-3172`, `test/orchestrators/plugin/info.test.ts:11798-11853`
 
-**File:** `extensions/pi-claude-marketplace/domain/hooks-composition.ts:162-184`
-**Issue:**
+**Issue:** Commit 052c6a9c says the flag reaches "not installed, installed, and warm git". The new info tests cover the path-source row and the installed row. The new scenario covers a path source. The warm git row gets the flag through the same `unavailableHookFields` spread, so it works by reading the code. But no test fails if the spread is removed from that one call site, and direct coverage does not notice, because the spread line also runs for other warm git rows.
 
-- **The comparison.** `namesStandardFile` and `namesLoadedFile` compare `path.resolve` strings byte for byte. The test `HSRC-02: tells two spellings that differ in case apart` pins this.
-- **The effect.** On a case-insensitive filesystem (the default on macOS and Windows), `./Extra.json` and `./extra.json` load one file twice. `./Hooks/hooks.json` loads the standard file a second time instead of taking the D-CF5-27 skip. Its groups are then composed and listed twice in `info`.
-- **Upstream.** Claude Code decides "the same file" after resolving the path (probe section 2).
-- **Run-time effect.** The run-time dedupe (D-CF5-10) hides the doubled command handlers when hooks run, but not on the `info` hooks line or in other handler types.
+**Fix:** Add one info case for a warm git plugin whose entry gives `hooks` as a path and that has nothing else to install, and assert the `ENTRY_HOOKS_FORM_NOTE` line.
 
-**Fix:** Compare a `realpath` or an `(dev, ino)` pair from `stat` once containment has passed. Containment already refuses every link, so this adds only the case and normalization fold. Or record the choice as a decision.
+## Iteration 1 findings, as verified
 
-### IN-03: An author-written absolute hooks path reaches a row's cause text unredacted
-
-**File:** `extensions/pi-claude-marketplace/domain/hooks-composition.ts:157`, `extensions/pi-claude-marketplace/shared/errors.ts:1229-1231`
-**Issue:**
-
-- **`info` redacts it.** It runs `redactAbsolutePaths` on `refusal` (T-02-13).
-- **The other path does not.** The same text also goes into `notes`, for example `malformed hooks.json: Path escapes plugin directory: /abs/x.json (hooks)`. `PluginShapeError` joins those notes into its message (`Plugin "<p>" is no longer installable: ...`). That message reaches the dependency-move cause text that `features/plugin/install-dependencies.feature` shows, and `serializeCauseChain` redacts credentials only.
-- **Risk.** The path is the plugin author's text, not a path the extension derived from the user's machine, so the exposure is small. But the two surfaces are inconsistent.
-
-**Fix:** Run `redactAbsolutePaths` on the reasons where `PluginShapeError` builds its message. Or word the escape note with the redacted path when it is built, and keep the raw text only for the debug line.
-
-### IN-04: `unavailable()` receives the whole mutable accumulator as its options bag
-
-**File:** `extensions/pi-claude-marketplace/domain/plugin-resolver.ts:1031`
-**Issue:**
-
-- **The call.** `unavailable(name, unsupportedKindNotes(partial), partial)` passes `PartialResolution` where the parameter type is `{ hooksDeclaredEvents?; refusal? }`.
-- **Why it is fragile.** It works only because `PartialResolution` has no `refusal` key; it has `hooksRefusal`. If someone later adds a `refusal` field to the accumulator, or renames `hooksRefusal` to `refusal` as 02-07 did for the private key, a refusal would leak into the D-NSC-01 arm silently.
-- **Record.** 02-02's questionable decision 5 notes the `exactOptionalPropertyTypes` reason.
-
-**Fix:** Pass a conditional spread: `...(partial.hooksDeclaredEvents !== undefined && { hooksDeclaredEvents: partial.hooksDeclaredEvents })`. It satisfies `exactOptionalPropertyTypes`.
-
-### IN-05: The containment check runs before the D-CF5-27 skip, so naming the standard file can refuse a plugin
-
-**File:** `extensions/pi-claude-marketplace/domain/hooks-composition.ts:210-222`
-**Issue:**
-
-- **Unnamed standard file.** `hooks/hooks.json` is read through `stat` and `readFile`, which follow links, and the stage walk refuses only a link that leaves the plugin. So a plugin whose `hooks/` directory, or `hooks/hooks.json`, is a link inside the plugin root loads.
-- **Named standard file.** When `plugin.json` also names `./hooks/hooks.json`, `namedFileElement` runs `resolveContainedComponentPath` first. That check refuses every link, so the plugin becomes `unavailable` with `Path escapes plugin directory: ./hooks/hooks.json (hooks)`.
-- **Why that is wrong.** D-CF5-27 says that naming the standard file changes nothing.
-
-**Fix:** Compare the lexical `path.resolve(pluginRoot, raw)` with `standardPath` before the containment check, and skip with the D-CF5-27 debug line when they are equal. Keep the containment check for every other path.
+| ID | Title | Status |
+| --- | --- | --- |
+| WR-01 | The entry path or array form shows no note when the plugin has nothing else to install | Fixed. The arm, the three stand-ins, the catalog state, and a scenario are in place. The warm git stand-in has no test (IN-02). |
+| WR-02 | The refusal of an inline source names `hooks.json` and gives no element index | Fixed for inline sources and for the standard file. Still open for named files (WR-01). The new note text adds control characters to `info` (WR-03). |
+| WR-03 | The no-`plugin.json` scenario cannot tell HSRC-04 from HSRC-03 | Fixed. |
+| WR-04 | Comments describe the single-file reader that this phase removed | Fixed. |
+| IN-01 | The resolve-time containment check and the read of a named file are separate steps | Fixed as documentation. The stage check is now described as a path-shape recheck. |
+| IN-02 | A duplicate file is detected by exact path text | Recorded as BACKLOG HOOKSRCCASE-01. Not reviewed again. |
+| IN-03 | An author-written absolute hooks path reaches a row's cause text unredacted | Not fixed. The reason for the skip is false for `enable` (WR-02). |
+| IN-04 | `unavailable()` receives the whole mutable accumulator as its options bag | Fixed. |
+| IN-05 | The containment check runs before the D-CF5-27 skip | Fixed. Edge spellings checked; no change except for links. |
 
 ---
 
-_Reviewed: 2026-12-15T08:05:24Z_
+_Reviewed: 2026-12-15T09:12:06Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
