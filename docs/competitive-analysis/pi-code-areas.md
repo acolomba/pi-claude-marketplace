@@ -212,22 +212,22 @@ Candidates: PC-09, and new evidence for HOOKENV-01.
 
 ## 9. Hooks: where they come from, and child sessions
 
-| Topic                              | pi-code                                                                                     | This project                                                        | Covers more        |
-| ---------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------ |
-| `hooks/hooks.json`                 | Yes `[S]`                                                                                   | Yes                                                                 | Even               |
-| `plugin.json` `hooks` field        | Paths and inline objects, merged after `hooks/hooks.json` `[S]` (`hooks/config.ts:291-324`) | `{unsupported hooks}` unless it names `hooks/hooks.json` (D-CF5-20) | pi-code            |
-| Marketplace entry `hooks` field    | Not read. pi-code reads no marketplace entry for a cached plugin `[I]`                      | `{unsupported hooks}` (D-CF5-20)                                    | Us, for the report |
-| Skill frontmatter hooks            | Yes `[D]`                                                                                   | Dropped with a warning                                              | pi-code            |
-| Agent frontmatter hooks            | Ignored for a plugin agent, as in Claude Code `[S]`                                         | Dropped                                                             | Even               |
-| The user's own settings hooks      | Yes, from the Claude settings files `[S]`                                                   | Out of scope                                                        | Not applicable     |
-| A change while a session runs      | A file watcher reloads the hook configuration `[D]`                                         | A staged copy. `reinstall`, then `/reload`                          | Different          |
-| Tool hooks in a subagent child     | Yes. The child is a full Pi process `[S]` (`hooks/index.ts:316-321`)                        | Yes                                                                 | Even               |
-| Session events in a subagent child | Do not run `[S]`                                                                            | Do not run                                                          | Even               |
-| A view of the resolved hooks       | `/hooks` prints each hook with its matcher and source `[S]` (`hooks/config.ts:372-388`)     | `plugin info` for one plugin                                        | pi-code            |
+| Topic                              | pi-code                                                                                     | This project                                                                                                                                | Covers more    |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `hooks/hooks.json`                 | Yes `[S]`                                                                                   | Yes                                                                                                                                         | Even           |
+| `plugin.json` `hooks` field        | Paths and inline objects, merged after `hooks/hooks.json` `[S]` (`hooks/config.ts:291-324`) | Paths and inline objects, merged after `hooks/hooks.json` in manifest order, as in Claude Code (D-RG2-01)                                   | Even           |
+| Marketplace entry `hooks` field    | Not read. pi-code reads no marketplace entry for a cached plugin `[I]`                      | The inline object replaces the events it names, as in Claude Code. The path and array forms give `{unsupported hooks}` (D-RG2-01, D-CF5-20) | Us             |
+| Skill frontmatter hooks            | Yes `[D]`                                                                                   | Dropped with a warning                                                                                                                      | pi-code        |
+| Agent frontmatter hooks            | Ignored for a plugin agent, as in Claude Code `[S]`                                         | Dropped                                                                                                                                     | Even           |
+| The user's own settings hooks      | Yes, from the Claude settings files `[S]`                                                   | Out of scope                                                                                                                                | Not applicable |
+| A change while a session runs      | A file watcher reloads the hook configuration `[D]`                                         | A staged copy. `reinstall`, then `/reload`                                                                                                  | Different      |
+| Tool hooks in a subagent child     | Yes. The child is a full Pi process `[S]` (`hooks/index.ts:316-321`)                        | Yes                                                                                                                                         | Even           |
+| Session events in a subagent child | Do not run `[S]`                                                                            | Do not run                                                                                                                                  | Even           |
+| A view of the resolved hooks       | `/hooks` prints each hook with its matcher and source `[S]` (`hooks/config.ts:372-388`)     | `plugin info` for one plugin                                                                                                                | pi-code        |
 
 Notes:
 
-- `loadPluginHooks` and its helper are about 35 lines. It loads `hooks/hooks.json` first, then each entry of the manifest field. An entry is a path inside the plugin root or an inline object. A path that is listed twice loads once. `[S]` That is a short reference for HOOKMERGE-01, for the `plugin.json` half only.
+- `loadPluginHooks` and its helper are about 35 lines. It loads `hooks/hooks.json` first, then each entry of the manifest field. An entry is a path inside the plugin root or an inline object. A path that is listed twice loads once. `[S]` That is a short reference for HOOKMERGE-01, for the `plugin.json` half only. This project now merges both fields as Claude Code does (D-RG2-01).
 
 Candidates: new evidence for HOOKMERGE-01, and PC-13.
 
