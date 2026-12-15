@@ -147,7 +147,7 @@ function maskUpstreamSourceSentinel(file: string, content: string): string {
     file === "extensions/pi-claude-marketplace/domain/manifest.ts" ||
     file === "test/domain/manifest.test.ts"
   ) {
-    return content.replace('source: { source: "unsupported" }', "source: UPSTREAM_SENTINEL");
+    return content.replaceAll('source: { source: "unsupported" }', "source: UPSTREAM_SENTINEL");
   }
 
   if (file === "extensions/pi-claude-marketplace/orchestrators/plugin/info.ts") {

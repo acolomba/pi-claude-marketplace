@@ -261,7 +261,7 @@ describe("resolveStrict", () => {
   });
 
   test("strict resolution reports the isolated marketplace-entry dependencies defect ahead of an unrelated bad source", async () => {
-    // arrange -- domain/manifest.ts::normalizeDependencyEntries keeps the
+    // arrange -- domain/manifest.ts::isolateInvalidEntries keeps the
     // malformed `dependencies` value on the entry it isolates; the resolver
     // must report THAT defect even when the entry's `source` is independently
     // unclassifiable.

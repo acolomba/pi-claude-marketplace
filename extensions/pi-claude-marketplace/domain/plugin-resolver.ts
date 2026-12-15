@@ -239,7 +239,7 @@ type SourceSupport =
 /**
  * The parse failure of an entry's own `dependencies` declaration, or
  * `undefined` when the entry declares none or declares them validly.
- * `domain/manifest.ts::normalizeDependencyEntries` keeps a malformed value on
+ * `domain/manifest.ts::isolateInvalidEntries` keeps a malformed value on
  * the entry it isolates, so this re-parse is what names the real defect --
  * checked BEFORE source classification runs, so the reported defect names
  * `dependencies`, not `source`.
@@ -629,7 +629,7 @@ async function preflightStages(
     };
   }
 
-  // domain/manifest.ts::normalizeDependencyEntries isolates a marketplace
+  // domain/manifest.ts::isolateInvalidEntries isolates a marketplace
   // entry whose declared `dependencies` failed to parse before this resolver
   // ever sees it. Re-parsed first -- ahead of PR-2's source-kind classification
   // below -- so the reported defect names the field that is actually broken
