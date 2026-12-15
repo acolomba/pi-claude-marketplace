@@ -417,7 +417,7 @@ void ({
   plugin: "formatter",
   reason: "unreadable",
   // @ts-expect-error uninstall failure causes are UninstallRefusedError, not a bare Error
-  cause: new Error("boom"),
+  cause: new Error("boom"), // eslint-disable-line @typescript-eslint/no-unsafe-class-instance-assignment -- the bare Error is the rejected value this type test proves
 } satisfies PluginUninstallFailedOutcome);
 void ({
   kind: "plugin-enabled",
