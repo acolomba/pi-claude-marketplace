@@ -85,11 +85,44 @@ function switchTo(
   };
 }
 
+type Branch = ReturnType<ExtensionContext["sessionManager"]["getBranch"]>;
+
 function contextOf(
   mode: ExtensionMode,
   getContextUsage: ExtensionContext["getContextUsage"] = () => undefined,
+  branch: Branch = [],
 ): ExtensionContext {
-  return { mode, getContextUsage } as unknown as ExtensionContext;
+  return {
+    mode,
+    getContextUsage,
+    sessionManager: { getBranch: () => branch },
+  } as unknown as ExtensionContext;
+}
+
+const ANSWERED_AT = "2026-12-15T10:00:00.000Z";
+
+// The branch of a session whose model `id` of the faux provider answered at
+// `ANSWERED_AT`.
+function answeredBy(id: string): Branch {
+  const sessionManager = SessionManager.inMemory("/sessions");
+  sessionManager.appendMessage({
+    role: "assistant",
+    content: [],
+    api: "anthropic-messages",
+    provider: "faux",
+    model: id,
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+    stopReason: "stop",
+    timestamp: 0,
+  });
+  return sessionManager.getBranch().map((entry) => ({ ...entry, timestamp: ANSWERED_AT }));
 }
 
 function switchEntry(pluginId: string, rawMatcher = ""): RoutingEntry {
@@ -328,6 +361,85 @@ test("D-RG3-03: a switch with unknown context tokens sends the cache lifetime an
         requested_model: "claude-opus-4-6",
         source: "sdk",
         cache_ttl: "5m",
+      },
+    ],
+  );
+});
+
+for (const { label, now, warm } of [
+  { label: "within", now: Date.parse(ANSWERED_AT) + 299_999, warm: true },
+  { label: "after", now: Date.parse(ANSWERED_AT) + 300_000, warm: false },
+]) {
+  test(`D-RG3-03: a switch from a model that answered ${label} its cache lifetime reports prompt_cache_warm ${warm}`, async (t) => {
+    // arrange
+    useRetention(t, undefined);
+    const runtime = runtimeWith([switchEntry("watcher")]);
+    const { executor, calls } = recordingExecutor();
+    const handler = modelSelectHandlerFor(
+      pi,
+      runtime,
+      runtime.currentGeneration(),
+      executor,
+      () => now,
+    );
+
+    // act
+    handler(
+      {
+        ...switchTo("claude-haiku-4-5"),
+        previousModel: cachedModel("claude-opus-4-6"),
+      },
+      contextOf("rpc", undefined, answeredBy("claude-opus-4-6")),
+    );
+    await setImmediate();
+
+    // assert
+    assert.deepStrictEqual(
+      calls.map((call) => call.event),
+      [
+        {
+          from_model: "claude-opus-4-6",
+          to_model: "claude-haiku-4-5",
+          requested_model: "claude-haiku-4-5",
+          source: "sdk",
+          prompt_cache_warm: warm,
+        },
+      ],
+    );
+  });
+}
+
+test("D-RG3-03: a switch from a model with a prompt cache that has not answered reports a cold prompt cache", async (t) => {
+  // arrange
+  useRetention(t, undefined);
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await switchAndYield(
+    runtime,
+    executor,
+    {
+      ...switchTo("claude-haiku-4-5"),
+      model: cachedModel("claude-haiku-4-5"),
+      previousModel: cachedModel("claude-opus-4-6"),
+    },
+    contextOf("rpc", () => ({ tokens: 0, contextWindow: 128_000, percent: 0 })),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map((call) => call.event),
+    [
+      {
+        from_model: "claude-opus-4-6",
+        to_model: "claude-haiku-4-5",
+        requested_model: "claude-haiku-4-5",
+        source: "sdk",
+        context_tokens: 0,
+        prompt_cache_warm: false,
+        cache_ttl: "5m",
+        estimated_cache_write_usd: 0,
       },
     ],
   );
@@ -696,11 +808,11 @@ test("HEVT-03: a run whose bridge generation went stale shows no notice", async 
 function resumedContext(
   getContextUsage: ExtensionContext["getContextUsage"] = () => undefined,
   scoped: readonly string[] = [],
+  models: readonly Model[] = [model("faux-1"), model("claude-opus-4-6")],
 ): ExtensionContext {
   const sessionManager = SessionManager.inMemory("/sessions");
   sessionManager.appendModelChange("faux", "faux-1");
   sessionManager.appendModelChange("faux", "claude-opus-4-6");
-  const models = [model("faux-1"), model("claude-opus-4-6")];
   return {
     mode: "rpc",
     sessionManager,
@@ -776,13 +888,13 @@ test("D-RG3-04: a resumed session on another model runs the bucket with source r
   );
 });
 
-test("D-RG3-03: a resumed session's input carries the cost fields of the restored model", async (t) => {
+test("D-RG3-03: a resumed session's input carries the cost fields of both models", async (t) => {
   // arrange
   useRetention(t, undefined);
   const runtime = runtimeWith([switchEntry("watcher")]);
   const { executor, calls } = recordingExecutor();
   const ctx: ExtensionContext = {
-    ...resumedContext(USAGE_2000),
+    ...resumedContext(USAGE_2000, [], [cachedModel("faux-1"), cachedModel("claude-opus-4-6")]),
     model: cachedModel("claude-opus-4-6"),
   };
 
@@ -799,6 +911,7 @@ test("D-RG3-03: a resumed session's input carries the cost fields of the restore
         requested_model: "claude-opus-4-6",
         source: "resume",
         context_tokens: 2000,
+        prompt_cache_warm: false,
         cache_ttl: "5m",
         estimated_cache_write_usd: 0.0075,
       },

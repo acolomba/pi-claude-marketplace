@@ -19,8 +19,9 @@
 // model, and a model with no canonical name runs every hook (D-RG3-01).
 //
 // The input carries the cost fields that `model-switch-cost.ts` estimates
-// from Pi's model data, with the retention that `PI_CACHE_RETENTION` names
-// when the switch happens (D-RG3-03).
+// from Pi's model data and the session branch, with the retention that
+// `PI_CACHE_RETENTION` names when the switch happens (D-RG3-03). A switch
+// reads the branch once, and only when a PostModelSwitch hook is routed.
 //
 // Each dispatched switch puts its hook run in the runtime's model-switch
 // slot, which the next run start waits for, so the context of the last
@@ -39,7 +40,12 @@ import { errorMessage } from "../../shared/errors.ts";
 import { collectBucketOutcomes, contextValues, showOutcomeNotices } from "./dispatch.ts";
 import { hookMatchLabel } from "./hook-labels.ts";
 import { resumedModelSwitch } from "./model-resume.ts";
-import { cacheRetention, cacheTtl, estimatedCacheWriteUsd } from "./model-switch-cost.ts";
+import {
+  cacheRetention,
+  cacheTtl,
+  estimatedCacheWriteUsd,
+  promptCacheWarm,
+} from "./model-switch-cost.ts";
 
 import type { ExtensionAPI, ExtensionContext, ModelSelectEvent } from "../../platform/pi-api.ts";
 import type { BucketOutcome, HookExecutor } from "./dispatch.ts";
@@ -55,21 +61,29 @@ const TERMINAL_SOURCES: Readonly<Record<SwitchSource, PostModelSwitchEvent["sour
 
 type MeasuredFields = Pick<
   PostModelSwitchEvent,
-  "context_tokens" | "cache_ttl" | "estimated_cache_write_usd"
+  "context_tokens" | "prompt_cache_warm" | "cache_ttl" | "estimated_cache_write_usd"
 >;
 
-// The context tokens of the session and the cost fields of a switch to `to`,
-// each left out when Pi does not know it.
-function measuredFields(
-  ctx: ExtensionContext,
-  to: ModelSelectEvent["model"] | undefined,
-): MeasuredFields {
+// The models of one switch, the session branch, and the time of the switch.
+interface SwitchView {
+  readonly from: ModelSelectEvent["model"] | undefined;
+  readonly to: ModelSelectEvent["model"] | undefined;
+  readonly branch: ReturnType<ExtensionContext["sessionManager"]["getBranch"]>;
+  readonly now: number;
+}
+
+// The context tokens of the session and the cost fields of the switch, each
+// left out when Pi does not know it.
+function measuredFields(ctx: ExtensionContext, view: SwitchView): MeasuredFields {
   const tokens = ctx.getContextUsage()?.tokens;
   const contextTokens = typeof tokens === "number" ? tokens : undefined;
-  const ttl = cacheTtl(to, cacheRetention(process.env));
-  const usd = estimatedCacheWriteUsd(to, contextTokens, ttl);
+  const retention = cacheRetention(process.env);
+  const warm = promptCacheWarm(view.branch, view.from, retention, view.now);
+  const ttl = cacheTtl(view.to, retention);
+  const usd = estimatedCacheWriteUsd(view.to, contextTokens, ttl);
   return {
     ...(contextTokens === undefined ? {} : { context_tokens: contextTokens }),
+    ...(warm === undefined ? {} : { prompt_cache_warm: warm }),
     ...(ttl === undefined ? {} : { cache_ttl: ttl }),
     ...(usd === undefined ? {} : { estimated_cache_write_usd: usd }),
   };
@@ -79,22 +93,30 @@ function postModelSwitchEvent(
   event: ModelSelectEvent,
   source: PostModelSwitchEvent["source"],
   ctx: ExtensionContext,
+  now: number,
 ): PostModelSwitchEvent {
   return {
     ...(event.previousModel === undefined ? {} : { from_model: event.previousModel.id }),
     to_model: event.model.id,
     requested_model: event.model.id,
     source,
-    ...measuredFields(ctx, event.model),
+    ...measuredFields(ctx, {
+      from: event.previousModel,
+      to: event.model,
+      branch: ctx.sessionManager.getBranch(),
+      now,
+    }),
   };
 }
 
 function resumedSwitchEvent(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
+  now: number,
 ): PostModelSwitchEvent | undefined {
+  const branch = ctx.sessionManager.getBranch();
   const resumed = resumedModelSwitch({
-    branch: ctx.sessionManager.getBranch(),
+    branch,
     current: ctx.model,
     settings: pi.getSettings(),
     scoped: ctx.scopedModels.map(({ model }) => model),
@@ -107,7 +129,12 @@ function resumedSwitchEvent(
         to_model: resumed.to.id,
         requested_model: resumed.to.id,
         source: "resume",
-        ...measuredFields(ctx, ctx.model),
+        ...measuredFields(ctx, {
+          from: ctx.modelRegistry.find(resumed.from.provider, resumed.from.id),
+          to: ctx.model,
+          branch,
+          now,
+        }),
       };
 }
 
@@ -176,24 +203,29 @@ function startModelSwitchHooks(
   executor: HookExecutor | undefined,
   event: ModelSelectEvent,
   ctx: ExtensionContext,
+  clock: () => number,
 ): void {
   if (event.source === "restore") {
     return;
   }
 
   const source = ctx.mode === "rpc" ? "sdk" : TERMINAL_SOURCES[event.source];
-  startSwitchRun(pi, runtime, executor, ctx, () => postModelSwitchEvent(event, source, ctx));
+  startSwitchRun(pi, runtime, executor, ctx, () =>
+    postModelSwitchEvent(event, source, ctx, clock()),
+  );
 }
 
 /**
  * The `model_select` handler of one bridge generation: it starts the
- * PostModelSwitch hooks of a switch and returns before they finish.
+ * PostModelSwitch hooks of a switch and returns before they finish. `clock`
+ * gives the time of the switch in milliseconds since the epoch.
  */
 export function modelSelectHandlerFor(
   pi: ExtensionAPI,
   runtime: HooksRuntime,
   capturedGeneration: number,
   executor?: HookExecutor,
+  clock: () => number = () => Date.now(),
 ): (event: ModelSelectEvent, ctx: ExtensionContext) => void {
   return (event, ctx) => {
     if (capturedGeneration !== runtime.currentGeneration()) {
@@ -201,7 +233,7 @@ export function modelSelectHandlerFor(
     }
 
     try {
-      startModelSwitchHooks(pi, runtime, executor, event, ctx);
+      startModelSwitchHooks(pi, runtime, executor, event, ctx, clock);
     } catch (error: unknown) {
       hookDebugLog(`PostModelSwitch: dispatch failed: ${errorMessage(error)}`);
     }
@@ -220,6 +252,7 @@ export function resumeModelSwitchFor(
   runtime: HooksRuntime,
   capturedGeneration: number,
   executor?: HookExecutor,
+  clock: () => number = () => Date.now(),
 ): (ctx: ExtensionContext) => void {
   return (ctx) => {
     if (capturedGeneration !== runtime.currentGeneration()) {
@@ -227,7 +260,7 @@ export function resumeModelSwitchFor(
     }
 
     try {
-      startSwitchRun(pi, runtime, executor, ctx, () => resumedSwitchEvent(pi, ctx));
+      startSwitchRun(pi, runtime, executor, ctx, () => resumedSwitchEvent(pi, ctx, clock()));
     } catch (error: unknown) {
       hookDebugLog(`PostModelSwitch: resume check failed: ${errorMessage(error)}`);
     }

@@ -26,6 +26,7 @@ describe("translatePostModelSwitch", () => {
       requested_model: "claude-opus-4-6",
       source: "command",
       context_tokens: 1200,
+      prompt_cache_warm: true,
       cache_ttl: "5m",
       estimated_cache_write_usd: 0.0045,
     };
@@ -39,6 +40,7 @@ describe("translatePostModelSwitch", () => {
       requested_model: "claude-opus-4-6",
       source: "command",
       context_tokens: 1200,
+      prompt_cache_warm: true,
       cache_ttl: "5m",
       estimated_cache_write_usd: 0.0045,
     } satisfies PostModelSwitchStdin;
@@ -61,6 +63,7 @@ describe("translatePostModelSwitch", () => {
           "requested_model",
           "source",
           "context_tokens",
+          "prompt_cache_warm",
           "cache_ttl",
           "estimated_cache_write_usd",
         ],
@@ -118,6 +121,7 @@ describe("translatePostModelSwitch", () => {
         requested_model: "claude-opus-4-6",
         source: "sdk",
         context_tokens: 13,
+        prompt_cache_warm: false,
         cache_ttl: "1h",
         estimated_cache_write_usd: 0,
       },

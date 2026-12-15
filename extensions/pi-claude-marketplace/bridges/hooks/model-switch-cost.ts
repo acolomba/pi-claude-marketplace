@@ -9,8 +9,13 @@
 // cache warming, and the tier rule and the one-hour write rate of its cost
 // calculation. A field whose inputs Pi does not have is left out, never sent
 // as 0 or null.
+//
+// A model's prompt cache stays warm for one cache lifetime after its last
+// answer or its last cache warming request, as Claude Code counts it from the
+// last request or response. Pi records each answer and each `cache_warm`
+// usage in the session branch with the time it was saved.
 
-import type { ModelSelectEvent } from "../../platform/pi-api.ts";
+import type { ExtensionContext, ModelSelectEvent } from "../../platform/pi-api.ts";
 
 const ONE_MILLION = 1_000_000;
 
@@ -83,4 +88,48 @@ export function estimatedCacheWriteUsd(
   const rate = ttl === "5m" ? rates.cacheWrite : rates.input * 2;
   const usd = (contextTokens * rate) / ONE_MILLION;
   return Number.isFinite(usd) && usd >= 0 ? usd : undefined;
+}
+
+// Whether `entry` is an answer of `model` or a cache warming request for it.
+function touchesCache(
+  entry: ReturnType<ExtensionContext["sessionManager"]["getBranch"]>[number],
+  model: Pick<ModelSelectEvent["model"], "provider" | "id">,
+): boolean {
+  if (entry.type === "message") {
+    const { message } = entry;
+    return (
+      message.role === "assistant" &&
+      message.provider === model.provider &&
+      message.model === model.id
+    );
+  }
+
+  return (
+    entry.type === "usage" &&
+    entry.kind === "cache_warm" &&
+    entry.provider === model.provider &&
+    entry.model === model.id
+  );
+}
+
+/**
+ * The `prompt_cache_warm` of a switch from `model`: true when its latest
+ * answer or cache warming request in `branch` is younger than its cache
+ * lifetime at `retention`, and false when it is as old or older or when
+ * `branch` holds none. It is left out when there is no previous model or its
+ * lifetime is unknown. `now` is in milliseconds since the epoch.
+ */
+export function promptCacheWarm(
+  branch: ReturnType<ExtensionContext["sessionManager"]["getBranch"]>,
+  model: Pick<ModelSelectEvent["model"], "provider" | "id" | "promptCache"> | undefined,
+  retention: "short" | "long",
+  now: number,
+): boolean | undefined {
+  const seconds = model?.promptCache?.[retention];
+  if (model === undefined || seconds === undefined) {
+    return undefined;
+  }
+
+  const touch = [...branch].reverse().find((entry) => touchesCache(entry, model));
+  return touch !== undefined && now - Date.parse(touch.timestamp) < seconds * 1000;
 }

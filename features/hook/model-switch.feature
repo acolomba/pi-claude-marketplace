@@ -160,6 +160,75 @@ Feature: Hook model switch
       | event           | session | from model | to model        | requested model | source | context tokens | cache ttl | estimated cache write usd | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PostModelSwitch | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | sdk    | 2000           | 5m        | 0.0075                    | {project dir} |                 | switch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
+  Scenario: A switch from a model that answered within its cache lifetime reports a warm prompt cache
+    Given pi runs with the scripted model and these extra models:
+      | model            | short cache seconds | long cache seconds | input price per million | cache write price per million |
+      | claude-opus-4-6  | 300                 | 3600               | 3                       | 3.75                          |
+      | claude-haiku-4-5 | 300                 | 3600               | 3                       | 3.75                          |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event           | matcher |
+      | switch | PostModelSwitch |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | context tokens |
+      | Hello. | 2000           |
+    Given the user has switched the model to "claude-opus-4-6" and waited for 1 hook run
+    Given the user has prompted "hello"
+    When the user switches the model to "claude-haiku-4-5" and waits for 1 hook run
+    Then the hooks record these runs:
+      | event           | session | from model      | to model         | requested model  | source | context tokens | prompt cache warm | cache ttl | estimated cache write usd | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostModelSwitch | first   | claude-opus-4-6 | claude-haiku-4-5 | claude-haiku-4-5 | sdk    | 2000           | true              | 5m        | 0.0075                    | {project dir} |                 | switch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A switch from a model that has not answered reports a cold prompt cache
+    Given pi runs with the scripted model and these extra models:
+      | model            | short cache seconds | long cache seconds | input price per million | cache write price per million |
+      | claude-opus-4-6  | 300                 | 3600               | 3                       | 3.75                          |
+      | claude-haiku-4-5 | 300                 | 3600               | 3                       | 3.75                          |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event           | matcher |
+      | switch | PostModelSwitch |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the user has switched the model to "claude-opus-4-6" and waited for 1 hook run
+    When the user switches the model to "claude-haiku-4-5" and waits for 1 hook run
+    Then the hooks record these runs:
+      | event           | session | from model      | to model         | requested model  | source | context tokens | prompt cache warm | cache ttl | estimated cache write usd | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostModelSwitch | first   | claude-opus-4-6 | claude-haiku-4-5 | claude-haiku-4-5 | sdk    | 0              | false             | 5m        | 0                         | {project dir} |                 | switch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: With long cache retention a switch sends the one-hour cache lifetime and its write cost
+    Given pi inherits the variable "PI_CACHE_RETENTION" set to "long" and runs with the scripted model and these extra models:
+      | model           | short cache seconds | long cache seconds | input price per million | cache write price per million |
+      | claude-opus-4-6 | 300                 | 3600               | 3                       | 3.75                          |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event           | matcher |
+      | switch | PostModelSwitch |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | context tokens |
+      | Hello. | 2000           |
+    Given the user has prompted "hello"
+    When the user switches the model to "claude-opus-4-6" and waits for 1 hook run
+    Then the hooks record these runs:
+      | event           | session | from model | to model        | requested model | source | context tokens | cache ttl | estimated cache write usd | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostModelSwitch | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | sdk    | 2000           | 1h        | 0.012                     | {project dir} |                 | switch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
   Scenario: A model switch in a pi-subagents background child runs no PostModelSwitch hook
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

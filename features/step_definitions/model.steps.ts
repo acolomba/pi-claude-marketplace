@@ -155,6 +155,23 @@ Given(
   },
 );
 
+// D-RG3-03: Pi reads PI_CACHE_RETENTION from its environment, which a profile
+// Pi gets only through the launch file.
+Given(
+  "pi inherits the variable {string} set to {string} and runs with the scripted model and these extra models:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, name: string, value: string, table: DataTable) {
+    const variables = { [name]: value };
+    await writeLaunchEnvironment(this.tokens.home, variables);
+    await this.usePiWithProfile({
+      companions: [],
+      models: extraModelsOf(table),
+      extraExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
+    });
+    assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
+  },
+);
+
 Given(
   "pi runs with the scripted model and the extra model {string} and saves its session",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },

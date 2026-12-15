@@ -7,9 +7,13 @@ import {
   cacheRetention,
   cacheTtl,
   estimatedCacheWriteUsd,
+  promptCacheWarm,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/model-switch-cost.ts";
 
-import type { ModelSelectEvent } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type {
+  ExtensionContext,
+  ModelSelectEvent,
+} from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 type Cost = ModelSelectEvent["model"]["cost"];
 
@@ -159,6 +163,192 @@ describe("estimatedCacheWriteUsd", () => {
 
       // assert
       assert.strictEqual(usd, undefined);
+    });
+  }
+});
+
+type Entry = ReturnType<ExtensionContext["sessionManager"]["getBranch"]>[number];
+
+const OPUS = {
+  provider: "anthropic",
+  id: "claude-opus-4-6",
+  promptCache: { short: 300, long: 3600 },
+};
+
+const ANSWERED_AT = "2026-12-15T10:00:00.000Z";
+
+const ANSWERED_MS = Date.parse(ANSWERED_AT);
+
+const NO_USAGE = {
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  totalTokens: 0,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+};
+
+function answer(provider: string, model: string, timestamp = ANSWERED_AT): Entry {
+  return {
+    type: "message",
+    id: `answer-${model}`,
+    parentId: null,
+    timestamp,
+    message: {
+      role: "assistant",
+      content: [],
+      api: "anthropic-messages",
+      provider,
+      model,
+      usage: NO_USAGE,
+      stopReason: "stop",
+      timestamp: 0,
+    },
+  };
+}
+
+function usage(kind: string, provider: string, model: string, timestamp = ANSWERED_AT): Entry {
+  return {
+    type: "usage",
+    id: `usage-${kind}`,
+    parentId: null,
+    timestamp,
+    kind,
+    provider,
+    model,
+    usage: NO_USAGE,
+  };
+}
+
+function prompt(): Entry {
+  return {
+    type: "message",
+    id: "prompt",
+    parentId: null,
+    timestamp: ANSWERED_AT,
+    message: { role: "user", content: "hello", timestamp: 0 },
+  };
+}
+
+function modelChange(): Entry {
+  return {
+    type: "model_change",
+    id: "change",
+    parentId: null,
+    timestamp: ANSWERED_AT,
+    provider: "anthropic",
+    modelId: "claude-opus-4-6",
+  };
+}
+
+describe("promptCacheWarm", () => {
+  test("is warm while the model's last answer is younger than its cache lifetime", () => {
+    // act
+    const warm = promptCacheWarm(
+      [answer("anthropic", "claude-opus-4-6")],
+      OPUS,
+      "short",
+      ANSWERED_MS + 299_999,
+    );
+
+    // assert
+    assert.strictEqual(warm, true);
+  });
+
+  test("is cold once the model's last answer is as old as its cache lifetime", () => {
+    // act
+    const warm = promptCacheWarm(
+      [answer("anthropic", "claude-opus-4-6")],
+      OPUS,
+      "short",
+      ANSWERED_MS + 300_000,
+    );
+
+    // assert
+    assert.strictEqual(warm, false);
+  });
+
+  test("reads the long cache lifetime under the long retention", () => {
+    // act
+    const warm = promptCacheWarm(
+      [answer("anthropic", "claude-opus-4-6")],
+      OPUS,
+      "long",
+      ANSWERED_MS + 3_599_999,
+    );
+
+    // assert
+    assert.strictEqual(warm, true);
+  });
+
+  test("counts a cache warming request after the last answer as the latest touch", () => {
+    // arrange
+    const branch = [
+      answer("anthropic", "claude-opus-4-6"),
+      usage("cache_warm", "anthropic", "claude-opus-4-6", "2026-12-15T10:04:00.000Z"),
+    ];
+
+    // act
+    const warm = promptCacheWarm(branch, OPUS, "short", ANSWERED_MS + 400_000);
+
+    // assert
+    assert.strictEqual(warm, true);
+  });
+
+  test("is cold when the branch is empty", () => {
+    // act
+    const warm = promptCacheWarm([], OPUS, "short", ANSWERED_MS);
+
+    // assert
+    assert.strictEqual(warm, false);
+  });
+
+  for (const { label, entry } of [
+    { label: "a prompt", entry: prompt() },
+    { label: "an answer of another model", entry: answer("anthropic", "claude-haiku-4-5") },
+    { label: "an answer of another provider", entry: answer("bedrock", "claude-opus-4-6") },
+    { label: "another kind of usage", entry: usage("compaction", "anthropic", "claude-opus-4-6") },
+    {
+      label: "a cache warming request of another model",
+      entry: usage("cache_warm", "anthropic", "claude-haiku-4-5"),
+    },
+    {
+      label: "a cache warming request of another provider",
+      entry: usage("cache_warm", "bedrock", "claude-opus-4-6"),
+    },
+    { label: "a model change", entry: modelChange() },
+  ]) {
+    test(`is cold when the branch holds only ${label}`, () => {
+      // act
+      const warm = promptCacheWarm([entry], OPUS, "short", ANSWERED_MS + 1000);
+
+      // assert
+      assert.strictEqual(warm, false);
+    });
+  }
+
+  for (const { label, model } of [
+    { label: "no previous model", model: undefined },
+    {
+      label: "a previous model with no lifetime for the retention",
+      model: { provider: "anthropic", id: "claude-opus-4-6", promptCache: { long: 3600 } },
+    },
+    {
+      label: "a previous model with no prompt cache",
+      model: { provider: "anthropic", id: "claude-opus-4-6" },
+    },
+  ]) {
+    test(`leaves the value out for ${label}`, () => {
+      // act
+      const warm = promptCacheWarm(
+        [answer("anthropic", "claude-opus-4-6")],
+        model,
+        "short",
+        ANSWERED_MS + 1000,
+      );
+
+      // assert
+      assert.strictEqual(warm, undefined);
     });
   }
 });
