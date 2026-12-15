@@ -799,6 +799,168 @@ Feature: Plugin search
       Plugin search: 2 matched, 1 not shown
       """
 
+  Scenario: A search after a marketplace update shows the plugins the new catalog lists (SIDX-03)
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name        | version |
+      | code-review | 1.0.0   |
+      | reviewer    | 1.0.0   |
+      | deploy      | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" offers these plugins:
+      | name        | version |
+      | code-review | 1.0.0   |
+      | review-bot  | 1.0.0   |
+      | deploy      | 1.0.0   |
+    When the user runs "/claude:plugin search review"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                | name        | status    | reasons | scope | version |
+      | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   |
+      | tools       | reviewer@tools    | reviewer    | available |         | user  | 1.0.0   |
+    When the user runs "/claude:plugin marketplace update tools --scope user"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope | status  |
+      | tools | user  | updated |
+    When the user runs "/claude:plugin search review"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                | name        | status    | reasons | scope | version |
+      | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   |
+      | tools       | review-bot@tools  | review-bot  | available |         | user  | 1.0.0   |
+
+  Scenario: A search after a marketplace remove no longer shows the plugins of that marketplace (SIDX-03)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name        | version |
+      | code-review | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name       | version |
+      | review-bot | 1.0.0   |
+    Given the marketplace "extras" is added to the user scope
+    When the user runs "/claude:plugin search review"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                | name        | status    | reasons | scope | version |
+      | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   |
+      | extras      | review-bot@extras | review-bot  | available |         | user  | 1.0.0   |
+    When the user runs "/claude:plugin marketplace remove extras --scope user"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name   | scope | status  |
+      | extras | user  | removed |
+    When the user runs "/claude:plugin search review"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 1             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                | name        | status    | reasons | scope | version |
+      | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   |
+
+  Scenario: A search after a reset finds the plugins of the marketplace the reset added again (SIDX-05)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name        | version |
+      | code-review | 1.0.0   |
+      | reviewer    | 1.0.0   |
+      | deploy      | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin search review"
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | false                     |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these marketplaces:
+      | name  | scope   | status |
+      | tools | project | added  |
+    When the user runs "/claude:plugin search review"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                | name        | status    | reasons | scope   | version |
+      | tools       | code-review@tools | code-review | available |         | project | 1.0.0   |
+      | tools       | reviewer@tools    | reviewer    | available |         | project | 1.0.0   |
+
+  Scenario: A search after an edit of a local catalog shows the plugins the edited catalog lists (SIDX-04)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name        | version |
+      | code-review | 1.0.0   |
+      | reviewer    | 1.0.0   |
+      | deploy      | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin search review"
+    Given the marketplace "tools" offers these plugins:
+      | name        | version |
+      | code-review | 1.0.0   |
+      | review-bot  | 1.0.0   |
+      | deploy      | 1.0.0   |
+    When the user runs "/claude:plugin search review"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id                | name        | status    | reasons | scope | version |
+      | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   |
+      | tools       | review-bot@tools  | review-bot  | available |         | user  | 1.0.0   |
+
   Scenario: The completions offer the search command (SCMD-02)
     When the user requests plugin completions for "sea"
     Then the plugin completion set for "sea" contains these suggestions:
