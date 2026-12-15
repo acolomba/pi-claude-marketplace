@@ -200,7 +200,7 @@ Plans:
   3. With a `plugin.json` present, a marketplace entry's inline `hooks` replace the matchers of each event that the entry declares, those of `hooks/hooks.json` included, and the other events keep theirs. With no `plugin.json`, the entry's inline `hooks` are the plugin's hooks, and the hooks of `hooks/hooks.json` do not load (HSRC-03, HSRC-04).
   4. A path or array form in a marketplace entry, and an entry with `strict: false` that declares components beside a `plugin.json`, are reported with Claude Code's reason, and no hook from the refused source runs. Install, update, reinstall, enable, and `info` report the same hooks for one plugin, and `info` shows the hooks of each source (HSRC-04, HSRC-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
-**Plans**: 3/8 plans executed
+**Plans**: 4/8 plans executed
 
 Plans:
 **Wave 1**
@@ -213,7 +213,7 @@ Plans:
 - [x] 02-03-PLAN.md — The router fills after install, enable, and update read the staged copy, and `hooksConfigPath` goes (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 02-04-PLAN.md — The hooks files that `plugin.json` names, with Claude Code's path rules and a second check at stage time (wave 4)
+- [x] 02-04-PLAN.md — The hooks files that `plugin.json` names, with Claude Code's path rules and a second check at stage time (wave 4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 02-05-PLAN.md — Claude Code's reason as an `info` note when a manifest hooks source makes a plugin unavailable (wave 5)
@@ -580,7 +580,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Hook Runtime Foundation | 11/11 | Complete    | 2026-12-14 |
-| 2. Hook Sources | 3/8 | In Progress | - |
+| 2. Hook Sources | 4/8 | In Progress | - |
 | 3. Model Switch Hooks | 0/0 | Not started | - |
 | 4. Subagent Hooks | 0/0 | Not started | - |
 | 5. Skill Effort and Tool Limits | 0/0 | Not started | - |

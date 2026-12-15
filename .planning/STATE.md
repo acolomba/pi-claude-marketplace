@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 2
 current_phase_name: Hook Sources
 status: executing
-stopped_at: Completed 02-03-PLAN.md
-last_updated: "2026-12-15T04:17:01.350Z"
+stopped_at: Completed 02-04-PLAN.md
+last_updated: "2026-12-15T05:20:04.874Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 2 execution started
-state_head: 01b401cc36cd73b9b46d1cb58fd17a01554e5123
+state_head: 71ad06e4a2738a4406b28ec897b70c51150a630a
 progress:
   total_phases: 17
   completed_phases: 1
   total_plans: 19
-  completed_plans: 14
+  completed_plans: 15
   percent: 6
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 2 (Hook Sources) — EXECUTING
-Plan: 4 of 8
+Plan: 5 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 2 execution started
 
@@ -818,6 +818,7 @@ archived milestone artifacts.
 | Phase 02 P01 | 30 min | 2 tasks | 20 files |
 | Phase 02 P02 | 30 min | 2 tasks | 12 files |
 | Phase 02 P03 | 37 min | 3 tasks | 24 files |
+| Phase 02 P04 | 60 min | 2 tasks | 21 files |
 
 ## Decisions
 
@@ -1083,6 +1084,9 @@ archived milestone artifacts.
 - [Phase 02]: Install, enable, and update fill the hook router from the staged copy <hooksDir>/<plugin>/hooks.json through stagedHooksPath (assertSafeName plus assertPathInside), never from the plugin's own hooks file (HSRC-05, NFR-10)
 - [Phase 02]: Each router fill builds the staged-copy path inside its post-save try block, so a refused path is a debug line and never fails the command
 - [Phase 02]: hooksConfigPath and the composer standardFileRead are removed; hooksValue is the one signal that a plugin has hooks
+- [Phase 02]: A plugin.json hooks path loads its file after hooks/hooks.json, in manifest order, beside inline objects; a path to hooks/hooks.json is skipped with a debug line (D-CF5-27), and a file named twice loads once (HSRC-01, HSRC-02)
+- [Phase 02]: A named hooks file that escapes the plugin root, is missing, is not JSON, or lacks the hooks/modules wrapper makes the plugin unavailable through the malformed hooks.json note (D-RG2-02); D-CF5-20 now covers only the entry's hooks
+- [Phase 02]: The hooks bridge stage checks each named file again with assertPathInside(pluginRoot, ...) after the subtree walk (NFR-10, D-14)
 
 ### mcp-4 decisions
 
@@ -1498,8 +1502,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-15T04:17:00.958Z
-Stopped at: Completed 02-03-PLAN.md
+Last session: 2026-12-15T05:20:04.404Z
+Stopped at: Completed 02-04-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
