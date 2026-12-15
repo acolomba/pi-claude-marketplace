@@ -808,7 +808,7 @@ Feature: Plugin search
       Plugin search: 2 matched, 1 not shown
       """
 
-  Scenario: A search after a marketplace update shows the plugins the new catalog lists (SIDX-03)
+  Scenario: A search after a marketplace update shows the plugins the new catalog lists (SCAN-01)
     Given the marketplace "tools" is published as a url source
     Given the marketplace "tools" offers these plugins:
       | name        | version |
@@ -858,7 +858,7 @@ Feature: Plugin search
       | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   |
       | tools       | review-bot@tools  | review-bot  | available |         | user  | 1.0.0   |
 
-  Scenario: A search after a marketplace remove no longer shows the plugins of that marketplace (SIDX-03)
+  Scenario: A search after a marketplace remove no longer shows the plugins of that marketplace (SCAN-01)
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name        | version |
@@ -905,7 +905,7 @@ Feature: Plugin search
       | marketplace | id                | name        | status    | reasons | scope | version |
       | tools       | code-review@tools | code-review | available |         | user  | 1.0.0   |
 
-  Scenario: A search after a reset finds the plugins of the marketplace the reset added again (SIDX-05)
+  Scenario: A search after a reset finds the plugins of the marketplace the reset added again (SCAN-01)
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name        | version |
@@ -941,7 +941,7 @@ Feature: Plugin search
       | tools       | code-review@tools | code-review | available |         | project | 1.0.0   |
       | tools       | reviewer@tools    | reviewer    | available |         | project | 1.0.0   |
 
-  Scenario: A search after an edit of a local catalog shows the plugins the edited catalog lists (SIDX-04)
+  Scenario: A search after an edit of a local catalog shows the plugins the edited catalog lists (SCAN-01)
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name        | version |
