@@ -35,9 +35,7 @@ export interface MismatchedHook {
  * so it runs only for a model that Claude Code has no name for (D-RG3-02).
  */
 export interface MatcherMismatchedHook {
-  readonly event: {
-    [E in BucketAEvent]: (typeof MATCHER_RULES)[E] extends "model-name" ? E : never;
-  }[BucketAEvent];
+  readonly event: "PostModelSwitch";
   readonly matcher: string;
 }
 
@@ -209,10 +207,6 @@ export function partitionHooks(config: HooksConfig): HooksPartition {
   return { supported, dropped, mismatched };
 }
 
-function isModelNameEvent(event: BucketAEvent): event is MatcherMismatchedHook["event"] {
-  return MATCHER_RULES[event] === "model-name";
-}
-
 /**
  * HEVT-02 / D-RG3-02: each handler of `supported`, the running hooks of a
  * partition, that runs under a PostModelSwitch matcher that matches no Claude
@@ -220,20 +214,10 @@ function isModelNameEvent(event: BucketAEvent): event is MatcherMismatchedHook["
  * matcher is not running, so it is not listed.
  */
 export function matcherMismatchedHooks(supported: HooksConfig): readonly MatcherMismatchedHook[] {
-  const matcherMismatched: MatcherMismatchedHook[] = [];
-  for (const [eventName, groups] of Object.entries(supported)) {
-    const event = eventName as BucketAEvent;
-    if (!isModelNameEvent(event)) {
-      continue;
-    }
-
-    for (const group of groups) {
-      const matcher = group.matcher ?? "";
-      if (matcherMatchesNoModelName(matcher)) {
-        matcherMismatched.push(...group.hooks.map(() => ({ event, matcher })));
-      }
-    }
-  }
-
-  return matcherMismatched;
+  return (supported.PostModelSwitch ?? []).flatMap((group) => {
+    const matcher = group.matcher ?? "";
+    return matcherMatchesNoModelName(matcher)
+      ? group.hooks.map((): MatcherMismatchedHook => ({ event: "PostModelSwitch", matcher }))
+      : [];
+  });
 }
