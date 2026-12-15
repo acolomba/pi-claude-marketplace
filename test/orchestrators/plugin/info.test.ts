@@ -373,6 +373,21 @@ function makeCtx(
   return { ctx, run: runWithSoftDeps(snapshot), notifications };
 }
 
+/**
+ * HSRC-02: the note line info shows for a `hooks/hooks.json` that holds
+ * `text`, which is not valid JSON. Node's JSON parser words the message, and
+ * the words differ between Node majors.
+ */
+function invalidHooksJsonNote(text = "{ not valid json"): string {
+  try {
+    JSON.parse(text);
+  } catch (err: unknown) {
+    return `    note: hooks.json is not valid JSON: ${err instanceof Error ? err.message : String(err)}`;
+  }
+
+  throw new Error(`${text} parses as JSON`);
+}
+
 async function withHermeticHome<T>(
   fn: (env: { home: string; cwd: string }) => Promise<T>,
 ): Promise<T> {
@@ -949,6 +964,7 @@ test("INFO-02: single-scope unavailable (malformed hooks/hooks.json) renders `�
         "● mp [user] <no autoupdate>",
         "  ⊘ legacy v0.1.0 (unavailable) {unsupported hooks}",
         "    Old plugin with a malformed hooks/hooks.json.",
+        invalidHooksJsonNote(),
       ].join("\n"),
     );
   });
@@ -1440,7 +1456,9 @@ test("RMV-04: an installed plugin whose hooks file is now malformed keeps its re
     // `components: not resolved` marker is emitted.
     assert.equal(
       notifications[0]!.message,
-      ["● mp [user] <no autoupdate>", "  ● legacy v0.1.0 (installed)"].join("\n"),
+      ["● mp [user] <no autoupdate>", "  ● legacy v0.1.0 (installed)", invalidHooksJsonNote()].join(
+        "\n",
+      ),
     );
   });
 });
@@ -2500,6 +2518,11 @@ function unavailableRootInfo(reason: string, skillsLine: readonly string[]): rea
   ];
 }
 
+/** The message of a `root` row that a malformed `hooks/hooks.json` makes unavailable. */
+function brokenHooksRootInfo(skillsLine: readonly string[]): readonly string[] {
+  return unavailableRootInfo("unsupported hooks", [...skillsLine, invalidHooksJsonNote()]);
+}
+
 const ROOT_SKILL_FILES = ["skills/a/SKILL.md", "skills/b/SKILL.md", "skills/c/SKILL.md"];
 
 /**
@@ -2536,10 +2559,7 @@ test("D-PG4-01: the lenient listing of a root-source entry reads the listed path
       "skills/c",
       "skills/a",
     ]);
-    assert.deepStrictEqual(
-      messages,
-      unavailableRootInfo("unsupported hooks", ["    skills: a, c"]),
-    );
+    assert.deepStrictEqual(messages, brokenHooksRootInfo(["    skills: a, c"]));
   });
 });
 
@@ -2569,9 +2589,7 @@ test("D-PG4-01: the lenient listing of a root-source entry adds the skills folde
     ]);
     assert.deepStrictEqual(
       messages,
-      unavailableRootInfo("unsupported hooks", [
-        "    skills: .claude-plugin, a, b, c, hooks, skills",
-      ]),
+      brokenHooksRootInfo(["    skills: .claude-plugin, a, b, c, hooks, skills"]),
     );
   });
 });
@@ -2594,9 +2612,7 @@ test("D-PG4-01: the lenient listing of a root-source entry reads a listed skills
     assert.deepStrictEqual(calls, ["skills", ".", "agents", "commands", "skills", "."]);
     assert.deepStrictEqual(
       messages,
-      unavailableRootInfo("unsupported hooks", [
-        "    skills: .claude-plugin, a, b, c, hooks, skills",
-      ]),
+      brokenHooksRootInfo(["    skills: .claude-plugin, a, b, c, hooks, skills"]),
     );
   });
 });
@@ -2617,7 +2633,7 @@ test("D-PG4-01: the lenient listing of a root-source entry lists no skill when e
 
     // assert
     assert.deepStrictEqual(calls, ["agents", "commands"]);
-    assert.deepStrictEqual(messages, unavailableRootInfo("unsupported hooks", []));
+    assert.deepStrictEqual(messages, brokenHooksRootInfo([]));
   });
 });
 
@@ -2637,7 +2653,7 @@ test("D-PG4-01: the lenient listing refuses a listed path that climbs back throu
 
     // assert
     assert.deepStrictEqual(calls, ["skills/a", "agents", "commands", "skills/a"]);
-    assert.deepStrictEqual(messages, unavailableRootInfo("unsupported hooks", ["    skills: a"]));
+    assert.deepStrictEqual(messages, brokenHooksRootInfo(["    skills: a"]));
   });
 });
 
@@ -2664,10 +2680,7 @@ test("D-PG4-01: the lenient listing refuses an escaping listed path when the wor
 
     // assert
     assert.deepStrictEqual(listing.calls, ["skills/a", "agents", "commands", "skills/a"]);
-    assert.deepStrictEqual(
-      listing.messages,
-      unavailableRootInfo("unsupported hooks", ["    skills: a"]),
-    );
+    assert.deepStrictEqual(listing.messages, brokenHooksRootInfo(["    skills: a"]));
   });
 });
 
@@ -2695,10 +2708,7 @@ test("D-PG4-01: the lenient listing of a root-source entry whose listed folders 
       "skills/missing",
       "skills/file.md",
     ]);
-    assert.deepStrictEqual(
-      messages,
-      unavailableRootInfo("unsupported hooks", ["    skills: a, b, c"]),
-    );
+    assert.deepStrictEqual(messages, brokenHooksRootInfo(["    skills: a, b, c"]));
   });
 });
 
@@ -2718,7 +2728,7 @@ test("D-PG4-01: the lenient listing of a root-source entry lists no skill when n
 
     // assert
     assert.deepStrictEqual(calls, ["skills/missing", "agents", "commands"]);
-    assert.deepStrictEqual(messages, unavailableRootInfo("unsupported hooks", []));
+    assert.deepStrictEqual(messages, brokenHooksRootInfo([]));
   });
 });
 
@@ -2753,10 +2763,7 @@ test("D-PG4-01: the lenient listing of a root-source entry that lists no skills 
 
     // assert
     assert.deepStrictEqual(calls, ["agents", "commands", "skills"]);
-    assert.deepStrictEqual(
-      messages,
-      unavailableRootInfo("unsupported hooks", ["    skills: a, b, c"]),
-    );
+    assert.deepStrictEqual(messages, brokenHooksRootInfo(["    skills: a, b, c"]));
   });
 });
 
@@ -5052,6 +5059,7 @@ test("INFO-05: (unavailable) {unsupported hooks} path-source plugin enumerates o
         "    Plugin with unsupported hooks and on-disk components.",
         "    commands: c1",
         "    skills: s1",
+        invalidHooksJsonNote(),
       ].join("\n"),
     );
   });
@@ -5099,6 +5107,7 @@ test("INFO-05 / RMV-04: an installed path-source plugin with a now-malformed hoo
           "  ● legacy v0.1.0 (installed)",
           "    commands: c1",
           "    skills: s1",
+          invalidHooksJsonNote(),
         ].join("\n"),
       },
     ]);
@@ -5837,7 +5846,7 @@ test("INFO-05: info reads hooks/hooks.json leniently for a plugin that a malform
 async function seedRefusedHooksSource(
   home: string,
   cwd: string,
-  hooks: string,
+  hooks: unknown,
 ): Promise<{ readonly mpRoot: string; readonly pluginDir: string }> {
   const mpRoot = await seedPathMarketplace({
     scope: "user",
@@ -5883,6 +5892,53 @@ test("HSRC-02 / D-RG2-02: info shows Claude Code's reason for a refused hooks so
           "    note: Path not found: ./extra/hooks.json (hooks)",
           '    note: workflow script "roll.js" in "workflows" will be refused: roll.js calls ' +
             "`Math.random`, which the workflow engine refuses as nondeterministic",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HSRC-02: info names the refused inline element of the manifest hooks array by its index", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedRefusedHooksSource(home, cwd, [
+      { Stop: [{ hooks: [{ type: "command", command: "true" }] }] },
+      { SessionStart: "not-an-array" },
+    ]);
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
+          "    note: hooks.1.SessionStart: must be array",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HSRC-02: info names the refused inline hooks object of the marketplace entry", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedEntryHooksPlugin(home, cwd, { SessionStart: [{ hooks: "not-an-array" }] });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ p v1.0.0 (unavailable) {unsupported hooks}",
+          "    note: marketplace entry hooks.SessionStart.0.hooks: must be array",
         ].join("\n"),
       },
     ]);
@@ -7887,6 +7943,7 @@ test("lenient hook inventory ignores a nonobject root exactly", async () => {
         message: [
           "● mp [user] <no autoupdate>",
           "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
+          "    note: hooks.json failed schema validation: <root>: must be object",
         ].join("\n"),
       },
     ]);
@@ -9464,6 +9521,7 @@ test("a nonarray lenient event group is ignored beside an unsupported event", as
           "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
           "    hooks:",
           "      Notification (unsupported)",
+          "    note: hooks.json failed schema validation: Stop: must be array",
         ].join("\n"),
       },
     ]);
@@ -9602,6 +9660,7 @@ test("a warm unavailable git plugin lists conventional component directories exa
           "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
           "    Unavailable warm plugin.",
           "    skills: bravo",
+          invalidHooksJsonNote("{"),
         ].join("\n"),
       },
     ]);
@@ -11087,6 +11146,7 @@ test("WFLW-04 / D-CF1-06: the lenient component map lists only a declared workfl
           "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
           "    workflows: alpha:extra",
           "    requires: pi-dynamic-workflows (missing)",
+          invalidHooksJsonNote(),
         ].join("\n"),
       },
     ]);
@@ -11146,6 +11206,7 @@ test("D-CF3-04: the lenient component map lists the commands folder beside an en
           "    agents: new",
           "    commands: a, b",
           "    requires: pi-subagents (missing)",
+          invalidHooksJsonNote(),
         ].join("\n"),
       },
     ]);
@@ -11900,7 +11961,7 @@ test("WR-09 / HTYP-01: a plugin whose hooks all run gets no hook note and no not
   });
 });
 
-test("HTYP-01: an unavailable plugin gets no hook note", async () => {
+test("HTYP-01 / HSRC-02: an unavailable plugin gets no hook type note, only the reason its hooks file is refused", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange -- the prompt hook on UserPromptSubmit has no prompt, so the
     // hooks file does not parse and the plugin resolves unavailable.
@@ -11922,6 +11983,7 @@ test("HTYP-01: an unavailable plugin gets no hook note", async () => {
           "    hooks:",
           "      SessionStart",
           "      UserPromptSubmit",
+          '    note: hooks.json failed schema validation: UserPromptSubmit.0.hooks.0: must match "then" schema',
         ].join("\n"),
       },
     ]);

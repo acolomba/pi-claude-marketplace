@@ -139,10 +139,10 @@ function emptyResolution(): PartialResolution {
 // D-64-05: the minimal unavailable arm, for a structural defect or for a
 // plugin with nothing to install. Takes the notes and, for a plugin with
 // nothing to install, its declared hook events (HSRC-05) and whether its
-// entry's hooks form is refused (D-CF5-20), or Claude Code's reason for a
-// refused hooks source (HSRC-02) or for conflicting manifests (D-RG2-03);
-// never spreads `pluginRoot` / component lists / `componentPaths` /
-// `mcpServers` so NFR-7 holds by construction.
+// entry's hooks form is refused (D-CF5-20), or the reason for a refused
+// hooks source (HSRC-02) or Claude Code's reason for conflicting manifests
+// (D-RG2-03). It never spreads `pluginRoot` / component lists /
+// `componentPaths` / `mcpServers`, so NFR-7 holds by construction.
 function unavailable(
   name: string,
   notes: string[],

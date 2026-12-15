@@ -1056,9 +1056,9 @@ const ENTRY_HOOKS_FORM_NOTE =
  * its event comes last, in declaration order. Only the materializable arms
  * carry the list, so an unavailable plugin gets no such note.
  *
- * HSRC-02 / D-RG2-02: Claude Code's reason for a manifest hooks source it
- * refuses comes first. It holds the path as the manifest writes it, and an
- * absolute path is reduced, so no path of the machine is shown (T-02-13).
+ * HSRC-02 / D-RG2-02: the reason that a hooks source is refused comes first.
+ * It holds a path as the manifest writes it, and an absolute path is reduced,
+ * so no path of the machine is shown (T-02-13).
  *
  * HSRC-04 / D-CF5-20: when the marketplace entry's `hooks` is a path or an
  * array, which this extension does not read, a note that names the forms an
@@ -2368,7 +2368,7 @@ function asDeclaredList(raw: unknown): readonly unknown[] {
  * HSRC-05 / INFO-05: the hook fields of an unavailable plugin's stand-in. The
  * declared events of a plugin with nothing to install (D-NSC-01) give its
  * hooks line; any other unavailable plugin keeps the lenient file read. The
- * reason for a refused manifest hooks source (HSRC-02) and a refused entry
+ * reason for a refused hooks source (HSRC-02) and a refused entry
  * hooks form (D-CF5-20) ride along.
  */
 function unavailableHookFields(resolved: ResolvedPluginUnavailable): ResolvedHookFields {
@@ -2868,7 +2868,7 @@ function withProbeFailure(recorded: InstalledCatalogFacts, err: unknown): Instal
  *
  * The `unavailable` arm carries no component paths (NFR-7), so its advisories
  * read the entry's declared agents and workflows paths (D-64-05). Its reason
- * for a refused manifest hooks source comes first (HSRC-02). An advisory
+ * for a refused hooks source comes first (HSRC-02). An advisory
  * read failure appends its reason and keeps the row. NFR-10: an escaping
  * plugin root throws to the caller.
  */

@@ -281,7 +281,7 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
-    // D-RG2-02: Claude Code's reason for a refused manifest hooks source is
+    // D-RG2-02: the reason for a refused hooks source is
     // the first note. Free text: the reason stays `unsupported hooks`.
     "unavailable-with-hooks-source-note": {
       pi: piWithBothLoaded(),

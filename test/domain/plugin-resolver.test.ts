@@ -1125,7 +1125,7 @@ describe("resolveStrict", () => {
 
   // D-57-04 parse-fail second arm: structurally-malformed JSON (valid syntax,
   // wrong shape per HOOKS_VALIDATOR) also flips installable: false.
-  test("D-57-04 / D-RG2-02: hooks/hooks.json with structural-shape mismatch -> notInstallable with no refusal", async () => {
+  test("D-57-04 / D-RG2-02: hooks/hooks.json with structural-shape mismatch -> notInstallable with its refusal", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
@@ -1145,8 +1145,9 @@ describe("resolveStrict", () => {
       installable: false,
       name: "p1",
       notes: [
-        "malformed hooks.json: hooks.json failed schema validation: /PreToolUse: must be array",
+        "malformed hooks.json: hooks.json failed schema validation: PreToolUse: must be array",
       ],
+      refusal: "hooks.json failed schema validation: PreToolUse: must be array",
     });
   });
 

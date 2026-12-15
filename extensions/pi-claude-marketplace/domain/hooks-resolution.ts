@@ -26,9 +26,10 @@ export interface HooksResolution extends Pick<ComponentPathResolution, "supporte
    */
   hooksNamedFiles?: string[];
   /**
-   * HSRC-02 / D-RG2-02: Claude Code's reason for a manifest hooks element it
-   * refuses, for the first note of info. Absent when `hooks/hooks.json`
-   * itself fails. Never saved.
+   * HSRC-02 / D-RG2-02: the reason that a hooks source is refused, for the
+   * first note of info. It names the source: `hooks/hooks.json`, a file that
+   * a manifest path names, an inline element of the manifest, or the
+   * marketplace entry's inline object. Never saved.
    */
   hooksRefusal?: string;
   /**
@@ -118,10 +119,7 @@ export async function resolveHooks(
   );
   if (!hooks.ok) {
     input.resolution.notes.push(hooks.note);
-    if (hooks.refusal !== undefined) {
-      input.resolution.hooksRefusal = hooks.refusal;
-    }
-
+    input.resolution.hooksRefusal = hooks.refusal;
     return true;
   }
 

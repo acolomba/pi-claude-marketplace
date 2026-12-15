@@ -513,7 +513,7 @@ for (const { description, text, reason } of [
   {
     description: "fails the hook schema",
     text: JSON.stringify({ hooks: { Stop: "not-an-array" } }),
-    reason: "hooks.json failed schema validation: /Stop: must be array",
+    reason: "hooks.json failed schema validation: Stop: must be array",
   },
 ]) {
   test(`D-RG2-02: refuses the plugin when a named file ${description}`, async () => {
@@ -778,6 +778,7 @@ test("HSRC-04: with no plugin.json, an entry beside a hooks/hooks.json that is n
   assert.deepStrictEqual(composed, {
     ok: false,
     note: `malformed hooks.json: hooks.json is not valid JSON: ${jsonErrorMessage("not-json")}`,
+    refusal: `hooks.json is not valid JSON: ${jsonErrorMessage("not-json")}`,
   });
 });
 
@@ -834,7 +835,7 @@ for (const { hooks, manifest } of [
   });
 }
 
-test("D-RG2-02: refuses the plugin when the entry's inline object fails the hook schema", async () => {
+test("D-RG2-02: refuses the plugin when the entry's inline object fails the hook schema, naming the entry", async () => {
   // arrange
   const files = fileTree({
     [STANDARD_FILE]: JSON.stringify({ Stop: [commandGroup("echo f")] }),
@@ -854,8 +855,8 @@ test("D-RG2-02: refuses the plugin when the entry's inline object fails the hook
   // assert
   assert.deepStrictEqual(composed, {
     ok: false,
-    note: "malformed hooks.json: hooks.json failed schema validation: /SessionStart: must be array",
-    refusal: "hooks.json failed schema validation: /SessionStart: must be array",
+    note: "malformed hooks.json: marketplace entry hooks.SessionStart: must be array",
+    refusal: "marketplace entry hooks.SessionStart: must be array",
   });
 });
 
@@ -1006,7 +1007,7 @@ test("HSRC-05: lists the declared events in composed order, without a blank key 
   });
 });
 
-test("D-RG2-02: refuses the plugin when an inline element fails the hook schema", async () => {
+test("D-RG2-02: refuses the plugin when an inline element fails the hook schema, naming the element by its index", async () => {
   // arrange
   const files = fileTree({
     [STANDARD_FILE]: JSON.stringify({ Stop: [commandGroup("echo f")] }),
@@ -1026,12 +1027,51 @@ test("D-RG2-02: refuses the plugin when an inline element fails the hook schema"
   // assert
   assert.deepStrictEqual(composed, {
     ok: false,
-    note: "malformed hooks.json: hooks.json failed schema validation: /SessionStart: must be array",
-    refusal: "hooks.json failed schema validation: /SessionStart: must be array",
+    note: "malformed hooks.json: hooks.1.SessionStart: must be array",
+    refusal: "hooks.1.SessionStart: must be array",
   });
-  assert.deepStrictEqual(files.debugLines, [
-    "hooks.json failed schema validation: /SessionStart: must be array",
-  ]);
+  assert.deepStrictEqual(files.debugLines, ["hooks.1.SessionStart: must be array"]);
+});
+
+test("D-RG2-02: refuses the plugin when a lone inline manifest object fails the hook schema, naming the field", async () => {
+  // arrange
+  const files = fileTree({});
+
+  // act
+  const composed = await composeHooks(
+    {
+      pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
+      entry: {},
+      manifest: { hooks: { SessionStart: ["not-a-group"] } },
+    },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(composed, {
+    ok: false,
+    note: "malformed hooks.json: hooks.SessionStart.0: must be object",
+    refusal: "hooks.SessionStart.0: must be object",
+  });
+});
+
+test("D-RG2-02: refuses the plugin when an inline element is not an object, naming the element alone", async () => {
+  // arrange
+  const files = fileTree({});
+
+  // act
+  const composed = await composeHooks(
+    { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: { hooks: [[]] } },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(composed, {
+    ok: false,
+    note: "malformed hooks.json: hooks.0: must be object",
+    refusal: "hooks.0: must be object",
+  });
 });
 
 test("D-RG2-02: refuses the plugin when hooks/hooks.json is not valid JSON", async () => {
@@ -1053,6 +1093,7 @@ test("D-RG2-02: refuses the plugin when hooks/hooks.json is not valid JSON", asy
   assert.deepStrictEqual(composed, {
     ok: false,
     note: `malformed hooks.json: hooks.json is not valid JSON: ${jsonErrorMessage("not-json")}`,
+    refusal: `hooks.json is not valid JSON: ${jsonErrorMessage("not-json")}`,
   });
   assert.deepStrictEqual(files.debugLines, [
     `hooks.json is not valid JSON: ${jsonErrorMessage("not-json")}`,
@@ -1072,10 +1113,11 @@ test("D-RG2-02: refuses the plugin when hooks/hooks.json fails the hook schema",
   // assert
   assert.deepStrictEqual(composed, {
     ok: false,
-    note: "malformed hooks.json: hooks.json failed schema validation: /Stop: must be array",
+    note: "malformed hooks.json: hooks.json failed schema validation: Stop: must be array",
+    refusal: "hooks.json failed schema validation: Stop: must be array",
   });
   assert.deepStrictEqual(files.debugLines, [
-    "hooks.json failed schema validation: /Stop: must be array",
+    "hooks.json failed schema validation: Stop: must be array",
   ]);
 });
 

@@ -45,20 +45,21 @@ Feature: Hook handler types
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
-      | kind                           | plugin-info                                                      |
-      | marketplace details autoupdate | false                                                            |
-      | marketplace name               | fixtures                                                         |
-      | marketplace scope              | project                                                          |
-      | needs reload                   | false                                                            |
-      | plugin components hooks        | [{"kind":"lenient","event":"UserPromptSubmit","supported":true}] |
-      | plugin components resolved     | true                                                             |
-      | plugin components skills       | demo-skill                                                       |
-      | plugin id                      | demo@fixtures                                                    |
-      | plugin name                    | demo                                                             |
-      | plugin reasons                 | unsupported hooks                                                |
-      | plugin status                  | unavailable                                                      |
-      | plugin version                 | 1.0.0                                                            |
-      | severity                       | info                                                             |
+      | kind                           | plugin-info                                                                               |
+      | marketplace details autoupdate | false                                                                                     |
+      | marketplace name               | fixtures                                                                                  |
+      | marketplace scope              | project                                                                                   |
+      | needs reload                   | false                                                                                     |
+      | plugin components hooks        | [{"kind":"lenient","event":"UserPromptSubmit","supported":true}]                          |
+      | plugin components resolved     | true                                                                                      |
+      | plugin components skills       | demo-skill                                                                                |
+      | plugin id                      | demo@fixtures                                                                             |
+      | plugin name                    | demo                                                                                      |
+      | plugin notes                   | hooks.json failed schema validation: UserPromptSubmit.0.hooks.0: must match "then" schema |
+      | plugin reasons                 | unsupported hooks                                                                         |
+      | plugin status                  | unavailable                                                                               |
+      | plugin version                 | 1.0.0                                                                                     |
+      | severity                       | info                                                                                      |
 
   Scenario: Installing a plugin with a prompt hook on SessionStart names the hook type mismatch without --partial
     Given the marketplace "fixtures" is published as a dir source

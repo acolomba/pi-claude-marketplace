@@ -175,6 +175,8 @@ test("classifies malformed hooks as a structural failure", async () => {
     notes: [
       "malformed hooks.json: hooks.json is not valid JSON: Unexpected token 'o', \"not-json\" is not valid JSON",
     ],
+    hooksRefusal:
+      "hooks.json is not valid JSON: Unexpected token 'o', \"not-json\" is not valid JSON",
   });
 });
 
@@ -909,8 +911,8 @@ test("D-RG2-02: an inline manifest element that fails the hook schema refuses th
   assert.deepStrictEqual(resolution, {
     supported: [],
     unsupported: [],
-    notes: ["malformed hooks.json: hooks.json failed schema validation: /hooks: must be array"],
-    hooksRefusal: "hooks.json failed schema validation: /hooks: must be array",
+    notes: ["malformed hooks.json: hooks.1.hooks: must be array"],
+    hooksRefusal: "hooks.1.hooks: must be array",
   });
 });
 

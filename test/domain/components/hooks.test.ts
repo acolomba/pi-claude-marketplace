@@ -143,7 +143,7 @@ test("parseHooksConfig rejects a modules value that is not an array", () => {
   // assert
   assert.deepStrictEqual(result, {
     ok: false,
-    reason: "hooks.json failed schema validation: /modules: must be array",
+    reason: "hooks.json failed schema validation: modules: must be array",
   });
 });
 
@@ -206,7 +206,7 @@ test("parseHooksConfig rejects a null matcher through schema validation", () => 
   // assert
   assert.deepStrictEqual(result, {
     ok: false,
-    reason: "hooks.json failed schema validation: /PreToolUse/0/matcher: must be string",
+    reason: "hooks.json failed schema validation: PreToolUse.0.matcher: must be string",
   });
 });
 
@@ -214,12 +214,12 @@ for (const { description, raw, reason } of [
   {
     description: "a non-array handler group",
     raw: '{"PreToolUse":"not-an-array"}',
-    reason: "hooks.json failed schema validation: /PreToolUse: must be array",
+    reason: "hooks.json failed schema validation: PreToolUse: must be array",
   },
   {
     description: "a command handler without its command",
     raw: '{"PreToolUse":[{"hooks":[{"type":"command"}]}]}',
-    reason: 'hooks.json failed schema validation: /PreToolUse/0/hooks/0: must match "then" schema',
+    reason: 'hooks.json failed schema validation: PreToolUse.0.hooks.0: must match "then" schema',
   },
 ]) {
   test(`parseHooksConfig rejects ${description}`, () => {
@@ -290,7 +290,7 @@ test("parseHooksValue rejects a standard-file value that fails the hook schema",
   // assert
   assert.deepStrictEqual(parsed, {
     ok: false,
-    reason: "hooks.json failed schema validation: /PreToolUse: must be array",
+    reason: "hooks.json failed schema validation: PreToolUse: must be array",
   });
 });
 
@@ -348,7 +348,7 @@ test("HSRC-02: parseHooksValue never unwraps a second level in the named-file fo
   // assert
   assert.deepStrictEqual(parsed, {
     ok: false,
-    reason: "hooks.json failed schema validation: /hooks: must be array",
+    reason: "hooks.json failed schema validation: hooks: must be array",
   });
 });
 
@@ -396,10 +396,18 @@ test("HSRC-01: parseHooksValue never unwraps a wrapper in the inline form", () =
   const parsed = parseHooksValue(value, "inline");
 
   // assert
-  assert.deepStrictEqual(parsed, {
-    ok: false,
-    reason: "hooks.json failed schema validation: /hooks: must be array",
-  });
+  assert.deepStrictEqual(parsed, { ok: false, reason: ".hooks: must be array" });
+});
+
+test("HSRC-02: parseHooksValue words an inline failure at the root with no location", () => {
+  // arrange
+  const value: unknown = [];
+
+  // act
+  const parsed = parseHooksValue(value, "inline");
+
+  // assert
+  assert.deepStrictEqual(parsed, { ok: false, reason: ": must be object" });
 });
 
 test("parseHooksConfig writes the reason of each refusal as a debug line", (t) => {
@@ -425,7 +433,7 @@ test("parseHooksConfig writes the reason of each refusal as a debug line", (t) =
   // assert
   assert.deepStrictEqual(debugLines, [
     `[hooks] hooks.json is not valid JSON: ${jsonErrorMessage("{")}`,
-    "[hooks] hooks.json failed schema validation: /PreToolUse: must be array",
+    "[hooks] hooks.json failed schema validation: PreToolUse: must be array",
   ]);
 });
 

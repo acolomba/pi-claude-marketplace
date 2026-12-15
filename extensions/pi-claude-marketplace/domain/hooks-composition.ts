@@ -35,9 +35,12 @@ import {
 import type { StatKindReader } from "./resolver-types.ts";
 
 /**
- * The composed hooks of a plugin, or the note that refuses it. A refusal of a
- * manifest element also carries `refusal`, Claude Code's reason without the
- * note's prefix, which info shows (HSRC-02, D-RG2-02).
+ * The composed hooks of a plugin, or the note that refuses it. A refusal also
+ * carries `refusal`, the reason without the note's prefix, which info shows
+ * (HSRC-02, D-RG2-02). An inline source's reason names the source, as Claude
+ * Code words it: `hooks.<index>` for an element of the manifest array,
+ * `hooks` for a lone manifest object, and `marketplace entry hooks` for the
+ * entry's object.
  */
 export type ComposedHooks =
   | {
@@ -61,9 +64,9 @@ export type ComposedHooks =
       /** D-CF5-20: the entry's `hooks` is a path or an array, which is not read. */
       readonly entryFormRefused?: true;
     }
-  | { readonly ok: false; readonly note: string; readonly refusal?: string };
+  | { readonly ok: false; readonly note: string; readonly refusal: string };
 
-type Refusal = Required<Extract<ComposedHooks, { ok: false }>>;
+type Refusal = Extract<ComposedHooks, { ok: false }>;
 
 interface FileHooks {
   readonly events: HooksConfig;
@@ -225,8 +228,12 @@ async function namedFileElement(context: ComposeContext, raw: string): Promise<E
 }
 
 // `undefined`, `null`, and `""` declare nothing. A string is a path, and any
-// other value is an inline event map.
-async function manifestElement(context: ComposeContext, element: unknown): Promise<ElementOutcome> {
+// other value is an inline event map, which `label` names in a refusal.
+async function manifestElement(
+  context: ComposeContext,
+  element: unknown,
+  label: string,
+): Promise<ElementOutcome> {
   if (element === undefined || element === null || element === "") {
     return { ok: true };
   }
@@ -237,7 +244,7 @@ async function manifestElement(context: ComposeContext, element: unknown): Promi
 
   const checked = parseHooksValue(element, "inline");
   if (!checked.ok) {
-    return refused(checked.reason, context.debug);
+    return refused(`${label}${checked.reason}`, context.debug);
   }
 
   return { ok: true, hooks: { events: checked.events, declaresModule: false } };
@@ -257,9 +264,10 @@ async function manifestSources(
   const elements: readonly unknown[] = Array.isArray(field) ? field : [field];
   const sources: FileHooks[] = [];
   const namedFiles: string[] = [];
-  for (const element of elements) {
+  for (const [index, element] of elements.entries()) {
+    const label = Array.isArray(field) ? `hooks.${String(index)}` : "hooks";
     // eslint-disable-next-line no-await-in-loop -- elements load in manifest order, and the duplicate check reads the earlier loads
-    const outcome = await manifestElement(context, element);
+    const outcome = await manifestElement(context, element, label);
     if (!outcome.ok) {
       return outcome;
     }
@@ -303,7 +311,9 @@ function entrySource(hooks: unknown, debug: (line: string) => void): EntryOutcom
   }
 
   const checked = parseHooksValue(hooks, "inline");
-  return checked.ok ? { ok: true, events: checked.events } : refused(checked.reason, debug);
+  return checked.ok
+    ? { ok: true, events: checked.events }
+    : refused(`marketplace entry hooks${checked.reason}`, debug);
 }
 
 // HSRC-03 / HSRC-04: each event of the entry replaces that event of the
@@ -364,7 +374,7 @@ export async function composeHooks(
   };
   const standard = await readStandardFile(context);
   if (!standard.ok) {
-    return { ok: false, note: standard.note };
+    return standard;
   }
 
   const manifest = await manifestSources(context, input.manifest?.hooks);
