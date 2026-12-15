@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -55,22 +55,8 @@ function cachedModel(id: string): Model {
   };
 }
 
-// Sets PI_CACHE_RETENTION for one case and puts the previous value back after it.
-function useRetention(t: TestContext, retention: string | undefined): void {
-  const previous = process.env.PI_CACHE_RETENTION;
-  t.after(() => {
-    if (previous === undefined) {
-      delete process.env.PI_CACHE_RETENTION;
-    } else {
-      process.env.PI_CACHE_RETENTION = previous;
-    }
-  });
-  if (retention === undefined) {
-    delete process.env.PI_CACHE_RETENTION;
-  } else {
-    process.env.PI_CACHE_RETENTION = retention;
-  }
-}
+// The environment of a switch, with no cache retention set.
+const NO_RETENTION = {};
 
 function switchTo(
   id: string,
@@ -173,7 +159,9 @@ async function switchAndYield(
   // The handler's own type returns void; the case reads what it returns, so
   // a handler that waits for the hooks shows up as a returned promise.
   const handler: (event: ModelSelectEvent, ctx: ExtensionContext) => unknown =
-    modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor);
+    modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor, {
+      env: NO_RETENTION,
+    });
   const returned = handler(event, ctx);
   await setImmediate();
   return returned;
@@ -275,9 +263,8 @@ const USAGE_2000 = (): ReturnType<ExtensionContext["getContextUsage"]> => ({
   percent: 2,
 });
 
-test("D-RG3-03: a switch to a model with a prompt cache sends its cache lifetime and the estimated write cost", async (t) => {
+test("D-RG3-03: a switch to a model with a prompt cache sends its cache lifetime and the estimated write cost", async () => {
   // arrange
-  useRetention(t, undefined);
   const runtime = runtimeWith([switchEntry("watcher")]);
   const { executor, calls } = recordingExecutor();
 
@@ -306,12 +293,13 @@ test("D-RG3-03: a switch to a model with a prompt cache sends its cache lifetime
   );
 });
 
-test("D-RG3-03: under the long retention a switch sends the one-hour lifetime and twice the input rate", async (t) => {
+test("D-RG3-03: under the long retention a switch sends the one-hour lifetime and twice the input rate", async () => {
   // arrange
   const runtime = runtimeWith([switchEntry("watcher")]);
   const { executor, calls } = recordingExecutor();
-  const handler = modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor);
-  useRetention(t, "long");
+  const handler = modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor, {
+    env: { PI_CACHE_RETENTION: "long" },
+  });
 
   // act
   handler(
@@ -337,9 +325,8 @@ test("D-RG3-03: under the long retention a switch sends the one-hour lifetime an
   );
 });
 
-test("D-RG3-03: a switch with unknown context tokens sends the cache lifetime and no estimate", async (t) => {
+test("D-RG3-03: a switch with unknown context tokens sends the cache lifetime and no estimate", async () => {
   // arrange
-  useRetention(t, undefined);
   const runtime = runtimeWith([switchEntry("watcher")]);
   const { executor, calls } = recordingExecutor();
 
@@ -370,18 +357,14 @@ for (const { label, now, warm } of [
   { label: "within", now: Date.parse(ANSWERED_AT) + 299_999, warm: true },
   { label: "after", now: Date.parse(ANSWERED_AT) + 300_000, warm: false },
 ]) {
-  test(`D-RG3-03: a switch from a model that answered ${label} its cache lifetime reports prompt_cache_warm ${warm}`, async (t) => {
+  test(`D-RG3-03: a switch from a model that answered ${label} its cache lifetime reports prompt_cache_warm ${warm}`, async () => {
     // arrange
-    useRetention(t, undefined);
     const runtime = runtimeWith([switchEntry("watcher")]);
     const { executor, calls } = recordingExecutor();
-    const handler = modelSelectHandlerFor(
-      pi,
-      runtime,
-      runtime.currentGeneration(),
-      executor,
-      () => now,
-    );
+    const handler = modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor, {
+      clock: () => now,
+      env: NO_RETENTION,
+    });
 
     // act
     handler(
@@ -409,9 +392,8 @@ for (const { label, now, warm } of [
   });
 }
 
-test("D-RG3-03: a switch from a model with a prompt cache that has not answered reports a cold prompt cache", async (t) => {
+test("D-RG3-03: a switch from a model with a prompt cache that has not answered reports a cold prompt cache", async () => {
   // arrange
-  useRetention(t, undefined);
   const runtime = runtimeWith([switchEntry("watcher")]);
   const { executor, calls } = recordingExecutor();
 
@@ -906,6 +888,7 @@ async function resumeAndYield(
     runtime,
     runtime.currentGeneration(),
     executor,
+    { env: NO_RETENTION },
   );
   const returned = check(ctx);
   await setImmediate();
@@ -949,9 +932,8 @@ test("D-RG3-04: a resumed session on another model runs the bucket with source r
   );
 });
 
-test("D-RG3-03: a resumed session's input carries the cost fields of both models", async (t) => {
+test("D-RG3-03: a resumed session's input carries the cost fields of both models", async () => {
   // arrange
-  useRetention(t, undefined);
   const runtime = runtimeWith([switchEntry("watcher")]);
   const { executor, calls } = recordingExecutor();
   const ctx: ExtensionContext = {

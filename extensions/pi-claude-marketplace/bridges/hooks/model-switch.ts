@@ -72,12 +72,31 @@ interface SwitchView {
   readonly now: number;
 }
 
+// The clock and the environment of a switch. `clock` gives the time in
+// milliseconds since the epoch, and `env` names the cache retention.
+interface SwitchSurroundings {
+  readonly clock: () => number;
+  readonly env: Readonly<Record<string, string | undefined>>;
+}
+
+// The surroundings that `options` names, defaulted to the process's own.
+function surroundingsOf(options: {
+  readonly clock?: () => number;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}): SwitchSurroundings {
+  return { clock: options.clock ?? Date.now, env: options.env ?? process.env };
+}
+
 // The context tokens of the session and the cost fields of the switch, each
 // left out when Pi does not know it.
-function measuredFields(ctx: ExtensionContext, view: SwitchView): MeasuredFields {
+function measuredFields(
+  ctx: ExtensionContext,
+  view: SwitchView,
+  env: SwitchSurroundings["env"],
+): MeasuredFields {
   const tokens = ctx.getContextUsage()?.tokens;
   const contextTokens = typeof tokens === "number" ? tokens : undefined;
-  const retention = cacheRetention(process.env);
+  const retention = cacheRetention(env);
   const warm = promptCacheWarm(view.branch, view.from, retention, view.now);
   const ttl = cacheTtl(view.to, retention);
   const usd = estimatedCacheWriteUsd(view.to, contextTokens, ttl);
@@ -93,26 +112,30 @@ function postModelSwitchEvent(
   event: ModelSelectEvent,
   source: PostModelSwitchEvent["source"],
   ctx: ExtensionContext,
-  now: number,
+  surroundings: SwitchSurroundings,
 ): PostModelSwitchEvent {
   return {
     ...(event.previousModel === undefined ? {} : { from_model: event.previousModel.id }),
     to_model: event.model.id,
     requested_model: event.model.id,
     source,
-    ...measuredFields(ctx, {
-      from: event.previousModel,
-      to: event.model,
-      branch: ctx.sessionManager.getBranch(),
-      now,
-    }),
+    ...measuredFields(
+      ctx,
+      {
+        from: event.previousModel,
+        to: event.model,
+        branch: ctx.sessionManager.getBranch(),
+        now: surroundings.clock(),
+      },
+      surroundings.env,
+    ),
   };
 }
 
 function resumedSwitchEvent(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
-  now: number,
+  surroundings: SwitchSurroundings,
 ): PostModelSwitchEvent | undefined {
   const branch = ctx.sessionManager.getBranch();
   const resumed = resumedModelSwitch({
@@ -129,12 +152,16 @@ function resumedSwitchEvent(
         to_model: resumed.to.id,
         requested_model: resumed.to.id,
         source: "resume",
-        ...measuredFields(ctx, {
-          from: ctx.modelRegistry.find(resumed.from.provider, resumed.from.id),
-          to: ctx.model,
-          branch,
-          now,
-        }),
+        ...measuredFields(
+          ctx,
+          {
+            from: ctx.modelRegistry.find(resumed.from.provider, resumed.from.id),
+            to: ctx.model,
+            branch,
+            now: surroundings.clock(),
+          },
+          surroundings.env,
+        ),
       };
 }
 
@@ -206,7 +233,7 @@ function startModelSwitchHooks(
   executor: HookExecutor | undefined,
   event: ModelSelectEvent,
   ctx: ExtensionContext,
-  clock: () => number,
+  surroundings: SwitchSurroundings,
 ): void {
   if (event.source === "restore") {
     return;
@@ -214,21 +241,26 @@ function startModelSwitchHooks(
 
   const source = ctx.mode === "rpc" ? "sdk" : TERMINAL_SOURCES[event.source];
   startSwitchRun(pi, runtime, executor, ctx, () =>
-    postModelSwitchEvent(event, source, ctx, clock()),
+    postModelSwitchEvent(event, source, ctx, surroundings),
   );
 }
 
 /**
  * The `model_select` handler of one bridge generation: it starts the
- * PostModelSwitch hooks of a switch and returns before they finish. `clock`
- * gives the time of the switch in milliseconds since the epoch.
+ * PostModelSwitch hooks of a switch and returns before they finish.
+ * `options.clock` gives the time of the switch in milliseconds since the
+ * epoch, and `options.env` names the cache retention; they default to the
+ * process's clock and environment.
  */
 export function modelSelectHandlerFor(
   pi: ExtensionAPI,
   runtime: HooksRuntime,
   capturedGeneration: number,
   executor?: HookExecutor,
-  clock: () => number = () => Date.now(),
+  options: {
+    readonly clock?: () => number;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  } = {},
 ): (event: ModelSelectEvent, ctx: ExtensionContext) => void {
   return (event, ctx) => {
     if (capturedGeneration !== runtime.currentGeneration()) {
@@ -236,7 +268,7 @@ export function modelSelectHandlerFor(
     }
 
     try {
-      startModelSwitchHooks(pi, runtime, executor, event, ctx, clock);
+      startModelSwitchHooks(pi, runtime, executor, event, ctx, surroundingsOf(options));
     } catch (error: unknown) {
       hookDebugLog(`PostModelSwitch: dispatch failed: ${errorMessage(error)}`);
     }
@@ -248,14 +280,17 @@ export function modelSelectHandlerFor(
  * handler calls after the SessionStart hooks of a resumed session: it starts
  * the PostModelSwitch hooks with source `resume` when the restored model
  * differs from the model a fresh start uses, and returns before they finish
- * (HEVT-01, D-RG3-04).
+ * (HEVT-01, D-RG3-04). `options` is as for `modelSelectHandlerFor`.
  */
 export function resumeModelSwitchFor(
   pi: ExtensionAPI,
   runtime: HooksRuntime,
   capturedGeneration: number,
   executor?: HookExecutor,
-  clock: () => number = () => Date.now(),
+  options: {
+    readonly clock?: () => number;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  } = {},
 ): (ctx: ExtensionContext) => void {
   return (ctx) => {
     if (capturedGeneration !== runtime.currentGeneration()) {
@@ -263,7 +298,9 @@ export function resumeModelSwitchFor(
     }
 
     try {
-      startSwitchRun(pi, runtime, executor, ctx, () => resumedSwitchEvent(pi, ctx, clock()));
+      startSwitchRun(pi, runtime, executor, ctx, () =>
+        resumedSwitchEvent(pi, ctx, surroundingsOf(options)),
+      );
     } catch (error: unknown) {
       hookDebugLog(`PostModelSwitch: resume check failed: ${errorMessage(error)}`);
     }
