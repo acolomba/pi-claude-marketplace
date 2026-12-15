@@ -132,6 +132,7 @@ import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { degradeBaselineOf, mcpDependencyOf, newlyDroppedKinds } from "./mcp-verdict.ts";
 import {
   assertNoCrossPluginConflicts,
+  logHookMatcherMismatches,
   logHookTypeMismatches,
   removePluginRecord,
   retiresWorkflowCommand,
@@ -1153,6 +1154,7 @@ async function commitUpdateHooks(
   // HTYP-01: before the early return, because a version whose only hooks are
   // of the third result stages no hooks file.
   logHookTypeMismatches(args.plugin, installable.hookTypeMismatches);
+  logHookMatcherMismatches(args.plugin, installable.hookMatcherMismatches);
   if (installable.hooksValue === undefined) {
     // Version B has no hooks: remove any stale file from version A.
     await removeHookConfig({ locations: args.locations, pluginName: args.plugin });
@@ -1733,10 +1735,13 @@ export async function swapPluginUpdate(
     // Read off the re-resolved candidate, the same source `enable-disable.ts`
     // reads. Without this the one verb that INHERITS the signal was the one
     // verb whose row could never carry it. HTYP-01: a hook whose type Claude
-    // Code does not run on its event rides the same way.
+    // Code does not run on its event rides the same way, and so does a
+    // PostModelSwitch matcher that matches no Claude Code model name (HEVT-02).
     ...(installable.orphanRewake === true && { orphanRewake: true }),
     ...(installable.hookTypeMismatches !== undefined &&
       installable.hookTypeMismatches.length > 0 && { hookTypeMismatch: true }),
+    ...(installable.hookMatcherMismatches !== undefined &&
+      installable.hookMatcherMismatches.length > 0 && { hookMatcherMismatch: true }),
     // FSTAT-07 / D-66-04: same NREG-01 spread rule; `partialDegradeOf` says
     // when a candidate degrades the plugin.
     ...(partialDegrade !== undefined && { partialDegrade }),

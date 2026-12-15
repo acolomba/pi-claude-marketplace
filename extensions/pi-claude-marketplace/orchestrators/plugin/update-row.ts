@@ -110,7 +110,7 @@ export interface UpdatedRowSeverity {
  *
  * An update can do all six at once, and the row then carries every token in
  * ONE brace in the install row's established emit order -- current copy, then
- * orphan rewake, then hook type mismatch, then
+ * orphan rewake, then hook type mismatch, then hook matcher mismatch, then
  * malformed kinds, then dropped kinds (`docs/output-catalog.md`,
  * `enable-orphan-rewake`), then the stale-command token. A clean update composes
  * no reasons and keeps the caller's severity (NREG-01).
@@ -139,14 +139,15 @@ export function updatedRowFromOutcome(
 ): PluginUpdatedMessage | PluginPartiallyInstalledMessage {
   const malformed = malformedReasonsForKinds(outcome.degradedKinds);
   // Emit order, shared by both row forms below: current copy, then orphan
-  // rewake, then hook type mismatch, then the malformed kinds, then whatever
-  // the dropped-kind form appends.
+  // rewake, then hook type mismatch, then hook matcher mismatch, then the
+  // malformed kinds, then whatever the dropped-kind form appends.
   const written: readonly ContentReason[] = [
     ...(outcome.constraint?.fellBackToCurrentCopy === true
       ? (["dependency current copy"] as const)
       : []),
     ...(outcome.orphanRewake === true ? (["orphan rewake"] as const) : []),
     ...(outcome.hookTypeMismatch === true ? (["hook type mismatch"] as const) : []),
+    ...(outcome.hookMatcherMismatch === true ? (["hook matcher mismatch"] as const) : []),
     ...malformed,
   ];
   // WLIF-06: the tail token on both row forms, and the second axis that moves
@@ -193,7 +194,7 @@ export function updatedRowFromOutcome(
     // MALFORMED axis names a component the update wrote in degraded form; the
     // STALE-COMMAND axis names a shortfall in what the update achieved -- it was
     // carried out, but the desired state is not reached until the reload. An
-    // orphan rewake and a hook type mismatch move nothing: each is a config
+    // orphan rewake and a hook type or matcher mismatch move nothing: each is a config
     // bug the row names, not a shortfall in what the update carried out.
     severity: raised ? "warning" : baseSeverity.updated,
     needsReload: true,

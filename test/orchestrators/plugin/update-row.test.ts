@@ -431,7 +431,7 @@ test("reports orphan rewake without overriding clean base severity", () => {
   });
 });
 
-test("HTYP-01 / D-RG1-02: names a hook type mismatch on both row forms without moving the base severity", () => {
+test("HTYP-01 / HEVT-02 / D-RG1-02: names the hook type and matcher mismatches on both row forms without moving the base severity", () => {
   // arrange
   const outcome = {
     constraint: undefined,
@@ -439,6 +439,7 @@ test("HTYP-01 / D-RG1-02: names a hook type mismatch on both row forms without m
     declaresMcp: NO_MCP,
     declaresWorkflows: false,
     fromVersion: "2.0.0",
+    hookMatcherMismatch: true,
     hookTypeMismatch: true,
     name: "mu",
     partition: "updated" as const,
@@ -460,11 +461,16 @@ test("HTYP-01 / D-RG1-02: names a hook type mismatch on both row forms without m
   // assert
   assert.deepStrictEqual(
     [clean.reasons, clean.severity, partial.reasons, partial.severity],
-    [["hook type mismatch"], "info", ["hook type mismatch", "lsp"], "info"],
+    [
+      ["hook type mismatch", "hook matcher mismatch"],
+      "info",
+      ["hook type mismatch", "hook matcher mismatch", "lsp"],
+      "info",
+    ],
   );
 });
 
-test("HTYP-01: puts hook type mismatch after orphan rewake and before the malformed kinds", () => {
+test("HTYP-01 / HEVT-02: puts the hook type and matcher mismatches after orphan rewake and before the malformed kinds", () => {
   // arrange
   const outcome = {
     constraint: undefined,
@@ -473,6 +479,7 @@ test("HTYP-01: puts hook type mismatch after orphan rewake and before the malfor
     declaresWorkflows: false,
     degradedKinds: ["skill"] as const,
     fromVersion: "3.0.0",
+    hookMatcherMismatch: true,
     hookTypeMismatch: true,
     name: "nu",
     orphanRewake: true,
@@ -488,7 +495,12 @@ test("HTYP-01: puts hook type mismatch after orphan rewake and before the malfor
   const row = updatedRowFromOutcome(outcome, "user", severity);
 
   // assert
-  assert.deepStrictEqual(row.reasons, ["orphan rewake", "hook type mismatch", "malformed skill"]);
+  assert.deepStrictEqual(row.reasons, [
+    "orphan rewake",
+    "hook type mismatch",
+    "hook matcher mismatch",
+    "malformed skill",
+  ]);
 });
 
 test("D-10-15 / D-10-13: an in-range current-copy fallback names itself and its range on the success row", () => {

@@ -11292,10 +11292,12 @@ describe("applyReconcile catalog convergence", () => {
     verifyBoundary();
   });
 
-  test("HTYP-01 / D-RG1-02: a growth move names the hook type mismatch its re-materialize found at info severity", async (t) => {
+  test("HTYP-01 / HEVT-02 / D-RG1-02: a growth move names the hook mismatches its re-materialize found at info severity", async (t) => {
     // arrange
     const { cwd } = await seedConvergenceScope(t, "converge-grown-hook-type", {
-      trees: { demo: { skill: "clean", hookTypeMismatchHooks: true } },
+      trees: {
+        demo: { skill: "clean", hookTypeMismatchHooks: true, hookMatcherMismatchHooks: true },
+      },
       supported: { demo: ["skills"] },
     });
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
@@ -11309,7 +11311,7 @@ describe("applyReconcile catalog convergence", () => {
       {
         message:
           "● mp [project]\n" +
-          "  ● demo v1.0.0 (installed) {components now supported, hook type mismatch}\n" +
+          "  ● demo v1.0.0 (installed) {components now supported, hook type mismatch, hook matcher mismatch}\n" +
           "\n" +
           "Reconcile: 1 success\n" +
           "\n" +

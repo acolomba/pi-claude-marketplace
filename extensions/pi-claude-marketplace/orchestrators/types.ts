@@ -388,9 +388,9 @@ export type UpdateDependencyRow =
  * clean update's outcome shape is unchanged (NREG-01).
  *
  * WR-01: inheriting a signal is only half the claim -- the verb has to POPULATE
- * and RENDER it, or the shape promises a reach the rows do not have. Three of
- * the seven are live here (`degradedKinds`, `orphanRewake`, `hookTypeMismatch`);
- * the other four are pinned `never` below because this outcome already spells
+ * and RENDER it, or the shape promises a reach the rows do not have. Four of
+ * the eight are live here (`degradedKinds`, `orphanRewake`, `hookTypeMismatch`,
+ * `hookMatcherMismatch`); the other four are pinned `never` below because this outcome already spells
  * the same facts in its own fields, and two spellings of one fact on one type
  * is what D-99-02c's rename set out to remove.
  */

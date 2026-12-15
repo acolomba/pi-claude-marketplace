@@ -48,6 +48,28 @@ Feature: Plugin update
       | marketplace name | marketplace scope | id            | name | status  | reasons            | scope   | from  | to    |
       | fixtures         | project           | demo@fixtures | demo | updated | hook type mismatch | project | 1.0.0 | 1.1.0 |
 
+  Scenario: Updating to a version with a PostModelSwitch matcher that matches no Claude Code model name names the hook matcher mismatch
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "SessionStart": [{ "hooks": [{ "type": "command", "command": "true" }] }],
+          "PostModelSwitch": [{ "matcher": "opus", "hooks": [{ "type": "command", "command": "true" }] }]
+        }
+      }
+      """
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons               | scope   | from  | to    |
+      | fixtures         | project           | demo@fixtures | demo | updated | hook matcher mismatch | project | 1.0.0 | 1.1.0 |
+
   Scenario: Fetch and update classify an unknown network error alike
     Given the git repository "unknown" holds these plugins:
       | name    | version | path |

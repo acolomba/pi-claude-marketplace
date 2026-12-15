@@ -1932,20 +1932,48 @@ test("NREG-01: a clean swap's updated outcome has neither stagingWarnings nor no
   );
 });
 
-for (const { label, handlers } of [
+const PROMPT_HOOK_LINE =
+  '[hooks] hello: hook on SessionStart of type "prompt" will not run: ' +
+  "Claude Code does not run prompt hooks on SessionStart";
+
+for (const { label, hooks, hookTypeMismatch, hookMatcherMismatch, lines } of [
   {
-    label: "beside a command hook",
-    handlers: [
-      { type: "command", command: "echo start" },
-      { type: "prompt", prompt: "Check the session." },
+    label: "a prompt hook on SessionStart beside a command hook",
+    hooks: {
+      SessionStart: [
+        {
+          hooks: [
+            { type: "command", command: "echo start" },
+            { type: "prompt", prompt: "Check the session." },
+          ],
+        },
+      ],
+    },
+    hookTypeMismatch: true,
+    hookMatcherMismatch: undefined,
+    lines: [PROMPT_HOOK_LINE],
+  },
+  {
+    label: "a prompt hook on SessionStart as its only hook, so the version stages no hooks file",
+    hooks: { SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }] },
+    hookTypeMismatch: true,
+    hookMatcherMismatch: undefined,
+    lines: [PROMPT_HOOK_LINE],
+  },
+  {
+    label: "a PostModelSwitch matcher that matches no Claude Code model name",
+    hooks: {
+      PostModelSwitch: [{ matcher: "opus", hooks: [{ type: "command", command: "echo switch" }] }],
+    },
+    hookTypeMismatch: undefined,
+    hookMatcherMismatch: true,
+    lines: [
+      '[hooks] hello: hook on PostModelSwitch (matcher "opus") matches no Claude Code model ' +
+        "name: it runs only for a model that Claude Code has no name for",
     ],
   },
-  {
-    label: "as its only hook, so the version stages no hooks file",
-    handlers: [{ type: "prompt", prompt: "Check the session." }],
-  },
 ]) {
-  test(`HTYP-01: a swap to a version with a prompt hook on SessionStart ${label} carries the mismatch and logs it once`, async (t) => {
+  test(`HTYP-01 / HEVT-02: a swap to a version with ${label} carries the signal and logs each hook once`, async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "update-swap-hook-type-");
     await seedPathMarketplace({
@@ -1957,10 +1985,7 @@ for (const { label, handlers } of [
     });
     const hooksDir = path.join(cwd, "mp-src", "plugins", "hello", "hooks");
     await mkdir(hooksDir, { recursive: true });
-    await writeFile(
-      path.join(hooksDir, "hooks.json"),
-      JSON.stringify({ hooks: { SessionStart: [{ hooks: handlers }] } }),
-    );
+    await writeFile(path.join(hooksDir, "hooks.json"), JSON.stringify({ hooks }));
     const args = cascadeSwapArgs(cwd);
     const preflight = await preflightOf(args);
     const logged = captureDebugLog(t);
@@ -1972,22 +1997,16 @@ for (const { label, handlers } of [
     assert.deepStrictEqual(
       {
         partition: outcome.partition,
-        hookTypeMismatch: outcome.partition === "updated" && outcome.hookTypeMismatch,
-        lines: logged.filter((line) => line.includes("will not run")),
+        hookTypeMismatch: outcome.partition === "updated" ? outcome.hookTypeMismatch : false,
+        hookMatcherMismatch: outcome.partition === "updated" ? outcome.hookMatcherMismatch : false,
+        lines: logged.filter((line) => line.startsWith("[hooks] hello: hook on")),
       },
-      {
-        partition: "updated",
-        hookTypeMismatch: true,
-        lines: [
-          '[hooks] hello: hook on SessionStart of type "prompt" will not run: ' +
-            "Claude Code does not run prompt hooks on SessionStart",
-        ],
-      },
+      { partition: "updated", hookTypeMismatch, hookMatcherMismatch, lines },
     );
   });
 }
 
-test("HTYP-01: a swap to a version with no mismatched hook leaves the signal out", async (t) => {
+test("HTYP-01 / HEVT-02: a swap to a version with no mismatched hook leaves both signals out", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-hook-type-clean-");
   await seedPathMarketplace({
@@ -2005,7 +2024,10 @@ test("HTYP-01: a swap to a version with no mismatched hook leaves the signal out
 
   // assert
   assert.equal(outcome.partition, "updated");
-  assert.equal(Object.hasOwn(outcome, "hookTypeMismatch"), false);
+  assert.deepStrictEqual(
+    [Object.hasOwn(outcome, "hookTypeMismatch"), Object.hasOwn(outcome, "hookMatcherMismatch")],
+    [false, false],
+  );
 });
 
 test("D-18-15 / NFR-3: without an overwrite policy a user-edited previous agent file refuses the swap before it changes anything", async (t) => {
