@@ -511,3 +511,100 @@ Feature: Hook sources
       | plugin status                  | available                                                                          |
       | plugin version                 | 1.0.0                                                                              |
       | severity                       | info                                                                               |
+
+  Scenario: Info on a plugin whose marketplace entry names a hooks file shows the forms an entry accepts
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0", "hooks": "./extra/hooks.json" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | f-pre | PreToolUse | Bash    |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks in the file "extra/hooks.json", each recording its runs:
+      | name   | event       | matcher |
+      | e-file | PostToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                                                                                                                             |
+      | marketplace details autoupdate | false                                                                                                                                                                                                                                   |
+      | marketplace name               | fixtures                                                                                                                                                                                                                                |
+      | marketplace scope              | project                                                                                                                                                                                                                                 |
+      | needs reload                   | false                                                                                                                                                                                                                                   |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"}]                                                                                                                                                                                               |
+      | plugin components resolved     | true                                                                                                                                                                                                                                    |
+      | plugin components skills       | demo-skill                                                                                                                                                                                                                              |
+      | plugin id                      | demo@fixtures                                                                                                                                                                                                                           |
+      | plugin name                    | demo                                                                                                                                                                                                                                    |
+      | plugin notes                   | hooks: the file-path and array forms are not yet supported in a marketplace entry. Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), or inline them here as an object mapping hook event names to matcher arrays. |
+      | plugin reasons                 | unsupported hooks                                                                                                                                                                                                                       |
+      | plugin status                  | partially-available                                                                                                                                                                                                                     |
+      | plugin version                 | 1.0.0                                                                                                                                                                                                                                   |
+      | severity                       | info                                                                                                                                                                                                                                    |
+
+  Scenario: Installing a plugin whose marketplace entry names a hooks file without --partial fails as partially available
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0", "hooks": "./extra/hooks.json" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event            | matcher |
+      | f-guard | UserPromptSubmit |         |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status              | reasons           | hint            |
+      | fixtures         | project           | demo@fixtures | demo | partially-available | unsupported hooks | partial-install |
+    Then the project scope has no installed plugins
+
+  Scenario: Installing with --partial a plugin whose marketplace entry names a hooks file runs the hooks of hooks/hooks.json
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0", "hooks": "./extra/hooks.json" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event            | matcher |
+      | f-guard | UserPromptSubmit |         |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks in the file "extra/hooks.json", each recording its runs:
+      | name   | event            | matcher |
+      | e-file | UserPromptSubmit |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | f-guard   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

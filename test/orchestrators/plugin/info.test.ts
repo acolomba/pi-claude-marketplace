@@ -11737,6 +11737,89 @@ test("HTYP-01: hook notes follow the skills path and workflow notes, in declarat
   });
 });
 
+const ENTRY_HOOKS_FORM_NOTE =
+  "    note: hooks: the file-path and array forms are not yet supported in a marketplace entry. " +
+  "Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), " +
+  "or inline them here as an object mapping hook event names to matcher arrays.";
+
+/** Seeds the not-installed path plugin `p` whose marketplace entry declares `entryHooks`. */
+async function seedEntryHooksPlugin(
+  home: string,
+  cwd: string,
+  entryHooks: unknown,
+): Promise<string> {
+  return seedPathMarketplace({
+    scope: "user",
+    scopeRoot: path.join(home, ".pi", "agent"),
+    cwd,
+    mpName: "mp",
+    manifest: {
+      name: "mp",
+      plugins: [{ name: "p", source: "./p", version: "1.0.0", hooks: entryHooks }],
+    },
+    installablePluginDirs: ["p"],
+  });
+}
+
+test("HSRC-04 / D-CF5-20: info notes an entry hooks path after the workflow notes and before the hook type notes", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const mpRoot = await seedEntryHooksPlugin(home, cwd, "./extra/hooks.json");
+    await seedWorkflowScripts(mpRoot, "p", { "helper.js": WORKFLOW_NO_META });
+    await seedPluginFile(
+      mpRoot,
+      "p",
+      "hooks/hooks.json",
+      JSON.stringify({ hooks: { SessionStart: [{ hooks: [PROMPT_HANDLER] }] } }),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊖ p v1.0.0 (partially-available) {unsupported hooks}",
+          "    hooks:",
+          "      SessionStart",
+          '    note: workflow script "helper.js" in "workflows" will not be installed: ' +
+            "helper.js declares no `meta`, so there is nothing to install",
+          ENTRY_HOOKS_FORM_NOTE,
+          SESSION_START_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-CF5-20: info shows no entry-form note for an inline entry hooks object", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedEntryHooksPlugin(home, cwd, {
+      SessionStart: [{ hooks: [{ type: "command", command: "true" }] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      SessionStart",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("WR-09 / HTYP-01: a plugin whose hooks all run gets no hook note and no notes line", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange

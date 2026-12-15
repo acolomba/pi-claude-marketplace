@@ -954,6 +954,8 @@ async function composeResolvedComponents(
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
     /** HTYP-01: carried by the materializable arms only. */
     readonly hookTypeMismatches?: MaterializablePlugin["hookTypeMismatches"];
+    /** D-CF5-20: carried by the materializable arms only. */
+    readonly hooksEntryFormRefused?: true;
     /** D-PG10-06: carried by the materializable arms only. */
     readonly declaredUserConfig?: UserConfigSchema;
   },
@@ -1026,6 +1028,11 @@ async function composeResolvedComponents(
   };
 }
 
+// HSRC-04 / D-CF5-20: Claude Code's sentence for an entry `hooks` in the
+// path or array form.
+const ENTRY_HOOKS_FORM_NOTE =
+  "hooks: the file-path and array forms are not yet supported in a marketplace entry. Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), or inline them here as an object mapping hook event names to matcher arrays.";
+
 /**
  * WR-09: the advisories of a plugin's current files, beside the names of its
  * admitted workflows, from one discovery pass.
@@ -1053,6 +1060,10 @@ async function composeResolvedComponents(
  * refuses comes first. It holds the path as the manifest writes it, and an
  * absolute path is reduced, so no path of the machine is shown (T-02-13).
  *
+ * HSRC-04 / D-CF5-20: when the marketplace entry's `hooks` is a path or an
+ * array, which this extension does not read, a note that names the forms an
+ * entry accepts comes before the hook type notes.
+ *
  * RMV-04: an installed row takes only `notes` from here, because its workflow
  * names come from its record.
  */
@@ -1066,6 +1077,7 @@ async function previewFileAdvisories(
     };
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
     readonly hookTypeMismatches?: MaterializablePlugin["hookTypeMismatches"];
+    readonly hooksEntryFormRefused?: true;
     readonly refusal?: string;
   },
 ): Promise<{ readonly workflows: readonly string[]; readonly notes: readonly string[] }> {
@@ -1087,6 +1099,7 @@ async function previewFileAdvisories(
       ),
       ...workflows.warnings,
       ...workflowNotes,
+      ...(resolved.hooksEntryFormRefused === true ? [ENTRY_HOOKS_FORM_NOTE] : []),
       ...(resolved.hookTypeMismatches ?? []).map((hook) => hookTypeMismatchText(hook)),
     ],
   };

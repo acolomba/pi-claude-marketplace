@@ -305,6 +305,34 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-CF5-20: an entry `hooks` path is never read. Free text: the reason
+    // stays `unsupported hooks`.
+    "partially-available-with-entry-hooks-form-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "partially-available",
+          name: "hook-kit",
+          version: "1.0.0",
+          description: "Adds a guard to each prompt.",
+          reasons: ["unsupported hooks"],
+          notes: [
+            "hooks: the file-path and array forms are not yet supported in a marketplace entry. " +
+              "Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), " +
+              "or inline them here as an object mapping hook event names to matcher arrays.",
+          ],
+          componentsResolved: true,
+          components: {
+            skills: ["guard"],
+          },
+        },
+      },
+    },
+
     "state-only-installed-single-scope": {
       pi: piWithBothLoaded(),
       message: {

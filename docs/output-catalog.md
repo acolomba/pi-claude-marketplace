@@ -3378,6 +3378,20 @@ The plugin is not installed, and the `hooks` field of its `plugin.json` names a 
     note: Path not found: ./extra/hooks.json (hooks)
 ```
 
+### Info -- a marketplace entry hooks form this extension does not load (D-CF5-20)
+
+The plugin is not installed, and its marketplace entry gives `hooks` as a file path or an array. Claude Code loads an entry's `hooks` only as an inline object that maps event names to matcher arrays, so this extension reads no file that the entry names. The plugin's other components still install, so the row shows `(partially-available)` with the `{unsupported hooks}` reason, and `--partial` installs the rest, including the hooks of the plugin's own `hooks/hooks.json` and `plugin.json`. The `note:` line gives Claude Code's sentence, which names the forms an entry accepts. It comes after the workflow notes and before the hook type notes. A `note:` line adds no reason and no reload hint, and the row stays severity `info`. `info` reads only the plugin's own files, so it uses no network.
+
+<!-- catalog-state: partially-available-with-entry-hooks-form-note -->
+
+```text
+● community-mp [user] <no autoupdate>
+  ⊖ hook-kit v1.0.0 (partially-available) {unsupported hooks}
+    Adds a guard to each prompt.
+    skills: guard
+    note: hooks: the file-path and array forms are not yet supported in a marketplace entry. Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), or inline them here as an object mapping hook event names to matcher arrays.
+```
+
 ### Success -- installed single scope with dependency constraints
 
 Same as above, but each dependency carries the constraint its manifest declared, in one parenthetical after the address (D-01-30). A version range renders bare, because a range is self-evidently a version. A sha renders labelled and short-formed to seven characters, because a 40-hex string is not. When an element declares both, the version comes first and a comma separates them inside the one parenthetical. An element that declares neither renders the bare address, as the state above shows. The line is ordered by dependency name, not by the rendered string (D-01-04). Severity `info`.
