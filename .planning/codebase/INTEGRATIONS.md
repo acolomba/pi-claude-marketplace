@@ -27,7 +27,7 @@ last_mapped_at: 2026-10-05
 
 **Caching:**
 - `extensions/pi-claude-marketplace/shared/completion-cache.ts` -- short-lived, explicitly-invalidated (`dropMarketplaceCache`) in-process cache for tab-completion data only; not authoritative state
-- `extensions/pi-claude-marketplace/persistence/search-index-io.ts` -- the search index store: one index file and one memory copy per catalog, reused while the catalog's size and modification time hold, else rebuilt (SIDX-04). `marketplace add`, `marketplace update`, and the marketplace sync of plugin update refresh it after their state save. `marketplace remove` and `reset` drop it. It is not authoritative state
+- `extensions/pi-claude-marketplace/persistence/search-index-io.ts` -- the search index store: one index file and one memory copy per catalog, reused while the catalog's size and modification time hold, else rebuilt (SIDX-04). `marketplace add` refreshes it after its state save, and so do `marketplace update` when the catalog changed and the marketplace sync of plugin update when it replaced the checkout. `marketplace remove` and `reset` drop it. It is not authoritative state
 - Git-source plugin clones are sha-pinned and cached on disk (see Network policy above) so warm operations avoid network entirely
 
 ## Authentication & Identity
