@@ -42,10 +42,10 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 
 ### Hook events (HEVT)
 
-- [ ] **HEVT-01**: A `PostModelSwitch` hook runs after the session model changes, on Pi's `model_select` event, for each source that Pi reports. A source that Claude Code has and Pi never reports (a restore on resume, if the phase finds no emitter) closes as a named Pi gap. Its stdin carries `from_model`, `to_model`, `requested_model`, and `source`, and the fields that Pi cannot supply are omitted by a recorded rule. A plugin that declares the event is no longer partial for it.
-- [ ] **HEVT-02**: The matcher of a `PostModelSwitch` hook follows a recorded rule from a Pi model id to the name that Claude Code matches. A matcher that this rule can never satisfy is reported at install and never fails to run in silence. The rule is per discuss (HKMS-01).
-- [ ] **HEVT-03**: Text that a `PostModelSwitch` hook returns (`additionalContext` or plain output) reaches the model with the next request, and after several switches only the last target's text is sent, as in Claude Code 2.1.346.
-- [ ] **HEVT-04**: `PreModelSwitch` closes as a named Pi gap: Pi has no event before a model change that a handler can cancel. The plugin reports the event as unsupported. No request to Pi is drafted (D-RG-02).
+- [x] **HEVT-01**: A `PostModelSwitch` hook runs after the session model changes, on Pi's `model_select` event, for each source that Pi reports. A source that Claude Code has and Pi never reports (a restore on resume, if the phase finds no emitter) closes as a named Pi gap. Its stdin carries `from_model`, `to_model`, `requested_model`, and `source`, and the fields that Pi cannot supply are omitted by a recorded rule. A plugin that declares the event is no longer partial for it.
+- [x] **HEVT-02**: The matcher of a `PostModelSwitch` hook follows a recorded rule from a Pi model id to the name that Claude Code matches. A matcher that this rule can never satisfy is reported at install and never fails to run in silence. The rule is per discuss (HKMS-01).
+- [x] **HEVT-03**: Text that a `PostModelSwitch` hook returns (`additionalContext` or plain output) reaches the model with the next request, and after several switches only the last target's text is sent, as in Claude Code 2.1.346.
+- [x] **HEVT-04**: `PreModelSwitch` closes as a named Pi gap: Pi has no event before a model change that a handler can cancel. The plugin reports the event as unsupported. No request to Pi is drafted (D-RG-02).
 - [ ] **HEVT-05**: A `SubagentStart` hook runs when a pi-subagents child starts, in each run kind that gives a signal. Its stdin carries `agent_id` and `agent_type`, and its `additionalContext` reaches the child before the child's first prompt where the run kind allows it.
 - [ ] **HEVT-06**: A `SubagentStop` hook runs when a pi-subagents child finishes. Its stdin carries `agent_id`, `agent_type`, `stop_hook_active`, and, where a source exists, `last_assistant_message` and `agent_transcript_path`. A block keeps the child running in each run kind that allows it.
 - [ ] **HEVT-07**: Each subagent run fires each of the two events exactly once, whether the parent session or the child dispatches it. A run kind with no signal, or with no way to block, closes as a named pi-subagents gap with a drafted request, and `docs/hooks-compatibility.md` lists it.
@@ -132,10 +132,10 @@ Filled by the roadmap.
 | HMAT-01 | Phase 4 | Pending |
 | HMAT-02 | Phase 4 | Pending |
 | HMAT-03 | Phase 4 | Pending |
-| HEVT-01 | Phase 3 | Pending |
-| HEVT-02 | Phase 3 | Pending |
-| HEVT-03 | Phase 3 | Pending |
-| HEVT-04 | Phase 3 | Pending |
+| HEVT-01 | Phase 3 | Complete |
+| HEVT-02 | Phase 3 | Complete |
+| HEVT-03 | Phase 3 | Complete |
+| HEVT-04 | Phase 3 | Complete |
 | HEVT-05 | Phase 4 | Pending |
 | HEVT-06 | Phase 4 | Pending |
 | HEVT-07 | Phase 4 | Pending |

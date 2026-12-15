@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 03
 current_phase_name: Model Switch Hooks
 status: executing
-stopped_at: Completed 03-08-PLAN.md
-last_updated: "2026-12-15T20:49:18.952Z"
+stopped_at: Completed 03-09-PLAN.md
+last_updated: "2026-12-15T21:22:34.522Z"
 last_activity: 2026-12-15
-last_activity_desc: Completed 03-08, ready to execute plan 03-09
-state_head: ca0cec0eae2ccbcf1ef105a435e529f12205cfee
+last_activity_desc: Completed 03-09, all phase 3 plans executed, ready for the phase verification
+state_head: 299f00c59c5a45412569ba5ad434fb50c86b277e
 progress:
   total_phases: 17
   completed_phases: 2
   total_plans: 28
-  completed_plans: 27
+  completed_plans: 28
   percent: 12
 ---
 
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 3 (Model Switch Hooks) — EXECUTING
 Plan: 9 of 9
-Status: Executing; plan 03-08 complete, ready to execute plan 03-09
-Last activity: 2026-12-15 — Completed 03-08 (the PostModelSwitch input carries `cache_ttl`, `estimated_cache_write_usd`, and `prompt_cache_warm`, each left out when Pi lacks an input)
+Status: Executing; plan 03-09 complete, all 9 plans of phase 3 executed, ready for the phase verification
+Last activity: 2026-12-15 — Completed 03-09 (the model switch evidence file, the PostModelSwitch passage of the compatibility document, D-RG3-01 to D-RG3-05, and the backlog entries HKMS-02 and IMPORTHOOKREASON-01)
 
 Progress: [█░░░░░░░░░] 12%
 
@@ -831,6 +831,7 @@ archived milestone artifacts.
 | Phase 03 P06 | 50 min | 3 tasks | 31 files |
 | Phase 03 P07 | 56 min | 2 tasks | 9 files |
 | Phase 03 P08 | 43 min | 2 tasks | 10 files |
+| Phase 03 P09 | 25 min | 3 tasks | 15 files |
 
 ## Decisions
 
@@ -1120,6 +1121,8 @@ archived milestone artifacts.
 - [Phase 03]: The resume run starts after await sessionStartHandler in session_start, for Claude source resume only, and only where PostModelSwitch dispatches in the current session
 - [Phase 03]: PostModelSwitch cost fields follow Pi's own rules: PI_CACHE_RETENTION long reads the long lifetime, and the write estimate uses calculateCost's tier rule and twice the input rate for 1h (D-RG3-03)
 - [Phase 03]: prompt_cache_warm counts from the saved time of the previous model's last answer or cache_warm usage entry; the branch is read once per switch, only when a PostModelSwitch hook is routed (D-RG3-03)
+- [Phase 03]: D-RG3-04 records that a --model flag equal to the saved selection still runs the resume PostModelSwitch hook, because Pi does not show the flag (corrects the research gap list)
+- [Phase 03]: HKMS-01 closed; HKMS-02 tracks the refresh of the 28-name table pinned to Claude Code 2.1.346; IMPORTHOOKREASON-01 tracks the hook reasons that import's install row leaves out
 
 ### mcp-4 decisions
 
@@ -1535,8 +1538,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-15T20:49:18.418Z
-Stopped at: Completed 03-08-PLAN.md
+Last session: 2026-12-15T21:22:33.555Z
+Stopped at: Completed 03-09-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
