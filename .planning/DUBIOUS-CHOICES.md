@@ -1604,3 +1604,16 @@ cache. The first run, with no cache, has no budget: about 14.5 s today.
 
 `list` and `search` read no cache today, so a "still fresh after a change"
 scenario cannot fail there. The run proves each one by removing the check.
+
+### P6-DC-08 (Low, open): any new plugin download empties the cache
+
+The check value is the folder of downloaded plugins, for the whole scope.
+So a plugin download also empties the cache of plugins that have no
+download of their own. On the official catalog (316 entries) the next
+filtered search then takes about a second; on 5,000 plugins, about 14 s.
+
+### P6-DC-09 (Low, open): one printed note goes
+
+`apply`, `import`, and a missing-dependency install can print "completion
+cache refresh deferred" when a cache file cannot be removed. The cache now
+checks itself, so the note says nothing useful. It goes to the debug log.

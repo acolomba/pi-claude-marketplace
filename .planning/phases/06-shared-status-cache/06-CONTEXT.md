@@ -52,7 +52,7 @@ The maintainer asked on 2026-12-15 for one status cache behind `search`, `list`,
 ### Budget (SPD-02, P6-DC-06)
 
 - `search e --available` on 5,000 plugins with a current cache: 150 ms at the median. The run on an empty cache and `list` on a current cache are recorded with no budget.
-- The timing script adds its catalog as a cloned `file://` git marketplace, because D-PS-15 leaves a local folder out. The plain searches are measured the same way.
+- The timing script declares its catalog as a `file://` git marketplace in `claude-plugins.json` and runs `apply`, which clones it, because D-PS-15 leaves a local folder out and `marketplace add` refuses a `file://` address (D-SG-17). The plain searches are measured the same way.
 - The first plan measures the composition of 5,000 rows from facts before the rest is built. Research assumes 15 to 40 ms. If the median with a current cache cannot meet 150 ms, the plan stops and reports the numbers.
 
 ### Proof of freshness (SCACHE-03, SCMD-05)

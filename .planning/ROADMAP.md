@@ -117,7 +117,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 - [x] **Phase 3: Filters, Limit, and Speed** - The status filters and a row limit narrow a search, `help` and the completions show the full command line, and a measurement shows the speed (completed 2026-12-14)
 - [x] **Phase 4: Documentation** - The output catalog, the READMEs, the CHANGELOG, the decision rows, `AGENTS.md`, and the codebase map describe `search` (completed 2026-12-14)
 - [x] **Phase 5: Plain Scan and Match Fields** - The search scans each catalog with no index and no search library, and a term also matches the display name and the marketplace name (completed 2026-12-15)
-- [ ] **Phase 6: Shared Status Cache** - `list` and `search` read a plugin's status from one cache, and every command that changes a status drops it
+- [ ] **Phase 6: Shared Status Cache** - `list` and `search` read a plugin's status from one cache, which checks itself on every read, so it is right after every command
 
 <details>
 <summary>✅ new-backwards-compatibility — New Backwards Compatibility — SHIPPED 2026-12-07</summary>
@@ -338,12 +338,12 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 
 ### Phase 6: Shared Status Cache
 
-**Goal**: `list`, `search`, and the completions read a plugin's status and row from one cache for each scope and marketplace, every command that changes a row drops that cache, and a search with a status filter is as fast as one without.
+**Goal**: `list`, `search`, and the completions read a plugin's status and row from one cache for each scope and marketplace, the next read after every command is right, and a search with a status filter is as fast as one without.
 **Depends on**: Phase 5
 **Requirements**: SCACHE-01, SCACHE-02, SCACHE-03, SCACHE-04, SCACHE-05, SCACHE-06, SPD-01, SPD-02, SCMD-05, SDOC-04
 **Open questions**: SCACHE-04 (the files that stamp the cache, and its time limit); SPD-02 (the budget of a search with a status filter).
 **Research flag**: Yes. Research lists every command and background step that can change a plugin's status, version, reasons, or description in a scope and marketplace, and says for each one whether it drops the cache today. A first look on 2026-12-15 found no cache call in `fetch`, `enable`, `disable`, and the cleanup of unused plugin clones.
-**Notes**: The cache exists as the plugin index of `shared/completion-cache.ts`: name, status, and version for each scope and marketplace, in memory and in a file, 10 minutes at most, stamped with the active MCP implementation. The code that fills it is in `edge/completions/data.ts`, which an orchestrator may not import, so the fill moves down a layer. The maintainer accepted on 2026-12-15 that the cache holds the whole row, and that a change made outside the extension's commands can show late, within the time limit. `list` must print the same rows as before. The linked `cache/` folder (T-01-02) is fixed here for every cache file. The timing script runs again, and D-PS-05 and D-PS-06 are updated.
+**Notes**: The cache exists as the plugin index of `shared/completion-cache.ts`: name, status, and version for each scope and marketplace, in memory and in a file, 10 minutes at most, stamped with the active MCP implementation. The code that fills it is in `edge/completions/data.ts`, which an orchestrator may not import, so the fill moves down a layer. The maintainer accepted on 2026-12-15 that the cache holds the whole row; the discuss step changed this to what a row needs from the plugin's files (D-PS-13, P6-DC-01). The maintainer also accepted that a change made outside the extension's commands can show late, within the time limit. `list` must print the same rows as before. The linked `cache/` folder (T-01-02) is fixed here for every cache file. The timing script runs again, and D-PS-05 and D-PS-06 are updated.
 **Success Criteria** (what must be TRUE):
   1. One module below the edge layer fills the cache, and `list`, `search`, and the completions all read a plugin's status through it (SCACHE-01).
   2. With a current cache, `list` and `search`, with any status filter, read no file of a plugin they print or count, and their rows equal the rows before the change (SCACHE-02, SPD-01).
@@ -352,7 +352,18 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
   5. With `cache/` or a folder under it replaced by a link, no command writes or removes a file outside the scope's extension root (SCACHE-06).
   6. The timing script's recorded run meets the budgets, with a budget for a search with a status filter (SPD-02).
   7. Scenarios cover a `list` and a `search` after a status change, and the documents describe the search and the cache as they stand (SCMD-05, SDOC-04).
-**Plans**: TBD
+**Plans**: 10 plans in 8 waves
+
+- [ ] 06-01-PLAN.md — The speed of 5,000 rows composed from facts is measured, and the rows of plugins that are not installed come from facts (wave 1)
+- [ ] 06-02-PLAN.md — A linked cache folder is refused, and the removal of the unused file of marketplace names is gone (wave 2)
+- [ ] 06-03-PLAN.md — `list` keeps the facts in a cache, in memory and in a file, that checks itself on every read (wave 3)
+- [ ] 06-04-PLAN.md — A failed cache removal after an install goes to the debug log only (wave 3)
+- [ ] 06-05-PLAN.md — The tests of the commands check the cache file and not the index of the completions (wave 4)
+- [ ] 06-06-PLAN.md — The rows of installed plugins take the state of the catalog version from the facts (wave 4)
+- [ ] 06-07-PLAN.md — The search, the browser, and the LLM tool read the cache (wave 5)
+- [ ] 06-08-PLAN.md — The completions read the facts, and their own index is removed (wave 6)
+- [ ] 06-09-PLAN.md — After each command, two Pi processes list the new rows (wave 7)
+- [ ] 06-10-PLAN.md — The timing run, the decision rows, the codebase map, the READMEs, and the CHANGELOG entry (wave 8)
 
 ## Progress
 
@@ -363,7 +374,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 | 3. Filters, Limit, and Speed | 7/7 | Complete    | 2026-12-14 |
 | 4. Documentation | 3/3 | Complete    | 2026-12-14 |
 | 5. Plain Scan and Match Fields | 6/6 | Complete    | 2026-12-15 |
-| 6. Shared Status Cache | 0/TBD | Not started | - |
+| 6. Shared Status Cache | 0/10 | Planned | - |
 
 ## Carried Forward
 

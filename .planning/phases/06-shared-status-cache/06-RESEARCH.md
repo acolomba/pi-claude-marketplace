@@ -476,7 +476,9 @@ type CandidateFact =
 | A5 | A `file://` git marketplace works for the timing script | §4 | The script would need another way to build an owned tree |
 | A6 | The 2.9 ms per row from Phase 3 still holds after Phase 5 | §5 | Cold numbers shift; budgets are for the current cache |
 
-## Open Questions (decisions for the maintainer)
+## Open Questions (RESOLVED)
+
+Each question is settled in `06-CONTEXT.md`: D1 in D-PS-13, D2 in D-PS-15, D3 in D-PS-14, and the rest under Failures, Containment, and Budget.
 
 1. **D1 Design.** A, B, or C. *Recommendation: C.* SCACHE-02 then reads "the cache holds what a row needs from plugin files; status is derived from it and the record each run", and SCACHE-03 reads as the observable "after each command, the next read shows the new row", met by stamps; the existing drop calls stay.
 2. **D2 Local-folder marketplaces and the timing catalog.** *Recommendation:* keep path marketplaces out of the `list`/`search` cache (completions keep today's 10-minute behavior), and change `search-timing.mjs` to add the catalog as a cloned `file://` marketplace. The alternative is to cache path marketplaces too and accept up to 10 minutes of staleness for plugin developers.
