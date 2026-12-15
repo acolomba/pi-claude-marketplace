@@ -25,10 +25,10 @@
 // Invalidation is per-read (mtimeMs, size) compared against the stored entry
 // (CACHE-02): any change to either field reloads and refreshes the entry,
 // discarding a prior success OR a prior failure (CACHE-05 invalidation arm). The
-// loader reads the file independently of this module's stat, so a fresh entry is
-// keyed on a stat taken AFTER the loader returns -- the stored key reflects the
-// bytes the loader actually observed rather than the pre-load stat, tightening
-// the stat/read TOCTOU window (WR-01).
+// loader reads the file independently of this module's stat, so an entry is keyed
+// by the stat taken before the load, and it is kept only when a stat taken after
+// the load is the same. A file that changes during the load is read again by the
+// next call, and its outcome is never kept (WR-01, SCACHE-04).
 //
 // Residual risk (accepted): a same-size rewrite within the
 // filesystem's mtime resolution can collide on (mtimeMs, size) and serve a stale
@@ -66,8 +66,9 @@ export type ManifestLoader = (manifestPath: string) => Promise<unknown>;
  * Build a per-path memoizing cache around `load`. A repeated read of an
  * unchanged file serves an `(mtimeMs, size)` entry from memory (CACHE-01/
  * CACHE-05) by reference (D-03) after a single `stat` -- never a file-content
- * read (CACHE-06). A miss or a changed file reloads, then re-stats and stores
- * the entry under the post-load stat (WR-01).
+ * read (CACHE-06). A miss or a changed file reloads, and the outcome is stored
+ * under the stat taken before the load only when the file did not change during
+ * the load (WR-01).
  *
  * The Map is keyed by `manifestPath` (a per-path entry struct, NOT a composite
  * `${mtimeMs}:${size}` key); the last write per path wins.
@@ -106,29 +107,18 @@ export function createManifestCache(load: ManifestLoader): {
         outcome = { ok: false, thrown: err };
       }
 
-      // WR-01: re-stat AFTER the load so the entry is keyed on the file state the
-      // loader actually observed, not the pre-load stat. If this stat fails (the
-      // file vanished mid-load), treat it as a pure miss -- surface the load
-      // result but do NOT cache under a key that no longer describes the file.
-      let keyStat: ManifestCacheStat;
-      try {
-        keyStat = await stat(manifestPath);
-      } catch {
-        if (!outcome.ok) {
-          throw outcome.thrown;
-        }
-
-        return outcome.value;
+      // WR-01: an outcome of a file that changed or vanished during the load
+      // goes to this caller only.
+      const after = await stat(manifestPath).catch(() => undefined);
+      if (after?.mtimeMs === st.mtimeMs && after.size === st.size) {
+        entries.set(manifestPath, { mtimeMs: st.mtimeMs, size: st.size, ...outcome });
       }
 
-      const key: ManifestCacheStat = { mtimeMs: keyStat.mtimeMs, size: keyStat.size };
-      if (outcome.ok) {
-        entries.set(manifestPath, { ...key, ok: true, value: outcome.value });
-        return outcome.value;
+      if (!outcome.ok) {
+        throw outcome.thrown; // CACHE-05: the exact thrown value, kept or not
       }
 
-      entries.set(manifestPath, { ...key, ok: false, thrown: outcome.thrown });
-      throw outcome.thrown; // CACHE-05 negative entry stored + thrown
+      return outcome.value;
     },
   };
 }

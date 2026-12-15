@@ -438,3 +438,60 @@ test("retries a failure when the file disappears during loading", async (t) => {
     [[manifestPath], [manifestPath]],
   );
 });
+
+test("returns but does not keep a manifest that changes while it is read", async (t) => {
+  // arrange
+  const { manifestPath } = await createManifestFile(t);
+  const firstMarketplaceManifest = { name: "first", plugins: [] };
+  const secondMarketplaceManifest = { name: "second", plugins: [] };
+  const load = t.mock.fn<ManifestLoader>(() => Promise.resolve(secondMarketplaceManifest));
+  load.mock.mockImplementationOnce(async () => {
+    await writeFile(manifestPath, '{"larger":true}', "utf8");
+    return firstMarketplaceManifest;
+  }, 0);
+  const cache = createManifestCache(load);
+
+  // act
+  const firstManifest = await cache.load(manifestPath);
+  const secondManifest = await cache.load(manifestPath);
+
+  // assert
+  assert.strictEqual(firstManifest, firstMarketplaceManifest);
+  assert.strictEqual(secondManifest, secondMarketplaceManifest);
+  assert.deepStrictEqual(
+    load.mock.calls.map((call) => call.arguments),
+    [[manifestPath], [manifestPath]],
+  );
+});
+
+test("retries a failure when only the manifest's modification time changes while it is read", async (t) => {
+  // arrange
+  const { manifestPath } = await createManifestFile(t);
+  const firstFailure = new Error("first load failed");
+  const secondFailure = new Error("second load failed");
+  const load = t.mock.fn<ManifestLoader>(() => Promise.reject(secondFailure));
+  load.mock.mockImplementationOnce(async () => {
+    const fileStat = await stat(manifestPath);
+    await utimes(manifestPath, new Date(fileStat.atimeMs), new Date(fileStat.mtimeMs + 2_000));
+    throw firstFailure;
+  }, 0);
+  const cache = createManifestCache(load);
+
+  // act
+  const firstThrown = await cache.load(manifestPath).then(
+    () => undefined,
+    (loadFailure: unknown) => loadFailure,
+  );
+  const secondThrown = await cache.load(manifestPath).then(
+    () => undefined,
+    (loadFailure: unknown) => loadFailure,
+  );
+
+  // assert
+  assert.strictEqual(firstThrown, firstFailure);
+  assert.strictEqual(secondThrown, secondFailure);
+  assert.deepStrictEqual(
+    load.mock.calls.map((call) => call.arguments),
+    [[manifestPath], [manifestPath]],
+  );
+});
