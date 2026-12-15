@@ -63,7 +63,6 @@
 
 import { canonicalCloneUrl, networkCloneUrl } from "../../domain/clone-key.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { searchIndexStore } from "../../persistence/search-index-io.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -221,15 +220,14 @@ const MARKETPLACE_REFRESH_RULE: Parameters<typeof classifyGitFailure>[1] = {
  * take on that `.git`. The direct update syncs a marketplace only after the
  * previous target's run has released every lock it took, so this one does
  * not nest. A held lock throws StateLockHeldError, which reads `lock held`.
- * It returns the refresh's value once the scope lock is released.
  */
-async function refreshFramed<T>(
+async function refreshFramed(
   locations: ScopedLocations,
   source: GitHubSource | UrlSource,
-  refresh: () => Promise<T>,
-): Promise<T> {
+  refresh: () => Promise<void>,
+): Promise<void> {
   try {
-    return await withExistingScopeLock(locations, () => refresh());
+    await withExistingScopeLock(locations, () => refresh());
   } catch (err) {
     const frame = classifyGitFailure(err, MARKETPLACE_REFRESH_RULE, networkCloneUrl(source))?.frame;
     if (frame === undefined) {
@@ -277,8 +275,6 @@ function syncAuthFor(source: GitHubSource | UrlSource): GitAuthBundle {
  * scope lock, and it reads the plugins whose packages the swap carries from
  * the state inside that lock (D-PL9-10). A failure propagates unchanged, so
  * an HTTPS auth failure shows the same typed line as in `marketplace update`.
- * It returns the swap's kind, so `replaced` tells the caller that a new
- * checkout moved in.
  */
 async function syncMarketplaceBySwap(args: {
   readonly source: GitHubSource | UrlSource;
@@ -291,7 +287,7 @@ async function syncMarketplaceBySwap(args: {
   readonly renameOps: RenameOps;
   /** D-SG-22: the collector the re-clone records its note into, under `mpName`. */
   readonly notes: GitHubCloneNotes;
-}): Promise<CloneSwapResult["kind"]> {
+}): Promise<void> {
   const { source, mpName, locations, gitOps, auth } = args;
   const liveDir = await locations.sourceCloneDir(mpName);
   // D-PL9-10: the caller holds the scope lock, so this read sees every
@@ -316,7 +312,6 @@ async function syncMarketplaceBySwap(args: {
     renameOps: args.renameOps,
   });
   logKeptSync(mpName, swapped);
-  return swapped.kind;
 }
 
 /**
@@ -366,7 +361,7 @@ function makeSyncCloneOnce(opts: UpdatePluginsOptions): MarketplaceSyncs {
     const source = mp.source as ParsedSource;
     if (source.kind === "github" || source.kind === "url") {
       const auth = syncAuthFor(source);
-      const kind = await refreshFramed(locations, source, () =>
+      await refreshFramed(locations, source, () =>
         syncMarketplaceBySwap({
           source,
           mpName,
@@ -379,11 +374,6 @@ function makeSyncCloneOnce(opts: UpdatePluginsOptions): MarketplaceSyncs {
           notes,
         }),
       );
-      // SIDX-03: only a new checkout changes the catalog, and the scope lock
-      // (GLK-04) is released by now, so it never covers the index work.
-      if (kind === "replaced") {
-        await searchIndexStore.refresh(locations, mpName);
-      }
     }
     // path-source: NFR-5 noop. The manifest is re-read per-plugin.
     // hosted catalog: nothing to sync here; `marketplace update` and autoupdate
