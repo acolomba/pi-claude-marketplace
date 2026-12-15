@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 03
 current_phase_name: Model Switch Hooks
 status: executing
-stopped_at: Completed 03-03-PLAN.md
-last_updated: "2026-12-15T16:40:17.957Z"
+stopped_at: Completed 03-04-PLAN.md
+last_updated: "2026-12-15T17:14:54.821Z"
 last_activity: 2026-12-15
-last_activity_desc: Completed 03-03, ready to execute plan 03-04
-state_head: 93bbf2c560ca095b39ea9bb992f3dde811a9c93b
+last_activity_desc: Completed 03-04, ready to execute plan 03-05
+state_head: 4561c9709b6541c17bd0c86319ff65442decc352
 progress:
   total_phases: 17
   completed_phases: 2
   total_plans: 28
-  completed_plans: 22
+  completed_plans: 23
   percent: 12
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 3 (Model Switch Hooks) — EXECUTING
-Plan: 4 of 9
-Status: Executing; plan 03-03 complete, ready to execute plan 03-04
-Last activity: 2026-12-15 — Completed 03-03 (PostModelSwitch context reaches the next request; its notices reach the user only)
+Plan: 5 of 9
+Status: Executing; plan 03-04 complete, ready to execute plan 03-05
+Last activity: 2026-12-15 — Completed 03-04 (the reason `hook matcher mismatch` in the closed reason set, the wire schema, and the output catalog)
 
 Progress: [█░░░░░░░░░] 12%
 
@@ -826,6 +826,7 @@ archived milestone artifacts.
 | Phase 03 P01 | 40 min | 2 tasks | 28 files |
 | Phase 03 P02 | 46 min | 2 tasks | 19 files |
 | Phase 03 P03 | 47 min | 2 tasks | 12 files |
+| Phase 03 P04 | 30 min | 2 tasks | 16 files |
 
 ## Decisions
 
@@ -1106,6 +1107,7 @@ archived milestone artifacts.
 - [Phase 03]: canonicalModelName folds a model id with Claude Code 2.1.346's 28-name table; all 289 observed ids match, and a model with no name runs every PostModelSwitch hook (D-RG3-01)
 - [Phase 03]: D-RG3-05: the model-switch slot holds a promise of the context values; model-switch.ts catches every failure, so the slot run never rejects, and a run start takes the slot only while it still holds the run it waited for
 - [Phase 03]: HEVT-03: a PostModelSwitch exit 2 shows its stderr as the SessionStart-style hook error; a JSON block decision and continue false give one debug line each and no notice
+- [Phase 03]: The info catalog state of the hook matcher mismatch note shows the staged hook with its matcher on the hooks line (PostModelSwitch(opus)), unlike the lenient event line of the hook type mismatch state (D-RG3-02)
 
 ### mcp-4 decisions
 
@@ -1521,8 +1523,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-15T16:40:17.477Z
-Stopped at: Completed 03-03-PLAN.md
+Last session: 2026-12-15T17:14:54.288Z
+Stopped at: Completed 03-04-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
