@@ -15,6 +15,8 @@ export interface PostModelSwitchEvent {
   readonly requested_model: string;
   readonly source: "command" | "picker" | "sdk" | "resume";
   readonly context_tokens?: number;
+  readonly cache_ttl?: "5m" | "1h";
+  readonly estimated_cache_write_usd?: number;
 }
 
 export interface PostModelSwitchStdin {
@@ -27,6 +29,8 @@ export interface PostModelSwitchStdin {
   readonly requested_model: string;
   readonly source: PostModelSwitchEvent["source"];
   readonly context_tokens?: number;
+  readonly cache_ttl?: "5m" | "1h";
+  readonly estimated_cache_write_usd?: number;
 }
 
 /**
@@ -48,5 +52,9 @@ export function translatePostModelSwitch(
     requested_model: event.requested_model,
     source: event.source,
     ...(event.context_tokens === undefined ? {} : { context_tokens: event.context_tokens }),
+    ...(event.cache_ttl === undefined ? {} : { cache_ttl: event.cache_ttl }),
+    ...(event.estimated_cache_write_usd === undefined
+      ? {}
+      : { estimated_cache_write_usd: event.estimated_cache_write_usd }),
   };
 }

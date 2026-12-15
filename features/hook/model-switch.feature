@@ -3,8 +3,9 @@ Feature: Hook model switch
   A PostModelSwitch hook runs after the user switches the model: with source sdk in RPC mode, and with
   source command or picker in the terminal. A continued session whose model is not the one a new session
   starts on runs it with source resume, after its SessionStart hooks. Its matcher is tested against Claude Code's canonical name of
-  the target model, and a model with no such name runs every hook. The context of the last switch's hooks reaches the model with the next request. A scripted
-  model with extra models stands in for a real one, and a script hook that records each run stands in for
+  the target model, and a model with no such name runs every hook. The input carries the cache lifetime, the
+  estimated cache write cost, and whether the prompt cache of the model before is warm, from Pi's model data. The context of the last switch's hooks reaches the model with the next request. A scripted
+  model with extra models, some with a prompt cache and prices, stands in for a real one, and a script hook that records each run stands in for
   a plugin's hook.
 
   Scenario: A model switch runs the PostModelSwitch hook with the switch in its input
@@ -135,6 +136,29 @@ Feature: Hook model switch
     Then the hooks record these runs:
       | event           | session | from model      | to model | requested model | source | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PostModelSwitch | first   | claude-opus-4-6 | faux-1   | faux-1          | picker | 0              | {project dir} |                 | switch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A switch to a model with a prompt cache sends the cache lifetime and the estimated cache write cost
+    Given pi runs with the scripted model and these extra models:
+      | model           | short cache seconds | long cache seconds | input price per million | cache write price per million |
+      | claude-opus-4-6 | 300                 | 3600               | 3                       | 3.75                          |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event           | matcher |
+      | switch | PostModelSwitch |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | context tokens |
+      | Hello. | 2000           |
+    Given the user has prompted "hello"
+    When the user switches the model to "claude-opus-4-6" and waits for 1 hook run
+    Then the hooks record these runs:
+      | event           | session | from model | to model        | requested model | source | context tokens | cache ttl | estimated cache write usd | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostModelSwitch | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | sdk    | 2000           | 5m        | 0.0075                    | {project dir} |                 | switch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: A model switch in a pi-subagents background child runs no PostModelSwitch hook
     Given the marketplace "fixtures" is published as a dir source

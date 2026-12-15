@@ -94,6 +94,7 @@ import type { PiTuiOptions } from "../lib/pi-tui.ts";
 import type { PluginCompletion } from "../lib/plugin-completions.ts";
 import type { PublicationSites, PublishedMarketplace } from "../lib/published-marketplace.ts";
 import type { RunTokens } from "../lib/run-tokens.ts";
+import type { ScriptedExtraModel } from "../lib/scripted-model/extension.ts";
 import type { ScriptStep } from "../lib/scripted-model/script.ts";
 import type { SshGitHost } from "../lib/ssh-git-host/host.ts";
 import type { SshLaunchRecord } from "../lib/ssh-git-host/launch.ts";
@@ -247,12 +248,13 @@ export interface PiProfile {
    */
   readonly reasoningModel?: true;
   /**
-   * The ids of the models the scripted model registers after `faux-1`, so a
-   * scenario can switch the model to one of them (HEVT-01). The profile
-   * writes the scripted model's file into the harness directory before Pi
-   * starts, and the scenario's release removes it.
+   * The models the scripted model registers after `faux-1`, so a scenario can
+   * switch the model to one of them (HEVT-01). A model is an id, or an id with
+   * a prompt cache and prices (D-RG3-03). The profile writes the scripted
+   * model's file into the harness directory before Pi starts, and the
+   * scenario's release removes it.
    */
-  readonly models?: readonly string[];
+  readonly models?: readonly ScriptedExtraModel[];
   /**
    * A directory under the sandbox project that the profile Pi runs in, so its
    * working directory has a name the scenario chooses. It is one path

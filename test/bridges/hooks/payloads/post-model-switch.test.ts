@@ -26,6 +26,8 @@ describe("translatePostModelSwitch", () => {
       requested_model: "claude-opus-4-6",
       source: "command",
       context_tokens: 1200,
+      cache_ttl: "5m",
+      estimated_cache_write_usd: 0.0045,
     };
     const expectedPayload = {
       session_id: "session-switch",
@@ -37,6 +39,8 @@ describe("translatePostModelSwitch", () => {
       requested_model: "claude-opus-4-6",
       source: "command",
       context_tokens: 1200,
+      cache_ttl: "5m",
+      estimated_cache_write_usd: 0.0045,
     } satisfies PostModelSwitchStdin;
 
     // act
@@ -57,12 +61,14 @@ describe("translatePostModelSwitch", () => {
           "requested_model",
           "source",
           "context_tokens",
+          "cache_ttl",
+          "estimated_cache_write_usd",
         ],
       },
     );
   });
 
-  test("D-RG3-03: leaves out the previous model and the token count when the switch has neither", () => {
+  test("D-RG3-03: leaves out the previous model, the token count, and the cost fields when the switch has none", () => {
     // arrange
     const event: PostModelSwitchEvent = {
       to_model: "gpt-5",
@@ -112,6 +118,8 @@ describe("translatePostModelSwitch", () => {
         requested_model: "claude-opus-4-6",
         source: "sdk",
         context_tokens: 13,
+        cache_ttl: "1h",
+        estimated_cache_write_usd: 0,
       },
     ];
 

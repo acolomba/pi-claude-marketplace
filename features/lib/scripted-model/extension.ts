@@ -41,9 +41,12 @@
  * set a thinking level (D-PG6-24).
  *
  * When the harness directory holds the extra-models file at registration, a
- * JSON array of model ids, the provider registers `faux-1` first and then one
- * model per listed id, each with the fields of `faux-1`, so a scenario can
- * switch the model to a named one (HEVT-01).
+ * JSON array of models, the provider registers `faux-1` first and then each
+ * listed model, so a scenario can switch the model to a named one (HEVT-01).
+ * A listed model is an id, which takes the fields of `faux-1`, or an id with
+ * a prompt cache lifetime in seconds for each retention and its prices in US
+ * dollars per million tokens, so a scenario can show the cost fields of a
+ * switch (D-RG3-03). `faux-1` keeps no prompt cache and a zero cost.
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -57,6 +60,8 @@ import {
   fauxText,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
+import { Type } from "typebox";
+import { Compile } from "typebox/compile";
 
 import { harnessDirectory } from "../turn-records.ts";
 
@@ -256,31 +261,92 @@ export function extraModelsPath(harness: string): string {
   return path.join(harness, "extra-models.json");
 }
 
-function fauxModel(id: string, name: string): FauxModelDefinition {
+const EXTRA_MODELS_SCHEMA = Type.Array(
+  Type.Union([
+    Type.String(),
+    Type.Object(
+      {
+        id: Type.String(),
+        promptCache: Type.Object(
+          { short: Type.Number(), long: Type.Number() },
+          { additionalProperties: false },
+        ),
+        cost: Type.Object(
+          {
+            input: Type.Number(),
+            output: Type.Number(),
+            cacheRead: Type.Number(),
+            cacheWrite: Type.Number(),
+          },
+          { additionalProperties: false },
+        ),
+      },
+      { additionalProperties: false },
+    ),
+  ]),
+);
+
+const EXTRA_MODELS_VALIDATOR = Compile(EXTRA_MODELS_SCHEMA);
+
+/**
+ * A model the scripted model registers after `faux-1`: its id, or its id with
+ * its prompt cache lifetimes in seconds and its prices in US dollars per
+ * million tokens (HEVT-01, D-RG3-03).
+ */
+export type ScriptedExtraModel = Type.Static<typeof EXTRA_MODELS_SCHEMA>[number];
+
+type PromptCache = Exclude<ScriptedExtraModel, string>["promptCache"];
+
+const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+
+function fauxModel(
+  id: string,
+  name: string,
+  cost: FauxModelDefinition["cost"] = ZERO_COST,
+): FauxModelDefinition {
   return {
     id,
     name,
     reasoning: false,
     input: ["text", "image"],
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    cost,
     contextWindow: 128000,
     maxTokens: 16384,
   };
 }
 
-// The faux models: `faux-1` alone, or `faux-1` and the listed models.
-function fauxModels(harness: string): FauxModelDefinition[] | undefined {
+function extraFauxModel(model: ScriptedExtraModel): FauxModelDefinition {
+  return typeof model === "string"
+    ? fauxModel(model, model)
+    : fauxModel(model.id, model.id, model.cost);
+}
+
+interface FauxModels {
+  readonly definitions: readonly FauxModelDefinition[];
+  readonly promptCaches: ReadonlyMap<string, PromptCache>;
+}
+
+// The faux models: `faux-1` alone, or `faux-1` and the listed models, with
+// the prompt cache of each listed model that declares one.
+function fauxModels(harness: string): FauxModels | undefined {
   const file = extraModelsPath(harness);
   if (!existsSync(file)) {
     return undefined;
   }
 
-  const ids: unknown = JSON.parse(readFileSync(file, "utf8"));
-  if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {
-    throw new TypeError(`scripted model: ${file} is not a JSON array of model ids`);
+  const models: unknown = JSON.parse(readFileSync(file, "utf8"));
+  if (!EXTRA_MODELS_VALIDATOR.Check(models)) {
+    throw new TypeError(`scripted model: ${file} is not a JSON array of extra models`);
   }
 
-  return [fauxModel("faux-1", "Faux Model"), ...ids.map((id) => fauxModel(id, id))];
+  return {
+    definitions: [fauxModel("faux-1", "Faux Model"), ...models.map(extraFauxModel)],
+    promptCaches: new Map(
+      models.flatMap((model) =>
+        typeof model === "string" ? [] : [[model.id, model.promptCache] as const],
+      ),
+    ),
+  };
 }
 
 async function playNextStep(messages: readonly Message[]): Promise<AssistantMessage> {
@@ -328,7 +394,7 @@ async function playNextStep(messages: readonly Message[]): Promise<AssistantMess
 export default function scriptedModel(pi: ExtensionAPI): void {
   const harness = harnessDirectory(process.env.HOME ?? "");
   const models = fauxModels(harness);
-  const faux = createFauxCore(models === undefined ? {} : { models });
+  const faux = createFauxCore(models === undefined ? {} : { models: [...models.definitions] });
   // The faux provider takes one queued response per call. The player queues
   // itself again on every call, so the queue never runs dry and the script
   // alone decides what the model answers.
@@ -350,14 +416,18 @@ export default function scriptedModel(pi: ExtensionAPI): void {
     api: faux.api,
     streamSimple: (model, context, options) =>
       withContextUsage(faux.streamSimple(model, context, options)),
-    models: faux.models.map((model) => ({
-      id: model.id,
-      name: model.name,
-      input: model.input,
-      reasoning: reasoning || model.reasoning,
-      cost: model.cost,
-      contextWindow: model.contextWindow,
-      maxTokens: model.maxTokens,
-    })),
+    models: faux.models.map((model) => {
+      const promptCache = models?.promptCaches.get(model.id);
+      return {
+        id: model.id,
+        name: model.name,
+        input: model.input,
+        reasoning: reasoning || model.reasoning,
+        cost: model.cost,
+        contextWindow: model.contextWindow,
+        maxTokens: model.maxTokens,
+        ...(promptCache === undefined ? {} : { promptCache }),
+      };
+    }),
   });
 }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -44,6 +44,32 @@ function model(id: string): Model {
     contextWindow: 128_000,
     maxTokens: 16_384,
   };
+}
+
+// A model with Anthropic's prompt cache lifetimes and prices per million tokens.
+function cachedModel(id: string): Model {
+  return {
+    ...model(id),
+    promptCache: { short: 300, long: 3600 },
+    cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
+  };
+}
+
+// Sets PI_CACHE_RETENTION for one case and puts the previous value back after it.
+function useRetention(t: TestContext, retention: string | undefined): void {
+  const previous = process.env.PI_CACHE_RETENTION;
+  t.after(() => {
+    if (previous === undefined) {
+      delete process.env.PI_CACHE_RETENTION;
+    } else {
+      process.env.PI_CACHE_RETENTION = previous;
+    }
+  });
+  if (retention === undefined) {
+    delete process.env.PI_CACHE_RETENTION;
+  } else {
+    process.env.PI_CACHE_RETENTION = retention;
+  }
 }
 
 function switchTo(
@@ -205,6 +231,103 @@ test("HEVT-02: a session with no context usage leaves context_tokens out", async
         to_model: "claude-opus-4-6",
         requested_model: "claude-opus-4-6",
         source: "sdk",
+      },
+    ],
+  );
+});
+
+const USAGE_2000 = (): ReturnType<ExtensionContext["getContextUsage"]> => ({
+  tokens: 2000,
+  contextWindow: 128_000,
+  percent: 2,
+});
+
+test("D-RG3-03: a switch to a model with a prompt cache sends its cache lifetime and the estimated write cost", async (t) => {
+  // arrange
+  useRetention(t, undefined);
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await switchAndYield(
+    runtime,
+    executor,
+    { ...switchTo("claude-opus-4-6"), model: cachedModel("claude-opus-4-6") },
+    contextOf("rpc", USAGE_2000),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map((call) => call.event),
+    [
+      {
+        from_model: "faux-1",
+        to_model: "claude-opus-4-6",
+        requested_model: "claude-opus-4-6",
+        source: "sdk",
+        context_tokens: 2000,
+        cache_ttl: "5m",
+        estimated_cache_write_usd: 0.0075,
+      },
+    ],
+  );
+});
+
+test("D-RG3-03: under the long retention a switch sends the one-hour lifetime and twice the input rate", async (t) => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+  const handler = modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor);
+  useRetention(t, "long");
+
+  // act
+  handler(
+    { ...switchTo("claude-opus-4-6"), model: cachedModel("claude-opus-4-6") },
+    contextOf("rpc", USAGE_2000),
+  );
+  await setImmediate();
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map((call) => call.event),
+    [
+      {
+        from_model: "faux-1",
+        to_model: "claude-opus-4-6",
+        requested_model: "claude-opus-4-6",
+        source: "sdk",
+        context_tokens: 2000,
+        cache_ttl: "1h",
+        estimated_cache_write_usd: 0.012,
+      },
+    ],
+  );
+});
+
+test("D-RG3-03: a switch with unknown context tokens sends the cache lifetime and no estimate", async (t) => {
+  // arrange
+  useRetention(t, undefined);
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await switchAndYield(
+    runtime,
+    executor,
+    { ...switchTo("claude-opus-4-6"), model: cachedModel("claude-opus-4-6") },
+    contextOf("rpc"),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map((call) => call.event),
+    [
+      {
+        from_model: "faux-1",
+        to_model: "claude-opus-4-6",
+        requested_model: "claude-opus-4-6",
+        source: "sdk",
+        cache_ttl: "5m",
       },
     ],
   );
@@ -650,6 +773,36 @@ test("D-RG3-04: a resumed session on another model runs the bucket with source r
       ],
       values: ["resumed"],
     },
+  );
+});
+
+test("D-RG3-03: a resumed session's input carries the cost fields of the restored model", async (t) => {
+  // arrange
+  useRetention(t, undefined);
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+  const ctx: ExtensionContext = {
+    ...resumedContext(USAGE_2000),
+    model: cachedModel("claude-opus-4-6"),
+  };
+
+  // act
+  await resumeAndYield(settingsPi("faux-1"), runtime, executor, ctx);
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map((call) => call.event),
+    [
+      {
+        from_model: "faux-1",
+        to_model: "claude-opus-4-6",
+        requested_model: "claude-opus-4-6",
+        source: "resume",
+        context_tokens: 2000,
+        cache_ttl: "5m",
+        estimated_cache_write_usd: 0.0075,
+      },
+    ],
   );
 });
 

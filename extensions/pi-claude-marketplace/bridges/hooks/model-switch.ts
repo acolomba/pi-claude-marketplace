@@ -18,6 +18,10 @@
 // A matcher is tested against Claude Code's canonical name of the target
 // model, and a model with no canonical name runs every hook (D-RG3-01).
 //
+// The input carries the cost fields that `model-switch-cost.ts` estimates
+// from Pi's model data, with the retention that `PI_CACHE_RETENTION` names
+// when the switch happens (D-RG3-03).
+//
 // Each dispatched switch puts its hook run in the runtime's model-switch
 // slot, which the next run start waits for, so the context of the last
 // switch's hooks reaches the next request (D-RG3-05).
@@ -35,6 +39,7 @@ import { errorMessage } from "../../shared/errors.ts";
 import { collectBucketOutcomes, contextValues, showOutcomeNotices } from "./dispatch.ts";
 import { hookMatchLabel } from "./hook-labels.ts";
 import { resumedModelSwitch } from "./model-resume.ts";
+import { cacheRetention, cacheTtl, estimatedCacheWriteUsd } from "./model-switch-cost.ts";
 
 import type { ExtensionAPI, ExtensionContext, ModelSelectEvent } from "../../platform/pi-api.ts";
 import type { BucketOutcome, HookExecutor } from "./dispatch.ts";
@@ -48,10 +53,26 @@ const TERMINAL_SOURCES: Readonly<Record<SwitchSource, PostModelSwitchEvent["sour
   cycle: "picker",
 };
 
-// The context tokens of the session, left out when Pi does not know them.
-function contextTokensOf(ctx: ExtensionContext): { readonly context_tokens?: number } {
-  const contextTokens = ctx.getContextUsage()?.tokens;
-  return typeof contextTokens === "number" ? { context_tokens: contextTokens } : {};
+type MeasuredFields = Pick<
+  PostModelSwitchEvent,
+  "context_tokens" | "cache_ttl" | "estimated_cache_write_usd"
+>;
+
+// The context tokens of the session and the cost fields of a switch to `to`,
+// each left out when Pi does not know it.
+function measuredFields(
+  ctx: ExtensionContext,
+  to: ModelSelectEvent["model"] | undefined,
+): MeasuredFields {
+  const tokens = ctx.getContextUsage()?.tokens;
+  const contextTokens = typeof tokens === "number" ? tokens : undefined;
+  const ttl = cacheTtl(to, cacheRetention(process.env));
+  const usd = estimatedCacheWriteUsd(to, contextTokens, ttl);
+  return {
+    ...(contextTokens === undefined ? {} : { context_tokens: contextTokens }),
+    ...(ttl === undefined ? {} : { cache_ttl: ttl }),
+    ...(usd === undefined ? {} : { estimated_cache_write_usd: usd }),
+  };
 }
 
 function postModelSwitchEvent(
@@ -64,7 +85,7 @@ function postModelSwitchEvent(
     to_model: event.model.id,
     requested_model: event.model.id,
     source,
-    ...contextTokensOf(ctx),
+    ...measuredFields(ctx, event.model),
   };
 }
 
@@ -86,7 +107,7 @@ function resumedSwitchEvent(
         to_model: resumed.to.id,
         requested_model: resumed.to.id,
         source: "resume",
-        ...contextTokensOf(ctx),
+        ...measuredFields(ctx, ctx.model),
       };
 }
 

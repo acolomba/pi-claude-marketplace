@@ -9,7 +9,10 @@
  * reduces it, so a row states only the facts this extension owns.
  *
  * A profile Pi can start with more scripted models than `faux-1`, and a
- * scenario can switch to one of them over RPC (HEVT-01). Pi runs the
+ * scenario can switch to one of them over RPC (HEVT-01). A scenario can give
+ * an extra model a prompt cache, with a lifetime in seconds for each
+ * retention, and prices in US dollars per million tokens, so a switch to it
+ * has cost fields (D-RG3-03). Pi runs the
  * extension's model-switch handlers before it answers, but the hooks they
  * start finish later, so a switch step waits for the hook runs it names. A
  * switch keeps the records and log lines from the switch on as the last
@@ -50,6 +53,7 @@ import { readLogLengths, waitForLogLines } from "../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS, SCRIPTED_TUI_READY_MS } from "../support/world.ts";
 
 import type { RunTokens } from "../lib/run-tokens.ts";
+import type { ScriptedExtraModel } from "../lib/scripted-model/extension.ts";
 import type { TurnStart } from "../lib/scripted-model/rpc-turn.ts";
 import type { ScenarioWorld } from "../support/world.ts";
 
@@ -68,6 +72,40 @@ function projectCallText(text: string, tokens: RunTokens): string {
   return projectTokens("text", text, tokens)
     .replaceAll(UUID_PATTERN, "{uuid}")
     .replaceAll(ZERO_WIDTH_SPACE, "{zero width space}");
+}
+
+const EXTRA_MODEL_COLUMNS: readonly string[] = [
+  "model",
+  "short cache seconds",
+  "long cache seconds",
+  "input price per million",
+  "cache write price per million",
+];
+
+function numberCell(text: string | undefined, column: string): number {
+  const parsed = Number(text);
+  assert.ok(text !== undefined && text !== "" && Number.isFinite(parsed), `${column}: ${text}`);
+  return parsed;
+}
+
+// The extra models of a table with a prompt cache and prices; the output and
+// cache read prices are 0.
+function extraModelsOf(table: DataTable): ScriptedExtraModel[] {
+  const [header, ...rows] = table.raw();
+  assert.deepStrictEqual(header, EXTRA_MODEL_COLUMNS);
+  return rows.map(([id = "", short, long, input, cacheWrite]) => ({
+    id,
+    promptCache: {
+      short: numberCell(short, "short cache seconds"),
+      long: numberCell(long, "long cache seconds"),
+    },
+    cost: {
+      input: numberCell(input, "input price per million"),
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: numberCell(cacheWrite, "cache write price per million"),
+    },
+  }));
 }
 
 // HAR-01: a profile Pi started with no companion loads none, so no command
@@ -104,6 +142,16 @@ Given(
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, model: string) {
     await this.usePiWithProfile({ companions: [], models: [model] });
+  },
+);
+
+// D-RG3-03: each extra model has a prompt cache and prices, so a switch to it
+// has cost fields.
+Given(
+  "pi runs with the scripted model and these extra models:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, table: DataTable) {
+    await this.usePiWithProfile({ companions: [], models: extraModelsOf(table) });
   },
 );
 
