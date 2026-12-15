@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 03
 current_phase_name: Model Switch Hooks
 status: executing
-stopped_at: Phase 03 planned, ready to execute plan 03-01
-last_updated: "2026-12-15T13:41:14.895Z"
+stopped_at: Completed 03-01-PLAN.md
+last_updated: "2026-12-15T14:15:26.513Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 03 planned, 9 plans in 9 waves
-state_head: cd53d88e13d8d46f594d4e591f8082d3a63cf7b8
+last_activity_desc: Completed 03-01, ready to execute plan 03-02
+state_head: 323b3f26d90ae7e631888c08e98f5c42a92b1dd4
 progress:
   total_phases: 17
   completed_phases: 2
   total_plans: 28
-  completed_plans: 19
+  completed_plans: 20
   percent: 12
 ---
 
@@ -31,10 +31,10 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 3 (Model Switch Hooks) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-15 — Phase 03 planned, 9 plans in 9 waves
+Phase: 3 (Model Switch Hooks) — EXECUTING
+Plan: 2 of 9
+Status: Executing; plan 03-01 complete, ready to execute plan 03-02
+Last activity: 2026-12-15 — Completed 03-01 (matcher rule table, PostModelSwitch admitted)
 
 Progress: [█░░░░░░░░░] 12%
 
@@ -823,6 +823,7 @@ archived milestone artifacts.
 | Phase 02 P06 | 48 min | 2 tasks | 26 files |
 | Phase 02 P07 | 37 min | 2 tasks | 15 files |
 | Phase 02 P08 | 25 min | 2 tasks | 10 files |
+| Phase 03 P01 | 40 min | 2 tasks | 28 files |
 
 ## Decisions
 
@@ -1097,6 +1098,8 @@ archived milestone artifacts.
 - [Phase 02]: HSRC-04 / D-RG2-03: an entry with its own boolean strict: false, beside a plugin.json, that holds hooks, commands, agents, skills, outputStyles, or themes (any value) makes the plugin unavailable with {invalid manifest} and Claude Code's sentence as the info note; the check runs after the plugin.json read, and both reason classifiers read the note first by its prefix and STRICT_CONFLICT_NOTE_TAIL
 - [Phase 02]: HSRC-05: one plugin with hooks in hooks/hooks.json, a named file, inline in plugin.json, and in its marketplace entry runs the same hooks after install, reinstall, disable then enable, and update in the same session, and info lists the same four groups
 - [Phase 02]: D-RG2-01 to D-RG2-03 recorded in PROJECT.md (settled autonomously 2026-12-14, pending the maintainer's review); HOOKMERGE-01 closed, five backlog entries added
+- [Phase 03]: MATCHER_RULES (tool, closed-set, name, model-name, none) is the one table every matcher reader switches on; NON_TOOL_EVENT_FIELDS is removed and its field table lives in the MATCHER_RULES doc comment
+- [Phase 03]: PostModelSwitch is admitted with matcher rule model-name: parsed by parseNameMatcher, never dropped at install (D-RG3-02); it stays out of CompositeDispatchEvent and no handler runs it until its model_select handler lands
 
 ### mcp-4 decisions
 
@@ -1512,8 +1515,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-15T07:57:08.328Z
-Stopped at: Phase 02 complete, ready to plan Phase 03
+Last session: 2026-12-15T14:15:26.006Z
+Stopped at: Completed 03-01-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
