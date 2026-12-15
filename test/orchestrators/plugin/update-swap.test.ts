@@ -2978,6 +2978,32 @@ test("HSRC-05: a swap stages the hooks the new plugin.json declares inline", asy
   assert.deepStrictEqual(record?.hookEntries, [{ event: "PreToolUse", matcher: "" }]);
 });
 
+test("HSRC-02: a swap stages the hooks of a file that the new plugin.json names", async (t) => {
+  // arrange
+  const cwd = await seedResourcesUpdate(t, NO_RESOURCES, { version: "2.0.0", hasSkill: false });
+  const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
+  await writeFile(
+    path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "hello", version: "2.0.0", hooks: "./extra.json" }),
+  );
+  await writeFile(
+    path.join(pluginRoot, "extra.json"),
+    JSON.stringify({ hooks: INLINE_PRE_TOOL_USE }),
+  );
+  const args = cascadeSwapArgs(cwd);
+  const preflight = await preflightOf(args);
+
+  // act
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.strictEqual(outcome.partition, "updated");
+  const staged: unknown = JSON.parse(
+    await readFile(path.join(args.locations.hooksDir, "hello", "hooks.json"), "utf8"),
+  );
+  assert.deepStrictEqual(staged, INLINE_PRE_TOOL_USE);
+});
+
 test("HSRC-05: a swap to a version that declares no hooks removes the staged copy", async (t) => {
   // arrange
   const cwd = await seedResourcesUpdate(

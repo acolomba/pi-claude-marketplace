@@ -1459,6 +1459,7 @@ async function runInstallLedgerBody(
         pluginName: installCtx.plugin,
         pluginRoot: installCtx.resolved.pluginRoot,
         hooksValue,
+        namedFiles: installCtx.resolved.hooksNamedFiles ?? [],
       });
       installCtx.hooksFileWritten = true;
       // D-100-01 / D-100-02 / ENBL-11: describe the hooks this install

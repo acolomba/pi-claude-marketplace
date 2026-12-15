@@ -224,6 +224,11 @@ export interface WriteHookConfigInput {
   readonly pluginName: string;
   readonly pluginRoot: string;
   readonly hooksValue: unknown;
+  /**
+   * HSRC-02: each hooks file that a manifest path names, relative to
+   * `pluginRoot`, as the resolver loaded it.
+   */
+  readonly namedFiles: readonly string[];
 }
 
 export interface WriteHookConfigResult {
@@ -232,12 +237,31 @@ export interface WriteHookConfigResult {
 }
 
 /**
+ * HSRC-02 / NFR-10: checks each file that a manifest path names again, so a
+ * file that left the plugin root or became a symbolic link after the resolve
+ * refuses the stage (D-14).
+ */
+async function assertNamedFilesContained(
+  pluginRoot: string,
+  namedFiles: readonly string[],
+): Promise<void> {
+  await Promise.all(
+    namedFiles.map((file) =>
+      assertPathInside(pluginRoot, path.resolve(pluginRoot, file), "hooks named file"),
+    ),
+  );
+}
+
+/**
  * LIFE-03 / D-63-02 hooks bridge write. Order of operations:
  *   1. `assertSafeName(pluginName)` -- rejects "/", "\", ".", "..", control chars.
  *   2. Subtree walk over `<pluginRoot>/hooks/` -- rejects escaping symlinks.
- *   3. `assertPathInside(hooksDir, target)` -- belt-and-suspenders NFR-10
+ *   3. `assertPathInside(pluginRoot, <named file>)` for each file a manifest
+ *      path names -- rejects one that left the plugin root or holds a
+ *      symbolic link in any segment (HSRC-02, D-14).
+ *   4. `assertPathInside(hooksDir, target)` -- belt-and-suspenders NFR-10
  *      containment on the constructed target path.
- *   4. `atomicWriteJson` -- single tmp+rename+fsync (NFR-1).
+ *   5. `atomicWriteJson` -- single tmp+rename+fsync (NFR-1).
  *
  * Idempotent: a second call with the same input produces the same final
  * file content (NFR-3).
@@ -248,10 +272,11 @@ export function createWriteHookConfig(
   return async function writeHookConfig(
     input: WriteHookConfigInput,
   ): Promise<WriteHookConfigResult> {
-    const { locations, pluginName, pluginRoot, hooksValue } = input;
+    const { locations, pluginName, pluginRoot, hooksValue, namedFiles } = input;
 
     assertSafeName(pluginName, "hooks bridge plugin name");
     await assertNoSymlinkEscapeInHooksSubtree(inspector, pluginRoot);
+    await assertNamedFilesContained(pluginRoot, namedFiles);
 
     const target = hookConfigPathFor(locations, pluginName);
     await assertPathInside(locations.hooksDir, target, "hooks bridge write target");

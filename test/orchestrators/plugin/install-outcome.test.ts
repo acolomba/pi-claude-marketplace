@@ -2163,6 +2163,82 @@ test("HSRC-05: stages the hooks a plugin.json declares inline when the plugin ha
   assert.deepStrictEqual(record?.hookEntries, [{ event: "SessionStart" }]);
 });
 
+test("HSRC-02: stages the hooks of a file that plugin.json names", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-named-hooks-");
+  const seeded = await seedPlugin(environment.cwd, { pluginJson: { hooks: "./extra.json" } });
+  await writeFile(path.join(seeded.pluginRoot, "extra.json"), JSON.stringify(SESSION_START_HOOKS));
+  const locations = locationsFor("project", environment.cwd);
+
+  // act
+  const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
+    ctx: notificationContext(),
+    run: runWithNothingLoaded(),
+    cwd: environment.cwd,
+    marketplace: "marketplace",
+    plugin: "empty",
+    scope: "project",
+    consentView: "none",
+    removalOps: createRemovalOps(),
+    env: {},
+  });
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  const written: unknown = JSON.parse(
+    await readFile(path.join(locations.hooksDir, "empty", "hooks.json"), "utf8"),
+  );
+  assert.deepStrictEqual(written, SESSION_START_HOOKS.hooks);
+});
+
+test("HSRC-02 / NFR-10: refuses the hooks phase when a named hooks file became a symbolic link after resolution", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-named-hooks-link-");
+  const seeded = await seedPlugin(environment.cwd, {
+    components: { skills: ["alpha"] },
+    pluginJson: { hooks: "./extra.json" },
+  });
+  const namedPath = path.join(seeded.pluginRoot, "extra.json");
+  const targetPath = path.join(seeded.pluginRoot, "target.json");
+  await writeFile(namedPath, JSON.stringify(SESSION_START_HOOKS));
+  await writeFile(targetPath, JSON.stringify(SESSION_START_HOOKS));
+  const locations = locationsFor("project", environment.cwd);
+  const realRemovalOps = createRemovalOps();
+  // The skills phase's staging cleanup runs between the resolution and the
+  // hooks phase, so the named file becomes a link in between.
+  const removalOps = {
+    ...realRemovalOps,
+    rm: async (target: string, options: { recursive?: boolean; force?: boolean }) => {
+      await rm(namedPath, { force: true });
+      await symlink(targetPath, namedPath);
+      await realRemovalOps.rm(target, options);
+    },
+  };
+
+  // act
+  const operation = runInstallLedger(seeded.state, locations, {
+    ctx: notificationContext(),
+    run: runWithNothingLoaded(),
+    cwd: environment.cwd,
+    marketplace: "marketplace",
+    plugin: "empty",
+    scope: "project",
+    consentView: "none",
+    removalOps,
+    env: {},
+  });
+
+  // assert
+  await assert.rejects(operation, (error: unknown) => {
+    assert.ok(error instanceof SymlinkRefusedError);
+    assert.strictEqual(error.linkPath, namedPath);
+    return true;
+  });
+  await assert.rejects(stat(path.join(locations.hooksDir, "empty", "hooks.json")), {
+    code: "ENOENT",
+  });
+});
+
 /**
  * A bridge whose prepare throws never reaches its `installCtx.<kind>Prep` assignment,
  * so the undo the ledger still invokes for the FAILING phase has nothing to

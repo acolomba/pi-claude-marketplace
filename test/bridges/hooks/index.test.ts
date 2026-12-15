@@ -188,6 +188,7 @@ describe("writeHookConfig", () => {
       pluginName: "acme",
       pluginRoot,
       hooksValue,
+      namedFiles: [],
     });
     const firstBytes = await readFile(expectedPath, "utf8");
     const repeatedHook = await writeHookConfig({
@@ -195,6 +196,7 @@ describe("writeHookConfig", () => {
       pluginName: "acme",
       pluginRoot,
       hooksValue,
+      namedFiles: [],
     });
     const repeatedBytes = await readFile(expectedPath, "utf8");
 
@@ -236,6 +238,7 @@ describe("writeHookConfig", () => {
       pluginName: "acme",
       pluginRoot,
       hooksValue: { replacement: true },
+      namedFiles: [],
     }).then(
       () => undefined,
       (error: unknown) => error,

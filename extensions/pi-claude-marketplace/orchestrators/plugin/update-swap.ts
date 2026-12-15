@@ -1164,6 +1164,7 @@ async function commitUpdateHooks(
     pluginName: args.plugin,
     pluginRoot: installable.pluginRoot,
     hooksValue: installable.hooksValue,
+    namedFiles: installable.hooksNamedFiles ?? [],
   });
   // D-100-02 / ENBL-11: `hooksValue` is the supported subset already.
   return projectHookSummaryEntries(installable.hooksValue);
