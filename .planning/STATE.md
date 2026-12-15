@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: new-backwards-compatibility
 status: Awaiting next milestone
 stopped_at: Milestone new-backwards-compatibility closed; PR
-last_updated: "2026-12-15T05:43:11.788Z"
+last_updated: "2026-12-15T13:52:44.263Z"
 last_activity: 2026-12-15
 last_activity_desc: "Completed quick task 261214-wz2: Build and verify an agent-operated interactive TUI harness"
-state_head: e767ee552aab68ce12a08a131e1aab2b51f4f71c
+state_head: d24e33540d0c6f330d6738b8e942a4e756d3423e
 milestone_name: New Backwards Compatibility
 current_phase: null
 current_phase_name: null
@@ -577,6 +577,7 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261212-n4t | Raise the pi-subagents floor to 0.89.2 and write openUi false on every plugin server entry | 2026-12-12 | d1295758 | — | [261212-n4t-raise-the-pi-subagents-floor-to-0-89-2-a](./quick/261212-n4t-raise-the-pi-subagents-floor-to-0-89-2-a/) |
 | 261213-ttc | Add a weekly canary run against the newest Pi and companions, and rename the nightly e2e run to the marketplace canary | 2026-12-13 | ae98b97e | complete | [261213-ttc-add-a-weekly-pi-canary-workflow-that-tes](./quick/261213-ttc-add-a-weekly-pi-canary-workflow-that-tes/) |
 | 261214-wz2 | Build and verify an agent-operated interactive TUI harness | 2026-12-15 | e767ee55 | complete | [261214-wz2-build-and-verify-an-agent-operated-inter](./quick/261214-wz2-build-and-verify-an-agent-operated-inter/) |
+| 76 | Add the interactive TUI harness changelog entry for PR #373; retain version 0.24.0 | 2026-12-15 | d24e3354 | complete | — |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 
