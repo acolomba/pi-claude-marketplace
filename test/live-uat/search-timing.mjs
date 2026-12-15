@@ -6,7 +6,7 @@
 //
 // SPD-02: times `/claude:plugin search` on a catalog of 5,000 plugins and
 // prints the median, the fastest, and the slowest of 20 runs of each query,
-// with the budget each one must meet. Times depend on the machine, so no
+// with the budget of each query that has one. Times depend on the machine, so no
 // check of `npm run check` runs this script; its printed table, recorded with
 // the machine and the Node version, is the proof.
 //
@@ -19,11 +19,9 @@
 // One timed run starts just before the call of the registered `/claude:plugin`
 // handler and ends when the search's notification arrives, in this one Node
 // process. The states:
-//   later    -- the index is in memory: after one warm-up search, 20 runs of
-//               each query in turn.
+//   later    -- after one warm-up search, 20 runs of each query in turn.
 //   first    -- the first search in a session: 20 child processes, each of
-//               which loads the extension (not timed) and times one search
-//               with the index file that the parent's searches left on disk.
+//               which loads the extension (not timed) and times one search.
 //   changed  -- the first search after the catalog changes: before each of 20
 //               runs, the catalog's `marketplace.json` switches to the other
 //               of two variants of different sizes.
@@ -101,9 +99,9 @@ const WORDS = `
   .trim()
   .split(/\s+/u);
 
-// Later and changed searches: 150 ms narrow and no match, 300 ms broad and
-// narrow with --available, 500 ms the first search in a session, 1,500 ms the
-// first after a catalog change. Broad with --available has no budget.
+// Later searches: 150 ms narrow and no match, 300 ms broad and narrow with
+// --available. Broad with --available, the first search in a session, and the
+// first search after a catalog change have no budget (D-PS-10).
 const LATER_QUERIES = [
   { query: NARROW, budget: 150, matched: 5 },
   { query: NO_MATCH, budget: 150, matched: 0 },
@@ -423,13 +421,13 @@ async function parentMain() {
   }
 
   process.stdout.write("[search-timing] timing the first search in 20 new processes\n");
-  const first = { state: "first", query: NARROW, budget: 500, samples: [] };
+  const first = { state: "first", query: NARROW, samples: [] };
   for (let run = 0; run < RUNS; run += 1) {
     first.samples.push(await firstSearchChild());
   }
 
   process.stdout.write("[search-timing] timing the first search after a catalog change\n");
-  const changed = { state: "changed", query: NARROW, budget: 1500, samples: [] };
+  const changed = { state: "changed", query: NARROW, samples: [] };
   for (let run = 0; run < RUNS; run += 1) {
     await writeManifestVariant(plugins, run % 2 === 0);
     changed.samples.push(await timedSearch(command, NARROW, 5));

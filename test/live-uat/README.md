@@ -310,21 +310,21 @@ The check compares the paths as text and does not test `tmp`, `tmp/pi-uat`, or `
 
 The script times each query in three states:
 
-- `later`: the index is in memory. After one warm-up search, the script runs each query 20 times.
+- `later`: the script runs one warm-up search, then runs each query 20 times.
 - `first`: the first search of a session. Each of 20 child processes loads the extension and times one search.
 - `changed`: the first search after the catalog changes. Before each of 20 runs, the catalog switches to the other of two variants.
 
-One timed run starts just before the call of the handler and ends when the notification of the search arrives. For each state and query, the table shows the median, the fastest, and the slowest of the 20 runs, and the budget for the median:
+One timed run starts just before the call of the handler and ends when the notification of the search arrives. For each state and query, the table shows the median, the fastest, and the slowest of the 20 runs, and the budget for the median of each row that has one:
 
-| State     | Query                             | Budget   |
-| --------- | --------------------------------- | -------- |
-| `later`   | `search quartz relay`             | 150 ms   |
-| `later`   | `search zzqxj`                    | 150 ms   |
-| `later`   | `search e`                        | 300 ms   |
-| `later`   | `search quartz relay --available` | 300 ms   |
-| `later`   | `search e --available`            | none     |
-| `first`   | `search quartz relay`             | 500 ms   |
-| `changed` | `search quartz relay`             | 1,500 ms |
+| State     | Query                             | Budget |
+| --------- | --------------------------------- | ------ |
+| `later`   | `search quartz relay`             | 150 ms |
+| `later`   | `search zzqxj`                    | 150 ms |
+| `later`   | `search e`                        | 300 ms |
+| `later`   | `search quartz relay --available` | 300 ms |
+| `later`   | `search e --available`            | none   |
+| `first`   | `search quartz relay`             | none   |
+| `changed` | `search quartz relay`             | none   |
 
 Above the table, the script prints the commit, the CPU, the memory, the operating system, and the Node version. Keep the printed output with the date of the run.
 

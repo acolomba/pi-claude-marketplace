@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # External Integrations
 
-**Analysis Date:** 2026-12-14
+**Analysis Date:** 2026-12-15
 
 ## APIs & External Services
 
@@ -22,12 +22,11 @@ last_mapped_at: 2026-10-05
 - None -- no external database. State is plain JSON on the local filesystem
 
 **File Storage:**
-- Local filesystem only, scope-rooted under `~/.pi/agent/` (user scope) or `<cwd>/.pi/` (project scope), addressed exclusively through `extensions/pi-claude-marketplace/persistence/locations.ts`'s `ScopedLocations` bundle. Key files: `pi-claude-marketplace/state.json`, `agents/agents-index.json`, `mcp-adapter.json`, `claude-plugins.json`/`claude-plugins.local.json`, the `mcp.json` that only reset rewrites, to remove the entries an earlier release marked (RST-05), and `pi-claude-marketplace/cache/search/<marketplace>.json`, the search index of each catalog (`ScopedLocations.searchIndexFile`, SIDX-02)
+- Local filesystem only, scope-rooted under `~/.pi/agent/` (user scope) or `<cwd>/.pi/` (project scope), addressed exclusively through `extensions/pi-claude-marketplace/persistence/locations.ts`'s `ScopedLocations` bundle. Key files: `pi-claude-marketplace/state.json`, `agents/agents-index.json`, `mcp-adapter.json`, `claude-plugins.json`/`claude-plugins.local.json`, and the `mcp.json` that only reset rewrites, to remove the entries an earlier release marked (RST-05)
 - Git clones are cached on disk under the scope's extension root: a marketplace checkout under `sources/<marketplace>/`, a git-source plugin mirror under `plugin-clones/<key>/`. A refresh stages its new clone in `sources-staging/` and keeps the old one in `sources-backup/` or `plugin-clones-backup/` until the swap ends (D-SG-10)
 
 **Caching:**
 - `extensions/pi-claude-marketplace/shared/completion-cache.ts` -- short-lived, explicitly-invalidated (`dropMarketplaceCache`) in-process cache for tab-completion data only; not authoritative state
-- `extensions/pi-claude-marketplace/persistence/search-index-io.ts` -- the search index store: one index file and one memory copy per catalog, reused while the catalog's size and modification time hold, else rebuilt (SIDX-04). `marketplace add` refreshes it after its state save, and so do `marketplace update` when the catalog changed and the marketplace sync of plugin update when it replaced the checkout. `marketplace remove` and `reset` drop it. It is not authoritative state
 - Git-source plugin clones are sha-pinned and cached on disk (see Network policy above) so warm operations avoid network entirely
 
 ## Authentication & Identity
@@ -76,4 +75,4 @@ last_mapped_at: 2026-10-05
 
 ---
 
-*Integration audit: 2026-12-14*
+*Integration audit: 2026-12-15*

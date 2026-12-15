@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Codebase Concerns
 
-**Analysis Date:** 2026-12-14
+**Analysis Date:** 2026-12-15
 
 ## Tech Debt
 
@@ -57,12 +57,12 @@ last_mapped_at: 2026-10-05
 - Trigger: any install driven through a cascade (reconcile install/update, bulk `import`) that fails mid-ledger
 - Impact: reconcile- or import-driven failures render a bare `(failed)` row where `/claude:plugin install` shows rollback detail.
 
-**A symlinked `cache/` directory sends the search index outside the scope (T-01-02 of the plugin-search milestone, medium, open):**
-- Symptoms: `searchIndexFile` refuses a symlink at `cache/search/` but follows one at `cache/`, because its `assertPathInside` check starts its walk at the cache directory and does not check that directory itself.
-- Files: `extensions/pi-claude-marketplace/persistence/locations.ts` (`searchIndexFile`; `pluginCacheFile` has the same limit, and `marketplaceNamesCacheFile` is a plain path in the same directory with no check), `extensions/pi-claude-marketplace/persistence/search-index-io.ts`
+**A symlinked `cache/` directory sends the completion cache files outside the scope (T-01-02 of the plugin-search milestone, medium, open):**
+- Symptoms: `pluginCacheFile` refuses a symlink at `cache/plugins/` but follows one at `cache/`, because its `assertPathInside` check starts its walk at the cache directory and does not check that directory itself. `marketplaceNamesCacheFile` is a plain path in the same directory with no check.
+- Files: `extensions/pi-claude-marketplace/persistence/locations.ts` (`pluginCacheFile`, `marketplaceNamesCacheFile`), `extensions/pi-claude-marketplace/shared/completion-cache.ts`
 - Trigger: a writer of the extension root plants the link. For the project scope, that root is `<cwd>/.pi/pi-claude-marketplace/`, so a cloned repository can ship the link with a `state.json`.
-- Impact: an ordinary `search` opens the index of a catalog that the scope records, and when the saved file is missing or out of date, it writes the index file through the link, outside the scope. The index store's `refresh` writes the same file through the link in three shared steps: the settle step of every marketplace add, a marketplace update that changed the catalog, and the marketplace sync of plugin update when it replaced the checkout. Its `drop` deletes the file through the link in the cleanup step of every marketplace removal. Every command that runs one of these steps reaches the file, not only `marketplace add`, `update`, and `remove`: `apply` (it adds and removes marketplaces, so a config that leaves out a recorded marketplace makes `apply` delete that marketplace's index file through the link), a load with `autoapply` on in a trusted project, `import`, `bootstrap`, an `install` that adds a marketplace only the user scope records, and the background autoupdate pass. `reset` also runs `drop`, but only after its sweep has removed the extension root, link included, so it deletes nothing outside. Each of these reaches one file, `search/<marketplace>.json` under the link target. The direct callers of `refresh` and `drop` are `orchestrators/marketplace/{add,update,remove}.ts`, `orchestrators/plugin/update-flow.ts`, and `orchestrators/reset/reset.ts`.
-- Fix approach: none accepted yet. Either the operator accepts the risk, or the cache getters start the containment walk at the extension root, which changes a pattern that the cache paths share. That change covers the search, the writes, and the delete, because all of them take the path from `searchIndexFile`. Sources: `.planning/phases/01-search-index/01-SECURITY.md` (T-01-02), `.planning/phases/03-filters-limit-and-speed/03-SECURITY.md`, and `.planning/phases/04-documentation/04-SECURITY.md` (F-04-01).
+- Impact: tab completion rebuilds a marketplace's plugin list and writes `plugins/<marketplace>.json` through the link, outside the scope (`getPluginIndex`, called from `edge/completions/data.ts`). `dropMarketplaceCache` deletes the same file through the link, and `invalidateMarketplaceNames` deletes `marketplace-names.json`. The direct callers of the two drops are `orchestrators/marketplace/{add,update,remove}.ts` (the settle step of every marketplace add, a marketplace update that changed the catalog, and the cleanup step of every marketplace removal), `orchestrators/plugin/install-flow-results.ts`, `orchestrators/plugin/uninstall.ts`, `orchestrators/plugin/update-swap.ts`, and `orchestrators/reset/reset.ts`. So every command that runs one of these steps reaches the files: `install`, `uninstall`, `update`, the marketplace commands, `apply`, a load with `autoapply` on in a trusted project, `import`, `bootstrap`, and the background autoupdate pass. `reset` drops the files only after its sweep has removed the extension root, link included, so it deletes nothing outside. Each call reaches one file under the link target. D-PS-10 removed the search's part of this risk: a search writes no file.
+- Fix approach: none accepted yet. Either the operator accepts the risk, or the cache getters start the containment walk at the extension root, and `marketplaceNamesCacheFile` gets the same check. That changes a pattern that the cache paths share. It covers the write and the deletes, because all of them take their path from these getters. Sources: `.planning/phases/01-*/01-SECURITY.md` (T-01-02), `.planning/phases/03-filters-limit-and-speed/03-SECURITY.md`, and `.planning/phases/04-documentation/04-SECURITY.md` (F-04-01).
 
 ## Reconciliation Model Limits
 
@@ -86,4 +86,4 @@ last_mapped_at: 2026-10-05
 
 ---
 
-*Concerns audit: 2026-12-14*
+*Concerns audit: 2026-12-15*

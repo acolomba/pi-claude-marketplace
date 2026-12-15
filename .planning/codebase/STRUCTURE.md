@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Codebase Structure
 
-**Analysis Date:** 2026-12-14
+**Analysis Date:** 2026-12-15
 
 ## Directory Layout
 
@@ -17,7 +17,7 @@ pi-claude-marketplace/
 │   ├── bridges/                        # per-artifact-kind translation (skills/commands/agents/mcp/hooks/workflows)
 │   ├── domain/                         # pure resolution/validation (no disk writes)
 │   ├── transaction/                    # phase-ledger primitive + state-lock guard
-│   ├── persistence/                    # atomic state.json / config.json / agents-index.json I/O, plus the search index files
+│   ├── persistence/                    # atomic state.json / config.json / agents-index.json I/O
 │   ├── platform/                       # Pi API + git wrappers
 │   └── shared/                         # leaf utilities: notify, errors, path-safety, atomic-json
 ├── test/                              # *.test.ts files, mirrors extensions/ layout and index.test.ts
@@ -69,7 +69,7 @@ pi-claude-marketplace/
 
 **`extensions/pi-claude-marketplace/domain/`:**
 - Purpose: pure, network-free resolution/validation — no disk writes
-- Contains: `plugin-resolver.ts` (the discriminated `installable` resolver) with `resolver-types.ts`, `unsupported-components.ts`, `component-paths.ts`, `mcp-resolution.ts`, `hooks-resolution.ts`, `dependencies.ts`, `dependency-closure.ts`, `dependency-orphans.ts`, `dependency-range.ts`, `release-tag.ts`, `skill-tokens.ts`, `manifest-path.ts`, `workflow-script.ts`, `manifest.ts`, `manifest-cache.ts`, `manifest-lookup.ts`, `source.ts`, `version.ts`, `name.ts`, `plugin-root.ts`, `clone-key.ts` (with `pluginSubmoduleCopyKey`, D-SG-36), `search-index.ts` (the MiniSearch candidate filter of a search, D-PS-01), `search-match.ts` (`rankMatch` and `compareSearchHits`, D-PS-02), `commit-pin.ts` (the commit id test and the blob filter rule of a commit-pinned marketplace, D-SG-40), `submodule-selection.ts` (the pure rule that picks a marketplace clone's submodules, D-SG-39), `git-url.ts` (the port of Claude Code's git address validator, D-SG-17), `github-transport.ts` (the marketplace clone plan, `TransportForce`, and `tagReadUrl`, D-SG-20, D-SG-24), `github-plugin-transport.ts` (the plugin clone plan in Claude Code's shell-install order, with the Windows order, D-SG-18, SG-SSH-05), the MCP implementation family `mcp-implementation.ts`, `mcp-builtin-features.ts`, and `mcp-builtin-translation.ts`, `components/` (hook-events, hook-if-targets, hook-tool-names, hooks, mcp, plugin, plus a `hooks/` subdir that holds `builtin-mcp-tool-names.ts`, the built-in MCP tool names and matching rules — typebox schemas, no barrel)
+- Contains: `plugin-resolver.ts` (the discriminated `installable` resolver) with `resolver-types.ts`, `unsupported-components.ts`, `component-paths.ts`, `mcp-resolution.ts`, `hooks-resolution.ts`, `dependencies.ts`, `dependency-closure.ts`, `dependency-orphans.ts`, `dependency-range.ts`, `release-tag.ts`, `skill-tokens.ts`, `manifest-path.ts`, `workflow-script.ts`, `manifest.ts`, `manifest-cache.ts`, `manifest-lookup.ts`, `source.ts`, `version.ts`, `name.ts`, `plugin-root.ts`, `clone-key.ts` (with `pluginSubmoduleCopyKey`, D-SG-36), `search-match.ts` (`rankMatch` and `compareSearchHits`, D-PS-02, D-PS-11), `commit-pin.ts` (the commit id test and the blob filter rule of a commit-pinned marketplace, D-SG-40), `submodule-selection.ts` (the pure rule that picks a marketplace clone's submodules, D-SG-39), `git-url.ts` (the port of Claude Code's git address validator, D-SG-17), `github-transport.ts` (the marketplace clone plan, `TransportForce`, and `tagReadUrl`, D-SG-20, D-SG-24), `github-plugin-transport.ts` (the plugin clone plan in Claude Code's shell-install order, with the Windows order, D-SG-18, SG-SSH-05), the MCP implementation family `mcp-implementation.ts`, `mcp-builtin-features.ts`, and `mcp-builtin-translation.ts`, `components/` (hook-events, hook-if-targets, hook-tool-names, hooks, mcp, plugin, plus a `hooks/` subdir that holds `builtin-mcp-tool-names.ts`, the built-in MCP tool names and matching rules — typebox schemas, no barrel)
 
 **`extensions/pi-claude-marketplace/transaction/`:**
 - Purpose: generic phase-ledger primitive + cross-process state-lock guard
@@ -77,7 +77,7 @@ pi-claude-marketplace/
 
 **`extensions/pi-claude-marketplace/persistence/`:**
 - Purpose: atomic reads/writes of every on-disk artifact the extension owns
-- Contains: `locations.ts` (branded `ScopedLocations`), `state-io.ts`, `config-io.ts`, `config-merge.ts`, `config-write-back.ts`, `agents-index-io.ts`, `agents-index-schema.ts`, `search-index-io.ts` (the search index store: one file and one memory copy per catalog, SIDX-02, SIDX-04)
+- Contains: `locations.ts` (branded `ScopedLocations`), `state-io.ts`, `config-io.ts`, `config-merge.ts`, `config-write-back.ts`, `agents-index-io.ts`, `agents-index-schema.ts`
 
 **`extensions/pi-claude-marketplace/platform/`:**
 - Purpose: thin typed wrappers over the Pi extension API and git
@@ -167,4 +167,4 @@ pi-claude-marketplace/
 
 ---
 
-*Structure analysis: 2026-12-14*
+*Structure analysis: 2026-12-15*
