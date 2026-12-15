@@ -2353,7 +2353,9 @@ The re-grade moves the IN-SCOPE case too, which is why it needed a decision
 rather than a drive-by: the `enable-not-installed` catalog state was re-graded
 with it, not worked around.
 
-## HKMS-01: the two new model-switch hook events (`PreModelSwitch`, `PostModelSwitch`)
+## ~~HKMS-01: the two new model-switch hook events (`PreModelSwitch`, `PostModelSwitch`)~~ -- CLOSED
+
+Closed 2026-12-15 by runtime-gaps Phase 3 (D-RG3-01 to D-RG3-05, HEVT-01 to HEVT-04). `PostModelSwitch` runs on Pi's `model_select` event and after the `SessionStart` hooks of a resumed session. Its matcher reads Claude Code 2.1.346's name of the new model, so the matcher question below is settled for parity (D-RG3-01), and a matcher that matches no name is reported at install (D-RG3-02). Its output reaches the next request, which corrects the claim below that the output is ignored: that was true of 2.1.251 only. `PreModelSwitch` stays a named Pi gap: Pi has no event before a model change that a handler can cancel. Under D-RG-02 the project drafts no request to Pi, so the paragraph below about an upstream request is out of date. The sources that Pi never reports (`picker` for the model selector, and `auto`) are Pi gaps too. The evidence is `docs/research/claude-model-switch-hooks.md`, and the table refresh is HKMS-02. The original note follows.
 
 **Reviewed 2026-12-13** (backlog review). Partly covered. The docs half is done: `docs/hooks-compatibility.md` has a row for both events ("not bridged yet (HKMS-01)"). Open: the `PostModelSwitch` admission. `docs/research/claude-hooks-vs-pi-events.md` still says that `model_select` has no analog, while `pi-code` and `@anthara/pi-claude` both run `PostModelSwitch` on Pi's `model_select` event (their READMEs, 2026-12-13).
 
@@ -5764,3 +5766,11 @@ Noted 2026-12-15 (runtime-gaps, Phase 2 security audit). The failed `enable` row
 ## FORMESSAGESEP-01: `forMessage` does not escape the line and paragraph separators
 
 Noted 2026-12-15 (runtime-gaps, Phase 2 security audit). `forMessage` in `domain/workflow-script.ts` escapes the Unicode categories Cc and Cf. U+2028 and U+2029 are in Zl and Zp, so a hook event name, a matcher, a hooks path, a skill path, or a workflow file name that holds one reaches a note unescaped. Whether that breaks a line depends on the terminal and on the reader of the JSON result. Add `\p{Zl}\p{Zp}` to the pattern and cover it in the function's own test. The function has callers in the workflow, skill, and hook code, so check each pinned text.
+
+## HKMS-02: refresh the table of Claude Code model names when Claude Code adds a model
+
+Noted 2026-12-15 (runtime-gaps, Phase 3, D-RG3-01). The `PostModelSwitch` matcher reads Claude Code's name of the new model from a closed table of 28 names, pinned to Claude Code 2.1.346 (`CLAUDE_MODEL_NAMES` in `domain/components/hooks/claude-model-names.ts`). A Claude model that a later Claude Code adds has no name here, so a switch to it runs every `PostModelSwitch` hook, where Claude Code runs only the hooks whose matcher selects its name. The fold that derives a name from a Pi id comes from 289 probed ids, because the binary does not show the algorithm. When Claude Code adds a model name, probe the new ids as `docs/research/claude-model-switch-hooks.md` describes, add the names in their family order, and add each probed id to the appendix of that file and to the unit cases in `test/domain/components/hooks/claude-model-names.test.ts`.
+
+## IMPORTHOOKREASON-01: import's install row carries no hook type or matcher mismatch
+
+Noted 2026-12-15 (runtime-gaps, Phase 3, D-RG1-02, D-RG3-02). When `/claude:plugin import` installs a plugin that it did not have, its row (`installedRow` in `orchestrators/import/execute.ts`, through the `case "installed"` push of the install outcome) carries no `{hook type mismatch}` and no `{hook matcher mismatch}`. Import's enable row carries both, through `enableDegradation`, and so does the row of a standalone install. The install outcome that import receives does not pass the two signals on, and the row also carries no `{orphan rewake}`. `docs/hooks-compatibility.md` and D-RG1-02 name this as a known limit. The fix passes the install outcome's hook signals into the plugin row of import, as the enable row does, with a scenario that imports a plugin with a `prompt` hook on `SessionStart` and one with a `PostModelSwitch` matcher `opus`.
