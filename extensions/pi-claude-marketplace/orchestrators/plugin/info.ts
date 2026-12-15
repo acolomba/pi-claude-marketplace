@@ -2850,7 +2850,8 @@ function withProbeFailure(recorded: InstalledCatalogFacts, err: unknown): Instal
  * concept.
  *
  * The `unavailable` arm carries no component paths (NFR-7), so its advisories
- * read the entry's declared agents and workflows paths (D-64-05). An advisory
+ * read the entry's declared agents and workflows paths (D-64-05). Its reason
+ * for a refused manifest hooks source comes first (HSRC-02). An advisory
  * read failure appends its reason and keeps the row. NFR-10: an escaping
  * plugin root throws to the caller.
  */
@@ -2865,7 +2866,10 @@ async function nonInstallablePathFacts(
   const paths =
     resolved.state === "partially-available"
       ? resolved
-      : { componentPaths: deriveLenientComponentPaths(entry, undefined) };
+      : {
+          componentPaths: deriveLenientComponentPaths(entry, undefined),
+          ...(resolved.refusal !== undefined && { refusal: resolved.refusal }),
+        };
   try {
     const { notes } = await previewFileAdvisories(pluginName, pluginRoot, paths);
     return { ...recorded, notes };

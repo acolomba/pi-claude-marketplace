@@ -62,6 +62,14 @@ for (const { note, reason } of [
     note: "malformed hooks.json: hooks.json failed schema validation: /description: expected array",
     reason: "unsupported hooks",
   },
+  {
+    note: "malformed hooks.json: Path not found: ./lspServers/x.json (hooks)",
+    reason: "unsupported hooks",
+  },
+  {
+    note: "malformed hooks.json: Path escapes plugin directory: ./source/../../x.json (hooks)",
+    reason: "unsupported hooks",
+  },
   { note: "contains lspServers", reason: "lsp" },
   { note: "contains monitors", reason: "unsupported component" },
   { note: "contains mod", reason: "unsupported component" },

@@ -1445,6 +1445,47 @@ test("RMV-04: an installed plugin whose hooks file is now malformed keeps its re
   });
 });
 
+test("HSRC-02 / D-RG2-02: an installed plugin whose plugin.json now names a refused hooks source shows Claude Code's reason first, redacted", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "legacy", source: "./legacy", version: "0.1.0" }],
+      },
+      installed: { legacy: { version: "0.1.0", resources: { skills: [] } } },
+      installablePluginDirs: ["legacy"],
+    });
+    const pluginDir = path.join(mpRoot, "legacy");
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "legacy", hooks: path.join(home, "secret", "hooks.json") }),
+      "utf8",
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "legacy", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● legacy v0.1.0 (installed)",
+          "    note: Path escapes plugin directory: hooks.json (hooks)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // RMV-04 / FSTAT-07: an INSTALLED plugin whose entry now declares an
 // unsupported component kind such as `lspServers` keeps the status of its
