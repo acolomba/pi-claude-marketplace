@@ -1,17 +1,17 @@
 ---
 phase: 03-model-switch-hooks
-fixed_at: 2026-12-15T23:15:54Z
+fixed_at: 2026-12-15T23:45:35Z
 review_path: .planning/phases/03-model-switch-hooks/03-REVIEW.md
-iteration: 2
-findings_in_scope: 3
-fixed: 3
+iteration: 3
+findings_in_scope: 4
+fixed: 4
 skipped: 0
 status: all_fixed
 ---
 
 # Phase 3: Code Review Fix Report
 
-The frontmatter counts the second round, which fixed the 3 findings of the review's second pass (WR2-01, IN2-01, IN2-02). The first round, below it, fixed all 14 findings of the first pass.
+The frontmatter counts the third round, which fixed the defect and the three wording items of the security audit (T-03-27 and items 2 to 4). The second round fixed the 3 findings of the review's second pass (WR2-01, IN2-01, IN2-02), and the first round fixed all 14 findings of the first pass.
 
 ## Iteration 1
 
@@ -238,8 +238,86 @@ Every check ran in the main checkout of the `features/runtime-gaps` worktree.
 - The pre-commit hook passed on both commits.
 - The full `npm run check` was not run, as instructed.
 
+## Iteration 3
+
+**Fixed at:** 2026-12-15T23:45:35Z
+**Source:** the phase 3 security audit, through the orchestrator's rulings for a third round.
+**Summary:** 4 items in scope (1 defect, 3 wording items), 4 fixed, 0 skipped.
+
+### T-03-27: A pattern that compiles but throws when tested fails every resolve of its plugin
+
+**Status:** fixed: requires human verification (logic)
+**Files modified:** `extensions/pi-claude-marketplace/domain/components/hooks/claude-model-names.ts`, `test/domain/components/hooks/claude-model-names.test.ts`, `test/domain/hooks-composition.test.ts`, `docs/hooks-compatibility.md`, `.planning/codebase/ARCHITECTURE.md`
+**Commit:** 443f0096
+**Applied fix:**
+
+- The fixed script now catches the failure of each pattern. A pattern whose test throws has no verdict and gives no `{hook matcher mismatch}`, and the patterns after it are still tested.
+- A `catch` inside the script cannot stop the vm time limit (V8 ends the run, and the catch does not see it). So the outer `catch` handles only the time limit, needs no test of the error code, and no failure of the run fails a resolve.
+- This reverses the IN2-01 rule that any other error is thrown. `limitMs` and `isTimeLimitError` had no other use, so both are gone.
+- The comments and the doc sentence on the limit now name a pattern whose test fails.
+
+**Tests:**
+
+- A unit case puts a 50,000-character literal (`"a" × 50,000` + `.`) between ordinary patterns. Both ordinary mismatches are listed, and the ordinary pattern that matches a name is not.
+- A `composeHooks` case runs the same pattern between two groups, and the plugin composes with both ordinary mismatches.
+- The cases for a pattern that never ends still pass, which shows that the catch in the script does not swallow the time limit.
+
+**Scenario:** none. The published-hooks step takes its file as a doc string, so it could carry the pattern only as a single line of about 50 KB in the feature file. No short pattern throws: I tried twelve short patterns with large counts, nesting, and lookarounds, and all of them tested without error.
+
+**Red evidence:** `03-fix-T-03-27-red.txt` (both cases failed with `SyntaxError: Invalid regular expression`).
+
+**Probe after the fix** (`03-fix-T-03-27-probe.ts`): with `["gpt-5.*", <pattern>, "gemini-.*"]`, each of these lists the two ordinary mismatches:
+
+| Pattern | Time |
+|---------|------|
+| a 50,000-character literal | 5.6 ms |
+| a 5,000,000-character literal | 323.9 ms |
+| 30,000 back-references | 56.5 ms |
+
+### The match at switch time (document and record only)
+
+**Status:** fixed (record only, no code change)
+**Files modified:** `docs/hooks-compatibility.md`, `.planning/BACKLOG.md`
+**Commit:** a7afd1a3
+**What happens today** (traced through the code; I ran no probe):
+
+- **PostModelSwitch.** The matcher runs inside the async `collectBucketOutcomes` (`matchingHooks` filters the bucket). A throw there rejects the run, and the `.catch` in `startSwitchRun` writes one debug line and leaves the slot with no values. So for a switch to a named model, no `PostModelSwitch` hook of that switch runs, from any plugin. A switch to a model with no name tests no matcher.
+- **PreToolUse.** The `tool_call` composite handler rejects. Pi's `emitToolCall` has no catch, `_beforeToolCall` rethrows, and the agent loop's catch turns the error into an error tool result. So every tool call fails with the regular-expression error while the matcher is routed, because a regular-expression tool matcher is tested for every tool.
+- **PostToolUse and PostToolUseFailure.** Pi's `emitToolResult` catches the rejection and reports an extension error. The result stays unchanged, and no hook of that event runs for that call.
+
+**BACKLOG HOOKMATCHRUN-01** records these cases, together with the unbounded dispatch-time match (the audit measured 39 seconds for `(.*.*)*X` against `claude-sonnet-4`). The fix it names gives the shared match one bounded path that never throws.
+
+### `docs/hooks-compatibility.md` claimed that Claude Code also tests a pattern with no limit
+
+**Status:** fixed
+**Commit:** a7afd1a3
+**Applied fix:** the paragraph now says only what this extension does. The switch matcher and tool matchers run with no time limit, so a pattern that backtracks without end holds Pi. A pattern whose test fails at a switch stops every `PostModelSwitch` hook of that switch (HOOKMATCHRUN-01).
+
+### Absolute home path in `docs/research/claude-hooks-vs-pi-events.md`
+
+**Status:** fixed
+**Commit:** b02c4393
+**Applied fix:** lines 36 and 422 now read `~/.npm-global/lib/node_modules/`. mdformat re-padded the table that holds line 36.
+
+**Other paths found in `docs/` (reported only, not changed):**
+
+- `docs/research/claude-hook-config-syntax.md:725-727`: three `file:///home/<maintainer>/pi-claude-marketplace/...` links.
+- `docs/mcp-compatibility.md:515`: a `/tmp/pi-cm-features-WgqB8o/home/tmp/pi-subagents-uid-1000/...` artifact path. It names a uid and holds no user name.
+- `docs/output-catalog.md:3104`, `:3152`, `:3163`: `/home/user/...` placeholder paths. They name no real user.
+
+### Verification (iteration 3)
+
+Every check ran in the main checkout of the `features/runtime-gaps` worktree.
+
+- `npm run check:static`: passed.
+- `npm run test:modules` (every paired unit test plus `test/index.test.ts`): passed.
+- `npm run test:cucumber:profile -- --profile adapter features/hook`: passed, 404 scenarios and 5501 steps.
+- Direct coverage of `claude-model-names.ts` and `hooks-composition.ts`: passed.
+- The pre-commit hook passed on all three commits.
+- The full `npm run check` was not run, as instructed.
+
 ---
 
-_Fixed: 2026-12-15T22:36:15Z (iteration 1), 2026-12-15T23:15:54Z (iteration 2)_
+_Fixed: 2026-12-15T22:36:15Z (iteration 1), 2026-12-15T23:15:54Z (iteration 2), 2026-12-15T23:45:35Z (iteration 3)_
 _Fixer: Claude (gsd-code-fixer)_
-_Iteration: 2_
+_Iteration: 3_
