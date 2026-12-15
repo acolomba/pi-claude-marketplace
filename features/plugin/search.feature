@@ -57,7 +57,7 @@ Feature: Plugin search
       | marketplace | id                | name        | status    | reasons         | scope | version |
       | tools       | code-review@tools | code-review | installed | not in manifest | user  | 1.0.0   |
 
-  Scenario Outline: A search with no usable term or limit reports a usage error
+  Scenario Outline: A search with no usable term, limit, or scope reports a usage error
     When the user runs "/claude:plugin <arguments>"
     Then the result has these fields:
       | kind         | usage-error                                                                                                                                     |
@@ -67,13 +67,15 @@ Feature: Plugin search
       | usage        | Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user\|project] |
 
     Examples:
-      | arguments                 | message                                                          |
-      | search                    | search requires at least one <term>.                             |
-      | search review ''          | Search term must not be empty.                                   |
-      | search review --bad       | Unknown flag: "--bad".                                           |
-      | search review --limit     | --limit requires a value: a whole number, 1 or more.             |
-      | search review --limit 0   | Invalid --limit value: "0". Must be a whole number, 1 or more.   |
-      | search review --limit ten | Invalid --limit value: "ten". Must be a whole number, 1 or more. |
+      | arguments                  | message                                                          |
+      | search                     | search requires at least one <term>.                             |
+      | search review ''           | Search term must not be empty.                                   |
+      | search review --bad        | Unknown flag: "--bad".                                           |
+      | search review --limit      | --limit requires a value: a whole number, 1 or more.             |
+      | search review --limit 0    | Invalid --limit value: "0". Must be a whole number, 1 or more.   |
+      | search review --limit ten  | Invalid --limit value: "ten". Must be a whole number, 1 or more. |
+      | search review --scope      | --scope requires a value: "user" or "project".                   |
+      | search review --scope team | Invalid --scope value: "team". Must be "user" or "project".      |
 
   Scenario: A term matches the name or the description, with case ignored
     Given the marketplace "tools" is published as a dir source
