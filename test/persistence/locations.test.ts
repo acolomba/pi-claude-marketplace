@@ -35,7 +35,6 @@ const LOCATION_KEYS = [
   "pluginClonesDir",
   "hooksDir",
   "cacheDir",
-  "marketplaceNamesCacheFile",
   "workflowsHomeDir",
   "workflowsSavedDir",
   "workflowsStagingDir",
@@ -75,7 +74,6 @@ function fixedLocationBundle(locations: ScopedLocations) {
     pluginClonesDir: locations.pluginClonesDir,
     hooksDir: locations.hooksDir,
     cacheDir: locations.cacheDir,
-    marketplaceNamesCacheFile: locations.marketplaceNamesCacheFile,
   };
 }
 
@@ -178,7 +176,6 @@ test("returns the complete frozen user location bundle and restores the agent di
     pluginClonesDir: path.join(extensionRoot, "plugin-clones"),
     hooksDir: path.join(extensionRoot, "hooks"),
     cacheDir: path.join(extensionRoot, "cache"),
-    marketplaceNamesCacheFile: path.join(extensionRoot, "cache", "marketplace-names.json"),
   };
 
   // act
@@ -223,7 +220,6 @@ test("returns the complete frozen project location bundle", () => {
     pluginClonesDir: path.join(extensionRoot, "plugin-clones"),
     hooksDir: path.join(extensionRoot, "hooks"),
     cacheDir: path.join(extensionRoot, "cache"),
-    marketplaceNamesCacheFile: path.join(extensionRoot, "cache", "marketplace-names.json"),
   };
 
   // act
@@ -421,10 +417,18 @@ for (const { title, parentFor, linkSegments, childSegments, invoke, label } of [
     label: "pluginCloneBackupDir(clone-key)",
   },
   {
+    title: "plugin cache refuses a symlinked cache folder",
+    parentFor: (locations: ScopedLocations) => locations.extensionRoot,
+    linkSegments: ["cache"],
+    childSegments: ["cache", "plugins", "market.json"],
+    invoke: (locations: ScopedLocations) => locations.pluginCacheFile("market"),
+    label: "pluginCacheFile(market)",
+  },
+  {
     title: "plugin cache refuses a symlinked intermediate directory",
-    parentFor: (locations: ScopedLocations) => locations.cacheDir,
-    linkSegments: ["plugins"],
-    childSegments: ["plugins", "market.json"],
+    parentFor: (locations: ScopedLocations) => locations.extensionRoot,
+    linkSegments: ["cache", "plugins"],
+    childSegments: ["cache", "plugins", "market.json"],
     invoke: (locations: ScopedLocations) => locations.pluginCacheFile("market"),
     label: "pluginCacheFile(market)",
   },

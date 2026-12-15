@@ -28,7 +28,6 @@
 //         - any other throw -> propagate (TC-9)
 //
 // Invalidation API
-//   invalidateMarketplaceNames(path, scope) -- unlink (ENOENT silent)
 //   invalidateMarketplaceCache(scope, mp) -- memory-only drop
 //   dropMarketplaceCache(path, scope, mp) -- memory drop + unlink (ENOENT silent)
 //
@@ -386,23 +385,6 @@ async function getPluginIndexWithMemory(
 // Invalidation API.
 // ---------------------------------------------------------------------------
 
-/**
- * Unlink the marketplace-names cache file. Names change whenever marketplaces
- * are added or removed; leaving the file intact would retain stale data for
- * older or concurrent completion processes. ENOENT is silent.
- */
-async function invalidateMarketplaceNamesFile(marketplaceNamesCachePath: string): Promise<void> {
-  try {
-    await unlink(marketplaceNamesCachePath);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return;
-    }
-
-    throw err;
-  }
-}
-
 /** Drop the in-memory plugin-index entry for (`scope`, `marketplace`). File on disk is left intact. */
 function invalidateMarketplaceCacheWithMemory(
   memPluginIndex: Map<string, PluginIndexMemoryEntry>,
@@ -449,8 +431,6 @@ export interface CompletionCache {
   invalidateMarketplaceCache(scope: Scope, marketplace: string): void;
   /** Removes one scoped marketplace from memory and disk. */
   dropMarketplaceCache(pluginCachePath: string, scope: Scope, marketplace: string): Promise<void>;
-  /** Removes one scope's marketplace-names cache file. */
-  invalidateMarketplaceNames(marketplaceNamesCachePath: string, scope: Scope): Promise<void>;
 }
 
 /** Creates one CompletionCache with private plugin-index memory. */
@@ -471,7 +451,5 @@ export function createCompletionCache(): CompletionCache {
     },
     dropMarketplaceCache: (pluginCachePath, scope, marketplace) =>
       dropMarketplaceCacheWithMemory(memPluginIndex, pluginCachePath, scope, marketplace),
-    invalidateMarketplaceNames: (marketplaceNamesCachePath) =>
-      invalidateMarketplaceNamesFile(marketplaceNamesCachePath),
   };
 }

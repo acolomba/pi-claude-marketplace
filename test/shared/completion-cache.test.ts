@@ -946,25 +946,6 @@ describe("getPluginIndex MCP implementation stamp (D-P6-22)", () => {
 });
 
 describe("cache invalidation", () => {
-  test("invalidating marketplace names removes the named cache file", async (t) => {
-    // arrange
-    const directory = await mkdtemp(path.join(os.tmpdir(), "completion-invalidate-names-"));
-    const cachePath = path.join(directory, "marketplace-names.json");
-    const scope = "user";
-    const cache = createCompletionCache();
-    t.after(async () => {
-      await cache.invalidateMarketplaceNames(cachePath, scope);
-      await rm(directory, { recursive: true, force: true });
-    });
-    await writeFile(cachePath, '{"schemaVersion":2,"names":["before"]}', "utf8");
-
-    // act
-    await cache.invalidateMarketplaceNames(cachePath, scope);
-
-    // assert
-    await assert.rejects(() => readFile(cachePath, "utf8"), { code: "ENOENT" });
-  });
-
   test("invalidating one plugin index keeps its disk cache", async (t) => {
     // arrange
     const directory = await mkdtemp(path.join(os.tmpdir(), "completion-invalidate-plugin-"));
@@ -1018,45 +999,6 @@ describe("cache invalidation", () => {
 
     // assert
     assert.deepStrictEqual(rows, [{ name: "after", status: "available" }]);
-  });
-
-  test("ignores a missing marketplace names cache during invalidation", async (t) => {
-    // arrange
-    const directory = await mkdtemp(path.join(os.tmpdir(), "completion-invalidate-names-missing-"));
-    const cachePath = path.join(directory, "missing.json");
-    const scope = "project";
-    const cache = createCompletionCache();
-    t.after(() => rm(directory, { recursive: true, force: true }));
-
-    // act
-    await cache.invalidateMarketplaceNames(cachePath, scope);
-
-    // assert
-    await assert.rejects(() => readFile(cachePath, "utf8"), { code: "ENOENT" });
-  });
-
-  test("propagates a non-ENOENT marketplace names unlink error", async (t) => {
-    // arrange
-    const directory = await mkdtemp(path.join(os.tmpdir(), "completion-invalidate-names-error-"));
-    const scope = "user";
-    const cache = createCompletionCache();
-    t.after(() => rm(directory, { recursive: true, force: true }));
-    // A directory cannot be unlinked; the platform-specific errno this raises
-    // (independent of the module under test) is the exact code expected to propagate.
-    const expectedCode = await unlink(directory).then(
-      () => undefined,
-      (error: unknown) => (error as NodeJS.ErrnoException).code,
-    );
-
-    // act & assert
-    await assert.rejects(
-      () => cache.invalidateMarketplaceNames(directory, scope),
-      (error: unknown) => {
-        assert.ok(error instanceof Error);
-        assert.strictEqual((error as NodeJS.ErrnoException).code, expectedCode);
-        return true;
-      },
-    );
   });
 
   test("ignores a missing plugin cache during destructive invalidation", async (t) => {
