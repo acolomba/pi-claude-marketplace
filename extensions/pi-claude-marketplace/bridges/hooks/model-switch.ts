@@ -1,0 +1,100 @@
+// bridges/hooks/model-switch.ts
+//
+// Runs the PostModelSwitch bucket when Pi selects another model (HEVT-01).
+// Pi awaits a `model_select` handler inside its model switch, so the handler
+// starts the hooks and returns before they finish, and no error leaves it
+// (NFR-2).
+//
+// Claude Code names the source of a switch `command`, `picker`, `sdk`, or
+// `resume`. In RPC mode every switch comes from the client, which is Claude
+// Code's `sdk`; a model that Pi restores from a session runs no hook, as a
+// resumed session runs none in Claude Code. Pi's other modes have no source
+// with a Claude Code counterpart yet, so their switches run no hook.
+//
+// A matcher is tested against Claude Code's canonical name of the target
+// model, and a model with no canonical name runs every hook (D-RG3-01).
+
+import { canonicalModelName } from "../../domain/components/hooks/claude-model-names.ts";
+import { matcherFiresOnCommandName } from "../../domain/components/hooks/matcher.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
+import { errorMessage } from "../../shared/errors.ts";
+
+import { collectBucketOutcomes } from "./dispatch.ts";
+
+import type { ExtensionAPI, ExtensionContext, ModelSelectEvent } from "../../platform/pi-api.ts";
+import type { HookExecutor } from "./dispatch.ts";
+import type { PostModelSwitchEvent } from "./payloads/post-model-switch.ts";
+import type { HooksRuntime } from "./runtime.ts";
+
+function postModelSwitchEvent(
+  event: ModelSelectEvent,
+  ctx: ExtensionContext,
+): PostModelSwitchEvent {
+  const contextTokens = ctx.getContextUsage()?.tokens;
+  return {
+    ...(event.previousModel === undefined ? {} : { from_model: event.previousModel.id }),
+    to_model: event.model.id,
+    requested_model: event.model.id,
+    source: "sdk",
+    ...(typeof contextTokens === "number" ? { context_tokens: contextTokens } : {}),
+  };
+}
+
+function startModelSwitchHooks(
+  pi: ExtensionAPI,
+  runtime: HooksRuntime,
+  executor: HookExecutor | undefined,
+  event: ModelSelectEvent,
+  ctx: ExtensionContext,
+): void {
+  if (event.source === "restore") {
+    return;
+  }
+
+  if (ctx.mode !== "rpc") {
+    hookDebugLog(`PostModelSwitch: no Claude source for ${ctx.mode} mode`);
+    return;
+  }
+
+  const bucket = runtime.getRoutingBucket("PostModelSwitch");
+  if (bucket.length === 0) {
+    return;
+  }
+
+  const switched = postModelSwitchEvent(event, ctx);
+  const canonical = canonicalModelName(event.model.id);
+  collectBucketOutcomes(
+    runtime,
+    bucket,
+    switched,
+    ctx,
+    pi,
+    (entry) => canonical === undefined || matcherFiresOnCommandName(entry.matcher, canonical),
+    executor,
+  ).catch((error: unknown) => {
+    hookDebugLog(`PostModelSwitch: hook run failed: ${errorMessage(error)}`);
+  });
+}
+
+/**
+ * The `model_select` handler of one bridge generation: it starts the
+ * PostModelSwitch hooks of an RPC switch and returns before they finish.
+ */
+export function modelSelectHandlerFor(
+  pi: ExtensionAPI,
+  runtime: HooksRuntime,
+  capturedGeneration: number,
+  executor?: HookExecutor,
+): (event: ModelSelectEvent, ctx: ExtensionContext) => void {
+  return (event, ctx) => {
+    if (capturedGeneration !== runtime.currentGeneration()) {
+      return;
+    }
+
+    try {
+      startModelSwitchHooks(pi, runtime, executor, event, ctx);
+    } catch (error: unknown) {
+      hookDebugLog(`PostModelSwitch: dispatch failed: ${errorMessage(error)}`);
+    }
+  };
+}

@@ -65,6 +65,7 @@ export type {
   InputEvent,
   InputEventResult,
   McpServerConfig,
+  ModelSelectEvent,
   RegisteredMcpServer,
   SessionBeforeCompactEvent,
   SessionCompactEvent,

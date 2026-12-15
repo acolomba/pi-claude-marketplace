@@ -33,7 +33,12 @@ import { claudePluginPayloads } from "../../lib/pi-commands.ts";
 import { promptDisposition } from "../../lib/pi-rpc.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
 import { modelCallsOf } from "../../lib/scripted-model/script.ts";
-import { isRunning, readLogLengths, readLogLinesSince } from "../../lib/turn-records.ts";
+import {
+  isRunning,
+  readLogLengths,
+  readLogLinesSince,
+  waitForLogLines,
+} from "../../lib/turn-records.ts";
 
 import type { HookLifecycleEvent } from "../../lib/hook-recorder.ts";
 import type { RpcRecord } from "../../lib/pi-process.ts";
@@ -133,21 +138,19 @@ When(
   "the user prompts {string} and {int} background hook runs finish",
   async function (this: ScenarioWorld, text: string, count: number) {
     const { message, lengths, from } = await promptToSettle(this, text);
-    const deadline = Date.now() + ASYNC_STEP_DEADLINE_MS;
-    let complete = false;
-    while (!complete) {
-      const logs = await readLogLinesSince(this.profileHarness(), lengths);
-      const runs = logs.get(HOOK_RUNS_LOG) ?? [];
-      const lifecycle = (logs.get(HOOK_LIFECYCLE_LOG) ?? []) as readonly HookLifecycleEvent[];
-      complete =
-        runs.length >= count && lifecycle.filter((event) => event.phase === "end").length >= count;
-
-      if (!complete) {
-        assert.ok(Date.now() < deadline, `${count} background hook runs did not finish`);
-        await delay(ASYNC_POLL_MS);
-      }
-    }
-
+    await waitForLogLines(
+      this.profileHarness(),
+      lengths,
+      (logs) => {
+        const runs = logs.get(HOOK_RUNS_LOG) ?? [];
+        const lifecycle = (logs.get(HOOK_LIFECYCLE_LOG) ?? []) as readonly HookLifecycleEvent[];
+        return (
+          runs.length >= count && lifecycle.filter((event) => event.phase === "end").length >= count
+        );
+      },
+      `${count} background hook runs did not finish`,
+      ASYNC_STEP_DEADLINE_MS,
+    );
     await keepTurn(this, message, lengths, from);
   },
 );

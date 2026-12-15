@@ -7,15 +7,23 @@
  * call log, never the script, so they state what Pi sent the model. A
  * companion's tool result or task message reads as `features/lib/upstream/`
  * reduces it, so a row states only the facts this extension owns.
+ *
+ * A profile Pi can start with more scripted models than `faux-1`, and a
+ * scenario can switch to one of them over RPC (HEVT-01). Pi runs the
+ * extension's model-switch handlers before it answers, but the hooks they
+ * start finish later, so a switch step waits for the hook runs it names. A
+ * switch keeps the records and log lines from the switch on as the last
+ * model turn, so the runs steps state its runs.
  */
 
 import assert from "node:assert/strict";
 import { access, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
-import { type DataTable, Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { isInPeerCache } from "../lib/companions.ts";
+import { HOOK_RUNS_LOG } from "../lib/hook-recorder.ts";
 import {
   PI_LAUNCH_ENVIRONMENT_EXTENSION,
   readAppliedLaunchEnvironments,
@@ -23,6 +31,7 @@ import {
 } from "../lib/pi-launch-environment.ts";
 import { listedCommands } from "../lib/pi-rpc.ts";
 import { expandTokens, projectTokens } from "../lib/run-tokens.ts";
+import { readTurnStart, runPromptTurn } from "../lib/scripted-model/rpc-turn.ts";
 import {
   callMessageRows,
   modelCallsOf,
@@ -31,9 +40,11 @@ import {
   readModelScript,
   writeModelScript,
 } from "../lib/scripted-model/script.ts";
+import { waitForLogLines } from "../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../support/world.ts";
 
 import type { RunTokens } from "../lib/run-tokens.ts";
+import type { TurnStart } from "../lib/scripted-model/rpc-turn.ts";
 import type { ScenarioWorld } from "../support/world.ts";
 
 // Some texts carry an id drawn for each run, such as the session id that a
@@ -80,6 +91,24 @@ Given(
   },
 );
 
+// HEVT-01: the scripted model also registers the named model, so a scenario
+// can switch to it.
+Given(
+  "pi runs with the scripted model and the extra model {string}",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, model: string) {
+    await this.usePiWithProfile({ companions: [], models: [model] });
+  },
+);
+
+Given(
+  "pi runs with the scripted model and the extra model {string} as a pi-subagents background child",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, model: string) {
+    await this.usePiWithProfile({ companions: [], subagentChild: true, models: [model] });
+  },
+);
+
 // A profile Pi's environment is fixed when it starts, so a variable that Pi
 // inherits from the user's shell, such as CLAUDE_EFFORT (HVAR-02) or
 // CLAUDE_CODE_SESSION_ATTENDED (D-RG1-01), reaches it through the launch file.
@@ -99,6 +128,60 @@ Given(
       extraExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
     });
     assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
+  },
+);
+
+// A hook started by a switch runs in well under a second; the margin covers a
+// loaded CI runner and stays below the 30-second step timeout.
+const SWITCH_HOOK_RUNS_TIMEOUT_MS = 20_000;
+
+// Waits until the hook runs log gained `count` lines since `start`, then
+// keeps the switch as the last model turn.
+async function keepSwitchTurn(
+  world: ScenarioWorld,
+  request: string,
+  start: TurnStart,
+  count: number,
+): Promise<void> {
+  const logs = await waitForLogLines(
+    world.profileHarness(),
+    start.lengths,
+    (gained) => (gained.get(HOOK_RUNS_LOG) ?? []).length >= count,
+    `${count} hook runs did not finish after the model switch`,
+    SWITCH_HOOK_RUNS_TIMEOUT_MS,
+  );
+  const records = world.pi.recordsSince(start.from);
+  world.recordTurn({ prompt: request, disposition: "handled", records, logs });
+}
+
+When(
+  "the user switches the model to {string} and waits for {int} hook run(s)",
+  async function (this: ScenarioWorld, model: string, count: number) {
+    const start = await readTurnStart(this.pi, this.profileHarness());
+    await this.switchModel(model);
+    await keepSwitchTurn(this, "set_model", start, count);
+  },
+);
+
+When(
+  "the user cycles the model and waits for {int} hook run(s)",
+  async function (this: ScenarioWorld, count: number) {
+    const start = await readTurnStart(this.pi, this.profileHarness());
+    await this.cycleModel();
+    await keepSwitchTurn(this, "cycle_model", start, count);
+  },
+);
+
+// The turn starts before the switch, so it holds any hook run the switch
+// started beside the prompt's.
+When(
+  "the user switches the model to {string} and prompts {string}",
+  async function (this: ScenarioWorld, model: string, text: string) {
+    const harness = this.profileHarness();
+    const start = await readTurnStart(this.pi, harness);
+    await this.switchModel(model);
+    const prompt = expandTokens(text, this.tokens);
+    this.recordTurn(await runPromptTurn(this.pi, harness, prompt, start));
   },
 );
 

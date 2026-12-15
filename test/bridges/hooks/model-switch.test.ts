@@ -1,0 +1,365 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { setImmediate } from "node:timers/promises";
+
+import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
+import { modelSelectHandlerFor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/model-switch.ts";
+import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import { parseNameMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
+import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+
+import type { HookExecutor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
+import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
+import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  ExtensionMode,
+  ModelSelectEvent,
+} from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+const pi = {} as ExtensionAPI;
+
+type Model = ModelSelectEvent["model"];
+
+function model(id: string): Model {
+  return {
+    id,
+    name: id,
+    api: "anthropic-messages",
+    provider: "faux",
+    baseUrl: "http://localhost:0",
+    input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    reasoning: false,
+    contextWindow: 128_000,
+    maxTokens: 16_384,
+  };
+}
+
+function switchTo(
+  id: string,
+  overrides: Partial<Pick<ModelSelectEvent, "previousModel" | "source">> = {},
+): ModelSelectEvent {
+  return {
+    type: "model_select",
+    model: model(id),
+    previousModel: model("faux-1"),
+    source: "set",
+    ...overrides,
+  };
+}
+
+function contextOf(
+  mode: ExtensionMode,
+  getContextUsage: ExtensionContext["getContextUsage"] = () => undefined,
+): ExtensionContext {
+  return { mode, getContextUsage } as unknown as ExtensionContext;
+}
+
+function switchEntry(pluginId: string, rawMatcher = ""): RoutingEntry {
+  return {
+    scope: "user",
+    marketplace: "catalog",
+    pluginId,
+    resolvedSource: asAbsolutePluginRoot("/test/plugin-root"),
+    claudeEvent: "PostModelSwitch",
+    matcher: parseNameMatcher(rawMatcher),
+    rawMatcher,
+    handlerDecl: { type: "command", command: `echo ${pluginId}` },
+    declarationIndex: 0,
+    ifPredicate: MATCH_ALL_IF,
+    options: resolveOptions(undefined),
+  };
+}
+
+interface HookCall {
+  readonly pluginId: string;
+  readonly event: unknown;
+}
+
+function recordingExecutor(
+  result: () => Promise<HookExecResult> = () => Promise.resolve({ kind: "noop" }),
+): { executor: HookExecutor; calls: HookCall[] } {
+  const calls: HookCall[] = [];
+  const executor: HookExecutor = (entry, event) => {
+    calls.push({ pluginId: entry.pluginId, event });
+    return result();
+  };
+
+  return { executor, calls };
+}
+
+function runtimeWith(entries: readonly RoutingEntry[]): HooksRuntime {
+  const runtime = createHooksRuntime();
+  runtime.setRoutingBucket("PostModelSwitch", entries);
+  return runtime;
+}
+
+async function switchAndYield(
+  runtime: HooksRuntime,
+  executor: HookExecutor,
+  event: ModelSelectEvent,
+  ctx: ExtensionContext,
+): Promise<unknown> {
+  // The handler's own type returns void; the case reads what it returns, so
+  // a handler that waits for the hooks shows up as a returned promise.
+  const handler: (event: ModelSelectEvent, ctx: ExtensionContext) => unknown =
+    modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor);
+  const returned = handler(event, ctx);
+  await setImmediate();
+  return returned;
+}
+
+test("HEVT-01: an RPC switch starts the bucket with source sdk and the switch in its input", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await switchAndYield(
+    runtime,
+    executor,
+    switchTo("claude-opus-4-6"),
+    contextOf("rpc", () => ({ tokens: 1234, contextWindow: 128_000, percent: 1 })),
+  );
+
+  // assert
+  assert.deepStrictEqual(calls, [
+    {
+      pluginId: "watcher",
+      event: {
+        from_model: "faux-1",
+        to_model: "claude-opus-4-6",
+        requested_model: "claude-opus-4-6",
+        source: "sdk",
+        context_tokens: 1234,
+      },
+    },
+  ]);
+});
+
+test("HEVT-01: the handler returns before a hook run settles", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("slow")]);
+  const { executor, calls } = recordingExecutor(() => new Promise<HookExecResult>(() => undefined));
+
+  // act
+  const returned = await switchAndYield(
+    runtime,
+    executor,
+    switchTo("claude-opus-4-6"),
+    contextOf("rpc"),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { returned, started: calls.map((call) => call.pluginId) },
+    { returned: undefined, started: ["slow"] },
+  );
+});
+
+test("HEVT-02: a switch with no previous model and no token count leaves both fields out", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await switchAndYield(
+    runtime,
+    executor,
+    switchTo("claude-opus-4-6", { previousModel: undefined }),
+    contextOf("rpc", () => ({ tokens: null, contextWindow: 128_000, percent: null })),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map((call) => call.event),
+    [{ to_model: "claude-opus-4-6", requested_model: "claude-opus-4-6", source: "sdk" }],
+  );
+});
+
+test("HEVT-02: a session with no context usage leaves context_tokens out", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await switchAndYield(runtime, executor, switchTo("claude-opus-4-6"), contextOf("rpc"));
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map((call) => call.event),
+    [
+      {
+        from_model: "faux-1",
+        to_model: "claude-opus-4-6",
+        requested_model: "claude-opus-4-6",
+        source: "sdk",
+      },
+    ],
+  );
+});
+
+test("D-RG3-01: a target with no canonical name runs every hook", async () => {
+  // arrange
+  const runtime = runtimeWith([
+    switchEntry("named", "claude-opus-4-6"),
+    switchEntry("family", "opus"),
+    switchEntry("invalid", "claude-(opus"),
+    switchEntry("all", "*"),
+  ]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await switchAndYield(runtime, executor, switchTo("my-gateway-model"), contextOf("rpc"));
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map((call) => call.pluginId),
+    ["named", "family", "invalid", "all"],
+  );
+});
+
+test("D-RG3-01: a named target runs only the hooks whose matcher selects its canonical name", async () => {
+  // arrange
+  const runtime = runtimeWith([
+    switchEntry("canonical", "claude-opus-4-6"),
+    switchEntry("id", "us.anthropic.claude-opus-4-6-v1"),
+    switchEntry("family", "opus"),
+    switchEntry("expression", "^claude-opus"),
+    switchEntry("cased", "Claude-Opus-4-6"),
+  ]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await switchAndYield(
+    runtime,
+    executor,
+    switchTo("us.anthropic.claude-opus-4-6-v1"),
+    contextOf("rpc"),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map((call) => call.pluginId),
+    ["canonical", "expression"],
+  );
+});
+
+test("HEVT-01: a model that Pi restores runs no hook", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await switchAndYield(
+    runtime,
+    executor,
+    switchTo("claude-opus-4-6", { source: "restore" }),
+    contextOf("rpc"),
+  );
+
+  // assert
+  assert.deepStrictEqual(calls, []);
+});
+
+test("HEVT-01: a switch with an empty bucket runs no hook and logs nothing", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const runtime = runtimeWith([]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await switchAndYield(runtime, executor, switchTo("claude-opus-4-6"), contextOf("rpc"));
+
+  // assert
+  assert.deepStrictEqual({ calls, logged }, { calls: [], logged: [] });
+});
+
+for (const mode of ["tui", "print", "json"] as const) {
+  test(`HEVT-01: a switch in ${mode} mode runs no hook and logs why`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const runtime = runtimeWith([switchEntry("watcher")]);
+    const { executor, calls } = recordingExecutor();
+
+    // act
+    await switchAndYield(runtime, executor, switchTo("claude-opus-4-6"), contextOf(mode));
+
+    // assert
+    assert.deepStrictEqual(
+      { calls, logged },
+      { calls: [], logged: [`[hooks] PostModelSwitch: no Claude source for ${mode} mode`] },
+    );
+  });
+}
+
+test("NFR-2: a rejected hook run is logged and leaves the handler", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const runtime = runtimeWith([switchEntry("broken")]);
+  const { executor } = recordingExecutor(() => Promise.reject(new Error("spawn failed")));
+
+  // act
+  const returned = await switchAndYield(
+    runtime,
+    executor,
+    switchTo("claude-opus-4-6"),
+    contextOf("rpc"),
+  );
+  await setImmediate();
+
+  // assert
+  assert.deepStrictEqual(
+    { returned, logged },
+    { returned: undefined, logged: ["[hooks] PostModelSwitch: hook run failed: spawn failed"] },
+  );
+});
+
+test("NFR-2: a failure while building the hook input is logged and leaves the handler", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+  const failingUsage = (): never => {
+    throw new Error("usage unavailable");
+  };
+
+  // act
+  const returned = await switchAndYield(
+    runtime,
+    executor,
+    switchTo("claude-opus-4-6"),
+    contextOf("rpc", failingUsage),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { returned, calls, logged },
+    {
+      returned: undefined,
+      calls: [],
+      logged: ["[hooks] PostModelSwitch: dispatch failed: usage unavailable"],
+    },
+  );
+});
+
+test("HEVT-01: a handler of an earlier bridge generation runs no hook", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+  const handler = modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor);
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket("PostModelSwitch", [switchEntry("watcher")]);
+
+  // act
+  handler(switchTo("claude-opus-4-6"), contextOf("rpc"));
+  await setImmediate();
+
+  // assert
+  assert.deepStrictEqual(calls, []);
+});

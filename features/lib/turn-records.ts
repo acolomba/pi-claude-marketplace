@@ -115,6 +115,33 @@ export async function readLogLinesSince(
   return new Map(gained.filter(([, lines]) => lines.length > 0));
 }
 
+// How often a wait for log lines reads the logs again.
+const LOG_POLL_MS = 50;
+
+/**
+ * Reads the lines the logs of `directory` gained since `lengths`, as
+ * `readLogLinesSince()` does, until `finished` accepts them, and returns
+ * them. Fails with `what` when `timeoutMs` passes first.
+ */
+export async function waitForLogLines(
+  directory: string,
+  lengths: ReadonlyMap<string, number>,
+  finished: (logs: ReadonlyMap<string, readonly unknown[]>) => boolean,
+  what: string,
+  timeoutMs: number,
+): Promise<ReadonlyMap<string, readonly unknown[]>> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const logs = await readLogLinesSince(directory, lengths);
+    if (finished(logs)) {
+      return logs;
+    }
+
+    assert.ok(Date.now() < deadline, what);
+    await delay(LOG_POLL_MS);
+  }
+}
+
 // The `*.jsonl` logs in `directory` whose last line has no newline.
 async function logsWithPartialLine(directory: string): Promise<string[]> {
   const names = await logNames(directory);

@@ -68,7 +68,7 @@ import { listedCommands } from "../lib/pi-rpc.ts";
 import { PiTuiSession } from "../lib/pi-tui.ts";
 import { rowArrays } from "../lib/result-rows.ts";
 import { latestSessionFile, sessionsFolder } from "../lib/saved-sessions.ts";
-import { reasoningModelPath } from "../lib/scripted-model/extension.ts";
+import { extraModelsPath, reasoningModelPath } from "../lib/scripted-model/extension.ts";
 import { readModelCalls, readModelScript } from "../lib/scripted-model/script.ts";
 import { assertStandInsStopped, harnessDirectory } from "../lib/turn-records.ts";
 
@@ -246,6 +246,13 @@ export interface PiProfile {
    * before Pi starts, and the scenario's release removes it.
    */
   readonly reasoningModel?: true;
+  /**
+   * The ids of the models the scripted model registers after `faux-1`, so a
+   * scenario can switch the model to one of them (HEVT-01). The profile
+   * writes the scripted model's file into the harness directory before Pi
+   * starts, and the scenario's release removes it.
+   */
+  readonly models?: readonly string[];
   /**
    * A directory under the sandbox project that the profile Pi runs in, so its
    * working directory has a name the scenario chooses. It is one path
@@ -1057,6 +1064,12 @@ export class ScenarioWorld extends World {
       this.onRelease(() => rm(marker, { force: true }));
     }
 
+    if (profile.models !== undefined) {
+      const file = extraModelsPath(harness);
+      await writeFile(file, JSON.stringify(profile.models));
+      this.onRelease(() => rm(file, { force: true }));
+    }
+
     if (profile.workingSubdirectory !== undefined) {
       await this.createWorkingSubdirectory(profile.workingSubdirectory);
     }
@@ -1186,6 +1199,16 @@ export class ScenarioWorld extends World {
     }
 
     return this.profileHarnessDirectory;
+  }
+
+  /** Switches the profile Pi to the scripted model's model `modelId` over RPC. */
+  async switchModel(modelId: string): Promise<void> {
+    await this.expectSuccess({ type: "set_model", provider: "faux", modelId });
+  }
+
+  /** Switches the profile Pi to its next model over RPC. */
+  async cycleModel(): Promise<void> {
+    await this.expectSuccess({ type: "cycle_model" });
   }
 
   /**

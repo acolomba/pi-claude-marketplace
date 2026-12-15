@@ -28,23 +28,15 @@ import assert from "node:assert/strict";
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { reloadSession, sendMessage, startSession } from "../lib/pi-commands.ts";
-import { DIALOG_METHODS } from "../lib/pi-process.ts";
 import { readRegistrySnapshot, REGISTRY_PROBE_COMMAND } from "../lib/pi-registry-probe/snapshot.ts";
-import { promptDisposition } from "../lib/pi-rpc.ts";
 import { resultsTable } from "../lib/result-rows.ts";
 import { expandTokens, projectTokens } from "../lib/run-tokens.ts";
-import { modelCallsOf } from "../lib/scripted-model/script.ts";
+import { readTurnStart, runPromptTurn } from "../lib/scripted-model/rpc-turn.ts";
 import { lastScriptReply, sendTerminalTurn } from "../lib/scripted-model/terminal-turn.ts";
-import { readLogLengths, readLogLinesSince } from "../lib/turn-records.ts";
+import { readLogLengths } from "../lib/turn-records.ts";
 
 import type { NotificationPayload, SessionReport } from "../lib/pi-commands.ts";
-import type { RpcRecord } from "../lib/pi-process.ts";
 import type { ScenarioWorld } from "../support/world.ts";
-
-// A scripted turn takes well under a second; the margin covers a loaded CI
-// runner and stays below the 30-second step timeout, so a turn that never
-// settles fails here with Pi's stderr.
-const MODEL_TURN_TIMEOUT_MS = 20_000;
 
 // A scripted turn in the terminal makes no request; it renders its last reply
 // well within this.
@@ -53,16 +45,6 @@ const TERMINAL_TURN_TIMEOUT_MS = 30_000;
 // The reload step starts a terminal Pi (its readiness wait is a minute),
 // reloads it (up to 20 seconds), and waits for the turn.
 const TERMINAL_RELOAD_STEP_TIMEOUT_MS = 120_000;
-
-// An extension error or a dialog during a turn is never expected.
-function isTurnFault(record: RpcRecord): boolean {
-  return (
-    record.type === "extension_error" ||
-    (record.type === "extension_ui_request" &&
-      typeof record.method === "string" &&
-      DIALOG_METHODS.has(record.method))
-  );
-}
 
 // A session's payloads become the last results, as a command's do.
 function keepSession(world: ScenarioWorld, report: SessionReport): void {
@@ -115,39 +97,12 @@ When("the user sends the message {string}", async function (this: ScenarioWorld,
   this.recordResults(await sendMessage(this.pi, message), "session");
 });
 
-// HAR-03: Pi answers the prompt with its disposition before the turn runs.
-// `handled` means no turn runs; otherwise the step waits for `agent_settled`,
-// never for a fixed time, and keeps every record from the prompt on.
+// HAR-03: the turn keeps every record and log line from the prompt on.
 When("the user prompts {string}", async function (this: ScenarioWorld, text: string) {
   const prompt = expandTokens(text, this.tokens);
   const harness = this.profileHarness();
-  const lengths = await readLogLengths(harness);
-  const from = this.pi.recordCount();
-  const { response } = await this.pi.request({ type: "prompt", message: prompt });
-  const disposition = promptDisposition(response);
-  if (disposition === undefined) {
-    assert.fail(`Pi refused the prompt: ${JSON.stringify(response)}`);
-  }
-
-  if (disposition !== "handled") {
-    const settled = await this.pi.waitForRecord(
-      from,
-      (record) => record.type === "agent_settled",
-      MODEL_TURN_TIMEOUT_MS,
-    );
-    assert.strictEqual(settled.aborted, false, JSON.stringify(settled));
-  }
-
-  const records = this.pi.recordsSince(from);
-  assert.deepStrictEqual(records.filter(isTurnFault), []);
-  const logs = await readLogLinesSince(harness, lengths);
-  const overflow = modelCallsOf(logs).filter((call) => call.overflow);
-  assert.deepStrictEqual(
-    overflow.map((call) => `call ${call.index + 1}`),
-    [],
-    "the model was called past the end of its script",
-  );
-  this.recordTurn({ prompt, disposition, records, logs });
+  const start = await readTurnStart(this.pi, harness);
+  this.recordTurn(await runPromptTurn(this.pi, harness, prompt, start));
 });
 
 // Pi offers `/reload` only in the terminal, so the step reloads the terminal

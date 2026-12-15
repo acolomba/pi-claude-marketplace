@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  matcherFiresOnCommandName,
   parseMatcher,
   parseNameMatcher,
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/matcher.ts";
@@ -374,4 +375,64 @@ describe("parseNameMatcher", () => {
     // assert
     assert.deepStrictEqual(matcher, { kind: "invalid-pattern" });
   });
+});
+
+describe("matcherFiresOnCommandName", () => {
+  test("D-PG6-19: a match-all matcher fires on every name", () => {
+    // arrange
+    const matcher = parseNameMatcher("*");
+
+    // act
+    const fires = ["claude-opus-4-6", "demo:deploy"].map((name) =>
+      matcherFiresOnCommandName(matcher, name),
+    );
+
+    // assert
+    assert.deepStrictEqual(fires, [true, true]);
+  });
+
+  test("D-RG3-01: an exact list fires on a listed name and not on another", () => {
+    // arrange
+    const matcher = parseNameMatcher("claude-opus-4-6, claude-haiku-4-5");
+
+    // act
+    const fires = ["claude-haiku-4-5", "claude-opus-4", "Claude-Opus-4-6"].map((name) =>
+      matcherFiresOnCommandName(matcher, name),
+    );
+
+    // assert
+    assert.deepStrictEqual(fires, [true, false, false]);
+  });
+
+  test("D-RG3-01: a regular expression fires on a name it matches and not on another", () => {
+    // arrange
+    const matcher = parseNameMatcher("^claude-opus");
+
+    // act
+    const fires = ["claude-opus-4-6", "claude-3-opus"].map((name) =>
+      matcherFiresOnCommandName(matcher, name),
+    );
+
+    // assert
+    assert.deepStrictEqual(fires, [true, false]);
+  });
+
+  for (const [kind, matcher] of [
+    ["tool-set", parseMatcher("Bash")],
+    ["invalid-pattern", parseNameMatcher("claude-(opus")],
+    ["unmapped", parseMatcher("Deploy")],
+  ] as const) {
+    test(`D-RG3-01: a matcher of kind ${kind} fires on no name`, () => {
+      // arrange
+      assert.strictEqual(matcher.kind, kind);
+
+      // act
+      const fires = ["Bash", "bash", "claude-(opus", "Deploy"].map((name) =>
+        matcherFiresOnCommandName(matcher, name),
+      );
+
+      // assert
+      assert.deepStrictEqual(fires, [false, false, false, false]);
+    });
+  }
 });

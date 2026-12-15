@@ -384,8 +384,8 @@ test("same-runtime reload makes every retained registration inert before argumen
   const projectRoot = path.join(root, "project");
   await hydration.registerHooksBridge(pi, { cwd: factoryRoot });
   await hydration.registerHooksBridge(pi, { cwd: factoryRoot });
-  const staleRegistrations = registrations.slice(0, 15);
-  const liveRegistrations = registrations.slice(15);
+  const staleRegistrations = registrations.slice(0, 16);
+  const liveRegistrations = registrations.slice(16);
   const registrationOrder = [
     "session_start",
     "session_shutdown",
@@ -401,6 +401,7 @@ test("same-runtime reload makes every retained registration inert before argumen
     "agent_end",
     "agent_before_settle",
     "agent_settled",
+    "model_select",
     "input",
   ];
   const runtimeBefore = JSON.stringify({

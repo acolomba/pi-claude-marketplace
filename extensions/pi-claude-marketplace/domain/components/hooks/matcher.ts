@@ -130,3 +130,25 @@ export function parseMatcher(raw: string): ParsedMatcher {
 export function parseNameMatcher(raw: string): ParsedMatcher {
   return parsePattern(raw) ?? { kind: "name-set", names: new Set(exactListMembers(raw)) };
 }
+
+/**
+ * D-PG6-19 / D-PG2-10 / D-RG3-01: a name matcher selects a name, the command
+ * name of a UserPromptExpansion or the canonical model name of a
+ * PostModelSwitch: an exact-list member equals it, a regular expression is
+ * tested against it unanchored and case-sensitive, and an empty matcher or
+ * `*` selects every name.
+ */
+export function matcherFiresOnCommandName(matcher: ParsedMatcher, commandName: string): boolean {
+  switch (matcher.kind) {
+    case "match-all":
+      return true;
+    case "name-set":
+      return matcher.names.has(commandName);
+    case "regex":
+      return matcher.pattern.test(commandName);
+    case "tool-set":
+    case "invalid-pattern":
+    case "unmapped":
+      return false;
+  }
+}

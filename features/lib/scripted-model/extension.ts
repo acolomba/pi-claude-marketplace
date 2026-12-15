@@ -39,9 +39,14 @@
  * When the harness directory holds the reasoning-model file at registration,
  * the provider registers each model as one that reasons, so a scenario can
  * set a thinking level (D-PG6-24).
+ *
+ * When the harness directory holds the extra-models file at registration, a
+ * JSON array of model ids, the provider registers `faux-1` first and then one
+ * model per listed id, each with the fields of `faux-1`, so a scenario can
+ * switch the model to a named one (HEVT-01).
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { appendFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -66,7 +71,10 @@ import type {
   Tool,
   Usage,
 } from "@earendil-works/pi-ai";
-import type { FauxResponseFactory } from "@earendil-works/pi-ai/providers/faux";
+import type {
+  FauxModelDefinition,
+  FauxResponseFactory,
+} from "@earendil-works/pi-ai/providers/faux";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 // The text of a system message's content: a string, or text parts. Pi lays
@@ -243,6 +251,38 @@ export function reasoningModelPath(harness: string): string {
   return path.join(harness, "reasoning-model");
 }
 
+/** The file that lists the ids of the models registered after `faux-1` (HEVT-01). */
+export function extraModelsPath(harness: string): string {
+  return path.join(harness, "extra-models.json");
+}
+
+function fauxModel(id: string, name: string): FauxModelDefinition {
+  return {
+    id,
+    name,
+    reasoning: false,
+    input: ["text", "image"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: 128000,
+    maxTokens: 16384,
+  };
+}
+
+// The faux models: `faux-1` alone, or `faux-1` and the listed models.
+function fauxModels(harness: string): FauxModelDefinition[] | undefined {
+  const file = extraModelsPath(harness);
+  if (!existsSync(file)) {
+    return undefined;
+  }
+
+  const ids: unknown = JSON.parse(readFileSync(file, "utf8"));
+  if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {
+    throw new TypeError(`scripted model: ${file} is not a JSON array of model ids`);
+  }
+
+  return [fauxModel("faux-1", "Faux Model"), ...ids.map((id) => fauxModel(id, id))];
+}
+
 async function playNextStep(messages: readonly Message[]): Promise<AssistantMessage> {
   const harness = harnessDirectory(process.env.HOME ?? "");
   const [script, calls] = await Promise.all([readModelScript(harness), readModelCalls(harness)]);
@@ -286,7 +326,9 @@ async function playNextStep(messages: readonly Message[]): Promise<AssistantMess
 }
 
 export default function scriptedModel(pi: ExtensionAPI): void {
-  const faux = createFauxCore({});
+  const harness = harnessDirectory(process.env.HOME ?? "");
+  const models = fauxModels(harness);
+  const faux = createFauxCore(models === undefined ? {} : { models });
   // The faux provider takes one queued response per call. The player queues
   // itself again on every call, so the queue never runs dry and the script
   // alone decides what the model answers.
@@ -296,7 +338,7 @@ export default function scriptedModel(pi: ExtensionAPI): void {
   };
 
   faux.setResponses([player]);
-  const reasoning = existsSync(reasoningModelPath(harnessDirectory(process.env.HOME ?? "")));
+  const reasoning = existsSync(reasoningModelPath(harness));
   // A new session keeps the selected model only when Pi already counts its
   // provider as configured. A provider registered with a literal key counts
   // at once; one whose key only resolves at request time counts only after an

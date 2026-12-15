@@ -103,6 +103,7 @@ import {
   type McpServerNamesReader,
 } from "./mcp-server-table.ts";
 import { createHookToolView } from "./mcp-tool-view.ts";
+import { modelSelectHandlerFor } from "./model-switch.ts";
 import { claudeSessionEndReason } from "./payloads/session-end.ts";
 import { claudeSessionStartSource } from "./payloads/session-start.ts";
 import {
@@ -134,6 +135,7 @@ import type {
   ExtensionMode,
   InputEvent,
   InputEventResult,
+  ModelSelectEvent,
   ResourcesDiscoverEvent,
   SessionCompactEvent,
   SessionShutdownEvent,
@@ -1548,7 +1550,7 @@ function sessionCompactCallback(
  *   4. Hydrate the parsed-config cache from disk, then rebuild routing tables.
  *   5. Reap persisted orphans per scope (D-62-05), then remove the scope's
  *      saved hook output older than 30 days (D-PG5-15).
- *   6. Register exactly 15 pi.on call sites -- 7 Bucket-A dispatch surfaces
+ *   6. Register exactly 16 pi.on call sites -- 7 Bucket-A dispatch surfaces
  *      (DISP-01) plus `before_agent_start` (the drain point for the
  *      prompt `additionalContext` buffer) plus `turn_start` (marks a model
  *      turn, HKRL-03) plus `turn_end` (sends the context of a queued
@@ -1559,7 +1561,8 @@ function sessionCompactCallback(
  *      `agent_before_settle` (runs the Stop bucket on a `stop`
  *      ending and continues the run on a block; D-PG5-01), and
  *      `agent_settled` (runs the StopFailure bucket on an `error` or
- *      `length` ending; STOP-01, D-PG5-03) plus a SECOND `input`
+ *      `length` ending; STOP-01, D-PG5-03) plus `model_select` (starts
+ *      the PostModelSwitch bucket, HEVT-01) plus a SECOND `input`
  *      subscription right after the UserPromptSubmit one (the
  *      UserPromptExpansion dispatch for a line `opts.resolveTypedExpansion`
  *      names, D-PG6-18) plus a THIRD `input` subscription (the STOP-07
@@ -1569,8 +1572,8 @@ function sessionCompactCallback(
  *      `tool_result` splits on `event.isError` between the PostToolUse and
  *      PostToolUseFailure buckets (D-59-01); the Stop / StopFailure buckets
  *      are driven off the turn-boundary surfaces rather than a per-Pi-event
- *      surface. The Pi event-name set has 13 names (`input` appears three
- *      times), so 15 calls.
+ *      surface. The Pi event-name set has 14 names (`input` appears three
+ *      times), so 16 calls.
  *   7. Return the late SessionStart run of this generation, which the
  *      extension's load calls (HOOKLATESS-D1).
  *
@@ -1886,6 +1889,20 @@ async function registerHooksBridgeWith(
         }
 
         return handler(event, ctx);
+      };
+    }),
+  );
+  // HEVT-01: Pi awaits this handler inside its model switch, so the handler
+  // starts the PostModelSwitch hooks and returns before they finish. A
+  // pi-subagents child runs none (D-PG3-08).
+  pi.on(
+    "model_select",
+    bindWithMode((generation) => {
+      const handler = modelSelectHandlerFor(pi, runtime, generation, opts.executor);
+      return (event: ModelSelectEvent, ctx: ExtensionContext) => {
+        if (dispatchesInCurrentSession("PostModelSwitch")) {
+          handler(event, ctx);
+        }
       };
     }),
   );

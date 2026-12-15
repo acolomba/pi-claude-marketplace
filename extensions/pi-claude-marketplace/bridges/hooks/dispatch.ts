@@ -63,6 +63,7 @@ import {
   recoverAdapterToolName,
   toolLiteralNames,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import { matcherFiresOnCommandName } from "../../domain/components/hooks/matcher.ts";
 import { joinedAdapterToolName } from "../../domain/mcp-implementation.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -165,27 +166,6 @@ function matcherFiresOnToolEvent(matcher: ParsedMatcher, tool: McpToolIdentity):
     case "regex":
       return matcher.pattern.test(mapPiToClaudeToolName(claudeFormToolName(tool)));
     case "name-set":
-    case "invalid-pattern":
-    case "unmapped":
-      return false;
-  }
-}
-
-/**
- * D-PG6-19 / D-PG2-10: a UserPromptExpansion matcher selects the command
- * name: an exact-list member equals it, a regular expression is tested
- * against it unanchored and case-sensitive, and an empty matcher or `*`
- * selects every command.
- */
-function matcherFiresOnCommandName(matcher: ParsedMatcher, commandName: string): boolean {
-  switch (matcher.kind) {
-    case "match-all":
-      return true;
-    case "name-set":
-      return matcher.names.has(commandName);
-    case "regex":
-      return matcher.pattern.test(commandName);
-    case "tool-set":
     case "invalid-pattern":
     case "unmapped":
       return false;

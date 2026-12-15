@@ -657,6 +657,7 @@ test(
       "register:agent_end",
       "register:agent_before_settle",
       "register:agent_settled",
+      "register:model_select",
       "register:input",
     ]);
     assert.deepStrictEqual(
@@ -676,6 +677,7 @@ test(
         { event: "agent_end", handlerType: "function" },
         { event: "agent_before_settle", handlerType: "function" },
         { event: "agent_settled", handlerType: "function" },
+        { event: "model_select", handlerType: "function" },
         { event: "input", handlerType: "function" },
       ],
     );
@@ -2899,7 +2901,7 @@ test(
     assert.strictEqual(sessionStartUpdate, undefined);
     assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), []);
     assert.deepStrictEqual(messages, []);
-    assert.strictEqual(registrations.length, 15);
+    assert.strictEqual(registrations.length, 16);
     assert.deepStrictEqual(diagnostics, [
       `[hooks] hydrate: loadState failed for scope=project extensionRoot=${path.basename(factoryProjectLocations.extensionRoot)}: factory project state refused`,
     ]);
@@ -2953,7 +2955,7 @@ test("same-runtime registration invalidates an earlier callback before lazy hydr
     locationsFor("project", projectRoot).extensionRoot,
   ]);
   assert.deepStrictEqual(messages, []);
-  assert.strictEqual(registrations.length, 30);
+  assert.strictEqual(registrations.length, 32);
 });
 
 test(
@@ -3050,7 +3052,7 @@ test(
     assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), []);
     assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), []);
     assert.deepStrictEqual(messages, []);
-    assert.strictEqual(registrations.length, 30);
+    assert.strictEqual(registrations.length, 32);
   },
 );
 
@@ -3792,6 +3794,7 @@ test(
         { event: "agent_end", handlerType: "function" },
         { event: "agent_before_settle", handlerType: "function" },
         { event: "agent_settled", handlerType: "function" },
+        { event: "model_select", handlerType: "function" },
         { event: "input", handlerType: "function" },
       ],
     );
@@ -3842,7 +3845,7 @@ test(
     assert.deepStrictEqual(dispatched, ["project", "user"]);
     assert.strictEqual(userSharedBytes, "regular-file-boundary");
     assert.strictEqual(projectSharedStat.isDirectory(), true);
-    assert.strictEqual(registrations.length, 15);
+    assert.strictEqual(registrations.length, 16);
   },
 );
 
@@ -3895,7 +3898,7 @@ for (const mode of ["tui", "print", "json", "rpc"] as const) {
     assert.deepStrictEqual(messages, []);
     assert.deepStrictEqual(capture.entries, []);
     capture.assertValid();
-    assert.strictEqual(registrations.length, 15);
+    assert.strictEqual(registrations.length, 16);
   });
 }
 
@@ -5030,7 +5033,7 @@ test("session_start contains a lazy project cwd failure and still delegates safe
   assert.strictEqual(sessionStartUpdate, undefined);
   assert.deepStrictEqual(dispatches, []);
   assert.deepStrictEqual(messages, []);
-  assert.strictEqual(registrations.length, 15);
+  assert.strictEqual(registrations.length, 16);
 });
 
 /** A manual compaction event whose entry carries `summary`. */
@@ -6127,12 +6130,22 @@ test(
   },
 );
 
-// No model_select handler dispatches PostModelSwitch yet, in any session.
-function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
-  if (claudeEvent === "PostModelSwitch") {
-    return [];
-  }
+function policyModel(id: string): NonNullable<ExtensionContext["model"]> {
+  return {
+    id,
+    name: id,
+    api: "anthropic-messages",
+    provider: "faux",
+    baseUrl: "http://localhost:0",
+    input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    reasoning: false,
+    contextWindow: 128_000,
+    maxTokens: 16_384,
+  };
+}
 
+function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
   if (child) {
     return (["PreToolUse", "PostToolUse", "PostToolUseFailure"] as BucketAEvent[]).includes(
       claudeEvent,
@@ -6279,7 +6292,25 @@ for (const child of [false, true]) {
             );
             break;
           case "PostModelSwitch":
-            // No model_select handler is registered yet, so nothing dispatches the event.
+            await registeredHandler(registrations, "model_select")(
+              {
+                type: "model_select",
+                model: policyModel("claude-opus-4-6"),
+                previousModel: policyModel("faux-1"),
+                source: "set",
+              },
+              // A spread would read the context's guarded getters.
+              Object.assign(Object.create(context) as ExtensionContext, {
+                mode: "rpc",
+                getContextUsage: () => undefined,
+              }),
+            );
+            // The handler returns before the hook runs, so the test yields
+            // until the run starts.
+            for (let turn = 0; turn < 50 && dispatched.length === 0; turn += 1) {
+              await new Promise((resolve) => setImmediate(resolve));
+            }
+
             break;
         }
 
