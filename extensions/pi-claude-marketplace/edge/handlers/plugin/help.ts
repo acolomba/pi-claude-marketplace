@@ -18,7 +18,8 @@ import type { SubcommandHandler } from "../../router.ts";
 
 const USAGE = "Usage: /claude:plugin help [marketplace|search]";
 
-const SEARCH_HELP = [
+// fallow-ignore-next-line unused-export -- makeHelpHandler below prints it in production, and the output catalog fixture renders the real `help search` text.
+export const SEARCH_HELP = [
   SEARCH_USAGE,
   "  A plugin matches when each term is in its name or its description. Case does not matter.",
   '  Quotes make a phrase one term: search "code review".',

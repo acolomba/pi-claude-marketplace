@@ -1,4 +1,5 @@
 import { DEFAULT_SEARCH_LIMIT } from "../../../../extensions/pi-claude-marketplace/edge/flag-catalog.ts";
+import { SEARCH_HELP } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/help.ts";
 import { SEARCH_USAGE } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/search.ts";
 import { SEARCH_CONTEXT } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/search.messaging.ts";
 import {
@@ -69,20 +70,12 @@ const BROKEN_CATALOG: SearchBlock = {
   needsReload: false,
   plugins: [],
 };
-const LINT_MATCHES = Array.from({ length: 20 }, (_, index) =>
+// The cut blocks show the default limit's rows, so a change of the default
+// fails them against the catalog prose that names it.
+const LINT_MATCH_COUNT = 57;
+const LINT_MATCHES = Array.from({ length: DEFAULT_SEARCH_LIMIT }, (_, index) =>
   match("tools", "user", available(`lint-${String(index + 1).padStart(2, "0")}`, "1.0.0")),
 );
-
-// A copy of the private help text of `help.ts`: its handler needs Pi's command
-// context, which the catalog mock does not give.
-const SEARCH_HELP_LINES = [
-  "  A plugin matches when each term is in its name or its description. Case does not matter.",
-  '  Quotes make a phrase one term: search "code review".',
-  "  A status flag keeps only the matches with that status, as list shows them.",
-  "  With two or more status flags, a match with any of those statuses stays.",
-  `  --limit <n> shows at most <n> matches, the best first. The default is ${DEFAULT_SEARCH_LIMIT}.`,
-];
-const SEARCH_HELP = [SEARCH_USAGE, ...SEARCH_HELP_LINES].join("\n");
 
 /**
  * A search result as a seam fixture. `emit` calls `notifySearchWithContext`
@@ -172,9 +165,17 @@ export const PLUGIN_SEARCH_FIXTURES: FixtureMap = {
       },
       "error",
     ),
-    "search-cut": searchFixture({ marketplaces: LINT_MATCHES, count: 57, omitted: 37 }),
+    "search-cut": searchFixture({
+      marketplaces: LINT_MATCHES,
+      count: LINT_MATCH_COUNT,
+      omitted: LINT_MATCH_COUNT - DEFAULT_SEARCH_LIMIT,
+    }),
     "search-cut-failed-catalog": searchFixture(
-      { marketplaces: [...LINT_MATCHES, BROKEN_CATALOG], count: 57, omitted: 37 },
+      {
+        marketplaces: [...LINT_MATCHES, BROKEN_CATALOG],
+        count: LINT_MATCH_COUNT,
+        omitted: LINT_MATCH_COUNT - DEFAULT_SEARCH_LIMIT,
+      },
       "error",
     ),
     "search-status-filter": searchFixture({
@@ -187,6 +188,10 @@ export const PLUGIN_SEARCH_FIXTURES: FixtureMap = {
     "search-limit-no-value": usageFixture("--limit requires a value: a whole number, 1 or more."),
     "search-limit-invalid": usageFixture(
       'Invalid --limit value: "ten". Must be a whole number, 1 or more.',
+    ),
+    "search-scope-no-value": usageFixture('--scope requires a value: "user" or "project".'),
+    "search-scope-invalid": usageFixture(
+      'Invalid --scope value: "team". Must be "user" or "project".',
     ),
     "search-help": {
       pi: piWithBothLoaded(),
