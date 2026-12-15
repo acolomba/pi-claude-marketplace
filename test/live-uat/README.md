@@ -301,10 +301,10 @@ rm -rf tmp/pi-uat/search-timing
 The script refuses to start, and writes nothing, unless all of these are true:
 
 - `PI_CODING_AGENT_DIR` is an absolute path that resolves to `<repo>/tmp/pi-uat/search-timing/agent`.
-- That directory exists and is empty.
+- That directory exists, is not a symbolic link, and is empty.
 - `<repo>/tmp/pi-uat/search-timing/work` does not exist.
 
-The script writes only under `<repo>/tmp/pi-uat/search-timing/`. It points `HOME` into its work directory, so it never touches the real `~/.pi/agent`.
+The check compares the paths as text and does not test `tmp`, `tmp/pi-uat`, or `tmp/pi-uat/search-timing` for a symbolic link. A link at one of them sends the writes of the script to its target, and the `rm -rf` of the run line follows a link at `tmp` or `tmp/pi-uat`. Do not run the script when one of the three is a link. Otherwise the script writes only under `<repo>/tmp/pi-uat/search-timing/`. It points `HOME` into its work directory, so it never touches the real `~/.pi/agent`.
 
 ### What it prints
 
