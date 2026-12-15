@@ -78,6 +78,15 @@ Feature: Plugin search
       | search review --scope team       | Invalid --scope value: "team". Must be "user" or "project".      |
       | search review --bad --scope team | Invalid --scope value: "team". Must be "user" or "project".      |
 
+  Scenario: A search term longer than 256 characters is a usage error (SCAN-03)
+    When the user runs "/claude:plugin search xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    Then the result has these fields:
+      | kind         | usage-error                                                                                                                                     |
+      | severity     | error                                                                                                                                           |
+      | needs reload | false                                                                                                                                           |
+      | message      | Search term too long: at most 256 characters.                                                                                                   |
+      | usage        | Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user\|project] |
+
   Scenario: A term matches the name or the description, with case ignored
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with descriptions:

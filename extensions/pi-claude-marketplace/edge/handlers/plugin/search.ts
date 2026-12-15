@@ -5,8 +5,9 @@
 // [--partial] [--remote] [--limit <n>] [--scope user|project]`. It reads the
 // flags it accepts from the flag catalog (SCMD-02) and refuses an unknown flag,
 // a `--limit` value that is missing or not a whole number of 1 or more, a
-// missing term, and a blank term, in that order and before any file is read
-// (SRCH-02, SRCH-03, SRCH-09). It then hands the terms, exactly as typed,
+// missing term, a blank term, and a term of more than 256 code points, in that
+// order and before any file is read (SRCH-02, SRCH-03, SRCH-09, SCAN-03,
+// D-PS-12). It then hands the terms, exactly as typed,
 // `list`'s status filters (SRCH-10), and the limit to `searchPlugins`.
 
 import { searchPlugins } from "../../../orchestrators/plugin/operations.ts";
@@ -23,6 +24,8 @@ export const SEARCH_USAGE =
   "Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]";
 
 const ACCEPTED_FLAGS = parseFlagNames("search");
+
+const MAX_TERM_CODE_POINTS = 256;
 
 interface SearchTokens {
   readonly terms: readonly string[];
@@ -74,6 +77,20 @@ function limitValueError(value: string | undefined): string | undefined {
     : `Invalid ${LIMIT_FLAG} value: "${value}". Must be a whole number, 1 or more.`;
 }
 
+function termError(terms: readonly string[]): string | undefined {
+  if (terms.length === 0) {
+    return "search requires at least one <term>.";
+  }
+
+  if (terms.some((term) => term.trim() === "")) {
+    return "Search term must not be empty.";
+  }
+
+  return terms.some((term) => Array.from(term).length > MAX_TERM_CODE_POINTS)
+    ? `Search term too long: at most ${MAX_TERM_CODE_POINTS} characters.`
+    : undefined;
+}
+
 /** The last `--limit` value counts, as the last `--scope` does. */
 function limitOf(limitValues: readonly (string | undefined)[]): number {
   const last = limitValues.at(-1);
@@ -94,19 +111,9 @@ export function makeSearchHandler(): SubcommandHandler {
       return;
     }
 
-    if (terms.length === 0) {
-      notifyUsageError(ctx, run, {
-        message: "search requires at least one <term>.",
-        usage: SEARCH_USAGE,
-      });
-      return;
-    }
-
-    if (terms.some((term) => term.trim() === "")) {
-      notifyUsageError(ctx, run, {
-        message: "Search term must not be empty.",
-        usage: SEARCH_USAGE,
-      });
+    const termRefusal = termError(terms);
+    if (termRefusal !== undefined) {
+      notifyUsageError(ctx, run, { message: termRefusal, usage: SEARCH_USAGE });
       return;
     }
 

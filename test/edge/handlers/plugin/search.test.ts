@@ -1,7 +1,8 @@
 // Owner for edge/handlers/plugin/search.ts.
 //
-// The handler refuses an unknown flag, a `--limit` error, a missing term, and a
-// blank term, in that order (SRCH-02, SRCH-03, SRCH-09). A refusal sizes the
+// The handler refuses an unknown flag, a `--limit` error, a missing term, a
+// blank term, and a term of more than 256 code points, in that order (SRCH-02,
+// SRCH-03, SRCH-09, SCAN-03). A refusal sizes the
 // boundary at one emission and no stated `cwd`, so a search that ran would read
 // an unstated boundary member and fail where it happens. A delegating case reads `ctx.cwd` once and
 // is observed through the rows its one emission carries, because
@@ -26,6 +27,8 @@ import { mergeMarketplaceIntoState } from "../marketplace-seed.ts";
 const SEARCH_USAGE =
   "Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]";
 const LIMIT_MISSING = "--limit requires a value: a whole number, 1 or more.";
+const TERM_TOO_LONG = "Search term too long: at most 256 characters.";
+const EMOJI = "\u{1F600}";
 
 function invalidLimit(value: string): string {
   return `Invalid --limit value: "${value}". Must be a whole number, 1 or more.`;
@@ -64,7 +67,7 @@ async function seedSearchableScopes(t: TestContext): Promise<string> {
   return cwd;
 }
 
-for (const { args, refusal } of [
+for (const { label, args, refusal } of [
   { args: "", refusal: "search requires at least one <term>." },
   { args: "--bogus", refusal: 'Unknown flag: "--bogus".' },
   { args: '"--bogus"', refusal: 'Unknown flag: "--bogus".' },
@@ -89,8 +92,44 @@ for (const { args, refusal } of [
   { args: "--limit", refusal: LIMIT_MISSING },
   { args: "--limit 0", refusal: invalidLimit("0") },
   { args: "'' --limit 5", refusal: "Search term must not be empty." },
+  { label: "a term of 257 letters", args: "x".repeat(257), refusal: TERM_TOO_LONG },
+  {
+    label: "a term of 257 astral characters",
+    args: EMOJI.repeat(257),
+    refusal: TERM_TOO_LONG,
+  },
+  {
+    label: "a term of 257 letters after a short one",
+    args: `review ${"x".repeat(257)}`,
+    refusal: TERM_TOO_LONG,
+  },
+  {
+    label: "a quoted phrase of 257 code points",
+    args: `"${Array.from({ length: 129 }, () => "x").join(" ")}"`,
+    refusal: TERM_TOO_LONG,
+  },
+  {
+    label: "a blank term before a term of 257 letters",
+    args: `'' ${"x".repeat(257)}`,
+    refusal: "Search term must not be empty.",
+  },
+  {
+    label: "a blank term after a term of 257 letters",
+    args: `${"x".repeat(257)} ''`,
+    refusal: "Search term must not be empty.",
+  },
+  {
+    label: "a term of 257 letters with an unknown flag",
+    args: `${"x".repeat(257)} --bogus`,
+    refusal: 'Unknown flag: "--bogus".',
+  },
+  {
+    label: "a term of 257 letters with --limit 0",
+    args: `${"x".repeat(257)} --limit 0`,
+    refusal: invalidLimit("0"),
+  },
 ]) {
-  test(`SRCH-02 / SRCH-03 / SRCH-09: refuses ${JSON.stringify(args)} with ${JSON.stringify(refusal)} before reading anything`, async () => {
+  test(`SRCH-02 / SRCH-03 / SRCH-09 / SCAN-03: refuses ${label ?? JSON.stringify(args)} with ${JSON.stringify(refusal)} before reading anything`, async () => {
     // arrange
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
     const searchHandler = makeSearchHandler();
@@ -106,7 +145,13 @@ for (const { args, refusal } of [
   });
 }
 
-for (const { args, rows } of [
+interface DelegatingCase {
+  readonly label?: string;
+  readonly args: string;
+  readonly rows: readonly string[];
+}
+
+const delegatingCases: readonly DelegatingCase[] = [
   {
     args: "review",
     rows: [
@@ -151,8 +196,20 @@ for (const { args, rows } of [
       "Plugin search: 2 matched",
     ],
   })),
-]) {
-  test(`SRCH-04 / SRCH-09 / SRCH-10: searches ${JSON.stringify(args)} and shows the matches it keeps`, async (t) => {
+  {
+    label: "a term of 256 letters",
+    args: "x".repeat(256),
+    rows: ["Plugin search: nothing matched."],
+  },
+  {
+    label: "a term of 256 astral characters",
+    args: EMOJI.repeat(256),
+    rows: ["Plugin search: nothing matched."],
+  },
+];
+
+for (const { label, args, rows } of delegatingCases) {
+  test(`SRCH-04 / SRCH-09 / SRCH-10 / SCAN-03: searches ${label ?? JSON.stringify(args)} and shows the matches it keeps`, async (t) => {
     // arrange
     const cwd = await seedSearchableScopes(t);
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
