@@ -39,7 +39,7 @@
 - [x] **SROW-02**: A row's status, version, and reasons equal what `list` shows for the same plugin in the same scope.
 - [x] **SROW-03**: Whether a row shows the plugin's description, as a `list` row does, is per discuss.
 - [x] **SROW-04**: In `json` and `rpc` modes, the JSON strategy carries the same rows in rank order.
-- [ ] **SROW-05**: `docs/output-catalog.md` documents the new row form and each output of `search`.
+- [x] **SROW-05**: `docs/output-catalog.md` documents the new row form and each output of `search`.
 
 ### Index (SIDX)
 
@@ -63,9 +63,9 @@
 
 ### Documentation (SDOC)
 
-- [ ] **SDOC-01**: `README.md` and its translations document `search`.
-- [ ] **SDOC-02**: `CHANGELOG.md` records the command.
-- [ ] **SDOC-03**: Decision rows record `search` as a Pi-side addition to Claude Code's command set, its place in the NFR-5 list of commands that use no network, and the new runtime dependency. `AGENTS.md` and `.planning/codebase/` describe the result.
+- [x] **SDOC-01**: `README.md` and its translations document `search`.
+- [x] **SDOC-02**: `CHANGELOG.md` records the command.
+- [x] **SDOC-03**: Decision rows record `search` as a Pi-side addition to Claude Code's command set, its place in the NFR-5 list of commands that use no network, and the new runtime dependency. `AGENTS.md` and `.planning/codebase/` describe the result.
 
 ## Future Requirements
 
@@ -104,7 +104,7 @@
 | SROW-02 | Phase 2 | Complete |
 | SROW-03 | Phase 2 | Complete |
 | SROW-04 | Phase 2 | Complete |
-| SROW-05 | Phase 4 | Pending |
+| SROW-05 | Phase 4 | Complete |
 | SIDX-01 | Phase 1 | Complete |
 | SIDX-02 | Phase 1 | Complete |
 | SIDX-03 | Phase 1 | Complete |
@@ -116,9 +116,9 @@
 | SCMD-02 | Phase 3 | Complete |
 | SCMD-03 | Phase 2 | Complete |
 | SCMD-04 | Phase 3 | Complete |
-| SDOC-01 | Phase 4 | Pending |
-| SDOC-02 | Phase 4 | Pending |
-| SDOC-03 | Phase 4 | Pending |
+| SDOC-01 | Phase 4 | Complete |
+| SDOC-02 | Phase 4 | Complete |
+| SDOC-03 | Phase 4 | Complete |
 
 **Coverage:**
 

@@ -212,3 +212,30 @@ After the last fix:
 
 _Fixed (pass 2): 2026-12-15T03:51:30Z_
 _Fixer: Claude (gsd-code-fixer)_
+
+## Pass 3 fixes
+
+The third review pass confirmed six of the seven items of pass 2 and left WR-08 (in part), WR-09, and IN-08. Pass 3 was the last review pass, so the orchestrator fixed these three itself and no further pass reviewed them.
+
+### WR-08 (carried): the "`--scope` first" order is stated in the catalog, and no test pinned it
+
+**Commit:** c2b2ff85
+**Files modified:** `features/plugin/search.feature`
+**Applied fix:** The usage-error outline has one more row, `search review --bad --scope team`, which expects `Invalid --scope value: "team". Must be "user" or "project".`. The feature now holds 45 scenarios.
+**How verified:** Red run: the search handler was changed for one run to refuse `--bad` before `parseArgs` ran. `features/plugin/search.feature` under the adapter profile then gave 44 passed and 1 failed, the new row. The handler was restored from a copy (`git diff` on the file is empty), and the same run gave 45 passed. `npm run check:features` exits 0.
+
+### WR-09: the CONCERNS.md entry named only some of the commands that reach the index file through the link
+
+**Commit:** 9a3ceaba
+**Files modified:** `.planning/codebase/CONCERNS.md`
+**Applied fix:** The Impact bullet now names the three shared steps that write (the settle step of every marketplace add, a marketplace update that changed the catalog, the marketplace sync of plugin update when it replaced the checkout) and the one that deletes (the cleanup step of every marketplace removal). It says that every command that runs a step reaches the file, and names `apply`, a load with `autoapply` on, `import`, `bootstrap`, an `install` across scopes, and the background autoupdate pass. The list of direct callers now includes `orchestrators/reset/reset.ts`.
+**How verified:** The call sites are the ones the review cites: `add.ts:1406`, `update.ts:1031`, `update-flow.ts:385`, `remove.ts:1226`, `reset.ts:216` (a grep of `searchIndexStore.refresh` and `.drop` gives exactly these five). The commands that run the shared steps are taken from the review's evidence and were not traced again.
+
+### IN-08: TESTING.md called `engine-scratch.mjs` a driver that no import graph picks up
+
+**Commit:** 9a3ceaba
+**Files modified:** `.planning/codebase/TESTING.md`
+**Applied fix:** The sentence now says that `engine-scratch.mjs` is not a driver, that the two workflow canaries import it, and that no module outside `test/live-uat/` imports a driver.
+**How verified:** `grep -rl engine-scratch test/live-uat` gives the two workflow canaries and the file itself. Outside `test/live-uat/`, the only mention of the folder is a comment in `features/lib/pi-runtime.ts`.
+
+_Fixed (pass 3): 2026-12-14, by the orchestrator_

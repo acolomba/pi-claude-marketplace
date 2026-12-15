@@ -98,7 +98,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 - [x] **Phase 1: Search Index** - Each recorded catalog has a current index of plugin names and descriptions, and a query reads the index before anything else (completed 2026-12-14)
 - [x] **Phase 2: Search Command** - A user runs `/claude:plugin search <term>...` and reads one ranked list from every catalog and every installed plugin (completed 2026-12-14)
 - [x] **Phase 3: Filters, Limit, and Speed** - The status filters and a row limit narrow a search, `help` and the completions show the full command line, and a measurement shows the speed (completed 2026-12-14)
-- [ ] **Phase 4: Documentation** - The output catalog, the READMEs, the CHANGELOG, the decision rows, `AGENTS.md`, and the codebase map describe `search`
+- [x] **Phase 4: Documentation** - The output catalog, the READMEs, the CHANGELOG, the decision rows, `AGENTS.md`, and the codebase map describe `search` (completed 2026-12-14)
 
 <details>
 <summary>✅ new-backwards-compatibility — New Backwards Compatibility — SHIPPED 2026-12-07</summary>
@@ -288,11 +288,11 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
   2. `README.md` and each `README.*.md` translation document `search`: its terms and quoted phrases, its flags, and that it uses no network (SDOC-01).
   3. `CHANGELOG.md` records the command (SDOC-02).
   4. PROJECT.md holds decision rows for `search` as a Pi-side addition to Claude Code's command set, for its place in the NFR-5 list of commands that use no network, and for the new runtime dependency. The NFR-5 text in PROJECT.md and `AGENTS.md` names `search`, and `AGENTS.md` and `.planning/codebase/` describe the index and the command (SDOC-03).
-**Plans**: 3 plans in 1 wave
+**Plans**: 3/3 plans complete in 1 wave
 
-- [ ] 04-01-PLAN.md — The search section of the output catalog, with its fixtures (wave 1)
-- [ ] 04-02-PLAN.md — The READMEs, the CHANGELOG entry, and the live-UAT guide (wave 1)
-- [ ] 04-03-PLAN.md — The decision rows, the NFR-5 line of AGENTS.md, and the codebase map (wave 1)
+- [x] 04-01-PLAN.md — The search section of the output catalog, with its fixtures (wave 1)
+- [x] 04-02-PLAN.md — The READMEs, the CHANGELOG entry, and the live-UAT guide (wave 1)
+- [x] 04-03-PLAN.md — The decision rows, the NFR-5 line of AGENTS.md, and the codebase map (wave 1)
 
 ## Progress
 
@@ -301,7 +301,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 | 1. Search Index | 5/5 | Complete    | 2026-12-14 |
 | 2. Search Command | 4/4 | Complete    | 2026-12-14 |
 | 3. Filters, Limit, and Speed | 7/7 | Complete    | 2026-12-14 |
-| 4. Documentation | 0/3 | Planned | - |
+| 4. Documentation | 3/3 | Complete    | 2026-12-14 |
 
 ## Carried Forward
 

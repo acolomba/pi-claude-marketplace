@@ -616,7 +616,7 @@ place. Order has no effect on consumers.
 ### P2-DC-21 (Medium): a failed catalog and no match
 
 When a catalog cannot be read and nothing else matches, the output is the
-failed row plus `Plugin search: 1 failure`, at error severity. The line
+error summary line, the failed row, and `Plugin search: 1 failure`, at error severity. The line
 `Plugin search: nothing matched.` prints only when every catalog was read.
 The decisions did not cover this case.
 
@@ -1238,3 +1238,35 @@ They are older than this milestone: one signature in the usage-errors
 part lacks an argument, one generic usage block is printed by no code,
 and one list of commands that share the parser leaves out `search`.
 The plan check judges whether this phase fixes the third.
+
+### P4-DC-09: one production line changed in the documentation phase
+
+The review found that the catalog's `help search` example was a copy
+of the help text, so a later wording change would fail no test. The
+fix exports the existing help text from the help handler, with the
+marker the project uses for an export that only a test reads. The
+command prints the same text as before.
+
+### P4-DC-10: the catalog shows two more usage errors than planned
+
+The review found that the catalog claimed to show every usage error
+of `search` but left out the two `--scope` errors. They are now two
+more states, so the search section has 15. Their expected text is
+typed in the fixture, as for the other usage errors, and is not bound
+to the argument parser.
+
+### P4-DC-11: the last review findings were fixed with no further review
+
+The review ran its limit of three passes. The third pass left three
+items: no test pinned that a `--scope` error comes before an
+unknown-flag error, the entry on a linked `cache/` directory named
+only some commands, and one sentence of the testing map was wrong. I
+fixed all three myself. The new scenario row has a recorded failing
+run on a wrong check order. No reviewer read these three fixes.
+
+### P4-DC-12: the search section of the catalog states the check order
+
+The catalog says that `search` checks `--scope` first, then an unknown
+flag, then `--limit`, then the terms. One scenario row now pins the
+first step. The order of the other steps is pinned only by the unit
+tests of the handler.
