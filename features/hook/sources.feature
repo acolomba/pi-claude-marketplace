@@ -522,6 +522,7 @@ Feature: Hook sources
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name    | event            | matcher |
       | f-guard | UserPromptSubmit |         |
+      | f-pre   | PreToolUse       | Bash    |
     Given the marketplace entry of the plugin "demo" of the marketplace "fixtures" declares these hooks inline, each recording its runs:
       | name    | event            | matcher |
       | e-guard | UserPromptSubmit |         |
@@ -529,12 +530,13 @@ Feature: Hook sources
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply |
-      | Done. |
-    When the user prompts "say done"
+      | reply | tool | arguments                      |
+      |       | bash | {"command": "echo from-model"} |
+      | Done. |      |                                |
+    When the user prompts "run the echo"
     Then the hooks record these runs:
-      | event            | session | prompt   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | UserPromptSubmit | first   | say done | {project dir} |                 | e-guard   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | event            | session | prompt       | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | run the echo | {project dir} |                 | e-guard   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: Info on a plugin whose marketplace entry replaces one event keeps its other events
     Given the marketplace "fixtures" is published as a dir source
