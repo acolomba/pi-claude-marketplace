@@ -139,3 +139,76 @@ I checked each finding against the code before I fixed it. All ten are correct.
 _Fixed: 2026-12-15T03:10:26Z_
 _Fixer: Claude (gsd-code-fixer)_
 _Pass: 1_
+
+## Pass 2 fixes
+
+**Fixed at:** 2026-12-15T03:51:30Z
+**Source:** the "Pass 2" section of 04-REVIEW.md (WR-06, WR-07, WR-08, IN-06, IN-07) and F-04-01 and F-04-02 of 04-SECURITY.md
+
+**Summary:** 7 findings in scope, 7 fixed, 0 skipped. I checked each finding against the code before I fixed it, and all seven are correct.
+
+**Where verification ran:** in the `features/plugin-search` worktree itself. No separate worktree was made. The full `npm run check` was not run. Every commit went through the pre-commit hook, and the hook passed each time. For the fixture commit (574fa9d7), it ran `npm run check:commit`, which passed.
+
+After the last fix:
+
+- `node --import "$PWD/scripts/isolated-pi-home.mjs" --test test/architecture/catalog-uat/*.test.ts test/architecture/json-output-docs.test.ts test/architecture/partial-vocabulary-guard.test.ts`: 246 of 246 pass.
+- `npx tsc --noEmit` and `npm run lint` exit 0. `npm run fallow` exits 0 (run after the `.ts` change).
+- `npm run check:features` exits 0. `npm run --silent test:cucumber:profile -- --profile adapter features/plugin/search.feature`: 44 of 44 scenarios pass.
+
+### WR-06: The rewritten Usage errors paragraph gives a false account of which code prints which error
+
+**Commit:** a1ec59de
+**Files modified:** `docs/output-catalog.md`
+**Applied fix:** The paragraph now says what the code does. `help`, `import`, `bootstrap`, `browse`, `reload`, `pending`, `apply`, and `search` print `Unknown flag` through `rejectUnknownFlag`. The other commands check their flags in other code, such as the flag scan of `list` or `parseCommandArgs`. Every command prints `Too many arguments.` for a surplus argument, except `search`, which takes any number of terms, and `import`, `bootstrap`, `browse`, `reload`, and `marketplace help`, which print their own message. `parseArgs` throws the two `--scope` errors, and the handler prints them. `search` runs `parseArgs` through `withParsedArgs` first. The first sentence was also false before this phase: it left out most commands and said that the four commands that word their own message print `Too many arguments.`. The rewrite corrects that part too. The two `--scope` notes of the search section said that `parseArgs` "reports" the error, and they now say that it throws it.
+**How verified:** I read `parseArgs`, `parseCommandArgs`, `withParsedArgs`, `withScopeOnlyArgs`, `rejectUnknownFlag`, `rejectArguments`, `extractLocalFlag`, the router's `marketplace help` case, and each plugin and marketplace handler. A grep found the `--scope` messages only in `edge/args.ts`. The catalog tests pass.
+
+### WR-07: TESTING.md still says the live UAT drivers run against a live Pi
+
+**Commit:** 77384107
+**Files modified:** `.planning/codebase/TESTING.md`
+**Applied fix:** The bullet now says that only `manifest-absence-canary.mjs` starts a live Pi, for its host smoke, and that the other drivers load the extension or the host workflow engine in a Node process. It names `engine-scratch.mjs` as the preconditions that the two workflow canaries share, because the `*.mjs` glob includes it. It points to `test/live-uat/README.md` for what each one needs.
+**How verified:** I read the header of each `.mjs` file under `test/live-uat/`. Only `manifest-absence-canary.mjs` spawns the Pi CLI that `features/lib/pi-runtime.ts` resolves (its Flow C). `search-timing.mjs` spawns only `process.execPath` with its own script. The workflow canaries spawn nothing.
+
+### WR-08: The two new `--scope` catalog blocks are literals that no test ties to `search`
+
+**Commit:** 48e0b53f
+**Files modified:** `features/plugin/search.feature`
+**Applied fix:** As the dispatch directed, I added two rows to the usage-error outline of `search.feature`, `search review --scope` and `search review --scope team`, and renamed the outline to "A search with no usable term, limit, or scope reports a usage error". Each row checks the kind, the severity, the reload flag, the message, and the usage line. The message and the usage line are the lines of the catalog blocks `search-scope-no-value` and `search-scope-invalid`, byte for byte. I did not add the unit test rows or the `parseArgs`-derived fixture that the review suggested.
+**How verified:** Red run: I made the search handler parse with a whitespace split in place of `parseArgs`, so that it skips the `--scope` check. The outline then failed in both new rows, with `Unknown flag: "--scope".` in place of `--scope requires a value: "user" or "project".` and of `Invalid --scope value: "team". Must be "user" or "project".` (8 scenarios, 5 passed, 3 failed; the third failure was the blank-term row, which the split also broke). I restored the file from a copy, and `git diff -- extensions/` was empty. Then the outline passed (8 of 8) and the whole file passed (44 of 44). `npm run check:features` exits 0.
+
+### IN-06: The comment over the cut fixtures says a new default fails them against the catalog prose
+
+**Commit:** 574fa9d7
+**Files modified:** `test/architecture/catalog-uat/fixtures/plugin-search.ts`
+**Applied fix:** The comment now says that a new default changes the rows and the tally of the cut blocks and fails them against the catalog blocks, and that no test reads the notes under those blocks, which name the default too.
+**How verified:** `npx tsc --noEmit`, `npx eslint` and `npx prettier --check` on the file, and `npm run fallow` exit 0. The hook's `npm run check:commit` passed.
+
+### IN-07: The token table names `search` on three of the ten statuses that a search row can have
+
+**Commit:** a1ec59de
+**Files modified:** `docs/output-catalog.md`
+**Applied fix:** One paragraph above the table says that a `search` row can carry every token of a `list` plugin row except `(failed)`, and it names the nine. It says that a search row always carries the scope bracket, and that it is the exception where a row below says a token has no bracket or shows only on the plugin list. The `(available)`, `(remote)`, and `(upgradable)` rows are back to their text from before this phase, so all nine rows name only the other surfaces. Their `list` text is unchanged.
+**How verified:** `SearchRow` is `Exclude<ListMsg, { status: "failed" }>` (`orchestrators/plugin/search.ts`), and `LIST_CONTEXT.rowPolicies` has the ten statuses. The catalog tests pass.
+
+### F-04-01: CONCERNS.md names only one of the three ways T-01-02 reaches outside the scope
+
+**Commit:** 77384107
+**Files modified:** `.planning/codebase/CONCERNS.md`
+**Applied fix:** The Impact bullet now names the writes of `refresh` after `marketplace add`, after a `marketplace update` that changed the catalog, and after the marketplace sync of plugin update when it replaced the checkout, and the delete of `drop` in `marketplace remove`. It says that `reset` runs `drop` only after its sweep removed the extension root, so it deletes nothing outside, and that each way reaches one file, `search/<marketplace>.json` under the link target. The Fix approach bullet says that starting the walk at the extension root covers all of them, and it names 04-SECURITY.md (F-04-01) as a source. The entry stays open.
+**How verified:** `open` and `refresh` take the path through `targetOf`, which calls `searchIndexFile`, and `drop` calls `searchIndexFile` and then `rm` (`persistence/search-index-io.ts`). `searchIndexFile` starts its containment walk at `cacheDir` (`persistence/locations.ts`). The callers are `marketplace/add.ts:1406`, `marketplace/update.ts:1031` (in the changed-catalog branch), `plugin/update-flow.ts:385` (only when `kind === "replaced"`), `marketplace/remove.ts:1226`, and `reset/reset.ts:216` (in `dropCompletionCaches`, after the sweep).
+
+### F-04-02: the timing guide states the sandbox rule without the case of a linked sandbox root
+
+**Commit:** ca175f01
+**Files modified:** `test/live-uat/README.md`
+**Applied fix:** The sandbox section now says that the `agent` directory must not be a symbolic link. It also says that the check compares paths as text and does not test `tmp`, `tmp/pi-uat`, or `tmp/pi-uat/search-timing` for a link, that a link there sends the writes to its target, and that the `rm -rf` of the run line follows a link at `tmp` or `tmp/pi-uat`. It asks not to run the script then. The "writes only under" sentence now holds only when none of the three is a link.
+**How verified:** `checkSandbox` in `test/live-uat/search-timing.mjs` compares `path.resolve(raw)` with `AGENT` as text, and `isDirectory` uses `lstatSync` only on `AGENT` (and, in a child, on the work directories).
+
+### Pass 2: decisions and open items
+
+- I fixed WR-08 with scenarios, as the dispatch directed, and not with the unit test rows that the review proposed. The order "`--scope` first" (for example `search review --bogus --scope team`) stays unpinned, because the dispatch asked for two scenarios.
+- `04-CONTEXT.md` says that `search.feature` holds 42 scenarios, and `02-VALIDATION.md` says 22 at an earlier commit. Both are records of their time, so I left them. No test states the count.
+- The header comment of `edge/handlers/plugin/search.ts` still leaves out the `--scope` step. This phase changes no behavior, and the dispatch did not name the file.
+
+_Fixed (pass 2): 2026-12-15T03:51:30Z_
+_Fixer: Claude (gsd-code-fixer)_
