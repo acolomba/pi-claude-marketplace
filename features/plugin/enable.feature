@@ -157,6 +157,27 @@ Feature: Plugin enable
       | marketplace name | marketplace scope | id            | name | status    | reasons            | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | hook type mismatch | project | 1.0.0   |
 
+  Scenario: Enabling a disabled plugin with a PostModelSwitch matcher that matches no Claude Code model name names the hook matcher mismatch
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "SessionStart": [{ "hooks": [{ "type": "command", "command": "true" }] }],
+          "PostModelSwitch": [{ "matcher": "opus", "hooks": [{ "type": "command", "command": "true" }] }]
+        }
+      }
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    When the user runs "/claude:plugin enable demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | hook matcher mismatch | project | 1.0.0   |
+
   Scenario: Enabling a disabled plugin whose plugin.json now names an absolute hooks path shows only the last segment of the path
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has run "/claude:plugin disable demo@fixtures --scope project"

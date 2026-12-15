@@ -145,7 +145,8 @@ export interface MpRemovePartialOutcome extends OutcomeBase {
  * others silently lack. `orphanRewake` pushes one `orphan rewake` token onto the
  * row -- one per plugin regardless of N orphan handlers -- and moves no severity
  * channel; `hookTypeMismatch` pushes one `hook type mismatch` token the same way
- * (HTYP-01, D-RG1-02); `degradedKinds` pushes one `malformed skill` /
+ * (HTYP-01, D-RG1-02), and `hookMatcherMismatch` one `hook matcher mismatch`
+ * token after it (HEVT-02, D-RG3-02); `degradedKinds` pushes one `malformed skill` /
  * `malformed command` token per kind and raises the row from `info` to
  * `warning`. A
  * degraded-but-installed component keeps the `(installed)` row: NOT
@@ -155,7 +156,10 @@ export interface PluginInstalledOutcome
   extends
     PluginOutcomeBase,
     CloneNoted,
-    Pick<EnableDegradationSignals, "orphanRewake" | "hookTypeMismatch" | "degradedKinds"> {
+    Pick<
+      EnableDegradationSignals,
+      "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
+    > {
   readonly kind: "plugin-installed";
   readonly version?: string;
   readonly dependencies: readonly Dependency[];
@@ -215,7 +219,10 @@ export interface PluginBackfilledOutcome
   extends
     PluginOutcomeBase,
     CloneNoted,
-    Pick<EnableDegradationSignals, "orphanRewake" | "hookTypeMismatch" | "degradedKinds"> {
+    Pick<
+      EnableDegradationSignals,
+      "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
+    > {
   readonly kind: "plugin-backfilled";
   readonly version?: string;
   /**

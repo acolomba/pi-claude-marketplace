@@ -91,6 +91,33 @@ Feature: Plugin apply
       | marketplace name | marketplace scope | id            | name | status    | reasons            | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | hook type mismatch | project | 1.0.0   |
 
+  Scenario: Applying a config that declares a plugin with a PostModelSwitch matcher that matches no Claude Code model name names the hook matcher mismatch
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "PostModelSwitch": [{ "matcher": "opus", "hooks": [{ "type": "command", "command": "true" }] }],
+          "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "true" }] }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   |         |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | hook matcher mismatch | project | 1.0.0   |
+
   Scenario: Apply adds a marketplace that a config declares by hand and installs its plugin
     Given a config in scope project and layer base, with these marketplaces:
       | name     | source                       | autoupdate |
@@ -338,6 +365,35 @@ Feature: Plugin apply
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons            | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | hook type mismatch | project | 1.0.0   |
+
+  Scenario: Applying a config that enables a disabled plugin with a PostModelSwitch matcher that matches no Claude Code model name names the hook matcher mismatch
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "SessionStart": [{ "hooks": [{ "type": "command", "command": "true" }] }],
+          "PostModelSwitch": [{ "matcher": "opus", "hooks": [{ "type": "command", "command": "true" }] }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   | true    |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | hook matcher mismatch | project | 1.0.0   |
 
   Scenario: Apply that cannot install one hand-declared plugin still makes every other hand edit
     Given the marketplace "fixtures" is added to the project scope

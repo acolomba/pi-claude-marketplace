@@ -5090,11 +5090,15 @@ const SESSION_START_PROMPT_HOOKS = {
   ],
 };
 
-test("HTYP-01: orchestrated enable of a plugin with a prompt hook on SessionStart carries the hook type mismatch", async () => {
+const POST_MODEL_SWITCH_OPUS_HOOKS = {
+  PostModelSwitch: [{ hooks: [{ command: "echo switch", type: "command" }], matcher: "opus" }],
+};
+
+test("HTYP-01 / HEVT-02: orchestrated enable of a plugin with a prompt hook on SessionStart and a never-matching PostModelSwitch matcher carries both mismatches", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
     await seedRealDisabledMarketplace(home, {
-      hooksJson: SESSION_START_PROMPT_HOOKS,
+      hooksJson: { ...SESSION_START_PROMPT_HOOKS, ...POST_MODEL_SWITCH_OPUS_HOOKS },
       marketplaceName: "mp",
       pluginName: "foo",
       version: "1.2.3",
@@ -5115,6 +5119,7 @@ test("HTYP-01: orchestrated enable of a plugin with a prompt hook on SessionStar
 
     // assert
     assert.deepStrictEqual(outcome, {
+      hookMatcherMismatch: true,
       hookTypeMismatch: true,
       name: "foo",
       status: "enabled",
@@ -5123,11 +5128,11 @@ test("HTYP-01: orchestrated enable of a plugin with a prompt hook on SessionStar
   });
 });
 
-test("HTYP-01 / D-RG1-02: standalone enable names the hook type mismatch at info severity", async () => {
+test("HTYP-01 / HEVT-02 / D-RG1-02: standalone enable names the hook type and matcher mismatches at info severity", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
     await seedRealDisabledMarketplace(home, {
-      hooksJson: SESSION_START_PROMPT_HOOKS,
+      hooksJson: { ...SESSION_START_PROMPT_HOOKS, ...POST_MODEL_SWITCH_OPUS_HOOKS },
       marketplaceName: "mp",
       pluginName: "foo",
       version: "1.2.3",
@@ -5149,18 +5154,19 @@ test("HTYP-01 / D-RG1-02: standalone enable names the hook type mismatch at info
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "● mp [user]\n  ● foo v1.2.3 (installed) {hook type mismatch}\n\n/reload to pick up changes",
+          "● mp [user]\n  ● foo v1.2.3 (installed) {hook type mismatch, hook matcher mismatch}\n\n/reload to pick up changes",
       },
     ]);
   });
 });
 
-test("HTYP-01: standalone enable puts hook type mismatch after orphan rewake and before the malformed tokens", async () => {
+test("HTYP-01 / HEVT-02: standalone enable puts the hook type and matcher mismatches after orphan rewake and before the malformed tokens", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
     await seedRealDisabledMarketplace(home, {
       hooksJson: {
         ...SESSION_START_PROMPT_HOOKS,
+        ...POST_MODEL_SWITCH_OPUS_HOOKS,
         PreToolUse: [
           {
             hooks: [{ command: "echo orphan", rewakeMessage: "wake me", type: "command" }],
@@ -5190,7 +5196,7 @@ test("HTYP-01: standalone enable puts hook type mismatch after orphan rewake and
     assert.equal(notifications.length, 1);
     assert.match(
       notifications[0]!.message,
-      /\(installed\) \{orphan rewake, hook type mismatch, malformed skill\}\n/u,
+      /\(installed\) \{orphan rewake, hook type mismatch, hook matcher mismatch, malformed skill\}\n/u,
     );
     assert.equal(notifications[0]!.severity, "warning");
   });

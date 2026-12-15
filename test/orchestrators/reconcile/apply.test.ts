@@ -381,6 +381,8 @@ interface PluginTree {
   readonly orphanRewakeHooks?: boolean;
   /** hooks.json with a SessionStart `prompt` hook beside a UserPromptSubmit command hook. */
   readonly hookTypeMismatchHooks?: boolean;
+  /** Adds a PostModelSwitch command hook under the matcher `opus` to those hooks. */
+  readonly hookMatcherMismatchHooks?: boolean;
   /** `.lsp.json` convention file -- a component kind the resolver cannot support. */
   readonly lsp?: boolean;
   /** A single well-formed `workflows/` script (ENBL-07's stagedWorkflows signal). */
@@ -400,6 +402,9 @@ function hooksConfigOf(tree: PluginTree): object | undefined {
     return {
       SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
       UserPromptSubmit: [{ hooks: [{ type: "command", command: "echo hi" }] }],
+      ...(tree.hookMatcherMismatchHooks === true && {
+        PostModelSwitch: [{ matcher: "opus", hooks: [{ type: "command", command: "echo hi" }] }],
+      }),
     };
   }
 
@@ -3031,11 +3036,11 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
-  test("HTYP-01 / D-RG1-02: an install whose prompt hook sits on SessionStart names the hook type mismatch on its installed row", async (t) => {
+  test("HTYP-01 / HEVT-02 / D-RG1-02: an install with a prompt hook on SessionStart and a never-matching PostModelSwitch matcher names both mismatches on its installed row", async (t) => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "install-mismatch");
     const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
-      mismatch: { hookTypeMismatchHooks: true, skill: "clean" },
+      mismatch: { hookTypeMismatchHooks: true, hookMatcherMismatchHooks: true, skill: "clean" },
     });
     await writeUnder(
       project.baseConfigJsonPath,
@@ -3078,7 +3083,7 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "● mp [project]\n  ● mismatch v1.0.0 (installed) {hook type mismatch}\n\nReconcile: 1 success\n\n/reload to pick up changes",
+          "● mp [project]\n  ● mismatch v1.0.0 (installed) {hook type mismatch, hook matcher mismatch}\n\nReconcile: 1 success\n\n/reload to pick up changes",
       },
     ]);
     assert.deepStrictEqual(
@@ -6208,13 +6213,17 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
-  test("HTYP-01 / D-RG1-02: a hook type mismatch on a closure member other than the missing dependency names the mismatch on that member's row only", async (t) => {
+  test("HTYP-01 / HEVT-02 / D-RG1-02: hook mismatches on a closure member other than the missing dependency are named on that member's row only", async (t) => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "dependency-reload-member-mismatch");
     const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
       "deploy-kit": { dependencies: ["secrets-vault"], skill: "clean" },
       "secrets-vault": { dependencies: ["crypto-core"], skill: "clean" },
-      "crypto-core": { hookTypeMismatchHooks: true, skill: "clean" },
+      "crypto-core": {
+        hookTypeMismatchHooks: true,
+        hookMatcherMismatchHooks: true,
+        skill: "clean",
+      },
     });
     await writeUnder(
       project.baseConfigJsonPath,
@@ -6259,7 +6268,7 @@ describe("applyReconcile", () => {
       {
         message:
           "● mp [project]\n" +
-          "  ● crypto-core v1.0.0 (installed) {dependency installed, hook type mismatch}\n" +
+          "  ● crypto-core v1.0.0 (installed) {dependency installed, hook type mismatch, hook matcher mismatch}\n" +
           "  ● secrets-vault v1.0.0 (installed) {dependency installed}\n" +
           "\n" +
           "Reconcile: 2 successes\n" +

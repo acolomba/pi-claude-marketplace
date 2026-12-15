@@ -975,11 +975,12 @@ export function planListNeedsApply(plans: readonly ReconcilePlan[]): boolean {
  * never surfaces a hint.
  *
  * SURF-05 / D-63-08 / IN-07 / HTYP-01: the row also carries the ledger's
- * orphan-rewake and hook-type-mismatch signals, in the emit order
- * `install-flow.ts` and the sibling enable projection both use --
- * `{orphan rewake}` first, then `{hook type mismatch}`, then the per-kind
- * malformed tokens. Neither of the first two tokens moves a severity channel
- * (D-RG1-02): the malformed rule alone decides `warning` versus `info`.
+ * orphan-rewake, hook-type-mismatch, and hook-matcher-mismatch signals, in
+ * the emit order `install-flow.ts` and the sibling enable projection both use
+ * -- `{orphan rewake}` first, then `{hook type mismatch}`, then
+ * `{hook matcher mismatch}` (HEVT-02), then the per-kind malformed tokens. None
+ * of the first three tokens moves a severity channel (D-RG1-02): the malformed
+ * rule alone decides `warning` versus `info`.
  *
  * MISS-01 / D-09-09: `dependencyInstalled` pushes `{dependency installed}`
  * FIRST, ahead of `orphan rewake`, on the `{dependency pruned, data kept}`
@@ -996,8 +997,7 @@ function installedRowFromOutcome(outcome: PluginInstalledOutcome): PluginInstall
   const reasons: ContentReason[] = [
     ...(outcome.dependencyInstalled === true ? (["dependency installed"] as const) : []),
     ...(outcome.dependencyCurrentCopy === true ? (["dependency current copy"] as const) : []),
-    ...(outcome.orphanRewake === true ? (["orphan rewake"] as const) : []),
-    ...(outcome.hookTypeMismatch === true ? (["hook type mismatch"] as const) : []),
+    ...ledgerHookReasons(outcome),
     ...degradedReasons,
   ];
   return {
@@ -1034,7 +1034,8 @@ function installedRowFromOutcome(outcome: PluginInstalledOutcome): PluginInstall
  *
  * SURF-05 / WARN-01 / HTYP-01: the row also carries the ledger's other
  * degradation signals in `install-flow.ts`'s emit order -- `{orphan rewake}`,
- * then `{hook type mismatch}`, then the per-kind `{malformed skill}` /
+ * then `{hook type mismatch}`, then `{hook matcher mismatch}` (HEVT-02), then
+ * the per-kind `{malformed skill}` /
  * `{malformed command}` tokens, then the dropped kinds -- so the standalone
  * verb and this projection render one brace, not two.
  *
@@ -1090,8 +1091,8 @@ export function enabledRowFromOutcome(
  *
  * WR-04: the growth move runs the same class of ledger as the install and enable
  * arms, so it names the same degradation signals in `install-flow.ts`'s emit
- * order -- `{orphan rewake}`, then `{hook type mismatch}` (HTYP-01), then the
- * per-kind `{malformed skill}` / `{malformed command}` tokens, then (on the
+ * order -- `{orphan rewake}`, then `{hook type mismatch}` (HTYP-01), then
+ * `{hook matcher mismatch}` (HEVT-02), then the per-kind `{malformed skill}` / `{malformed command}` tokens, then (on the
  * degraded arm) the dropped kinds.
  *
  * Severity: a backfill is a benign promotion (re-materializing now-supported
@@ -1120,12 +1121,11 @@ function backfilledRowFromOutcome(
   const reasons: ContentReason[] = [
     // WCONV-03: the convergence marker, first in the brace. Both returns read
     // this one array, so the emit order is fixed here once: this token, then
-    // orphan rewake, then hook type mismatch, then the malformed tokens, then
+    // the hook reasons of `ledgerHookReasons`, then the malformed tokens, then
     // (degraded arm only) the dropped kinds, then the soft-dep markers
     // `composeReasons` appends last.
     "components now supported",
-    ...(outcome.orphanRewake === true ? (["orphan rewake"] as const) : []),
-    ...(outcome.hookTypeMismatch === true ? (["hook type mismatch"] as const) : []),
+    ...ledgerHookReasons(outcome),
     ...malformed,
   ];
   const severity = malformed.length > 0 ? "warning" : "info";

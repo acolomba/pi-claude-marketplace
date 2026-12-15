@@ -1687,13 +1687,14 @@ describe("buildReconcileAppliedCascade", () => {
         version: "1.0.0",
         dependencies: [],
         hookTypeMismatch: true,
+        hookMatcherMismatch: true,
       },
       expectedRow: {
         status: "installed",
         name: "cr",
         version: "1.0.0",
         dependencies: [],
-        reasons: ["hook type mismatch"],
+        reasons: ["hook type mismatch", "hook matcher mismatch"],
         severity: "info",
         needsReload: true,
       },
@@ -1707,13 +1708,14 @@ describe("buildReconcileAppliedCascade", () => {
         plugin: "cr",
         version: "1.0.0",
         hookTypeMismatch: true,
+        hookMatcherMismatch: true,
       },
       expectedRow: {
         status: "installed",
         name: "cr",
         version: "1.0.0",
         dependencies: [],
-        reasons: ["hook type mismatch"],
+        reasons: ["hook type mismatch", "hook matcher mismatch"],
         severity: "info",
         needsReload: true,
       },
@@ -1730,13 +1732,14 @@ describe("buildReconcileAppliedCascade", () => {
         installable: true,
         unsupported: [],
         hookTypeMismatch: true,
+        hookMatcherMismatch: true,
       },
       expectedRow: {
         status: "installed",
         name: "cr",
         version: "1.0.0",
         dependencies: [],
-        reasons: ["components now supported", "hook type mismatch"],
+        reasons: ["components now supported", "hook type mismatch", "hook matcher mismatch"],
         severity: "info",
         needsReload: true,
       },
@@ -1746,7 +1749,7 @@ describe("buildReconcileAppliedCascade", () => {
     outcome: PerEntryOutcome;
     expectedRow: ReconcileAppliedMsg;
   }[]) {
-    test(`HTYP-01 / D-RG1-02: names a hook type mismatch on the ${row} row at info severity`, () => {
+    test(`HTYP-01 / HEVT-02 / D-RG1-02: names the hook type and matcher mismatches on the ${row} row at info severity`, () => {
       // arrange
       const outcomes: readonly PerEntryOutcome[] = [outcome];
 
@@ -1773,6 +1776,7 @@ describe("buildReconcileAppliedCascade", () => {
         dependencies: [],
         orphanRewake: true,
         hookTypeMismatch: true,
+        hookMatcherMismatch: true,
         degradedKinds: ["skill"],
       },
       expectedRow: {
@@ -1780,7 +1784,12 @@ describe("buildReconcileAppliedCascade", () => {
         name: "cr",
         version: "1.0.0",
         dependencies: [],
-        reasons: ["orphan rewake", "hook type mismatch", "malformed skill"],
+        reasons: [
+          "orphan rewake",
+          "hook type mismatch",
+          "hook matcher mismatch",
+          "malformed skill",
+        ],
         severity: "warning",
         needsReload: true,
       },
@@ -1796,6 +1805,7 @@ describe("buildReconcileAppliedCascade", () => {
         unsupported: ["lspServers"],
         orphanRewake: true,
         hookTypeMismatch: true,
+        hookMatcherMismatch: true,
         degradedKinds: ["skill"],
       },
       expectedRow: {
@@ -1803,7 +1813,13 @@ describe("buildReconcileAppliedCascade", () => {
         name: "cr",
         version: "1.0.0",
         dependencies: [],
-        reasons: ["orphan rewake", "hook type mismatch", "malformed skill", "lsp"],
+        reasons: [
+          "orphan rewake",
+          "hook type mismatch",
+          "hook matcher mismatch",
+          "malformed skill",
+          "lsp",
+        ],
         severity: "warning",
         needsReload: true,
       },
@@ -1821,6 +1837,7 @@ describe("buildReconcileAppliedCascade", () => {
         unsupported: ["themes"],
         orphanRewake: true,
         hookTypeMismatch: true,
+        hookMatcherMismatch: true,
         degradedKinds: ["command"],
       },
       expectedRow: {
@@ -1832,6 +1849,7 @@ describe("buildReconcileAppliedCascade", () => {
           "components now supported",
           "orphan rewake",
           "hook type mismatch",
+          "hook matcher mismatch",
           "malformed command",
           "unsupported component",
         ],
@@ -1844,7 +1862,7 @@ describe("buildReconcileAppliedCascade", () => {
     outcome: PerEntryOutcome;
     expectedRow: ReconcileAppliedMsg;
   }[]) {
-    test(`HTYP-01: puts hook type mismatch after orphan rewake and before the malformed tokens on the ${row} row`, () => {
+    test(`HTYP-01 / HEVT-02: puts hook type mismatch, then hook matcher mismatch, after orphan rewake and before the malformed tokens on the ${row} row`, () => {
       // arrange
       const outcomes: readonly PerEntryOutcome[] = [outcome];
 

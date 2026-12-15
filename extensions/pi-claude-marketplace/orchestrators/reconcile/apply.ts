@@ -978,18 +978,22 @@ interface PluginToggleAxes {
 /**
  * SURF-05 / D-63-08 / WARN-01 / D-86-03: the degradation signals an install
  * outcome carries onto its `(installed)` projection, so the reconcile composer
- * pushes the `orphan rewake` and `hook type mismatch` tokens (HTYP-01) and
- * raises the row to `warning` with the `malformed skill` / `malformed command`
+ * pushes the `orphan rewake`, `hook type mismatch` (HTYP-01), and
+ * `hook matcher mismatch` (HEVT-02) tokens and raises the row to `warning` with the `malformed skill` / `malformed command`
  * token. Both the config-driven install arm and the reload dependency-install
  * arm spread this one derivation. Omitted when false or empty (NREG-01), mirroring the
  * `postCommitWarnings` conditional spread at each call site.
  */
-function installedRowDegradation(
-  result: Pick<EnableDegradationSignals, "orphanRewake" | "hookTypeMismatch" | "degradedKinds">,
-): Pick<EnableDegradationSignals, "orphanRewake" | "hookTypeMismatch" | "degradedKinds"> {
+type InstalledRowDegradation = Pick<
+  EnableDegradationSignals,
+  "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
+>;
+
+function installedRowDegradation(result: InstalledRowDegradation): InstalledRowDegradation {
   return {
     ...(result.orphanRewake === true && { orphanRewake: true }),
     ...(result.hookTypeMismatch === true && { hookTypeMismatch: true }),
+    ...(result.hookMatcherMismatch === true && { hookMatcherMismatch: true }),
     ...(result.degradedKinds !== undefined &&
       result.degradedKinds.length > 0 && { degradedKinds: result.degradedKinds }),
   };
