@@ -24,10 +24,10 @@
 // `agents` / `workflows` / `mcpServers`. The supported component result is a
 // closed set; the path-validation loop iterates a PRIVATE subset
 // (`COMPONENT_PATH_KINDS`) because `hooks` carries no per-entry
-// component-path semantics -- the
-// discovery path is the convention file `<pluginRoot>/hooks/hooks.json`,
-// parsed through `parseHooksConfig` (D-57-04: a parse failure is structural
-// and resolves `unavailable`).
+// component-path semantics. The resolver composes the hooks of every source
+// (`hooks/hooks.json`, the `plugin.json` field, and the marketplace entry)
+// through `domain/hooks-composition.ts`; a refused source resolves
+// `unavailable` (D-57-04, HSRC-02).
 //
 // MKT-02 / D-PL5-32: a hosted marketplace is one downloaded catalog file with
 // no plugin directory, so every path entry it lists resolves `unavailable`

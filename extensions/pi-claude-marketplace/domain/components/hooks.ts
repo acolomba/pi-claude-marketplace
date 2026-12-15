@@ -1,11 +1,9 @@
 // domain/components/hooks.ts
 //
-// TypeBox schema for Claude `hooks/hooks.json` files + `parseHooksConfig`
-// discriminated parser. Consumed by `domain/plugin-resolver.ts`: a structural parse
-// failure (`{ ok: false }`) resolves `state: "unavailable"` per D-57-04; a
-// successful parse whose partition dropped unsupportable events / matcher groups
-// / handlers resolves `state: "partially-available"` (partially-available) carrying the
-// `{unsupported hooks}` reason.
+// TypeBox schema for Claude `hooks/hooks.json` files, `parseHooksValue`, which
+// `domain/hooks-composition.ts` runs on each hooks source, and the
+// `parseHooksConfig` discriminated parser, which serves the event router's
+// load of the staged copy (`bridges/hooks/event-router.ts`).
 //
 // HOOK-03: `additionalProperties: true` at EVERY nesting level. Unknown
 // extension field names on a hook entry, unknown top-level event keys, and
@@ -22,11 +20,12 @@
 //
 // D-57-04: structural parse failures (invalid JSON, structural shape mismatch,
 // a known handler type without its REQUIRED field) surface through
-// `parseHooksConfig` as `{ ok: false, reason }`. The resolver routes these to
-// the `state: "unavailable"` arm. A parseable config that merely drops
+// `parseHooksValue` and `parseHooksConfig` as `{ ok: false, reason }`. The
+// resolver, through `domain/hooks-composition.ts`, routes these to the
+// `state: "unavailable"` arm. A parseable config that merely drops
 // unsupportable entries instead resolves `state: "partially-available"` with the
-// `{unsupported hooks}` reason (the `{ ok: true }` arm carries
-// `dropped: readonly DroppedHook[]`).
+// `{unsupported hooks}` reason (the `{ ok: true }` arm of `parseHooksConfig`
+// carries `dropped: readonly DroppedHook[]`).
 // `hookDebugLog` is the OBS-01 debug-output seam (imported from
 // shared/debug-log.ts); env-gated on `PI_CLAUDE_MARKETPLACE_DEBUG === "1"`,
 // the sanctioned IL-2 escape (OBS-01) lives at the seam's canonical home and
@@ -73,9 +72,7 @@ const TOOL_EVENT_MEMBERS = new Set<string>(TOOL_EVENTS);
 // the predicate compile path as a generic `<P>` callback parameter so
 // the parser layer never type-depends on the concrete predicate union.
 // The bridge layer wires `compileIfPredicate` at the `parseHooksConfig`
-// call site; the resolver supplies a no-op that returns a fixed
-// fall-open sentinel because it only consumes the discriminated
-// installable arm, not the side-Map.
+// call site.
 
 /**
  * Anchor context consumed by the `compileIf` callback. This is the SOLE
@@ -92,13 +89,10 @@ export interface ResolveHookIfContext {
 }
 
 /**
- * MATCH-03 callback type. The bridge layer (`event-router.ts`,
- * orchestrators) supplies `compileIfPredicate` from
- * `bridges/hooks/if-field/`; the resolver supplies a no-op returning
- * a fixed fall-open sentinel (it only cares about the installable
- * verdict). The callback MUST be pure and total (never throws past
- * its return type) -- the parser does not wrap call sites in
- * try/catch.
+ * MATCH-03 callback type. `event-router.ts` supplies `compileIfPredicate`
+ * from `bridges/hooks/if-field/`. The callback MUST be pure and total
+ * (never throws past its return type) -- the parser does not wrap call
+ * sites in try/catch.
  *
  * Generic in `P` so the bridge layer's concrete `IfPredicate`
  * discriminated union flows out via `parseHooksConfig` typed
@@ -370,11 +364,9 @@ export function parseHooksValue(
  * compiler; production call sites construct it from the in-scope
  * `ExtensionContext.cwd` per the projectRoot fallback.
  *
- * `options.skipIfMap` short-circuits the `if`-predicate side-Map walk for
- * callers that only need the installable verdict (resolver `list`/`info`
- * probe). When `true`, the success arm returns an empty Map without
- * invoking `compileIf` for any handler. The discarded-result optimization
- * is bounded but non-zero on configs with many `if`-bearing handlers.
+ * `options.skipIfMap` short-circuits the `if`-predicate side-Map walk: when
+ * `true`, the success arm returns an empty Map without invoking `compileIf`
+ * for any handler. No production caller sets it (BACKLOG HOOKSKIPIFMAP-01).
  */
 export function parseHooksConfig<P>(
   raw: string,
@@ -411,8 +403,8 @@ export function parseHooksConfig<P>(
   // supplied `compileIf` callback. Per D-61-02 every failure path
   // inside `compileIfPredicate` collapses to MATCH_ALL_IF -- the
   // parser never fails on an `if`-field issue (plugin always installs).
-  // The `skipIfMap` opt-out returns an empty Map without iteration for
-  // callers that consume only the installable verdict (resolver probe).
+  // The `skipIfMap` opt-out returns an empty Map without iteration
+  // (HOOKSKIPIFMAP-01).
   //
   // D-71-03: build the side-Map over the FILTERED subset so a dropped
   // handler's `if` predicate never enters the dispatch Map.
