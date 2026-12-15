@@ -2,6 +2,52 @@
 
 *A living document updated after each milestone. Lessons feed forward into future planning.*
 
+## Milestone: plugin-search -- Plugin Search
+
+**Completed:** 2026-12-14 on `features/plugin-search` (closed 2026-12-15; not pushed, no PR yet)
+**Phases:** 4 | **Plans:** 19 | **Tasks:** 34 | **Requirements:** 33 (32 in full, SPD-01 in part) | **Audit:** `tech_debt`, no blockers (integration 14/14, flows 9/9)
+
+### What Was Built
+
+- `/claude:plugin search <term>...` prints one ranked list of the plugins whose name or description holds every term, from every recorded catalog and every installed plugin of both scopes. Each row names its marketplace as `plugin@marketplace`.
+- The five status filters of `list`, `--limit <n>` with a default of 20, and a count line that tells how many matched and how many are not shown.
+- A saved MiniSearch index per catalog under `cache/search/`. The marketplace commands, plugin update's marketplace sync, and `reset` keep it current, and a search rebuilds an index whose catalog changed.
+- `help search`, completions, the output catalog section, both READMEs, the CHANGELOG, the decision rows D-PS-01 to D-PS-09, and an operator-run timing script with budgets.
+
+### What Worked
+
+- **The index only proposes candidates.** The search ranks and matches every candidate itself, so the index library can change with no change to what a user reads, and an index that does not open only costs time.
+- **The search reuses `list`'s row source.** A `select` hook on `loadPluginListPayload` gave the search the statuses, reasons, and failed-catalog rows of `list` with no second row builder.
+- **A timing script with budgets before the claim.** The first run showed the broad search at 664 ms against a 300 ms budget. A CPU profile found the full sort, and the fix brought it to about 90 ms.
+- **Red runs for every scenario.** Each new scenario was run against a temporary break of the code it guards. The run showed that the "after remove" scenario guards only the command flow, and the record says so.
+- **Three review passes per phase with a fixer between them** found real defects: a help text copied into a fixture, a false paragraph on usage errors in the catalog, and an unpinned order of two refusals.
+
+### What Was Inefficient
+
+- **The audit found a gap that the phases should have closed.** No scenario searched after a marketplace update, a removal, or a reset until the integration check asked for it.
+- **Verification reports went stale three times,** because a later phase or a late test commit changed a file that an earlier report covered.
+- **The documentation phase needed three review passes** for 15 catalog states, mostly for sentences that described the code from memory.
+- **A full check takes about 15 minutes,** and the run made four of them in the last phase alone, plus one that it stopped to apply a fix.
+
+### Patterns Established
+
+- **Candidate filter, then own matcher.** A search library narrows; project code decides.
+- **Count before compose.** With no file-based filter, the search ranks every candidate, keeps the best `limit`, and composes only those rows.
+- **An operator-run measurement with a committed record,** and no time gate in `npm run check`, because times depend on the machine (D-PS-06).
+- **A catalog fixture renders through the dispatch helper that the command calls,** and imports the help text and the default limit from the code.
+
+### Key Lessons
+
+- Ask, in discuss, what each status filter costs. The four filters that read plugin files compose every match, so `search e --available` takes about 14.5 s on 5,000 plugins (D-PS-05). The maintainer has not yet seen that trade.
+- A threat that a phase leaves open needs an owner at once. T-01-02 (a linked `cache/` directory) stayed open and not accepted through three later phases.
+- Write the scenario for each step that keeps derived data current in the phase that adds the step, not at the audit.
+
+### Cost Observations
+
+- Model mix: planner, executors, reviewers, fixers, and security auditors on Opus; verifiers, plan checkers, and the integration checker on Sonnet.
+- Sessions: 1, unattended after the requirements were approved, with several context compactions.
+- Notable: executors ran one at a time in one worktree, and each full check ran in the background while planning records were written.
+
 ## Milestone: new-backwards-compatibility -- New Backwards Compatibility
 
 **Completed:** 2026-12-07 on `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0)
@@ -1393,6 +1439,7 @@ Result: 8/8 INFO requirements satisfied, 1459/1459 tests GREEN, full catalog UAT
 | mcp-builtin | 6 | A frozen foundation phase, then four parallel child sessions with parent lines; two cucumber profiles for two MCP implementations; read-time verdicts from neutral records; every phase re-verified on the combined tree at the close |
 | parity-gaps | 11 | A PRD as the requirement source with its open decisions answered per phase; two child branches for disjoint code areas; a maintainer decision review before the audit; the cucumber suite in place of the manual runtime UAT |
 | integration-rescope | 9 | Integration cases moved to cucumber only after a reverted break fails the replacement; a written test charter; a parity gap found by a moved case fixed in an inserted phase with upstream evidence |
+| plugin-search | 4 | A library index that only proposes candidates, with the project's own matcher and rank; a `select` hook on `list`'s row source in place of a second row builder; an operator-run timing script with budgets and a committed record; one unattended run with a log of unsure choices |
 
 ### Cumulative Quality
 
@@ -1415,6 +1462,7 @@ Result: 8/8 INFO requirements satisfied, 1459/1459 tests GREEN, full catalog UAT
 | mcp-builtin | 1,603 adapter + 133 builtin scenarios | Every MCP scenario under both implementations; 31/31 requirements; all 6 phase verifications current on the closeout tree (Phase 2 `human_needed`) |
 | parity-gaps | 2,100 adapter + 204 builtin scenarios | 376 direct-coverage records; 42/42 requirements; all 11 phase verifications current on the closeout tree (Phase 5 `human_needed` on A9) |
 | integration-rescope | 2,285 adapter + 260 builtin scenarios, 236 int | 376 direct-coverage records; 22/22 requirements; `test/integration/` from 45 files to 28; seven phase verifications stale-overridden at the close |
+| plugin-search | 2,641 adapter + 249 builtin scenarios | 49 search scenarios, each run red against a temporary break; 33 requirements (SPD-01 in part); all 4 phase verifications `passed` on the closeout tree |
 
 ### Top Lessons (Verified Across Milestones)
 

@@ -34,6 +34,9 @@ copy as `.planning/DUBIOUS-CHOICES.md`, as earlier milestones did.
 - **P3-DC-01:** a search shows 20 rows unless `--limit` says otherwise.
 - **P3-DC-06:** the time budgets (150, 300, 500, and 1,500 ms on 5,000
   plugins) are the run's own numbers.
+- **P1-DC-34, still open at the close:** the linked `cache/` risk
+  (T-01-02) is the one item that the run neither fixed nor accepted.
+  Decide it before the PR merges.
 
 ### Medium
 
@@ -48,6 +51,29 @@ copy as `.planning/DUBIOUS-CHOICES.md`, as earlier milestones did.
 - **P2-DC-46:** an apostrophe in a term changes the terms silently.
 - **P2-DC-16:** catalog text reaches the terminal with its control
   characters, in `list` and in `search`.
+- **P4-DC-05 with MA-DC-03:** SPD-01 ("compose rows only for the hits")
+  holds only with no status filter or with `--installed` alone. The
+  requirement is marked complete, and D-PS-05 records the limit.
+- **P3-DC-29:** the search fix builds the name collator once, in code that
+  `list` and other commands share.
+- **P3-DC-15:** what the timing script counts as one search, and where it
+  runs.
+- **P3-DC-11 with P3-DC-30:** `--limit` takes the next word as its value,
+  so a forgotten value before `--scope` names the wrong word.
+- **MC-DC-05:** `search "code review"` does not rank the plugin
+  `code-review` first, because the name has a hyphen and the phrase has a
+  space. Found in the live run.
+
+### Low, but needed before the PR
+
+- **P4-DC-01:** the CHANGELOG entry ends with `(#PR)`. Replace it when the
+  PR has a number.
+- **P4-DC-09:** the documentation phase exported one constant from
+  production code (`SEARCH_HELP`) so the catalog fixture can import it.
+- **P4-DC-11 and MA-DC-02:** the last review findings were fixed, and two
+  verification reports were restamped, with no further reviewer run.
+- **MC-DC-06:** the live run pressed Enter into Pi's own sign-in prompt
+  twice by mistake. Nothing was signed in.
 
 ## Session-level choices
 
@@ -448,7 +474,7 @@ the index file is written there. Only someone who can already write the
 extension root can make that link, and the two cache files that existed
 before this milestone behave the same way. The threat is rated medium,
 below the level that blocks a phase, so the run went on. It is recorded as
-open in `.planning/phases/01-search-index/01-SECURITY.md`. Review question:
+open in `.planning/milestones/plugin-search-phases/01-search-index/01-SECURITY.md`. Review question:
 accept the risk, or check the cache directory itself for all three cache
 files?
 
@@ -1109,7 +1135,7 @@ On 5,000 plugins, median of 20 runs, in ms against the budget: narrow
 39 / 150, no match 13 / 150, one letter 151 / 300, narrow with
 `--available` 35 / 300, first search of a session 286 / 500, first
 search after a catalog change 677 / 1,500. The record is
-`.planning/phases/03-filters-limit-and-speed/03-MEASUREMENT.md`.
+`.planning/milestones/plugin-search-phases/03-filters-limit-and-speed/03-MEASUREMENT.md`.
 
 ### P3-DC-25: some listed behaviors have unit tests but no scenario
 
@@ -1297,3 +1323,65 @@ SPD-01 says a search composes rows only for the hits it shows. With
 `--available`, `--unavailable`, `--partial`, or `--remote` it composes
 every match (D-PS-05, P3-DC-03). The audit reports SPD-01 as partial.
 Either change the requirement's wording or change the behavior.
+
+## Milestone close
+
+### MC-DC-01: the milestone closed with the audit at `tech_debt`
+
+The audit found no blocker, so the run closed the milestone and did not add a
+phase for the debt. The debt is T-01-02 and SPD-01 in part. Alternative: a
+fifth phase that starts the cache containment walk at the extension root and
+makes the file-based filters cheaper. Both are your decisions first.
+
+### MC-DC-02: one open seed was left open, not acknowledged
+
+The open-item scan lists SEED-261212-hfz (the pi-subagents tool split), which
+this milestone does not touch. The close workflow offers "acknowledge", which
+hides the item from later scans. The run left it as it is, so the next scan
+still shows it.
+
+### MC-DC-03: the phase directories were archived at the close, not by cleanup
+
+The archive step moves the phase directories to
+`.planning/milestones/plugin-search-phases/` by default. The run let it, after
+the UAT scan (no open item for this milestone) and before the live run, which
+reads no planning file. The cleanup step then had nothing to move. Five
+references to the old paths were updated.
+
+### MC-DC-04: the milestone entry reads "Shipped: 2026-12-14", and there is no tag
+
+The entry keeps the heading form of earlier entries, with the day the last
+phase completed. Nothing is released: the branch is not pushed, there is no
+PR, and the version is not raised. The run made no git tag, because tags
+follow npm releases here.
+
+### MC-DC-05 (Medium, open): a quoted phrase does not match a hyphenated name
+
+Found in the live run on the public catalog: `search "code review"` matched
+nine plugins on their descriptions and printed them in name order, so
+`atomic-agents` came before `code-review`. The phrase has a space and the name
+has a hyphen, so the name does not hold the phrase. This is the exact-phrase
+rule of the brief. `search code review` (two terms) ranks `code-review` first.
+Alternative: treat a hyphen or an underscore in a name as a space when the
+term is a phrase. The run did not change it.
+
+### MC-DC-06 (Low, open): the live run reached Pi's sign-in prompt by mistake
+
+The first two terminal runs typed a command and pressed Enter while Pi's
+command menu was open. Pi opened its own sign-in prompt, and later Enter
+presses moved it to the screen that shows a sign-in link. As far as the screen
+shows, nothing was signed in. The child process had no display, each run was
+killed, and each sandbox was removed. The corrected script closes the menu
+with Escape first and stops when a sign-in screen shows.
+
+### MC-DC-07: the live run used the network once, to clone a public catalog
+
+The live run added `anthropics/claude-plugins-official` from GitHub over HTTPS
+in a sandbox, with no credential, to search real names and descriptions. The
+search itself made no request. Record: `.planning/milestones/plugin-search-UAT.md`.
+
+### MC-DC-08: this log stays at `.planning/DUBIOUS-CHOICES.md` after the close
+
+Earlier milestones moved their log to `.planning/milestones/` after the
+maintainer's review. The run left this one in place, because the review has
+not happened and PROJECT.md, STATE.md, and the roadmap link to it.
