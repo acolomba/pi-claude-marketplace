@@ -1095,3 +1095,144 @@ Feature: Hook sources
       | plugin status                  | available                                                                                                                        |
       | plugin version                 | 1.0.0                                                                                                                            |
       | severity                       | info                                                                                                                             |
+
+  Scenario: Installing a plugin whose manifest hooks path leaves the plugin is refused
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "hooks": "./../x.json" }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons           |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | unsupported hooks |
+    Then the project scope has no installed plugins
+
+  Scenario: Info on a plugin whose named hooks file is not a JSON object shows Claude Code's reason
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "hooks": "./extra/hooks.json" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "extra/hooks.json" with this text:
+      """
+      []
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                        |
+      | marketplace details autoupdate | false                                                              |
+      | marketplace name               | fixtures                                                           |
+      | marketplace scope              | project                                                            |
+      | needs reload                   | false                                                              |
+      | plugin components resolved     | true                                                               |
+      | plugin components skills       | demo-skill                                                         |
+      | plugin id                      | demo@fixtures                                                      |
+      | plugin name                    | demo                                                               |
+      | plugin notes                   | ./extra/hooks.json: Invalid input: expected object, received array |
+      | plugin reasons                 | unsupported hooks                                                  |
+      | plugin status                  | unavailable                                                        |
+      | plugin version                 | 1.0.0                                                              |
+      | severity                       | info                                                               |
+
+  Scenario: A marketplace entry event of an empty list clears that event and keeps the other events
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event            | matcher |
+      | f-guard | UserPromptSubmit |         |
+      | f-pre   | PreToolUse       | Bash    |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0", "hooks": { "UserPromptSubmit": [] } }]
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                      |
+      |       | bash | {"command": "echo from-model"} |
+      | Done. |      |                                |
+    When the user prompts "run the echo"
+    Then the hooks record these runs:
+      | event      | session | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | tool input                    | tool name | tool use id  |
+      | PreToolUse | first   | {project dir} |                 | f-pre     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | {"command":"echo from-model"} | Bash      | {tool use 1} |
+
+  Scenario: A marketplace entry with empty hooks beside a plugin.json leaves the hooks of the plugin running
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" declares these hooks inline in its plugin.json, each recording its runs:
+      | name    | event            | matcher |
+      | m-guard | UserPromptSubmit |         |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0", "hooks": {} }]
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | m-guard   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: Info on a plugin with no plugin.json whose hooks/hooks.json fails the hook schema names it unavailable
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has no plugin.json
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "Stop": "not-an-array" } }
+      """
+    Given the marketplace entry of the plugin "demo" of the marketplace "fixtures" declares these hooks inline, each recording its runs:
+      | name    | event            | matcher |
+      | e-guard | UserPromptSubmit |         |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                              |
+      | marketplace details autoupdate | false                                                    |
+      | marketplace name               | fixtures                                                 |
+      | marketplace scope              | project                                                  |
+      | needs reload                   | false                                                    |
+      | plugin components resolved     | true                                                     |
+      | plugin components skills       | demo-skill                                               |
+      | plugin id                      | demo@fixtures                                            |
+      | plugin name                    | demo                                                     |
+      | plugin notes                   | hooks.json failed schema validation: Stop: must be array |
+      | plugin reasons                 | unsupported hooks                                        |
+      | plugin status                  | unavailable                                              |
+      | plugin version                 | 1.0.0                                                    |
+      | severity                       | info                                                     |
