@@ -13,7 +13,10 @@
  * extension's model-switch handlers before it answers, but the hooks they
  * start finish later, so a switch step waits for the hook runs it names. A
  * switch keeps the records and log lines from the switch on as the last
- * model turn, so the runs steps state its runs.
+ * model turn, so the runs steps state its runs. A scenario can also switch
+ * the model in a terminal Pi that starts beside the profile Pi with the same
+ * scripted models, by typing `/model` or by pressing the cycle key there
+ * (D-RG3-04).
  */
 
 import assert from "node:assert/strict";
@@ -41,7 +44,7 @@ import {
   writeModelScript,
 } from "../lib/scripted-model/script.ts";
 import { readLogLengths, waitForLogLines } from "../lib/turn-records.ts";
-import { PROFILE_PI_START_TIMEOUT_MS } from "../support/world.ts";
+import { PROFILE_PI_START_TIMEOUT_MS, SCRIPTED_TUI_READY_MS } from "../support/world.ts";
 
 import type { RunTokens } from "../lib/run-tokens.ts";
 import type { TurnStart } from "../lib/scripted-model/rpc-turn.ts";
@@ -143,6 +146,13 @@ Given(
 // loaded CI runner and stays below the 30-second step timeout.
 const SWITCH_HOOK_RUNS_TIMEOUT_MS = 20_000;
 
+// The terminal start waits for the scripted TUI; the margin keeps the step's
+// timeout above that wait, so a slow start fails with its message.
+const TERMINAL_START_TIMEOUT_MS = SCRIPTED_TUI_READY_MS + 10_000;
+
+// The key that cycles Pi's terminal to its next model.
+const CTRL_P = "\u0010";
+
 // Waits until the hook runs log gained `count` lines since `lengths`, and
 // returns every log line gained since then.
 function waitForSwitchRuns(
@@ -172,6 +182,20 @@ async function keepSwitchTurn(
   world.recordTurn({ prompt: request, disposition: "handled", records, logs });
 }
 
+// The terminal Pi prints no RPC record, so a switch typed there keeps only the
+// stand-in log lines that its hook runs added.
+async function keepTerminalSwitchTurn(
+  world: ScenarioWorld,
+  keys: string,
+  count: number,
+): Promise<void> {
+  const tui = world.requireTuiSession();
+  const lengths = await readLogLengths(world.profileHarness());
+  tui.typeText(keys);
+  const logs = await waitForSwitchRuns(world, lengths, count);
+  world.recordTurn({ prompt: keys, disposition: "interactive", records: [], logs });
+}
+
 // A setup switch keeps no turn.
 Given(
   "the user has switched the model to {string} and waited for {int} hook run(s)",
@@ -194,6 +218,16 @@ Given(
   },
 );
 
+// The terminal Pi starts beside the profile Pi in the same sandbox, with the
+// same scripted models, so it loads the plugin's hooks and offers the models.
+Given(
+  "the user has started pi in the terminal with the scripted model",
+  { timeout: TERMINAL_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.startTuiSession("scripted");
+  },
+);
+
 When(
   "the user switches the model to {string} and waits for {int} hook run(s)",
   async function (this: ScenarioWorld, model: string, count: number) {
@@ -209,6 +243,20 @@ When(
     const start = await readTurnStart(this.pi, this.profileHarness());
     await this.cycleModel();
     await keepSwitchTurn(this, "cycle_model", start, count);
+  },
+);
+
+When(
+  "the user types {string} in pi's terminal and waits for {int} hook run(s)",
+  async function (this: ScenarioWorld, line: string, count: number) {
+    await keepTerminalSwitchTurn(this, `${line}\r`, count);
+  },
+);
+
+When(
+  "the user presses ctrl+p in pi's terminal and waits for {int} hook run(s)",
+  async function (this: ScenarioWorld, count: number) {
+    await keepTerminalSwitchTurn(this, CTRL_P, count);
   },
 );
 

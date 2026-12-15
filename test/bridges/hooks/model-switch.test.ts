@@ -251,23 +251,6 @@ test("D-RG3-01: a named target runs only the hooks whose matcher selects its can
   );
 });
 
-test("HEVT-01: a model that Pi restores runs no hook", async () => {
-  // arrange
-  const runtime = runtimeWith([switchEntry("watcher")]);
-  const { executor, calls } = recordingExecutor();
-
-  // act
-  await switchAndYield(
-    runtime,
-    executor,
-    switchTo("claude-opus-4-6", { source: "restore" }),
-    contextOf("rpc"),
-  );
-
-  // assert
-  assert.deepStrictEqual(calls, []);
-});
-
 test("HEVT-01: a switch with an empty bucket runs no hook and logs nothing", async (t) => {
   // arrange
   const logged = captureDebugLog(t);
@@ -281,21 +264,60 @@ test("HEVT-01: a switch with an empty bucket runs no hook and logs nothing", asy
   assert.deepStrictEqual({ calls, logged }, { calls: [], logged: [] });
 });
 
-for (const mode of ["tui", "print", "json"] as const) {
-  test(`HEVT-01: a switch in ${mode} mode runs no hook and logs why`, async (t) => {
+for (const [mode, source, expected] of [
+  ["tui", "set", "command"],
+  ["tui", "cycle", "picker"],
+  ["json", "set", "command"],
+  ["json", "cycle", "picker"],
+  ["print", "set", "command"],
+  ["print", "cycle", "picker"],
+  ["rpc", "set", "sdk"],
+  ["rpc", "cycle", "sdk"],
+] as const) {
+  test(`D-RG3-04: a ${source} switch in ${mode} mode runs the bucket with source ${expected}`, async () => {
     // arrange
-    const logged = captureDebugLog(t);
     const runtime = runtimeWith([switchEntry("watcher")]);
     const { executor, calls } = recordingExecutor();
 
     // act
-    await switchAndYield(runtime, executor, switchTo("claude-opus-4-6"), contextOf(mode));
+    await switchAndYield(
+      runtime,
+      executor,
+      switchTo("claude-opus-4-6", { source }),
+      contextOf(mode),
+    );
 
     // assert
-    assert.deepStrictEqual(
-      { calls, logged },
-      { calls: [], logged: [`[hooks] PostModelSwitch: no Claude source for ${mode} mode`] },
+    assert.deepStrictEqual(calls, [
+      {
+        pluginId: "watcher",
+        event: {
+          from_model: "faux-1",
+          to_model: "claude-opus-4-6",
+          requested_model: "claude-opus-4-6",
+          source: expected,
+        },
+      },
+    ]);
+  });
+}
+
+for (const mode of ["tui", "json", "print", "rpc"] as const) {
+  test(`HEVT-01: a model that Pi restores in ${mode} mode runs no hook`, async () => {
+    // arrange
+    const runtime = runtimeWith([switchEntry("watcher")]);
+    const { executor, calls } = recordingExecutor();
+
+    // act
+    await switchAndYield(
+      runtime,
+      executor,
+      switchTo("claude-opus-4-6", { source: "restore" }),
+      contextOf(mode),
     );
+
+    // assert
+    assert.deepStrictEqual(calls, []);
   });
 }
 
@@ -421,23 +443,22 @@ test("NFR-2: a rejected hook run leaves a slot with no context", async (t) => {
   assert.deepStrictEqual(await runtime.peekModelSwitchSlot()?.run, []);
 });
 
-for (const [title, event, ctx] of [
-  ["a restored model", switchTo("claude-opus-4-6", { source: "restore" }), contextOf("rpc")],
-  ["a switch in tui mode", switchTo("claude-opus-4-6"), contextOf("tui")],
-] as const) {
-  test(`D-RG3-05: ${title} leaves the slot empty`, async (t) => {
-    // arrange
-    captureDebugLog(t);
-    const runtime = runtimeWith([switchEntry("watcher")]);
-    const { executor } = recordingExecutor();
+test("D-RG3-05: a restored model leaves the slot empty", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor } = recordingExecutor();
 
-    // act
-    await switchAndYield(runtime, executor, event, ctx);
+  // act
+  await switchAndYield(
+    runtime,
+    executor,
+    switchTo("claude-opus-4-6", { source: "restore" }),
+    contextOf("rpc"),
+  );
 
-    // assert
-    assert.strictEqual(runtime.peekModelSwitchSlot(), undefined);
-  });
-}
+  // assert
+  assert.strictEqual(runtime.peekModelSwitchSlot(), undefined);
+});
 
 test("D-RG3-05: a switch with an empty bucket leaves the slot empty", async () => {
   // arrange
