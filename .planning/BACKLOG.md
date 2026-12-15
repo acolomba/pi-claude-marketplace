@@ -4867,7 +4867,9 @@ Update 2026-12-14 (runtime-gaps, Phase 1, D-RG1-01, D-RG1-03): hook commands now
 
 Deferred by component-features Phase 5 (D-CF5-16). Set `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_PID`, and `CLAUDE_EFFORT` in the hook env as Claude Code does. `docs/env-vars.md` "Not delivered" lists two of them today.
 
-## HOOKMERGE-01: merge declared `hooks` fields as Claude Code does
+## ~~HOOKMERGE-01: merge declared `hooks` fields as Claude Code does~~ -- CLOSED
+
+**CLOSED 2026-12-14** by runtime-gaps Phase 2 (D-RG2-01 to D-RG2-03). A plugin's hooks are now one composed value: the groups of `hooks/hooks.json`, then each element of the `plugin.json` `hooks` field in manifest order (a path loads its file, an inline object adds its groups), and then the marketplace entry's inline object, which replaces each event it names. With no `plugin.json`, an entry that names an event gives the hooks alone. Install, update, reinstall, enable, and `info` read the same value, and `plugin info` names no source, as `claude plugin details` names none. A `strict: false` entry that declares components beside a `plugin.json` makes the plugin unavailable (D-RG2-03). Still open: the entry's path and array forms are not read and keep `{unsupported hooks}` (D-CF5-20, as D-RG2-01 narrows it), and the divergences that HOOKSRCLENIENT-01, HOOKBAREFILE-01, HOOKSRCSYMLINK-01, and ENTRYSTRICTTYPE-01 record. Original report follows.
 
 Deferred by component-features Phase 5 (D-CF5-20). Merge a `plugin.json` `hooks` field (path, array, or inline object) with `hooks/hooks.json` per event, and apply a marketplace entry's inline `hooks` as upstream: an entry event replaces that event, and without `plugin.json` the entry replaces the whole config. Then drop the `{unsupported hooks}` report for these fields. Also decide whether `plugin info` names the declared field.
 
@@ -5726,3 +5728,23 @@ Questions to settle first:
 - The Claude Code name against Pi's naming: the tool's own name, and the name that hooks and grants see.
 
 For each tool that lands: map it in both tool-name tables (the hook table and `TOOL_MAP` in `bridges/agents/convert.ts`), send the Claude-shaped `tool_input`, and add a scenario that fails without it. `pi-code` registers its own versions of these tools, and its `docs/` folder lists how each differs from Claude Code (`docs/competitive-analysis/pi-code.md`).
+
+## HOOKSRCLENIENT-01: keep a plugin usable when one hook source is malformed
+
+Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-02). Claude Code 2.1.346 keeps a plugin `partly loaded` when one hook source is malformed: a named file that is missing, is not JSON, or lacks the `hooks` wrapper, or a path that leaves the plugin directory. It runs the hooks of the other sources. In an inline object, it ignores only the bad entry (a bad event value, an unknown event, an unknown hook type, or a matcher that is not a string) with a warning, and the plugin stays `enabled` (`docs/research/claude-hook-sources.md`, section 7). This extension makes such a plugin `unavailable {unsupported hooks}`, because corrupt data refuses the command, and an unknown inline event makes the plugin `partially-available`. A change would revisit D-RG2-02: it needs a way to report a partly loaded plugin that is still installable, which `info` does not show today.
+
+## HOOKBAREFILE-01: refuse a `hooks/hooks.json` that is a bare event map
+
+Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-02). Claude Code 2.1.346 refuses a hooks file without the `hooks` wrapper, with ``Hook load failed: hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both``, and the plugin is `partly loaded` (`docs/research/claude-hook-sources.md`, section 7). This extension still accepts a bare event map in `hooks/hooks.json` (`hooksCandidate` in `domain/components/hooks.ts`), and refuses it only in a file that a `plugin.json` path names. A change would revisit D-RG2-02. It can make an installed plugin unavailable, so it needs a migration note and a scenario.
+
+## HOOKSRCSYMLINK-01: follow a symbolic link in a hooks path as Claude Code does
+
+Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-02). Claude Code 2.1.346 follows a symbolic link in a `plugin.json` hooks path. For a directory marketplace, its boundary is the marketplace directory, not the plugin root. For a git source, it keeps a link inside the plugin in its cache copy and leaves out a link that leaves the plugin (`docs/research/claude-hook-sources.md`, section 11). This extension refuses a hooks path with a link in any segment, also when the link points inside the plugin root, and the plugin is `unavailable` with `Path escapes plugin directory`. It needs the maintainer: following a link would relax D-14 (and the NFR-10 check of `assertPathInside`) for one component kind.
+
+## ENTRYSTRICTTYPE-01: refuse a marketplace entry whose `strict` is not a boolean
+
+Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-03). Claude Code 2.1.346 adds the marketplace and sets aside an entry whose `strict` is not a boolean, such as `"false"` or `0`. Its install fails with `This plugin's marketplace entry is invalid: strict: Invalid input: expected boolean, received string`, and `claude plugin validate` fails (`docs/research/claude-hook-sources.md`, section 11). This extension ignores such a value: `PLUGIN_ENTRY_SCHEMA` leaves `strict` out, so a bad value cannot make the whole `marketplace.json` invalid, and the resolver reads only the boolean `false`. A change would revisit D-RG2-03 and MM-2: it needs a per-entry refusal that leaves the other entries of the marketplace usable.
+
+## HOOKSKIPIFMAP-01: the `skipIfMap` option of `parseHooksConfig` has no production caller
+
+Noted 2026-12-15 (runtime-gaps, Phase 2, D-RG2-01). The `skipIfMap` option of `parseHooksConfig` in `domain/components/hooks.ts` skips the `if` predicate walk. Its only production caller was the entry-file module check in `domain/hooks-resolution.ts`, which the composed hooks removed, because no file that the entry names is read now. Tests in `test/domain/components/hooks.test.ts` still cover it, and fallow does not report an unused option. Remove the option and its test cases, or give it a caller.
