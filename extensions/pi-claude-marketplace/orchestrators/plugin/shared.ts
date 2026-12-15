@@ -127,6 +127,12 @@ export interface LedgerDegradationSignals {
    */
   readonly hookTypeMismatch?: boolean;
   /**
+   * HEVT-02 / D-RG3-02: a PostModelSwitch matcher matches no Claude Code model
+   * name. One `{hook matcher mismatch}` token per plugin, after
+   * `{hook type mismatch}`; like it, it moves no severity channel (D-RG1-02).
+   */
+  readonly hookMatcherMismatch?: boolean;
+  /**
    * WARN-01 / D-86-03: the component kinds whose source frontmatter could not
    * be parsed and installed in degraded form. Each kind contributes one
    * `{malformed skill}` / `{malformed command}` token AND raises the row from
@@ -176,6 +182,7 @@ export function degradationFromEnable(
     ...(result.unsupported !== undefined && { unsupported: result.unsupported }),
     ...(result.orphanRewake === true && { orphanRewake: true }),
     ...(result.hookTypeMismatch === true && { hookTypeMismatch: true }),
+    ...(result.hookMatcherMismatch === true && { hookMatcherMismatch: true }),
     ...(result.degradedKinds !== undefined && { degradedKinds: result.degradedKinds }),
     ...(result.stagedAgents === true && { stagedAgents: true }),
     ...(result.stagedMcpServers !== undefined && { stagedMcpServers: result.stagedMcpServers }),
@@ -250,17 +257,21 @@ export function logHookMatcherMismatches(
 }
 
 /**
- * SURF-05 / HTYP-01: the hook reasons that lead a materialized row's brace,
- * `{orphan rewake}` then `{hook type mismatch}`, each once per plugin. The two
- * enable rows, standalone and in `apply`, read them here so their order cannot
- * drift apart.
+ * SURF-05 / HTYP-01 / HEVT-02: the hook reasons that lead a materialized row's
+ * brace, `{orphan rewake}`, `{hook type mismatch}`, then
+ * `{hook matcher mismatch}`, each once per plugin. Every row that a ledger run
+ * materializes reads them here so their order cannot drift apart.
  */
 export function ledgerHookReasons(
-  signals: Pick<LedgerDegradationSignals, "orphanRewake" | "hookTypeMismatch">,
+  signals: Pick<
+    LedgerDegradationSignals,
+    "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch"
+  >,
 ): ContentReason[] {
   return [
     ...(signals.orphanRewake === true ? (["orphan rewake"] as const) : []),
     ...(signals.hookTypeMismatch === true ? (["hook type mismatch"] as const) : []),
+    ...(signals.hookMatcherMismatch === true ? (["hook matcher mismatch"] as const) : []),
   ];
 }
 

@@ -213,7 +213,7 @@ describe("missing dependency transaction", () => {
     });
   });
 
-  test("HTYP-01: carries the dependency's hook type mismatch on its member", async (t) => {
+  test("HTYP-01 / HEVT-02: carries the dependency's hook type and matcher mismatches on its member", async (t) => {
     await withHermeticHome(async (owner) => {
       // arrange
       const { cwd, marketplaceRoot } = await catalog(t, owner.root, { dep: { version: "1.0.0" } });
@@ -224,6 +224,7 @@ describe("missing dependency transaction", () => {
         JSON.stringify({
           hooks: {
             SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+            PostModelSwitch: [{ matcher: "opus", hooks: [{ type: "command", command: "true" }] }],
             UserPromptSubmit: [{ hooks: [{ type: "command", command: "true" }] }],
           },
         }),
@@ -245,9 +246,10 @@ describe("missing dependency transaction", () => {
           outcome.members.map((member) => [
             member.key,
             member.hookTypeMismatch,
+            member.hookMatcherMismatch,
             member.orphanRewake,
           ]),
-        [["dep@mp", true, undefined]],
+        [["dep@mp", true, true, undefined]],
       );
     });
   });

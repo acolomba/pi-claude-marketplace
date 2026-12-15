@@ -1828,11 +1828,13 @@ export function installedPluginOutcome(
 }
 
 /**
- * SURF-05 / WARN-01 / HTYP-01: the degradation signals a completed ledger run
- * leaves on the root's own `(installed)` row -- `orphanRewake` from the
- * resolver, `hookTypeMismatch` when the resolver recorded at least one hook
- * whose type Claude Code does not run on its event, and one `degradedKinds`
- * entry per component kind whose frontmatter did not parse.
+ * SURF-05 / WARN-01 / HTYP-01 / HEVT-02: the degradation signals a completed
+ * ledger run leaves on the root's own `(installed)` row -- `orphanRewake` from
+ * the resolver, `hookTypeMismatch` when the resolver recorded at least one hook
+ * whose type Claude Code does not run on its event, `hookMatcherMismatch` when
+ * it recorded a PostModelSwitch matcher that matches no Claude Code model name,
+ * and one `degradedKinds` entry per component kind whose frontmatter did not
+ * parse.
  * Every projection of a ledger summary spreads this one derivation
  * (`installedPluginOutcome` here, each cascade member's record in
  * `install-cascade.ts`), so a signal added to it reaches each row without a
@@ -1841,14 +1843,19 @@ export function installedPluginOutcome(
  */
 export function ledgerDegradationSignals(
   summary: InstallLedgerSummary,
-): Pick<LedgerDegradationSignals, "orphanRewake" | "hookTypeMismatch" | "degradedKinds"> {
+): Pick<
+  LedgerDegradationSignals,
+  "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
+> {
   const degradedKinds = Array.from(
     new Set(summary.frontmatterDegradations.map((degradation) => degradation.kind)),
   );
   const hookTypeMismatches = summary.resolved.hookTypeMismatches ?? [];
+  const hookMatcherMismatches = summary.resolved.hookMatcherMismatches ?? [];
   return {
     ...(summary.resolved.orphanRewake === true && { orphanRewake: true }),
     ...(hookTypeMismatches.length > 0 && { hookTypeMismatch: true }),
+    ...(hookMatcherMismatches.length > 0 && { hookMatcherMismatch: true }),
     ...(degradedKinds.length > 0 && { degradedKinds }),
   };
 }

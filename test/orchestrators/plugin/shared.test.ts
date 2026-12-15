@@ -3700,6 +3700,7 @@ describe("degradationFromEnable", () => {
       unsupported: ["outputStyles"],
       orphanRewake: true,
       hookTypeMismatch: true,
+      hookMatcherMismatch: true,
       degradedKinds: ["skill"],
       stagedAgents: true,
       stagedMcpServers: { kind: "mcp", runEvery: "adapter" },
@@ -3711,6 +3712,7 @@ describe("degradationFromEnable", () => {
       unsupported: ["outputStyles"],
       orphanRewake: true,
       hookTypeMismatch: true,
+      hookMatcherMismatch: true,
       degradedKinds: ["skill"],
       stagedAgents: true,
       stagedMcpServers: { kind: "mcp", runEvery: "adapter" },
@@ -3733,6 +3735,13 @@ describe("degradationFromEnable", () => {
     // assert
     assert.deepStrictEqual(signals, {});
   });
+  test("HEVT-02: lifts no hook matcher mismatch from a false signal", () => {
+    // act
+    const signals = degradationFromEnable({ hookMatcherMismatch: false });
+
+    // assert
+    assert.deepStrictEqual(signals, {});
+  });
 });
 
 describe("ledgerHookReasons", () => {
@@ -3750,12 +3759,22 @@ describe("ledgerHookReasons", () => {
       expected: ["orphan rewake", "hook type mismatch"],
     },
     {
+      label: "a hook matcher mismatch",
+      signals: { hookMatcherMismatch: true },
+      expected: ["hook matcher mismatch"],
+    },
+    {
+      label: "all three signals, hook matcher mismatch last",
+      signals: { hookMatcherMismatch: true, hookTypeMismatch: true, orphanRewake: true },
+      expected: ["orphan rewake", "hook type mismatch", "hook matcher mismatch"],
+    },
+    {
       label: "false signals",
-      signals: { hookTypeMismatch: false, orphanRewake: false },
+      signals: { hookMatcherMismatch: false, hookTypeMismatch: false, orphanRewake: false },
       expected: [],
     },
   ]) {
-    test(`SURF-05 / HTYP-01: names the reasons of ${label}`, () => {
+    test(`SURF-05 / HTYP-01 / HEVT-02: names the reasons of ${label}`, () => {
       // act
       const reasons = ledgerHookReasons(signals);
 

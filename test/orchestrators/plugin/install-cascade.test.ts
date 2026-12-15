@@ -419,6 +419,7 @@ test("a materialized member's outcome carries what its own ledger summary report
       unsupported: ["outputStyles"],
       orphanRewake: true,
       hookTypeMismatches: [{ event: "SessionStart", handlerType: "prompt", matcher: "" }],
+      hookMatcherMismatches: [{ event: "PostModelSwitch", matcher: "opus" }],
       pluginRoot: path.join(environment.cwd, "bar-root"),
       hooksValue: {
         PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "/bin/true" }] }],
@@ -469,6 +470,7 @@ test("a materialized member's outcome carries what its own ledger summary report
       unsupported: ["outputStyles"],
       orphanRewake: true,
       hookTypeMismatch: true,
+      hookMatcherMismatch: true,
       degradedKinds: ["command", "skill"],
       declaresAgents: true,
       declaresMcp: false,

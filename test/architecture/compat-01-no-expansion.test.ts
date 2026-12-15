@@ -707,9 +707,10 @@ test("COMPAT-01: the install outcome inherits exactly the signals installPlugin 
     unsupported: true,
     orphanRewake: true,
     hookTypeMismatch: true,
+    hookMatcherMismatch: true,
     degradedKinds: true,
   };
-  const expectedCount = 4;
+  const expectedCount = 5;
 
   // act
   // The gate is the object literal's TYPE; this runtime clause reports it. The
@@ -722,7 +723,7 @@ test("COMPAT-01: the install outcome inherits exactly the signals installPlugin 
   assert.strictEqual(
     actualCount,
     expectedCount,
-    "COMPAT-01 / WR-11: the install outcome carries exactly the four ledger signals installPlugin writes.",
+    "COMPAT-01 / WR-11: the install outcome carries exactly the five ledger signals installPlugin writes.",
   );
 });
 

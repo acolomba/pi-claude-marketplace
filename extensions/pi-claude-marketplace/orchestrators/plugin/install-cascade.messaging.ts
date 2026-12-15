@@ -20,6 +20,7 @@ import {
 } from "../../shared/redact-absolute-paths.ts";
 
 import { INSTALL_CONTEXT, withCloneNote } from "./install.messaging.ts";
+import { ledgerHookReasons } from "./shared.ts";
 
 import type { DependencyClosureResult } from "../../domain/dependency-closure.ts";
 import type { SoftDepStatus } from "../../platform/pi-api.ts";
@@ -133,7 +134,7 @@ export const CASCADE_CONTEXT = {
 /** One member the cascade materialized, as the row composer needs to read it. */
 export interface CascadeInstalledRow extends Pick<
   LedgerDegradationSignals,
-  "orphanRewake" | "hookTypeMismatch" | "degradedKinds"
+  "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
 > {
   readonly key: string;
   readonly version: string;
@@ -247,14 +248,7 @@ export function composeCascadeMemberRow(
     reasons.push("dependency current copy");
   }
 
-  if (member.orphanRewake === true) {
-    reasons.push("orphan rewake");
-  }
-
-  if (member.hookTypeMismatch === true) {
-    reasons.push("hook type mismatch");
-  }
-
+  reasons.push(...ledgerHookReasons(member));
   const malformed = malformedReasonsForKinds(member.degradedKinds);
   reasons.push(...malformed);
   const row: PluginInstalledMessage = {

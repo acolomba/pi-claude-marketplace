@@ -428,7 +428,7 @@ interface MemberConstraintOptions {
 /** One member the cascade itself materialized, in install order. */
 export interface CascadeMemberOutcome extends Pick<
   LedgerDegradationSignals,
-  "orphanRewake" | "hookTypeMismatch" | "degradedKinds"
+  "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
 > {
   readonly key: string;
   readonly name: string;
