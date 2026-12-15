@@ -115,7 +115,7 @@ Thirty-one events as documented in `extensions.md` (lifecycle overview plus the 
 | 22  | `context`                 | Before each LLM call                                                                       | Replace `messages` (deep copy provided)                                                 |
 | 23  | `before_provider_request` | Provider payload built, before HTTP request                                                | Return replacement payload (e.g. modify temperature, system instructions)               |
 | 24  | `after_provider_response` | HTTP response received, before stream consumed                                             | Inspect `status` + `headers`                                                            |
-| 25  | `model_select`            | Model changed via `/model`, `Ctrl+P`, or session restore                                   | Observation; `source` is `set`/`cycle`/`restore`                                        |
+| 25  | `model_select`            | Model changed via `/model` or `Ctrl+P`                                                     | Observation; `source` is `set`/`cycle`; Pi declares `restore` but never emits it        |
 | 26  | `thinking_level_select`   | Thinking level changed                                                                     | Observation                                                                             |
 | 27  | `tool_call`               | After `tool_execution_start`, before tool executes                                         | Mutate `event.input` in place; `{ block: true, reason? }`                               |
 | 28  | `tool_result`             | After tool finishes, before result message events                                          | Return partial patch `{ content?, details?, isError? }`; handlers chain like middleware |
@@ -172,11 +172,11 @@ This is the naive view -- what maps directly without any synthesis work inside t
 
 Note: earlier drafts split `Stop` across the ● and ◐ rows because the two plugin-author intents Claude wraps in the same event -- "observe that the agent stopped" and "veto the stop and feed back into the conversation" -- looked separable, with only the observe half mapping to the then-current `agent_end`. Both intents now ship: `Stop` is dispatched off `agent_settled` with full block-to-continue decision control, so it sits in the ● row (see [issue-103](issue-103-stop-stopfailure-promotion.md)). `StopFailure` -- earlier grouped in the ◐ row as an `after_provider_response` synthesis -- also now ships off `agent_settled`, classifying error/length endings from the settle-time `stopReason`, so it joins the ● row alongside `Stop`.
 
-## Pi events with no Claude analog
+## Pi events outside the cross-mapping
 
-These are surface area Pi gives extensions that has no equivalent in Claude Code's hook system. Out of scope for the bridge unless we want to expose them through a Pi-native extension to Claude plugin authors.
+These Pi events are not in the cross-mapping above. All but `model_select` have no equivalent in Claude Code's hook system, and they are out of scope for the bridge unless we want to expose them through a Pi-native extension to Claude plugin authors. The bridge runs `PostModelSwitch` on `model_select`.
 
-| Pi event                  | Why it has no Claude analog                                                                                                                                                       |
+| Pi event                  | Its Claude analog, or why it has none                                                                                                                                             |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `project_trust`           | Claude has a trust dialog but no hook to intercept the trust decision.                                                                                                            |
 | `resources_discover`      | Claude plugins declare components statically; there's no runtime path-contribution event.                                                                                         |
