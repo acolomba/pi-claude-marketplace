@@ -876,6 +876,8 @@ interface ResolvedHookFields {
   readonly lenientHooksFile?: true;
   /** HSRC-02 / D-RG2-02: carried by the stand-in of an unavailable plugin only. */
   readonly refusal?: string;
+  /** D-CF5-20: the marketplace entry's `hooks` is a path or an array. */
+  readonly hooksEntryFormRefused?: true;
 }
 
 /**
@@ -954,8 +956,6 @@ async function composeResolvedComponents(
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
     /** HTYP-01: carried by the materializable arms only. */
     readonly hookTypeMismatches?: MaterializablePlugin["hookTypeMismatches"];
-    /** D-CF5-20: carried by the materializable arms only. */
-    readonly hooksEntryFormRefused?: true;
     /** D-PG10-06: carried by the materializable arms only. */
     readonly declaredUserConfig?: UserConfigSchema;
   },
@@ -2368,7 +2368,8 @@ function asDeclaredList(raw: unknown): readonly unknown[] {
  * HSRC-05 / INFO-05: the hook fields of an unavailable plugin's stand-in. The
  * declared events of a plugin with nothing to install (D-NSC-01) give its
  * hooks line; any other unavailable plugin keeps the lenient file read. The
- * reason for a refused manifest hooks source rides along (HSRC-02).
+ * reason for a refused manifest hooks source (HSRC-02) and a refused entry
+ * hooks form (D-CF5-20) ride along.
  */
 function unavailableHookFields(resolved: ResolvedPluginUnavailable): ResolvedHookFields {
   return {
@@ -2376,6 +2377,9 @@ function unavailableHookFields(resolved: ResolvedPluginUnavailable): ResolvedHoo
       ? { lenientHooksFile: true }
       : { hooksDeclaredEvents: resolved.hooksDeclaredEvents }),
     ...(resolved.refusal !== undefined && { refusal: resolved.refusal }),
+    ...(resolved.hooksEntryFormRefused !== undefined && {
+      hooksEntryFormRefused: resolved.hooksEntryFormRefused,
+    }),
   };
 }
 
@@ -2882,6 +2886,9 @@ async function nonInstallablePathFacts(
       : {
           componentPaths: deriveLenientComponentPaths(entry, undefined),
           ...(resolved.refusal !== undefined && { refusal: resolved.refusal }),
+          ...(resolved.hooksEntryFormRefused !== undefined && {
+            hooksEntryFormRefused: resolved.hooksEntryFormRefused,
+          }),
         };
   try {
     const { notes } = await previewFileAdvisories(pluginName, pluginRoot, paths);

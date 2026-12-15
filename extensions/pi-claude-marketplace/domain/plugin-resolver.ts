@@ -138,14 +138,19 @@ function emptyResolution(): PartialResolution {
 
 // D-64-05: the minimal unavailable arm, for a structural defect or for a
 // plugin with nothing to install. Takes the notes and, for a plugin with
-// nothing to install, its declared hook events (HSRC-05), or Claude Code's
-// reason for a refused manifest hooks source (HSRC-02) or for conflicting
-// manifests (D-RG2-03); never spreads `pluginRoot` / component lists /
-// `componentPaths` / `mcpServers` so NFR-7 holds by construction.
+// nothing to install, its declared hook events (HSRC-05) and whether its
+// entry's hooks form is refused (D-CF5-20), or Claude Code's reason for a
+// refused hooks source (HSRC-02) or for conflicting manifests (D-RG2-03);
+// never spreads `pluginRoot` / component lists / `componentPaths` /
+// `mcpServers` so NFR-7 holds by construction.
 function unavailable(
   name: string,
   notes: string[],
-  extras?: { readonly hooksDeclaredEvents?: string[]; readonly refusal?: string },
+  extras?: {
+    readonly hooksDeclaredEvents?: string[];
+    readonly hooksEntryFormRefused?: true;
+    readonly refusal?: string;
+  },
 ): ResolvedPluginUnavailable {
   return {
     state: "unavailable",
@@ -154,6 +159,9 @@ function unavailable(
     notes,
     ...(extras?.hooksDeclaredEvents !== undefined && {
       hooksDeclaredEvents: extras.hooksDeclaredEvents,
+    }),
+    ...(extras?.hooksEntryFormRefused !== undefined && {
+      hooksEntryFormRefused: extras.hooksEntryFormRefused,
     }),
     ...(extras?.refusal !== undefined && { refusal: extras.refusal }),
   };
@@ -1029,7 +1037,14 @@ function decideResolution(
   }
 
   if (!hasSupportedComponent(partial)) {
-    return unavailable(name, unsupportedKindNotes(partial), partial);
+    return unavailable(name, unsupportedKindNotes(partial), {
+      ...(partial.hooksDeclaredEvents !== undefined && {
+        hooksDeclaredEvents: partial.hooksDeclaredEvents,
+      }),
+      ...(partial.hooksEntryFormRefused !== undefined && {
+        hooksEntryFormRefused: partial.hooksEntryFormRefused,
+      }),
+    });
   }
 
   return partiallyAvailable(name, pluginRoot, partial, metadata);

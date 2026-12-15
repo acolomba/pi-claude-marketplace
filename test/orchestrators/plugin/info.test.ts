@@ -11795,6 +11795,61 @@ test("HSRC-04 / D-CF5-20: info notes an entry hooks path after the workflow note
   });
 });
 
+test("D-NSC-01 / D-CF5-20: info notes an entry hooks path of a plugin with nothing else to install", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedEntryHooksPlugin(home, cwd, "./extra/hooks.json");
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ p v1.0.0 (unavailable) {unsupported hooks}",
+          ENTRY_HOOKS_FORM_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("RMV-04 / D-CF5-20: info notes an entry hooks path of an installed plugin that now has nothing else to install", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "p", source: "./p", version: "1.0.0", hooks: ["./extra/hooks.json"] }],
+      },
+      installed: { p: { version: "1.0.0", resources: { skills: [] } } },
+      installablePluginDirs: ["p"],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          ENTRY_HOOKS_FORM_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("D-CF5-20: info shows no entry-form note for an inline entry hooks object", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange

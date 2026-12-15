@@ -760,7 +760,7 @@ describe("resolveStrict", () => {
     });
   });
 
-  test("D-NSC-01 / D-CF5-20: an entry hooks path is never read, so a plugin with no other component resolves unavailable with contains hooks", async () => {
+  test("D-NSC-01 / D-CF5-20: an entry hooks path is never read, so a plugin with no other component resolves unavailable with contains hooks and the refused entry form", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
@@ -785,6 +785,7 @@ describe("resolveStrict", () => {
       installable: false,
       name: "p1",
       notes: ["contains hooks"],
+      hooksEntryFormRefused: true,
     });
   });
 

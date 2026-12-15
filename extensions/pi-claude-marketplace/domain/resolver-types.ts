@@ -264,6 +264,10 @@ type ResolvedPluginUnavailableSchema = Type.TObject<{
   // source it refuses, or for conflicting manifests, which info shows as the
   // first note. Never saved.
   refusal: Type.TOptional<Type.TString>;
+  // D-CF5-20 / D-NSC-01: the marketplace entry's `hooks` is a path or an
+  // array, which is not read, so info explains the forms an entry accepts.
+  // Never saved.
+  hooksEntryFormRefused: Type.TOptional<Type.TLiteral<true>>;
 }>;
 
 /** Type-only schema for the exact three-arm resolver result union. */

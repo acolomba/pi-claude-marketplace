@@ -333,6 +333,32 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-CF5-20 / D-NSC-01: an entry `hooks` path on a plugin with nothing
+    // else to install. Free text: the reason stays `unsupported hooks`.
+    "unavailable-with-entry-hooks-form-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "unavailable",
+          name: "hook-kit",
+          version: "1.0.0",
+          description: "Adds a guard to each prompt.",
+          reasons: ["unsupported hooks"],
+          notes: [
+            "hooks: the file-path and array forms are not yet supported in a marketplace entry. " +
+              "Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), " +
+              "or inline them here as an object mapping hook event names to matcher arrays.",
+          ],
+          componentsResolved: true,
+          components: {},
+        },
+      },
+    },
+
     // D-RG2-03: an entry with `strict: false` that declares components beside
     // a plugin.json. Free text: the reason stays `invalid manifest`.
     "unavailable-with-conflicting-manifests-note": {

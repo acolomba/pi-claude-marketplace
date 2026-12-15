@@ -550,6 +550,37 @@ Feature: Hook sources
       | plugin version                 | 1.0.0                                                                                                                                                                                                                                   |
       | severity                       | info                                                                                                                                                                                                                                    |
 
+  Scenario: Info on a plugin whose only hooks are a file its marketplace entry names shows the forms an entry accepts
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0", "hooks": "./extra/hooks.json" }]
+      }
+      """
+    Given the marketplace "fixtures" has the file "plugins/demo/extra/hooks.json" at its root with this text:
+      """
+      { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "echo x" }] }] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                                                                                                                             |
+      | marketplace details autoupdate | false                                                                                                                                                                                                                                   |
+      | marketplace name               | fixtures                                                                                                                                                                                                                                |
+      | marketplace scope              | project                                                                                                                                                                                                                                 |
+      | needs reload                   | false                                                                                                                                                                                                                                   |
+      | plugin components resolved     | true                                                                                                                                                                                                                                    |
+      | plugin id                      | demo@fixtures                                                                                                                                                                                                                           |
+      | plugin name                    | demo                                                                                                                                                                                                                                    |
+      | plugin notes                   | hooks: the file-path and array forms are not yet supported in a marketplace entry. Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), or inline them here as an object mapping hook event names to matcher arrays. |
+      | plugin reasons                 | unsupported hooks                                                                                                                                                                                                                       |
+      | plugin status                  | unavailable                                                                                                                                                                                                                             |
+      | plugin version                 | 1.0.0                                                                                                                                                                                                                                   |
+      | severity                       | info                                                                                                                                                                                                                                    |
+
   Scenario: Installing a plugin whose marketplace entry names a hooks file without --partial fails as partially available
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

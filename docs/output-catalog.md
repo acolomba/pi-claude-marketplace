@@ -3392,6 +3392,19 @@ The plugin is not installed, and its marketplace entry gives `hooks` as a file p
     note: hooks: the file-path and array forms are not yet supported in a marketplace entry. Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), or inline them here as an object mapping hook event names to matcher arrays.
 ```
 
+### Info -- a marketplace entry hooks form on a plugin with nothing else to install (D-CF5-20, D-NSC-01)
+
+The plugin is not installed, its marketplace entry gives `hooks` as a file path or an array, and the plugin has no other component that Pi installs. This extension reads no file that the entry names, so the plugin has nothing to install. The row shows `(unavailable)` with the `{unsupported hooks}` reason, and `--partial` does not help (D-NSC-01). The `note:` line gives Claude Code's sentence, which names the forms an entry accepts. A `note:` line adds no reason and no reload hint, and the row stays severity `info`. `info` reads only the plugin's own files, so it uses no network.
+
+<!-- catalog-state: unavailable-with-entry-hooks-form-note -->
+
+```text
+● community-mp [user] <no autoupdate>
+  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}
+    Adds a guard to each prompt.
+    note: hooks: the file-path and array forms are not yet supported in a marketplace entry. Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), or inline them here as an object mapping hook event names to matcher arrays.
+```
+
 ### Info -- a marketplace entry that conflicts with plugin.json (D-RG2-03)
 
 The plugin is not installed. Its marketplace entry sets `strict: false` and holds one of the keys `hooks`, `commands`, `agents`, `skills`, `outputStyles`, or `themes`, and the plugin also has a `plugin.json`. Claude Code refuses such a plugin, whatever value the entry gives the key, so no component of it installs and no hook of it runs. The row shows `(unavailable)` with the `{invalid manifest}` reason. The `note:` line gives Claude Code's sentence with the plugin's name. A `note:` line adds no reason and no reload hint, and the row stays severity `info`. `info` reads only the marketplace's catalog and the plugin's own files, so it uses no network.
