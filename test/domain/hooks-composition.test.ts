@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -434,6 +434,53 @@ for (const raw of ["./hooks/hooks.json", "hooks/../hooks/hooks.json"]) {
     ]);
   });
 }
+
+test("D-CF5-27: skips a manifest path to hooks/hooks.json that is a symbolic link inside the plugin", async (t) => {
+  // arrange
+  const pluginRoot = await mkdtemp(path.join(os.tmpdir(), "hooks-composition-standard-link-"));
+  t.after(() => rm(pluginRoot, { recursive: true, force: true }));
+  const standardPath = path.join(pluginRoot, "hooks", "hooks.json");
+  await mkdir(path.dirname(standardPath));
+  await writeFile(path.join(pluginRoot, "real.json"), "");
+  await symlink(path.join(pluginRoot, "real.json"), standardPath);
+  const files = fileTree({ [standardPath]: wrapped({ Stop: [commandGroup("echo f")] }) });
+
+  // act
+  const composed = await composeHooks(
+    { pluginRoot, pluginName: "alpha", entry: {}, manifest: { hooks: "./hooks/hooks.json" } },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(composed, {
+    ok: true,
+    value: { Stop: [commandGroup("echo f")] },
+    dropped: [],
+    mismatched: [],
+    declaredEvents: ["Stop"],
+    declaresModule: false,
+    namedFiles: [],
+  });
+  assert.deepStrictEqual(files.reads, [standardPath]);
+});
+
+test("D-CF5-27 / NFR-10: refuses an absolute manifest path even when it names hooks/hooks.json", async () => {
+  // arrange
+  const files = fileTree({ [STANDARD_FILE]: wrapped({ Stop: [commandGroup("echo f")] }) });
+
+  // act
+  const composed = await composeHooks(
+    { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: { hooks: STANDARD_FILE } },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(composed, {
+    ok: false,
+    note: `malformed hooks.json: Path escapes plugin directory: ${STANDARD_FILE} (hooks)`,
+    refusal: `Path escapes plugin directory: ${STANDARD_FILE} (hooks)`,
+  });
+});
 
 test("HSRC-02: loads a file that the manifest names twice once, with a debug line", async () => {
   // arrange

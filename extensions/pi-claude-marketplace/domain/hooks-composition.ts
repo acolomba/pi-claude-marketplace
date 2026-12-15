@@ -161,9 +161,13 @@ async function containedNamedPath(
 }
 
 // D-CF5-27: the standard file loads on its own, so a manifest path to it adds
-// nothing.
-function namesStandardFile(context: ComposeContext, raw: string, absolutePath: string): boolean {
-  if (absolutePath !== context.standardPath) {
+// nothing. The check reads the path as written, before the containment check,
+// so a `hooks/` directory or `hooks/hooks.json` that is a symbolic link inside
+// the plugin loads as it does when no manifest path names it. An absolute path
+// is never the standard file: it fails the containment check, as Claude Code
+// refuses it.
+function namesStandardFile(context: ComposeContext, raw: string): boolean {
+  if (path.isAbsolute(raw) || path.resolve(context.pluginRoot, raw) !== context.standardPath) {
     return false;
   }
 
@@ -211,20 +215,19 @@ async function loadNamedFile(
 }
 
 async function namedFileElement(context: ComposeContext, raw: string): Promise<ElementOutcome> {
+  if (namesStandardFile(context, raw)) {
+    return { ok: true };
+  }
+
   const contained = await containedNamedPath(context, raw);
   if (!contained.ok) {
     return contained;
   }
 
   const { absolutePath } = contained;
-  if (
-    namesStandardFile(context, raw, absolutePath) ||
-    namesLoadedFile(context, raw, absolutePath)
-  ) {
-    return { ok: true };
-  }
-
-  return loadNamedFile(context, raw, absolutePath);
+  return namesLoadedFile(context, raw, absolutePath)
+    ? { ok: true }
+    : loadNamedFile(context, raw, absolutePath);
 }
 
 // `undefined`, `null`, and `""` declare nothing. A string is a path, and any

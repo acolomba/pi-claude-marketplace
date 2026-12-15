@@ -617,7 +617,7 @@ Nothing removes a duplicate hook when the sources merge. The run-time dedupe sta
 
 If the plugin has no `plugin.json`, the entry is the manifest. When the entry's object names an event, the entry's hooks are the plugin's hooks, and the hooks of `hooks/hooks.json` do not run. The bridge still reads and checks `hooks/hooks.json`, so a broken file still counts. When the entry has no `hooks`, or `hooks: {}`, the hooks of `hooks/hooks.json` run.
 
-An inline object is the event map itself, with no `hooks` wrapper. A file that a path names must hold the `hooks` wrapper, as `hooks/hooks.json` does, and it can hold `description` and `modules` beside it. A path must stay inside the plugin root, as every component path must. A manifest path that names `hooks/hooks.json` is skipped, because that file loads on its own (D-CF5-27). Another file that the manifest names twice loads once. In both cases a debug line holds Claude Code's text, and the plugin stays installable.
+An inline object is the event map itself, with no `hooks` wrapper. A file that a path names must hold the `hooks` wrapper, as `hooks/hooks.json` does, and it can hold `description` and `modules` beside it. A path must stay inside the plugin root, as every component path must. A manifest path that names `hooks/hooks.json` is skipped, because that file loads on its own (D-CF5-27). The path is compared as written, so the skip holds when `hooks/hooks.json` or the `hooks` folder is a symbolic link inside the plugin. Another file that the manifest names twice loads once. In both cases a debug line holds Claude Code's text, and the plugin stays installable.
 
 Each of these makes the plugin `(unavailable)` with `{unsupported hooks}`, and no hook of it runs (D-RG2-02):
 
