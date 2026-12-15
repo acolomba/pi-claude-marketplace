@@ -282,8 +282,8 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
     },
 
     // D-RG3-02: one note for each distinct PostModelSwitch matcher that matches
-    // no Claude Code model name. The hook is staged, so the hooks line keeps its
-    // matcher. Free text: an empty brace and `info` severity.
+    // no Claude Code model name. The hook is staged, so the hooks line lists its
+    // event. Free text: an empty brace and `info` severity.
     "available-with-hook-matcher-mismatch-note": {
       pi: piWithBothLoaded(),
       message: {
@@ -302,7 +302,7 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           ],
           componentsResolved: true,
           components: {
-            hooks: [{ event: "PostModelSwitch", matcher: "opus" }],
+            hooks: [{ event: "PostModelSwitch" }],
           },
         },
       },

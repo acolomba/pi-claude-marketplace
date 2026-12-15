@@ -142,7 +142,11 @@ import {
 } from "./info.messaging.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { mcpDependencyOf, recordMcpDependency } from "./mcp-verdict.ts";
-import { hookTypeMismatchText, resolveDeclaredPluginVersion } from "./shared.ts";
+import {
+  hookMatcherMismatchText,
+  hookTypeMismatchText,
+  resolveDeclaredPluginVersion,
+} from "./shared.ts";
 
 import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
 import type {
@@ -976,6 +980,8 @@ async function composeResolvedComponents(
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
     /** HTYP-01: carried by the materializable arms only. */
     readonly hookTypeMismatches?: MaterializablePlugin["hookTypeMismatches"];
+    /** HEVT-02: carried by the materializable arms only. */
+    readonly hookMatcherMismatches?: MaterializablePlugin["hookMatcherMismatches"];
     /** D-PG10-06: carried by the materializable arms only. */
     readonly declaredUserConfig?: UserConfigSchema;
   },
@@ -1097,6 +1103,7 @@ async function previewFileAdvisories(
     };
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
     readonly hookTypeMismatches?: MaterializablePlugin["hookTypeMismatches"];
+    readonly hookMatcherMismatches?: MaterializablePlugin["hookMatcherMismatches"];
     readonly hooksEntryFormRefused?: true;
     readonly refusal?: string;
   },
@@ -1121,8 +1128,26 @@ async function previewFileAdvisories(
       ...workflowNotes,
       ...(resolved.hooksEntryFormRefused === true ? [ENTRY_HOOKS_FORM_NOTE] : []),
       ...(resolved.hookTypeMismatches ?? []).map((hook) => hookTypeMismatchText(hook)),
+      ...distinctMatchers(resolved.hookMatcherMismatches).map((hook) =>
+        hookMatcherMismatchText(hook),
+      ),
     ],
   };
+}
+
+/**
+ * HEVT-02 / D-RG3-02: the first hook of each distinct matcher, in declaration
+ * order, so a matcher gets one note however many hooks it holds.
+ */
+function distinctMatchers(
+  hooks: MaterializablePlugin["hookMatcherMismatches"],
+): NonNullable<MaterializablePlugin["hookMatcherMismatches"]> {
+  const seen = new Set<string>();
+  return (hooks ?? []).filter((hook) => {
+    const first = !seen.has(hook.matcher);
+    seen.add(hook.matcher);
+    return first;
+  });
 }
 
 /**

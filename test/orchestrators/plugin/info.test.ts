@@ -11788,12 +11788,15 @@ const SESSION_START_STARTUP_PROMPT_NOTE =
   '    note: hook on SessionStart (matcher "startup") of type "prompt" will not run: ' +
   "Claude Code does not run prompt hooks on SessionStart";
 
-/** Seeds the not-installed path plugin `p` of the marketplace `mp` with `hooks`. */
+/**
+ * Seeds the not-installed path plugin `p` of the marketplace `mp` with `hooks`
+ * and returns the marketplace root.
+ */
 async function seedAvailableHooksPlugin(
   home: string,
   cwd: string,
   hooks: Record<string, unknown>,
-): Promise<void> {
+): Promise<string> {
   const mpRoot = await seedPathMarketplace({
     scope: "user",
     scopeRoot: path.join(home, ".pi", "agent"),
@@ -11803,6 +11806,7 @@ async function seedAvailableHooksPlugin(
     installablePluginDirs: ["p"],
   });
   await seedPluginFile(mpRoot, "p", "hooks/hooks.json", JSON.stringify({ hooks }));
+  return mpRoot;
 }
 
 test("HTYP-01: info on an available plugin notes its prompt hook on SessionStart", async () => {
@@ -11849,6 +11853,130 @@ test("HTYP-01: info names the matcher of a mismatched hook that has one", async 
           "    hooks:",
           "      SessionStart",
           SESSION_START_STARTUP_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+const SWITCH_HANDLER = { type: "command", command: "echo switch" };
+
+function matcherMismatchNote(matcher: string): string {
+  return (
+    `    note: hook on PostModelSwitch (matcher "${matcher}") matches no Claude Code model ` +
+    "name: it runs only for a model that Claude Code has no name for"
+  );
+}
+
+for (const { title, hooks, hooksLines, notes } of [
+  {
+    title: "shows one note for a matcher whose group holds two hooks",
+    hooks: {
+      PostModelSwitch: [{ matcher: "opus", hooks: [SWITCH_HANDLER, SWITCH_HANDLER] }],
+    },
+    hooksLines: ["      PostModelSwitch"],
+    notes: [matcherMismatchNote("opus")],
+  },
+  {
+    title: "shows one note for two groups under the same matcher",
+    hooks: {
+      PostModelSwitch: [
+        { matcher: "opus", hooks: [SWITCH_HANDLER] },
+        { matcher: "claude-opus-4-6", hooks: [SWITCH_HANDLER] },
+        { matcher: "opus", hooks: [SWITCH_HANDLER] },
+      ],
+    },
+    hooksLines: ["      PostModelSwitch", "      PostModelSwitch", "      PostModelSwitch"],
+    notes: [matcherMismatchNote("opus")],
+  },
+  {
+    title: "shows one note for each of two matchers in declaration order",
+    hooks: {
+      PostModelSwitch: [
+        { matcher: "sonnet", hooks: [SWITCH_HANDLER] },
+        { matcher: "opus", hooks: [SWITCH_HANDLER] },
+      ],
+    },
+    hooksLines: ["      PostModelSwitch", "      PostModelSwitch"],
+    notes: [matcherMismatchNote("sonnet"), matcherMismatchNote("opus")],
+  },
+  {
+    title: "puts the matcher note after the hook type mismatch note",
+    hooks: {
+      PostModelSwitch: [{ matcher: "opus", hooks: [SWITCH_HANDLER] }],
+      SessionStart: [{ hooks: [PROMPT_HANDLER] }],
+    },
+    hooksLines: ["      PostModelSwitch"],
+    notes: [SESSION_START_PROMPT_NOTE, matcherMismatchNote("opus")],
+  },
+  {
+    title: "names a matcher that is not a valid regular expression as such",
+    hooks: { PostModelSwitch: [{ matcher: "claude-(opus", hooks: [SWITCH_HANDLER] }] },
+    hooksLines: ["      PostModelSwitch"],
+    notes: [
+      '    note: hook on PostModelSwitch (matcher "claude-(opus") is not a valid regular ' +
+        "expression and matches no Claude Code model name: it runs only for a model that " +
+        "Claude Code has no name for",
+    ],
+  },
+  {
+    title: "escapes a line break and an escape character in the matcher",
+    hooks: { PostModelSwitch: [{ matcher: "op\nus\u001b", hooks: [SWITCH_HANDLER] }] },
+    hooksLines: ["      PostModelSwitch"],
+    notes: [matcherMismatchNote(String.raw`op\u{a}us\u{1b}`)],
+  },
+]) {
+  test(`HEVT-02 / D-RG3-02: info ${title}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedAvailableHooksPlugin(home, cwd, hooks);
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            "  ○ p v1.0.0 (available)",
+            "    hooks:",
+            ...hooksLines,
+            ...notes,
+          ].join("\n"),
+        },
+      ]);
+    });
+  });
+}
+
+test("HEVT-02 / D-RG3-02: info shows one note for a matcher that two hooks sources share", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const group = { matcher: "opus", hooks: [SWITCH_HANDLER] };
+    const mpRoot = await seedAvailableHooksPlugin(home, cwd, { PostModelSwitch: [group] });
+    await seedPluginFile(
+      mpRoot,
+      "p",
+      ".claude-plugin/plugin.json",
+      JSON.stringify({ name: "p", hooks: { PostModelSwitch: [group] } }),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      PostModelSwitch",
+          "      PostModelSwitch",
+          matcherMismatchNote("opus"),
         ].join("\n"),
       },
     ]);

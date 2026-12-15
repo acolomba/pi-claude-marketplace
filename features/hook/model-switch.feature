@@ -486,3 +486,68 @@ Feature: Hook model switch
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | hook matcher mismatch | project | 1.0.0   |
+
+  Scenario: Info on a plugin with a PostModelSwitch matcher that matches no Claude Code model name shows one note for the matcher
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "PostModelSwitch": [
+            {
+              "matcher": "opus",
+              "hooks": [{ "type": "command", "command": "true" }, { "type": "command", "command": "echo second" }]
+            }
+          ]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                           |
+      | marketplace details autoupdate | false                                                                                                                                 |
+      | marketplace name               | fixtures                                                                                                                              |
+      | marketplace scope              | project                                                                                                                               |
+      | needs reload                   | false                                                                                                                                 |
+      | plugin components hooks        | [{"event":"PostModelSwitch"}]                                                                                                         |
+      | plugin components resolved     | true                                                                                                                                  |
+      | plugin components skills       | demo-skill                                                                                                                            |
+      | plugin id                      | demo@fixtures                                                                                                                         |
+      | plugin name                    | demo                                                                                                                                  |
+      | plugin notes                   | hook on PostModelSwitch (matcher "opus") matches no Claude Code model name: it runs only for a model that Claude Code has no name for |
+      | plugin reasons                 |                                                                                                                                       |
+      | plugin status                  | available                                                                                                                             |
+      | plugin version                 | 1.0.0                                                                                                                                 |
+      | severity                       | info                                                                                                                                  |
+
+  Scenario: Info on a plugin whose PostModelSwitch matcher is not a valid regular expression names the pattern in a note
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "PostModelSwitch": [{ "matcher": "claude-(opus", "hooks": [{ "type": "command", "command": "true" }] }] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                                                                         |
+      | marketplace details autoupdate | false                                                                                                                                                                               |
+      | marketplace name               | fixtures                                                                                                                                                                            |
+      | marketplace scope              | project                                                                                                                                                                             |
+      | needs reload                   | false                                                                                                                                                                               |
+      | plugin components hooks        | [{"event":"PostModelSwitch"}]                                                                                                                                                       |
+      | plugin components resolved     | true                                                                                                                                                                                |
+      | plugin components skills       | demo-skill                                                                                                                                                                          |
+      | plugin id                      | demo@fixtures                                                                                                                                                                       |
+      | plugin name                    | demo                                                                                                                                                                                |
+      | plugin notes                   | hook on PostModelSwitch (matcher "claude-(opus") is not a valid regular expression and matches no Claude Code model name: it runs only for a model that Claude Code has no name for |
+      | plugin reasons                 |                                                                                                                                                                                     |
+      | plugin status                  | available                                                                                                                                                                           |
+      | plugin version                 | 1.0.0                                                                                                                                                                               |
+      | severity                       | info                                                                                                                                                                                |

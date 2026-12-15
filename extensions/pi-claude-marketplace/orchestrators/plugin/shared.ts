@@ -222,7 +222,7 @@ export function logHookTypeMismatches(
  * `info` note never word it differently. A matcher that does not compile is
  * named as such.
  */
-function hookMatcherMismatchText(
+export function hookMatcherMismatchText(
   hook: NonNullable<MaterializablePlugin["hookMatcherMismatches"]>[number],
 ): string {
   const invalid =

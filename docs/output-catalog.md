@@ -3379,7 +3379,7 @@ The plugin is not installed, and its hooks file declares a hook whose handler ty
 
 ### Info -- a PostModelSwitch matcher that matches no Claude Code model name (D-RG3-02)
 
-The plugin is not installed, and its hooks file declares a `PostModelSwitch` hook under a matcher that matches no Claude Code model name, such as `opus`. The hook is staged, so the `hooks:` line lists it with its matcher. It runs only for a model that Claude Code has no name for. The row shows one `note:` line for each distinct matcher, however many hooks its group holds, after the hook type mismatch notes. A `note:` line adds no reason and no reload hint, and the row stays severity `info`. `info` reads only the plugin's own files to find these matchers, so it uses no network.
+The plugin is not installed, and its hooks file declares a `PostModelSwitch` hook under a matcher that matches no Claude Code model name, such as `opus`. The hook is staged, so the `hooks:` line lists its event. It runs only for a model that Claude Code has no name for. The row shows one `note:` line for each distinct matcher, however many hooks its group holds, after the hook type mismatch notes. A `note:` line adds no reason and no reload hint, and the row stays severity `info`. `info` reads only the plugin's own files to find these matchers, so it uses no network.
 
 <!-- catalog-state: available-with-hook-matcher-mismatch-note -->
 
@@ -3388,7 +3388,7 @@ The plugin is not installed, and its hooks file declares a `PostModelSwitch` hoo
   ○ model-watch v0.5.0 (available)
     Logs each model switch.
     hooks:
-      PostModelSwitch(opus)
+      PostModelSwitch
     note: hook on PostModelSwitch (matcher "opus") matches no Claude Code model name: it runs only for a model that Claude Code has no name for
 ```
 

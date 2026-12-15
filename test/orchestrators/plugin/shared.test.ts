@@ -28,6 +28,7 @@ import {
   keepLocalLayerTargets,
   loadTargetLayers,
   localOnlyMarketplaceRefusal,
+  hookMatcherMismatchText,
   hookTypeMismatchText,
   ledgerHookReasons,
   logHookMatcherMismatches,
@@ -3863,35 +3864,6 @@ describe("logHookMatcherMismatches", () => {
     ]);
   });
 
-  test("HEVT-02: names a matcher that is not a valid regular expression as such", (t) => {
-    // arrange
-    const lines = captureDebugLines(t);
-
-    // act
-    logHookMatcherMismatches("demo", [{ event: "PostModelSwitch", matcher: "claude-(opus" }]);
-
-    // assert
-    assert.deepStrictEqual(lines, [
-      '[hooks] demo: hook on PostModelSwitch (matcher "claude-(opus") is not a valid regular ' +
-        "expression and matches no Claude Code model name: it runs only for a model that " +
-        "Claude Code has no name for",
-    ]);
-  });
-
-  test("HEVT-02: escapes a line break and an escape character in the matcher", (t) => {
-    // arrange
-    const lines = captureDebugLines(t);
-
-    // act
-    logHookMatcherMismatches("demo", [{ event: "PostModelSwitch", matcher: "op\nus\u001b" }]);
-
-    // assert
-    assert.deepStrictEqual(lines, [
-      String.raw`[hooks] demo: hook on PostModelSwitch (matcher "op\u{a}us\u{1b}") matches no ` +
-        "Claude Code model name: it runs only for a model that Claude Code has no name for",
-    ]);
-  });
-
   test("HEVT-02: writes one line per hook in declaration order", (t) => {
     // arrange
     const lines = captureDebugLines(t);
@@ -3926,6 +3898,33 @@ describe("logHookMatcherMismatches", () => {
       assert.deepStrictEqual(lines, []);
     });
   }
+});
+
+describe("hookMatcherMismatchText", () => {
+  test("HEVT-02: names a matcher that is not a valid regular expression as such", () => {
+    // act
+    const text = hookMatcherMismatchText({ event: "PostModelSwitch", matcher: "claude-(opus" });
+
+    // assert
+    assert.strictEqual(
+      text,
+      'hook on PostModelSwitch (matcher "claude-(opus") is not a valid regular expression ' +
+        "and matches no Claude Code model name: it runs only for a model that Claude Code " +
+        "has no name for",
+    );
+  });
+
+  test("HEVT-02: escapes a line break and an escape character in the matcher", () => {
+    // act
+    const text = hookMatcherMismatchText({ event: "PostModelSwitch", matcher: "op\nus\u001b" });
+
+    // assert
+    assert.strictEqual(
+      text,
+      String.raw`hook on PostModelSwitch (matcher "op\u{a}us\u{1b}") matches no Claude Code ` +
+        "model name: it runs only for a model that Claude Code has no name for",
+    );
+  });
 });
 
 describe("hookTypeMismatchText", () => {
