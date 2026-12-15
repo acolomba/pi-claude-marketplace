@@ -1281,6 +1281,66 @@ test("SMF-02 / D-PS-11: a marketplace-name match sorts below a description match
   verifyBoundary();
 });
 
+for (const { title, records, message, expectedPicks } of [
+  {
+    title: "a plugin name in two marketplaces is selected only where the marketplace name matches",
+    records: [
+      {
+        pluginScope: "user",
+        mpName: "reviewers",
+        manifest: catalog("reviewers", [{ name: "deploy" }]),
+        rows: [available("deploy")],
+      },
+      {
+        pluginScope: "user",
+        mpName: "tools",
+        manifest: catalog("tools", [{ name: "deploy" }]),
+        rows: [available("deploy")],
+      },
+    ],
+    message: "○ deploy@reviewers [user] v1.0.0 (available)\n\nPlugin search: 1 matched",
+    expectedPicks: [
+      [new Set(), new Set()],
+      [new Set(["deploy"]), new Set()],
+    ],
+  },
+  {
+    title: "an installed plugin that its catalog dropped matches by its marketplace name",
+    records: [
+      {
+        pluginScope: "user",
+        mpName: "reviewers",
+        manifest: catalog("reviewers", []),
+        installed: ["deploy"],
+        rows: [installed("deploy")],
+      },
+    ],
+    message:
+      "● deploy@reviewers [user] v1.0.0 (installed) {not in manifest}\n\nPlugin search: 1 matched",
+    expectedPicks: [[new Set()], [new Set(["deploy"])]],
+  },
+] satisfies {
+  title: string;
+  records: SeededRecord[];
+  message: string;
+  expectedPicks: ReadonlySet<string>[][];
+}[]) {
+  test(`SMF-02 / D-PS-11: ${title}`, async () => {
+    // arrange
+    const { loadRows, picks } = createRowSource(records);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
+
+    // act
+    await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
+
+    // assert
+    assert.deepStrictEqual(notifications, [{ message }]);
+    assert.deepStrictEqual(picks, expectedPicks);
+    verifyBoundary();
+  });
+}
+
 test("SRCH-10 / SCAN-01: with --installed alone, ranks only the installed plugins and cuts them to the limit", async () => {
   // arrange
   const installedNames = reviewNames(30);

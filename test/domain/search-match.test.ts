@@ -514,6 +514,30 @@ describe("rankMatch", () => {
       },
       rank: { nameMatches: 0, wholeWordMatches: 0, pluginFieldMatches: 0 },
     },
+    {
+      label:
+        "a term inside a description word and the marketplace name ranks as a description match",
+      terms: ["review"],
+      fields: {
+        name: "deploy",
+        displayName: undefined,
+        description: "Reviewer tool",
+        marketplace: "reviewers",
+      },
+      rank: { nameMatches: 0, wholeWordMatches: 0, pluginFieldMatches: 1 },
+    },
+    {
+      label:
+        "a whole word of the description that the marketplace name also holds keeps its whole-word credit",
+      terms: ["review"],
+      fields: {
+        name: "deploy",
+        displayName: undefined,
+        description: "Review tool",
+        marketplace: "reviewers",
+      },
+      rank: { nameMatches: 0, wholeWordMatches: 1, pluginFieldMatches: 1 },
+    },
   ] satisfies {
     label: string;
     terms: string[];
