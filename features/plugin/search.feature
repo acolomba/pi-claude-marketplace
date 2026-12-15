@@ -291,6 +291,41 @@ Feature: Plugin search
       Plugin search: 3 matched
       """
 
+  Scenario: Of two entries with one name and one description, a match through the display name of the second shows and counts both (SMF-01)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | alpha  | 1.0.0   |
+      | deploy | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "deploy", "source": "./plugins/deploy", "version": "1.0.0", "description": "Ships builds", "displayName": "Deployer" },
+          { "name": "deploy", "source": "./plugins/deploy", "version": "1.0.0", "description": "Ships builds", "displayName": "Review Deployer" },
+          { "name": "alpha", "source": "./plugins/alpha", "version": "1.0.0", "description": "Code review" }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search review"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 3             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id           | name   | status    | reasons | scope | version | description  |
+      | tools       | deploy@tools | deploy | available |         | user  | 1.0.0   | Ships builds |
+      | tools       | deploy@tools | deploy | available |         | user  | 1.0.0   | Ships builds |
+      | tools       | alpha@tools  | alpha  | available |         | user  | 1.0.0   | Code review  |
+
   Scenario: A term matches the marketplace name, which ranks below a description match (SMF-02)
     Given the marketplace "reviewers" is published as a dir source
     Given the marketplace "reviewers" offers these plugins:

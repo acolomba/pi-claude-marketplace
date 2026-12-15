@@ -9,8 +9,8 @@
 // catalog itself (D-PS-10) and composes no row. The second composes the rows
 // of the chosen hits: only the rows shown when the filters do not depend on
 // plugin files, else every match (SRCH-09, SRCH-10). Each composed row is
-// ranked again by its own name and description, its candidate's display name,
-// and its marketplace name.
+// ranked again by its own name and description, the display names recorded
+// under its key, and its marketplace name.
 //
 // NFR-5 / D-PS-03: read-only and network-free, and it writes no file. This
 // module names no git surface, so BLOCK F in `eslint.config.js` lints it like
@@ -84,6 +84,65 @@ function selectionKey(scope: Scope, mpName: string): string {
   return JSON.stringify([scope, mpName]);
 }
 
+/** SMF-01: the display names of the candidates of each key (`displayNameKey`). */
+type DisplayNames = Map<string, Set<string>>;
+
+/** SMF-01: the key of a candidate's display names. */
+function displayNameKey(
+  scope: Scope,
+  mpName: string,
+  name: string,
+  description: string | undefined,
+): string {
+  return JSON.stringify([scope, mpName, name, description]);
+}
+
+/**
+ * SMF-01: records the display name of each candidate of one call that has
+ * one. A composed row carries no display name, so the search finds a row's
+ * display names by its scope, marketplace, name, and description. Two catalog
+ * entries that share all four share their display names.
+ */
+function recordDisplayNames(displayNames: DisplayNames, input: SelectInput): void {
+  for (const candidate of input.candidates) {
+    if (candidate.displayName !== undefined) {
+      const key = displayNameKey(
+        input.pluginScope,
+        input.mpName,
+        candidate.name,
+        candidate.description,
+      );
+      displayNames.set(key, (displayNames.get(key) ?? new Set()).add(candidate.displayName));
+    }
+  }
+}
+
+/**
+ * SRCH-02 / SMF-01: the best hit of one plugin, ranked with each display name
+ * recorded under its key, or undefined when it does not match. Both passes
+ * rank this way, so two entries that share a key match, and rank, alike.
+ */
+function bestHit(
+  terms: readonly string[],
+  plugin: { readonly name: string; readonly description?: string | undefined },
+  marketplace: string,
+  scope: Scope,
+  displayNames: DisplayNames,
+): SearchHit | undefined {
+  const { name, description } = plugin;
+  const key = displayNameKey(scope, marketplace, name, description);
+  let best: SearchHit | undefined;
+  for (const displayName of displayNames.get(key) ?? [undefined]) {
+    const rank = rankMatch(terms, { name, displayName, description, marketplace });
+    const hit = rank === undefined ? undefined : { name, marketplace, scope, rank };
+    if (hit !== undefined && (best === undefined || compareSearchHits(hit, best) < 0)) {
+      best = hit;
+    }
+  }
+
+  return best;
+}
+
 /**
  * SRCH-02 / SRCH-05: the hits among one call's candidates, the installed ones
  * first. An installed candidate with no catalog entry matches by its name and
@@ -93,6 +152,7 @@ function candidateHits(
   opts: SearchPluginsOptions,
   mode: SearchMode,
   input: SelectInput,
+  displayNames: DisplayNames,
 ): readonly SearchHit[] {
   if (opts.scope !== undefined && opts.scope !== input.pluginScope) {
     return [];
@@ -103,38 +163,41 @@ function candidateHits(
     ...(mode.rankNotInstalled ? input.candidates.filter((candidate) => !candidate.installed) : []),
   ];
   return ranked.flatMap((candidate) => {
-    const rank = rankMatch(opts.terms, {
-      name: candidate.name,
-      displayName: candidate.displayName,
-      description: candidate.description,
-      marketplace: input.mpName,
-    });
-    return rank === undefined
-      ? []
-      : [{ name: candidate.name, marketplace: input.mpName, scope: input.pluginScope, rank }];
+    const hit = bestHit(opts.terms, candidate, input.mpName, input.pluginScope, displayNames);
+    return hit === undefined ? [] : [hit];
   });
 }
 
-/** The first pass: every hit of every call, and no row composed. */
+/**
+ * The first pass: every hit of every call, and no row composed. It ranks once
+ * the row source has named every candidate, so each hit sees every display
+ * name recorded under its key.
+ */
 async function rankAllCandidates(
   loadRows: typeof loadPluginListPayload,
   opts: SearchPluginsOptions,
   mode: SearchMode,
   base: RowSourceOptions,
 ): Promise<{ readonly hits: readonly SearchHit[]; readonly failed: readonly SearchBlock[] }> {
-  const hits: SearchHit[] = [];
+  const calls: SelectInput[] = [];
+  const displayNames: DisplayNames = new Map();
   const blocks = await loadRows({
     ...base,
     select: (input) => {
-      // One push per hit: spreading a catalog of 130,000 matches into one
-      // call overflows the stack.
-      for (const hit of candidateHits(opts, mode, input)) {
-        hits.push(hit);
-      }
-
+      recordDisplayNames(displayNames, input);
+      calls.push(input);
       return Promise.resolve(new Set());
     },
   });
+  const hits: SearchHit[] = [];
+  for (const input of calls) {
+    // One push per hit: spreading a catalog of 130,000 matches into one
+    // call overflows the stack.
+    for (const hit of candidateHits(opts, mode, input, displayNames)) {
+      hits.push(hit);
+    }
+  }
+
   return { hits, failed: blocks.filter((block) => block.status === "failed") };
 }
 
@@ -196,68 +259,23 @@ function chosenNames(chosen: readonly SearchHit[]): ReadonlyMap<string, Readonly
   return names;
 }
 
-/** SMF-01: the key of a composed row's display name. */
-function displayNameKey(
-  scope: Scope,
-  mpName: string,
-  name: string,
-  description: string | undefined,
-): string {
-  return JSON.stringify([scope, mpName, name, description]);
-}
-
-/**
- * SMF-01: records the display name of each selected candidate of one call that
- * has one. A composed row carries no display name, so the second pass finds it
- * here by the row's scope, marketplace, name, and description. The first
- * candidate of a key wins.
- */
-function recordDisplayNames(
-  displayNames: Map<string, string>,
-  input: SelectInput,
-  selected: ReadonlySet<string>,
-): void {
-  for (const candidate of input.candidates) {
-    const key = displayNameKey(
-      input.pluginScope,
-      input.mpName,
-      candidate.name,
-      candidate.description,
-    );
-    if (
-      candidate.displayName !== undefined &&
-      selected.has(candidate.name) &&
-      !displayNames.has(key)
-    ) {
-      displayNames.set(key, candidate.displayName);
-    }
-  }
-}
-
 /**
  * SRCH-02 / RANK-01: the composed rows that match, each ranked by its own name
- * and description, the display name recorded under its scope, marketplace,
+ * and description, the display names recorded under its scope, marketplace,
  * name, and description (SMF-01), and its marketplace name (SMF-02). A row
  * carries the description of its catalog entry, so two entries with one name
- * are checked and ranked apart; a row with no catalog entry matches by its
- * name and its marketplace name (SRCH-05, D-PS-11).
+ * and two descriptions are checked and ranked apart; a row with no catalog
+ * entry matches by its name and its marketplace name (SRCH-05, D-PS-11).
  */
 function rankedRows(
   terms: readonly string[],
   block: SearchBlock,
-  displayNames: ReadonlyMap<string, string>,
+  displayNames: DisplayNames,
 ): { readonly hit: SearchHit; readonly row: SearchRow }[] {
   return block.plugins.flatMap((row) => {
     const scope = pluginScopeOrFallback(row, block.scope);
-    const rank = rankMatch(terms, {
-      name: row.name,
-      displayName: displayNames.get(displayNameKey(scope, block.name, row.name, row.description)),
-      description: row.description,
-      marketplace: block.name,
-    });
-    return rank === undefined
-      ? []
-      : [{ hit: { name: row.name, marketplace: block.name, scope, rank }, row }];
+    const hit = bestHit(terms, row, block.name, scope, displayNames);
+    return hit === undefined ? [] : [{ hit, row }];
   });
 }
 
@@ -269,7 +287,7 @@ function rankedRows(
 function searchBlocks(
   terms: readonly string[],
   blocks: readonly SearchBlock[],
-  displayNames: ReadonlyMap<string, string>,
+  displayNames: DisplayNames,
 ): { readonly matches: readonly SearchBlock[]; readonly failed: readonly SearchBlock[] } {
   const failed = blocks.filter((block) => block.status === "failed");
   const matches = blocks
@@ -319,9 +337,10 @@ function omittedCount(total: number, shown: number, limit: number): number {
  * search shows the rows it has. Otherwise it composes every hit and counts the
  * rows that the row source's filters keep (SRCH-10).
  *
- * SMF-01: the second pass's selection records the display names of the
- * candidates it selects, and each composed row is ranked with the one recorded
- * under its scope, marketplace, name, and description.
+ * SMF-01: each pass records the display names of every candidate, and ranks
+ * each candidate and each composed row with every display name recorded under
+ * its scope, marketplace, name, and description. So the count and the cut
+ * agree with the rows shown.
  */
 export function createSearchPlugins(
   loadRows: typeof loadPluginListPayload = loadPluginListPayload,
@@ -343,13 +362,14 @@ export function createSearchPlugins(
     }
 
     const names = chosenNames(chosen);
-    const displayNames = new Map<string, string>();
+    const displayNames: DisplayNames = new Map();
     const blocks = await loadRows({
       ...base,
       select: (input) => {
-        const selected = names.get(selectionKey(input.pluginScope, input.mpName)) ?? new Set();
-        recordDisplayNames(displayNames, input, selected);
-        return Promise.resolve(selected);
+        recordDisplayNames(displayNames, input);
+        return Promise.resolve(
+          names.get(selectionKey(input.pluginScope, input.mpName)) ?? new Set(),
+        );
       },
     });
     const { matches, failed } = searchBlocks(opts.terms, blocks, displayNames);

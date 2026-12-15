@@ -1202,17 +1202,67 @@ test("SMF-01 / D-PS-11: a display-name match sorts above a description match who
   verifyBoundary();
 });
 
-test("SMF-01: two entries with one name and one description share the first entry's display name, so both rows show", async () => {
+for (const { order, displayNames } of [
+  { order: "the first", displayNames: ["Review Deployer", "Deployer"] },
+  { order: "the second", displayNames: ["Deployer", "Review Deployer"] },
+]) {
+  test(`SMF-01: of two entries with one name and one description, a display-name match of ${order} shows and counts both rows`, async () => {
+    // arrange
+    const { loadRows, picks } = createRowSource([
+      {
+        pluginScope: "user",
+        mpName: "tools",
+        manifest: catalog(
+          "tools",
+          displayNames.map((displayName) => ({
+            name: "deploy",
+            displayName,
+            description: "Ships builds",
+          })),
+        ),
+        rows: [
+          { ...available("deploy"), description: "Ships builds" },
+          { ...available("deploy"), version: "2.0.0", description: "Ships builds" },
+        ],
+      },
+    ]);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
+
+    // act
+    await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "○ deploy@tools [user] v1.0.0 (available)",
+          "    Ships builds",
+          "○ deploy@tools [user] v2.0.0 (available)",
+          "    Ships builds",
+          "",
+          "Plugin search: 2 matched",
+        ].join("\n"),
+      },
+    ]);
+    assert.deepStrictEqual(picks, [[new Set()], [new Set(["deploy"])]]);
+    verifyBoundary();
+  });
+}
+
+test("SMF-01: two entries with one name and one description rank with the better of their two matching display names", async () => {
   // arrange
   const { loadRows } = createRowSource([
     {
       pluginScope: "user",
       mpName: "tools",
       manifest: catalog("tools", [
+        { name: "alpha", displayName: "Reviewers" },
         { name: "deploy", displayName: "Review Deployer", description: "Ships builds" },
-        { name: "deploy", displayName: "Deployer", description: "Ships builds" },
+        { name: "deploy", displayName: "Reviewers", description: "Ships builds" },
       ]),
       rows: [
+        available("alpha"),
         { ...available("deploy"), description: "Ships builds" },
         { ...available("deploy"), version: "2.0.0", description: "Ships builds" },
       ],
@@ -1232,13 +1282,83 @@ test("SMF-01: two entries with one name and one description share the first entr
         "    Ships builds",
         "○ deploy@tools [user] v2.0.0 (available)",
         "    Ships builds",
+        "○ alpha@tools [user] v1.0.0 (available)",
         "",
-        "Plugin search: 2 matched",
+        "Plugin search: 3 matched",
       ].join("\n"),
     },
   ]);
   verifyBoundary();
 });
+
+for (const { limit, lines, expectedPicks } of [
+  {
+    limit: 20,
+    lines: [
+      "○ deploy@tools [user] v1.0.0 (available)",
+      "    Ships builds",
+      "○ deploy@tools [user] v2.0.0 (available)",
+      "    Ships builds",
+      "○ alpha@tools [user] v1.0.0 (available)",
+      "    code review",
+      "○ beta@tools [user] v1.0.0 (available)",
+      "    code review",
+      "",
+      "Plugin search: 4 matched",
+    ],
+    expectedPicks: [[new Set()], [new Set(["deploy", "alpha", "beta"])]],
+  },
+  {
+    limit: 2,
+    lines: [
+      "○ deploy@tools [user] v1.0.0 (available)",
+      "    Ships builds",
+      "○ deploy@tools [user] v2.0.0 (available)",
+      "    Ships builds",
+      "",
+      "Plugin search: 4 matched, 2 not shown",
+    ],
+    expectedPicks: [[new Set()], [new Set(["deploy"])]],
+  },
+]) {
+  test(`SMF-01 / SRCH-09: with a limit of ${limit}, a match through the second entry's display name shows first, and the tally agrees with the rows`, async () => {
+    // arrange
+    const { loadRows, picks } = createRowSource([
+      {
+        pluginScope: "user",
+        mpName: "tools",
+        manifest: catalog("tools", [
+          { name: "deploy", displayName: "Deployer", description: "Ships builds" },
+          { name: "deploy", displayName: "Review Deployer", description: "Ships builds" },
+          { name: "alpha", description: "code review" },
+          { name: "beta", description: "code review" },
+        ]),
+        rows: [
+          { ...available("deploy"), description: "Ships builds" },
+          { ...available("deploy"), version: "2.0.0", description: "Ships builds" },
+          { ...available("alpha"), description: "code review" },
+          { ...available("beta"), description: "code review" },
+        ],
+      },
+    ]);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const searchPlugins = createSearchPlugins(loadRows);
+
+    // act
+    await searchPlugins({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd: WORKSPACE,
+      terms: ["review"],
+      limit,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [{ message: lines.join("\n") }]);
+    assert.deepStrictEqual(picks, expectedPicks);
+    verifyBoundary();
+  });
+}
 
 test("SMF-02 / D-PS-11: a marketplace-name match sorts below a description match whose name sorts after it", async () => {
   // arrange
