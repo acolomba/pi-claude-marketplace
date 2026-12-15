@@ -1,17 +1,21 @@
 ---
 phase: 03-model-switch-hooks
-fixed_at: 2026-12-15T23:30:00Z
+fixed_at: 2026-12-15T23:15:54Z
 review_path: .planning/phases/03-model-switch-hooks/03-REVIEW.md
-iteration: 1
-findings_in_scope: 14
-fixed: 14
+iteration: 2
+findings_in_scope: 3
+fixed: 3
 skipped: 0
 status: all_fixed
 ---
 
 # Phase 3: Code Review Fix Report
 
-**Fixed at:** 2026-12-15T23:30:00Z
+The frontmatter counts the second round, which fixed the 3 findings of the review's second pass (WR2-01, IN2-01, IN2-02). The first round, below it, fixed all 14 findings of the first pass.
+
+## Iteration 1
+
+**Fixed at:** 2026-12-15T22:36:15Z
 **Source review:** .planning/phases/03-model-switch-hooks/03-REVIEW.md
 **Iteration:** 1
 
@@ -156,8 +160,86 @@ All checks ran in the main checkout of the `features/runtime-gaps` worktree, the
 - The pre-commit hook (`npm run check:commit`, direct coverage for the staged pairs) passed on every commit.
 - The full `npm run check` was not run, as instructed. The orchestrator runs it.
 
+## Iteration 2
+
+**Fixed at:** 2026-12-15T23:15:54Z
+**Source review:** the `## Second pass` section of .planning/phases/03-model-switch-hooks/03-REVIEW.md
+**Summary:** 3 findings in scope, 3 fixed, 0 skipped.
+
+### WR2-01: The load still tests every installed plugin's PostModelSwitch patterns, with no limit on the total time
+
+**Status:** fixed: requires human verification (logic)
+**Files modified:** `extensions/pi-claude-marketplace/domain/components/hooks/claude-model-names.ts`, `extensions/pi-claude-marketplace/domain/components/hooks/partition.ts`, `test/domain/components/hooks/claude-model-names.test.ts`, `test/domain/components/hooks/partition.test.ts`, `features/hook/model-switch.feature`, `docs/hooks-compatibility.md`, `.planning/codebase/ARCHITECTURE.md`
+**Commit:** 3c8d5a62 (with IN2-01)
+**Applied fix:**
+
+- `matcherMatchesNoModelName(raw)` became `matchersMatchingNoModelName(rawMatchers, limitMs = 500)`. It returns the set of matchers that select no name.
+- All distinct regular-expression matchers of one plugin go to one `node:vm` run in one context. The fixed script tests them in order and pushes each verdict as it goes. When the limit ends the run, the verdicts already pushed count, and a matcher with no verdict is unknown, so it gets no reason. The limit is 500 ms for the whole plugin.
+- An exact or list matcher and an invalid pattern use no vm run. A plugin with no regular expression starts no run. There is no cache.
+- `matcherMismatchedHooks` calls it once for the plugin's `PostModelSwitch` groups. `composeHooks`, which handles one plugin, calls `matcherMismatchedHooks` once.
+
+**Measurements** (through `matchersMatchingNoModelName`, 5 runs each, this machine):
+
+| Case | Time |
+|------|------|
+| 200 ordinary patterns (100 of them match no name) | 17.3 ms for the first run, then 2.3 to 2.5 ms |
+| 20 patterns that never end (`(.*.*)*X<n>`) | 501.7 to 502.6 ms |
+| 1 ordinary pattern | 1.4 to 2.8 ms |
+
+**Tests:**
+
+- A pattern that never ends, then one that matches no name: the second has no verdict, so the set is empty.
+- A mismatch, then a pattern that never ends: the mismatch is still listed.
+- An exact matcher and an invalid pattern after a pattern that never ends are still listed.
+- 200 ordinary patterns each get the right verdict.
+- The old one-matcher table now runs through the set.
+- A partition case shows that the time limit is per plugin: the matcher after the slow one is not listed, and a repeated decided matcher is listed for each of its handlers.
+- The tests check results only, never a duration.
+
+**Scenario:** "A PostModelSwitch regular expression after one that takes too long to test gives no hook matcher mismatch".
+
+**Red evidence:** `03-fix-WR2-01-red.txt` (the new export was missing, and the partition case listed `gemini-.*`). `03-fix-WR2-01-scenario-red.txt` (on the old code, the scenario's row carried `hook matcher mismatch`). The scenario was run red by putting the two `HEAD` source files back for one run, then restoring the new ones.
+
+**Documents:**
+
+- `docs/hooks-compatibility.md` now says that a start and a `/reload` test the patterns of each enabled installed plugin. It also says that `pending` and `apply` resolve plugins too, that the limit is 500 ms for each plugin, and that a pattern with no verdict when the time is up gets no reason.
+- The `partitionHooks` comment now says only that the bridge's parse of the staged hooks tests no pattern.
+- `ARCHITECTURE.md` named the old function, so its sentence now names the new one and the limit.
+- I searched `docs/`, `.planning/codebase/`, and the D-RG3 rows of `.planning/PROJECT.md`. No D-RG3 row claims that a load tests no pattern, and no row mentions a time limit, so I left `PROJECT.md` unchanged.
+
+### IN2-01: Whether a regular-expression matcher gets its reason now depends on wall-clock time
+
+**Status:** fixed
+**Commit:** 3c8d5a62
+**Applied fix:** the `catch` treats only `ERR_SCRIPT_EXECUTION_TIMEOUT` as "no verdict" and throws every other error. The timeout error comes from another realm, so the check reads `code` and does not use `instanceof Error`. The 500 ms limit for each plugin, the ruling's limit, lowers the wall-clock risk that the finding names.
+
+**Where a throw goes:**
+
+- At a start or a `/reload`, the resolve runs in `recordMoveIsolated` (`orchestrators/reconcile/convergence.ts`) and in `resolvePendingForceInstalls` (`orchestrators/reconcile/notify.ts`). Both catch the error, write one `reconcile` debug line, and go on. The load does not break (NFR-2). Only that plugin's catalog move, or its `will partially install` marker, is left out of the pending report.
+- For `install`, `update`, `info`, `list`, and `apply`, the error fails the command for that plugin, as any resolver error does.
+
+**Test:** the case "an error other than the time limit is thrown" passes a limit of 0. `vm` refuses that limit with `ERR_OUT_OF_RANGE`, and the case checks that this error is thrown. The `limitMs` parameter exists only for this case, because no valid pattern makes the script throw. I tried patterns that compile but exceed the size limit of V8's code generation, and none failed at test time.
+
+### IN2-02: The options type of the model-switch handlers is written out three times
+
+**Status:** fixed
+**Files modified:** `extensions/pi-claude-marketplace/bridges/hooks/model-switch.ts`
+**Commit:** ffd3904e
+**Applied fix:** the exported `ModelSwitchOptions` holds the fields, documented once. `SwitchSurroundings` is `Required<ModelSwitchOptions>`. `surroundingsOf`, `modelSelectHandlerFor`, and `resumeModelSwitchFor` all take it. No behavior changes, and the 48 model-switch tests pass unchanged.
+
+### Verification (iteration 2)
+
+Every check ran in the main checkout of the `features/runtime-gaps` worktree.
+
+- `npm run check:static`: passed.
+- `npm run test:modules` (every paired unit test plus `test/index.test.ts`): passed.
+- `npm run test:cucumber:profile -- --profile adapter features/hook`: passed, 404 scenarios and 5501 steps.
+- Direct coverage of `claude-model-names.ts`, `partition.ts`, and `model-switch.ts`: passed.
+- The pre-commit hook passed on both commits.
+- The full `npm run check` was not run, as instructed.
+
 ---
 
-_Fixed: 2026-12-15T23:30:00Z_
+_Fixed: 2026-12-15T22:36:15Z (iteration 1), 2026-12-15T23:15:54Z (iteration 2)_
 _Fixer: Claude (gsd-code-fixer)_
-_Iteration: 1_
+_Iteration: 2_
