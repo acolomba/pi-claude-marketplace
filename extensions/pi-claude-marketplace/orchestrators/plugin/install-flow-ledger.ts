@@ -63,6 +63,7 @@ import { installedPluginOutcome, previewInstall } from "./install-outcome.ts";
 import { withCloneNote } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
+  ledgerHookReasons,
   loadTargetLayers,
   resolveInstallMarketplaceSource,
   stagedHooksPath,
@@ -478,25 +479,13 @@ function composeInstalledRow(installCtx: InstallLedgerSummary, probe: SoftDepSta
     dependencies.push("workflows");
   }
 
-  // SURF-05 / D-63-08: `{orphan rewake}` fires once per plugin regardless of
-  // how many orphan handlers the resolver saw -- it records a single flag.
-  const reasons: ContentReason[] = [];
-  if (installCtx.resolved.orphanRewake === true) {
-    reasons.push("orphan rewake");
-  }
-
-  // D-RG1-02: `{hook type mismatch}` likewise fires once per plugin, at
-  // severity info, however many hooks the resolver recorded.
-  if ((installCtx.resolved.hookTypeMismatches?.length ?? 0) > 0) {
-    reasons.push("hook type mismatch");
-  }
-
-  // D-RG3-02: `{hook matcher mismatch}` follows it, once per plugin, at
-  // severity info.
-  if ((installCtx.resolved.hookMatcherMismatches?.length ?? 0) > 0) {
-    reasons.push("hook matcher mismatch");
-  }
-
+  // SURF-05 / D-63-08 / D-RG1-02 / D-RG3-02: each hook reason fires once per
+  // plugin, however many hooks the resolver recorded.
+  const reasons: ContentReason[] = ledgerHookReasons({
+    orphanRewake: installCtx.resolved.orphanRewake === true,
+    hookTypeMismatch: (installCtx.resolved.hookTypeMismatches?.length ?? 0) > 0,
+    hookMatcherMismatch: (installCtx.resolved.hookMatcherMismatches?.length ?? 0) > 0,
+  });
   reasons.push(...malformedRowReasons(installCtx));
 
   // SEV-01: a declared-but-unloaded soft-dep companion silently degrades an

@@ -578,9 +578,9 @@ function collectAllCachedPlugins(routingState: EventRouterRoutingState): CacheEn
 }
 
 /**
- * The routed parse of a group's matcher: a command name for
- * UserPromptExpansion (D-PG6-19), none for the two events with no upstream
- * matcher, and a tool name for the rest.
+ * The routed parse of a group's matcher, by the event's matcher rule: a name
+ * for a command name (D-PG6-19) or a canonical model name (D-RG3-01), none
+ * for an event with no upstream matcher, and a tool name for the rest.
  */
 function routedMatcher(claudeEvent: BucketAEvent, rawMatcher: string): ParsedMatcher {
   switch (MATCHER_RULES[claudeEvent]) {

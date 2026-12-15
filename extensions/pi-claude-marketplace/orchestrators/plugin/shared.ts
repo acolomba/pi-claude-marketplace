@@ -259,8 +259,10 @@ export function logHookMatcherMismatches(
 /**
  * SURF-05 / HTYP-01 / HEVT-02: the hook reasons that lead a materialized row's
  * brace, `{orphan rewake}`, `{hook type mismatch}`, then
- * `{hook matcher mismatch}`, each once per plugin. Every row that a ledger run
- * materializes reads them here so their order cannot drift apart.
+ * `{hook matcher mismatch}`, each once per plugin. The rows of a ledger run
+ * read them here so their order cannot drift apart. The update row keeps its
+ * own copy of the order, because `update-row.ts` stays a leaf with no edge to
+ * this module.
  */
 export function ledgerHookReasons(
   signals: Pick<

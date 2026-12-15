@@ -120,8 +120,8 @@ export function parseHookStdout(
   return normalizeClaudeStdout(parsed as object, claudeEvent);
 }
 
-// D-CF5-13: plain stdout on exit 0 is context on SessionStart and
-// UserPromptSubmit, and is ignored on every other event.
+// D-CF5-13: plain stdout on exit 0 is context on each event that
+// `PLAIN_STDOUT_IS_CONTEXT` marks, and is ignored on every other event.
 function plainStdoutResult(trimmed: string, claudeEvent: BucketAEvent): HookExecResult {
   if (PLAIN_STDOUT_IS_CONTEXT[claudeEvent]) {
     return { kind: "mutate", additionalContext: trimmed };
