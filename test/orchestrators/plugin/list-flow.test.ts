@@ -4903,8 +4903,7 @@ type SelectionInput = Parameters<NonNullable<PluginListPayloadOptions["select"]>
 interface SelectionCall {
   readonly pluginScope: Scope;
   readonly mpName: string;
-  readonly mpRecord: SelectionInput["mpRecord"];
-  readonly manifestNames: readonly string[] | undefined;
+  readonly candidates: SelectionInput["candidates"];
 }
 
 /** A selection that picks fixed names per plugin scope and records every question. */
@@ -4917,22 +4916,12 @@ function selectionByScope(picks: Readonly<Record<Scope, readonly string[]>>): {
     calls.push({
       pluginScope: input.pluginScope,
       mpName: input.mpName,
-      mpRecord: input.mpRecord,
-      manifestNames: input.manifest?.plugins.map((entry) => entry.name),
+      candidates: input.candidates,
     });
     return Promise.resolve(new Set(picks[input.pluginScope]));
   };
 
   return { select, calls };
-}
-
-async function recordedMarketplace(
-  scope: Scope,
-  cwd: string,
-  mpName: string,
-): Promise<SelectionInput["mpRecord"] | undefined> {
-  const state = await loadState(locationsFor(scope, cwd).extensionRoot);
-  return state.marketplaces[mpName];
 }
 
 test("SRCH-04 / SPD-01: a selection composes rows only for the selected names, and an unselected installed plugin is not offered as available", async () => {
@@ -4977,8 +4966,11 @@ test("SRCH-04 / SPD-01: a selection composes rows only for the selected names, a
       {
         pluginScope: "user",
         mpName: "mp1",
-        mpRecord: await recordedMarketplace("user", cwd, "mp1"),
-        manifestNames: ["a", "b", "c"],
+        candidates: [
+          { name: "a", description: undefined, installed: true },
+          { name: "b", description: undefined, installed: false },
+          { name: "c", description: undefined, installed: false },
+        ],
       },
     ]);
     verify(ctx);
@@ -5103,14 +5095,12 @@ test("SRCH-04: the fold asks the selection for the project clone's record and th
       {
         pluginScope: "project",
         mpName: "mp1",
-        mpRecord: await recordedMarketplace("project", cwd, "mp1"),
-        manifestNames: ["alpha", "beta"],
+        candidates: [{ name: "alpha", description: undefined, installed: true }],
       },
       {
         pluginScope: "user",
         mpName: "mp1",
-        mpRecord: await recordedMarketplace("user", cwd, "mp1"),
-        manifestNames: ["alpha", "beta"],
+        candidates: [{ name: "beta", description: undefined, installed: false }],
       },
     ]);
     verify(ctx);
@@ -5163,13 +5153,18 @@ test("SRCH-05: the fold asks for an unreadable clone catalog with no manifest an
     assert.deepStrictEqual(marketplaces, [
       { name: "mp1", scope: "user", plugins: [FOLDED_ALPHA_ROW] },
     ]);
-    assert.deepStrictEqual(
-      calls.map(({ pluginScope, manifestNames }) => ({ pluginScope, manifestNames })),
-      [
-        { pluginScope: "project", manifestNames: undefined },
-        { pluginScope: "user", manifestNames: ["alpha", "beta"] },
-      ],
-    );
+    assert.deepStrictEqual(calls, [
+      {
+        pluginScope: "project",
+        mpName: "mp1",
+        candidates: [{ name: "alpha", description: undefined, installed: true }],
+      },
+      {
+        pluginScope: "user",
+        mpName: "mp1",
+        candidates: [{ name: "beta", description: undefined, installed: false }],
+      },
+    ]);
     verify(ctx);
   });
 });

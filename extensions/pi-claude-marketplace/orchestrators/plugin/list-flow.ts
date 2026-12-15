@@ -186,9 +186,8 @@ export interface PluginListPayloadOptions {
   /**
    * SRCH-04 / SRCH-05: names the plugins whose rows the source composes. The
    * source asks it once per enumerated marketplace record, before it composes
-   * any row of that record; `manifest` is undefined when the record's catalog
-   * did not load. A caller that passes none gets every row, which is what
-   * `list`, `browse`, and the LLM list tool do.
+   * any row of that record. A caller that passes none gets every row, which is
+   * what `list`, `browse`, and the LLM list tool do.
    *
    * SRCH-09: the call also names its row candidates, the rows the source
    * composes for this record when they are selected, in compose order: the
@@ -198,8 +197,6 @@ export interface PluginListPayloadOptions {
   readonly select?: (input: {
     readonly pluginScope: Scope;
     readonly mpName: string;
-    readonly mpRecord: ExtensionState["marketplaces"][string];
-    readonly manifest: MarketplaceManifest | undefined;
     readonly candidates: readonly {
       readonly name: string;
       /** SMF-01: the display name of the catalog entry, when it has one. */
@@ -396,14 +393,8 @@ async function selectionOf(
     return () => true;
   }
 
-  const { pluginScope, mpName, mpRecord, scopedManifest } = record;
-  const picked = await opts.select({
-    pluginScope,
-    mpName,
-    mpRecord,
-    manifest: scopedManifest.ok ? scopedManifest.manifest : undefined,
-    candidates: rowCandidatesOf(record),
-  });
+  const { pluginScope, mpName } = record;
+  const picked = await opts.select({ pluginScope, mpName, candidates: rowCandidatesOf(record) });
   return (name) => picked.has(name);
 }
 

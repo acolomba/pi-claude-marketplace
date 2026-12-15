@@ -22,13 +22,10 @@ import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification
 import type { MarketplaceManifest } from "../../../extensions/pi-claude-marketplace/domain/manifest.ts";
 import type { loadPluginListPayload } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-flow.ts";
 import type { ListMsg } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list.messaging.ts";
-import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { MarketplaceRows } from "../../../extensions/pi-claude-marketplace/shared/notify-context.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 type SearchRow = Exclude<ListMsg, { status: "failed" }>;
-type MarketplaceRecord = ExtensionState["marketplaces"][string];
-type InstalledRecord = MarketplaceRecord["plugins"][string];
 
 const WORKSPACE = "/workspace";
 
@@ -41,43 +38,6 @@ interface SeededRecord {
   readonly rows: readonly SearchRow[];
   /** The names the record holds as installed. */
   readonly installed?: readonly string[];
-}
-
-/** An installed record; the search reads only its name. */
-function installedRecord(): InstalledRecord {
-  return {
-    installedAt: "2026-12-01T00:00:00.000Z",
-    updatedAt: "2026-12-01T00:00:00.000Z",
-    version: "1.0.0",
-    enabled: true,
-    provenance: "explicit",
-    resolvedSource: `${WORKSPACE}/plugin`,
-    compatibilityBasis: "neutral",
-    compatibility: { installable: true, supported: [], unsupported: [], notes: [] },
-    resources: { skills: [], prompts: [], agents: [], hooks: [], mcpServers: [], workflows: [] },
-    mcpServerConfigs: [],
-    hookEntries: [],
-    userConfig: null,
-    mcpBundle: false,
-    dependencyDisabled: false,
-  };
-}
-
-function manifestPathOf(scope: Scope, mpName: string): string {
-  return `${WORKSPACE}/${scope}/${mpName}/.claude-plugin/marketplace.json`;
-}
-
-function recordOf(seeded: SeededRecord): MarketplaceRecord {
-  return {
-    name: seeded.mpName,
-    scope: seeded.pluginScope,
-    source: pathSource(`./${seeded.mpName}`),
-    addedFromCwd: WORKSPACE,
-    manifestPath: manifestPathOf(seeded.pluginScope, seeded.mpName),
-    marketplaceRoot: `${WORKSPACE}/${seeded.pluginScope}/${seeded.mpName}`,
-    lastSuccessfulManifest: "{}",
-    plugins: Object.fromEntries((seeded.installed ?? []).map((name) => [name, installedRecord()])),
-  };
 }
 
 function catalog(
@@ -199,8 +159,6 @@ function createRowSource(
       const picked = await select({
         pluginScope: seeded.pluginScope,
         mpName: seeded.mpName,
-        mpRecord: recordOf(seeded),
-        manifest: seeded.manifest,
         candidates: candidatesOf(seeded),
       });
       callPicks.push(picked);
@@ -1620,7 +1578,9 @@ async function seedProjectTools(cwd: string): Promise<void> {
     installablePluginDirs: ["code-review", "reviewer", "deploy"],
   });
   await mergeMarketplaceIntoState(locations.extensionRoot, "tools", {
-    ...recordOf({ pluginScope: "project", mpName: "tools", manifest: undefined, rows: [] }),
+    name: "tools",
+    scope: "project",
+    source: pathSource("./tools"),
     addedFromCwd: cwd,
     manifestPath,
     marketplaceRoot,
