@@ -200,7 +200,32 @@ Plans:
   3. With a `plugin.json` present, a marketplace entry's inline `hooks` replace the matchers of each event that the entry declares, those of `hooks/hooks.json` included, and the other events keep theirs. With no `plugin.json`, the entry's inline `hooks` are the plugin's hooks, and the hooks of `hooks/hooks.json` do not load (HSRC-03, HSRC-04).
   4. A path or array form in a marketplace entry, and an entry with `strict: false` that declares components beside a `plugin.json`, are reported with Claude Code's reason, and no hook from the refused source runs. Install, update, reinstall, enable, and `info` report the same hooks for one plugin, and `info` shows the hooks of each source (HSRC-04, HSRC-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
-**Plans**: TBD
+**Plans**: 8 plans
+
+Plans:
+**Wave 1**
+- [ ] 02-01-PLAN.md — The value parser, the composer, and the staged copy of `hooks/hooks.json` plus the inline hooks of `plugin.json` on install, update, and reinstall (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-02-PLAN.md — `info` reads the composed value and lists the hooks of every source in order (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-03-PLAN.md — The router fills after install, enable, and update read the staged copy, and `hooksConfigPath` goes (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-04-PLAN.md — The hooks files that `plugin.json` names, with Claude Code's path rules and a second check at stage time (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-05-PLAN.md — Claude Code's reason as an `info` note when a manifest hooks source makes a plugin unavailable (wave 5)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 02-06-PLAN.md — The entry's inline hooks replace each event they declare, the no-`plugin.json` rule, and the refused path and array forms (wave 6)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 02-07-PLAN.md — The `strict: false` conflict, and the same composed hooks under every command (wave 7)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 02-08-PLAN.md — Decision rows D-RG2-01 to D-RG2-03, the upstream evidence file, the hook docs, BACKLOG, and the codebase maps (wave 8)
 
 #### Phase 3: Model Switch Hooks
 
@@ -555,7 +580,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Hook Runtime Foundation | 11/11 | Complete    | 2026-12-14 |
-| 2. Hook Sources | 0/0 | Not started | - |
+| 2. Hook Sources | 0/8 | Planned | - |
 | 3. Model Switch Hooks | 0/0 | Not started | - |
 | 4. Subagent Hooks | 0/0 | Not started | - |
 | 5. Skill Effort and Tool Limits | 0/0 | Not started | - |
