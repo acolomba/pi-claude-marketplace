@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 2
 current_phase_name: Hook Sources
 status: executing
-stopped_at: Completed 02-01-PLAN.md
-last_updated: "2026-12-15T02:13:11.939Z"
+stopped_at: Completed 02-02-PLAN.md
+last_updated: "2026-12-15T03:04:22.179Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 2 execution started
-state_head: fbeb01d65544b39de10eb853bf900385a8d7f0f4
+state_head: 2c3d0795fa337f1a353e087c519d577c2667c195
 progress:
   total_phases: 17
   completed_phases: 1
   total_plans: 19
-  completed_plans: 12
+  completed_plans: 13
   percent: 6
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 2 (Hook Sources) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 2 execution started
 
@@ -816,6 +816,7 @@ archived milestone artifacts.
 | Phase 01 P07 | 25 min | 3 tasks | 17 files |
 | Phase 01 P09 | 8 min | 3 tasks | 4 files |
 | Phase 02 P01 | 30 min | 2 tasks | 20 files |
+| Phase 02 P02 | 30 min | 2 tasks | 12 files |
 
 ## Decisions
 
@@ -1076,6 +1077,8 @@ archived milestone artifacts.
 - [Phase 02]: composeHooks puts the groups of hooks/hooks.json first, then each inline element of the plugin.json hooks field in manifest order, per event, with no dedupe at compose time (HSRC-01, D-RG2-01, D-CF5-10)
 - [Phase 02]: An inline plugin.json hooks element that fails the hook schema refuses the plugin through the malformed hooks.json note (D-RG2-02)
 - [Phase 02]: Install, update, and reinstall stage the resolver's hooksValue with no second read of the hooks file (HSRC-05)
+- [Phase 02]: Info takes a plugin's hooks line from the resolver arm (hooksValue, then hooksDeclaredEvents) and reads no hooks file for it; only the stand-in of an unavailable plugin without declared events keeps the INFO-05 lenient read of hooks/hooks.json (HSRC-05)
+- [Phase 02]: The resolver carries hooksDeclaredEvents on both arm kinds for a plugin whose composed hooks stage nothing, the D-NSC-01 unavailable arm included (HSRC-05)
 
 ### mcp-4 decisions
 
@@ -1491,8 +1494,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-15T02:13:11.543Z
-Stopped at: Completed 02-01-PLAN.md
+Last session: 2026-12-15T03:04:13.429Z
+Stopped at: Completed 02-02-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
