@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 03
 current_phase_name: Model Switch Hooks
 status: executing
-stopped_at: Completed 03-01-PLAN.md
-last_updated: "2026-12-15T14:15:26.513Z"
+stopped_at: Completed 03-02-PLAN.md
+last_updated: "2026-12-15T15:23:10.672Z"
 last_activity: 2026-12-15
-last_activity_desc: Completed 03-01, ready to execute plan 03-02
-state_head: 323b3f26d90ae7e631888c08e98f5c42a92b1dd4
+last_activity_desc: Completed 03-02, ready to execute plan 03-03
+state_head: 5908dcd6fb352bf23669ef2e82b964292f5c4b66
 progress:
   total_phases: 17
   completed_phases: 2
   total_plans: 28
-  completed_plans: 20
+  completed_plans: 21
   percent: 12
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 3 (Model Switch Hooks) — EXECUTING
-Plan: 2 of 9
-Status: Executing; plan 03-01 complete, ready to execute plan 03-02
-Last activity: 2026-12-15 — Completed 03-01 (matcher rule table, PostModelSwitch admitted)
+Plan: 3 of 9
+Status: Executing; plan 03-02 complete, ready to execute plan 03-03
+Last activity: 2026-12-15 — Completed 03-02 (PostModelSwitch runs on an RPC model switch, canonical model-name fold)
 
 Progress: [█░░░░░░░░░] 12%
 
@@ -824,6 +824,7 @@ archived milestone artifacts.
 | Phase 02 P07 | 37 min | 2 tasks | 15 files |
 | Phase 02 P08 | 25 min | 2 tasks | 10 files |
 | Phase 03 P01 | 40 min | 2 tasks | 28 files |
+| Phase 03 P02 | 46 min | 2 tasks | 19 files |
 
 ## Decisions
 
@@ -1100,6 +1101,8 @@ archived milestone artifacts.
 - [Phase 02]: D-RG2-01 to D-RG2-03 recorded in PROJECT.md (settled autonomously 2026-12-14, pending the maintainer's review); HOOKMERGE-01 closed, five backlog entries added
 - [Phase 03]: MATCHER_RULES (tool, closed-set, name, model-name, none) is the one table every matcher reader switches on; NON_TOOL_EVENT_FIELDS is removed and its field table lives in the MATCHER_RULES doc comment
 - [Phase 03]: PostModelSwitch is admitted with matcher rule model-name: parsed by parseNameMatcher, never dropped at install (D-RG3-02); it stays out of CompositeDispatchEvent and no handler runs it until its model_select handler lands
+- [Phase 03]: PostModelSwitch runs only on an RPC switch (source sdk); a restored model and the other modes run no hook, and model_select registers after agent_settled (16 pi.on sites)
+- [Phase 03]: canonicalModelName folds a model id with Claude Code 2.1.346's 28-name table; all 289 observed ids match, and a model with no name runs every PostModelSwitch hook (D-RG3-01)
 
 ### mcp-4 decisions
 
@@ -1515,8 +1518,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-15T14:15:26.006Z
-Stopped at: Completed 03-01-PLAN.md
+Last session: 2026-12-15T15:23:10.147Z
+Stopped at: Completed 03-02-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
