@@ -47,15 +47,35 @@ def set_terminal_size(file_descriptor: int, columns: int, rows: int) -> None:
 def relay(master: int, child: int) -> int:
     stdin_open = True
     pending = b""
+    pty_input = b""
+    os.set_blocking(master, False)
     while True:
+        if not pty_input and b"\n" in pending:
+            line, pending = pending.split(b"\n", 1)
+            request = json.loads(line)
+            if request["type"] == "input":
+                pty_input = request["text"].encode()
+            elif request["type"] == "resize":
+                columns, rows = request["columns"], request["rows"]
+                if not all(type(n) is int and 1 <= n <= 500 for n in (columns, rows)) or columns < 2:
+                    raise ValueError("invalid terminal size")
+                set_terminal_size(master, columns, rows)
+                os.kill(child, signal.SIGWINCH)
+                os.write(sys.stderr.fileno(), f"PI_TUI_PTY_RESIZED {columns} {rows}\n".encode())
+            else:
+                raise ValueError("unknown PTY request")
+            continue
+
         readable = [master]
         if stdin_open:
             readable.append(sys.stdin.fileno())
-        ready, _, _ = select.select(readable, [], [], 0.1)
+        ready, writable, _ = select.select(readable, [master] if pty_input else [], [], 0.1)
 
         if master in ready:
             try:
                 output = os.read(master, 65_536)
+            except BlockingIOError:
+                continue
             except OSError:
                 output = b""
             if output:
@@ -67,23 +87,18 @@ def relay(master: int, child: int) -> int:
             input_bytes = os.read(sys.stdin.fileno(), 65_536)
             if input_bytes:
                 pending += input_bytes
-                while b"\n" in pending:
-                    line, pending = pending.split(b"\n", 1)
-                    request = json.loads(line)
-                    if request["type"] == "input":
-                        os.write(master, request["text"].encode())
-                    elif request["type"] == "resize":
-                        columns, rows = request["columns"], request["rows"]
-                        if not all(type(n) is int and 1 <= n <= 500 for n in (columns, rows)) or columns < 2:
-                            raise ValueError("invalid terminal size")
-                        set_terminal_size(master, columns, rows)
-                        os.kill(child, signal.SIGWINCH)
-                        os.write(sys.stderr.fileno(), f"PI_TUI_PTY_RESIZED {columns} {rows}\n".encode())
-                    else:
-                        raise ValueError("unknown PTY request")
             else:
                 stdin_open = False
+                pending = b""
+                pty_input = b""
                 os.kill(child, signal.SIGTERM)
+
+        if master in writable and pty_input:
+            try:
+                written = os.write(master, pty_input)
+                pty_input = pty_input[written:]
+            except BlockingIOError:
+                pass
 
         completed, status = os.waitpid(child, os.WNOHANG)
         if completed == child:
