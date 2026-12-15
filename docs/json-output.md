@@ -406,7 +406,7 @@ A warning after the prune state save succeeded.
 
 #### plugin-search
 
-The plugins whose name or description matched the search terms, best match first, and each catalog the search could not read. `/claude:plugin search` (`origin.commandId` `plugin search`) reports its result with this kind, so the kind is a command outcome.
+The plugins whose name, display name, description, or marketplace name matched the search terms, best match first, and each catalog the search could not read. `/claude:plugin search` (`origin.commandId` `plugin search`) reports its result with this kind, so the kind is a command outcome.
 
 <!-- fields: kind:plugin-search -->
 

@@ -627,7 +627,7 @@ ______________________________________________________________________
 
 ## `/claude:plugin search <term>...`
 
-Plugin-search surface. The command prints one flat list of the plugins whose name or description holds every term, with the best match first. It searches every marketplace of both scopes, or of one scope with `--scope`. Each row names its marketplace after `@` and its scope in brackets. The icon, version, status, and reasons of a row are the same as in the `list` row of the same plugin and scope (SROW-01, SROW-02). The catalogs that cannot be read follow the rows. Every search result ends with the tally line, except the result for no match. The search uses no network (NFR-5, D-PS-03). [Search row shape](#search-row-shape) gives the form of a row and of the tally line.
+Plugin-search surface. The command prints one flat list of the plugins whose name, display name, description, or marketplace name holds every term, with the best match first. It searches every marketplace of both scopes, or of one scope with `--scope`. Each row names its marketplace after `@` and its scope in brackets. The icon, version, status, and reasons of a row are the same as in the `list` row of the same plugin and scope (SROW-01, SROW-02). The catalogs that cannot be read follow the rows. Every search result ends with the tally line, except the result for no match. The search uses no network (NFR-5, D-PS-03). [Search row shape](#search-row-shape) gives the form of a row and of the tally line.
 
 ### `search review` -- ranked rows from two marketplaces
 
@@ -867,7 +867,7 @@ In `search review --scope team`, the value is neither `user` nor `project`. `par
 
 ```text
 Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
-  A plugin matches when each term is in its name or its description. Case does not matter.
+  A plugin matches when each term is in its name, display name, description, or marketplace name. Case does not matter.
   Quotes make a phrase one term: search "code review".
   A status flag keeps only the matches with that status, as list shows them.
   With two or more status flags, a match with any of those statuses stays.
