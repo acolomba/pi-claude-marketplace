@@ -188,7 +188,7 @@ These are surface area Pi gives extensions that has no equivalent in Claude Code
 | `message_start`           | No analog.                                                                                                                                                                        |
 | `message_update`          | No analog -- Claude's `MessageDisplay` is end-of-stream-ish, not delta.                                                                                                           |
 | `tool_execution_*`        | No analog -- Claude's `PreToolUse`/`PostToolUse` is the only tool-call hook pair.                                                                                                 |
-| `model_select`            | No analog.                                                                                                                                                                        |
+| `model_select`            | `PostModelSwitch` runs on it: Pi's `set` source maps to `command` (`sdk` in RPC mode), `cycle` to `picker`, and `restore` runs nothing (D-RG3-04).                                |
 | `thinking_level_select`   | No analog.                                                                                                                                                                        |
 | `user_bash`               | No analog -- `!` / `!!` is a Pi TUI surface.                                                                                                                                      |
 | `session_before_switch`   | Closest is `SessionEnd` with `clear`/`resume` reason, but Pi's variant is cancelable.                                                                                             |
