@@ -29,8 +29,9 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 ### In progress Milestone: plugin-search -- Plugin Search
 
 **Milestone goal:** Add `/claude:plugin search <term>... [--scope user|project]`,
-a fast search that uses no network, over the plugin names and descriptions of
-every marketplace catalog and every installed plugin.
+a fast search that uses no network, over the names, display names,
+descriptions, and marketplace names of every plugin in every marketplace
+catalog and of every installed plugin.
 
 Inputs: `.planning/PROJECT.md` (Current Milestone) and
 `.planning/REQUIREMENTS.md` (33 requirements: SRCH-01..10, RANK-01..04,
@@ -81,18 +82,18 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 
 - **Green gate.** Every phase leaves `npm run check` green on the combined
   tree. A new source file comes with its paired test, and direct coverage
-  stays at 100% for each pair. The new runtime dependency changes
-  `package.json` and `package-lock.json`, which are build inputs.
+  stays at 100% for each pair. Phase 5 removes the runtime
+  dependency that Phase 1 added.
 - **Behavioral tests.** A change to `/claude:plugin` behavior that a user can
   see comes with a cucumber scenario under `features/` that fails without the
   change (AGENTS.md). Phase 1 changes no output, so unit tests prove its
   rules. Phases 2 and 3 add their scenarios under `features/plugin/`, and
   SCMD-04, in Phase 3, checks the whole set.
-- **No network (NFR-5).** `search` reads local files only: the index files,
-  the size and modification time of each catalog, `state.json`, and what the
-  shown rows need. A scenario shows that the git host receives no request.
-- **Containment and atomic writes (NFR-10, NFR-1).** The index files sit under
-  `<scopeRoot>/pi-claude-marketplace/` and are written through
+- **No network (NFR-5).** `search` reads local files only: each catalog,
+  `state.json`, the config files, and what the shown rows need. A scenario shows that the git host receives no request.
+- **Containment and atomic writes (NFR-10, NFR-1).** The search writes no file
+  (Phase 5). The status cache of Phase 6 sits under
+  `<scopeRoot>/pi-claude-marketplace/` and is written through
   `shared/atomic-json.ts`.
 - **Upstream parity.** Claude Code 2.1.346 has no search subcommand. Its only
   search is the type-to-filter of the `/plugin` panel. `search` is a Pi-side
@@ -115,7 +116,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 - [x] **Phase 2: Search Command** - A user runs `/claude:plugin search <term>...` and reads one ranked list from every catalog and every installed plugin (completed 2026-12-14)
 - [x] **Phase 3: Filters, Limit, and Speed** - The status filters and a row limit narrow a search, `help` and the completions show the full command line, and a measurement shows the speed (completed 2026-12-14)
 - [x] **Phase 4: Documentation** - The output catalog, the READMEs, the CHANGELOG, the decision rows, `AGENTS.md`, and the codebase map describe `search` (completed 2026-12-14)
-- [ ] **Phase 5: Plain Scan and Match Fields** - The search scans each catalog with no index and no search library, and a term also matches the display name and the marketplace name
+- [x] **Phase 5: Plain Scan and Match Fields** - The search scans each catalog with no index and no search library, and a term also matches the display name and the marketplace name (completed 2026-12-15)
 - [ ] **Phase 6: Shared Status Cache** - `list` and `search` read a plugin's status from one cache, and every command that changes a status drops it
 
 <details>
@@ -326,14 +327,14 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
   3. A term that is longer than the limit is refused with a usage error and the usage text, and a scenario shows it (SCAN-03).
   4. `search <term>` lists a plugin whose `displayName` holds the term, ranked with the name matches, and a plugin whose marketplace name holds the term, ranked below the description matches. Scenarios show both (SMF-01, SMF-02).
   5. The D-PS-02 row in PROJECT.md states the upstream filter as read on 2026-12-15, and a new decision row records the removal of the index and reverses D-PS-01 (SMF-03).
-**Plans**: 6 plans in 5 waves
+**Plans**: 6/6 plans complete in 5 waves
 
-- [ ] 05-01-PLAN.md — The search scans with no saved data, and the marketplace and update commands stop writing it (wave 1)
-- [ ] 05-02-PLAN.md — A term of more than 256 code points is refused (wave 1)
-- [ ] 05-03-PLAN.md — The two index modules, the library, and the index path are removed (wave 2)
-- [ ] 05-04-PLAN.md — A term matches the display name (wave 3)
-- [ ] 05-05-PLAN.md — A term matches the marketplace name, ranked below a description match (wave 4)
-- [ ] 05-06-PLAN.md — The decision rows, the codebase map, the timing script, the READMEs, and the CHANGELOG entry (wave 5)
+- [x] 05-01-PLAN.md — The search scans with no saved data, and the marketplace and update commands stop writing it (wave 1)
+- [x] 05-02-PLAN.md — A term of more than 256 code points is refused (wave 1)
+- [x] 05-03-PLAN.md — The two index modules, the library, and the index path are removed (wave 2)
+- [x] 05-04-PLAN.md — A term matches the display name (wave 3)
+- [x] 05-05-PLAN.md — A term matches the marketplace name, ranked below a description match (wave 4)
+- [x] 05-06-PLAN.md — The decision rows, the codebase map, the timing script, the READMEs, and the CHANGELOG entry (wave 5)
 
 ### Phase 6: Shared Status Cache
 
@@ -361,7 +362,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 | 2. Search Command | 4/4 | Complete    | 2026-12-14 |
 | 3. Filters, Limit, and Speed | 7/7 | Complete    | 2026-12-14 |
 | 4. Documentation | 3/3 | Complete    | 2026-12-14 |
-| 5. Plain Scan and Match Fields | 0/6 | Planned | - |
+| 5. Plain Scan and Match Fields | 6/6 | Complete    | 2026-12-15 |
 | 6. Shared Status Cache | 0/TBD | Not started | - |
 
 ## Carried Forward

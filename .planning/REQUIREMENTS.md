@@ -66,15 +66,15 @@ Retired on 2026-12-15 by the review. Phase 5 removes the index (SCAN-01). The li
 
 ### Plain scan (SCAN)
 
-- [ ] **SCAN-01**: The search finds its matches by reading the entries of each catalog, with no index: no search library, no index file, and no command that writes or drops one. `minisearch` leaves `package.json` and `package-lock.json`.
-- [ ] **SCAN-02**: The change keeps every result. For the same terms, flags, and catalogs, a search prints the same rows in the same order with the same count as before the change.
-- [ ] **SCAN-03**: A term longer than a fixed number of characters is a usage error. The number is per discuss.
+- [x] **SCAN-01**: The search finds its matches by reading the entries of each catalog, with no index: no search library, no index file, and no command that writes or drops one. `minisearch` leaves `package.json` and `package-lock.json`.
+- [x] **SCAN-02**: The change keeps every result. For the same terms, flags, and catalogs, a search prints the same rows in the same order with the same count as before the change.
+- [x] **SCAN-03**: A term longer than a fixed number of characters is a usage error. The number is per discuss.
 
 ### Match fields (SMF)
 
-- [ ] **SMF-01**: A term also matches a plugin's display name, the `displayName` of its catalog entry. Such a match ranks as a match in the name.
-- [ ] **SMF-02**: A term also matches the name of the plugin's marketplace. Such a match ranks below a match in the description.
-- [ ] **SMF-03**: The D-PS-02 decision row states the filter of Claude Code's `/plugin` panel as read from the 2.1.322 binary on 2026-12-15, and the two differences that stay: several terms, and the ranking.
+- [x] **SMF-01**: A term also matches a plugin's display name, the `displayName` of its catalog entry. Such a match ranks as a match in the name.
+- [x] **SMF-02**: A term also matches the name of the plugin's marketplace. Such a match ranks below a match in the description.
+- [x] **SMF-03**: The D-PS-02 decision row states the filter of Claude Code's `/plugin` panel as read from the 2.1.322 binary on 2026-12-15, and the two differences that stay: several terms, and the ranking.
 
 ### Status cache (SCACHE)
 
@@ -152,12 +152,12 @@ Retired on 2026-12-15 by the review. Phase 5 removes the index (SCAN-01). The li
 | SDOC-01 | Phase 4 | Complete |
 | SDOC-02 | Phase 4 | Complete |
 | SDOC-03 | Phase 4 | Complete |
-| SCAN-01 | Phase 5 | Pending |
-| SCAN-02 | Phase 5 | Pending |
-| SCAN-03 | Phase 5 | Pending |
-| SMF-01 | Phase 5 | Pending |
-| SMF-02 | Phase 5 | Pending |
-| SMF-03 | Phase 5 | Pending |
+| SCAN-01 | Phase 5 | Complete |
+| SCAN-02 | Phase 5 | Complete |
+| SCAN-03 | Phase 5 | Complete |
+| SMF-01 | Phase 5 | Complete |
+| SMF-02 | Phase 5 | Complete |
+| SMF-03 | Phase 5 | Complete |
 | SCACHE-01 | Phase 6 | Pending |
 | SCACHE-02 | Phase 6 | Pending |
 | SCACHE-03 | Phase 6 | Pending |

@@ -1553,3 +1553,54 @@ The order of earlier searches stays as it was. D-PS-11 now says this.
 
 The security check measured 2.4 s for a line of 10,000 one-letter terms.
 Only the user's own command line can do that, so the run adds no limit.
+
+### P5-DC-13 (Low, open): no test guards against a returning index file
+
+The coverage check asked for a test that a marketplace command writes no
+search index file. The code that did so is deleted, and nothing in the
+tree names it. A test for code that does not exist guards nothing, so the
+run adds none. The check of the search itself, which writes no file, stays.
+
+## Phase 6: Shared Status Cache
+
+### P6-DC-01 (High, open): the cache holds what plugin files say, not whole rows
+
+This changes your answer of 2026-12-15 ("the cache holds the whole row").
+A whole row also depends on `state.json` and the config files, so each
+install, enable, or disable would empty the cache. The next filtered
+search on 5,000 plugins would then take about 14.5 s. The cache holds the
+slow part, the result of reading a plugin's files, and each run composes
+the row from it. You were told on the same day.
+
+### P6-DC-02 (Medium, open): the cache is checked on every read
+
+Each read, also from memory, compares the catalog file and the folder of
+downloaded plugins with the values the cache was built from. So a change
+by another Pi process shows at once, and no command depends on a call that
+drops the cache. The 10-minute limit stays.
+
+### P6-DC-03 (Medium, open): a local-folder marketplace is not cached
+
+You edit those files yourself, and no cheap check sees an edit deep in a
+plugin folder. `list` and `search` read them on every run, as today. A
+filtered search over a large local folder stays slow.
+
+### P6-DC-04 (Low, open): a catalog that cannot be read stores nothing
+
+Today the completion cache stores the failure. Without it, a repaired
+catalog works at once, and each run reads the broken one again.
+
+### P6-DC-05 (Low, open): a linked cache folder turns the cache off
+
+If `cache/` is a link, no file is written through it. The command runs
+without the cache and does not fail.
+
+### P6-DC-06 (Medium, open): 150 ms for a filtered search
+
+The budget covers `search e --available` on 5,000 plugins with a current
+cache. The first run, with no cache, has no budget: about 14.5 s today.
+
+### P6-DC-07 (Low, open): two scenarios pass on the old code
+
+`list` and `search` read no cache today, so a "still fresh after a change"
+scenario cannot fail there. The run proves each one by removing the check.
