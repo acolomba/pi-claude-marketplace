@@ -122,9 +122,9 @@ interface PartialResolution extends ComponentPathResolution, McpResolution, Hook
 }
 
 function emptyResolution(): PartialResolution {
-  // hooksConfigPath is left absent (not `undefined`) to satisfy
+  // hooksConfigPath and hooksValue are left absent (not `undefined`) to satisfy
   // exactOptionalPropertyTypes; consumers narrow on
-  // `partial.hooksConfigPath !== undefined`.
+  // `partial.hooksValue !== undefined`.
   return {
     supported: [],
     unsupported: [],
@@ -186,6 +186,7 @@ function materializableFields(
     declaredMcpServers: partial.declaredMcpServers,
     ...(partial.mcpBundle !== undefined && { mcpBundle: partial.mcpBundle }),
     ...(partial.hooksConfigPath !== undefined && { hooksConfigPath: partial.hooksConfigPath }),
+    ...(partial.hooksValue !== undefined && { hooksValue: partial.hooksValue }),
     ...(partial.declaredUserConfig !== undefined && {
       declaredUserConfig: partial.declaredUserConfig,
     }),
@@ -891,10 +892,10 @@ async function runStructuralStages(args: {
       { entry, manifest, pluginRoot, resolution: partial },
       { statKind: statKindOf(ctx), readFileText: readFileTextOf(ctx) },
     ),
-    // Step 8b (HOOK-01 / D-57-04): probe `<pluginRoot>/hooks/hooks.json` and
-    // either add `hooks` to supported (parse OK) or flip installable=false with
-    // the parse-failure detail. The convention file is the only source of
-    // command hooks. Hooks files that the entry or manifest `hooks`
+    // Step 8b (HOOK-01 / D-57-04, HSRC-01): compose `<pluginRoot>/hooks/hooks.json`
+    // and the inline elements of the manifest `hooks` field, and either add
+    // `hooks` to supported (parse OK) or flip installable=false with the
+    // parse-failure detail. Hooks files that the entry or manifest `hooks`
     // field names are read only for a hooks module.
     await resolveHooks(
       { pluginRoot, entry, manifest, resolution: partial },

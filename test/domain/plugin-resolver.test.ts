@@ -520,6 +520,40 @@ describe("resolveStrict", () => {
       mcpServers: {},
       declaredMcpServers: {},
       hooksConfigPath: path.join("hooks", "hooks.json"),
+      hooksValue: {
+        PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo hi" }] }],
+      },
+      defaultEnabled: true,
+    });
+  });
+
+  test("HSRC-01: a plugin.json that declares hooks inline resolves installable with the composed hooks value", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const inlineGroup = { hooks: [{ type: "command", command: "echo inline" }] };
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({ name: "p1", hooks: { UserPromptSubmit: [inlineGroup] } }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "installable",
+      installable: true,
+      name: "p1",
+      pluginRoot: localRoot,
+      supported: ["hooks"],
+      unsupported: [],
+      notes: [],
+      componentPaths: { skills: [], commands: [], agents: [], workflows: [] },
+      mcpServers: {},
+      declaredMcpServers: {},
+      hooksValue: { UserPromptSubmit: [inlineGroup] },
       defaultEnabled: true,
     });
   });

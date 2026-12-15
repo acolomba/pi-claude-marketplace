@@ -239,6 +239,37 @@ export type HookConfigParseResult<P> =
   | { ok: false; reason: string };
 
 /**
+ * Checks an already parsed hooks value against the hook schema. A
+ * `standard-file` value is the body of `hooks/hooks.json`: it may be the
+ * plugin wrapper or the bare event map. An `inline` value is the event map
+ * itself and is never unwrapped, so a `hooks` key in it names an event
+ * (HSRC-01, D-RG2-01).
+ *
+ * The success arm holds the event map before any partition, so a caller can
+ * compose several sources and partition once. `declaresModule` is `true` only
+ * for a `standard-file` value with a non-empty `modules` array. Pure: it
+ * writes no debug line.
+ */
+export function parseHooksValue(
+  value: unknown,
+  form: "standard-file" | "inline",
+): { ok: true; events: HooksConfig; declaresModule: boolean } | { ok: false; reason: string } {
+  // HOOK-03 / LIFE-01: unwrap the upstream PLUGIN-format wrapper
+  // per Claude Code `plugin-dev/skills/hook-development/SKILL.md`. Bare-shape
+  // inputs fall through to direct validation (backward-compat).
+  const standardFile = form === "standard-file";
+  const candidate = standardFile ? hooksCandidate(value) : value;
+  if (!HOOKS_VALIDATOR.Check(candidate)) {
+    return {
+      ok: false,
+      reason: `hooks.json failed schema validation: ${firstHookValidationDetail(candidate)}`,
+    };
+  }
+
+  return { ok: true, events: candidate, declaresModule: standardFile && isModuleWrapper(value) };
+}
+
+/**
  * D-57-04 parse path. Returns the discriminated `{ok:true, value, dropped}` on
  * success; on failure returns `{ok:false, reason}` and forwards the detail
  * through `hookDebugLog`. The hooks-resolution owner maps a structural
@@ -290,17 +321,10 @@ export function parseHooksConfig<P>(
     return { ok: false, reason };
   }
 
-  // HOOK-03 / LIFE-01: unwrap the upstream PLUGIN-format wrapper
-  // per Claude Code `plugin-dev/skills/hook-development/SKILL.md`. Bare-shape
-  // inputs fall through to direct validation (backward-compat).
-  const declaresModule = isModuleWrapper(parsed);
-  const candidate = hooksCandidate(parsed);
-
-  if (!HOOKS_VALIDATOR.Check(candidate)) {
-    const detail = firstHookValidationDetail(candidate);
-    const reason = `hooks.json failed schema validation: ${detail}`;
-    hookDebugLog(reason);
-    return { ok: false, reason };
+  const checked = parseHooksValue(parsed, "standard-file");
+  if (!checked.ok) {
+    hookDebugLog(checked.reason);
+    return checked;
   }
 
   // D-71-01 / D-71-03 partition gate (PHOOK-01 / PHOOK-03). The JSON.parse
@@ -310,7 +334,8 @@ export function parseHooksConfig<P>(
   // into the `dropped` enumeration and returns the supported strict subset;
   // degradable drops do not fail the parse. The catalog layer collapses the
   // routed `dropped` signal to the closed `{unsupported hooks}` reason.
-  const partition: HooksPartition = partitionHooks(candidate);
+  const partition: HooksPartition = partitionHooks(checked.events);
+  const { declaresModule } = checked;
 
   // MATCH-03: compile the side-Map of `if` predicates via the caller-
   // supplied `compileIf` callback. Per D-61-02 every failure path

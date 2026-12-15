@@ -146,7 +146,7 @@ interface SeedOptions {
   readonly components?: SeededComponents;
   /** Extra members merged into the plugin's own `.claude-plugin/plugin.json`. */
   readonly pluginJson?: Record<string, unknown>;
-  /** Written to `<pluginRoot>/hooks/hooks.json`, which is what populates `hooksConfigPath`. */
+  /** Written to `<pluginRoot>/hooks/hooks.json`, a source of the resolver's `hooksValue`. */
   readonly hooksJson?: object;
   /** Written to `<pluginRoot>/.mcp.json`, which is what gives the mcp phase work to do. */
   readonly mcpServers?: Record<string, unknown>;
@@ -1971,8 +1971,8 @@ test("writes the hooks config and records the plugin's hooks slug on the state r
 
   // assert
   assert.ok(ledgerOutcome.kind === "installed");
-  // LIFE-01: the phase re-reads and re-parses the plugin's own hooks.json and
-  // writes the supported subset through the bridge's per-plugin slot.
+  // LIFE-01 / HSRC-05: the phase writes the resolver's supported subset
+  // through the bridge's per-plugin slot.
   const written: unknown = JSON.parse(
     await readFile(path.join(locations.hooksDir, "empty", "hooks.json"), "utf8"),
   );
@@ -2088,9 +2088,9 @@ test("an mcp phase that cannot even prepare unwinds the hooks config the phase b
   assert.deepStrictEqual(capture.rollbackPartials, []);
 });
 
-test("a hooks.json that turns malformed after resolution unwinds the ledger", async (t) => {
+test("HSRC-05: stages the resolved hooks value when hooks.json changes after resolution", async (t) => {
   // arrange
-  const environment = await createHermeticEnvironment(t, "install-outcome-hooks-reparse-");
+  const environment = await createHermeticEnvironment(t, "install-outcome-hooks-resolved-");
   const seeded = await seedPlugin(environment.cwd, {
     components: { skills: ["alpha"] },
     hooksJson: SESSION_START_HOOKS,
@@ -2098,10 +2098,9 @@ test("a hooks.json that turns malformed after resolution unwinds the ledger", as
   const locations = locationsFor("project", environment.cwd);
   const hooksJsonPath = path.join(seeded.pluginRoot, "hooks", "hooks.json");
   const realRemovalOps = createRemovalOps();
-  // The resolver validated hooks.json at install entry. The skills phase's
-  // staging cleanup runs between that validation and the hooks phase's
-  // re-read, so a plugin tree rewritten in that window is what the guard
-  // exists for.
+  // The skills phase's staging cleanup runs between the resolution and the
+  // hooks phase, so a plugin tree rewritten there shows whether the hooks
+  // phase reads the file again.
   const removalOps = {
     ...realRemovalOps,
     rm: async (target: string, options: { recursive?: boolean; force?: boolean }) => {
@@ -2109,41 +2108,59 @@ test("a hooks.json that turns malformed after resolution unwinds the ledger", as
       await realRemovalOps.rm(target, options);
     },
   };
-  const capture = { rollbackPartials: [], version: undefined };
 
   // act
-  const operation = runInstallLedger(
-    seeded.state,
-    locations,
-    {
-      ctx: notificationContext(),
-      run: runWithNothingLoaded(),
-      cwd: environment.cwd,
-      marketplace: "marketplace",
-      plugin: "empty",
-      scope: "project",
-      consentView: "none",
-      removalOps,
-      env: {},
-    },
-    capture,
-  );
+  const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
+    ctx: notificationContext(),
+    run: runWithNothingLoaded(),
+    cwd: environment.cwd,
+    marketplace: "marketplace",
+    plugin: "empty",
+    scope: "project",
+    consentView: "none",
+    removalOps,
+    env: {},
+  });
 
   // assert
-  await assert.rejects(operation, (error: unknown) => {
-    assert.ok(error instanceof Error);
-    assert.match(error.message, /^hooks\.json re-parse failed: /);
-    return true;
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  const written: unknown = JSON.parse(
+    await readFile(path.join(locations.hooksDir, "empty", "hooks.json"), "utf8"),
+  );
+  assert.deepStrictEqual(written, SESSION_START_HOOKS.hooks);
+});
+
+test("HSRC-05: stages the hooks a plugin.json declares inline when the plugin has no hooks file", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-inline-hooks-");
+  const seeded = await seedPlugin(environment.cwd, {
+    pluginJson: { hooks: SESSION_START_HOOKS.hooks },
   });
-  const survives = async (candidate: string): Promise<boolean> =>
-    stat(candidate).then(
-      () => true,
-      () => false,
-    );
-  assert.equal(await survives(path.join(locations.hooksDir, "empty", "hooks.json")), false);
-  assert.equal(await survives(path.join(locations.skillsTargetDir, "empty-alpha")), false);
-  assert.equal(seeded.state.marketplaces.marketplace?.plugins.empty, undefined);
-  assert.deepStrictEqual(capture.rollbackPartials, []);
+  const locations = locationsFor("project", environment.cwd);
+
+  // act
+  const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
+    ctx: notificationContext(),
+    run: runWithNothingLoaded(),
+    cwd: environment.cwd,
+    marketplace: "marketplace",
+    plugin: "empty",
+    scope: "project",
+    consentView: "none",
+    removalOps: createRemovalOps(),
+    env: {},
+  });
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  await assert.rejects(stat(path.join(seeded.pluginRoot, "hooks")), { code: "ENOENT" });
+  const written: unknown = JSON.parse(
+    await readFile(path.join(locations.hooksDir, "empty", "hooks.json"), "utf8"),
+  );
+  assert.deepStrictEqual(written, SESSION_START_HOOKS.hooks);
+  const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+  assert.deepStrictEqual(record?.resources.hooks, ["empty"]);
+  assert.deepStrictEqual(record?.hookEntries, [{ event: "SessionStart" }]);
 });
 
 /**

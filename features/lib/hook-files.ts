@@ -590,10 +590,10 @@ function recordingHandler(hook: RecordingHook): Record<string, unknown> {
 }
 
 /**
- * Returns the text of a `hooks/hooks.json` that holds `hooks`, one matcher
- * group each, in the order given.
+ * Returns the event map that holds `hooks`, one matcher group each, in the
+ * order given.
  */
-export function recordingHooksText(hooks: readonly RecordingHook[]): string {
+function recordingEventMap(hooks: readonly RecordingHook[]): Record<string, unknown[]> {
   const events: Record<string, unknown[]> = {};
   for (const hook of hooks) {
     const groups = events[hook.event] ?? [];
@@ -601,7 +601,47 @@ export function recordingHooksText(hooks: readonly RecordingHook[]): string {
     events[hook.event] = groups;
   }
 
-  return `${JSON.stringify({ hooks: events }, null, 2)}\n`;
+  return events;
+}
+
+/**
+ * Returns the text of a `hooks/hooks.json` that holds `hooks`, one matcher
+ * group each, in the order given.
+ */
+export function recordingHooksText(hooks: readonly RecordingHook[]): string {
+  return `${JSON.stringify({ hooks: recordingEventMap(hooks) }, null, 2)}\n`;
+}
+
+/**
+ * Writes `files` and the scripts that `hooks` need into the published plugin
+ * `plugin`, makes each script executable, and reads every file back.
+ */
+async function writeRecordingFiles(
+  published: PublishedMarketplace,
+  plugin: string,
+  hooks: readonly RecordingHook[],
+  files: Readonly<Record<string, string>>,
+): Promise<void> {
+  const scripts = hooks
+    .filter(writesScript)
+    .map((hook) => [scriptFile(hook), scriptText(hook)] as const);
+  if (scripts.length > 0 && published.kind !== "dir" && published.kind !== "file") {
+    throw new Error(`script hooks need a dir or file publication, not ${published.kind}`);
+  }
+
+  await writePublishedPluginFiles(published, plugin, {
+    ...files,
+    ...Object.fromEntries(scripts),
+  });
+  const directory = path.join(published.root, "plugins", plugin);
+  await Promise.all(scripts.map(async ([file]) => chmod(path.join(directory, file), 0o755)));
+  await Promise.all(
+    [...Object.entries(files), ...scripts].map(async ([file, text]) => {
+      if ((await readFile(path.join(directory, file), "utf8")) !== text) {
+        throw new Error(`the file ${file} of the plugin ${plugin} does not hold the text written`);
+      }
+    }),
+  );
 }
 
 /**
@@ -614,28 +654,41 @@ export async function publishRecordingHooks(
   plugin: string,
   hooks: readonly RecordingHook[],
 ): Promise<string> {
-  const scripts = hooks
-    .filter(writesScript)
-    .map((hook) => [scriptFile(hook), scriptText(hook)] as const);
-  if (scripts.length > 0 && published.kind !== "dir" && published.kind !== "file") {
-    throw new Error(`script hooks need a dir or file publication, not ${published.kind}`);
+  await writeRecordingFiles(published, plugin, hooks, {
+    "hooks/hooks.json": recordingHooksText(hooks),
+  });
+  return path.join(published.root, "plugins", plugin, "hooks", "hooks.json");
+}
+
+/**
+ * Declares `hooks` inline in the `hooks` field of the published plugin's
+ * `.claude-plugin/plugin.json` and writes the scripts the table writes
+ * (HSRC-01). A field that is absent becomes the event map. A field that holds
+ * a value or an array becomes an array of its elements followed by the event
+ * map. Every other key of the manifest stays as it was.
+ */
+export async function publishInlineRecordingHooks(
+  published: PublishedMarketplace,
+  plugin: string,
+  hooks: readonly RecordingHook[],
+): Promise<void> {
+  const file = path.join(".claude-plugin", "plugin.json");
+  const manifest: unknown = JSON.parse(
+    await readFile(path.join(published.root, "plugins", plugin, file), "utf8"),
+  );
+  if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) {
+    throw new Error(`the plugin.json of the plugin ${plugin} is not an object`);
   }
 
-  await writePublishedPluginFiles(published, plugin, {
-    "hooks/hooks.json": recordingHooksText(hooks),
-    ...Object.fromEntries(scripts),
-  });
-  const directory = path.join(published.root, "plugins", plugin);
-  await Promise.all(
-    scripts.map(async ([file, text]) => {
-      const target = path.join(directory, file);
-      await chmod(target, 0o755);
-      if ((await readFile(target, "utf8")) !== text) {
-        throw new Error(`the hook script ${file} does not hold the text written`);
-      }
-    }),
+  const events = recordingEventMap(hooks);
+  const field: unknown = Reflect.get(manifest, "hooks");
+  const elements: readonly unknown[] = Array.isArray(field) ? field : [field];
+  const text = JSON.stringify(
+    { ...manifest, hooks: field === undefined ? events : [...elements, events] },
+    null,
+    2,
   );
-  return path.join(directory, "hooks", "hooks.json");
+  await writeRecordingFiles(published, plugin, hooks, { [file]: `${text}\n` });
 }
 
 /**

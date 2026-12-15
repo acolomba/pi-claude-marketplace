@@ -70,8 +70,6 @@
 // User-visible output flows through shared/notification-dispatch.ts; this file
 // holds no rendering imports.
 
-import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
 
 import {
@@ -85,7 +83,6 @@ import {
   prepareStageCommands,
   unstagePluginCommands,
 } from "../../bridges/commands/index.ts";
-import { compileIfPredicate } from "../../bridges/hooks/if-field/index.ts";
 import { removeHookConfig, writeHookConfig } from "../../bridges/hooks/index.ts";
 import {
   prepareStageMcpServers,
@@ -106,7 +103,7 @@ import {
   refusedListedSkillPathMessages,
   shadowedFolderDiscoveryWarnings,
 } from "../../domain/component-paths.ts";
-import { parseHooksConfig, projectHookSummaryEntries } from "../../domain/components/hooks.ts";
+import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   MAX_DIRECTORY_PIN_FIELD_CHARS,
   recordedVersionSatisfies,
@@ -1443,47 +1440,31 @@ async function runInstallLedgerBody(
 
   // LIFE-01 / D-63-01: 5th cascade slot. The hooks bridge owns one file per
   // plugin (`<hooksDir>/<plugin>/hooks.json`) and has no staging dir per
-  // D-63-02 -- `writeHookConfig` is the atomic write. The phase body
-  // re-reads + re-parses the on-disk `hooks.json` because the resolver
-  // stores only `hooksConfigPath` (the relative path) on `installCtx.resolved` and
-  // discards the parsed value after its own `parseHooksConfig` call
-  // returns. The parse is unconditional (no executor judgement); a fresh
-  // parse failure here is a defensive guard (the resolver already validated
-  // the file at install-entry under D-57-04) and unwinds the ledger.
-  // Mirrors the post-state-commit `readAndCachePluginHooks` hydrate in
-  // `installPlugin`.
+  // D-63-02 -- `writeHookConfig` is the atomic write. HSRC-05: the resolver
+  // holds the composed, supported hooks of every source, so the phase stages
+  // that value and reads no hooks file.
   const hooksPhase: Phase<InstallLedgerContext> = {
     name: "hooks",
     do: async (installCtx) => {
       // HTYP-01: a plugin whose only hooks are type mismatches stages no hooks
       // file, so the line is written before the early return.
       logHookTypeMismatches(installCtx.plugin, installCtx.resolved.hookTypeMismatches);
-      if (installCtx.resolved.hooksConfigPath === undefined) {
+      const { hooksValue } = installCtx.resolved;
+      if (hooksValue === undefined) {
         return;
-      }
-
-      const raw = await readFile(
-        path.join(installCtx.resolved.pluginRoot, installCtx.resolved.hooksConfigPath),
-        "utf8",
-      );
-      // MATCH-03 projectRoot fallback: cwd doubles as projectRoot.
-      const ifCtx = { homedir: homedir(), cwd: installCtx.cwd, projectRoot: installCtx.cwd };
-      const parsed = parseHooksConfig(raw, ifCtx, compileIfPredicate);
-      if (!parsed.ok) {
-        throw new Error(`hooks.json re-parse failed: ${parsed.reason}`);
       }
 
       await writeHookConfig({
         locations: installCtx.locations,
         pluginName: installCtx.plugin,
         pluginRoot: installCtx.resolved.pluginRoot,
-        hooksValue: parsed.value,
+        hooksValue,
       });
       installCtx.hooksFileWritten = true;
       // D-100-01 / D-100-02 / ENBL-11: describe the hooks this install
-      // materialized. `parsed.value` is already the supported subset, so the
+      // materialized. `hooksValue` is already the supported subset, so the
       // projection is byte-parity with the hooks line `info` renders.
-      installCtx.hookEntries = projectHookSummaryEntries(parsed.value);
+      installCtx.hookEntries = projectHookSummaryEntries(hooksValue);
     },
     undo: async (installCtx) => {
       if (!installCtx.hooksFileWritten) {
@@ -1712,15 +1693,14 @@ async function runInstallLedgerBody(
           agents: [...installCtx.stagedAgentNames],
           mcpServers: [...installCtx.stagedMcpServerNames],
           // HOOK-02 / D-57-01: additive required field. When the resolver
-          // advertises a hooks config (i.e. `<pluginRoot>/hooks/hooks.json`
-          // exists and parses), record the plugin's id as the per-plugin
-          // hooks-container-dir slug. This is the inventory marker for
-          // `list` UI, the `uninstall` hooks-subtree cleanup gate, and the
-          // factory-time hydrate predicate that decides whether to re-read
-          // the on-disk config back into `parsedConfigCache` on `/reload`.
-          // When the resolver did not surface a hooks config, the
-          // inventory stays empty.
-          hooks: installCtx.resolved.hooksConfigPath === undefined ? [] : [installCtx.plugin],
+          // advertises a composed hooks value (HSRC-01), record the plugin's
+          // id as the per-plugin hooks-container-dir slug. This is the
+          // inventory marker for `list` UI, the `uninstall` hooks-subtree
+          // cleanup gate, and the factory-time hydrate predicate that decides
+          // whether to re-read the on-disk config back into
+          // `parsedConfigCache` on `/reload`. When the resolver did not
+          // surface a hooks value, the inventory stays empty.
+          hooks: installCtx.resolved.hooksValue === undefined ? [] : [installCtx.plugin],
           // WLIF-01: the envelope names the workflows phase's commit
           // reported. The record is the only inventory of them that survives
           // the process.

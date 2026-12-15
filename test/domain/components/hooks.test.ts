@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   hookSummaryEntriesFromPersisted,
   parseHooksConfig,
+  parseHooksValue,
   projectHookSummaryEntries,
   type ResolveHookIfContext,
 } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
@@ -23,6 +24,17 @@ void ({ homedir: "/home/u", cwd: "/projects/p" } satisfies ResolveHookIfContext)
 void ({ ...TEST_IF_CTX, cwd: 1 } satisfies ResolveHookIfContext);
 
 const FIXTURE_DIR = path.dirname(fileURLToPath(import.meta.url));
+
+// The message Node's JSON parser gives `text`, which differs between Node majors.
+function jsonErrorMessage(text: string): string {
+  try {
+    JSON.parse(text);
+  } catch (err: unknown) {
+    return err instanceof Error ? err.message : String(err);
+  }
+
+  throw new Error(`${text} parses as JSON`);
+}
 
 test("parseHooksConfig accepts an empty bare configuration", () => {
   // arrange
@@ -220,6 +232,123 @@ for (const { description, raw, reason } of [
     assert.deepStrictEqual(result, { ok: false, reason });
   });
 }
+
+const BASH_GROUP = { matcher: "Bash", hooks: [{ type: "command", command: "echo x" }] };
+
+test("parseHooksValue accepts a bare event map in the standard-file form", () => {
+  // arrange
+  const value = { PreToolUse: [BASH_GROUP] };
+
+  // act
+  const parsed = parseHooksValue(value, "standard-file");
+
+  // assert
+  assert.deepStrictEqual(parsed, {
+    ok: true,
+    events: { PreToolUse: [BASH_GROUP] },
+    declaresModule: false,
+  });
+});
+
+test("parseHooksValue unwraps the plugin wrapper in the standard-file form", () => {
+  // arrange
+  const value = { description: "Guards.", hooks: { PreToolUse: [BASH_GROUP] } };
+
+  // act
+  const parsed = parseHooksValue(value, "standard-file");
+
+  // assert
+  assert.deepStrictEqual(parsed, {
+    ok: true,
+    events: { PreToolUse: [BASH_GROUP] },
+    declaresModule: false,
+  });
+});
+
+test("parseHooksValue reports a declared module in the standard-file form", () => {
+  // arrange
+  const value = { hooks: { PreToolUse: [BASH_GROUP] }, modules: ["./register.ts"] };
+
+  // act
+  const parsed = parseHooksValue(value, "standard-file");
+
+  // assert
+  assert.deepStrictEqual(parsed, {
+    ok: true,
+    events: { PreToolUse: [BASH_GROUP] },
+    declaresModule: true,
+  });
+});
+
+test("parseHooksValue rejects a standard-file value that fails the hook schema", () => {
+  // arrange
+  const value = { PreToolUse: "not-an-array" };
+
+  // act
+  const parsed = parseHooksValue(value, "standard-file");
+
+  // assert
+  assert.deepStrictEqual(parsed, {
+    ok: false,
+    reason: "hooks.json failed schema validation: /PreToolUse: must be array",
+  });
+});
+
+test("HSRC-01: parseHooksValue reads a hooks key of an inline value as an event", () => {
+  // arrange
+  const value = { hooks: [], PreToolUse: [BASH_GROUP] };
+
+  // act
+  const parsed = parseHooksValue(value, "inline");
+
+  // assert
+  assert.deepStrictEqual(parsed, {
+    ok: true,
+    events: { hooks: [], PreToolUse: [BASH_GROUP] },
+    declaresModule: false,
+  });
+});
+
+test("HSRC-01: parseHooksValue never unwraps a wrapper in the inline form", () => {
+  // arrange
+  const value = { hooks: { PreToolUse: [BASH_GROUP] } };
+
+  // act
+  const parsed = parseHooksValue(value, "inline");
+
+  // assert
+  assert.deepStrictEqual(parsed, {
+    ok: false,
+    reason: "hooks.json failed schema validation: /hooks: must be array",
+  });
+});
+
+test("parseHooksConfig writes the reason of each refusal as a debug line", (t) => {
+  // arrange
+  const previousDebug = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+  t.after(() => {
+    if (previousDebug === undefined) {
+      delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+    } else {
+      process.env.PI_CLAUDE_MARKETPLACE_DEBUG = previousDebug;
+    }
+  });
+  process.env.PI_CLAUDE_MARKETPLACE_DEBUG = "1";
+  const debugLines: string[] = [];
+  t.mock.method(console, "error", (line: unknown) => {
+    debugLines.push(String(line));
+  });
+
+  // act
+  parseHooksConfig("{", TEST_IF_CTX, () => null);
+  parseHooksConfig('{"PreToolUse":"not-an-array"}', TEST_IF_CTX, () => null);
+
+  // assert
+  assert.deepStrictEqual(debugLines, [
+    `[hooks] hooks.json is not valid JSON: ${jsonErrorMessage("{")}`,
+    "[hooks] hooks.json failed schema validation: /PreToolUse: must be array",
+  ]);
+});
 
 test("parseHooksConfig keeps supported handlers, drops rejected groups and handlers, and compiles if fields", () => {
   // arrange

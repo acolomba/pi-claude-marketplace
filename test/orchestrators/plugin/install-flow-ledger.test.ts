@@ -7,6 +7,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rm,
   stat,
   symlink,
@@ -330,9 +331,9 @@ function assertRetryFailure(
 }
 
 /**
- * Variant for the two failure messages this suite cannot author end to end:
- * the staging root UUID a bridge generates per call, and V8's JSON position
- * text. `expectedPrefix` is a case-authored literal covering every byte the
+ * Variant for a failure message this suite cannot author end to end: one
+ * that holds the staging root UUID a bridge generates per call.
+ * `expectedPrefix` is a case-authored literal covering every byte the
  * module under test is responsible for, and `expectedTail` pins the shape of
  * the remainder. Returns the raw halves rejoined so a caller can inspect the
  * typed cause or redact it before comparing a notification.
@@ -14576,9 +14577,9 @@ test("install cleans up each bridge staging root inside its own phase and a repe
   });
 });
 
-test("install rejects a hooks file that changes after resolver validation", async () => {
+test("HSRC-05: install stages the resolved hooks when the hooks file changes after resolution", async () => {
   await withHermeticHome(async ({ installPlugin, transactionControl }) => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "install-hooks-reparse-race-"));
+    const cwd = await mkdtemp(path.join(tmpdir(), "install-hooks-resolved-race-"));
     try {
       // arrange
       const { pluginRoot } = await seedPathMarketplaceWithPlugin({
@@ -14622,15 +14623,24 @@ test("install rejects a hooks file that changes after resolver validation", asyn
 
       // assert
       assert.deepStrictEqual(outcome, {
-        cause:
-          "hooks.json re-parse failed: hooks.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n\ncause: hooks.json re-parse failed: hooks.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
-        error: new Error(
-          "hooks.json re-parse failed: hooks.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
-        ),
-        status: "failed",
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        resourcesChanged: false,
+        status: "installed",
+        version: "0.0.1",
       });
       assert.strictEqual(hooksPhaseCalls, 1);
       assert.deepStrictEqual(notifications, []);
+      assert.deepStrictEqual(
+        JSON.parse(
+          await readFile(
+            path.join(locationsFor("project", cwd).hooksDir, "hooky", "hooks.json"),
+            "utf8",
+          ),
+        ),
+        { PreToolUse: [{ hooks: [{ command: "echo valid", type: "command" }], matcher: "" }] },
+      );
     } finally {
       await rm(cwd, { force: true, recursive: true });
     }
@@ -15622,7 +15632,7 @@ test("retry proof: install: agents prepare failure after committed commands unwi
   });
 });
 
-test("retry proof: install: hooks reparse failure after three bridges retries without reseeding", async () => {
+test("retry proof: install: hooks staging refusal after three bridges retries without reseeding", async () => {
   await withHermeticHome(async ({ installPlugin, transactionControl }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-retry-hooks-"));
     let restoreSchedule: (() => void) | undefined;
@@ -15647,8 +15657,12 @@ test("retry proof: install: hooks reparse failure after three bridges retries wi
       );
       const stateBytes = await readFile(locations.stateJsonPath, "utf8");
       const manifestBytes = await readFile(manifestPath, "utf8");
-      const hooksPath = path.join(pluginRoot, "hooks", "hooks.json");
-      const hooksBytes = await readFile(hooksPath, "utf8");
+      const outsideDir = path.join(cwd, "outside");
+      await mkdir(outsideDir);
+      const escapeLink = path.join(pluginRoot, "hooks", "escape");
+      const expectedRefusal =
+        `hooks subtree symlink ${escapeLink} contains symlink ${escapeLink} -> ${outsideDir} ` +
+        `(parent: ${pluginRoot}, target: ${await realpath(outsideDir)}).`;
       const firstSchedule: string[] = [];
       const secondSchedule: string[] = [];
       const activeSchedule = { current: firstSchedule };
@@ -15669,7 +15683,7 @@ test("retry proof: install: hooks reparse failure after three bridges retries wi
             if (phase === "hooks") {
               activeSchedule.current.push("prepare:hooks");
               if (hooksFault) {
-                await writeFile(hooksPath, "{");
+                await symlink(outsideDir, escapeLink);
               }
             }
           },
@@ -15694,7 +15708,7 @@ test("retry proof: install: hooks reparse failure after three bridges retries wi
       const firstTree = await retryTree(locations.scopeRoot);
       const firstStateBytes = await readFile(locations.stateJsonPath, "utf8");
       hooksFault = false;
-      await writeFile(hooksPath, hooksBytes);
+      await unlink(escapeLink);
       activeSchedule.current = secondSchedule;
       const second = await installPlugin({
         ctx,
@@ -15707,11 +15721,7 @@ test("retry proof: install: hooks reparse failure after three bridges retries wi
       });
 
       // assert
-      assertRetryPartialFailure(
-        first,
-        "hooks.json re-parse failed: hooks.json is not valid JSON: ",
-        /^Expected property name or '\}' in JSON at position \d+/,
-      );
+      assertRetryFailure(first, expectedRefusal);
       assert.deepStrictEqual(second, {
         declaresAgents: true,
         declaresMcp: false,

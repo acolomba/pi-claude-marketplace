@@ -1,4 +1,4 @@
-import type { DroppedHook, MismatchedHook } from "./components/hooks.ts";
+import type { DroppedHook, HooksConfig, MismatchedHook } from "./components/hooks.ts";
 import type { DroppedMcpServer } from "./mcp-server-features.ts";
 import type { GitHubSource, GitSubdirSource, PathSource, UrlSource } from "./source.ts";
 import type { UserConfigSchema } from "./user-config.ts";
@@ -193,6 +193,10 @@ interface MaterializableFields {
   // server stands for it.
   mcpBundle: Type.TOptional<Type.TLiteral<true>>;
   hooksConfigPath: Type.TOptional<Type.TString>;
+  // HSRC-01 / HSRC-05: the supported subset of the composed hooks of every
+  // source, present when it holds at least one event. It is staged, never
+  // saved in the installation record.
+  hooksValue: Type.TOptional<Type.TUnsafe<HooksConfig>>;
   orphanRewake: Type.TOptional<Type.TBoolean>;
   droppedHooks: Type.TOptional<
     Type.TArray<

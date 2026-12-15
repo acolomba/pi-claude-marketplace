@@ -103,6 +103,9 @@ test("records a supported hooks configuration and its relative path", async () =
     unsupported: [],
     notes: [],
     hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo ready" }] }],
+    },
   });
 });
 
@@ -150,6 +153,7 @@ test("keeps command hooks supported beside a declared module", async () => {
     unsupported: [],
     notes: [],
     hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: { SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] },
     declaresHookModule: true,
   });
 });
@@ -219,6 +223,9 @@ test("keeps supported handlers and reports dropped groups in source order", asyn
       { kind: "group", event: "PreToolUse", matcher: "(", cond: "regex" },
     ],
     hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo kept" }] }],
+    },
   });
 });
 
@@ -278,6 +285,17 @@ test("flags orphan rewake fields only in the retained hook subset", async () => 
     notes: [],
     droppedHooks: [{ kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" }],
     hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: {
+      PreToolUse: [
+        {
+          matcher: "Bash",
+          hooks: [
+            { type: "command", command: "echo paired", asyncRewake: true, rewakeMessage: "ok" },
+            { type: "command", command: "echo orphan", rewakeSummary: "later" },
+          ],
+        },
+      ],
+    },
     orphanRewake: true,
   });
 });
@@ -329,6 +347,7 @@ test("HTYP-01: keeps a command hook supported beside a type mismatch", async () 
     notes: [],
     hookTypeMismatches: [{ event: "SessionStart", matcher: "startup", handlerType: "prompt" }],
     hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "echo guard" }] }] },
   });
 });
 
@@ -419,6 +438,7 @@ test("parallel resolutions keep independent deterministic state", async () => {
     unsupported: [],
     notes: [],
     hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: { SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] },
   });
   assert.deepStrictEqual(droppedResolution, {
     supported: [],
@@ -566,6 +586,7 @@ test("reads the convention file once when the manifest names it", async () => {
     unsupported: [],
     notes: [],
     hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: { SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] },
   });
   assert.deepStrictEqual(files.reads, [DEFAULT_HOOKS_PATH]);
 });
@@ -669,13 +690,11 @@ test("propagates a referenced hooks file read failure unchanged", async () => {
   assert.deepStrictEqual(resolution, { supported: [], unsupported: [], notes: [] });
 });
 
-const CONVENTION_PRE_TOOL_USE = JSON.stringify({
-  PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo kept" }] }],
-});
+const CONVENTION_GROUP = { matcher: "Bash", hooks: [{ type: "command", command: "echo kept" }] };
+const CONVENTION_PRE_TOOL_USE = JSON.stringify({ PreToolUse: [CONVENTION_GROUP] });
 
-const INLINE_HOOKS = {
-  PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo x" }] }],
-};
+const INLINE_GROUP = { matcher: "Bash", hooks: [{ type: "command", command: "echo x" }] };
+const INLINE_HOOKS = { PreToolUse: [INLINE_GROUP] };
 
 for (const { form, hooks } of [
   { form: "a path to another file", hooks: "./extra/hooks.json" },
@@ -684,7 +703,6 @@ for (const { form, hooks } of [
     form: "an array naming the convention file and another file",
     hooks: ["./hooks/hooks.json", "./extra/hooks.json"],
   },
-  { form: "an inline hooks object", hooks: INLINE_HOOKS },
   { form: "an escaping path", hooks: "../outside.json" },
   { form: "an absolute path", hooks: "/plugins/outside.json" },
 ]) {
@@ -706,9 +724,103 @@ for (const { form, hooks } of [
       unsupported: ["hooks"],
       notes: [],
       hooksConfigPath: path.join("hooks", "hooks.json"),
+      hooksValue: { PreToolUse: [CONVENTION_GROUP] },
     });
   });
 }
+
+test("HSRC-01: composes an inline manifest hooks object after the convention hooks and keeps the plugin fully supported", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const files = fileTree({ [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: {}, manifest: { hooks: INLINE_HOOKS }, resolution },
+    files,
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: { PreToolUse: [CONVENTION_GROUP, INLINE_GROUP] },
+  });
+  assert.deepStrictEqual(files.reads, [DEFAULT_HOOKS_PATH]);
+});
+
+test("HSRC-01: records the hooks of an inline manifest object with no convention file and no convention path", async () => {
+  // arrange
+  const resolution = emptyResolution();
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: {}, manifest: { hooks: INLINE_HOOKS }, resolution },
+    fileTree({}),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: { PreToolUse: [INLINE_GROUP] },
+  });
+});
+
+test("D-CF5-20: reports unsupported hooks for a manifest path beside the inline object it composes", async () => {
+  // arrange
+  const resolution = emptyResolution();
+
+  // act
+  const dirty = await resolveHooks(
+    {
+      pluginRoot: "/plugins/alpha",
+      entry: {},
+      manifest: { hooks: ["./extra/hooks.json", INLINE_HOOKS] },
+      resolution,
+    },
+    fileTree({}),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: ["hooks"],
+    notes: [],
+    hooksValue: { PreToolUse: [INLINE_GROUP] },
+  });
+});
+
+test("D-RG2-02: an inline manifest element that fails the hook schema refuses the plugin", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const files = fileTree({ [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE });
+
+  // act
+  const dirty = await resolveHooks(
+    {
+      pluginRoot: "/plugins/alpha",
+      entry: {},
+      manifest: { hooks: [INLINE_HOOKS, { hooks: INLINE_HOOKS }] },
+      resolution,
+    },
+    files,
+  );
+
+  // assert
+  assert.strictEqual(dirty, true);
+  assert.deepStrictEqual(resolution, {
+    supported: [],
+    unsupported: [],
+    notes: ["malformed hooks.json: hooks.json failed schema validation: /hooks: must be array"],
+  });
+});
 
 for (const hooks of ["./hooks/hooks.json", "hooks/hooks.json", ["./hooks/hooks.json"]]) {
   test(`keeps the plugin fully supported for a manifest hooks field of ${JSON.stringify(hooks)}`, async () => {
@@ -729,6 +841,7 @@ for (const hooks of ["./hooks/hooks.json", "hooks/hooks.json", ["./hooks/hooks.j
       unsupported: [],
       notes: [],
       hooksConfigPath: path.join("hooks", "hooks.json"),
+      hooksValue: { PreToolUse: [CONVENTION_GROUP] },
     });
   });
 }
@@ -772,6 +885,7 @@ for (const { form, hooks } of [
       unsupported: ["hooks"],
       notes: [],
       hooksConfigPath: path.join("hooks", "hooks.json"),
+      hooksValue: { PreToolUse: [CONVENTION_GROUP] },
     });
   });
 }
