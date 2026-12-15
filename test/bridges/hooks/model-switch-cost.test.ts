@@ -75,6 +75,10 @@ describe("cacheTtl", () => {
 
   for (const { label, model } of [
     { label: "a lifetime Claude Code has no name for", model: { promptCache: { short: 600 } } },
+    {
+      label: "a lifetime longer than the one hour",
+      model: { promptCache: { short: 7200 } },
+    },
     { label: "no lifetime for the retention", model: { promptCache: { long: 3600 } } },
     { label: "no prompt cache", model: {} },
     { label: "no model", model: undefined },

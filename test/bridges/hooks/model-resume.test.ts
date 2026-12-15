@@ -183,3 +183,49 @@ test("HEVT-01: a resumed session on its first scoped model runs no hook", () => 
   // assert
   assert.strictEqual(resumed, undefined);
 });
+
+const OPUS_OF_OTHER_PROVIDER: ModelKey = { provider: "other", id: "claude-opus-4-6" };
+
+test("D-RG3-04: a settings default that shares its id with the current model of another provider switches from the default", () => {
+  // arrange
+  const view = resumedOnOpus({
+    branch: branchOf({ change: OPUS_OF_OTHER_PROVIDER }),
+    current: OPUS_OF_OTHER_PROVIDER,
+    settings: { defaultProvider: "faux", defaultModel: "claude-opus-4-6" },
+    registry: registryOf([OPUS, OPUS_OF_OTHER_PROVIDER]),
+  });
+
+  // act
+  const resumed = resumedModelSwitch(view);
+
+  // assert
+  assert.deepStrictEqual(resumed, { from: OPUS, to: OPUS_OF_OTHER_PROVIDER });
+});
+
+test("D-RG3-04: a branch selection that shares its id with the current model of another provider starts no resume run", () => {
+  // arrange
+  const view = resumedOnOpus({
+    branch: branchOf({ change: OPUS_OF_OTHER_PROVIDER }),
+    current: OPUS,
+  });
+
+  // act
+  const resumed = resumedModelSwitch(view);
+
+  // assert
+  assert.strictEqual(resumed, undefined);
+});
+
+test("D-RG3-04: with scoped models the settings default is matched by provider as well as by id", () => {
+  // arrange
+  const view = resumedOnOpus({
+    scoped: [{ provider: "other", id: "faux-1" }, FAUX_1, OPUS],
+    registry: registryOf([]),
+  });
+
+  // act
+  const resumed = resumedModelSwitch(view);
+
+  // assert
+  assert.deepStrictEqual(resumed, { from: FAUX_1, to: OPUS });
+});
