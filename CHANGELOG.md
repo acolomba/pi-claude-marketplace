@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- New `/claude:plugin search <term>...` command lists the plugins whose name or description matches, from every configured marketplace. (#PR)
+
+  - Every term must match, and quotes make a phrase one term.
+  - The best matches come first, and a search shows up to 20 plugins unless `--limit <n>` sets another number.
+  - `--installed`, `--available`, `--unavailable`, `--partial`, and `--remote` keep only the matches with that status, as in `list`.
+  - A search uses no network, and it also finds installed plugins that their marketplace no longer lists.
+
 - Internal: two kinds of test no longer hang at random on macOS, and the coverage check now stops a stuck test after 5 minutes and names it. (#364)
 
 - The upgrade warning and the command refusals now name `/claude:plugin reset --keep-data`, so a user who follows them keeps the data of every plugin. (#363)
