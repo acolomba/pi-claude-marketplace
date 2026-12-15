@@ -54,6 +54,7 @@ import { hookDebugLog } from "./debug-log.ts";
 import { errorMessage } from "./errors.ts";
 
 import type { ActiveMcpImplementation } from "../platform/pi-api.ts";
+import type { narrowProbeError } from "./probe-classifiers.ts";
 import type { Scope } from "./types.ts";
 
 // ---------------------------------------------------------------------------
@@ -136,6 +137,22 @@ export interface PluginIndexRow {
     | "remote";
   readonly version?: string;
 }
+
+/**
+ * What the plugin files of one catalog entry say, as a row needs it: not
+ * downloaded, failed with its reason, or resolved. No install record and no
+ * config goes into it (D-PS-13).
+ */
+export type PluginFact =
+  | { readonly kind: "cold" }
+  | { readonly kind: "failed"; readonly reason: ReturnType<typeof narrowProbeError> }
+  | {
+      readonly kind: "resolved";
+      readonly state: "installable" | "partially-available" | "unavailable";
+      readonly unsupported: readonly string[];
+      readonly notes: readonly string[];
+      readonly version?: string;
+    };
 
 // ---------------------------------------------------------------------------
 // Plugin-index ownership is created per CompletionCache instance below.

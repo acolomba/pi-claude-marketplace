@@ -1,18 +1,10 @@
-import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { rowClaimsInstallDisabled } from "../../domain/unsupported-components.ts";
-import {
-  narrowProbeError,
-  narrowResolverNotes,
-  narrowUnsupportedKinds,
-} from "../../shared/probe-classifiers.ts";
+import { narrowResolverNotes, narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 
-import { resolveListCandidate } from "./list-candidate-version.ts";
 import { classifyManifestEntry } from "./plugin-state-classifier.ts";
 
 import type { ManifestPluginEntry } from "../../domain/manifest-lookup.ts";
-import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
-import type { ResolveContext, ResolvedPlugin } from "../../domain/resolver-types.ts";
-import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { PluginFact } from "../../shared/completion-cache.ts";
 import type { ContentReason } from "../../shared/notification-types.ts";
 import type {
   PluginAvailableMessage,
@@ -70,7 +62,7 @@ function partialCandidateReasons(
 
 function resolvedCandidateRow(
   fields: CandidateRowFields,
-  resolved: ResolvedPlugin,
+  resolved: Extract<PluginFact, { kind: "resolved" }>,
   claimsInstallDisabled: boolean,
 ): CandidateRow {
   const bucket = classifyManifestEntry(resolved);
@@ -106,40 +98,22 @@ function resolvedCandidateRow(
   }
 }
 
-function probeFailureRow(manifestEntry: ManifestPluginEntry, probeErr: unknown): CandidateRow {
-  return {
-    message: {
-      status: "unavailable",
-      ...candidateRowFields(manifestEntry),
-      reasons: [narrowProbeError(probeErr)],
-    },
-    bucket: "unavailable",
-  };
-}
-
 /**
- * Composes one not-installed list row from local filesystem state only.
- *
- * Git sources with no cached clone remain `remote`; warm and path sources use
- * the resolver's exact three-way state, as the active MCP implementation sees
- * it (MREC-03, D-P3-03), so the row and its `--partial` bucket follow the
- * implementation. Probe failures become per-row reasons.
+ * Composes one not-installed list row from the entry's fact alone, with no file
+ * read. The fact already holds the view of the active MCP implementation
+ * (MREC-03, D-P3-03), so the row and its `--partial` bucket follow it. A cold,
+ * an available, and a partially available row say when an install would be
+ * disabled; an unavailable row does not.
  */
-export async function availableRowMessage(
+export function availableRowMessage(
   manifestEntry: ManifestPluginEntry,
-  marketplaceContext: Pick<
-    ResolveContext,
-    "marketplaceRoot" | "marketplaceName" | "marketplaceSource"
-  >,
-  locations: ScopedLocations,
+  fact: PluginFact,
   declaredEnabled: boolean | undefined,
-  mcpImplementation: ActiveMcpImplementation,
-): Promise<CandidateRow> {
+): CandidateRow {
   const claimsInstallDisabled = rowClaimsInstallDisabled(manifestEntry, declaredEnabled);
 
-  try {
-    const outcome = await resolveListCandidate(manifestEntry, marketplaceContext, locations);
-    if (outcome.kind === "cold") {
+  switch (fact.kind) {
+    case "cold":
       return {
         message: {
           status: "remote",
@@ -148,14 +122,20 @@ export async function availableRowMessage(
         },
         bucket: "remote",
       };
-    }
-
-    return resolvedCandidateRow(
-      candidateRowFields(manifestEntry, outcome.version),
-      resolutionFor(outcome.resolved, mcpImplementation),
-      claimsInstallDisabled,
-    );
-  } catch (probeErr) {
-    return probeFailureRow(manifestEntry, probeErr);
+    case "failed":
+      return {
+        message: {
+          status: "unavailable",
+          ...candidateRowFields(manifestEntry),
+          reasons: [fact.reason],
+        },
+        bucket: "unavailable",
+      };
+    case "resolved":
+      return resolvedCandidateRow(
+        candidateRowFields(manifestEntry, fact.version),
+        fact,
+        claimsInstallDisabled,
+      );
   }
 }

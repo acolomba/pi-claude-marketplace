@@ -86,6 +86,7 @@ import { narrowProbeError as sharedNarrowProbeError } from "../../shared/probe-c
 import { crossScopeFlag, marketplaceNotAddedMessage } from "../marketplace/shared.ts";
 import { collectMarketplaceRecordsByScope } from "../scope-fanout.ts";
 
+import { pluginFactReader } from "./candidate-facts.ts";
 import { availableRowMessage, type FilterBucket } from "./list-candidate-row.ts";
 import { composeInstalledListRow } from "./list-installed-row.ts";
 import {
@@ -485,6 +486,14 @@ async function enumerateMarketplacePlugins(args: {
     return rows;
   }
 
+  // RSTA-01 / NFR-5: thread the plugin-scope locations so the git-source
+  // presence probe reads the WARM clone/mirror cache fs-only (no network).
+  // MREC-03: the `--partial` bucket keys on the same view as the row.
+  const factOf = pluginFactReader({
+    locations: locationsFor(pluginScope, opts.cwd),
+    marketplace: mpRecord,
+    mcpImplementation: opts.mcpImplementation,
+  });
   for (const manifestEntry of scopedManifest.manifest.plugins.filter((entry) =>
     selected(entry.name),
   )) {
@@ -501,25 +510,16 @@ async function enumerateMarketplacePlugins(args: {
       continue;
     }
 
-    // RSTA-01 / NFR-5: thread the plugin-scope locations so the git-source
-    // presence probe reads the WARM clone/mirror cache fs-only (no network).
-    //
+    // eslint-disable-next-line no-await-in-loop -- bounded by the manifest's uninstalled entries, one fact read each
+    const fact = await factOf(manifestEntry);
     // DFEN-04 / D-01: the config key is the flat `<plugin>@<marketplace>` form,
     // and the merged view reads `enabled` field by field, as the install's
     // precedence read does (LAYER-09 / DFEN-05): a local entry's explicit
     // `enabled` wins, and a local entry without one keeps the base value.
-    // eslint-disable-next-line no-await-in-loop -- bounded by the manifest's uninstalled entries, one row each
-    const { message: row, bucket } = await availableRowMessage(
+    const { message: row, bucket } = availableRowMessage(
       manifestEntry,
-      {
-        marketplaceRoot: mpRecord.marketplaceRoot,
-        marketplaceName: mpName,
-        marketplaceSource: mpRecord.source,
-      },
-      locationsFor(pluginScope, opts.cwd),
+      fact,
       ownValue(pluginScopeConfig.plugins, `${manifestEntry.name}@${mpName}`)?.entry.enabled,
-      // MREC-03: the `--partial` bucket keys on the same view as the row.
-      opts.mcpImplementation,
     );
     if (shouldShow(opts, row.status, bucket)) {
       rows.push(row);

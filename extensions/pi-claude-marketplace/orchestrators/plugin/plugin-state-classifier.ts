@@ -212,7 +212,7 @@ export function classifyInstalledRecord(
  * a resolver-driven classification is provably one of the three-way arms.
  */
 export function classifyManifestEntry(
-  resolved: ResolvedPlugin,
+  resolved: Pick<ResolvedPlugin, "state">,
 ): Exclude<ManifestEntryClassification, "remote"> {
   switch (resolved.state) {
     case "installable":
