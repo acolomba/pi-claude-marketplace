@@ -161,7 +161,12 @@ async function rankAllCandidates(
   const blocks = await loadRows({
     ...base,
     select: async (input) => {
-      hits.push(...(await candidateHits(store, opts, mode, input)));
+      // One push per hit: spreading a catalog of 130,000 matches into one
+      // call overflows the stack.
+      for (const hit of await candidateHits(store, opts, mode, input)) {
+        hits.push(hit);
+      }
+
       return new Set();
     },
   });

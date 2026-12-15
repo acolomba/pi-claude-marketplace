@@ -780,6 +780,36 @@ function toolsWithInstalled(
   };
 }
 
+test("SRCH-09: counts every match of a catalog too large to pass as the arguments of one call", async () => {
+  // arrange
+  const names = reviewNames(200_000);
+  const { loadRows } = createRowSource([toolsOffering(names, names.slice(0, 1))]);
+  const { store } = createIndexStore({ tools: names });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = withDefaultLimit(createSearchPlugins(store, loadRows));
+
+  // act
+  await searchPlugins({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: WORKSPACE,
+    terms: ["review"],
+    limit: 1,
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: [
+        ...toolsLines(names.slice(0, 1)),
+        "",
+        "Plugin search: 200000 matched, 199999 not shown",
+      ].join("\n"),
+    },
+  ]);
+  verifyBoundary();
+});
+
 test("SRCH-09: of 25 matches, selects and composes only the first 20 and counts the 5 it leaves out", async () => {
   // arrange
   const names = reviewNames(25);
