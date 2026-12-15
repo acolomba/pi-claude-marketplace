@@ -371,8 +371,14 @@ export function formatOrchestratedCause(err: unknown): string {
   return trailer === "" ? head : `${head}\n\n${trailer}`;
 }
 
-/** Redacts install diagnostics while retaining lock paths needed for recovery. */
-function installDisplayCause(err: unknown): Error | undefined {
+/**
+ * Redacts install diagnostics while retaining lock paths needed for recovery.
+ * A failed enable shows its cause through it too, because an enable installs
+ * the plugin again (T-55-02-02).
+ */
+export function installDisplayCause(err: Error): Error;
+export function installDisplayCause(err: unknown): Error | undefined;
+export function installDisplayCause(err: unknown): Error | undefined {
   if (!(err instanceof Error)) {
     return undefined;
   }

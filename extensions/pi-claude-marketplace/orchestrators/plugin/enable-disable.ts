@@ -103,7 +103,7 @@ import {
   type EnableCascadeMemberRow,
   type EnableMsg,
 } from "./enable-disable.messaging.ts";
-import { withCloneNote } from "./install.messaging.ts";
+import { installDisplayCause, withCloneNote } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
   absentTargetReasons,
@@ -3103,7 +3103,7 @@ function outcomeToTypedResult(args: {
         status: "failed",
         reason,
         error: outcome.cause,
-        cause: errorMessage(outcome.cause),
+        cause: errorMessage(installDisplayCause(outcome.cause)),
         ...(partials.length > 0 ? { rollbackPartials: partials } : {}),
         ...notices,
       };
@@ -3335,6 +3335,10 @@ function freshEnableRow(
  * reason. The ledger got far enough to commit and unwind, which is a
  * different fact than the pre-ledger stale-gate rejection, so the stale-gate
  * narrowing is consulted only when no partial was captured.
+ *
+ * T-55-02-02: the cause shows as install shows it, with every absolute path
+ * cut to its last segment, such as an author's hooks path or the plugin root
+ * in a resolver note.
  */
 function enableFailedRow(
   plugin: string,
@@ -3357,7 +3361,7 @@ function enableFailedRow(
     reasons: staleGate ?? baseReasons,
     ...(outcome.recordedVersion !== undefined && { version: outcome.recordedVersion }),
     ...(staleGate !== undefined && { partialHint: true }),
-    cause: outcome.cause,
+    cause: installDisplayCause(outcome.cause),
     // D-03/D-06: a failed enable -> error, no reload.
     severity: "error",
     needsReload: false,

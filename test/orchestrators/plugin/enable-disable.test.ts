@@ -3464,6 +3464,119 @@ test("WR-02: an enable whose persisted installable gate is stale names the dropp
   });
 });
 
+async function seedDisabledPluginWithAbsoluteHooksPath(home: string): Promise<void> {
+  const { mpRoot } = await seedRealDisabledMarketplace(home, {
+    marketplaceName: "mp",
+    pluginName: "foo-plugin",
+    version: "1.2.3",
+  });
+  await writeFile(
+    path.join(mpRoot, "plugins", "foo-plugin", ".claude-plugin", "plugin.json"),
+    JSON.stringify({
+      name: "foo-plugin",
+      version: "1.2.3",
+      hooks: path.join(home, "author", "x.json"),
+    }),
+  );
+}
+
+test("T-55-02-02: an enable whose plugin.json names an absolute hooks path shows only its last segment in the cause", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedDisabledPluginWithAbsoluteHooksPath(home);
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "mp",
+      plugin: "foo-plugin",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        severity: "error",
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● mp [user]",
+          "  ⊘ foo-plugin v1.2.3 (failed)",
+          '    cause: Plugin "foo-plugin" is not installable: malformed hooks.json: Path escapes plugin directory: x.json (hooks)',
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("T-55-02-02: an orchestrated enable whose plugin.json names an absolute hooks path carries the redacted cause", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedDisabledPluginWithAbsoluteHooksPath(home);
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    const outcome = await setPluginEnabled({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "mp",
+      plugin: "foo-plugin",
+      enable: true,
+      scope: "user",
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.equal(outcome.status, "failed");
+    assert.equal(
+      outcome.status === "failed" ? outcome.cause : undefined,
+      'Plugin "foo-plugin" is not installable: malformed hooks.json: Path escapes plugin directory: x.json (hooks)',
+    );
+  });
+});
+
+test("T-55-02-02: an enable whose plugin source is gone names the source directory by its last segment", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await writeUserState(home, {
+      marketplaceName: "mp",
+      pluginName: "foo",
+      disabled: true,
+    });
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "mp",
+      plugin: "foo",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        severity: "error",
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● mp [user]",
+          "  ⊘ foo v1.2.3 (failed) {source missing}",
+          '    cause: Plugin "foo" is not installable: source dir does not exist: foo',
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("WR-02: an enable that fails for an unrelated reason keeps its bare failed row -- no remediation trailer", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
