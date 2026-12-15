@@ -70,7 +70,6 @@ import { parsePluginSource, samePlannedSource } from "../../domain/source.ts";
 import { loadConfig } from "../../persistence/config-io.ts";
 import { writeMarketplaceConfigEntry } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { searchIndexStore } from "../../persistence/search-index-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
   FetchedUrlCause,
@@ -1368,10 +1367,10 @@ async function removeSetAsideClone(
 
 /**
  * The post-commit settle of one added marketplace: the D-03-INV completion
- * cache invalidation, the SIDX-03 search index build, and the D-SEED-01 mirror
- * seeding. Run it only after the state save that recorded the marketplace.
- * Each step is best effort and swallows its own failure, so none can roll
- * back the committed add (NFR-3).
+ * cache invalidation and the D-SEED-01 mirror seeding. Run it only after the
+ * state save that recorded the marketplace. Each step is best effort and
+ * swallows its own failure, so neither can roll back the committed add
+ * (NFR-3).
  */
 export async function settleAddedMarketplace(args: {
   readonly locations: ScopedLocations;
@@ -1400,10 +1399,6 @@ export async function settleAddedMarketplace(args: {
     // mutation already succeeded; only the completion-cache is stale.
     hookDebugLog(`completion-cache invalidation after add failed: ${errorMessage(err)}`);
   }
-
-  // SIDX-03 / NFR-3: build the new catalog's search index after the state save.
-  // The step logs its own failure, so the committed add stands.
-  await searchIndexStore.refresh(locations, name);
 
   // D-SEED-01 / SEED-01..06: seed same-repo git plugin mirrors from the local
   // marketplace checkout, network-free. Both standalone and reconcile-driven

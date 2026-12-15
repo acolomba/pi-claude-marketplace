@@ -29,7 +29,6 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts";
 import { loadConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { createSearchIndexStore } from "../../../extensions/pi-claude-marketplace/persistence/search-index-io.ts";
 import {
   loadState,
   saveState,
@@ -3018,48 +3017,6 @@ test("accepts a path marketplace through the offline default Git port", async ()
   });
 });
 
-test("SIDX-03: marketplace add leaves a search index that a fresh store opens from the file", async (t) => {
-  await createHermeticEnvironment(t, "mp-add-search-index-home-");
-  await withTmpScope(async ({ cwd, locations }) => {
-    // arrange
-    const localMarketplace = await mkdtemp(path.join(cwd, "search-index-marketplace-"));
-    await cp(fixtureMarketplaceDir("valid-marketplace"), localMarketplace, { recursive: true });
-    const { ctx, run } = makeCtx(0);
-    const searchIndexes = createSearchIndexStore(() =>
-      Promise.reject(new Error("catalog read refused")),
-    );
-
-    // act
-    await addMarketplace({
-      ctx,
-      run,
-      scope: "project",
-      cwd,
-      rawSource: localMarketplace,
-      notifications: { mode: "orchestrated" },
-    });
-    const recorded = (await loadState(locations.extensionRoot)).marketplaces["valid-marketplace"];
-    const indexSaved = await pathExists(await locations.searchIndexFile("valid-marketplace"));
-    const index = await searchIndexes.open(
-      locations,
-      "valid-marketplace",
-      recorded?.manifestPath ?? "",
-    );
-
-    // assert
-    assert.strictEqual(indexSaved, true);
-    assert.deepStrictEqual(index.candidates(["hello"]), [
-      {
-        scope: "project",
-        marketplace: "valid-marketplace",
-        name: "hello",
-        description: "Hello plugin (test fixture)",
-      },
-    ]);
-    assert.deepStrictEqual(index.candidates(["absent"]), []);
-  });
-});
-
 test("normalizes a non-Error config-write throw after a path mutation", async (t) => {
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
@@ -3329,8 +3286,6 @@ test("D-03-INV :: add invalidates marketplace-names cache for the new scope", as
       "claude-plugins.json",
       "pi-claude-marketplace",
       path.join("pi-claude-marketplace", "cache"),
-      path.join("pi-claude-marketplace", "cache", "search"),
-      path.join("pi-claude-marketplace", "cache", "search", "valid-marketplace.json"),
       path.join("pi-claude-marketplace", "cache", "unrelated.json"),
       path.join("pi-claude-marketplace", "sources"),
       path.join("pi-claude-marketplace", "sources-staging"),
@@ -3561,12 +3516,7 @@ test("swallows each cache hygiene failure without rewriting the durable add", as
         );
         assert.deepStrictEqual(
           (await readdir(locations.scopeRoot, { recursive: true })).sort(),
-          [
-            ...(committedTree ?? []),
-            path.join("pi-claude-marketplace", "cache"),
-            path.join("pi-claude-marketplace", "cache", "search"),
-            path.join("pi-claude-marketplace", "cache", "search", "valid-marketplace.json"),
-          ].sort(),
+          committedTree,
         );
         assert.deepStrictEqual(
           recorder.calls.map((call) => call.kind),

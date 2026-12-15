@@ -2594,9 +2594,6 @@ describe("registerClaudePluginCommand", () => {
     assert.deepStrictEqual(userTree, [
       "claude-plugins.json",
       "pi-claude-marketplace/",
-      "pi-claude-marketplace/cache/",
-      "pi-claude-marketplace/cache/search/",
-      "pi-claude-marketplace/cache/search/claude-plugins-official.json",
       "pi-claude-marketplace/git-neutral/",
       "pi-claude-marketplace/sources/",
       "pi-claude-marketplace/sources/claude-plugins-official/",
