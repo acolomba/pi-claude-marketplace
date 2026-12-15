@@ -396,9 +396,11 @@ function createBeforeAgentStartHandler(
   };
 }
 
-// D-RG3-05: the context part of the last model switch. A run start waits at
-// most `MODEL_SWITCH_WAIT_MS` for its hooks, and a run that has not settled
-// stays in the slot for the next run start. A newer switch keeps its own slot.
+// D-RG3-05: the context part of the last model switch. The first run start
+// after a switch waits at most `MODEL_SWITCH_WAIT_MS` for its hooks; a later
+// run start never waits and takes the part only once the hooks have settled.
+// A run that has not settled stays in the slot, so its text goes with the
+// first run that starts after it settles. A newer switch keeps its own slot.
 async function takeModelSwitchPart(
   runtime: HooksRuntime,
 ): Promise<{ readonly type: "text"; readonly text: string } | undefined> {
@@ -407,7 +409,10 @@ async function takeModelSwitchPart(
     return undefined;
   }
 
-  if (!(await settlesWithin(slot.run, MODEL_SWITCH_WAIT_MS))) {
+  const settled = slot.claimWait()
+    ? await settlesWithin(slot.run, MODEL_SWITCH_WAIT_MS)
+    : slot.settled();
+  if (!settled) {
     hookDebugLog("PostModelSwitch: hooks still running at the run start");
     return undefined;
   }

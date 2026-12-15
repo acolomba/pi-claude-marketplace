@@ -242,7 +242,7 @@ No scenario of this extension pins an item of this list.
 
 - The sources `command`, `picker`, and `auto`, fast mode, and the `opusplan` switches. The probes produced only `sdk` and `resume`.
 - A switch while a turn runs: whether its text joins the next model call of that turn or waits for the next prompt. This extension waits for the next prompt.
-- Whether Claude Code waits again, for the request after the one that went without the text. This extension waits again, at most 5 seconds, at each run start until the hooks end (research assumption A4).
+- Whether Claude Code waits again, for the request after the one that went without the text. This extension does not wait again: only the first run start after a switch waits, at most 5 seconds, and the text goes with the first run that starts after the hooks end (research assumption A4).
 - The order of the `PostModelSwitch` text and the `UserPromptSubmit` context in one request. This extension puts the `PostModelSwitch` part first (research assumption A2).
 - Whether a request that an `asyncRewake` hook starts carries a waiting `PostModelSwitch` text. In this extension it does not, and the text waits for the next prompt (research assumption A3).
 - Which model's cache data the cost fields read. This extension reads `cache_ttl` and the write estimate from `to_model`, and `prompt_cache_warm` from `from_model` (research assumption A8).

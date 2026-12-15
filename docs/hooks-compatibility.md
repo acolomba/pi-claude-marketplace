@@ -306,7 +306,7 @@ The hooks answer as upstream (D-RG3-05):
 
 - Plain stdout on exit 0, and `hookSpecificOutput.additionalContext`, reach the model once, with the next model call of the next run that you start. The bridge sends them as one `PostModelSwitch hook additional context: <text>` part, with the values of the switch joined by a line break. A top-level `additionalContext` is not sent, as upstream.
 - When the model changes more than once before the next run, only the hooks of the last switch send their text. The text of an earlier switch is dropped, also when it ends later.
-- The next run waits at most 5 seconds for the hooks of the switch. When they have not ended by then, the run goes on without the text, and the run after it waits again and carries the text.
+- One run waits for the hooks of a switch: the first run that starts after the switch, for at most 5 seconds. When the hooks have not ended by then, that run goes on without the text. No later run waits for them, and the text goes with the first run that starts after the hooks end.
 - A `systemMessage` shows as `PostModelSwitch:<name> says: <text>`, where `<name>` is Claude Code's name of the new model. A model with no name gives the label `PostModelSwitch`. An exit 2 shows `PostModelSwitch:<name> hook error: [<command>]: <stderr>`, and a hook that fails otherwise shows `PostModelSwitch:<name> hook error: Failed with non-blocking status code: <line>`. You see these, and the model does not.
 - `continue: false` and `decision: "block"` stop nothing. The bridge writes a debug line.
 - Output over 10,000 characters is saved to a file, and the model gets the path and a preview, as for the other events.

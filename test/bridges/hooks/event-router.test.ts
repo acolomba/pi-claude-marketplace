@@ -2102,6 +2102,7 @@ test("D-RG3-05: a run start waits 5 seconds for the model-switch hooks and leave
   t.mock.timers.tick(1);
   const lateTurn = await firstTurn;
   hooks.resolve(["late"]);
+  await new Promise((resolve) => setImmediate(resolve));
   const nextTurn = await handler(PROMPT_TURN, context);
 
   // assert
@@ -2112,6 +2113,61 @@ test("D-RG3-05: a run start waits 5 seconds for the model-switch hooks and leave
       lateTurn: undefined,
       nextTurn: contextMessage("PostModelSwitch hook additional context: late"),
       logged: ["[hooks] PostModelSwitch: hooks still running at the run start"],
+    },
+  );
+});
+
+test("D-RG3-05: a run start after the first one does not wait for model-switch hooks that still run", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const hooks = createDeferred<readonly string[]>();
+  runtime.beginModelSwitch(hooks.promise);
+  const firstTurn = handler(PROMPT_TURN, context);
+  t.mock.timers.tick(5_000);
+  await firstTurn;
+  let secondTurn: unknown = "pending";
+
+  // act
+  void Promise.resolve(handler(PROMPT_TURN, context)).then((turn) => {
+    secondTurn = turn;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  const secondTurnBeforeTheHooksEnded = secondTurn;
+  hooks.resolve(["late"]);
+  await new Promise((resolve) => setImmediate(resolve));
+  const thirdTurn = await handler(PROMPT_TURN, context);
+
+  // assert
+  assert.deepStrictEqual(
+    { secondTurnBeforeTheHooksEnded, thirdTurn, logged },
+    {
+      secondTurnBeforeTheHooksEnded: undefined,
+      thirdTurn: contextMessage("PostModelSwitch hook additional context: late"),
+      logged: [
+        "[hooks] PostModelSwitch: hooks still running at the run start",
+        "[hooks] PostModelSwitch: hooks still running at the run start",
+      ],
+    },
+  );
+});
+
+test("NFR-2: a rejected model-switch run gives a run start no switch text and no error", async (t) => {
+  // arrange
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  runtime.beginModelSwitch(Promise.reject(new Error("hook run failed")));
+  runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+
+  // act
+  const turn = await handler(PROMPT_TURN, context);
+
+  // assert
+  assert.deepStrictEqual(
+    { turn, slot: runtime.peekModelSwitchSlot() },
+    {
+      turn: contextMessage("UserPromptSubmit hook additional context: prompt context"),
+      slot: undefined,
     },
   );
 });

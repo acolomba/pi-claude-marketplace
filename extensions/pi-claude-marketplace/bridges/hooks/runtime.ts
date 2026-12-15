@@ -156,7 +156,9 @@ export interface HooksRuntime {
   /**
    * D-RG3-05: puts the hook run of a model switch in the slot, `run` giving
    * the context values of the switch's hooks. The run of an older switch
-   * leaves the slot, so its late values never reach a request.
+   * leaves the slot, so its late values never reach a request. The slot's run
+   * never rejects: a rejection of `run` gives no context values, so no
+   * waiter throws and no rejection goes unhandled (NFR-2).
    */
   readonly beginModelSwitch: (run: Promise<readonly string[]>) => void;
   /** D-RG3-05: empties the slot, for a switch that starts no hook run. */
@@ -280,7 +282,32 @@ export interface HooksRuntime {
 
 /** D-RG3-05: the hook run of the last model switch, which a run start waits for. */
 export interface ModelSwitchSlot {
+  /** The context values of the switch's hooks. It never rejects. */
   readonly run: Promise<readonly string[]>;
+  /** Whether `run` has settled. */
+  readonly settled: () => boolean;
+  /** Answers `true` once: only one run start waits for `run`. */
+  readonly claimWait: () => boolean;
+}
+
+// A slot whose run never rejects and that grants one wait.
+function modelSwitchSlotOf(run: Promise<readonly string[]>): ModelSwitchSlot {
+  let settled = false;
+  let waited = false;
+  const settle = (values: readonly string[]): readonly string[] => {
+    settled = true;
+    return values;
+  };
+
+  return {
+    run: run.then(settle, () => settle([])),
+    settled: () => settled,
+    claimWait: () => {
+      const first = !waited;
+      waited = true;
+      return first;
+    },
+  };
 }
 
 /** One pending context buffer: entries wait in arrival order until a drain. */
@@ -445,7 +472,7 @@ export function createHooksRuntime(): HooksRuntime {
     drainFollowUpContext: pendingFollowUpContext.drain,
 
     beginModelSwitch(run: Promise<readonly string[]>): void {
-      modelSwitchSlot = { run };
+      modelSwitchSlot = modelSwitchSlotOf(run);
     },
 
     clearModelSwitch(): void {

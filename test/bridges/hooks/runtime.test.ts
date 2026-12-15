@@ -316,6 +316,68 @@ test("hands the model-switch slot out once, and only while it holds the same run
   );
 });
 
+test("reports a model-switch run settled only once it has settled (D-RG3-05)", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  let finish: (values: readonly string[]) => void = () => undefined;
+  runtime.beginModelSwitch(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const slot = runtime.peekModelSwitchSlot();
+  const settledBefore = slot?.settled();
+
+  // act
+  finish(["switch"]);
+  const values = await slot?.run;
+
+  // assert
+  assert.deepStrictEqual(
+    { settledBefore, values, settledAfter: slot?.settled() },
+    { settledBefore: false, values: ["switch"], settledAfter: true },
+  );
+});
+
+test("grants the wait for a model-switch run to one run start (D-RG3-05)", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.beginModelSwitch(Promise.resolve(["switch"]));
+  const slot = runtime.peekModelSwitchSlot();
+
+  // act
+  const grants = [slot?.claimWait(), slot?.claimWait()];
+
+  // assert
+  assert.deepStrictEqual(grants, [true, false]);
+});
+
+test("gives a rejected model-switch run no context values and leaves no rejection unhandled (NFR-2)", async (t) => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown): void => {
+    unhandled.push(reason);
+  };
+
+  process.on("unhandledRejection", onUnhandled);
+  t.after(() => {
+    process.off("unhandledRejection", onUnhandled);
+  });
+
+  // act
+  runtime.beginModelSwitch(Promise.reject(new Error("hook run failed")));
+  const slot = runtime.peekModelSwitchSlot();
+  const values = await slot?.run;
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // assert
+  assert.deepStrictEqual(
+    { values, settled: slot?.settled(), unhandled },
+    { values: [], settled: true, unhandled: [] },
+  );
+});
+
 test("empties the model-switch slot on request (D-RG3-05)", () => {
   // arrange
   const runtime = createHooksRuntime();
