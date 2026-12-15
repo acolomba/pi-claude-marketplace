@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 2
 current_phase_name: Hook Sources
 status: executing
-stopped_at: Phase 2 planned (8 plans), ready to execute
-last_updated: "2026-12-15T01:37:46.482Z"
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-12-15T02:13:11.939Z"
 last_activity: 2026-12-14
-last_activity_desc: Phase 2 planned in 8 plans
-state_head: 07ff677cb2985dfba53709bcf7979c884e78396a
+last_activity_desc: Phase 2 execution started
+state_head: fbeb01d65544b39de10eb853bf900385a8d7f0f4
 progress:
   total_phases: 17
   completed_phases: 1
   total_plans: 19
-  completed_plans: 11
+  completed_plans: 12
   percent: 6
 ---
 
@@ -31,10 +31,10 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 2 (Hook Sources) — READY TO EXECUTE
-Plan: Not started
+Phase: 2 (Hook Sources) — EXECUTING
+Plan: 2 of 8
 Status: Ready to execute
-Last activity: 2026-12-14 — Phase 2 planned in 8 plans
+Last activity: 2026-12-14 — Phase 2 execution started
 
 Progress: [█░░░░░░░░░] 6%
 
@@ -815,6 +815,7 @@ archived milestone artifacts.
 | Phase 01 P11 | 18 min | 2 tasks | 6 files |
 | Phase 01 P07 | 25 min | 3 tasks | 17 files |
 | Phase 01 P09 | 8 min | 3 tasks | 4 files |
+| Phase 02 P01 | 30 min | 2 tasks | 20 files |
 
 ## Decisions
 
@@ -1072,6 +1073,9 @@ archived milestone artifacts.
 - [Phase 01]: D-RG1-01 (settled autonomously, pending review): the extension never sets CLAUDE_CODE_SESSION_ATTENDED; an inherited value passes through
 - [Phase 01]: D-RG1-02 (settled autonomously, pending review): a hook whose type its event does not take never runs, the plugin installs without --partial with {hook type mismatch}, and a known type without its required field makes the hooks file malformed
 - [Phase 01]: D-RG1-03 (settled autonomously, pending review; amends D-CF5-16): CLAUDE_CODE_CHILD_SESSION, CLAUDE_PID, and CLAUDE_EFFORT reach hook commands and not Bash tool commands, a named Pi gap
+- [Phase 02]: composeHooks puts the groups of hooks/hooks.json first, then each inline element of the plugin.json hooks field in manifest order, per event, with no dedupe at compose time (HSRC-01, D-RG2-01, D-CF5-10)
+- [Phase 02]: An inline plugin.json hooks element that fails the hook schema refuses the plugin through the malformed hooks.json note (D-RG2-02)
+- [Phase 02]: Install, update, and reinstall stage the resolver's hooksValue with no second read of the hooks file (HSRC-05)
 
 ### mcp-4 decisions
 
@@ -1487,8 +1491,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-14T23:15:00.000Z
-Stopped at: Phase 01 complete, ready to plan Phase 2
+Last session: 2026-12-15T02:13:11.543Z
+Stopped at: Completed 02-01-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
