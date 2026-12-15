@@ -200,7 +200,7 @@ Plans:
   3. With a `plugin.json` present, a marketplace entry's inline `hooks` replace the matchers of each event that the entry declares, those of `hooks/hooks.json` included, and the other events keep theirs. With no `plugin.json`, the entry's inline `hooks` are the plugin's hooks, and the hooks of `hooks/hooks.json` do not load (HSRC-03, HSRC-04).
   4. A path or array form in a marketplace entry, and an entry with `strict: false` that declares components beside a `plugin.json`, are reported with Claude Code's reason, and no hook from the refused source runs. Install, update, reinstall, enable, and `info` report the same hooks for one plugin, and `info` shows the hooks of each source (HSRC-04, HSRC-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
-**Plans**: 6/8 plans executed
+**Plans**: 7/8 plans executed
 
 Plans:
 **Wave 1**
@@ -222,7 +222,7 @@ Plans:
 - [x] 02-06-PLAN.md — The entry's inline hooks replace each event they declare, the no-`plugin.json` rule, and the refused path and array forms (wave 6)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 02-07-PLAN.md — The `strict: false` conflict, and the same composed hooks under every command (wave 7)
+- [x] 02-07-PLAN.md — The `strict: false` conflict, and the same composed hooks under every command (wave 7)
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 02-08-PLAN.md — Decision rows D-RG2-01 to D-RG2-03, the upstream evidence file, the hook docs, BACKLOG, and the codebase maps (wave 8)
@@ -580,7 +580,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Hook Runtime Foundation | 11/11 | Complete    | 2026-12-14 |
-| 2. Hook Sources | 6/8 | In Progress | - |
+| 2. Hook Sources | 7/8 | In Progress | - |
 | 3. Model Switch Hooks | 0/0 | Not started | - |
 | 4. Subagent Hooks | 0/0 | Not started | - |
 | 5. Skill Effort and Tool Limits | 0/0 | Not started | - |
