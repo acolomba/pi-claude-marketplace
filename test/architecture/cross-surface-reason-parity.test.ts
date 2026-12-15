@@ -108,6 +108,18 @@ for (const { note, reason } of [
     note: "required userConfig options have no default: lspServers, source",
     reason: "options not set",
   },
+  {
+    note: "Plugin demo has conflicting manifests: both plugin.json and marketplace entry specify components. Set strict: true in marketplace entry or remove component specs from one location.",
+    reason: "invalid manifest",
+  },
+  {
+    note: "Plugin lspServers-kit has conflicting manifests: both plugin.json and marketplace entry specify components. Set strict: true in marketplace entry or remove component specs from one location.",
+    reason: "invalid manifest",
+  },
+  {
+    note: "Plugin source-kit has conflicting manifests: both plugin.json and marketplace entry specify components. Set strict: true in marketplace entry or remove component specs from one location.",
+    reason: "invalid manifest",
+  },
   { note: "some other unsupported source detail", reason: "unsupported source" },
   {
     note: "its marketplace entry path does not stay inside the marketplace directory (an absolute, climbing, network-shaped, backslash-containing or link-traversing entry, an entry of a fetched marketplace that resolves or opens outside its tree \u2014 or a relative entry in a url-catalog marketplace, which has no local directory)",

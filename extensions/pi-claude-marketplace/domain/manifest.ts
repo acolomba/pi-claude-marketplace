@@ -22,9 +22,12 @@ import { createManifestCache } from "./manifest-cache.ts";
  * MM-1: `marketplace.json` shape. Required: string `name`, array `plugins`.
  * Optional: boolean `strict` (default true per MM-5), `owner.name`.
  *
- * The schema only validates the `strict` field's presence and type. No
- * consumer branches on it: `resolveStrict` is the one resolution path, so a
- * manifest declaring `strict: false` resolves exactly like one that omits it.
+ * The schema only validates the top-level `strict` field's presence and type,
+ * and no consumer reads it. The resolver reads an entry's own `strict`: with
+ * `strict: false` beside a `plugin.json`, an entry that declares a component
+ * key makes the plugin unavailable (D-RG2-03). Otherwise the resolver takes
+ * the MM-5 union. `PLUGIN_ENTRY_SCHEMA` leaves the entry's `strict` out, so a
+ * value of another type is ignored.
  */
 const MARKETPLACE_SCHEMA = Type.Object({
   name: Type.String(),

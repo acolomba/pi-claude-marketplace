@@ -42,6 +42,7 @@ import {
   MANIFEST_ESCAPE_NOTE,
   narrowUnsupportedKinds,
   SOURCE_DIR_MISSING_NOTE,
+  STRICT_CONFLICT_NOTE_TAIL,
   USER_CONFIG_MALFORMED_NOTE,
   USER_CONFIG_UNSET_NOTE,
 } from "../shared/probe-classifiers.ts";
@@ -137,14 +138,14 @@ function emptyResolution(): PartialResolution {
 
 // D-64-05: the minimal unavailable arm, for a structural defect or for a
 // plugin with nothing to install. Takes the notes and, for a plugin with
-// nothing to install, its declared hook events (HSRC-05), or, for a refused
-// manifest hooks source, Claude Code's reason (HSRC-02); never spreads
-// `pluginRoot` / component lists / `componentPaths` / `mcpServers` so NFR-7
-// holds by construction.
+// nothing to install, its declared hook events (HSRC-05), or Claude Code's
+// reason for a refused manifest hooks source (HSRC-02) or for conflicting
+// manifests (D-RG2-03); never spreads `pluginRoot` / component lists /
+// `componentPaths` / `mcpServers` so NFR-7 holds by construction.
 function unavailable(
   name: string,
   notes: string[],
-  extras?: { readonly hooksDeclaredEvents?: string[]; readonly hooksRefusal?: string },
+  extras?: { readonly hooksDeclaredEvents?: string[]; readonly refusal?: string },
 ): ResolvedPluginUnavailable {
   return {
     state: "unavailable",
@@ -154,7 +155,7 @@ function unavailable(
     ...(extras?.hooksDeclaredEvents !== undefined && {
       hooksDeclaredEvents: extras.hooksDeclaredEvents,
     }),
-    ...(extras?.hooksRefusal !== undefined && { refusal: extras.hooksRefusal }),
+    ...(extras?.refusal !== undefined && { refusal: extras.refusal }),
   };
 }
 
@@ -712,6 +713,14 @@ async function preflightStages(
     };
   }
 
+  const conflictNote = strictConflictNote(entry, manifestResult.manifest);
+  if (conflictNote !== undefined) {
+    return {
+      kind: "unavailable",
+      result: unavailable(entry.name, [...partial.notes, conflictNote], { refusal: conflictNote }),
+    };
+  }
+
   return {
     kind: "ok",
     pluginRoot,
@@ -722,6 +731,33 @@ async function preflightStages(
       description: resolveDescription(entry, manifestResult.manifest),
     },
   };
+}
+
+/**
+ * D-RG2-03: the entry keys that conflict with a `plugin.json` when the entry
+ * sets `strict: false`. The key counts whatever its value, an empty `{}` or
+ * `[]` included.
+ */
+const STRICT_CONFLICT_KEYS = ["hooks", "commands", "agents", "skills", "outputStyles", "themes"];
+
+/**
+ * HSRC-04 / D-RG2-03: Claude Code's note for an entry with its own
+ * `strict: false` that holds a `STRICT_CONFLICT_KEYS` key beside a
+ * `plugin.json`, or `undefined`. Only the boolean `false` counts: the entry
+ * schema leaves `strict` out, so a value of another type stays ignored and
+ * cannot make the whole `marketplace.json` invalid.
+ */
+function strictConflictNote(
+  entry: PluginEntry,
+  manifest: Record<string, unknown> | null,
+): string | undefined {
+  const fields: Readonly<Record<string, unknown>> = entry;
+  const conflicts =
+    manifest !== null &&
+    Object.hasOwn(fields, "strict") &&
+    fields.strict === false &&
+    STRICT_CONFLICT_KEYS.some((key) => Object.hasOwn(fields, key));
+  return conflicts ? `Plugin ${entry.name}${STRICT_CONFLICT_NOTE_TAIL}` : undefined;
 }
 
 async function addUnsupportedKindNotes(
@@ -786,7 +822,8 @@ function resolveUserConfig(
 
 /**
  * MM-5 strict: union of entry + manifest + implicit-by-convention + standalone-file
- * declarations.
+ * declarations, unless the entry sets `strict: false` beside a `plugin.json`
+ * and declares a component key, which makes the plugin unavailable (D-RG2-03).
  */
 export async function resolveStrict(
   entry: PluginEntry,
@@ -980,7 +1017,11 @@ function decideResolution(
 ): ResolvedPlugin {
   if (structuralDirty) {
     const { hooksRefusal } = partial;
-    return unavailable(name, partial.notes, hooksRefusal === undefined ? {} : { hooksRefusal });
+    return unavailable(
+      name,
+      partial.notes,
+      hooksRefusal === undefined ? {} : { refusal: hooksRefusal },
+    );
   }
 
   if (partial.unsupported.length === 0) {

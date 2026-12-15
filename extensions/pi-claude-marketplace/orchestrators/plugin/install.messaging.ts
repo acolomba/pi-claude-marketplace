@@ -23,6 +23,7 @@ import {
   narrowKindNotes,
   narrowUnsupportedKinds,
   SOURCE_DIR_MISSING_NOTE,
+  STRICT_CONFLICT_NOTE_TAIL,
   USER_CONFIG_MALFORMED_NOTE,
   USER_CONFIG_UNSET_NOTE,
 } from "../../shared/probe-classifiers.ts";
@@ -599,6 +600,12 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
     return [];
   }
 
+  // D-RG2-03: the conflicting manifests note embeds the plugin name, so it
+  // runs before every substring arm, mirroring `classifyResolverNote`.
+  if (reason.startsWith("Plugin ") && reason.endsWith(STRICT_CONFLICT_NOTE_TAIL)) {
+    return ["invalid manifest"];
+  }
+
   if (isHooksResolverNote(reason)) {
     return ["unsupported hooks"];
   }
@@ -667,6 +674,9 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
 /**
  * Narrow resolver `r.notes` (free-form strings) to the closed `Reason` set
  * for renderer consumption. Classification order:
+ *   00. the conflicting manifests note, `Plugin <name>` and
+ *      `STRICT_CONFLICT_NOTE_TAIL` -> `invalid manifest` (D-RG2-03); it embeds
+ *      the plugin name, so it runs before every substring arm
  *   0. four `hooks.json` prefix families
  *      (`hooks.json is not valid JSON:` / `hooks.json failed schema validation:` /
  *      `unsupported hooks:` / `malformed hooks.json:`) -> `unsupported hooks`

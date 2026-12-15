@@ -93,6 +93,24 @@ function pluginEntry(over: LooseEntry = {}): PluginEntry {
   return { name: "p1", source: "./local", ...over };
 }
 
+const STRICT_CONFLICT_NOTE =
+  "Plugin p1 has conflicting manifests: both plugin.json and marketplace entry specify " +
+  "components. Set strict: true in marketplace entry or remove component specs from one location.";
+
+/** A plugin `./local` with a skills directory, and a plugin.json when asked. */
+function strictConflictContext(hasManifest: boolean): ResolveContext {
+  const localRoot = pathUnderMarketplace("./local");
+  return resolveContext(marketplaceRoot, {
+    [localRoot]: "dir",
+    [path.join(localRoot, "skills")]: "dir",
+    ...(hasManifest && {
+      [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({ name: "p1" }),
+      },
+    }),
+  });
+}
+
 const unsupportedConventionScenarios = [
   { kind: "lspServers", relativePath: ".lsp.json", stat: { contents: "{}" } },
   {
@@ -769,6 +787,97 @@ describe("resolveStrict", () => {
       notes: ["contains hooks"],
     });
   });
+
+  test("HSRC-04 / D-RG2-03: an entry with strict false that declares hooks beside a plugin.json resolves unavailable with Claude Code's conflict sentence", async () => {
+    // arrange
+    const context = strictConflictContext(true);
+
+    // act
+    const resolvedPlugin = await resolveStrict(
+      pluginEntry({ source: "./local", strict: false, hooks: {} }),
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "unavailable",
+      installable: false,
+      name: "p1",
+      notes: [STRICT_CONFLICT_NOTE],
+      refusal: STRICT_CONFLICT_NOTE,
+    });
+  });
+
+  for (const key of ["commands", "agents", "skills", "outputStyles", "themes"]) {
+    test(`D-RG2-03: an entry with strict false that holds ${key} as null beside a plugin.json resolves unavailable with the conflict sentence`, async () => {
+      // arrange
+      const context = strictConflictContext(true);
+
+      // act
+      const resolvedPlugin = await resolveStrict(
+        pluginEntry({ source: "./local", strict: false, [key]: null }),
+        context,
+      );
+
+      // assert
+      assert.deepStrictEqual(resolvedPlugin, {
+        state: "unavailable",
+        installable: false,
+        name: "p1",
+        notes: [STRICT_CONFLICT_NOTE],
+        refusal: STRICT_CONFLICT_NOTE,
+      });
+    });
+  }
+
+  for (const [key, value] of [
+    ["mcpServers", {}],
+    ["lspServers", {}],
+    ["userConfig", {}],
+    ["workflows", []],
+    ["syntaxHighlighting", "./syn"],
+  ] as const) {
+    test(`D-RG2-03: an entry with strict false that declares ${key} beside a plugin.json starts no conflict`, async () => {
+      // arrange
+      const context = strictConflictContext(true);
+
+      // act
+      const resolvedPlugin = await resolveStrict(
+        pluginEntry({ source: "./local", strict: false, [key]: value }),
+        context,
+      );
+
+      // assert
+      assert.ok(
+        !resolvedPlugin.notes.includes(STRICT_CONFLICT_NOTE),
+        `notes: ${resolvedPlugin.notes.join(" / ")}`,
+      );
+      assert.notStrictEqual(resolvedPlugin.state, "unavailable");
+    });
+  }
+
+  for (const { label, strict, hasManifest } of [
+    { label: "with no plugin.json", strict: false, hasManifest: false },
+    { label: "with strict absent", strict: undefined, hasManifest: true },
+    { label: "with strict true", strict: true, hasManifest: true },
+    { label: 'with strict the string "false"', strict: "false", hasManifest: true },
+  ]) {
+    test(`D-RG2-03: an entry that declares hooks ${label} resolves installable`, async () => {
+      // arrange
+      const context = strictConflictContext(hasManifest);
+      const strictField = strict === undefined ? {} : { strict };
+
+      // act
+      const resolvedPlugin = await resolveStrict(
+        pluginEntry({ source: "./local", ...strictField, hooks: {} }),
+        context,
+      );
+
+      // assert
+      assert.strictEqual(resolvedPlugin.state, "installable");
+      assert.deepStrictEqual(resolvedPlugin.notes, []);
+    });
+  }
 
   test("D-NSC-01: a binaries map in an official marketplace resolves unavailable with contains binaries", async () => {
     // arrange

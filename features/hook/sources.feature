@@ -608,3 +608,59 @@ Feature: Hook sources
     Then the hooks record these runs:
       | event            | session | prompt   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | UserPromptSubmit | first   | say done | {project dir} |                 | f-guard   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: Info on a plugin whose marketplace entry sets strict false and declares hooks beside a plugin.json names it unavailable
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0", "strict": false, "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "echo x" }] }] } }]
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                                                                          |
+      | marketplace details autoupdate | false                                                                                                                                                                                |
+      | marketplace name               | fixtures                                                                                                                                                                             |
+      | marketplace scope              | project                                                                                                                                                                              |
+      | needs reload                   | false                                                                                                                                                                                |
+      | plugin components resolved     | true                                                                                                                                                                                 |
+      | plugin components skills       | demo-skill                                                                                                                                                                           |
+      | plugin id                      | demo@fixtures                                                                                                                                                                        |
+      | plugin name                    | demo                                                                                                                                                                                 |
+      | plugin notes                   | Plugin demo has conflicting manifests: both plugin.json and marketplace entry specify components. Set strict: true in marketplace entry or remove component specs from one location. |
+      | plugin reasons                 | invalid manifest                                                                                                                                                                     |
+      | plugin status                  | unavailable                                                                                                                                                                          |
+      | plugin version                 | 1.0.0                                                                                                                                                                                |
+      | severity                       | info                                                                                                                                                                                 |
+
+  Scenario: Installing a plugin whose marketplace entry sets strict false and declares skills beside a plugin.json is refused
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0", "strict": false, "skills": ["./skills/demo-skill"] }]
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons          |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest |
+    Then the project scope has no installed plugins

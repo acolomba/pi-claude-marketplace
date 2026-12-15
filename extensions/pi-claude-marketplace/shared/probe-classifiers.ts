@@ -167,6 +167,17 @@ export const USER_CONFIG_MALFORMED_NOTE = "malformed userConfig";
  */
 export const USER_CONFIG_UNSET_NOTE = "required userConfig options have no default";
 
+/**
+ * D-RG2-03: Claude Code's sentence for a marketplace entry with `strict: false`
+ * that declares components beside a `plugin.json`, after `Plugin <name>`.
+ * The resolver's note is `Plugin <name>` and this tail. A plugin name holds no
+ * space, so both reason classifiers read the note by its prefix and this tail
+ * and never by the name between them.
+ */
+export const STRICT_CONFLICT_NOTE_TAIL =
+  " has conflicting manifests: both plugin.json and marketplace entry specify components." +
+  " Set strict: true in marketplace entry or remove component specs from one location.";
+
 // A whole `contains <kind>` note: one word of letters after the prefix.
 const KIND_NOTE = /^contains ([A-Za-z]+)$/;
 
@@ -221,9 +232,14 @@ function kindOfNote(note: string): string | undefined {
  * also runs before the `lspServers` substring arm, because the note embeds the
  * plugin path, and so do the two `userConfig` prefix arms, because their notes
  * embed option keys. Any note matching no specific arm falls through to the
- * permissive `unsupported source` bucket.
+ * permissive `unsupported source` bucket. The conflicting manifests arm
+ * (D-RG2-03) runs first, because its note embeds the plugin name.
  */
 function classifyResolverNote(note: string): ResolverNoteReason {
+  if (note.startsWith("Plugin ") && note.endsWith(STRICT_CONFLICT_NOTE_TAIL)) {
+    return "invalid manifest";
+  }
+
   const isHooksNote =
     note.startsWith("hooks.json is not valid JSON:") ||
     note.startsWith("hooks.json failed schema validation:") ||

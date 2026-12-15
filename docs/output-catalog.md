@@ -3392,6 +3392,20 @@ The plugin is not installed, and its marketplace entry gives `hooks` as a file p
     note: hooks: the file-path and array forms are not yet supported in a marketplace entry. Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), or inline them here as an object mapping hook event names to matcher arrays.
 ```
 
+### Info -- a marketplace entry that conflicts with plugin.json (D-RG2-03)
+
+The plugin is not installed. Its marketplace entry sets `strict: false` and holds one of the keys `hooks`, `commands`, `agents`, `skills`, `outputStyles`, or `themes`, and the plugin also has a `plugin.json`. Claude Code refuses such a plugin, whatever value the entry gives the key, so no component of it installs and no hook of it runs. The row shows `(unavailable)` with the `{invalid manifest}` reason. The `note:` line gives Claude Code's sentence with the plugin's name. A `note:` line adds no reason and no reload hint, and the row stays severity `info`. `info` reads only the marketplace's catalog and the plugin's own files, so it uses no network.
+
+<!-- catalog-state: unavailable-with-conflicting-manifests-note -->
+
+```text
+● community-mp [user] <no autoupdate>
+  ⊘ hook-kit v1.0.0 (unavailable) {invalid manifest}
+    Adds a guard to each prompt.
+    skills: guard
+    note: Plugin hook-kit has conflicting manifests: both plugin.json and marketplace entry specify components. Set strict: true in marketplace entry or remove component specs from one location.
+```
+
 ### Success -- installed single scope with dependency constraints
 
 Same as above, but each dependency carries the constraint its manifest declared, in one parenthetical after the address (D-01-30). A version range renders bare, because a range is self-evidently a version. A sha renders labelled and short-formed to seven characters, because a 40-hex string is not. When an element declares both, the version comes first and a comma separates them inside the one parenthetical. An element that declares neither renders the bare address, as the state above shows. The line is ordered by dependency name, not by the rendered string (D-01-04). Severity `info`.

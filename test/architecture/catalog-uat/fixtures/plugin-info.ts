@@ -333,6 +333,34 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-RG2-03: an entry with `strict: false` that declares components beside
+    // a plugin.json. Free text: the reason stays `invalid manifest`.
+    "unavailable-with-conflicting-manifests-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "unavailable",
+          name: "hook-kit",
+          version: "1.0.0",
+          description: "Adds a guard to each prompt.",
+          reasons: ["invalid manifest"],
+          notes: [
+            "Plugin hook-kit has conflicting manifests: both plugin.json and marketplace entry " +
+              "specify components. Set strict: true in marketplace entry or remove component " +
+              "specs from one location.",
+          ],
+          componentsResolved: true,
+          components: {
+            skills: ["guard"],
+          },
+        },
+      },
+    },
+
     "state-only-installed-single-scope": {
       pi: piWithBothLoaded(),
       message: {

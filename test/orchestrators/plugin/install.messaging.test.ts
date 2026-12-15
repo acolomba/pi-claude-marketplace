@@ -1473,6 +1473,34 @@ describe("resolver reason narrowing through the install failure row", () => {
     assert.deepStrictEqual(narrowedReasons, ["unreadable manifest"]);
   });
 
+  for (const name of ["demo", "lspServers-kit", "source-kit"]) {
+    test(`D-RG2-03: maps the conflicting manifests note of the plugin ${name} to invalid manifest`, () => {
+      // arrange
+      const reasons = [
+        `Plugin ${name} has conflicting manifests: both plugin.json and marketplace entry ` +
+          "specify components. Set strict: true in marketplace entry or remove component " +
+          "specs from one location.",
+      ];
+
+      // act
+      const narrowedReasons = installFailureReasons(reasons);
+
+      // assert
+      assert.deepStrictEqual(narrowedReasons, ["invalid manifest"]);
+    });
+  }
+
+  test("D-RG2-03: does not map a note that starts with Plugin and lacks the conflict sentence to invalid manifest", () => {
+    // arrange
+    const reasons = ["Plugin source-kit has conflicting manifests"];
+
+    // act
+    const narrowedReasons = installFailureReasons(reasons);
+
+    // assert
+    assert.deepStrictEqual(narrowedReasons, ["unsupported source"]);
+  });
+
   for (const key of ["mode", "lspServers", "source"]) {
     test(`D-PG10-05: maps a malformed userConfig note naming ${key} to invalid manifest`, () => {
       // arrange

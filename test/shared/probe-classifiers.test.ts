@@ -192,6 +192,34 @@ describe("narrowResolverNotes", () => {
     assert.deepStrictEqual(reasons, ["unsupported source"]);
   });
 
+  for (const name of ["demo", "lspServers-kit", "source-kit"]) {
+    test(`D-RG2-03: classifies the conflicting manifests note of the plugin ${name} as invalid manifest`, () => {
+      // arrange
+      const notes = [
+        `Plugin ${name} has conflicting manifests: both plugin.json and marketplace entry ` +
+          "specify components. Set strict: true in marketplace entry or remove component " +
+          "specs from one location.",
+      ];
+
+      // act
+      const reasons = narrowResolverNotes(notes);
+
+      // assert
+      assert.deepStrictEqual(reasons, ["invalid manifest"]);
+    });
+  }
+
+  test("D-RG2-03: does not read a note that starts with Plugin and lacks the conflict sentence as invalid manifest", () => {
+    // arrange
+    const notes = ["Plugin lspServers-kit has conflicting manifests"];
+
+    // act
+    const reasons = narrowResolverNotes(notes);
+
+    // assert
+    assert.deepStrictEqual(reasons, ["lsp"]);
+  });
+
   for (const key of ["mode", "lspServers", "source"]) {
     test(`D-PG10-05: classifies a malformed userConfig note naming ${key} as invalid manifest`, () => {
       // arrange
