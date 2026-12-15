@@ -1,6 +1,6 @@
 # Phase 3: Model Switch Hooks - Context
 
-**Gathered:** 2026-12-15
+**Gathered:** 2026-12-15 (amended the same day, after the research)
 **Status:** Ready for planning
 
 <domain>
@@ -33,35 +33,35 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 
 ### The matcher (D-RG3-01)
 
-- A `PostModelSwitch` matcher is tested against Claude Code's canonical name of the target model, never against the Pi model id as written. The canonical name comes from a closed table of Claude model names, pinned to Claude Code 2.1.346. The lookup ignores case, reads `.` as `-`, and finds a known name inside the id, with the longest known name winning. So `us.anthropic.claude-opus-4-6-v1`, `anthropic/claude-opus-4.6:batch`, and `claude-opus-4-6` all give `claude-opus-4-6`.
+- A `PostModelSwitch` matcher is tested against Claude Code's canonical name of the target model, never against the Pi model id as written. The canonical name comes from a closed table of Claude model names, pinned to Claude Code 2.1.346. The lookup is the fold that the research probed over 289 ids (`03-RESEARCH.md`, "The canonical fold"): it ignores case, reads `.` as `-` between digits, finds a known name inside the id, refuses a name that another digit follows, and, when an id holds two names, takes the first in a fixed family order. So `us.anthropic.claude-opus-4-6-v1`, `anthropic/claude-opus-4.6:batch`, and `claude-opus-4-6` all give `claude-opus-4-6`.
 - A target with no canonical name runs every `PostModelSwitch` hook, whatever its matcher. That is every model that is not a Claude model, and a Claude model that the table does not hold. Claude Code does the same.
 - `parseNameMatcher` reads the matcher. It already has Claude Code's rules: `""` and `*` match all; letters, digits, `_`, `-`, spaces, `,`, and `|` give an exact, case-sensitive list; anything else is an unanchored regular expression.
-- The table is the names that the probe read from the binary and saw in its runs. The researcher extends it from the binary where it can. The code comment and the evidence file say that the table is pinned to 2.1.346 and can be incomplete. A Claude model that is missing from the table runs every hook, which is more than Claude Code would run for it.
+- The table holds the 28 names that the research found. Every row of the research appendix (289 ids, each with its name or with none) is a unit case of the fold. The code comment and the evidence file say that the table is pinned to 2.1.346. A Claude model newer than the table runs every hook, which is more than a later Claude Code would run for it.
 - The hook's label follows Claude Code: `PostModelSwitch:<canonical name>`, or `PostModelSwitch` alone when the target has no canonical name.
 
 ### A matcher that can never match (D-RG3-02)
 
 - A matcher that matches no name in the pinned table can run only for a target with no canonical name. Examples: an exact `opus`, `Claude-Opus-4-6`, or `us.anthropic.claude-opus-4-6-v1`, and a regular expression that matches no table name.
 - Claude Code admits such a matcher and reports nothing. HEVT-02 asks for a report, so this project adds one and changes no behavior: the hook is staged and runs by the rule above.
-- The report has the shape of `{hook type mismatch}` (D-RG1-02): the plugin installs without `--partial`, the row carries one reason at info severity, and `info` shows one note for each such hook. The note names the matcher and says that it matches no Claude Code model name, so the hook runs only for a model that Claude Code has no name for.
-- No existing member of the closed reason set fits, so this adds one. The recommended token is `hook matcher mismatch`. The planner confirms it against the grammar of `docs/output-catalog.md` and adds the catalog states.
-- A regular expression that does not compile keeps the existing rule for a name matcher: the group is dropped as `regex`, and the plugin is `partially-available {unsupported hooks}`, as for `UserPromptExpansion`. What Claude Code does with it on this event was not probed.
+- The report has the shape of `{hook type mismatch}` (D-RG1-02): the plugin installs without `--partial`, the row carries one reason at info severity, and `info` shows one note for each such matcher, however many handlers its group holds. The note names the matcher and says that it matches no Claude Code model name, so the hook runs only for a model that Claude Code has no name for.
+- No existing member of the closed reason set fits, so this adds one: `hook matcher mismatch`. It follows `hook type mismatch` on a row. The plans add the catalog states and every surface that `hook type mismatch` reached in Phase 1.
+- A regular expression that does not compile is treated as Claude Code 2.1.346 treats it (probed after this file was first written): the hook is staged, it runs only for a target with no canonical name, and it is reported as `{hook matcher mismatch}` with a note that names the invalid pattern. The plugin is not partial for it. `UserPromptExpansion` keeps its own rule.
 
 ### The input (D-RG3-03)
 
 - The rule: a field gets the nearest Pi value that has Claude Code's type and meaning. A field with no such value is left out. A field is never `null` unless Claude Code's own `null` meaning holds.
 - `to_model` is the Pi model id as Pi gives it. `from_model` is the id of the previous model, and it is left out when Pi reports no previous model.
 - `requested_model` is the Pi model id. Pi resolves a request to one model before the event and does not keep what was typed. Claude Code sends the same value when the request named a full id.
-- `context_tokens` comes from `ctx.getContextUsage()`. It is `0` before the first response, and it is left out when Pi reports the count as unknown.
-- `prompt_cache_warm`, `cache_ttl`, `estimated_cache_write_usd`, and `pricing` are supplied only where the plan-time research proves the Pi value's unit and meaning (the model's cost rates, the cache retention, the time of the last response). A field that stays an assumption is left out, and `docs/hooks-compatibility.md` names it.
-- The common fields (`session_id`, `transcript_path`, `cwd`, `hook_event_name`, `prompt_id`) follow the payload builder of Phase 1. `permission_mode`, `effort`, `agent_id`, and `agent_type` are not in Claude Code's input for this event, so they are not sent.
+- `context_tokens` comes from `ctx.getContextUsage()`. It is `0` before the first response, and it is left out when Pi reports the count as unknown (after a compaction). Pi's count adds an estimate of the messages after the last response, where Claude Code counts the last response only. `docs/hooks-compatibility.md` says so.
+- The research proved Pi's units (US dollars for each million tokens; cache lifetimes in seconds), so three cost fields are supplied by the formulas of `03-RESEARCH.md`, answer Q2: `cache_ttl` (`"5m"` or `"1h"` from the target model's cache lifetime for Pi's retention setting, else left out), `prompt_cache_warm` (the previous model's last cache touch against its lifetime), and `estimated_cache_write_usd` (left out when `context_tokens` or `cache_ttl` is left out, or when the model has no price). `pricing` is left out: the extension cannot tell a list price from a price that the user configured. `docs/hooks-compatibility.md` names each field that can be absent.
+- The common fields (`session_id`, `transcript_path`, `cwd`, `hook_event_name`) follow the payload builder of Phase 1. `prompt_id` is left out: the bridge has no prompt id for any event today. `permission_mode`, `effort`, `agent_id`, and `agent_type` are not in Claude Code's input for this event, so they are not sent.
 
 ### The source (D-RG3-04)
 
 - Pi's `set` maps to `command`, and Pi's `cycle` maps to `picker`. Pi does not tell `/model <term>` from the model selector, so both read `command`.
 - In RPC mode, both map to `sdk`: the only way to change the model there is the RPC request, which is what Claude Code calls `sdk`.
 - `auto` is never sent. Pi 1.9.1 emits `model_select` only for `set` and `cycle`.
-- `resume`: Pi emits no `model_select` when a session resumes. Claude Code runs the hook on a resume only when the restored model differs from the model before it. The bridge does the same at a `session_start` whose reason is `resume`, when it knows both the model before and the restored model and they differ. The plan-time research checks that the bridge can read both. For a case where it cannot (a process that starts with a restored session, if Pi reports no usable reason or no model before it), the `resume` source closes as a named Pi gap for that case, with no request to Pi.
+- `resume`: Pi emits no `model_select` when a session resumes. Claude Code runs the hook on a resume only when the restored model differs from the startup default. The bridge does the same after the `SessionStart` dispatch of a resumed session (an in-process `/resume`, or a process started with `--continue`, `--resume`, or `--session`): the restored model is the session branch's selection when it equals `ctx.model`, and the model before is the default that the settings name (or the scoped default). Pi reloads every extension at a session switch, so the bridge cannot remember the model of the session before; the `03-PATTERNS.md` idea of a "last seen model" cell does not work. The cases the bridge cannot see close as a named Pi gap, with no request to Pi: settings that name no default and no scoped models, a `--model` flag equal to the saved selection, and a fork.
 - The source granularity that Pi cannot give (`picker` for the selector, `auto`) is a named Pi gap in `docs/hooks-compatibility.md`.
 
 ### Delivery of the hook's text (D-RG3-05)
