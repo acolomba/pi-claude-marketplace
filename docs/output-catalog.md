@@ -623,6 +623,202 @@ Plugin search: 4 matched
 
 All four plugins have `review` as a whole word in their names. So they sort by plugin name, then by marketplace, then by scope (RANK-04). `old-review` is installed but is no longer in its catalog, so it shows the `{not in manifest}` reason of its `list` row. Severity `info`.
 
+### `search "pull request"` -- rows with their description
+
+<!-- catalog-state: search-description -->
+
+```text
+○ code-review@tools [user] v1.0.0 (available)
+    Reviews each pull request for style, test coverage, and missing...
+● review-helper@tools [user] v1.2.0 (installed)
+    Suggests review comments for a pull request.
+
+Plugin search: 2 matched
+```
+
+A row shows the plugin description on the next line, at a four-space indent. It is the description of the `list` row, cut at 66 characters (SROW-03). A quoted phrase is one term, so both plugins have `pull request` in their descriptions. Severity `info`.
+
+### No match
+
+<!-- catalog-state: search-nothing-matched -->
+
+```text
+Plugin search: nothing matched.
+```
+
+With no match, the search prints this one line and no row (SRCH-06). It prints no tally line. Severity `info`.
+
+### A catalog that cannot be read
+
+<!-- catalog-state: search-failed-catalog -->
+
+```text
+A marketplace operation has failed.
+
+○ code-review@tools [user] v1.0.0 (available)
+○ reviewer@tools [user] v1.0.0 (available)
+
+⊘ broken [user] (failed)
+
+Plugin search: 1 failure, 2 matched
+```
+
+The `broken` marketplace cannot read its catalog. Its header row comes after the rows, after one blank line, and none of its plugins shows. The other marketplaces still show their matches. The failure makes the result an error, and the tally counts it (SRCH-08). Severity `error`.
+
+### A cut list
+
+<!-- catalog-state: search-cut -->
+
+```text
+○ lint-01@tools [user] v1.0.0 (available)
+○ lint-02@tools [user] v1.0.0 (available)
+○ lint-03@tools [user] v1.0.0 (available)
+○ lint-04@tools [user] v1.0.0 (available)
+○ lint-05@tools [user] v1.0.0 (available)
+○ lint-06@tools [user] v1.0.0 (available)
+○ lint-07@tools [user] v1.0.0 (available)
+○ lint-08@tools [user] v1.0.0 (available)
+○ lint-09@tools [user] v1.0.0 (available)
+○ lint-10@tools [user] v1.0.0 (available)
+○ lint-11@tools [user] v1.0.0 (available)
+○ lint-12@tools [user] v1.0.0 (available)
+○ lint-13@tools [user] v1.0.0 (available)
+○ lint-14@tools [user] v1.0.0 (available)
+○ lint-15@tools [user] v1.0.0 (available)
+○ lint-16@tools [user] v1.0.0 (available)
+○ lint-17@tools [user] v1.0.0 (available)
+○ lint-18@tools [user] v1.0.0 (available)
+○ lint-19@tools [user] v1.0.0 (available)
+○ lint-20@tools [user] v1.0.0 (available)
+
+Plugin search: 57 matched, 37 not shown
+```
+
+Here 57 plugins match, and the default limit of 20 shows the best 20. The tally adds `37 not shown` (SRCH-09). This part shows only when the limit cut the list, so it never reads `0 not shown`. Severity `info`.
+
+### A cut list and a catalog that cannot be read
+
+<!-- catalog-state: search-cut-failed-catalog -->
+
+```text
+A marketplace operation has failed.
+
+○ lint-01@tools [user] v1.0.0 (available)
+○ lint-02@tools [user] v1.0.0 (available)
+○ lint-03@tools [user] v1.0.0 (available)
+○ lint-04@tools [user] v1.0.0 (available)
+○ lint-05@tools [user] v1.0.0 (available)
+○ lint-06@tools [user] v1.0.0 (available)
+○ lint-07@tools [user] v1.0.0 (available)
+○ lint-08@tools [user] v1.0.0 (available)
+○ lint-09@tools [user] v1.0.0 (available)
+○ lint-10@tools [user] v1.0.0 (available)
+○ lint-11@tools [user] v1.0.0 (available)
+○ lint-12@tools [user] v1.0.0 (available)
+○ lint-13@tools [user] v1.0.0 (available)
+○ lint-14@tools [user] v1.0.0 (available)
+○ lint-15@tools [user] v1.0.0 (available)
+○ lint-16@tools [user] v1.0.0 (available)
+○ lint-17@tools [user] v1.0.0 (available)
+○ lint-18@tools [user] v1.0.0 (available)
+○ lint-19@tools [user] v1.0.0 (available)
+○ lint-20@tools [user] v1.0.0 (available)
+
+⊘ broken [user] (failed)
+
+Plugin search: 1 failure, 57 matched, 37 not shown
+```
+
+The limit cuts only the rows. A catalog that cannot be read always shows, after the rows, and the tally keeps both parts (SRCH-08, SRCH-09). Severity `error`.
+
+### `search review --installed` -- a status filter
+
+<!-- catalog-state: search-status-filter -->
+
+```text
+● code-review@tools [user] v1.0.0 (installed)
+● old-review@tools [user] v0.9.0 (installed) {not in manifest}
+
+Plugin search: 2 matched
+```
+
+A status flag keeps only the matches with that status, as `list` does (SRCH-10). Of the four matches of `search review`, `--installed` keeps the two installed rows. Severity `info`.
+
+### Usage error -- no term
+
+<!-- catalog-state: search-no-term -->
+
+```text
+search requires at least one <term>.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+The handler checks the line before it reads a file. It reports the first problem it finds, in this order: an unknown flag, a bad `--limit` value, no term, and a blank term. Each usage error prints the usage line of `search` under its message. Severity `error`.
+
+### Usage error -- a blank term
+
+<!-- catalog-state: search-blank-term -->
+
+```text
+Search term must not be empty.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+A term that is empty or holds only spaces is blank, such as the second term of `search review ''`. Severity `error`.
+
+### Usage error -- an unknown flag
+
+<!-- catalog-state: search-unknown-flag -->
+
+```text
+Unknown flag: "--bogus".
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+`search review --bogus` names a flag that `search` does not take. Severity `error`.
+
+### Usage error -- `--limit` with no value
+
+<!-- catalog-state: search-limit-no-value -->
+
+```text
+--limit requires a value: a whole number, 1 or more.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+In `search review --limit`, the line ends after `--limit`. Severity `error`.
+
+### Usage error -- `--limit` with an invalid value
+
+<!-- catalog-state: search-limit-invalid -->
+
+```text
+Invalid --limit value: "ten". Must be a whole number, 1 or more.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+In `search review --limit ten`, the value is not a whole number of 1 or more. Severity `error`.
+
+### `/claude:plugin help search`
+
+<!-- catalog-state: search-help -->
+
+```text
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+  A plugin matches when each term is in its name or its description. Case does not matter.
+  Quotes make a phrase one term: search "code review".
+  A status flag keeps only the matches with that status, as list shows them.
+  With two or more status flags, a match with any of those statuses stays.
+  --limit <n> shows at most <n> matches, the best first. The default is 20.
+```
+
+`search` is the only command with its own help topic (SCMD-01). The help prints the usage line of `search` and five lines on how a search works. The last line names the default limit. Severity `info`, sent as an explicit second argument.
+
 ______________________________________________________________________
 
 ## `/claude:plugin install <plugin>@<marketplace>`
