@@ -7,7 +7,7 @@ import {
   type ClosedSetEvent,
 } from "../hook-events.ts";
 
-import { matcherMatchesNoModelName } from "./claude-model-names.ts";
+import { matchersMatchingNoModelName } from "./claude-model-names.ts";
 import { classifyHandler, type ClaudeHandlerType } from "./handler-types.ts";
 import { parseMatcher, parseNameMatcher } from "./matcher.ts";
 
@@ -184,7 +184,8 @@ function partitionGroups(
 /**
  * Separate the hook declarations that run from the dropped ones and from the
  * handlers whose type Claude Code does not run on their event (HTYP-01). It
- * tests no plugin pattern, so a bridge load never runs one.
+ * tests no plugin pattern, so the bridge's parse of the staged hooks runs
+ * none; `matcherMismatchedHooks` does, on the resolver path.
  */
 export function partitionHooks(config: HooksConfig): HooksPartition {
   const supported: Record<string, HooksConfig[string]> = {};
@@ -211,12 +212,15 @@ export function partitionHooks(config: HooksConfig): HooksPartition {
  * HEVT-02 / D-RG3-02: each handler of `supported`, the running hooks of a
  * partition, that runs under a PostModelSwitch matcher that matches no Claude
  * Code model name, in declaration order. A prompt handler under the same
- * matcher is not running, so it is not listed.
+ * matcher is not running, so it is not listed. The regular expressions of
+ * `supported` share one time limit (`matchersMatchingNoModelName`).
  */
 export function matcherMismatchedHooks(supported: HooksConfig): readonly MatcherMismatchedHook[] {
-  return (supported.PostModelSwitch ?? []).flatMap((group) => {
+  const groups = supported.PostModelSwitch ?? [];
+  const mismatched = matchersMatchingNoModelName(groups.map((group) => group.matcher ?? ""));
+  return groups.flatMap((group) => {
     const matcher = group.matcher ?? "";
-    return matcherMatchesNoModelName(matcher)
+    return mismatched.has(matcher)
       ? group.hooks.map((): MatcherMismatchedHook => ({ event: "PostModelSwitch", matcher }))
       : [];
   });

@@ -750,6 +750,27 @@ describe("matcherMismatchedHooks", () => {
     ]);
   });
 
+  test("D-RG3-02: lists a handler whose regular expression is decided before one that never ends", () => {
+    // arrange
+    const config = {
+      PostModelSwitch: [
+        { matcher: "gpt-5.*", hooks: [{ type: "command", command: "decided" }] },
+        { matcher: "(.*.*)*X", hooks: [{ type: "command", command: "slow" }] },
+        { matcher: "gemini-.*", hooks: [{ type: "command", command: "undecided" }] },
+        { matcher: "gpt-5.*", hooks: [{ type: "command", command: "again" }] },
+      ],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, [
+      { event: "PostModelSwitch", matcher: "gpt-5.*" },
+      { event: "PostModelSwitch", matcher: "gpt-5.*" },
+    ]);
+  });
+
   test("HEVT-02: a name matcher on another event is never a matcher mismatch", () => {
     // arrange
     const config = {

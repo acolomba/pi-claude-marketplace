@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   canonicalModelName,
-  matcherMatchesNoModelName,
+  matchersMatchingNoModelName,
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/claude-model-names.ts";
 
 describe("canonicalModelName", () => {
@@ -353,7 +353,10 @@ describe("canonicalModelName against the names Claude Code reports", () => {
   }
 });
 
-describe("matcherMatchesNoModelName", () => {
+// A pattern whose test of the names backtracks for longer than any time limit.
+const NEVER_ENDS = "(.*.*)*X";
+
+describe("matchersMatchingNoModelName", () => {
   for (const [matcher, expected] of [
     ["", false],
     ["*", false],
@@ -368,25 +371,74 @@ describe("matcherMatchesNoModelName", () => {
     ["gpt-5.*", true],
     ["claude-(opus", true],
   ] as const) {
-    test(`D-RG3-02: answers ${expected} for the matcher "${matcher}"`, () => {
+    test(`D-RG3-02: ${expected ? "lists" : "leaves out"} the matcher "${matcher}"`, () => {
       // arrange
 
       // act
-      const matchesNone = matcherMatchesNoModelName(matcher);
+      const matchesNone = matchersMatchingNoModelName([matcher]).has(matcher);
 
       // assert
       assert.strictEqual(matchesNone, expected);
     });
   }
 
-  test("D-RG3-02: answers false for a pattern whose test of the names passes the time limit", () => {
+  test("D-RG3-02: a pattern after one that never ends has no verdict and is left out", () => {
     // arrange
-    const backtracking = "(.*.*)*X";
+    const matchers = [NEVER_ENDS, "gpt-5.*"];
 
     // act
-    const matchesNone = matcherMatchesNoModelName(backtracking);
+    const matchesNone = matchersMatchingNoModelName(matchers);
 
     // assert
-    assert.strictEqual(matchesNone, false);
+    assert.deepStrictEqual([...matchesNone], []);
+  });
+
+  test("D-RG3-02: a pattern that matches no name before one that never ends is still listed", () => {
+    // arrange
+    const matchers = ["gpt-5.*", NEVER_ENDS];
+
+    // act
+    const matchesNone = matchersMatchingNoModelName(matchers);
+
+    // assert
+    assert.deepStrictEqual([...matchesNone], ["gpt-5.*"]);
+  });
+
+  test("D-RG3-02: an exact matcher and an invalid pattern after one that never ends are still listed", () => {
+    // arrange
+    const matchers = [NEVER_ENDS, "opus", "claude-(opus"];
+
+    // act
+    const matchesNone = matchersMatchingNoModelName(matchers);
+
+    // assert
+    assert.deepStrictEqual([...matchesNone].sort(), ["claude-(opus", "opus"]);
+  });
+
+  test("D-RG3-02: each of many ordinary patterns gets its own verdict", () => {
+    // arrange
+    const matchers = Array.from({ length: 200 }, (_, index) =>
+      index % 2 === 0 ? `gpt-${index}.*` : `^claude-(opus|sonnet)|x${index}`,
+    );
+
+    // act
+    const matchesNone = matchersMatchingNoModelName(matchers);
+
+    // assert
+    assert.deepStrictEqual(
+      [...matchesNone],
+      matchers.filter((_, index) => index % 2 === 0),
+    );
+  });
+
+  test("D-RG3-02: an error other than the time limit is thrown", () => {
+    // arrange
+    const zeroLimit = 0;
+
+    // act
+    const testing = (): unknown => matchersMatchingNoModelName(["gpt-5.*"], zeroLimit);
+
+    // assert
+    assert.throws(testing, { code: "ERR_OUT_OF_RANGE" });
   });
 });

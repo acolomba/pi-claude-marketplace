@@ -130,41 +130,80 @@ export function canonicalModelName(modelId: string): string | undefined {
   return winner.name;
 }
 
-// The time that the test of one plugin pattern against the names may take.
-const PATTERN_TEST_LIMIT_MS = 100;
+// The time that the tests of all regular expressions of one plugin may take
+// together. A short limit would make a verdict depend on how busy the machine
+// is.
+const PATTERN_TESTS_LIMIT_MS = 500;
 
-// Answers whether the pattern `source` selects none of `names`.
-const SELECTS_NO_NAME = new Script("!names.some((name) => new RegExp(source).test(name))");
+// Tests each pattern of `sources` in order against `names` and pushes onto
+// `verdicts`, as it goes, whether the pattern selects none of them.
+const SELECTS_NO_NAME = new Script(
+  "for (const source of sources) { const pattern = new RegExp(source); verdicts.push(!names.some((name) => pattern.test(name))); }",
+);
 
-// Whether the regular expression `source` selects no name of the table. A
-// pattern of a plugin can backtrack without end, so it runs in a context of
-// its own under a time limit. When the limit passes, the answer is unknown,
-// and unknown is not a proved mismatch.
-function patternSelectsNoName(source: string): boolean {
-  try {
-    return (
-      SELECTS_NO_NAME.runInNewContext(
-        { source, names: CLAUDE_MODEL_NAMES.map((entry) => entry.name) },
-        { timeout: PATTERN_TEST_LIMIT_MS },
-      ) === true
-    );
-  } catch {
-    // The script can only fail by passing the time limit.
-    return false;
+function isTimeLimitError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "ERR_SCRIPT_EXECUTION_TIMEOUT"
+  );
+}
+
+// The verdict of each regular expression of `sources` that its test reached
+// within `limitMs`, in order: whether it selects no name of the table. A
+// pattern of a plugin can backtrack without end, so all of them run in one
+// context of their own under one time limit. A pattern the run did not reach
+// has no verdict, and no verdict is not a proved mismatch. Any other failure
+// is a bug, so it is thrown.
+function patternVerdicts(sources: readonly string[], limitMs: number): readonly unknown[] {
+  const verdicts: unknown[] = [];
+  if (sources.length === 0) {
+    return verdicts;
   }
+
+  try {
+    SELECTS_NO_NAME.runInNewContext(
+      { sources, names: CLAUDE_MODEL_NAMES.map((entry) => entry.name), verdicts },
+      { timeout: limitMs },
+    );
+  } catch (error) {
+    if (!isTimeLimitError(error)) {
+      throw error;
+    }
+  }
+
+  return verdicts;
 }
 
 /**
- * D-RG3-02: a PostModelSwitch matcher that selects no name of the table, so
- * its hook runs only for a model that Claude Code has no name for. A pattern
- * that does not compile selects no name. A regular expression whose test of
- * the names passes a time limit is not reported.
+ * D-RG3-02: the matchers of `rawMatchers`, the PostModelSwitch matchers of
+ * one plugin, that select no name of the table, so that their hooks run only
+ * for a model that Claude Code has no name for. A pattern that does not
+ * compile selects no name. The regular expressions are tested in order in one
+ * run, and a pattern that the run has not reached when `limitMs`, by default
+ * 500 ms, passes is not listed.
  */
-export function matcherMatchesNoModelName(rawMatcher: string): boolean {
-  const matcher = parseNameMatcher(rawMatcher);
-  if (matcher.kind === "regex") {
-    return patternSelectsNoName(matcher.pattern.source);
-  }
-
-  return !CLAUDE_MODEL_NAMES.some((entry) => matcherFiresOnCommandName(matcher, entry.name));
+export function matchersMatchingNoModelName(
+  rawMatchers: readonly string[],
+  limitMs = PATTERN_TESTS_LIMIT_MS,
+): ReadonlySet<string> {
+  const matchers = [...new Set(rawMatchers)].map((raw) => ({ raw, parsed: parseNameMatcher(raw) }));
+  const patterns = matchers.flatMap(({ raw, parsed }) =>
+    parsed.kind === "regex" ? [{ raw, source: parsed.pattern.source }] : [],
+  );
+  const verdicts = patternVerdicts(
+    patterns.map(({ source }) => source),
+    limitMs,
+  );
+  return new Set([
+    ...patterns.filter((_, index) => verdicts[index] === true).map(({ raw }) => raw),
+    ...matchers
+      .filter(
+        ({ parsed }) =>
+          parsed.kind !== "regex" &&
+          !CLAUDE_MODEL_NAMES.some((entry) => matcherFiresOnCommandName(parsed, entry.name)),
+      )
+      .map(({ raw }) => raw),
+  ]);
 }
