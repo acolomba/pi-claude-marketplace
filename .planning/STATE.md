@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 03
 current_phase_name: Model Switch Hooks
 status: executing
-stopped_at: Completed 03-05-PLAN.md
-last_updated: "2026-12-15T18:03:48.415Z"
+stopped_at: Completed 03-06-PLAN.md
+last_updated: "2026-12-15T18:57:28.567Z"
 last_activity: 2026-12-15
-last_activity_desc: Completed 03-05, ready to execute plan 03-06
-state_head: b9995e10696fece8428bbe3120831f8369be3bad
+last_activity_desc: Completed 03-06, ready to execute plan 03-07
+state_head: e7d4404371e8962480f85428fbc0cc263aeef7bb
 progress:
   total_phases: 17
   completed_phases: 2
   total_plans: 28
-  completed_plans: 24
+  completed_plans: 25
   percent: 12
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 3 (Model Switch Hooks) — EXECUTING
-Plan: 6 of 9
-Status: Executing; plan 03-05 complete, ready to execute plan 03-06
-Last activity: 2026-12-15 — Completed 03-05 (a PostModelSwitch matcher that matches no Claude Code model name is reported at install and in `info`)
+Plan: 7 of 9
+Status: Executing; plan 03-06 complete, ready to execute plan 03-07
+Last activity: 2026-12-15 — Completed 03-06 (`{hook matcher mismatch}` on every row that `{hook type mismatch}` reaches: the install cascade, apply, enable, import, and update)
 
 Progress: [█░░░░░░░░░] 12%
 
@@ -828,6 +828,7 @@ archived milestone artifacts.
 | Phase 03 P03 | 47 min | 2 tasks | 12 files |
 | Phase 03 P04 | 30 min | 2 tasks | 16 files |
 | Phase 03 P05 | 30 min | 2 tasks | 27 files |
+| Phase 03 P06 | 50 min | 3 tasks | 31 files |
 
 ## Decisions
 
@@ -1110,6 +1111,8 @@ archived milestone artifacts.
 - [Phase 03]: HEVT-03: a PostModelSwitch exit 2 shows its stderr as the SessionStart-style hook error; a JSON block decision and continue false give one debug line each and no notice
 - [Phase 03]: The info catalog state of the hook matcher mismatch note shows the staged hook with its matcher on the hooks line (PostModelSwitch(opus)), unlike the lenient event line of the hook type mismatch state (D-RG3-02); corrected in 03-05: `info` shows the bare event `PostModelSwitch`, because it keeps a matcher only for a tool event
 - [Phase 03]: HEVT-02: a PostModelSwitch matcher that matches no Claude Code model name, or does not compile, installs without --partial with one {hook matcher mismatch} at info, and info shows one note per distinct matcher; the hook is still staged (D-RG3-02)
+- [Phase 03]: The cascade member row, apply's install and backfill rows read their hook reasons through ledgerHookReasons, so the order of orphan rewake, hook type mismatch, and hook matcher mismatch is written once (HEVT-02)
+- [Phase 03]: Apply's backfill row carries {hook matcher mismatch} like {hook type mismatch}, covered by unit cases and no scenario (D-RG3-02)
 
 ### mcp-4 decisions
 
@@ -1525,8 +1528,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-15T18:03:47.869Z
-Stopped at: Completed 03-05-PLAN.md
+Last session: 2026-12-15T18:57:27.991Z
+Stopped at: Completed 03-06-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
