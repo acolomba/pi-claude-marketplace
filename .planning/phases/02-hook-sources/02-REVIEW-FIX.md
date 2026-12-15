@@ -1,12 +1,12 @@
 ---
 phase: 02-hook-sources
-fixed_at: 2026-12-15T09:02:27Z
+fixed_at: 2026-12-15T09:58:23Z
 review_path: .planning/phases/02-hook-sources/02-REVIEW.md
-iteration: 1
-findings_in_scope: 9
-fixed: 7
-skipped: 1
-status: partial
+iteration: 2
+findings_in_scope: 15
+fixed: 14
+skipped: 0
+status: all_fixed
 ---
 
 # Phase 02: Code Review Fix Report
@@ -124,3 +124,88 @@ The full `npm run check` was not run, as instructed.
 
 _Fixer: Claude (gsd-code-fixer)_
 _Iteration: 1_
+
+## Iteration 2
+
+**Source review:** `.planning/phases/02-hook-sources/02-REVIEW.md` (iteration 2)
+**Base commit:** `70e725ac`
+**Fixed at:** 2026-12-15T09:58:23Z
+
+**Summary:**
+
+- Findings in scope: 6 (WR-01, WR-02, WR-03, IN-01, IN-02, and the review's note on hook event keys, to check)
+- Fixed: 6. The event key note showed a key raw to the user, so it was fixed as part of WR-03, and no BACKLOG entry was added.
+- Skipped: 0
+- Iteration 1's skipped IN-03 is now fixed by WR-02 below. So over both iterations, 14 of the 15 findings are fixed and 1 is recorded (HOOKSRCCASE-01).
+
+Every fix was made and checked in the `features/runtime-gaps` worktree checkout, the one the commits land in. No separate worktree was used. The red evidence files are in `/tmp/claude-1000/s/146450685420/scratchpad/`.
+
+### WR-01: A named hooks file that fails the schema or is not JSON
+
+**Status:** fixed
+**Commit:** `a086b8bd` fix(hooks): name the named hooks file in its refusal reason
+**Files:** `domain/components/hooks.ts`, `domain/hooks-composition.ts`, `docs/hooks-compatibility.md`, `docs/output-catalog.md`, `features/hook/sources.feature`, unit tests
+**Change:** Each reason about a file that a `plugin.json` path names now starts with the path as the manifest writes it. Examples: `./extra/lib.json: Stop: must be array`, `./extra/lib.json: <JSON parser message>`, and ``./extra/hooks.json: hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both``. The wrapper case keeps Claude Code's sentence word for word after the path. The schema location of a named file is the place in its event map (`Stop`), as for `hooks/hooks.json`, and it is `<root>` when the `hooks` value itself is wrong. `parseHooksValue` now takes a `HooksValueForm`. The `note` keeps its `malformed hooks.json:` prefix. The composer comment and the two docs say what each reason names. The `hooksRefusal` comment was already right once the code changed.
+**Tests:** composer cases for a named file that is not JSON, is a bare map, is an empty object, is an array, or fails the schema, each now with the path; `parseHooksValue` cases for the named-file location and `<root>`; an info case for a named file that fails the schema. The scenario "Info on a plugin whose named hooks file fails the hook schema names the file" is new, and "Info on a plugin whose named hooks file has no hooks wrapper shows Claude Code's reason" now expects the path in front.
+**Red evidence:** `02-fix2-WR-01-red.txt` (both scenarios failed on the old reasons).
+
+### IN-01: JSON Pointer escapes in the dotted location
+
+**Status:** fixed, in the WR-01 commit `a086b8bd`
+**Change:** `hookValidationReason` splits the pointer and decodes `~1` to `/` and `~0` to `~` in each key, so the key `a/b~c` reads `a/b~c`.
+**Tests:** one `parseHooksValue` case for each of the three forms.
+
+### WR-02: The failed enable row showed absolute paths
+
+**Status:** fixed
+**Commit:** `5c09a7dc` fix(plugin): redact absolute paths in the cause of a failed enable
+**Files:** `orchestrators/plugin/enable-disable.ts`, `orchestrators/plugin/install.messaging.ts`, `test/orchestrators/plugin/enable-disable.test.ts`, `features/plugin/enable.feature`
+**Change:** `enableFailedRow` and the orchestrated typed result now show the cause through `installDisplayCause`, the function install uses. It runs `redactCauseChain`, so every absolute path in the chain is cut to its last segment, and it keeps a `StateLockHeldError` whole, because its lock path is the recovery hint. `installDisplayCause` is now exported, with an overload for `Error`. The typed result's `error` stays the raw error: import and apply read its class, and both redact what they render (traced: `import/execute.ts` `dispatchFailedOutcome` rebuilds a not-installable cause from its reason tokens; `reconcile/apply.ts` `enableFailureFields` redacts). This also fixes the older `source dir does not exist: <pluginRoot>` cause, which now names only the last segment.
+**Tests:** three new cases in `enable-disable.test.ts`: the row with an absolute hooks path, the orchestrated typed `cause` with that path, and a missing source directory. All three failed on the old source (`02-fix2-WR-02-red-unit.txt`). The case near the old line 3461 pins `contains lspServers`, which holds no path. It passes unchanged, so it was left as it is. `docs/output-catalog.md` pins one enable row with a cause (`contains lspServers`), which holds no path, so the catalog did not change.
+**Scenario:** "Enabling a disabled plugin whose plugin.json now names an absolute hooks path shows only the last segment of the path" in `features/plugin/enable.feature`.
+**Red evidence:** `02-fix2-WR-02-red.txt` (the cause chain showed `/opt/author/x.json`).
+
+### WR-03: Control characters in the hooks refusal
+
+**Status:** fixed
+**Commit:** `fb9c8502` fix(hooks): escape control characters in a hooks source refusal
+**Files:** `domain/hooks-composition.ts`, `docs/output-catalog.md`, `features/hook/sources.feature`, unit tests
+**Change:** `refused()` passes the reason through `forMessage`, the escape that a refused skills path gets (`component-paths.ts`), before it builds `note` and `refusal`. Info still runs `redactAbsolutePaths` after it, as for the skills paths. Because the escape sits in the composer, it covers the info note and the failed row's cause, which carries the same note. The debug line keeps the raw text, as `parseHooksConfig` writes it.
+**Tests:** composer cases for the three ways in: escape sequences in an event key, a line break that the JSON parser quotes from the file, and a line break in a manifest path. There are also two info cases (an event key with escape sequences, and a manifest path with a line break shown on one note line). All five failed on the old source (`02-fix2-WR-03-red-unit.txt`).
+**Scenario:** "Info on a plugin whose manifest hooks path holds a line break shows the line break escaped in one note". The harness can publish such a `plugin.json`, because the JSON string holds `\n`.
+**Red evidence:** `02-fix2-WR-03-red.txt` (the note held a raw line break).
+
+### The review's note on hook event keys (fixed as part of WR-03)
+
+**Status:** fixed
+**Commit:** `3ced13a3` fix(hooks): check and escape hook event names and matchers
+**Files:** `domain/components/hooks/schema.ts`, `domain/components/hooks.ts` (header comment), `orchestrators/plugin/info.ts`, `orchestrators/plugin/shared.ts`, `features/hook/sources.feature`, unit tests
+**What the check found:**
+
+- A key that holds a line break, a carriage return, U+2028, or U+2029 skipped the schema, because the record key pattern `^.*$` does not match those characters. With a list as its value, `partitionHooks` drops the key as an unknown event. With a value that is not a list (`{"Foo\nBar": 5}`), `mergeEvents` threw `TypeError: groups is not iterable`, and info read the plugin as `{unreadable}`.
+- Info showed such a key raw in its `hooks:` lines, through the declared events and the dropped hooks, so a key with a line break started a line of its own. A matcher had the same problem in the `hooks:` lines and in the hook type mismatch note.
+
+**Change:** The record key pattern is now `^[\s\S]*$`, so every key's groups are checked, and the value above gives the schema reason `hooks.Foo\u{a}Bar: must be array`. `info.ts` passes each event name and matcher of a row's `hooks:` lines through `forMessage` (`shownHookEntries`, for the resolved and the installed rows). `hookTypeMismatchText` escapes its matcher. The JSON result carries the escaped text too, as it does for the refusal note.
+**Tests:** `parseHooksValue` cases for the four line-break characters; a composer case for `{"Foo\nBar": 5}`; an info case for an event name and a matcher with line breaks; a `hookTypeMismatchText` case. All failed on the old source (`02-fix2-WR-03-keys-red-unit.txt`).
+**Scenarios:** "Info on a plugin whose hook event names and matchers hold line breaks lists each on one line" (red: `02-fix2-WR-03-keys-red.txt`) and "Info on a plugin whose hook event name holds a line break and whose groups are not a list shows the schema reason" (red: `02-fix2-WR-03-schema-red.txt`, where the plugin read `{unreadable}`).
+
+### IN-02: The entry-form note on the warm git stand-in
+
+**Status:** fixed (test only)
+**Commit:** `778aa621` test(hooks): cover the entry hooks form note on a warm git plugin
+**Change:** The info case "D-NSC-01 / D-CF5-20: info notes an entry hooks path of a warm git plugin with nothing else to install" asserts the `ENTRY_HOOKS_FORM_NOTE` line.
+**Evidence:** with `...unavailableHookFields(resolved)` removed from the warm git call site, the case fails (`02-fix2-IN-02-mutation.txt`). The file was restored and `cmp` confirmed it.
+
+### Verification (iteration 2)
+
+All checks ran in the `features/runtime-gaps` worktree checkout.
+
+- Focused unit runs with `node --import "$PWD/scripts/isolated-pi-home.mjs" --test`: `test/domain/components/hooks.test.ts`, `test/domain/hooks-composition.test.ts`, `test/domain/hooks-resolution.test.ts`, `test/domain/plugin-resolver.test.ts`, `test/orchestrators/plugin/info.test.ts`, `test/orchestrators/plugin/enable-disable.test.ts`, `test/orchestrators/plugin/install.messaging.test.ts`, `test/orchestrators/plugin/shared.test.ts`, `test/orchestrators/plugin/install-outcome.test.ts`, `test/shared/concerns/hooks.test.ts`, `test/architecture/catalog-uat/*.test.ts`, `test/architecture/cross-surface-reason-parity.test.ts`: all pass.
+- The pre-commit hook, with `npm run check:commit` (lint and fallow included), passed on every commit. The first WR-01 attempts failed on `sonarjs/use-type-alias` and then on fallow's `private-type-leak`. Both were fixed with the exported `HooksValueForm` type before the commit landed.
+- Final `npm run check:static`: pass.
+- Final cucumber run, adapter profile: `features/hook`, `features/plugin/enable.feature`, `features/plugin/disable.feature`, `features/skill/root-source-entries.feature`, and `features/plugin/install-dependencies.feature`: 479 scenarios pass.
+
+The full `npm run check` was not run, as instructed.
+
+_Fixer: Claude (gsd-code-fixer)_
+_Iteration: 2_
