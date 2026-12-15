@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { canonicalModelName } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/claude-model-names.ts";
+import {
+  canonicalModelName,
+  matcherMatchesNoModelName,
+} from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/claude-model-names.ts";
 
 describe("canonicalModelName", () => {
   for (const [modelId, expected] of [
@@ -346,6 +349,33 @@ describe("canonicalModelName against the names Claude Code reports", () => {
 
       // assert
       assert.strictEqual(name, expected);
+    });
+  }
+});
+
+describe("matcherMatchesNoModelName", () => {
+  for (const [matcher, expected] of [
+    ["", false],
+    ["*", false],
+    ["claude-opus-4-6", false],
+    ["opus|claude-opus-4-6", false],
+    ["claude-opus-4-[0-9]", false],
+    ["claude-3-haiku", false],
+    ["claude-opus-4-0", false],
+    ["opus", true],
+    ["Claude-Opus-4-6", true],
+    ["us.anthropic.claude-opus-4-6-v1", true],
+    ["gpt-5.*", true],
+    ["claude-(opus", true],
+  ] as const) {
+    test(`D-RG3-02: answers ${expected} for the matcher "${matcher}"`, () => {
+      // arrange
+
+      // act
+      const matchesNone = matcherMatchesNoModelName(matcher);
+
+      // assert
+      assert.strictEqual(matchesNone, expected);
     });
   }
 });

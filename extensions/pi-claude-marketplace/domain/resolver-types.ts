@@ -1,4 +1,9 @@
-import type { DroppedHook, HooksConfig, MismatchedHook } from "./components/hooks.ts";
+import type {
+  DroppedHook,
+  HooksConfig,
+  MatcherMismatchedHook,
+  MismatchedHook,
+} from "./components/hooks.ts";
 import type { DroppedMcpServer } from "./mcp-server-features.ts";
 import type { GitHubSource, GitSubdirSource, PathSource, UrlSource } from "./source.ts";
 import type { UserConfigSchema } from "./user-config.ts";
@@ -114,6 +119,23 @@ type MismatchedHookKeysCheck = AssertTrue<
     : false
 >;
 
+type MatcherMismatchedHookSchema = Type.TObject<{
+  event: Type.TString;
+  matcher: Type.TString;
+}>;
+
+type MatcherMismatchedHookDriftCheck = AssertTrue<
+  MatcherMismatchedHook extends Type.Static<MatcherMismatchedHookSchema> ? true : false
+>;
+
+type MatcherMismatchedHookKeysCheck = AssertTrue<
+  [keyof MatcherMismatchedHook] extends [keyof Type.Static<MatcherMismatchedHookSchema>]
+    ? [keyof Type.Static<MatcherMismatchedHookSchema>] extends [keyof MatcherMismatchedHook]
+      ? true
+      : false
+    : false
+>;
+
 type DroppedMcpServerSchema = Type.TObject<{
   server: Type.TString;
   feature: Type.TUnion<
@@ -219,6 +241,15 @@ interface MaterializableFields {
     Type.TArray<
       [MismatchedHookDriftCheck, MismatchedHookKeysCheck] extends [true, true]
         ? MismatchedHookSchema
+        : never
+    >
+  >;
+  // HEVT-02 / D-RG3-02: the running hooks under a PostModelSwitch matcher that
+  // matches no Claude Code model name, present only when there is at least one.
+  hookMatcherMismatches: Type.TOptional<
+    Type.TArray<
+      [MatcherMismatchedHookDriftCheck, MatcherMismatchedHookKeysCheck] extends [true, true]
+        ? MatcherMismatchedHookSchema
         : never
     >
   >;

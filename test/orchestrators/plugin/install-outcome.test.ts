@@ -1988,6 +1988,41 @@ test("writes the hooks config and records the plugin's hooks slug on the state r
   );
 });
 
+function captureDebugLines(t: TestContext): string[] {
+  const previousDebug = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+  t.after(() => {
+    if (previousDebug === undefined) {
+      delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+    } else {
+      process.env.PI_CLAUDE_MARKETPLACE_DEBUG = previousDebug;
+    }
+  });
+  process.env.PI_CLAUDE_MARKETPLACE_DEBUG = "1";
+  const debugLines: string[] = [];
+  t.mock.method(console, "error", (line: unknown) => {
+    debugLines.push(String(line));
+  });
+  return debugLines;
+}
+
+function runEmptyPluginLedger(
+  state: ExtensionState,
+  locations: ScopedLocations,
+  cwd: string,
+): ReturnType<typeof runInstallLedger> {
+  return runInstallLedger(state, locations, {
+    ctx: notificationContext(),
+    run: runWithNothingLoaded(),
+    cwd,
+    marketplace: "marketplace",
+    plugin: "empty",
+    scope: "project",
+    consentView: "none",
+    removalOps: createRemovalOps(),
+    env: {},
+  });
+}
+
 test("HTYP-01: the hooks phase logs each type mismatch and stages no hooks file for a mismatch-only plugin", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-htyp01-");
@@ -2002,32 +2037,10 @@ test("HTYP-01: the hooks phase logs each type mismatch and stages no hooks file 
     },
   });
   const locations = locationsFor("project", environment.cwd);
-  const previousDebug = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
-  t.after(() => {
-    if (previousDebug === undefined) {
-      delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
-    } else {
-      process.env.PI_CLAUDE_MARKETPLACE_DEBUG = previousDebug;
-    }
-  });
-  process.env.PI_CLAUDE_MARKETPLACE_DEBUG = "1";
-  const debugLines: string[] = [];
-  t.mock.method(console, "error", (line: unknown) => {
-    debugLines.push(String(line));
-  });
+  const debugLines = captureDebugLines(t);
 
   // act
-  const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
-    ctx: notificationContext(),
-    run: runWithNothingLoaded(),
-    cwd: environment.cwd,
-    marketplace: "marketplace",
-    plugin: "empty",
-    scope: "project",
-    consentView: "none",
-    removalOps: createRemovalOps(),
-    env: {},
-  });
+  const ledgerOutcome = await runEmptyPluginLedger(seeded.state, locations, environment.cwd);
 
   // assert
   assert.strictEqual(ledgerOutcome.kind, "installed");
@@ -2039,6 +2052,38 @@ test("HTYP-01: the hooks phase logs each type mismatch and stages no hooks file 
   ]);
   await assert.rejects(readdir(path.join(locations.hooksDir, "empty")), { code: "ENOENT" });
   assert.deepStrictEqual(seeded.state.marketplaces.marketplace?.plugins.empty?.resources.hooks, []);
+});
+
+test("HEVT-02: the hooks phase logs each matcher mismatch after the type mismatches and stages the hook", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-hevt02-");
+  const switchGroup = { matcher: "opus", hooks: [{ type: "command", command: "echo switch" }] };
+  const seeded = await seedPlugin(environment.cwd, {
+    hooksJson: {
+      hooks: {
+        SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+        PostModelSwitch: [switchGroup],
+      },
+    },
+  });
+  const locations = locationsFor("project", environment.cwd);
+  const debugLines = captureDebugLines(t);
+
+  // act
+  const ledgerOutcome = await runEmptyPluginLedger(seeded.state, locations, environment.cwd);
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  assert.deepStrictEqual(debugLines, [
+    '[hooks] empty: hook on SessionStart of type "prompt" will not run: ' +
+      "Claude Code does not run prompt hooks on SessionStart",
+    '[hooks] empty: hook on PostModelSwitch (matcher "opus") matches no Claude Code model name: ' +
+      "it runs only for a model that Claude Code has no name for",
+  ]);
+  const staged: unknown = JSON.parse(
+    await readFile(path.join(locations.hooksDir, "empty", "hooks.json"), "utf8"),
+  );
+  assert.deepStrictEqual(staged, { PostModelSwitch: [switchGroup] });
 });
 
 test("an mcp phase that cannot even prepare unwinds the hooks config the phase before it wrote", async (t) => {

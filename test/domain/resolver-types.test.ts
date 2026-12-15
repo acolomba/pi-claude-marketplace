@@ -57,6 +57,20 @@ void (true satisfies AssertTrue<
 void (true satisfies AssertTrue<
   [ExpectedMismatchedHook] extends [ResolvedMismatchedHook] ? true : false
 >);
+// HEVT-02: a matcher mismatch names its event and its matcher.
+type ResolvedMatcherMismatchedHook = NonNullable<
+  ResolvedPluginInstallable["hookMatcherMismatches"]
+>[number];
+interface ExpectedMatcherMismatchedHook {
+  event: string;
+  matcher: string;
+}
+void (true satisfies AssertTrue<
+  [ResolvedMatcherMismatchedHook] extends [ExpectedMatcherMismatchedHook] ? true : false
+>);
+void (true satisfies AssertTrue<
+  [ExpectedMatcherMismatchedHook] extends [ResolvedMatcherMismatchedHook] ? true : false
+>);
 
 const installableExample = {
   state: "installable",
@@ -157,6 +171,11 @@ void ({ ...installableExample, mcpBundle: false } satisfies ResolvedPlugin);
 void ({
   ...installableExample,
   hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+} satisfies ResolvedPlugin);
+// HEVT-02 / D-RG3-02: an installable arm may carry matcher mismatches.
+void ({
+  ...installableExample,
+  hookMatcherMismatches: [{ event: "PostModelSwitch", matcher: "opus" }],
 } satisfies ResolvedPlugin);
 // D-PG10-23: a materializable arm may carry the declared option schema, and
 // the unavailable arm never does.

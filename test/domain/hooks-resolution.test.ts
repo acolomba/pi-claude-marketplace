@@ -377,6 +377,48 @@ test("HTYP-01: reports a dropped http hook as unsupported and still records the 
   });
 });
 
+test("HEVT-02: records a matcher mismatch and keeps its hook supported", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const groups = [
+    { matcher: "opus", hooks: [{ type: "command", command: "echo family" }] },
+    { matcher: "claude-opus-4-6", hooks: [{ type: "command", command: "echo named" }] },
+  ];
+  const contents = JSON.stringify({ PostModelSwitch: groups });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(contents),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hookMatcherMismatches: [{ event: "PostModelSwitch", matcher: "opus" }],
+    hooksValue: { PostModelSwitch: groups },
+  });
+});
+
+test("HEVT-02: leaves out the matcher mismatches when every PostModelSwitch matcher names a model", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const groups = [{ matcher: "claude-opus-4-6", hooks: [{ type: "command", command: "echo" }] }];
+  const contents = JSON.stringify({ PostModelSwitch: groups });
+
+  // act
+  await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(contents),
+  );
+
+  // assert
+  assert.strictEqual(Object.hasOwn(resolution, "hookMatcherMismatches"), false);
+});
+
 test("repeated resolutions are observationally identical", async () => {
   // arrange
   const contents = JSON.stringify({

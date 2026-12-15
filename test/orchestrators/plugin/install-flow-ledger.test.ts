@@ -11717,8 +11717,9 @@ test("SURF-05: installPlugin of a hooks-declaring plugin with rewakeMessage AND 
   });
 });
 
-for (const { title, hooksJson, partial, row } of [
+for (const { ids, title, hooksJson, partial, row } of [
   {
+    ids: "HTYP-01 / D-RG1-02",
     title: "names one hook type mismatch on the installed row of a plugin with two",
     hooksJson: {
       SessionStart: [
@@ -11730,6 +11731,7 @@ for (const { title, hooksJson, partial, row } of [
     row: "  ● helper v0.0.1 (installed) {hook type mismatch}",
   },
   {
+    ids: "HTYP-01 / D-RG1-02",
     title: "names the hook type mismatch after the orphan rewake",
     hooksJson: {
       SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
@@ -11744,6 +11746,7 @@ for (const { title, hooksJson, partial, row } of [
     row: "  ● helper v0.0.1 (installed) {orphan rewake, hook type mismatch}",
   },
   {
+    ids: "HTYP-01 / D-RG1-02",
     title: "names the hook type mismatch before the dropped kind on the partially-installed row",
     hooksJson: {
       SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
@@ -11755,8 +11758,46 @@ for (const { title, hooksJson, partial, row } of [
     partial: true,
     row: "  ◉ helper v0.0.1 (partially-installed) {hook type mismatch, unsupported hooks}",
   },
+  {
+    ids: "HEVT-02 / D-RG3-02",
+    title: "names one hook matcher mismatch on the installed row of a plugin with two",
+    hooksJson: {
+      PostModelSwitch: [
+        {
+          matcher: "opus",
+          hooks: [
+            { type: "command", command: "echo first" },
+            { type: "command", command: "echo second" },
+          ],
+        },
+      ],
+    },
+    partial: false,
+    row: "  ● helper v0.0.1 (installed) {hook matcher mismatch}",
+  },
+  {
+    ids: "HEVT-02 / D-RG3-02",
+    title: "names the hook matcher mismatch after the hook type mismatch",
+    hooksJson: {
+      SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+      PostModelSwitch: [{ matcher: "gpt-5.*", hooks: [{ type: "command", command: "echo m" }] }],
+    },
+    partial: false,
+    row: "  ● helper v0.0.1 (installed) {hook type mismatch, hook matcher mismatch}",
+  },
+  {
+    ids: "HEVT-02 / D-RG3-02",
+    title: "names only the hook type mismatch of a prompt hook under a never-matching matcher",
+    hooksJson: {
+      PostModelSwitch: [
+        { matcher: "opus", hooks: [{ type: "prompt", prompt: "Check the model." }] },
+      ],
+    },
+    partial: false,
+    row: "  ● helper v0.0.1 (installed) {hook type mismatch}",
+  },
 ]) {
-  test(`HTYP-01 / D-RG1-02: installPlugin ${title}`, async () => {
+  test(`${ids}: installPlugin ${title}`, async () => {
     await withHermeticHome(async ({ installPlugin }) => {
       const cwd = await mkdtemp(path.join(tmpdir(), "install-htyp01-"));
       try {

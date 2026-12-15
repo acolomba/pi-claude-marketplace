@@ -219,6 +219,9 @@ function materializableFields(
     ...(partial.hookTypeMismatches !== undefined && {
       hookTypeMismatches: partial.hookTypeMismatches,
     }),
+    ...(partial.hookMatcherMismatches !== undefined && {
+      hookMatcherMismatches: partial.hookMatcherMismatches,
+    }),
     ...(partial.droppedHooks !== undefined && { droppedHooks: partial.droppedHooks }),
     ...(partial.droppedMcpServers !== undefined && {
       droppedMcpServers: partial.droppedMcpServers,

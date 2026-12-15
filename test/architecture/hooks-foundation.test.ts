@@ -101,6 +101,7 @@ for (const { label, raw, expectedValue, expectedDropped } of [
       value: expectedValue,
       dropped: expectedDropped,
       mismatched: [],
+      matcherMismatched: [],
       ifPredicates: new Map(),
       declaresModule: false,
     });

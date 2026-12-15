@@ -491,6 +491,12 @@ function composeInstalledRow(installCtx: InstallLedgerSummary, probe: SoftDepSta
     reasons.push("hook type mismatch");
   }
 
+  // D-RG3-02: `{hook matcher mismatch}` follows it, once per plugin, at
+  // severity info.
+  if ((installCtx.resolved.hookMatcherMismatches?.length ?? 0) > 0) {
+    reasons.push("hook matcher mismatch");
+  }
+
   reasons.push(...malformedRowReasons(installCtx));
 
   // SEV-01: a declared-but-unloaded soft-dep companion silently degrades an

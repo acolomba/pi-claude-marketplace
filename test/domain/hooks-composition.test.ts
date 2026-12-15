@@ -102,6 +102,7 @@ test("HSRC-01: puts the groups of hooks/hooks.json before the inline groups of t
     },
     dropped: [],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: ["PreToolUse", "Stop"],
     declaresModule: false,
     namedFiles: [],
@@ -140,6 +141,7 @@ test("HSRC-01: composes the inline objects of a manifest array in array order", 
     },
     dropped: [],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: ["SessionStart", "UserPromptSubmit"],
     declaresModule: false,
     namedFiles: [],
@@ -171,6 +173,7 @@ test("HSRC-01: keeps two identical groups of two sources side by side", async ()
     value: { Stop: [commandGroup("echo same"), commandGroup("echo same")] },
     dropped: [],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: ["Stop"],
     declaresModule: false,
     namedFiles: [],
@@ -196,6 +199,7 @@ for (const hooks of [undefined, null, "", [], [""], {}, [{}], { Stop: [] }]) {
       value: { Stop: [commandGroup("echo f")] },
       dropped: [],
       mismatched: [],
+      matcherMismatched: [],
       declaredEvents: ["Stop"],
       declaresModule: false,
       namedFiles: [],
@@ -219,6 +223,7 @@ test("composes no hooks for a plugin with no hooks file and no manifest", async 
     value: {},
     dropped: [],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: [],
     declaresModule: false,
     namedFiles: [],
@@ -247,6 +252,7 @@ test("HSRC-01: composes inline hooks alone when hooks/hooks.json is a directory"
     value: { UserPromptSubmit: [commandGroup("echo inline")] },
     dropped: [],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: ["UserPromptSubmit"],
     declaresModule: false,
     namedFiles: [],
@@ -280,6 +286,7 @@ for (const raw of ["./extra.json", "extra.json"]) {
       value: { Stop: [commandGroup("echo f"), commandGroup("echo x")] },
       dropped: [],
       mismatched: [],
+      matcherMismatched: [],
       declaredEvents: ["Stop"],
       declaresModule: false,
       namedFiles: ["extra.json"],
@@ -322,6 +329,7 @@ test("HSRC-01: composes hooks/hooks.json, then the files and inline objects of t
     },
     dropped: [],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: ["PreToolUse"],
     declaresModule: false,
     namedFiles: ["a.json", "b.json"],
@@ -424,6 +432,7 @@ for (const raw of ["./hooks/hooks.json", "hooks/../hooks/hooks.json"]) {
       value: { Stop: [commandGroup("echo f")] },
       dropped: [],
       mismatched: [],
+      matcherMismatched: [],
       declaredEvents: ["Stop"],
       declaresModule: false,
       namedFiles: [],
@@ -457,6 +466,7 @@ test("D-CF5-27: skips a manifest path to hooks/hooks.json that is a symbolic lin
     value: { Stop: [commandGroup("echo f")] },
     dropped: [],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: ["Stop"],
     declaresModule: false,
     namedFiles: [],
@@ -503,6 +513,7 @@ test("HSRC-02: loads a file that the manifest names twice once, with a debug lin
     value: { Stop: [commandGroup("echo x")] },
     dropped: [],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: ["Stop"],
     declaresModule: false,
     namedFiles: ["extra.json"],
@@ -616,6 +627,7 @@ test("HSRC-02: a named file of an empty hooks wrapper adds nothing", async () =>
     value: {},
     dropped: [],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: [],
     declaresModule: false,
     namedFiles: ["extra.json"],
@@ -643,6 +655,7 @@ test("HSRC-02: reports a hooks module that a named file declares", async () => {
     value: {},
     dropped: [],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: [],
     declaresModule: true,
     namedFiles: ["extra.json"],
@@ -675,6 +688,7 @@ function composedOk(value: Record<string, unknown>, extra: Record<string, unknow
     value,
     dropped: [],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: Object.keys(value),
     declaresModule: false,
     namedFiles: [],
@@ -930,6 +944,7 @@ test("T-02-18: keeps an entry __proto__ event an own key that drops as an unknow
     value: { Stop: [commandGroup("echo s")] },
     dropped: [{ kind: "event", event: "__proto__" }],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: ["__proto__", "Stop"],
     declaresModule: false,
     namedFiles: [],
@@ -966,10 +981,36 @@ test("partitions the composed map once, so an inline drop and a mismatch are rep
     value: { UserPromptSubmit: [commandGroup("echo f")] },
     dropped: [{ kind: "event", event: "Notification" }],
     mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+    matcherMismatched: [],
     declaredEvents: ["UserPromptSubmit", "Notification", "SessionStart"],
     declaresModule: false,
     namedFiles: [],
   });
+});
+
+test("HEVT-02: lists the matcher mismatches of every hooks source in composed order", async () => {
+  // arrange
+  const files = fileTree({
+    [STANDARD_FILE]: JSON.stringify({ PostModelSwitch: [commandGroup("echo f", "opus")] }),
+  });
+
+  // act
+  const composed = await composeHooks(
+    {
+      pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
+      entry: {},
+      manifest: { hooks: { PostModelSwitch: [commandGroup("echo m", "gpt-5.*")] } },
+    },
+    files,
+  );
+
+  // assert
+  assert.ok(composed.ok);
+  assert.deepStrictEqual(composed.matcherMismatched, [
+    { event: "PostModelSwitch", matcher: "opus" },
+    { event: "PostModelSwitch", matcher: "gpt-5.*" },
+  ]);
 });
 
 test("reports a hooks module that hooks/hooks.json declares", async () => {
@@ -988,6 +1029,7 @@ test("reports a hooks module that hooks/hooks.json declares", async () => {
     value: {},
     dropped: [],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: [],
     declaresModule: true,
     namedFiles: [],
@@ -1013,6 +1055,7 @@ test("T-02-01: keeps an author __proto__ event an own key that drops as an unkno
     value: { Stop: [commandGroup("echo s")] },
     dropped: [{ kind: "event", event: "__proto__" }],
     mismatched: [],
+    matcherMismatched: [],
     declaredEvents: ["__proto__", "Stop"],
     declaresModule: false,
     namedFiles: [],
@@ -1052,6 +1095,7 @@ test("HSRC-05: lists the declared events in composed order, without a blank key 
       { kind: "event", event: " " },
     ],
     mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+    matcherMismatched: [],
     declaredEvents: ["Notification", "SessionStart"],
     declaresModule: false,
     namedFiles: [],

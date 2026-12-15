@@ -11,6 +11,8 @@
 // names, the first in the table's order wins, which is a family order and
 // not the order in the id.
 
+import { matcherFiresOnCommandName, parseNameMatcher } from "./matcher.ts";
+
 /**
  * How a table name is refused when it occurs inside an id: a versioned name
  * by a digit after it, a bare name also by `-` and one or two digits that end
@@ -124,4 +126,14 @@ export function canonicalModelName(modelId: string): string | undefined {
   }
 
   return winner.name;
+}
+
+/**
+ * D-RG3-02: a PostModelSwitch matcher that selects no name of the table, so
+ * its hook runs only for a model that Claude Code has no name for. A pattern
+ * that does not compile selects no name.
+ */
+export function matcherMatchesNoModelName(rawMatcher: string): boolean {
+  const matcher = parseNameMatcher(rawMatcher);
+  return !CLAUDE_MODEL_NAMES.some((entry) => matcherFiresOnCommandName(matcher, entry.name));
 }

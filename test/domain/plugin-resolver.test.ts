@@ -1578,6 +1578,78 @@ describe("resolveStrict", () => {
     }
   });
 
+  test("HEVT-02 / D-RG3-02: a plugin whose PostModelSwitch matcher names no model resolves installable with its matcher mismatches", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          PostModelSwitch: [
+            { matcher: "claude-(opus", hooks: [{ type: "command", command: "echo switch" }] },
+          ],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.strictEqual(resolvedPlugin.state, "installable");
+    if (resolvedPlugin.state === "installable") {
+      assert.deepStrictEqual(resolvedPlugin.unsupported, []);
+      assert.deepStrictEqual(resolvedPlugin.hookMatcherMismatches, [
+        { event: "PostModelSwitch", matcher: "claude-(opus" },
+      ]);
+    }
+  });
+
+  test("HEVT-02: a partially-available plugin carries its matcher mismatches", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          PostModelSwitch: [{ matcher: "opus", hooks: [{ type: "command", command: "echo m" }] }],
+          PreToolUse: [{ matcher: "[", hooks: [{ type: "command", command: "echo drop" }] }],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.strictEqual(resolvedPlugin.state, "partially-available");
+    if (resolvedPlugin.state === "partially-available") {
+      assert.deepStrictEqual(resolvedPlugin.hookMatcherMismatches, [
+        { event: "PostModelSwitch", matcher: "opus" },
+      ]);
+    }
+  });
+
+  test("HEVT-02: a plugin with no matcher mismatch resolves without the matcher mismatch key", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          PostModelSwitch: [{ hooks: [{ type: "command", command: "echo all" }] }],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.strictEqual(resolvedPlugin.state, "installable");
+    assert.strictEqual(Object.hasOwn(resolvedPlugin, "hookMatcherMismatches"), false);
+  });
+
   test("HTYP-01: a plugin with no type mismatch resolves without the mismatch key", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");

@@ -30,6 +30,7 @@ import {
   localOnlyMarketplaceRefusal,
   hookTypeMismatchText,
   ledgerHookReasons,
+  logHookMatcherMismatches,
   logHookTypeMismatches,
   MarketplaceNotAddedSignal,
   missIsNotInstalled,
@@ -3840,6 +3841,86 @@ describe("logHookTypeMismatches", () => {
 
       // act
       logHookTypeMismatches("demo", hooks);
+
+      // assert
+      assert.deepStrictEqual(lines, []);
+    });
+  }
+});
+
+describe("logHookMatcherMismatches", () => {
+  test("HEVT-02: writes the sentence that names the matcher", (t) => {
+    // arrange
+    const lines = captureDebugLines(t);
+
+    // act
+    logHookMatcherMismatches("demo", [{ event: "PostModelSwitch", matcher: "opus" }]);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      '[hooks] demo: hook on PostModelSwitch (matcher "opus") matches no Claude Code model name: ' +
+        "it runs only for a model that Claude Code has no name for",
+    ]);
+  });
+
+  test("HEVT-02: names a matcher that is not a valid regular expression as such", (t) => {
+    // arrange
+    const lines = captureDebugLines(t);
+
+    // act
+    logHookMatcherMismatches("demo", [{ event: "PostModelSwitch", matcher: "claude-(opus" }]);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      '[hooks] demo: hook on PostModelSwitch (matcher "claude-(opus") is not a valid regular ' +
+        "expression and matches no Claude Code model name: it runs only for a model that " +
+        "Claude Code has no name for",
+    ]);
+  });
+
+  test("HEVT-02: escapes a line break and an escape character in the matcher", (t) => {
+    // arrange
+    const lines = captureDebugLines(t);
+
+    // act
+    logHookMatcherMismatches("demo", [{ event: "PostModelSwitch", matcher: "op\nus\u001b" }]);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      String.raw`[hooks] demo: hook on PostModelSwitch (matcher "op\u{a}us\u{1b}") matches no ` +
+        "Claude Code model name: it runs only for a model that Claude Code has no name for",
+    ]);
+  });
+
+  test("HEVT-02: writes one line per hook in declaration order", (t) => {
+    // arrange
+    const lines = captureDebugLines(t);
+
+    // act
+    logHookMatcherMismatches("demo", [
+      { event: "PostModelSwitch", matcher: "opus" },
+      { event: "PostModelSwitch", matcher: "gpt-5.*" },
+    ]);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      '[hooks] demo: hook on PostModelSwitch (matcher "opus") matches no Claude Code model name: ' +
+        "it runs only for a model that Claude Code has no name for",
+      '[hooks] demo: hook on PostModelSwitch (matcher "gpt-5.*") matches no Claude Code model ' +
+        "name: it runs only for a model that Claude Code has no name for",
+    ]);
+  });
+
+  for (const { label, hooks } of [
+    { label: "an empty list", hooks: [] },
+    { label: "no list", hooks: undefined },
+  ]) {
+    test(`HEVT-02: writes nothing for ${label}`, (t) => {
+      // arrange
+      const lines = captureDebugLines(t);
+
+      // act
+      logHookMatcherMismatches("demo", hooks);
 
       // assert
       assert.deepStrictEqual(lines, []);

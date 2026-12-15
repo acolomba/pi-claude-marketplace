@@ -12,7 +12,7 @@
 // event gives the plugin's hooks alone; `hooks/hooks.json` is still read and
 // checked (HSRC-04). The entry's path and array forms are never read: they
 // set `entryFormRefused`, and the other sources still count (D-CF5-20). One
-// partition runs on the composed map, so the supported, dropped, and
+// partition runs on the composed map, so the supported, dropped, and both
 // mismatched lists describe the whole plugin.
 //
 // A source that fails to parse, or a path that Claude Code refuses, refuses
@@ -30,6 +30,7 @@ import {
   type DroppedHook,
   type HooksConfig,
   type HooksValueForm,
+  type MatcherMismatchedHook,
   type MismatchedHook,
 } from "./components/hooks.ts";
 import { forMessage } from "./workflow-script.ts";
@@ -53,6 +54,7 @@ export type ComposedHooks =
       readonly value: HooksConfig;
       readonly dropped: readonly DroppedHook[];
       readonly mismatched: readonly MismatchedHook[];
+      readonly matcherMismatched: readonly MatcherMismatchedHook[];
       /**
        * HSRC-05: the events of the composed map, before the partition, whose
        * key is not blank and whose group list is not empty, in composed order.
@@ -417,6 +419,7 @@ export async function composeHooks(
     value: partition.supported,
     dropped: partition.dropped,
     mismatched: partition.mismatched,
+    matcherMismatched: partition.matcherMismatched,
     declaredEvents: declaredEventsOf(composed),
     declaresModule: sources.some((source) => source.declaresModule),
     namedFiles: manifest.namedFiles,

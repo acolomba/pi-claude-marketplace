@@ -16,6 +16,7 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
+import { parseNameMatcher } from "../../domain/components/hooks.ts";
 import {
   copyManifestBoundary,
   locateManifestCandidate,
@@ -182,6 +183,10 @@ export function degradationFromEnable(
   };
 }
 
+function matcherClause(matcher: string): string {
+  return matcher === "" ? "" : ` (matcher "${forMessage(matcher)}")`;
+}
+
 /**
  * HTYP-01 / D-RG1-02: the one sentence for a hook whose type Claude Code does
  * not run on its event, so the debug line of `logHookTypeMismatches` and the
@@ -191,9 +196,8 @@ export function degradationFromEnable(
 export function hookTypeMismatchText(
   hook: NonNullable<MaterializablePlugin["hookTypeMismatches"]>[number],
 ): string {
-  const matcher = hook.matcher === "" ? "" : ` (matcher "${forMessage(hook.matcher)}")`;
   return (
-    `hook on ${hook.event}${matcher} of type "${hook.handlerType}" will not run: ` +
+    `hook on ${hook.event}${matcherClause(hook.matcher)} of type "${hook.handlerType}" will not run: ` +
     `Claude Code does not run ${hook.handlerType} hooks on ${hook.event}`
   );
 }
@@ -209,6 +213,39 @@ export function logHookTypeMismatches(
 ): void {
   for (const hook of hooks ?? []) {
     hookDebugLog(`${pluginName}: ${hookTypeMismatchText(hook)}`);
+  }
+}
+
+/**
+ * HEVT-02 / D-RG3-02: the one sentence for a hook under a PostModelSwitch
+ * matcher that matches no Claude Code model name, so the debug line and the
+ * `info` note never word it differently. A matcher that does not compile is
+ * named as such.
+ */
+function hookMatcherMismatchText(
+  hook: NonNullable<MaterializablePlugin["hookMatcherMismatches"]>[number],
+): string {
+  const invalid =
+    parseNameMatcher(hook.matcher).kind === "invalid-pattern"
+      ? " is not a valid regular expression and"
+      : "";
+  return (
+    `hook on ${hook.event}${matcherClause(hook.matcher)}${invalid} matches no ` +
+    "Claude Code model name: it runs only for a model that Claude Code has no name for"
+  );
+}
+
+/**
+ * HEVT-02 / D-RG3-02: writes one debug line per hook under a PostModelSwitch
+ * matcher that matches no Claude Code model name, in declaration order. The
+ * line names the plugin, the event, and the matcher, never a path or a command.
+ */
+export function logHookMatcherMismatches(
+  pluginName: string,
+  hooks: MaterializablePlugin["hookMatcherMismatches"],
+): void {
+  for (const hook of hooks ?? []) {
+    hookDebugLog(`${pluginName}: ${hookMatcherMismatchText(hook)}`);
   }
 }
 

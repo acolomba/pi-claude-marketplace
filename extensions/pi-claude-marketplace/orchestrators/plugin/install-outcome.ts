@@ -169,6 +169,7 @@ import {
 } from "./package-install.ts";
 import {
   assertNoCrossPluginConflicts,
+  logHookMatcherMismatches,
   logHookTypeMismatches,
   readDeclaredPluginVersion,
   removePluginRecord,
@@ -1449,6 +1450,7 @@ async function runInstallLedgerBody(
       // HTYP-01: a plugin whose only hooks are type mismatches stages no hooks
       // file, so the line is written before the early return.
       logHookTypeMismatches(installCtx.plugin, installCtx.resolved.hookTypeMismatches);
+      logHookMatcherMismatches(installCtx.plugin, installCtx.resolved.hookMatcherMismatches);
       const { hooksValue } = installCtx.resolved;
       if (hooksValue === undefined) {
         return;

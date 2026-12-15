@@ -3,7 +3,12 @@ import { hookDebugLog } from "../shared/debug-log.ts";
 import { composeHooks, type ComposedHooks } from "./hooks-composition.ts";
 
 import type { ComponentPathResolution } from "./component-paths.ts";
-import type { DroppedHook, HooksConfig, MismatchedHook } from "./components/hooks.ts";
+import type {
+  DroppedHook,
+  HooksConfig,
+  MatcherMismatchedHook,
+  MismatchedHook,
+} from "./components/hooks.ts";
 import type { StatKindReader } from "./resolver-types.ts";
 
 /** Mutable resolver fields owned by hooks configuration resolution. */
@@ -45,6 +50,12 @@ export interface HooksResolution extends Pick<ComponentPathResolution, "supporte
    * the plugin to `partially-available`.
    */
   hookTypeMismatches?: MismatchedHook[];
+  /**
+   * HEVT-02 / D-RG3-02: the running hooks under a PostModelSwitch matcher that
+   * matches no Claude Code model name, one per handler, in declaration order.
+   * They are staged, so they never move the plugin to `partially-available`.
+   */
+  hookMatcherMismatches?: MatcherMismatchedHook[];
   /** Set when a hooks file declares a hooks module. */
   declaresHookModule?: boolean;
 }
@@ -76,6 +87,10 @@ function recordHooksConfig(
 
   if (hooks.mismatched.length > 0) {
     resolution.hookTypeMismatches = [...hooks.mismatched];
+  }
+
+  if (hooks.matcherMismatched.length > 0) {
+    resolution.hookMatcherMismatches = [...hooks.matcherMismatched];
   }
 
   if (Object.keys(hooks.value).length === 0) {
