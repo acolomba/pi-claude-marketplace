@@ -5297,7 +5297,7 @@ async function describeFoldCatalog(home: string): Promise<void> {
   );
 }
 
-test("SRCH-09 / WR-02 / SMF-01: a block's own call names its installed records, then one candidate per catalog entry not installed, each with the name and description of its row and the display name of its entry", async () => {
+test("SRCH-09 / WR-02 / SMF-01: a block's own call names its installed records, then one candidate per catalog entry not installed, each with the name and description of its row and the display name of its entry when it is text", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedMarketplace({
@@ -5323,7 +5323,7 @@ test("SRCH-09 / WR-02 / SMF-01: a block's own call names its installed records, 
             description: "Checks style",
           },
           { name: "beta", source: "./beta", version: "2.0.0", description: "Lints" },
-          { name: "gamma", source: "./gamma", version: "3.0.0" },
+          { name: "gamma", source: "./gamma", version: "3.0.0", displayName: 1 },
         ],
       },
       installed: { alpha: { version: "1.0.0" } },

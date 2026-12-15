@@ -23,8 +23,6 @@ void ({ name: "plugin" } satisfies PluginEntry);
 void ({ name: "plugin", source: "./plugin", defaultEnabled: "false" } satisfies PluginEntry);
 // @ts-expect-error MCP servers are a file reference, a server map, or an array of both.
 void ({ name: "plugin", source: "./plugin", mcpServers: 42 } satisfies PluginEntry);
-// @ts-expect-error The display name is text when present.
-void ({ name: "plugin", source: "./plugin", displayName: 1 } satisfies PluginEntry);
 
 describe("PLUGIN_ENTRY_SCHEMA", () => {
   test("describes the complete plugin entry object", () => {
@@ -38,7 +36,7 @@ describe("PLUGIN_ENTRY_SCHEMA", () => {
         description: { type: "string" },
         version: { type: "string" },
         defaultEnabled: { type: "boolean" },
-        displayName: { type: "string" },
+        displayName: {},
         skills: {},
         commands: {},
         agents: {},
@@ -167,6 +165,14 @@ describe("PLUGIN_ENTRY_VALIDATOR", () => {
       },
     },
     {
+      entryShape: "display names that are not text",
+      pluginEntry: {
+        name: "plugin",
+        source: "./plugin",
+        displayName: 1,
+      },
+    },
+    {
       entryShape: "enabled-by-default declarations",
       pluginEntry: {
         name: "plugin",
@@ -219,7 +225,6 @@ describe("PLUGIN_ENTRY_VALIDATOR", () => {
   for (const pluginEntry of [
     { name: 1, source: "./plugin" },
     { name: "plugin", source: "./plugin", description: 1 },
-    { name: "plugin", source: "./plugin", displayName: 1 },
     { name: "plugin", source: "./plugin", version: 1 },
     { name: "plugin", source: "./plugin", defaultEnabled: "false" },
     { name: "plugin", source: "./plugin", defaultEnabled: null },

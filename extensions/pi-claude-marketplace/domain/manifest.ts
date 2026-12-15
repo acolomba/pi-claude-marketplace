@@ -43,60 +43,22 @@ export type MarketplaceManifest = Type.Static<typeof MARKETPLACE_SCHEMA>;
 /** Two read-only views of one validated manifest load. */
 export interface MarketplaceManifestDocument {
   readonly manifest: Readonly<MarketplaceManifest>;
-  /** Complete parsed JSON before invalid entries are isolated. */
+  /** Complete parsed JSON before invalid dependency entries are normalized. */
   readonly comparisonJson: string;
 }
 
 /** JIT-compiled validator (D-07). Call its `Check` (or coercing `Parse`) method. */
 const MARKETPLACE_VALIDATOR = Compile(MARKETPLACE_SCHEMA);
 
-/** Whether an entry declares `dependencies` that do not parse. */
-function hasInvalidDependencies(entry: object): entry is { dependencies: unknown } {
-  return "dependencies" in entry && !parseDeclaredDependencies(entry.dependencies).ok;
-}
-
-/** SMF-01: whether an entry declares a `displayName` that is not text, `null` included. */
-function hasInvalidDisplayName(entry: object): boolean {
-  return "displayName" in entry && typeof entry.displayName !== "string";
-}
-
 /**
- * What validation sees in place of an entry whose `dependencies` do not parse
- * or whose `displayName` is not text: its stub, or nothing when it has no
- * name. Undefined for any other entry. The stub's `source` sub-object is the
- * shape `info.ts`'s `isUnsupportedEntrySource` check and
- * `test/architecture/partial-vocabulary-guard.test.ts` both pin. The stub keeps
- * the entry's own `dependencies` value only when it does not parse: the
- * resolver parses it again and reports the parse failure as the entry's
- * defect, so no synthetic marker is needed and a real entry cannot be mistaken
- * for a stub. Any other stub reports an unsupported source.
+ * Isolates invalid dependency declarations before validating the marketplace.
+ * The stub's `source` sub-object is the shape `info.ts`'s
+ * `isUnsupportedEntrySource` check and `test/architecture/partial-vocabulary-guard.test.ts`
+ * both pin. The stub keeps the entry's own `dependencies` value: the resolver
+ * parses it again and reports the parse failure as the entry's defect, so no
+ * synthetic marker is needed and a real entry cannot be mistaken for a stub.
  */
-function isolatedEntry(entry: object, index: number): readonly object[] | undefined {
-  const invalidDependencies = hasInvalidDependencies(entry);
-  if (!invalidDependencies && !hasInvalidDisplayName(entry)) {
-    return undefined;
-  }
-
-  const field = invalidDependencies ? "dependencies" : "displayName";
-  hookDebugLog(`Invalid ${field} in marketplace entry ${index}; isolating the entry.`, "plugins");
-  if (!("name" in entry) || typeof entry.name !== "string" || entry.name.length === 0) {
-    return [];
-  }
-
-  return [
-    {
-      name: entry.name,
-      source: { source: "unsupported" },
-      ...(invalidDependencies && { dependencies: entry.dependencies }),
-    },
-  ];
-}
-
-/**
- * Isolates each invalid entry before validating the marketplace, so one bad
- * entry does not fail its catalog, as in Claude Code (`isolatedEntry`).
- */
-function isolateInvalidEntries(raw: unknown): unknown {
+function normalizeDependencyEntries(raw: unknown): unknown {
   if (
     typeof raw !== "object" ||
     raw === null ||
@@ -110,13 +72,28 @@ function isolateInvalidEntries(raw: unknown): unknown {
   const entries: readonly unknown[] = raw.plugins;
   let changed = false;
   for (const [index, entry] of entries.entries()) {
-    const isolated =
-      typeof entry === "object" && entry !== null ? isolatedEntry(entry, index) : undefined;
-    if (isolated === undefined) {
+    if (typeof entry !== "object" || entry === null || !("dependencies" in entry)) {
       plugins.push(entry);
-    } else {
-      changed = true;
-      plugins.push(...isolated);
+      continue;
+    }
+
+    const dependencies = parseDeclaredDependencies(entry.dependencies);
+    if (dependencies.ok) {
+      plugins.push(entry);
+      continue;
+    }
+
+    changed = true;
+    hookDebugLog(
+      `Invalid dependencies in marketplace entry ${index}; isolating the entry.`,
+      "plugins",
+    );
+    if ("name" in entry && typeof entry.name === "string" && entry.name.length > 0) {
+      plugins.push({
+        name: entry.name,
+        source: { source: "unsupported" },
+        dependencies: entry.dependencies,
+      });
     }
   }
 
@@ -128,9 +105,8 @@ function isolateInvalidEntries(raw: unknown): unknown {
  * marketplace.json file read in the repo (CACHE-06) and the injected loader
  * behind the cache. Valid entries retain the RAW JSON.parse value (WR-01),
  * including key order and extra fields (`info.ts` reads `parsed.description`).
- * The comparison text preserves every parsed field. An entry with invalid
- * dependencies or a display name that is not text becomes an unsupported stub,
- * or is dropped when unnamed, as in Claude Code.
+ * The comparison text preserves every parsed field. Invalid dependency entries
+ * become unsupported stubs, or are dropped when unnamed, as in Claude Code.
  * Keep this focused on path-based reads only: no cache state, invalidation, or
  * caller-specific error wrapping belongs here.
  */
@@ -155,7 +131,7 @@ async function loadMarketplaceManifestUncached(
   }
 
   const comparisonJson = JSON.stringify(parsed);
-  parsed = isolateInvalidEntries(parsed);
+  parsed = normalizeDependencyEntries(parsed);
   if (!MARKETPLACE_VALIDATOR.Check(parsed)) {
     const validationErrors = MARKETPLACE_VALIDATOR.Errors(parsed);
     const detail = validationErrors

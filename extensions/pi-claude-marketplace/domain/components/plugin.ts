@@ -34,8 +34,9 @@ const SUPPORTED_COMPONENT_PATH_FIELDS = {
 };
 
 // D-PS-11: only the catalog entry declares a display name, where upstream's panel reads it.
+// The search reads it only when it is text, so another value fails no catalog.
 const CATALOG_DISPLAY_NAME_FIELD = {
-  displayName: Type.Optional(Type.String()),
+  displayName: Type.Optional(Type.Unknown()),
 };
 
 // D-PG10-04: plugin options; `domain/user-config.ts` validates the value.

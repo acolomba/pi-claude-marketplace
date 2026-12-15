@@ -106,8 +106,6 @@ describe("marketplace manifest schema", () => {
     [{ name: 42, plugins: [] }, "/name: must be string"],
     [{ name: "marketplace", plugins: null }, "/plugins: must be array"],
     [{ name: "marketplace", plugins: {} }, "/plugins: must be array"],
-    [{ name: "marketplace", plugins: [42] }, "/plugins/0: must be object"],
-    [{ name: "marketplace", plugins: [null] }, "/plugins/0: must be object"],
     [
       { name: "marketplace", plugins: [{ name: "plugin" }] },
       "/plugins/0: must have required properties source",
@@ -246,79 +244,6 @@ describe("loadMarketplaceManifest", () => {
     assert.strictEqual(document.comparisonJson, raw);
     assert.strictEqual(document.manifest, manifest);
     assert.strictEqual(cachedDocument, document);
-  });
-
-  for (const displayName of [42, null]) {
-    test(`SMF-01: isolates an entry whose display name is ${JSON.stringify(displayName)} as an unsupported stub`, async (t) => {
-      // arrange
-      const manifestPath = await manifestFileWith(
-        t,
-        JSON.stringify({
-          name: "marketplace",
-          plugins: [{ name: "bad", source: "./bad", version: "1.0.0", displayName }],
-        }),
-      );
-
-      // act
-      const marketplaceManifest = await loadMarketplaceManifest(manifestPath);
-
-      // assert
-      assert.deepStrictEqual(marketplaceManifest, {
-        name: "marketplace",
-        plugins: [{ name: "bad", source: { source: "unsupported" } }],
-      });
-    });
-  }
-
-  test("SMF-01: drops an entry with no name whose display name is not text", async (t) => {
-    // arrange
-    const manifestPath = await manifestFileWith(
-      t,
-      '{"name":"marketplace","plugins":[{"source":"./bad","displayName":42}]}',
-    );
-
-    // act
-    const marketplaceManifest = await loadMarketplaceManifest(manifestPath);
-
-    // assert
-    assert.deepStrictEqual(marketplaceManifest, { name: "marketplace", plugins: [] });
-  });
-
-  test("SMF-01: keeps a good entry beside one whose display name is not text, whose stub drops its valid dependencies", async (t) => {
-    // arrange
-    const manifestPath = await manifestFileWith(
-      t,
-      '{"name":"marketplace","plugins":[{"name":"good","source":"./good","displayName":"Good"},{"name":"bad","source":"./bad","displayName":42,"dependencies":["foo"]}]}',
-    );
-
-    // act
-    const marketplaceManifest = await loadMarketplaceManifest(manifestPath);
-
-    // assert
-    assert.deepStrictEqual(marketplaceManifest, {
-      name: "marketplace",
-      plugins: [
-        { name: "good", source: "./good", displayName: "Good" },
-        { name: "bad", source: { source: "unsupported" } },
-      ],
-    });
-  });
-
-  test("keeps the invalid dependencies on the stub of an entry whose display name is not text either", async (t) => {
-    // arrange
-    const manifestPath = await manifestFileWith(
-      t,
-      '{"name":"marketplace","plugins":[{"name":"bad","source":"./bad","displayName":42,"dependencies":["foo@~1.0.0"]}]}',
-    );
-
-    // act
-    const marketplaceManifest = await loadMarketplaceManifest(manifestPath);
-
-    // assert
-    assert.deepStrictEqual(marketplaceManifest, {
-      name: "marketplace",
-      plugins: [{ name: "bad", source: { source: "unsupported" }, dependencies: ["foo@~1.0.0"] }],
-    });
   });
 
   test("retains changed comparison fields from an isolated dependency entry", async (t) => {

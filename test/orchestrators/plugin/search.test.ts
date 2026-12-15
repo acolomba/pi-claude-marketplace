@@ -88,8 +88,8 @@ type RowCandidates = Parameters<
 function candidatesOf(seeded: SeededRecord): RowCandidates {
   const installedNames = seeded.installed ?? [];
   const entries = seeded.manifest?.plugins ?? [];
-  const displayNameOf = (entry: { readonly displayName?: string } | undefined) =>
-    entry?.displayName === undefined ? {} : { displayName: entry.displayName };
+  const displayNameOf = (entry: { readonly displayName?: unknown } | undefined) =>
+    typeof entry?.displayName === "string" ? { displayName: entry.displayName } : {};
   return [
     ...installedNames.map((name) => {
       const entry = entries.find((candidate) => candidate.name === name);

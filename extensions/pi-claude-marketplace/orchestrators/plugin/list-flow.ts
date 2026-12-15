@@ -199,7 +199,7 @@ export interface PluginListPayloadOptions {
     readonly mpName: string;
     readonly candidates: readonly {
       readonly name: string;
-      /** SMF-01: the display name of the catalog entry, when it has one. */
+      /** SMF-01: the display name of the catalog entry, when it has one that is text. */
       readonly displayName?: string;
       readonly description: string | undefined;
       readonly installed: boolean;
@@ -349,7 +349,7 @@ interface SelectionRecord {
 }
 
 function displayNameOf(entry: PluginEntry): { readonly displayName?: string } {
-  return entry.displayName === undefined ? {} : { displayName: entry.displayName };
+  return typeof entry.displayName === "string" ? { displayName: entry.displayName } : {};
 }
 
 /** SRCH-09: the rows `enumerateMarketplacePlugins` composes when every name is selected. */
