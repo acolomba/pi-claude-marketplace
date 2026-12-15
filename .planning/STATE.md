@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 03
 current_phase_name: Model Switch Hooks
 status: executing
-stopped_at: Completed 03-07-PLAN.md
-last_updated: "2026-12-15T20:00:21.672Z"
+stopped_at: Completed 03-08-PLAN.md
+last_updated: "2026-12-15T20:49:18.952Z"
 last_activity: 2026-12-15
-last_activity_desc: Completed 03-07, ready to execute plan 03-08
-state_head: def1e7db3570732ef00f4fb2fefa21cbdba59f70
+last_activity_desc: Completed 03-08, ready to execute plan 03-09
+state_head: ca0cec0eae2ccbcf1ef105a435e529f12205cfee
 progress:
   total_phases: 17
   completed_phases: 2
   total_plans: 28
-  completed_plans: 26
+  completed_plans: 27
   percent: 12
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 3 (Model Switch Hooks) — EXECUTING
-Plan: 8 of 9
-Status: Executing; plan 03-07 complete, ready to execute plan 03-08
-Last activity: 2026-12-15 — Completed 03-07 (terminal switches run the PostModelSwitch hooks with source `command` or `picker`; a resumed session on another model runs them with source `resume` after SessionStart)
+Plan: 9 of 9
+Status: Executing; plan 03-08 complete, ready to execute plan 03-09
+Last activity: 2026-12-15 — Completed 03-08 (the PostModelSwitch input carries `cache_ttl`, `estimated_cache_write_usd`, and `prompt_cache_warm`, each left out when Pi lacks an input)
 
 Progress: [█░░░░░░░░░] 12%
 
@@ -830,6 +830,7 @@ archived milestone artifacts.
 | Phase 03 P05 | 30 min | 2 tasks | 27 files |
 | Phase 03 P06 | 50 min | 3 tasks | 31 files |
 | Phase 03 P07 | 56 min | 2 tasks | 9 files |
+| Phase 03 P08 | 43 min | 2 tasks | 10 files |
 
 ## Decisions
 
@@ -1117,6 +1118,8 @@ archived milestone artifacts.
 - [Phase 03]: A switch and a resume share one run start, startSwitchRun, which reads the PostModelSwitch bucket before it builds the event, so a session with no such hook reads no settings, branch, or scoped model
 - [Phase 03]: The resume check counts a settings default only when the registry knows it and has configured auth for it, as Pi's own startup does
 - [Phase 03]: The resume run starts after await sessionStartHandler in session_start, for Claude source resume only, and only where PostModelSwitch dispatches in the current session
+- [Phase 03]: PostModelSwitch cost fields follow Pi's own rules: PI_CACHE_RETENTION long reads the long lifetime, and the write estimate uses calculateCost's tier rule and twice the input rate for 1h (D-RG3-03)
+- [Phase 03]: prompt_cache_warm counts from the saved time of the previous model's last answer or cache_warm usage entry; the branch is read once per switch, only when a PostModelSwitch hook is routed (D-RG3-03)
 
 ### mcp-4 decisions
 
@@ -1532,8 +1535,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-15T20:00:21.071Z
-Stopped at: Completed 03-07-PLAN.md
+Last session: 2026-12-15T20:49:18.418Z
+Stopped at: Completed 03-08-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
