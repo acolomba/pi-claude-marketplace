@@ -153,6 +153,19 @@ export interface HooksRuntime {
   readonly queueFollowUpContext: (entry: PendingFollowUpContext) => void;
   readonly takeFollowUpContext: (prompt: string) => PendingFollowUpContext | undefined;
   readonly drainFollowUpContext: () => readonly PendingFollowUpContext[];
+  /**
+   * D-RG3-05: puts the hook run of a model switch in the slot, `run` giving
+   * the context values of the switch's hooks. The run of an older switch
+   * leaves the slot, so its late values never reach a request.
+   */
+  readonly beginModelSwitch: (run: Promise<readonly string[]>) => void;
+  /** D-RG3-05: the slot of the last model switch, or `undefined` when it is empty. */
+  readonly peekModelSwitchSlot: () => ModelSwitchSlot | undefined;
+  /**
+   * D-RG3-05: empties the slot when it still holds `slot`, and answers
+   * whether it did. A later switch's slot stays.
+   */
+  readonly takeModelSwitchSlot: (slot: ModelSwitchSlot) => boolean;
   readonly preparePendingContextForRegistration: () => void;
   readonly prepareSettleForRegistration: () => void;
   readonly recordLastAssistant: (message: AssistantMessage | undefined) => void;
@@ -263,6 +276,11 @@ export interface HooksRuntime {
   readonly runPidTableOperation: (key: string, operation: () => Promise<void>) => Promise<void>;
 }
 
+/** D-RG3-05: the hook run of the last model switch, which a run start waits for. */
+export interface ModelSwitchSlot {
+  readonly run: Promise<readonly string[]>;
+}
+
 /** One pending context buffer: entries wait in arrival order until a drain. */
 interface ContextBuffer<T extends { readonly context: string }> {
   readonly append: (entry: T) => void;
@@ -326,6 +344,9 @@ export function createHooksRuntime(): HooksRuntime {
   // order, so the contexts queued before the one it reads are for follow-ups
   // it already read or dropped.
   const pendingFollowUpContext = createContextBuffer<PendingFollowUpContext>();
+  // D-RG3-05: the prompt context buffer empties at every `input`, so the
+  // context of a model switch waits here for the next run start.
+  let modelSwitchSlot: ModelSwitchSlot | undefined;
   let lastAssistant: AssistantMessage | undefined;
   let stopHookActive = false;
   let runStartedByRewake = false;
@@ -421,11 +442,29 @@ export function createHooksRuntime(): HooksRuntime {
     },
     drainFollowUpContext: pendingFollowUpContext.drain,
 
-    // D-CF5-13: a bridge load empties every buffer, so no context reaches a
-    // later session.
+    beginModelSwitch(run: Promise<readonly string[]>): void {
+      modelSwitchSlot = { run };
+    },
+
+    peekModelSwitchSlot(): ModelSwitchSlot | undefined {
+      return modelSwitchSlot;
+    },
+
+    takeModelSwitchSlot(slot: ModelSwitchSlot): boolean {
+      if (modelSwitchSlot !== slot) {
+        return false;
+      }
+
+      modelSwitchSlot = undefined;
+      return true;
+    },
+
+    // D-CF5-13 / D-RG3-05: a bridge load empties every buffer and the
+    // model-switch slot, so no context reaches a later session.
     preparePendingContextForRegistration(): void {
       pendingPromptContext.drain();
       pendingFollowUpContext.drain();
+      modelSwitchSlot = undefined;
     },
 
     prepareSettleForRegistration,

@@ -219,6 +219,9 @@ const LATE_SESSION_START_MODES: ReadonlySet<ExtensionMode> = new Set(["print", "
 // goes ahead (`S5()`).
 const LATE_SESSION_START_WAIT_MS = 10_000;
 
+// D-RG3-05: how long a run start waits for the hooks of the last model switch.
+const MODEL_SWITCH_WAIT_MS = 5_000;
+
 // D-PG6-13..15: read from Pi's session manager only, never from a file or
 // the command line. A new session already holds setting entries, so only a
 // `message` entry marks a continued one. A header timestamp that does not
@@ -345,6 +348,10 @@ async function readAndCachePluginHooksWith(
  * handler resolves the session that launched it, once, and keeps it in the
  * runtime with the identity. A registration that went stale during that read
  * changes nothing more.
+ *
+ * D-RG3-05: a run that no rewake started waits for the hooks of the last
+ * model switch, and their context goes first in the run's message. A
+ * registration that went stale during that wait changes nothing more.
  */
 function createBeforeAgentStartHandler(
   runtime: HooksRuntime,
@@ -373,8 +380,38 @@ function createBeforeAgentStartHandler(
       }
     }
 
-    return startRun(runtime, event);
+    const startedByRewake =
+      event.messageType === "custom" && event.message.customType === REWAKE_CUSTOM_TYPE;
+    const switchPart = startedByRewake ? undefined : await takeModelSwitchPart(runtime);
+    if (runtime.currentGeneration() !== capturedGeneration) {
+      return undefined;
+    }
+
+    return startRun(runtime, startedByRewake, switchPart);
   };
+}
+
+// D-RG3-05: the context part of the last model switch. A run start waits at
+// most `MODEL_SWITCH_WAIT_MS` for its hooks, and a run that has not settled
+// stays in the slot for the next run start. A newer switch keeps its own slot.
+async function takeModelSwitchPart(
+  runtime: HooksRuntime,
+): Promise<{ readonly type: "text"; readonly text: string } | undefined> {
+  const slot = runtime.peekModelSwitchSlot();
+  if (slot === undefined) {
+    return undefined;
+  }
+
+  if (!(await settlesWithin(slot.run, MODEL_SWITCH_WAIT_MS))) {
+    hookDebugLog("PostModelSwitch: hooks still running at the run start");
+    return undefined;
+  }
+
+  if (!runtime.takeModelSwitchSlot(slot)) {
+    return undefined;
+  }
+
+  return hookContextPart("PostModelSwitch", await slot.run);
 }
 
 // D-PG6-02: the launching session's id from pi-subagents' launch variable and
@@ -406,15 +443,15 @@ function promptContextParts(
   );
 }
 
-// Records how the run started and drains the prompt context buffer into one message.
+// Records how the run started and drains the prompt context buffer into one
+// message, after the model switch's part.
 function startRun(
   runtime: HooksRuntime,
-  event: BeforeAgentStartEvent,
+  startedByRewake: boolean,
+  switchPart: { readonly type: "text"; readonly text: string } | undefined,
 ): BeforeAgentStartEventResult | undefined {
-  runtime.recordRunStart(
-    event.messageType === "custom" && event.message.customType === REWAKE_CUSTOM_TYPE,
-  );
-  const content = promptContextParts(runtime.drainPendingPromptContext()).filter(
+  runtime.recordRunStart(startedByRewake);
+  const content = [switchPart, ...promptContextParts(runtime.drainPendingPromptContext())].filter(
     (part) => part !== undefined,
   );
   if (content.length === 0) {

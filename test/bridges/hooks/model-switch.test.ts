@@ -363,3 +363,89 @@ test("HEVT-01: a handler of an earlier bridge generation runs no hook", async ()
   // assert
   assert.deepStrictEqual(calls, []);
 });
+
+function resultsByPlugin(results: Readonly<Record<string, HookExecResult>>): HookExecutor {
+  return (entry) => Promise.resolve(results[entry.pluginId] ?? { kind: "noop" });
+}
+
+test("D-RG3-05: a switch puts its hooks' context values in the slot in routing order", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("first"), switchEntry("blank"), switchEntry("second")]);
+  const executor = resultsByPlugin({
+    first: { kind: "mutate", additionalContext: "first context" },
+    blank: { kind: "noop", additionalContext: "" },
+    second: { kind: "block", reason: "no", additionalContext: "second context" },
+  });
+
+  // act
+  await switchAndYield(runtime, executor, switchTo("claude-opus-4-6"), contextOf("rpc"));
+
+  // assert
+  assert.deepStrictEqual(await runtime.peekModelSwitchSlot()?.run, [
+    "first context",
+    "second context",
+  ]);
+});
+
+test("D-RG3-05: a later switch replaces the slot of an earlier one", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor } = recordingExecutor(() =>
+    Promise.resolve({ kind: "mutate", additionalContext: "context" }),
+  );
+  await switchAndYield(runtime, executor, switchTo("claude-opus-4-6"), contextOf("rpc"));
+  const earlier = runtime.peekModelSwitchSlot();
+
+  // act
+  await switchAndYield(runtime, executor, switchTo("claude-haiku-4-5"), contextOf("rpc"));
+
+  // assert
+  const later = runtime.peekModelSwitchSlot();
+  assert.deepStrictEqual(
+    { replaced: later !== undefined && later !== earlier, values: await later?.run },
+    { replaced: true, values: ["context"] },
+  );
+});
+
+test("NFR-2: a rejected hook run leaves a slot with no context", async (t) => {
+  // arrange
+  captureDebugLog(t);
+  const runtime = runtimeWith([switchEntry("broken")]);
+  const { executor } = recordingExecutor(() => Promise.reject(new Error("spawn failed")));
+
+  // act
+  await switchAndYield(runtime, executor, switchTo("claude-opus-4-6"), contextOf("rpc"));
+
+  // assert
+  assert.deepStrictEqual(await runtime.peekModelSwitchSlot()?.run, []);
+});
+
+for (const [title, event, ctx] of [
+  ["a restored model", switchTo("claude-opus-4-6", { source: "restore" }), contextOf("rpc")],
+  ["a switch in tui mode", switchTo("claude-opus-4-6"), contextOf("tui")],
+] as const) {
+  test(`D-RG3-05: ${title} leaves the slot empty`, async (t) => {
+    // arrange
+    captureDebugLog(t);
+    const runtime = runtimeWith([switchEntry("watcher")]);
+    const { executor } = recordingExecutor();
+
+    // act
+    await switchAndYield(runtime, executor, event, ctx);
+
+    // assert
+    assert.strictEqual(runtime.peekModelSwitchSlot(), undefined);
+  });
+}
+
+test("D-RG3-05: a switch with an empty bucket leaves the slot empty", async () => {
+  // arrange
+  const runtime = runtimeWith([]);
+  const { executor } = recordingExecutor();
+
+  // act
+  await switchAndYield(runtime, executor, switchTo("claude-opus-4-6"), contextOf("rpc"));
+
+  // assert
+  assert.strictEqual(runtime.peekModelSwitchSlot(), undefined);
+});

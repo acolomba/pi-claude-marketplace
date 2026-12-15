@@ -309,8 +309,8 @@ interface MutateOutcome {
   readonly result: MutateResult;
 }
 
-// Every hook's non-empty `additionalContext`, in routing order.
-function contextValues(outcomes: readonly BucketOutcome[]): readonly string[] {
+/** Every hook's non-empty `additionalContext`, in routing order. */
+export function contextValues(outcomes: readonly BucketOutcome[]): readonly string[] {
   return outcomes.flatMap(({ result }) =>
     result.additionalContext === undefined || result.additionalContext === ""
       ? []

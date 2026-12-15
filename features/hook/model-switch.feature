@@ -2,8 +2,9 @@ Feature: Hook model switch
 
   A PostModelSwitch hook runs after the user switches the model in RPC mode, with source sdk. Its matcher
   is tested against Claude Code's canonical name of the target model, and a model with no such name runs
-  every hook. A scripted model with extra models stands in for a real one, and a script hook that records
-  each run stands in for a plugin's hook.
+  every hook. The context of the last switch's hooks reaches the model with the next request. A scripted
+  model with extra models stands in for a real one, and a script hook that records each run stands in for
+  a plugin's hook.
 
   Scenario: A model switch runs the PostModelSwitch hook with the switch in its input
     Given pi runs with the scripted model and the extra model "claude-opus-4-6"
@@ -60,10 +61,16 @@ Feature: Hook model switch
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has reloaded pi
-    When the user switches the model to "us.anthropic.claude-opus-4-6-v1" and waits for 1 hook run
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user switches the model to "us.anthropic.claude-opus-4-6-v1" and prompts "hello"
     Then the hooks record these runs:
       | event           | session | from model | to model                        | requested model                 | source | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PostModelSwitch | first   | faux-1     | us.anthropic.claude-opus-4-6-v1 | us.anthropic.claude-opus-4-6-v1 | sdk    | 0              | {project dir} |                 | canonical | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | hello |
 
   Scenario: Cycling the model in RPC mode runs the PostModelSwitch hook with source sdk
     Given pi runs with the scripted model and the extra model "claude-opus-4-6"
@@ -102,3 +109,212 @@ Feature: Hook model switch
     Then the hooks record these runs:
       | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments  | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | bash-guard | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: The PostModelSwitch hook context reaches the next request once
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event           | matcher         | form   | output                                                                                    |
+      | ctx  | PostModelSwitch | claude-opus-4-6 | script | {"hookSpecificOutput":{"hookEventName":"PostModelSwitch","additionalContext":"ctx-opus"}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Done.  |
+      | Again. |
+    When the user switches the model to "claude-opus-4-6" and prompts "first"
+    Then the model receives these calls:
+      | call | role | text                                              |
+      | 1    | user | first                                             |
+      | 1    | user | PostModelSwitch hook additional context: ctx-opus |
+    When the user prompts "second"
+    Then the model receives these calls:
+      | call | role      | text                                              |
+      | 2    | user      | first                                             |
+      | 2    | user      | PostModelSwitch hook additional context: ctx-opus |
+      | 2    | assistant | Done.                                             |
+      | 2    | user      | second                                            |
+
+  Scenario: Plain output of a PostModelSwitch hook reaches the next request
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event           | matcher         | form   | output    |
+      | ctx  | PostModelSwitch | claude-opus-4-6 | script | ctx-plain |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the model receives these calls:
+      | call | role | text                                               |
+      | 1    | user | hello                                              |
+      | 1    | user | PostModelSwitch hook additional context: ctx-plain |
+
+  Scenario: A top-level additionalContext of a PostModelSwitch hook is not sent
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event           | matcher         | form   | output                                                                                                           |
+      | ctx  | PostModelSwitch | claude-opus-4-6 | script | {"additionalContext":"top","hookSpecificOutput":{"hookEventName":"PostModelSwitch","additionalContext":"inner"}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the model receives these calls:
+      | call | role | text                                           |
+      | 1    | user | hello                                          |
+      | 1    | user | PostModelSwitch hook additional context: inner |
+
+  Scenario: After two model switches only the last target sends its hook context
+    Given pi runs with the scripted model and the extra models "claude-opus-4-6" and "claude-haiku-4-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event           | matcher          | form   | output                                                                                     |
+      | opus  | PostModelSwitch | claude-opus-4-6  | script | {"hookSpecificOutput":{"hookEventName":"PostModelSwitch","additionalContext":"ctx-opus"}}  |
+      | haiku | PostModelSwitch | claude-haiku-4-5 | script | {"hookSpecificOutput":{"hookEventName":"PostModelSwitch","additionalContext":"ctx-haiku"}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    Given the user has switched the model to "claude-opus-4-6" and waited for 1 hook run
+    When the user switches the model to "claude-haiku-4-5" and prompts "hello"
+    Then the model receives these calls:
+      | call | role | text                                               |
+      | 1    | user | hello                                              |
+      | 1    | user | PostModelSwitch hook additional context: ctx-haiku |
+
+  Scenario: A late result of an older model switch is dropped
+    Given pi runs with the scripted model and the extra models "claude-opus-4-6" and "claude-haiku-4-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event           | matcher          | form   | output                                                                                     | waits |
+      | opus  | PostModelSwitch | claude-opus-4-6  | script | {"hookSpecificOutput":{"hookEventName":"PostModelSwitch","additionalContext":"ctx-opus"}}  | true  |
+      | haiku | PostModelSwitch | claude-haiku-4-5 | script | {"hookSpecificOutput":{"hookEventName":"PostModelSwitch","additionalContext":"ctx-haiku"}} |       |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    Given the user has switched the model to "claude-opus-4-6" and the hook "opus" has started
+    Given the user has switched the model to "claude-haiku-4-5" and waited for 1 hook run
+    Given the user has released the hook "opus" and pi has handled its exit
+    When the user prompts "hello"
+    Then the model receives these calls:
+      | call | role | text                                               |
+      | 1    | user | hello                                              |
+      | 1    | user | PostModelSwitch hook additional context: ctx-haiku |
+
+  Scenario: A prompt waits at most 5 seconds for the PostModelSwitch hooks and the next request carries the late text
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event           | matcher         | form   | output                                                                                    | waits |
+      | opus | PostModelSwitch | claude-opus-4-6 | script | {"hookSpecificOutput":{"hookEventName":"PostModelSwitch","additionalContext":"ctx-opus"}} | true  |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Done.  |
+      | Again. |
+    Given the user has switched the model to "claude-opus-4-6" and the hook "opus" has started
+    When the user prompts "first"
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | first |
+    When the user releases the hook "opus" and pi handles its exit
+    Then the hooks record no runs
+    When the user prompts "second"
+    Then the model receives these calls:
+      | call | role      | text                                              |
+      | 2    | user      | first                                             |
+      | 2    | assistant | Done.                                             |
+      | 2    | user      | second                                            |
+      | 2    | user      | PostModelSwitch hook additional context: ctx-opus |
+
+  Scenario: A long PostModelSwitch hook context is saved to a file
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event           | matcher         | form   | output                                                                         | output bytes | trailing output |
+      | big  | PostModelSwitch | claude-opus-4-6 | script | {"hookSpecificOutput":{"hookEventName":"PostModelSwitch","additionalContext":" | 12000        | "}}             |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the model receives these saved hook outputs:
+      | label                                   | size   | path                                                                                               | preview characters | saved characters |
+      | PostModelSwitch hook additional context | 11.7KB | {project dir}/.pi/pi-claude-marketplace/data/_shared/hook-output/hook-{uuid}-additionalContext.txt | 2000               | 12000            |
+
+  Scenario: A reload empties the PostModelSwitch hook context of an earlier switch
+    Given pi runs with the scripted model and the extra models "claude-opus-4-6" and "claude-haiku-4-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event           | matcher          | form   | output                                                                                     |
+      | opus  | PostModelSwitch | claude-opus-4-6  | script | {"hookSpecificOutput":{"hookEventName":"PostModelSwitch","additionalContext":"ctx-opus"}}  |
+      | haiku | PostModelSwitch | claude-haiku-4-5 | script | {"hookSpecificOutput":{"hookEventName":"PostModelSwitch","additionalContext":"ctx-haiku"}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | context tokens |
+      | Done.  | 1000           |
+      | Again. |                |
+    When the user switches the model to "claude-opus-4-6" and waits for 1 hook run
+    Then the hooks record these runs:
+      | event           | session | from model | to model        | requested model | source | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostModelSwitch | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | sdk    | 0              | {project dir} |                 | opus      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    When the user reloads pi
+    Then the session reports no results
+    When the user prompts "first"
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | first |
+    When the user switches the model to "claude-haiku-4-5" and waits for 1 hook run
+    Then the hooks record these runs:
+      | event           | session | from model      | to model         | requested model  | source | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostModelSwitch | first   | claude-opus-4-6 | claude-haiku-4-5 | claude-haiku-4-5 | sdk    | 1000           | {project dir} |                 | haiku     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    When the user prompts "second"
+    Then the model receives these calls:
+      | call | role      | text                                               |
+      | 2    | user      | first                                              |
+      | 2    | assistant | Done.                                              |
+      | 2    | user      | second                                             |
+      | 2    | user      | PostModelSwitch hook additional context: ctx-haiku |

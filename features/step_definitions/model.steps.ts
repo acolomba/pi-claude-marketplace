@@ -23,7 +23,7 @@ import path from "node:path";
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { isInPeerCache } from "../lib/companions.ts";
-import { HOOK_RUNS_LOG } from "../lib/hook-recorder.ts";
+import { HOOK_RUNS_LOG, waitForHookLifecycle } from "../lib/hook-recorder.ts";
 import {
   PI_LAUNCH_ENVIRONMENT_EXTENSION,
   readAppliedLaunchEnvironments,
@@ -40,7 +40,7 @@ import {
   readModelScript,
   writeModelScript,
 } from "../lib/scripted-model/script.ts";
-import { waitForLogLines } from "../lib/turn-records.ts";
+import { readLogLengths, waitForLogLines } from "../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../support/world.ts";
 
 import type { RunTokens } from "../lib/run-tokens.ts";
@@ -102,6 +102,14 @@ Given(
 );
 
 Given(
+  "pi runs with the scripted model and the extra models {string} and {string}",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, first: string, second: string) {
+    await this.usePiWithProfile({ companions: [], models: [first, second] });
+  },
+);
+
+Given(
   "pi runs with the scripted model and the extra model {string} as a pi-subagents background child",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, model: string) {
@@ -135,24 +143,56 @@ Given(
 // loaded CI runner and stays below the 30-second step timeout.
 const SWITCH_HOOK_RUNS_TIMEOUT_MS = 20_000;
 
-// Waits until the hook runs log gained `count` lines since `start`, then
-// keeps the switch as the last model turn.
+// Waits until the hook runs log gained `count` lines since `lengths`, and
+// returns every log line gained since then.
+function waitForSwitchRuns(
+  world: ScenarioWorld,
+  lengths: ReadonlyMap<string, number>,
+  count: number,
+): Promise<ReadonlyMap<string, readonly unknown[]>> {
+  return waitForLogLines(
+    world.profileHarness(),
+    lengths,
+    (gained) => (gained.get(HOOK_RUNS_LOG) ?? []).length >= count,
+    `${count} hook runs did not finish after the model switch`,
+    SWITCH_HOOK_RUNS_TIMEOUT_MS,
+  );
+}
+
+// Waits for `count` hook runs since `start`, then keeps the switch as the
+// last model turn.
 async function keepSwitchTurn(
   world: ScenarioWorld,
   request: string,
   start: TurnStart,
   count: number,
 ): Promise<void> {
-  const logs = await waitForLogLines(
-    world.profileHarness(),
-    start.lengths,
-    (gained) => (gained.get(HOOK_RUNS_LOG) ?? []).length >= count,
-    `${count} hook runs did not finish after the model switch`,
-    SWITCH_HOOK_RUNS_TIMEOUT_MS,
-  );
+  const logs = await waitForSwitchRuns(world, start.lengths, count);
   const records = world.pi.recordsSince(start.from);
   world.recordTurn({ prompt: request, disposition: "handled", records, logs });
 }
+
+// A setup switch keeps no turn.
+Given(
+  "the user has switched the model to {string} and waited for {int} hook run(s)",
+  async function (this: ScenarioWorld, model: string, count: number) {
+    const lengths = await readLogLengths(this.profileHarness());
+    await this.switchModel(model);
+    await waitForSwitchRuns(this, lengths, count);
+  },
+);
+
+// D-RG3-05: the named hook waits for its release, so the hook run of the
+// switch has not finished when the step ends.
+Given(
+  "the user has switched the model to {string} and the hook {string} has started",
+  async function (this: ScenarioWorld, model: string, hook: string) {
+    const harness = this.profileHarness();
+    const lengths = await readLogLengths(harness);
+    await this.switchModel(model);
+    await waitForHookLifecycle(harness, hook, "start", lengths, SWITCH_HOOK_RUNS_TIMEOUT_MS);
+  },
+);
 
 When(
   "the user switches the model to {string} and waits for {int} hook run(s)",

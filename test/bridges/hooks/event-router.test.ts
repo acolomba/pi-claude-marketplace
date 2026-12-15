@@ -77,6 +77,7 @@ import type {
   AgentEndEvent,
   AssistantMessage,
   BeforeAgentStartEvent,
+  BeforeAgentStartEventResult,
   ExtensionAPI,
   ExtensionContext,
   InputEvent,
@@ -2030,6 +2031,143 @@ test("before_agent_start sends buffered prompt context as one message after the 
   });
   assert.strictEqual(secondTurn, undefined);
   assert.deepStrictEqual(runtime.pendingPromptContextEntries(), []);
+});
+
+const PROMPT_CONTEXT = {
+  context: "prompt context",
+  scope: "project",
+  marketplace: "catalog",
+  pluginId: "alpha",
+  event: "UserPromptSubmit",
+} as const;
+
+// The hidden message of a run start whose parts hold `texts`.
+function contextMessage(...texts: string[]): BeforeAgentStartEventResult {
+  return {
+    message: {
+      customType: "claude-hook-additional-context",
+      content: texts.map((text) => ({ type: "text", text })),
+      display: false,
+    },
+  };
+}
+
+test("D-RG3-05: before_agent_start sends the model-switch context first and takes the slot", async (t) => {
+  // arrange
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  runtime.beginModelSwitch(Promise.resolve(["switch a", "switch b"]));
+  runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+
+  // act
+  const firstTurn = await handler(PROMPT_TURN, context);
+  const secondTurn = await handler(PROMPT_TURN, context);
+
+  // assert
+  assert.deepStrictEqual(
+    { firstTurn, secondTurn, slot: runtime.peekModelSwitchSlot() },
+    {
+      firstTurn: contextMessage(
+        "PostModelSwitch hook additional context: switch a\nswitch b",
+        "UserPromptSubmit hook additional context: prompt context",
+      ),
+      secondTurn: undefined,
+      slot: undefined,
+    },
+  );
+});
+
+test("D-RG3-05: a run start waits 5 seconds for the model-switch hooks and leaves their run to the next one", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const hooks = createDeferred<readonly string[]>();
+  runtime.beginModelSwitch(hooks.promise);
+  let started = false;
+
+  // act
+  const firstTurn = Promise.resolve(handler(PROMPT_TURN, context)).then((turn) => {
+    started = true;
+    return turn;
+  });
+  t.mock.timers.tick(4_999);
+  await new Promise((resolve) => setImmediate(resolve));
+  const startedBeforeTheWaitEnded = started;
+  t.mock.timers.tick(1);
+  const lateTurn = await firstTurn;
+  hooks.resolve(["late"]);
+  const nextTurn = await handler(PROMPT_TURN, context);
+
+  // assert
+  assert.deepStrictEqual(
+    { startedBeforeTheWaitEnded, lateTurn, nextTurn, logged },
+    {
+      startedBeforeTheWaitEnded: false,
+      lateTurn: undefined,
+      nextTurn: contextMessage("PostModelSwitch hook additional context: late"),
+      logged: ["[hooks] PostModelSwitch: hooks still running at the run start"],
+    },
+  );
+});
+
+test("D-RG3-05: a run that an async rewake starts neither waits for nor takes the slot", async (t) => {
+  // arrange
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const hooks = createDeferred<readonly string[]>();
+  runtime.beginModelSwitch(hooks.promise);
+  const slot = runtime.peekModelSwitchSlot();
+  let turn: unknown = "pending";
+
+  // act
+  void Promise.resolve(handler(customTurn("claude-hook-rewake"), context)).then((result) => {
+    turn = result;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // assert
+  assert.deepStrictEqual(
+    { turn, slotKept: runtime.peekModelSwitchSlot() === slot },
+    { turn: undefined, slotKept: true },
+  );
+});
+
+test("D-RG3-05: a switch during the wait keeps its own slot for the next run start", async (t) => {
+  // arrange
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  const earlier = createDeferred<readonly string[]>();
+  runtime.beginModelSwitch(earlier.promise);
+
+  // act
+  const firstTurn = handler(PROMPT_TURN, context);
+  runtime.beginModelSwitch(Promise.resolve(["later"]));
+  earlier.resolve(["earlier"]);
+  const turns = [await firstTurn, await handler(PROMPT_TURN, context)];
+
+  // assert
+  assert.deepStrictEqual(turns, [
+    undefined,
+    contextMessage("PostModelSwitch hook additional context: later"),
+  ]);
+});
+
+test("D-RG3-05: a registration that went stale during the wait sends nothing and drains nothing", async (t) => {
+  // arrange
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  const hooks = createDeferred<readonly string[]>();
+  runtime.beginModelSwitch(hooks.promise);
+  runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+
+  // act
+  const turn = handler(PROMPT_TURN, context);
+  runtime.advanceGeneration();
+  hooks.resolve(["stale"]);
+
+  // assert
+  assert.deepStrictEqual(
+    { turn: await turn, pending: runtime.pendingPromptContextEntries() },
+    { turn: undefined, pending: [PROMPT_CONTEXT] },
+  );
 });
 
 test("before_agent_start adds no message for prompt context that is only whitespace (HOOK-05)", async (t) => {

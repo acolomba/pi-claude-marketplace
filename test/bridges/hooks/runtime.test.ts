@@ -296,6 +296,38 @@ test("empties every pending context buffer at registration (D-CF5-13)", () => {
   assert.deepStrictEqual(runtime.drainFollowUpContext(), []);
 });
 
+test("hands the model-switch slot out once, and only while it holds the same run (D-RG3-05)", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.beginModelSwitch(Promise.resolve(["earlier"]));
+  const earlier = runtime.peekModelSwitchSlot();
+  runtime.beginModelSwitch(Promise.resolve(["later"]));
+  const later = runtime.peekModelSwitchSlot();
+
+  // act
+  const tookEarlier = earlier !== undefined && runtime.takeModelSwitchSlot(earlier);
+  const tookLater = later !== undefined && runtime.takeModelSwitchSlot(later);
+  const tookAgain = later !== undefined && runtime.takeModelSwitchSlot(later);
+
+  // assert
+  assert.deepStrictEqual(
+    { tookEarlier, tookLater, tookAgain, left: runtime.peekModelSwitchSlot() },
+    { tookEarlier: false, tookLater: true, tookAgain: false, left: undefined },
+  );
+});
+
+test("empties the model-switch slot at registration (D-RG3-05)", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.beginModelSwitch(Promise.resolve(["stale"]));
+
+  // act
+  runtime.preparePendingContextForRegistration();
+
+  // assert
+  assert.strictEqual(runtime.peekModelSwitchSlot(), undefined);
+});
+
 test("hands out the context of the follow-up Pi reads and drops the ones queued before it (D-CF5-13)", () => {
   // arrange
   const runtime = createHooksRuntime();

@@ -13,13 +13,17 @@
 //
 // A matcher is tested against Claude Code's canonical name of the target
 // model, and a model with no canonical name runs every hook (D-RG3-01).
+//
+// Each dispatched switch puts its hook run in the runtime's model-switch
+// slot, which the next run start waits for, so the context of the last
+// switch's hooks reaches the next request (D-RG3-05).
 
 import { canonicalModelName } from "../../domain/components/hooks/claude-model-names.ts";
 import { matcherFiresOnCommandName } from "../../domain/components/hooks/matcher.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 
-import { collectBucketOutcomes } from "./dispatch.ts";
+import { collectBucketOutcomes, contextValues } from "./dispatch.ts";
 
 import type { ExtensionAPI, ExtensionContext, ModelSelectEvent } from "../../platform/pi-api.ts";
 import type { HookExecutor } from "./dispatch.ts";
@@ -63,17 +67,20 @@ function startModelSwitchHooks(
 
   const switched = postModelSwitchEvent(event, ctx);
   const canonical = canonicalModelName(event.model.id);
-  collectBucketOutcomes(
-    runtime,
-    bucket,
-    switched,
-    ctx,
-    pi,
-    (entry) => canonical === undefined || matcherFiresOnCommandName(entry.matcher, canonical),
-    executor,
-  ).catch((error: unknown) => {
-    hookDebugLog(`PostModelSwitch: hook run failed: ${errorMessage(error)}`);
-  });
+  runtime.beginModelSwitch(
+    collectBucketOutcomes(
+      runtime,
+      bucket,
+      switched,
+      ctx,
+      pi,
+      (entry) => canonical === undefined || matcherFiresOnCommandName(entry.matcher, canonical),
+      executor,
+    ).then(contextValues, (error: unknown) => {
+      hookDebugLog(`PostModelSwitch: hook run failed: ${errorMessage(error)}`);
+      return [];
+    }),
+  );
 }
 
 /**

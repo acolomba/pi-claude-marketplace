@@ -1500,6 +1500,17 @@ describe("hookContextPart", () => {
     ]);
   });
 
+  test("labels the values of the model-switch hooks with PostModelSwitch (D-RG3-05)", () => {
+    // act
+    const part = hookContextPart("PostModelSwitch", ["first", "second"]);
+
+    // assert
+    assert.deepStrictEqual(part, {
+      type: "text",
+      text: "PostModelSwitch hook additional context: first\nsecond",
+    });
+  });
+
   test("leaves out a value that is empty or only whitespace (HOOK-05)", () => {
     // act
     const part = hookContextPart("UserPromptSubmit", ["", "kept", " \n\t"]);
