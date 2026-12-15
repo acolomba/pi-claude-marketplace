@@ -1428,3 +1428,78 @@ reopened on 2026-12-15 to carry them out.
   and the live-run record (`.planning/milestones/plugin-search-UAT.md`) were
   kept. The run must audit, close, and repeat the live run after the new
   phases.
+- **The remaining items: decided as recommended (2026-12-15).** Keep: the
+  default limit of 20 (P3-DC-01); `--limit` taking the next word (P3-DC-11,
+  P3-DC-30); the JSON form (P2-DC-19); the phrase rule (MC-DC-05, upstream's
+  substring test behaves the same); tags not searched (P2-DC-07); the shared
+  name comparison (P3-DC-29); the timing script's span (P3-DC-15); the
+  exported help text (P4-DC-09). Change: cap the term length (P2-DC-60) and
+  fix the linked `cache/` folder for every cache file (P1-DC-34, P2-DC-55).
+  Backlog: an error for a quote left open (P2-DC-46) and control characters
+  in catalog text (P2-DC-16). The other Low entries are accepted as they are.
+  The cache holds the whole row, and `list` reads it too.
+
+## Phases 5 and 6, added by the review (2026-12-15)
+
+The maintainer asked for this work and said "get it done". The run decided
+the points below without a prompt.
+
+### S-11 (Low, open): the milestone was reopened by undoing the close
+
+The two close commits were undone by one new commit (`71ebe8e1`), not by
+a history rewrite. The archive of 2026-12-15 is gone from the tree and
+stays in history. The run will audit, close, and repeat the live run after
+Phase 6.
+
+### S-12 (Low, open): two phases, with the documents inside each
+
+Phase 5 removes the index and adds the match fields. Phase 6 does the
+status cache. Each phase corrects the documents that its change makes
+wrong, and Phase 6 checks the whole set. Phases 1 to 4 had a separate
+documentation phase. The reason: a tree that names an index it no longer
+has should not outlive the phase that removed it.
+
+### S-13 (Low, open): requirements were retired and reopened, not deleted
+
+SIDX-01 to SIDX-05 stay in REQUIREMENTS.md with a note and the status
+`Retired (Phase 5)`. SPD-01 and SPD-02 have new words and are open again.
+The count is 47 requirements, 5 of them retired.
+
+### P5-DC-01 (Medium, open): a term has at most 256 characters
+
+You agreed to a cap; the number is mine. No plugin name or description
+needs a longer term, and a quoted phrase is one term. The slow shape that
+the cap closes needed a term of thousands of characters. A longer term is
+a usage error, not an empty result.
+
+### P5-DC-02 (Medium, open): how a marketplace-name match ranks
+
+The rank gains a third number: how many terms match in the name, the
+display name, or the description. It compares after the two existing
+numbers. So a term that only the marketplace name holds puts its plugin
+below one whose description holds the term. With two or more terms, a
+name match on one term still outranks everything else, as before.
+
+### P5-DC-03 (Low, open): the display name is read from the catalog entry only
+
+Upstream reads `displayName` from the catalog entry and marks it
+`@internal`. The run adds the field to the catalog entry and not to
+`plugin.json`. An installed plugin that its catalog dropped has no display
+name.
+
+### P5-DC-04 (Low, open): index files of earlier builds of this branch stay
+
+No code removes a `cache/search/` file that an earlier build wrote. No
+release shipped the index, and `reset` removes the whole extension root.
+
+### P5-DC-05 (Low, open): Phase 5 records no new measurement
+
+Phase 5 removes the index states and the 500 ms and 1,500 ms budgets from
+the timing script and from D-PS-06. Phase 6 changes the speed again and
+records the measurement once.
+
+### P5-DC-06 (Low, open): fixtures are renamed where the new rule adds rows
+
+Where the marketplace name of an existing scenario holds one of its search
+terms, the marketplace-name match would add rows. The run renames that
+fixture marketplace and keeps the expected rows.
