@@ -1,5 +1,4 @@
 import { locationsFor } from "../../persistence/locations.ts";
-import { searchIndexStore } from "../../persistence/search-index-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { notify } from "../../shared/notification-dispatch.ts";
@@ -197,10 +196,7 @@ function dropRoutes(
   hooksRouting.rebuildRoutingTables();
 }
 
-/**
- * Drops the completion caches and the search index of every marketplace the
- * sweep removed, as `marketplace remove` does.
- */
+/** Drops the completion caches of every marketplace the sweep removed, as `marketplace remove` does. */
 async function dropCompletionCaches(
   completionCache: ResetRunOptions["completionCache"],
   locations: ScopedLocations,
@@ -212,8 +208,6 @@ async function dropCompletionCaches(
     const pluginCachePath = await locations.pluginCacheFile(name);
     // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
     await completionCache.dropMarketplaceCache(pluginCachePath, scope, name);
-    // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
-    await searchIndexStore.drop(locations, name);
   }
 
   await completionCache.invalidateMarketplaceNames(locations.marketplaceNamesCacheFile, scope);

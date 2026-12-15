@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -12,7 +11,6 @@ import {
   StateGenerationError,
   StateLockHeldError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
-import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
@@ -316,39 +314,6 @@ test("a swept plugin and marketplace leave the routing and completion caches bef
   await resetScopes(harness.opts);
 
   // assert
-  assert.deepStrictEqual(harness.log, [
-    `sweep project ${projectRoot(cwd)} keepData=false`,
-    "route drop project mp p",
-    "routes rebuild",
-    `cache drop ${path.join(cacheDir, "plugins", "mp.json")} project mp`,
-    `names drop ${path.join(cacheDir, "marketplace-names.json")} project`,
-    "resync",
-    "rebuild project",
-    `load ${projectRoot(cwd)}`,
-    "resync",
-    "report",
-  ]);
-});
-
-test("SIDX-05: reset removes the search index of each marketplace it swept", async (t) => {
-  // arrange
-  const cwd = await hermeticCwd(t);
-  const harness = createResetHarness(
-    cwd,
-    { sweep: () => swept(viewOf({ mp: [viewPlugin("p")] })) },
-    { scope: "project" },
-  );
-  const resetScopes = createResetScopes(harness.composition);
-  const cacheDir = path.join(projectRoot(cwd), "cache");
-  const indexFile = path.join(cacheDir, "search", "mp.json");
-  await mkdir(path.dirname(indexFile), { recursive: true });
-  await writeFile(indexFile, "{}");
-
-  // act
-  await resetScopes(harness.opts);
-
-  // assert
-  assert.strictEqual(await pathExists(indexFile), false);
   assert.deepStrictEqual(harness.log, [
     `sweep project ${projectRoot(cwd)} keepData=false`,
     "route drop project mp p",
