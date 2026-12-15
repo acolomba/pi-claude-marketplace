@@ -30,7 +30,13 @@ async function openPickerInTerminal(
   command: string,
   columns?: number,
 ): Promise<void> {
-  const tui = await world.startTuiSession("none", columns);
+  const existing = world.startedTuiSession();
+  const tui = existing ?? (await world.startTuiSession("none", columns));
+  if (existing !== undefined && columns !== undefined) {
+    const snapshot = await tui.snapshot();
+    await tui.resize(columns, snapshot.rows);
+  }
+
   await openPicker(tui, expandTokens(command, world.tokens));
 }
 
@@ -55,9 +61,31 @@ When(
   },
 );
 
+When(
+  "the user opens the selected plugin in the picker and sees {string}",
+  async function (this: ScenarioWorld, title: string): Promise<void> {
+    const tui = this.requireTuiSession();
+    tui.typeText("\r");
+    await tui.waitForScreen(
+      (lines) => lines.some((line) => line.trim() === title),
+      20_000,
+      "selected plugin action screen",
+    );
+    await tui.waitForQuiet(500, 20_000);
+  },
+);
+
 When("the user cancels the plugin picker", async function (this: ScenarioWorld): Promise<void> {
   await cancelPicker(this.requireTuiSession());
 });
+
+Then(
+  "the plugin picker terminal is {int} columns by {int} rows",
+  async function (this: ScenarioWorld, columns: number, rows: number): Promise<void> {
+    const snapshot = await this.requireTuiSession().snapshot();
+    assert.deepStrictEqual({ columns: snapshot.columns, rows: snapshot.rows }, { columns, rows });
+  },
+);
 
 Then(
   "the plugin picker shows the screen {string} with these rows:",
