@@ -185,6 +185,7 @@ export const PLUGIN_SEARCH_FIXTURES: FixtureMap = {
     }),
     "search-no-term": usageFixture("search requires at least one <term>."),
     "search-blank-term": usageFixture("Search term must not be empty."),
+    "search-term-too-long": usageFixture("Search term too long: at most 256 characters."),
     "search-unknown-flag": usageFixture('Unknown flag: "--bogus".'),
     "search-limit-no-value": usageFixture("--limit requires a value: a whole number, 1 or more."),
     "search-limit-invalid": usageFixture(

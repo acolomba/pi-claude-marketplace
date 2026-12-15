@@ -775,7 +775,7 @@ search requires at least one <term>.
 Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
 ```
 
-The handler checks the line before it reads a file. First the shared parser `parseArgs` checks `--scope`, as the two `--scope` states below show. Then the handler reports the first problem it finds, in this order: an unknown flag, a bad `--limit` value, no term, and a blank term. Each usage error prints the usage line of `search` under its message. Severity `error`.
+The handler checks the line before it reads a file. First the shared parser `parseArgs` checks `--scope`, as the two `--scope` states below show. Then the handler reports the first problem it finds, in this order: an unknown flag, a bad `--limit` value, no term, a blank term, and a term that is too long. Each usage error prints the usage line of `search` under its message. Severity `error`.
 
 ### Usage error -- a blank term
 
@@ -788,6 +788,18 @@ Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailabl
 ```
 
 A term that is empty or holds only spaces is blank, such as the second term of `search review ''`. Severity `error`.
+
+### Usage error -- a term that is too long
+
+<!-- catalog-state: search-term-too-long -->
+
+```text
+Search term too long: at most 256 characters.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+A term of more than 256 characters is too long. The handler counts Unicode code points, so a character such as an emoji counts once. A phrase in quotes is one term. The handler checks the length after it checks for a blank term (D-PS-12). The message does not show the term. Severity `error`.
 
 ### Usage error -- an unknown flag
 
