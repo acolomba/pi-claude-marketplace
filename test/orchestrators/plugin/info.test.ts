@@ -6001,6 +6001,33 @@ test("D-RG2-02: info shows a manifest hooks path that holds a line break on one 
   });
 });
 
+test("D-RG2-02: info lists a hook event name and a matcher that hold a line break on one line each", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedRefusedHooksSource(home, cwd, {
+      "Foo\nBar": [{ hooks: [{ type: "command", command: "echo x" }] }],
+      PreToolUse: [{ matcher: "Bash\nEdit", hooks: [{ type: "command", command: "echo y" }] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊖ hook-kit v1.0.0 (partially-available) {unsupported hooks}",
+          "    hooks:",
+          String.raw`      PreToolUse(Bash\u{a}Edit)`,
+          String.raw`      Foo\u{a}Bar (unsupported)`,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("HSRC-02: info names the refused inline hooks object of the marketplace entry", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange

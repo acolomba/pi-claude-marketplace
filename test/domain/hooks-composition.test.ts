@@ -1242,6 +1242,30 @@ test("D-RG2-02: escapes a line break of a manifest path in the refusal", async (
   });
 });
 
+test("D-RG2-02: refuses an event key that holds a line break when its groups are not a list", async () => {
+  // arrange
+  const files = fileTree({});
+
+  // act
+  const composed = await composeHooks(
+    {
+      pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
+      entry: {},
+      manifest: { hooks: { "Foo\nBar": 5 } },
+    },
+    files,
+  );
+
+  // assert
+  const shown = String.raw`hooks.Foo\u{a}Bar: must be array`;
+  assert.deepStrictEqual(composed, {
+    ok: false,
+    note: `malformed hooks.json: ${shown}`,
+    refusal: shown,
+  });
+});
+
 test("propagates a read failure of hooks/hooks.json unchanged", async () => {
   // arrange
   const readError = Object.assign(new Error("denied"), { code: "EACCES" });

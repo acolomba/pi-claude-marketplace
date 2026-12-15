@@ -429,6 +429,61 @@ Feature: Hook sources
       | plugin version                 | 1.0.0                                                |
       | severity                       | info                                                 |
 
+  Scenario: Info on a plugin whose hook event names and matchers hold line breaks lists each on one line
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "hooks": { "Foo\nBar": [{ "hooks": [{ "type": "command", "command": "echo x" }] }], "PreToolUse": [{ "matcher": "Bash\nEdit", "hooks": [{ "type": "command", "command": "echo y" }] }], "SessionStart": [{ "matcher": "start\nup", "hooks": [{ "type": "prompt", "prompt": "Check." }] }] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                         |
+      | marketplace details autoupdate | false                                                                                                                               |
+      | marketplace name               | fixtures                                                                                                                            |
+      | marketplace scope              | project                                                                                                                             |
+      | needs reload                   | false                                                                                                                               |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash\\\\u{a}Edit"},{"kind":"lenient","event":"Foo\\\\u{a}Bar","supported":false}]                 |
+      | plugin components resolved     | true                                                                                                                                |
+      | plugin components skills       | demo-skill                                                                                                                          |
+      | plugin id                      | demo@fixtures                                                                                                                       |
+      | plugin name                    | demo                                                                                                                                |
+      | plugin notes                   | hook on SessionStart (matcher "start\\u{a}up") of type "prompt" will not run: Claude Code does not run prompt hooks on SessionStart |
+      | plugin reasons                 | unsupported hooks                                                                                                                   |
+      | plugin status                  | partially-available                                                                                                                 |
+      | plugin version                 | 1.0.0                                                                                                                               |
+      | severity                       | info                                                                                                                                |
+
+  Scenario: Info on a plugin whose hook event name holds a line break and whose groups are not a list shows the schema reason
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "hooks": { "Foo\nBar": 5 } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                       |
+      | marketplace details autoupdate | false                             |
+      | marketplace name               | fixtures                          |
+      | marketplace scope              | project                           |
+      | needs reload                   | false                             |
+      | plugin components resolved     | true                              |
+      | plugin components skills       | demo-skill                        |
+      | plugin id                      | demo@fixtures                     |
+      | plugin name                    | demo                              |
+      | plugin notes                   | hooks.Foo\\u{a}Bar: must be array |
+      | plugin reasons                 | unsupported hooks                 |
+      | plugin status                  | unavailable                       |
+      | plugin version                 | 1.0.0                             |
+      | severity                       | info                              |
+
   Scenario: Info on a plugin whose manifest hooks path is a symbolic link shows the escape reason
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

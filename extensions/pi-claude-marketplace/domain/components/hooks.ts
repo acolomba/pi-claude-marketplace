@@ -11,7 +11,8 @@
 // event-set promotions and Claude Code field additions never force a
 // downstream version-bump cascade.
 //
-// D-57-02: the top-level shape is `Type.Record(Type.String(), ...)`. Bucket-A
+// D-57-02: the top-level shape is a `Type.Record` over every string key, a
+// key with a line break included (`hooks/schema.ts`). Bucket-A
 // admission (`SessionStart` / `PreToolUse` / etc.) is NOT enforced here --
 // the supportability gate lives in TOOL-02(c) (a sibling concern). The
 // schema's only structural gates are JSON shape (object with array values)

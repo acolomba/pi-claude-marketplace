@@ -74,8 +74,15 @@ const HOOK_ENTRY_SCHEMA = Type.Object({
 
 const HOOK_EVENT_ARRAY_SCHEMA = Type.Array(HOOK_ENTRY_SCHEMA);
 
-/** Claude hook events mapped to their matcher groups. */
-const HOOKS_CONFIG_SCHEMA = Type.Record(Type.String(), HOOK_EVENT_ARRAY_SCHEMA);
+/**
+ * Claude hook events mapped to their matcher groups. The key pattern matches
+ * every string: the default `^.*$` stops at a line break or a line separator,
+ * so a value under such a key would skip validation.
+ */
+const HOOKS_CONFIG_SCHEMA = Type.Record(
+  Type.String({ pattern: String.raw`^[\s\S]*$` }),
+  HOOK_EVENT_ARRAY_SCHEMA,
+);
 
 export type HooksConfig = Type.Static<typeof HOOKS_CONFIG_SCHEMA>;
 

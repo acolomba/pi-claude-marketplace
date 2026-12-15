@@ -69,6 +69,7 @@ import {
 import { rowClaimsInstallDisabled } from "../../domain/unsupported-components.ts";
 import { resolveOptions, type UserConfigSchema } from "../../domain/user-config.ts";
 import { declaredVersionWithPin, shaVersion } from "../../domain/version.ts";
+import { forMessage } from "../../domain/workflow-script.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
 import {
   isRecordedButDisabled,
@@ -881,6 +882,25 @@ interface ResolvedHookFields {
 }
 
 /**
+ * D-RG2-02: the hooks line as info shows it. The plugin writes each event name
+ * and matcher, so every control and format character in them is escaped, as
+ * in a refusal note, and a line break cannot start a line of its own.
+ */
+function shownHookEntries(entries: readonly HookSummaryEntry[]): readonly HookSummaryEntry[] {
+  return entries.map((entry) => {
+    if ("kind" in entry) {
+      return {
+        ...entry,
+        event: forMessage(entry.event),
+        ...(entry.matcher !== undefined && { matcher: forMessage(entry.matcher) }),
+      };
+    }
+
+    return "matcher" in entry ? { ...entry, matcher: forMessage(entry.matcher) } : entry;
+  });
+}
+
+/**
  * HSRC-05: the hooks line of a resolved plugin, with no file read when the
  * resolver composed its hooks. `hooksValue` gives the supported groups in
  * staged order, then the dropped hooks. `hooksDeclaredEvents` gives one
@@ -1015,7 +1035,7 @@ async function composeResolvedComponents(
     components: {
       ...(agents.length > 0 && { agents }),
       ...(commands.length > 0 && { commands }),
-      ...(hooks !== undefined && hooks.length > 0 && { hooks }),
+      ...(hooks !== undefined && hooks.length > 0 && { hooks: shownHookEntries(hooks) }),
       ...(mcp.length > 0 && { mcp }),
       ...(skills.length > 0 && { skills }),
       ...(workflows.length > 0 && { workflows }),
@@ -2033,7 +2053,7 @@ function composeRecordComponents(
     components: {
       ...(agents.length > 0 && { agents }),
       ...(commands.length > 0 && { commands }),
-      ...(hooks.length > 0 && { hooks }),
+      ...(hooks.length > 0 && { hooks: shownHookEntries(hooks) }),
       ...(mcp.length > 0 && { mcp }),
       ...(skills.length > 0 && { skills }),
       ...(workflows.length > 0 && { workflows }),

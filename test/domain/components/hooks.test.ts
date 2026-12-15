@@ -427,6 +427,16 @@ for (const { description, value, reason } of [
   });
 }
 
+for (const key of ["Foo\nBar", "Foo\rBar", "Foo\u2028Bar", "Foo\u2029Bar"]) {
+  test(`HSRC-01: parseHooksValue checks the groups of an event key that holds ${JSON.stringify(key)}`, () => {
+    // act
+    const parsed = parseHooksValue({ [key]: 5 }, "inline");
+
+    // assert
+    assert.deepStrictEqual(parsed, { ok: false, reason: `.${key}: must be array` });
+  });
+}
+
 test("HSRC-01: parseHooksValue never unwraps a wrapper in the inline form", () => {
   // arrange
   const value = { hooks: { PreToolUse: [BASH_GROUP] } };

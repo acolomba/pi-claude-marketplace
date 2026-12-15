@@ -32,6 +32,7 @@ import {
   tagShaVersion,
   withTagCommit,
 } from "../../domain/version.ts";
+import { forMessage } from "../../domain/workflow-script.ts";
 import { loadConfig } from "../../persistence/config-io.ts";
 import {
   writeBatchedConfigEntries,
@@ -190,7 +191,7 @@ export function degradationFromEnable(
 export function hookTypeMismatchText(
   hook: NonNullable<MaterializablePlugin["hookTypeMismatches"]>[number],
 ): string {
-  const matcher = hook.matcher === "" ? "" : ` (matcher "${hook.matcher}")`;
+  const matcher = hook.matcher === "" ? "" : ` (matcher "${forMessage(hook.matcher)}")`;
   return (
     `hook on ${hook.event}${matcher} of type "${hook.handlerType}" will not run: ` +
     `Claude Code does not run ${hook.handlerType} hooks on ${hook.event}`

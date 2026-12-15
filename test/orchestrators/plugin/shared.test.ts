@@ -3879,6 +3879,22 @@ describe("hookTypeMismatchText", () => {
         "Claude Code does not run prompt hooks on SessionStart",
     );
   });
+
+  test("D-RG2-02: escapes a line break in the matcher, so the note stays one line", () => {
+    // act
+    const text = hookTypeMismatchText({
+      event: "SessionStart",
+      matcher: "start\n    note: fake",
+      handlerType: "prompt",
+    });
+
+    // assert
+    assert.strictEqual(
+      text,
+      String.raw`hook on SessionStart (matcher "start\u{a}    note: fake") of type "prompt" will not run: ` +
+        "Claude Code does not run prompt hooks on SessionStart",
+    );
+  });
 });
 
 describe("stagedHooksPath", () => {
