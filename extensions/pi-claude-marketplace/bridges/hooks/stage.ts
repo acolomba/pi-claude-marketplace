@@ -239,7 +239,8 @@ export interface WriteHookConfigResult {
 /**
  * HSRC-02 / NFR-10: checks each file that a manifest path names again, so a
  * file that left the plugin root or became a symbolic link after the resolve
- * refuses the stage (D-14).
+ * refuses the stage (D-14). It rechecks the path's shape only, as defense in
+ * depth: it does not tie the staged hooks to the bytes that the resolver read.
  */
 async function assertNamedFilesContained(
   pluginRoot: string,
