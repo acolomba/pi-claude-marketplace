@@ -7,11 +7,13 @@ import { mock } from "strong-mock";
 import { RESET_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.messaging.ts";
 import { createResetScopes } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
   StateGenerationError,
   StateLockHeldError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 import { marketplaceRecord, pluginRecord } from "../scope-state-seeds.ts";
@@ -41,6 +43,8 @@ interface ResetPorts {
   readonly load?: (scope: Scope) => Promise<ExtensionState>;
   readonly rebuild?: (scope: Scope, accumulators: ScopePassAccumulators) => Promise<void>;
   readonly resync?: () => Promise<void>;
+  /** The marketplace whose cache drop fails. */
+  readonly failingDrop?: string;
   /** Whether `reportPasses` sent a cascade; true when absent. */
   readonly sent?: boolean;
 }
@@ -185,17 +189,12 @@ function createResetHarness(
       },
     },
     completionCache: {
-      getPluginIndex: () => Promise.reject(new Error("reset reads no plugin index")),
-      invalidateMarketplaceCache: () => {
-        throw new Error("reset drops the disk cache too");
-      },
+      ...createCompletionCache(),
       dropMarketplaceCache: (pluginCachePath, scope, marketplace) => {
         log.push(`cache drop ${pluginCachePath} ${scope} ${marketplace}`);
-        return Promise.resolve();
-      },
-      invalidateMarketplaceNames: (namesCachePath, scope) => {
-        log.push(`names drop ${namesCachePath} ${scope}`);
-        return Promise.resolve();
+        return marketplace === ports.failingDrop
+          ? Promise.reject(new Error("cache drop denied"))
+          : Promise.resolve();
       },
     },
     ...overrides,
@@ -221,10 +220,6 @@ function projectRoot(cwd: string): string {
 
 async function hermeticCwd(t: TestContext): Promise<string> {
   return (await createHermeticEnvironment(t, "reset-")).cwd;
-}
-
-function namesDrop(root: string, scope: Scope): string {
-  return `names drop ${path.join(root, "cache", "marketplace-names.json")} ${scope}`;
 }
 
 /**
@@ -262,7 +257,6 @@ test("one scope runs the sweep, the resync, the rebuild, a final resync, then on
   assert.deepStrictEqual(harness.log, [
     `sweep project ${root} keepData=false`,
     "routes rebuild",
-    `names drop ${path.join(root, "cache", "marketplace-names.json")} project`,
     "resync",
     "rebuild project",
     `load ${root}`,
@@ -319,13 +313,43 @@ test("a swept plugin and marketplace leave the routing and completion caches bef
     "route drop project mp p",
     "routes rebuild",
     `cache drop ${path.join(cacheDir, "plugins", "mp.json")} project mp`,
-    `names drop ${path.join(cacheDir, "marketplace-names.json")} project`,
     "resync",
     "rebuild project",
     `load ${projectRoot(cwd)}`,
     "resync",
     "report",
   ]);
+});
+
+test("a cache drop that fails is logged and the reset goes on (SCACHE-05)", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const debugLines = captureDebugLog(t);
+  const harness = createResetHarness(
+    cwd,
+    { sweep: () => swept(viewOf({ first: [], second: [] })), failingDrop: "first" },
+    { scope: "project" },
+  );
+  const resetScopes = createResetScopes(harness.composition);
+  const root = projectRoot(cwd);
+  const pluginCaches = path.join(root, "cache", "plugins");
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.log, [
+    `sweep project ${root} keepData=false`,
+    "routes rebuild",
+    `cache drop ${path.join(pluginCaches, "first.json")} project first`,
+    `cache drop ${path.join(pluginCaches, "second.json")} project second`,
+    "resync",
+    "rebuild project",
+    `load ${root}`,
+    "resync",
+    "report",
+  ]);
+  assert.deepStrictEqual(debugLines, ["[hooks] post-reset cache drop failed: cache drop denied"]);
 });
 
 for (const keepData of [true, false]) {
@@ -363,10 +387,8 @@ test("with no scope and neither scope of another generation, both scopes sweep, 
     `load ${user}`,
     `sweep project ${project} keepData=false`,
     "routes rebuild",
-    namesDrop(project, "project"),
     `sweep user ${user} keepData=false`,
     "routes rebuild",
-    namesDrop(user, "user"),
     "resync",
     "rebuild user",
     `load ${user}`,
@@ -394,7 +416,6 @@ test("with no scope and only the project scope of another generation, only the p
     `load ${user}`,
     `sweep project ${project} keepData=false`,
     "routes rebuild",
-    namesDrop(project, "project"),
     "resync",
     "rebuild project",
     `load ${project}`,
@@ -420,7 +441,6 @@ test("with no scope and only the user scope of a newer generation, only the user
     `load ${user}`,
     `sweep user ${user} keepData=false`,
     "routes rebuild",
-    namesDrop(user, "user"),
     "resync",
     "rebuild user",
     `load ${user}`,
@@ -449,10 +469,8 @@ test("with no scope and both scopes of another generation, both sweep, project f
     `load ${user}`,
     `sweep project ${project} keepData=false`,
     "routes rebuild",
-    namesDrop(project, "project"),
     `sweep user ${user} keepData=false`,
     "routes rebuild",
-    namesDrop(user, "user"),
     "resync",
     "rebuild user",
     `load ${user}`,
@@ -479,7 +497,6 @@ test("a given scope resets alone and reads no generation, even while the other s
   assert.deepStrictEqual(harness.log, [
     `sweep user ${user} keepData=false`,
     "routes rebuild",
-    namesDrop(user, "user"),
     "resync",
     "rebuild user",
     `load ${user}`,
@@ -507,7 +524,6 @@ test("a refused project sweep skips its resync and rebuild, and the user scope s
     `sweep project ${projectRoot(environment.cwd)} keepData=false`,
     `sweep user ${user} keepData=false`,
     "routes rebuild",
-    namesDrop(user, "user"),
     "resync",
     "rebuild user",
     `load ${user}`,
@@ -861,10 +877,8 @@ test("a throwing rebuild still runs the closing resync after the report, then re
     `load ${user}`,
     `sweep project ${project} keepData=false`,
     "routes rebuild",
-    namesDrop(project, "project"),
     `sweep user ${user} keepData=false`,
     "routes rebuild",
-    namesDrop(user, "user"),
     "resync",
     "rebuild user",
     `load ${user}`,
@@ -891,7 +905,6 @@ test("a failed built-in resync is logged and stops nothing (NFR-2)", async (t) =
   assert.deepStrictEqual(harness.log, [
     `sweep project ${projectRoot(cwd)} keepData=false`,
     "routes rebuild",
-    namesDrop(projectRoot(cwd), "project"),
     "resync",
     "rebuild project",
     `load ${projectRoot(cwd)}`,

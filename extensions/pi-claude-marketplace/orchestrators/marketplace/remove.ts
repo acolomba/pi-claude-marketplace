@@ -54,7 +54,7 @@
 //        await tx.save()  // WR-04: explicit save on the mutating arms.
 //      })
 //   3. POST-STATE cleanup (after guard returns):
-//        - invalidate marketplace names and the target plugin-index cache
+//        - drop the target marketplace's plugin cache file
 //        - per-plugin data dirs (always)
 //        - marketplace data dir + clone dir (github/url sources; ONLY when the
 //          state record was deleted, so never after a failed plugin; MR-7)
@@ -1175,9 +1175,8 @@ async function removeMarketplaceFootprint(
  * calls themselves still run, because there is no notification shape for a
  * cache or cleanup failure AFTER a successful state mutation.
  *
- * D-03-INV: the marketplace-names cache and the per-marketplace plugin cache
- * file are unlinked because the marketplace set changed and this marketplace
- * is gone.
+ * D-03-INV: the marketplace's plugin cache file is unlinked because the
+ * marketplace is gone.
  *
  * MR-7: the marketplace data dir and clone dirs are retained when ANY plugin
  * failed, so they are only reclaimed on the all-unstaged arm, and only when
@@ -1212,7 +1211,6 @@ async function runPostRemoveCleanup(args: {
   const { completionCache, locations, name, scope } = args;
 
   try {
-    await completionCache.invalidateMarketplaceNames(locations.marketplaceNamesCacheFile, scope);
     await completionCache.dropMarketplaceCache(await locations.pluginCacheFile(name), scope, name);
   } catch (err) {
     // D-18-01: cache hygiene is never the primary user-facing path.

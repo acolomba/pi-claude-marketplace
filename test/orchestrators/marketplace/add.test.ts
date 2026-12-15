@@ -256,22 +256,15 @@ type TestAddMarketplaceOptions = Omit<AddMarketplaceOptions, "completionCache">;
 
 const completionCachesByGitOps = new WeakMap<GitOps, ReturnType<typeof createCompletionCache>>();
 
-type CompletionInvalidationCall =
-  | {
-      readonly kind: "names";
-      readonly cachePath: string;
-      readonly scope: "project" | "user";
-    }
-  | {
-      readonly kind: "plugins";
-      readonly cachePath: string;
-      readonly scope: "project" | "user";
-      readonly marketplace: string;
-    };
+interface CompletionInvalidationCall {
+  readonly cachePath: string;
+  readonly scope: "project" | "user";
+  readonly marketplace: string;
+}
 
 interface CompletionCacheRecorderOptions {
-  readonly failAt?: CompletionInvalidationCall["kind"];
-  readonly onCall?: (call: CompletionInvalidationCall) => Promise<void>;
+  readonly fails?: boolean;
+  readonly onCall?: () => Promise<void>;
 }
 
 function createCompletionCacheRecorder(options: CompletionCacheRecorderOptions = {}): {
@@ -281,26 +274,16 @@ function createCompletionCacheRecorder(options: CompletionCacheRecorderOptions =
 } {
   const delegate = createCompletionCache();
   const calls: CompletionInvalidationCall[] = [];
-  const record = async (call: CompletionInvalidationCall): Promise<void> => {
-    calls.push(call);
-    await options.onCall?.(call);
-    if (options.failAt === call.kind) {
-      throw new Error(`${call.kind} cache hygiene failed`);
-    }
-  };
 
   const cache: CompletionCache = {
-    getPluginIndex: (cachePath, scope, marketplace, rebuild, getOptions) =>
-      delegate.getPluginIndex(cachePath, scope, marketplace, rebuild, getOptions),
-    invalidateMarketplaceCache: (scope, marketplace) => {
-      delegate.invalidateMarketplaceCache(scope, marketplace);
-    },
-    async invalidateMarketplaceNames(cachePath, scope) {
-      await record({ kind: "names", cachePath, scope });
-      await delegate.invalidateMarketplaceNames(cachePath, scope);
-    },
+    ...delegate,
     async dropMarketplaceCache(cachePath, scope, marketplace) {
-      await record({ kind: "plugins", cachePath, scope, marketplace });
+      calls.push({ cachePath, scope, marketplace });
+      await options.onCall?.();
+      if (options.fails === true) {
+        throw new Error("plugin cache hygiene failed");
+      }
+
       await delegate.dropMarketplaceCache(cachePath, scope, marketplace);
     },
   };
@@ -3212,18 +3195,18 @@ test("MA-2 / SC-5 / CMC-30: orchestrator accepts scope='project'; success row ca
   });
 });
 
-test("D-03-INV :: add invalidates marketplace-names cache for the new scope", async () => {
+test("D-03-INV :: add removes the plugin cache file of the new marketplace and keeps the other cache files", async () => {
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
     const { gitOps } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
     });
-    const cachePath = locations.marketplaceNamesCacheFile;
+    const cachePath = await locations.pluginCacheFile("valid-marketplace");
     const unrelatedPath = path.join(locations.cacheDir, "unrelated.json");
     const unrelatedBytes = '{"preserved":true}\n';
     await mkdir(path.dirname(cachePath), { recursive: true });
-    await writeFile(cachePath, '{"schemaVersion":2,"names":["stale-mp"]}\n', "utf8");
+    await writeFile(cachePath, '{"stale":true}\n', "utf8");
     await writeFile(unrelatedPath, unrelatedBytes, "utf8");
 
     // act
@@ -3286,6 +3269,7 @@ test("D-03-INV :: add invalidates marketplace-names cache for the new scope", as
       "claude-plugins.json",
       "pi-claude-marketplace",
       path.join("pi-claude-marketplace", "cache"),
+      path.join("pi-claude-marketplace", "cache", "plugins"),
       path.join("pi-claude-marketplace", "cache", "unrelated.json"),
       path.join("pi-claude-marketplace", "sources"),
       path.join("pi-claude-marketplace", "sources-staging"),
@@ -3313,23 +3297,19 @@ test("D-03-INV :: add invalidates marketplace-names cache for the new scope", as
   });
 });
 
-test("invalidates names before the plugin index only after the add is durable", async () => {
+test("drops the plugin cache once and only after the add is durable", async () => {
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
     const { gitOps } = createGitOps({
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
     });
-    let durableAtFirstInvalidation = false;
+    let durableAtDrop = false;
     const recorder = createCompletionCacheRecorder({
-      onCall: async (call) => {
-        if (call.kind !== "names") {
-          return;
-        }
-
+      onCall: async () => {
         const persisted = await loadState(locations.extensionRoot);
         const config = await loadConfig(locations.baseConfigJsonPath);
-        durableAtFirstInvalidation =
+        durableAtDrop =
           persisted.marketplaces["valid-marketplace"] !== undefined &&
           config.status === "valid" &&
           config.config.marketplaces?.["valid-marketplace"]?.source ===
@@ -3351,15 +3331,9 @@ test("invalidates names before the plugin index only after the add is durable", 
 
     // assert
     assert.strictEqual(outcome, undefined);
-    assert.strictEqual(durableAtFirstInvalidation, true);
+    assert.strictEqual(durableAtDrop, true);
     assert.deepStrictEqual(recorder.calls, [
       {
-        kind: "names",
-        cachePath: locations.marketplaceNamesCacheFile,
-        scope: "project",
-      },
-      {
-        kind: "plugins",
         cachePath: await locations.pluginCacheFile("valid-marketplace"),
         scope: "project",
         marketplace: "valid-marketplace",
@@ -3468,78 +3442,65 @@ test("does not invalidate when source validation fails before commit", async () 
   });
 });
 
-test("swallows each cache hygiene failure without rewriting the durable add", async (t) => {
-  for (const failAt of ["names", "plugins"] as const) {
-    await t.test(failAt, async () => {
-      await withTmpScope(async ({ cwd, locations }) => {
-        // arrange
-        const { ctx, run, notifications } = makeCtx();
-        const { gitOps } = createGitOps({
-          fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
-        });
-        let committedStateBytes: string | undefined;
-        let committedConfigBytes: string | undefined;
-        let committedTree: string[] | undefined;
-        const recorder = createCompletionCacheRecorder({
-          failAt,
-          onCall: async (call) => {
-            if (call.kind !== "names") {
-              return;
-            }
-
-            committedStateBytes = await readFile(locations.stateJsonPath, "utf8");
-            committedConfigBytes = await readFile(locations.baseConfigJsonPath, "utf8");
-            committedTree = (await readdir(locations.scopeRoot, { recursive: true })).sort();
-          },
-        });
-
-        // act
-        const outcome = await addMarketplaceWithCache({
-          ctx,
-          run,
-          scope: "project",
-          cwd,
-          rawSource: "anthropics/claude-plugins-official",
-          gitOps,
-          completionCache: recorder.cache,
-        });
-
-        // assert
-        assert.strictEqual(outcome, undefined);
-        assert.notStrictEqual(committedStateBytes, undefined);
-        assert.notStrictEqual(committedConfigBytes, undefined);
-        assert.notStrictEqual(committedTree, undefined);
-        assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), committedStateBytes);
-        assert.strictEqual(
-          await readFile(locations.baseConfigJsonPath, "utf8"),
-          committedConfigBytes,
-        );
-        assert.deepStrictEqual(
-          (await readdir(locations.scopeRoot, { recursive: true })).sort(),
-          committedTree,
-        );
-        assert.deepStrictEqual(
-          recorder.calls.map((call) => call.kind),
-          failAt === "names" ? ["names"] : ["names", "plugins"],
-        );
-        assert.strictEqual(
-          await pathExists(await locations.sourceCloneDir("valid-marketplace")),
-          true,
-        );
-        assert.deepStrictEqual(notifications, [
-          { message: `● valid-marketplace [project] (added)\n${OFFICIAL_NOTE}` },
-        ]);
-      });
+test("swallows a failed cache drop without rewriting the durable add", async () => {
+  await withTmpScope(async ({ cwd, locations }) => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
     });
-  }
+    let committedStateBytes: string | undefined;
+    let committedConfigBytes: string | undefined;
+    let committedTree: string[] | undefined;
+    const recorder = createCompletionCacheRecorder({
+      fails: true,
+      onCall: async () => {
+        committedStateBytes = await readFile(locations.stateJsonPath, "utf8");
+        committedConfigBytes = await readFile(locations.baseConfigJsonPath, "utf8");
+        committedTree = (await readdir(locations.scopeRoot, { recursive: true })).sort();
+      },
+    });
+
+    // act
+    const outcome = await addMarketplaceWithCache({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: "anthropics/claude-plugins-official",
+      gitOps,
+      completionCache: recorder.cache,
+    });
+
+    // assert
+    assert.strictEqual(outcome, undefined);
+    assert.notStrictEqual(committedStateBytes, undefined);
+    assert.notStrictEqual(committedConfigBytes, undefined);
+    assert.notStrictEqual(committedTree, undefined);
+    assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), committedStateBytes);
+    assert.strictEqual(await readFile(locations.baseConfigJsonPath, "utf8"), committedConfigBytes);
+    assert.deepStrictEqual(
+      (await readdir(locations.scopeRoot, { recursive: true })).sort(),
+      committedTree,
+    );
+    assert.deepStrictEqual(
+      recorder.calls.map((call) => call.marketplace),
+      ["valid-marketplace"],
+    );
+    assert.strictEqual(await pathExists(await locations.sourceCloneDir("valid-marketplace")), true);
+    assert.deepStrictEqual(notifications, [
+      { message: `● valid-marketplace [project] (added)\n${OFFICIAL_NOTE}` },
+    ]);
+  });
 });
 
-test("keeps a committed path add successful when marketplace-name cache cleanup fails", async () => {
+test("keeps a committed path add successful when the plugin cache path holds a directory", async () => {
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
     const localMarketplace = await mkdtemp(path.join(cwd, "cache-failure-marketplace-"));
     await cp(fixtureMarketplaceDir("valid-marketplace"), localMarketplace, { recursive: true });
-    await mkdir(locations.marketplaceNamesCacheFile, { recursive: true });
+    const cachePath = await locations.pluginCacheFile("valid-marketplace");
+    await mkdir(cachePath, { recursive: true });
     const { ctx, run, notifications } = makeCtx(0);
     const { gitOps, state } = createGitOps();
 
@@ -3562,7 +3523,7 @@ test("keeps a committed path add successful when marketplace-name cache cleanup 
       cloneCalls: [],
       resolveRefCalls: [],
     });
-    assert.strictEqual((await readdir(locations.marketplaceNamesCacheFile)).length, 0);
+    assert.strictEqual((await readdir(cachePath)).length, 0);
     assert.deepStrictEqual(Object.keys((await loadState(locations.extensionRoot)).marketplaces), [
       "valid-marketplace",
     ]);

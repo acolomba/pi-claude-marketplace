@@ -196,7 +196,11 @@ function dropRoutes(
   hooksRouting.rebuildRoutingTables();
 }
 
-/** Drops the completion caches of every marketplace the sweep removed, as `marketplace remove` does. */
+/**
+ * Drops the completion cache of every marketplace the sweep removed, as
+ * `marketplace remove` does. A failed drop goes to the debug log and stops
+ * neither the other drops nor the reset (SCACHE-05).
+ */
 async function dropCompletionCaches(
   completionCache: ResetRunOptions["completionCache"],
   locations: ScopedLocations,
@@ -204,13 +208,15 @@ async function dropCompletionCaches(
   swept: EarlierStateView,
 ): Promise<void> {
   for (const { name } of swept.marketplaces) {
-    // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
-    const pluginCachePath = await locations.pluginCacheFile(name);
-    // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
-    await completionCache.dropMarketplaceCache(pluginCachePath, scope, name);
+    try {
+      // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
+      const pluginCachePath = await locations.pluginCacheFile(name);
+      // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
+      await completionCache.dropMarketplaceCache(pluginCachePath, scope, name);
+    } catch (err) {
+      hookDebugLog(`post-reset cache drop failed: ${errorMessage(err)}`);
+    }
   }
-
-  await completionCache.invalidateMarketplaceNames(locations.marketplaceNamesCacheFile, scope);
 }
 
 /** D-NBC-03: runs apply's step code for the scope. */

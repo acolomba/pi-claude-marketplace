@@ -1380,13 +1380,8 @@ export async function settleAddedMarketplace(args: {
 }): Promise<void> {
   const { locations, name, completionCache } = args;
 
-  // D-03-INV: the marketplace-names cache for this scope and the plugin index
-  // for the newly recorded marketplace are both stale by construction.
+  // D-03-INV: a cache file of an earlier marketplace with this name is stale.
   try {
-    await completionCache.invalidateMarketplaceNames(
-      locations.marketplaceNamesCacheFile,
-      locations.scope,
-    );
     await completionCache.dropMarketplaceCache(
       await locations.pluginCacheFile(name),
       locations.scope,
