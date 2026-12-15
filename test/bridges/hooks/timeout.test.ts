@@ -517,7 +517,7 @@ for (const { handlerType, seconds } of TYPE_DEFAULTS) {
 
   test(`HTYP-02: gives a blocking ${handlerType} hook the turn-blocking event defaults first`, () => {
     // arrange
-    const events = ["UserPromptSubmit", "SessionEnd"] as const;
+    const events = ["UserPromptSubmit", "SessionEnd", "PostModelSwitch"] as const;
 
     // act
     const timeouts = events.map((event) =>
@@ -531,7 +531,7 @@ for (const { handlerType, seconds } of TYPE_DEFAULTS) {
     );
 
     // assert
-    assert.deepStrictEqual(timeouts, [30, 1.5]);
+    assert.deepStrictEqual(timeouts, [30, 1.5, 30]);
   });
 
   test(`HTYP-02: defaults a background ${handlerType} hook to ${seconds} seconds on every event`, () => {

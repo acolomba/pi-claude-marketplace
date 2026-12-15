@@ -255,6 +255,28 @@ describe("partitionHooks", () => {
     });
   });
 
+  test("D-RG3-02: keeps every PostModelSwitch group, an invalid pattern included", () => {
+    // arrange
+    const groups = [
+      { matcher: "claude-opus-4-6", hooks: [{ type: "command", command: "exact" }] },
+      { matcher: "opus, sonnet", hooks: [{ type: "command", command: "list" }] },
+      { matcher: "^claude-(opus|sonnet)", hooks: [{ type: "command", command: "regex" }] },
+      { matcher: "[", hooks: [{ type: "command", command: "invalid" }] },
+      { matcher: "*", hooks: [{ type: "command", command: "star" }] },
+      { hooks: [{ type: "command", command: "absent" }] },
+    ];
+
+    // act
+    const partition = partitionHooks({ PostModelSwitch: groups });
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { PostModelSwitch: groups },
+      dropped: [],
+      mismatched: [],
+    });
+  });
+
   test("keeps a closed-set value and drops values outside the set", () => {
     // arrange
     const config = {

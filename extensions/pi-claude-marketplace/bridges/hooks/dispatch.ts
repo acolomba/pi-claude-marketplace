@@ -950,7 +950,7 @@ function isMcpProxyCall(event: { readonly toolName: string; readonly input: obje
  */
 export type CompositeDispatchEvent = Exclude<
   DispatchableEvent,
-  "PostToolUse" | "PostToolUseFailure" | "Stop" | "StopFailure"
+  "PostToolUse" | "PostToolUseFailure" | "Stop" | "StopFailure" | "PostModelSwitch"
 >;
 
 /** The matcher rules of the composite events, the arms `entryFires` handles. */

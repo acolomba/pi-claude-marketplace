@@ -18,6 +18,7 @@ import { createHermeticEnvironment } from "../../platform/hermetic-environment.t
 import { useAllowlistedProcessEnvironment } from "../../platform/process-environment.ts";
 
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
+import type { PostModelSwitchEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/post-model-switch.ts";
 import type { StopFailureEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/stop-failure.ts";
 import type { StopEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/stop.ts";
 import type { UserPromptExpansionEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/user-prompt-expansion.ts";
@@ -807,6 +808,16 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
       command_source: "plugin",
       prompt: "/demo:deploy staging",
     },
+  },
+  {
+    claudeEvent: "PostModelSwitch",
+    createEvent: () =>
+      ({
+        to_model: "claude-opus-4-6",
+        requested_model: "claude-opus-4-6",
+        source: "sdk",
+      }) satisfies PostModelSwitchEvent,
+    eventFields: { to_model: "claude-opus-4-6", requested_model: "claude-opus-4-6", source: "sdk" },
   },
 ];
 

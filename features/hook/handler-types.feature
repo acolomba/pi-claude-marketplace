@@ -104,6 +104,30 @@ Feature: Hook handler types
       | marketplace name | marketplace scope | id            | name | status    | reasons            | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | hook type mismatch | project | 1.0.0   |
 
+  Scenario: A prompt hook on PostModelSwitch installs without --partial and reports a hook type mismatch
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "PostModelSwitch": [{ "hooks": [{ "type": "prompt", "prompt": "Check the model." }] }],
+          "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "true" }] }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons            | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | hook type mismatch | project | 1.0.0   |
+
   Scenario: A plugin's command hook runs while its prompt hook on SessionStart is left out
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

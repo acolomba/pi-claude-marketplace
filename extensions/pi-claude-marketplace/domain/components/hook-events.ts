@@ -29,8 +29,8 @@ import type { ClaudeHookEvent } from "../../shared/concerns/hooks.ts";
 
 /**
  * The supported Claude hook events (bucket A). A plugin declaring hooks
- * under any other event key (an inapplicable event, `PreModelSwitch` or
- * `PostModelSwitch`, or `DirectoryAdded`, which Pi has no event for) trips
+ * under any other event key (an inapplicable event, `PreModelSwitch`, or
+ * `DirectoryAdded`, which Pi has no event for) trips
  * TOOL-02(c): the hooks of that event drop, the plugin reads
  * `(partially-available) {unsupported hooks}`, and info lists the event as
  * `<event> (unsupported)`, never silently (D-CF5-19).
@@ -43,7 +43,9 @@ import type { ClaudeHookEvent } from "../../shared/concerns/hooks.ts";
  * `none` rule like `UserPromptSubmit`; `StopFailure`: the closed error-type
  * set like `SessionStart`). `UserPromptExpansion` is
  * appended last (D-PG6-21): its matcher selects on `command_name` by the rules
- * of a tool matcher, with no tool name map (D-PG6-19). Every admitted event
+ * of a tool matcher, with no tool name map (D-PG6-19). `PostModelSwitch` is
+ * appended last, and its matcher selects on the canonical model name
+ * (D-RG3-01). Every admitted event
  * currently has a dispatch translator; each dispatch owner pins that invariant
  * with an exhaustive record keyed by `DispatchableEvent`.
  */
@@ -59,6 +61,7 @@ const ADMITTED_EVENT_NAMES = [
   "Stop",
   "StopFailure",
   "UserPromptExpansion",
+  "PostModelSwitch",
 ] as const satisfies readonly ClaudeHookEvent[];
 
 /**
@@ -123,9 +126,10 @@ export type ToolEvent = (typeof TOOL_EVENTS)[number];
 
 /**
  * How a matcher of an event is read: as a tool name (`tool`), as a value of a
- * closed set (`closed-set`), as an open name (`name`), or not at all (`none`).
+ * closed set (`closed-set`), as an open name (`name`), as a model name
+ * (`model-name`), or not at all (`none`).
  */
-type MatcherRule = "tool" | "closed-set" | "name" | "none";
+type MatcherRule = "tool" | "closed-set" | "name" | "model-name" | "none";
 
 /**
  * The matcher rule of each admitted event. Every reader of a matcher switches
@@ -153,6 +157,7 @@ type MatcherRule = "tool" | "closed-set" | "name" | "none";
  * | Stop             | (none)         | (none -- no upstream matcher support)                        |
  * | StopFailure      | `error`        | `stopReason` error-type classification                       |
  * | UserPromptExpansion | `command_name` | the Claude-form name of the typed command (D-PG6-19)      |
+ * | PostModelSwitch  | `to_model`     | the canonical Claude Code name of the target model (D-RG3-01) |
  *
  * D-CF5-01, D-CF5-02, D-CF5-03, D-CF5-04, D-CF5-21: dispatch compares a
  * matcher with the mapped value, never with Pi's own value.
@@ -168,6 +173,11 @@ type MatcherRule = "tool" | "closed-set" | "name" | "none";
  * A `name` matcher (`UserPromptExpansion`, D-PG6-19, D-PG6-21) is an exact
  * list of names or a regular expression, which `parseNameMatcher` reads. Only
  * an expression that does not compile drops its group.
+ *
+ * A `model-name` matcher (`PostModelSwitch`) is read as a `name` matcher and
+ * tested against the canonical name of the target model (D-RG3-01). No group
+ * drops for its matcher, an invalid pattern included: Claude Code stages such
+ * a hook and runs it only for a model it has no name for (D-RG3-02).
  */
 export const MATCHER_RULES = {
   SessionStart: "closed-set",
@@ -181,6 +191,7 @@ export const MATCHER_RULES = {
   Stop: "none",
   StopFailure: "closed-set",
   UserPromptExpansion: "name",
+  PostModelSwitch: "model-name",
 } as const satisfies Readonly<Record<BucketAEvent, MatcherRule>>;
 
 /**
@@ -341,6 +352,10 @@ export type SessionEndReason = (typeof SESSION_END_REASONS)[number];
  *   - **UserPromptExpansion**: omitted entirely. Its matcher selects on an
  *     open command name (D-PG6-19), so no value set bounds it.
  *
+ *   - **PostModelSwitch**: omitted entirely. Its matcher selects on a model
+ *     name (D-RG3-01), and a closed set would drop a matcher that names no
+ *     model in it, which Claude Code keeps (D-RG3-02).
+ *
  *   - **StopFailure** (ADMIT-01 / SFAIL-03): the upstream error-type
  *     vocabulary is a closed set. Membership is exact and case-sensitive.
  *     A `|` list matcher is admitted when at least one listed type is in the
@@ -362,6 +377,7 @@ export const NON_TOOL_EVENT_CLOSED_SETS = {
   // UserPromptSubmit and Stop intentionally omitted -- their `none` rule in
   // MATCHER_RULES is their no-matcher-support disposition.
   // UserPromptExpansion is omitted too: its command name has no closed set.
+  // PostModelSwitch is omitted too: its model name has no closed set.
   // SFAIL-03: the closed error-type vocabulary for StopFailure, built from
   // the `STOP_FAILURE_ERROR_TYPES` single source of truth above. Membership
   // is exact; a `|` list is admitted when one listed type is a member
@@ -369,7 +385,7 @@ export const NON_TOOL_EVENT_CLOSED_SETS = {
   StopFailure: new Set<string>(STOP_FAILURE_ERROR_TYPES),
 } satisfies Readonly<
   Record<
-    Exclude<NonToolEvent, "UserPromptSubmit" | "Stop" | "UserPromptExpansion">,
+    Exclude<NonToolEvent, "UserPromptSubmit" | "Stop" | "UserPromptExpansion" | "PostModelSwitch">,
     ReadonlySet<string>
   >
 >;

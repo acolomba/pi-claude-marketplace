@@ -22,6 +22,7 @@ describe("rewakeLabel", () => {
     ["UserPromptSubmit", { prompt: "hi" }, "UserPromptSubmit"],
     ["Stop", { stop_hook_active: false }, "Stop"],
     ["UserPromptExpansion", { command_name: "demo:deploy" }, "UserPromptExpansion"],
+    ["PostModelSwitch", { to_model: "claude-opus-4-6", source: "sdk" }, "PostModelSwitch"],
     ["PreToolUse", { tool_name: 7 }, "PreToolUse"],
     ["SessionStart", {}, "SessionStart"],
     ["SessionStart", null, "SessionStart"],

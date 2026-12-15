@@ -2262,11 +2262,12 @@ test("registered turn_end sends a follow-up's context before the agent reads it 
   assert.deepStrictEqual(runtime.drainFollowUpContext(), []);
 });
 
-test("rebuildRoutingTables preserves stable plugin and declaration order in all eleven buckets", () => {
+test("rebuildRoutingTables preserves stable plugin and declaration order in all twelve buckets", () => {
   // arrange
   const runtime = createHooksRuntime();
   const eventInventory = [
     "PostCompact",
+    "PostModelSwitch",
     "PostToolUse",
     "PostToolUseFailure",
     "PreCompact",
@@ -2507,6 +2508,7 @@ test("rebuildRoutingTables parses the matchers of every admitted event by the ev
     Stop: () => parseMatcher(""),
     StopFailure: parseMatcher,
     UserPromptExpansion: parseNameMatcher,
+    PostModelSwitch: parseNameMatcher,
   };
   const config: HooksConfig = Object.fromEntries(
     BUCKET_A_EVENTS.map((event) => [
@@ -2603,6 +2605,7 @@ test("rebuildRoutingTables tolerates valid record keys and sparse arrays defensi
   // assert
   assert.deepStrictEqual(table, [
     { event: "PostCompact", commands: [] },
+    { event: "PostModelSwitch", commands: [] },
     { event: "PostToolUse", commands: [] },
     { event: "PostToolUseFailure", commands: [] },
     { event: "PreCompact", commands: [] },
@@ -6124,8 +6127,12 @@ test(
   },
 );
 
-// D-PG6-18: no registration dispatches UserPromptExpansion yet, in any session.
+// No model_select handler dispatches PostModelSwitch yet, in any session.
 function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
+  if (claudeEvent === "PostModelSwitch") {
+    return [];
+  }
+
   if (child) {
     return (["PreToolUse", "PostToolUse", "PostToolUseFailure"] as BucketAEvent[]).includes(
       claudeEvent,
@@ -6140,7 +6147,7 @@ function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
 for (const child of [false, true]) {
   for (const claudeEvent of BUCKET_A_EVENTS) {
     test(
-      `${child ? "child" : "main"} routes ${claudeEvent} by the eleven-event policy`,
+      `${child ? "child" : "main"} routes ${claudeEvent} by the twelve-event policy`,
       { concurrency: false },
       async (t) => {
         const { root } = await createHermeticEnvironment(t, "hooks-router-event-policy-");
@@ -6270,6 +6277,9 @@ for (const child of [false, true]) {
               { type: "agent_settled" },
               context,
             );
+            break;
+          case "PostModelSwitch":
+            // No model_select handler is registered yet, so nothing dispatches the event.
             break;
         }
 

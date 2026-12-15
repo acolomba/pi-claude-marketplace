@@ -154,6 +154,25 @@ const PAYLOAD_CASES: readonly PayloadCase[] = [
       prompt: "/demo:build",
     },
   },
+  {
+    claudeEvent: "PostModelSwitch",
+    diagnosedOmissions: ["to_model", "source"],
+    benignOmission: "from_model",
+    envelope: () => ({
+      from_model: "claude-sonnet-4-6",
+      to_model: "claude-opus-4-6",
+      requested_model: "claude-opus-4-6",
+      source: "command",
+      context_tokens: 0,
+    }),
+    payloadFields: {
+      from_model: "claude-sonnet-4-6",
+      to_model: "claude-opus-4-6",
+      requested_model: "claude-opus-4-6",
+      source: "command",
+      context_tokens: 0,
+    },
+  },
 ];
 
 function withoutField(envelope: Record<string, unknown>, field: string): Record<string, unknown> {

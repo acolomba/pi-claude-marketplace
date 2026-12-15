@@ -191,6 +191,9 @@ const CHILD_EVENT_POLICY = {
   StopFailure: "suppress",
   // D-PG6-18: the event runs in the main session only.
   UserPromptExpansion: "suppress",
+  // Claude Code runs the event for the session's model only, never for a
+  // subagent's model.
+  PostModelSwitch: "suppress",
 } as const satisfies Record<BucketAEvent, ChildEventOutcome>;
 
 const CHILD_IDENTITY_DIAGNOSTIC =
@@ -544,6 +547,7 @@ function routedMatcher(claudeEvent: BucketAEvent, rawMatcher: string): ParsedMat
     case "none":
       return parseMatcher("");
     case "name":
+    case "model-name":
       return parseNameMatcher(rawMatcher);
   }
 }

@@ -21,6 +21,7 @@ const LOCAL_DISPATCHABLE: readonly DispatchableEvent[] = [
   "Stop",
   "StopFailure",
   "UserPromptExpansion",
+  "PostModelSwitch",
 ];
 
 const EVENT_TO_KEBAB: Readonly<Record<DispatchableEvent, string>> = {
@@ -35,6 +36,7 @@ const EVENT_TO_KEBAB: Readonly<Record<DispatchableEvent, string>> = {
   Stop: "stop",
   StopFailure: "stop-failure",
   UserPromptExpansion: "user-prompt-expansion",
+  PostModelSwitch: "post-model-switch",
 };
 
 const TOOL_EVENTS: readonly ToolEvent[] = ["PreToolUse", "PostToolUse", "PostToolUseFailure"];
@@ -56,6 +58,7 @@ const EVENT_TO_TRANSLATOR_EXPORT: Readonly<Record<DispatchableEvent, string>> = 
   Stop: "translateStop",
   StopFailure: "translateStopFailure",
   UserPromptExpansion: "translateUserPromptExpansion",
+  PostModelSwitch: "translatePostModelSwitch",
 };
 
 type Translator = (event: unknown, context: TranslationContext) => unknown;
@@ -102,6 +105,7 @@ test("keeps one translator module for every dispatchable event", async () => {
     { event: "Stop", exportType: "function" },
     { event: "StopFailure", exportType: "function" },
     { event: "UserPromptExpansion", exportType: "function" },
+    { event: "PostModelSwitch", exportType: "function" },
   ];
   const expectedAdmission = [
     "SessionStart",
@@ -115,6 +119,7 @@ test("keeps one translator module for every dispatchable event", async () => {
     "Stop",
     "StopFailure",
     "UserPromptExpansion",
+    "PostModelSwitch",
   ];
 
   // act

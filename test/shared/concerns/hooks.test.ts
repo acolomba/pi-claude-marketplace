@@ -20,6 +20,7 @@ void ([
   "Stop",
   "StopFailure",
   "UserPromptExpansion",
+  "PostModelSwitch",
 ] as const satisfies readonly ClaudeHookEvent[]);
 void ([
   "PreToolUse",
@@ -34,6 +35,9 @@ void ([
 
 // @ts-expect-error Notification is not a closed Claude hook event
 void ("Notification" satisfies ClaudeHookEvent);
+
+// @ts-expect-error HEVT-04: PreModelSwitch is not admitted, as Pi has no event before a model change
+void ("PreModelSwitch" satisfies ClaudeHookEvent);
 
 // @ts-expect-error SessionStart is not a tool event
 void ("SessionStart" satisfies HookSummaryToolEvent);

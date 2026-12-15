@@ -84,6 +84,7 @@ const BLOCKING_EVENT_DEFAULT_SECONDS: Record<BucketAEvent, number | undefined> =
   Stop: undefined,
   StopFailure: undefined,
   UserPromptExpansion: undefined,
+  PostModelSwitch: 30,
 };
 
 /**

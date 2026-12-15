@@ -68,6 +68,8 @@ void ("PostToolUseFailure" satisfies CompositeDispatchEvent);
 void ("Stop" satisfies CompositeDispatchEvent);
 // @ts-expect-error StopFailure belongs to settle dispatch
 void ("StopFailure" satisfies CompositeDispatchEvent);
+// @ts-expect-error PostModelSwitch belongs to its own model_select handler
+void ("PostModelSwitch" satisfies CompositeDispatchEvent);
 
 interface ExecutorCall {
   readonly entry: {
