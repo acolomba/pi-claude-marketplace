@@ -557,6 +557,63 @@ describe("resolveStrict", () => {
     });
   });
 
+  test("HSRC-02: a plugin.json that names a hooks file resolves installable with its hooks and the file it named", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const fileGroup = { hooks: [{ type: "command", command: "echo file" }] };
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({ name: "p1", hooks: "./extra/hooks.json" }),
+      },
+      [path.join(localRoot, "extra", "hooks.json")]: {
+        contents: JSON.stringify({ hooks: { UserPromptSubmit: [fileGroup] } }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "installable",
+      installable: true,
+      name: "p1",
+      pluginRoot: localRoot,
+      supported: ["hooks"],
+      unsupported: [],
+      notes: [],
+      componentPaths: { skills: [], commands: [], agents: [], workflows: [] },
+      mcpServers: {},
+      declaredMcpServers: {},
+      hooksValue: { UserPromptSubmit: [fileGroup] },
+      hooksNamedFiles: [path.join("extra", "hooks.json")],
+      defaultEnabled: true,
+    });
+  });
+
+  test("HSRC-02 / D-RG2-02: a plugin.json that names a missing hooks file resolves unavailable with the path note", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({ name: "p1", hooks: "./extra/hooks.json" }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "unavailable",
+      installable: false,
+      name: "p1",
+      notes: ["malformed hooks.json: Path not found: ./extra/hooks.json (hooks)"],
+    });
+  });
+
   test("HSRC-05 / D-NSC-01: a plugin whose only hooks all drop resolves unavailable with its declared events", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
@@ -616,7 +673,7 @@ describe("resolveStrict", () => {
     });
   });
 
-  test("D-NSC-01: a hooks module in a hooks file plugin.json names resolves unavailable with contains hooks and contains mod", async () => {
+  test("D-NSC-01: a hooks module in a hooks file plugin.json names resolves unavailable with contains mod", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
@@ -637,7 +694,7 @@ describe("resolveStrict", () => {
       state: "unavailable",
       installable: false,
       name: "p1",
-      notes: ["contains hooks", "contains mod"],
+      notes: ["contains mod"],
     });
   });
 

@@ -238,27 +238,81 @@ export type HookConfigParseResult<P> =
     }
   | { ok: false; reason: string };
 
+function jsonTypeName(value: unknown): string {
+  if (value === null) {
+    return "null";
+  }
+
+  return Array.isArray(value) ? "array" : typeof value;
+}
+
+/**
+ * HSRC-02: the value of a file that a manifest path names, in Claude Code's
+ * words. It must be an object with an own `hooks` or `modules` key; a bare
+ * event map is refused. An absent `hooks` reads as an empty event map, and
+ * a second level is never unwrapped.
+ */
+function namedFileCandidate(
+  value: unknown,
+): { ok: true; candidate: unknown } | { ok: false; reason: string } {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return {
+      ok: false,
+      reason: `Invalid input: expected object, received ${jsonTypeName(value)}`,
+    };
+  }
+
+  if (!Object.hasOwn(value, "hooks") && !Object.hasOwn(value, "modules")) {
+    return {
+      ok: false,
+      reason:
+        "hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both",
+    };
+  }
+
+  return { ok: true, candidate: Object.hasOwn(value, "hooks") ? Reflect.get(value, "hooks") : {} };
+}
+
+function formCandidate(
+  value: unknown,
+  form: "standard-file" | "inline" | "named-file",
+): { ok: true; candidate: unknown } | { ok: false; reason: string } {
+  switch (form) {
+    case "standard-file":
+      // HOOK-03 / LIFE-01: unwrap the upstream PLUGIN-format wrapper
+      // per Claude Code `plugin-dev/skills/hook-development/SKILL.md`.
+      // Bare-shape inputs fall through to direct validation (backward-compat).
+      return { ok: true, candidate: hooksCandidate(value) };
+    case "inline":
+      return { ok: true, candidate: value };
+    case "named-file":
+      return namedFileCandidate(value);
+  }
+}
+
 /**
  * Checks an already parsed hooks value against the hook schema. A
  * `standard-file` value is the body of `hooks/hooks.json`: it may be the
  * plugin wrapper or the bare event map. An `inline` value is the event map
  * itself and is never unwrapped, so a `hooks` key in it names an event
- * (HSRC-01, D-RG2-01).
+ * (HSRC-01, D-RG2-01). A `named-file` value is the body of a file that a
+ * manifest path names, and it must hold the wrapper (HSRC-02, D-RG2-02).
  *
  * The success arm holds the event map before any partition, so a caller can
  * compose several sources and partition once. `declaresModule` is `true` only
- * for a `standard-file` value with a non-empty `modules` array. Pure: it
- * writes no debug line.
+ * for a file value with a non-empty `modules` array. Pure: it writes no debug
+ * line.
  */
 export function parseHooksValue(
   value: unknown,
-  form: "standard-file" | "inline",
+  form: "standard-file" | "inline" | "named-file",
 ): { ok: true; events: HooksConfig; declaresModule: boolean } | { ok: false; reason: string } {
-  // HOOK-03 / LIFE-01: unwrap the upstream PLUGIN-format wrapper
-  // per Claude Code `plugin-dev/skills/hook-development/SKILL.md`. Bare-shape
-  // inputs fall through to direct validation (backward-compat).
-  const standardFile = form === "standard-file";
-  const candidate = standardFile ? hooksCandidate(value) : value;
+  const selected = formCandidate(value, form);
+  if (!selected.ok) {
+    return selected;
+  }
+
+  const { candidate } = selected;
   if (!HOOKS_VALIDATOR.Check(candidate)) {
     return {
       ok: false,
@@ -266,7 +320,11 @@ export function parseHooksValue(
     };
   }
 
-  return { ok: true, events: candidate, declaresModule: standardFile && isModuleWrapper(value) };
+  return {
+    ok: true,
+    events: candidate,
+    declaresModule: form !== "inline" && isModuleWrapper(value),
+  };
 }
 
 /**

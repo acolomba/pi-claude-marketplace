@@ -309,6 +309,85 @@ test("HSRC-01: parseHooksValue reads a hooks key of an inline value as an event"
   });
 });
 
+for (const { description, value, events, declaresModule } of [
+  {
+    description: "the events of its hooks key",
+    value: { hooks: { PreToolUse: [BASH_GROUP] } },
+    events: { PreToolUse: [BASH_GROUP] },
+    declaresModule: false,
+  },
+  {
+    description: "no events and a declared module for a modules-only value",
+    value: { modules: ["./register.ts"] },
+    events: {},
+    declaresModule: true,
+  },
+  {
+    description: "no events for an empty hooks key beside a description",
+    value: { hooks: {}, description: "d" },
+    events: {},
+    declaresModule: false,
+  },
+]) {
+  test(`HSRC-02: parseHooksValue gives a named-file value ${description}`, () => {
+    // act
+    const parsed = parseHooksValue(value, "named-file");
+
+    // assert
+    assert.deepStrictEqual(parsed, { ok: true, events, declaresModule });
+  });
+}
+
+test("HSRC-02: parseHooksValue never unwraps a second level in the named-file form", () => {
+  // arrange
+  const value = { hooks: { hooks: { PreToolUse: [BASH_GROUP] } } };
+
+  // act
+  const parsed = parseHooksValue(value, "named-file");
+
+  // assert
+  assert.deepStrictEqual(parsed, {
+    ok: false,
+    reason: "hooks.json failed schema validation: /hooks: must be array",
+  });
+});
+
+for (const { description, value, reason } of [
+  {
+    description: "an object with neither hooks nor modules",
+    value: {},
+    reason:
+      "hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both",
+  },
+  {
+    description: "a bare event map",
+    value: { PreToolUse: [BASH_GROUP] },
+    reason:
+      "hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both",
+  },
+  { description: "an array", value: [], reason: "Invalid input: expected object, received array" },
+  { description: "null", value: null, reason: "Invalid input: expected object, received null" },
+  {
+    description: "a string",
+    value: "hooks",
+    reason: "Invalid input: expected object, received string",
+  },
+  { description: "a number", value: 1, reason: "Invalid input: expected object, received number" },
+  {
+    description: "a boolean",
+    value: true,
+    reason: "Invalid input: expected object, received boolean",
+  },
+]) {
+  test(`HSRC-02: parseHooksValue refuses a named-file value that is ${description}`, () => {
+    // act
+    const parsed = parseHooksValue(value, "named-file");
+
+    // assert
+    assert.deepStrictEqual(parsed, { ok: false, reason });
+  });
+}
+
 test("HSRC-01: parseHooksValue never unwraps a wrapper in the inline form", () => {
   // arrange
   const value = { hooks: { PreToolUse: [BASH_GROUP] } };

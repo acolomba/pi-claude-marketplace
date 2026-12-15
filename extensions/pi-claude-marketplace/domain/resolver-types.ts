@@ -199,6 +199,9 @@ interface MaterializableFields {
   // HSRC-05: the declared events of a plugin whose composed hooks stage
   // nothing, for the info hooks line. Absent when `hooksValue` is present.
   hooksDeclaredEvents: Type.TOptional<Type.TArray<Type.TString>>;
+  // HSRC-02: each file that a manifest path names and that loaded, relative
+  // to the plugin root. The stage step checks each again (NFR-10).
+  hooksNamedFiles: Type.TOptional<Type.TArray<Type.TString>>;
   orphanRewake: Type.TOptional<Type.TBoolean>;
   droppedHooks: Type.TOptional<
     Type.TArray<

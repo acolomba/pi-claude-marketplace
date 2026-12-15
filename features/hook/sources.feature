@@ -224,3 +224,91 @@ Feature: Hook sources
       | plugin status                  | available                                                                                                 |
       | plugin version                 | 1.0.0                                                                                                     |
       | severity                       | info                                                                                                      |
+
+  Scenario: A plugin whose plugin.json names a hooks file installs without --partial and its hooks run
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "hooks": "./extra/hooks.json" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks in the file "extra/hooks.json", each recording its runs:
+      | name       | event            | matcher |
+      | file-guard | UserPromptSubmit |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments  | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | file-guard | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A plugin whose plugin.json lists a hooks file and an inline object runs the hooks of both
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "hooks": "./extra/hooks.json" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks in the file "extra/hooks.json", each recording its runs:
+      | name       | event            | matcher |
+      | file-guard | UserPromptSubmit |         |
+    Given the published plugin "demo" of the marketplace "fixtures" declares these hooks inline in its plugin.json, each recording its runs:
+      | name         | event            | matcher |
+      | inline-guard | UserPromptSubmit |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks record these runs in any order:
+      | event            | session | prompt   | cwd           | transcript path | arguments    | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | file-guard   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | inline-guard | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: Info on a plugin lists the hooks of hooks/hooks.json, then those of a named file, then the inline ones
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "hooks": "./extra/hooks.json" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks in the file "extra/hooks.json", each recording its runs:
+      | name       | event      | matcher |
+      | file-guard | PreToolUse | Read    |
+    Given the published plugin "demo" of the marketplace "fixtures" declares these hooks inline in its plugin.json, each recording its runs:
+      | name         | event      | matcher |
+      | inline-guard | PreToolUse | Edit    |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                               |
+      | marketplace details autoupdate | false                                                                                                                     |
+      | marketplace name               | fixtures                                                                                                                  |
+      | marketplace scope              | project                                                                                                                   |
+      | needs reload                   | false                                                                                                                     |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"},{"event":"PreToolUse","matcher":"Read"},{"event":"PreToolUse","matcher":"Edit"}] |
+      | plugin components resolved     | true                                                                                                                      |
+      | plugin components skills       | demo-skill                                                                                                                |
+      | plugin id                      | demo@fixtures                                                                                                             |
+      | plugin name                    | demo                                                                                                                      |
+      | plugin reasons                 |                                                                                                                           |
+      | plugin status                  | available                                                                                                                 |
+      | plugin version                 | 1.0.0                                                                                                                     |
+      | severity                       | info                                                                                                                      |

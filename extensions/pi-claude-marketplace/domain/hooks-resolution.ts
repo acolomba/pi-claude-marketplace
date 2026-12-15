@@ -28,6 +28,11 @@ export interface HooksResolution extends Pick<ComponentPathResolution, "supporte
    * nothing, so info still shows each one. Absent when `hooksValue` is set.
    */
   hooksDeclaredEvents?: string[];
+  /**
+   * HSRC-02: each file that a manifest path names and that the composer
+   * loaded, relative to the plugin root. The stage step checks each again.
+   */
+  hooksNamedFiles?: string[];
   orphanRewake?: boolean;
   droppedHooks?: DroppedHook[];
   /**
@@ -105,25 +110,17 @@ async function referenceDeclaresModule(
 }
 
 /**
- * Reads the hooks files that the entry and then the manifest
- * `hooks` field name, each at most once, for a hooks module. `defaultPath` is
- * never read again.
+ * Reads the hooks files that the entry `hooks` field names, each at most
+ * once, for a hooks module. The composer already read the standard file and
+ * every file a manifest path names (`loaded`), so none of them is read again.
  */
-async function referencedFilesDeclareModule(
-  input: {
-    readonly pluginRoot: string;
-    readonly entry: { readonly hooks?: unknown };
-    readonly manifest: { readonly hooks?: unknown } | null;
-  },
-  defaultPath: string,
+async function entryFilesDeclareModule(
+  input: { readonly pluginRoot: string; readonly entry: { readonly hooks?: unknown } },
+  loaded: readonly string[],
   dependencies: HooksReadDependencies,
 ): Promise<boolean> {
-  const probed = new Set<string>([defaultPath]);
-  const references = [
-    ...hooksFieldPaths(input.entry.hooks),
-    ...hooksFieldPaths(input.manifest?.hooks),
-  ];
-  for (const raw of references) {
+  const probed = new Set<string>(loaded);
+  for (const raw of hooksFieldPaths(input.entry.hooks)) {
     // eslint-disable-next-line no-await-in-loop -- the first module-declaring hooks file ends the probe
     if (await referenceDeclaresModule(input.pluginRoot, raw, probed, dependencies)) {
       return true;
@@ -136,64 +133,6 @@ async function referencedFilesDeclareModule(
 // A `hooks` value of `undefined`, `null`, or `""` declares nothing.
 function declaresHooksValue(value: unknown): boolean {
   return value !== undefined && value !== null && value !== "";
-}
-
-/**
- * D-CF5-27: Claude Code skips a manifest `hooks` path that resolves to the
- * convention file, because that file loads on its own. A path that
- * `resolveContainedComponentPath` rejects names another file. The check only
- * resolves the path and never reads it.
- */
-async function namesConventionFile(
-  pluginRoot: string,
-  raw: string,
-  defaultPath: string,
-): Promise<boolean> {
-  const contained = await resolveContainedComponentPath(pluginRoot, raw, "hooks reference");
-  return contained.ok && contained.absolutePath === defaultPath;
-}
-
-// One string or array element of a manifest `hooks` field declares hooks that
-// no source loads yet: a path to a file other than the convention file. An
-// inline element is composed (D-RG2-01), so it declares none here.
-async function elementDeclaresOtherHooks(
-  pluginRoot: string,
-  element: unknown,
-  defaultPath: string,
-): Promise<boolean> {
-  if (typeof element !== "string" || element === "") {
-    return false;
-  }
-
-  return !(await namesConventionFile(pluginRoot, element, defaultPath));
-}
-
-/**
- * D-CF5-20: reports whether the marketplace entry or the manifest declares
- * hooks that no source loads yet, so the plugin reads as partially available
- * with `unsupported hooks` rather than drop those hooks silently. A
- * marketplace entry `hooks` counts in any form. A manifest `hooks` counts
- * when it names a path other than the convention file (D-CF5-27); its inline
- * elements are composed (D-RG2-01).
- */
-async function declaresUnloadedHooks(
-  input: {
-    readonly pluginRoot: string;
-    readonly entry: { readonly hooks?: unknown };
-    readonly manifest: { readonly hooks?: unknown } | null;
-  },
-  defaultPath: string,
-): Promise<boolean> {
-  if (declaresHooksValue(input.entry.hooks)) {
-    return true;
-  }
-
-  const field = input.manifest?.hooks;
-  const elements: readonly unknown[] = Array.isArray(field) ? field : [field];
-  const verdicts = await Promise.all(
-    elements.map((element) => elementDeclaresOtherHooks(input.pluginRoot, element, defaultPath)),
-  );
-  return verdicts.includes(true);
 }
 
 function hasOrphanRewake(config: HooksConfig): boolean {
@@ -242,17 +181,17 @@ function recordHooksConfig(
 
 /**
  * Resolves the composed hooks, supportability drops, orphan rewake metadata,
- * and the hooks-module declaration. The convention file and the inline
- * elements of the manifest `hooks` field supply command hooks (HSRC-01). Hooks
- * files that the `hooks` field names are read only for a hooks module, and
- * only when the convention file declares none. Hooks that the entry declares,
- * or a manifest path other than the convention file, add `hooks` to the
- * `unsupported` array once (D-CF5-20).
+ * and the hooks-module declaration. The standard file and each element of the
+ * manifest `hooks` field supply command hooks: an inline object, or the file a
+ * path names (HSRC-01, HSRC-02). Hooks files that the entry names are read
+ * only for a hooks module, and only when no composed source declares one.
+ * Hooks that the entry declares add `hooks` to the `unsupported` array once
+ * (D-CF5-20).
  */
 export async function resolveHooks(
   input: {
     readonly pluginRoot: string;
-    readonly entry: { readonly hooks?: unknown };
+    readonly entry: { readonly name: string; readonly hooks?: unknown };
     readonly manifest: { readonly hooks?: unknown } | null;
     readonly resolution: HooksResolution;
   },
@@ -261,26 +200,29 @@ export async function resolveHooks(
     readonly readFileText: (path: string) => Promise<string>;
   },
 ): Promise<boolean> {
-  const defaultPath = path.join(input.pluginRoot, DEFAULT_HOOKS_RELATIVE_PATH);
-  const hooks = await composeHooks(input, { ...dependencies, debug: hookDebugLog });
+  const hooks = await composeHooks(
+    { ...input, pluginName: input.entry.name },
+    { ...dependencies, debug: hookDebugLog },
+  );
   if (!hooks.ok) {
     input.resolution.notes.push(hooks.note);
     return true;
   }
 
-  if (
-    hooks.declaresModule ||
-    (await referencedFilesDeclareModule(input, defaultPath, dependencies))
-  ) {
+  const loaded = [
+    path.join(input.pluginRoot, DEFAULT_HOOKS_RELATIVE_PATH),
+    ...hooks.namedFiles.map((file) => path.resolve(input.pluginRoot, file)),
+  ];
+  if (hooks.declaresModule || (await entryFilesDeclareModule(input, loaded, dependencies))) {
     input.resolution.declaresHookModule = true;
   }
 
   recordHooksConfig(input.resolution, hooks);
+  if (hooks.namedFiles.length > 0) {
+    input.resolution.hooksNamedFiles = [...hooks.namedFiles];
+  }
 
-  if (
-    !input.resolution.unsupported.includes("hooks") &&
-    (await declaresUnloadedHooks(input, defaultPath))
-  ) {
+  if (!input.resolution.unsupported.includes("hooks") && declaresHooksValue(input.entry.hooks)) {
     input.resolution.unsupported.push("hooks");
   }
 

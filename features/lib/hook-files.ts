@@ -661,6 +661,22 @@ export async function publishRecordingHooks(
 }
 
 /**
+ * Writes `hooks`, inside the `{ "hooks": ... }` wrapper, to the file `file`
+ * of the published plugin `plugin`, with the scripts the table writes, and
+ * returns the path of that file (HSRC-02). It makes each script executable
+ * and reads every file back.
+ */
+export async function publishRecordingHooksFile(
+  published: PublishedMarketplace,
+  plugin: string,
+  file: string,
+  hooks: readonly RecordingHook[],
+): Promise<string> {
+  await writeRecordingFiles(published, plugin, hooks, { [file]: recordingHooksText(hooks) });
+  return path.join(published.root, "plugins", plugin, file);
+}
+
+/**
  * Declares `hooks` inline in the `hooks` field of the published plugin's
  * `.claude-plugin/plugin.json` and writes the scripts the table writes
  * (HSRC-01). A field that is absent becomes the event map. A field that holds

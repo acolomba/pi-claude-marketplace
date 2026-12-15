@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -79,6 +81,7 @@ test("HSRC-01: puts the groups of hooks/hooks.json before the inline groups of t
   const composed = await composeHooks(
     {
       pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
       entry: {},
       manifest: {
         hooks: {
@@ -101,6 +104,7 @@ test("HSRC-01: puts the groups of hooks/hooks.json before the inline groups of t
     mismatched: [],
     declaredEvents: ["PreToolUse", "Stop"],
     declaresModule: false,
+    namedFiles: [],
   });
   assert.deepStrictEqual(files.reads, [STANDARD_FILE]);
 });
@@ -115,6 +119,7 @@ test("HSRC-01: composes the inline objects of a manifest array in array order", 
   const composed = await composeHooks(
     {
       pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
       entry: {},
       manifest: {
         hooks: [
@@ -137,6 +142,7 @@ test("HSRC-01: composes the inline objects of a manifest array in array order", 
     mismatched: [],
     declaredEvents: ["SessionStart", "UserPromptSubmit"],
     declaresModule: false,
+    namedFiles: [],
   });
   assert.ok(composed.ok);
   assert.deepStrictEqual(Object.keys(composed.value), ["SessionStart", "UserPromptSubmit"]);
@@ -152,6 +158,7 @@ test("HSRC-01: keeps two identical groups of two sources side by side", async ()
   const composed = await composeHooks(
     {
       pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
       entry: {},
       manifest: { hooks: { Stop: [commandGroup("echo same")] } },
     },
@@ -166,6 +173,7 @@ test("HSRC-01: keeps two identical groups of two sources side by side", async ()
     mismatched: [],
     declaredEvents: ["Stop"],
     declaresModule: false,
+    namedFiles: [],
   });
 });
 
@@ -178,7 +186,7 @@ for (const hooks of [undefined, null, "", [], [""], {}, [{}], { Stop: [] }]) {
 
     // act
     const composed = await composeHooks(
-      { pluginRoot: PLUGIN_ROOT, entry: {}, manifest: { hooks } },
+      { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: { hooks } },
       files,
     );
 
@@ -190,6 +198,7 @@ for (const hooks of [undefined, null, "", [], [""], {}, [{}], { Stop: [] }]) {
       mismatched: [],
       declaredEvents: ["Stop"],
       declaresModule: false,
+      namedFiles: [],
     });
   });
 }
@@ -200,7 +209,7 @@ test("composes no hooks for a plugin with no hooks file and no manifest", async 
 
   // act
   const composed = await composeHooks(
-    { pluginRoot: PLUGIN_ROOT, entry: {}, manifest: null },
+    { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: null },
     files,
   );
 
@@ -212,6 +221,7 @@ test("composes no hooks for a plugin with no hooks file and no manifest", async 
     mismatched: [],
     declaredEvents: [],
     declaresModule: false,
+    namedFiles: [],
   });
   assert.deepStrictEqual(files.reads, []);
 });
@@ -224,6 +234,7 @@ test("HSRC-01: composes inline hooks alone when hooks/hooks.json is a directory"
   const composed = await composeHooks(
     {
       pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
       entry: {},
       manifest: { hooks: { UserPromptSubmit: [commandGroup("echo inline")] } },
     },
@@ -238,20 +249,306 @@ test("HSRC-01: composes inline hooks alone when hooks/hooks.json is a directory"
     mismatched: [],
     declaredEvents: ["UserPromptSubmit"],
     declaresModule: false,
+    namedFiles: [],
   });
   assert.deepStrictEqual(files.reads, []);
 });
 
-test("reads no hooks file that a manifest path names", async () => {
+const EXTRA_FILE = path.join(PLUGIN_ROOT, "extra.json");
+
+function wrapped(events: Record<string, unknown>): string {
+  return JSON.stringify({ hooks: events });
+}
+
+for (const raw of ["./extra.json", "extra.json"]) {
+  test(`HSRC-02: loads the file that the manifest path ${raw} names after hooks/hooks.json`, async () => {
+    // arrange
+    const files = fileTree({
+      [STANDARD_FILE]: wrapped({ Stop: [commandGroup("echo f")] }),
+      [EXTRA_FILE]: wrapped({ Stop: [commandGroup("echo x")] }),
+    });
+
+    // act
+    const composed = await composeHooks(
+      { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: { hooks: raw } },
+      files,
+    );
+
+    // assert
+    assert.deepStrictEqual(composed, {
+      ok: true,
+      value: { Stop: [commandGroup("echo f"), commandGroup("echo x")] },
+      dropped: [],
+      mismatched: [],
+      declaredEvents: ["Stop"],
+      declaresModule: false,
+      namedFiles: ["extra.json"],
+    });
+    assert.deepStrictEqual(files.reads, [STANDARD_FILE, EXTRA_FILE]);
+  });
+}
+
+test("HSRC-01: composes hooks/hooks.json, then the files and inline objects of the manifest in manifest order", async () => {
   // arrange
-  const extraPath = path.join(PLUGIN_ROOT, "extra.json");
   const files = fileTree({
-    [extraPath]: JSON.stringify({ hooks: { Stop: [commandGroup("echo extra")] } }),
+    [STANDARD_FILE]: wrapped({ PreToolUse: [commandGroup("echo f", "Bash")] }),
+    [path.join(PLUGIN_ROOT, "a.json")]: wrapped({ PreToolUse: [commandGroup("echo a", "Read")] }),
+    [path.join(PLUGIN_ROOT, "b.json")]: wrapped({ PreToolUse: [commandGroup("echo b", "Grep")] }),
   });
 
   // act
   const composed = await composeHooks(
-    { pluginRoot: PLUGIN_ROOT, entry: {}, manifest: { hooks: ["./extra.json"] } },
+    {
+      pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
+      entry: {},
+      manifest: {
+        hooks: ["./a.json", { PreToolUse: [commandGroup("echo i", "Edit")] }, "./b.json"],
+      },
+    },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(composed, {
+    ok: true,
+    value: {
+      PreToolUse: [
+        commandGroup("echo f", "Bash"),
+        commandGroup("echo a", "Read"),
+        commandGroup("echo i", "Edit"),
+        commandGroup("echo b", "Grep"),
+      ],
+    },
+    dropped: [],
+    mismatched: [],
+    declaredEvents: ["PreToolUse"],
+    declaresModule: false,
+    namedFiles: ["a.json", "b.json"],
+  });
+});
+
+for (const raw of ["/abs.json", "../x.json", "./sub/../../x.json"]) {
+  test(`HSRC-02 / NFR-10: refuses the manifest path ${raw} and reads nothing of it`, async () => {
+    // arrange
+    const files = fileTree({
+      "/abs.json": wrapped({ Stop: [commandGroup("echo a")] }),
+      "/plugins/x.json": wrapped({ Stop: [commandGroup("echo x")] }),
+    });
+
+    // act
+    const composed = await composeHooks(
+      { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: { hooks: [raw] } },
+      files,
+    );
+
+    // assert
+    assert.deepStrictEqual(composed, {
+      ok: false,
+      note: `malformed hooks.json: Path escapes plugin directory: ${raw} (hooks)`,
+    });
+    assert.deepStrictEqual(files.reads, []);
+    assert.deepStrictEqual(files.debugLines, [`Path escapes plugin directory: ${raw} (hooks)`]);
+  });
+}
+
+test("HSRC-02 / D-14: refuses a manifest path through a symbolic link, even one that stays inside the plugin", async (t) => {
+  // arrange
+  const pluginRoot = await mkdtemp(path.join(os.tmpdir(), "hooks-composition-link-"));
+  t.after(() => rm(pluginRoot, { recursive: true, force: true }));
+  await writeFile(path.join(pluginRoot, "real.json"), wrapped({ Stop: [commandGroup("echo r")] }));
+  await symlink(path.join(pluginRoot, "real.json"), path.join(pluginRoot, "link.json"));
+  const files = fileTree({
+    [path.join(pluginRoot, "link.json")]: wrapped({ Stop: [commandGroup("echo r")] }),
+  });
+
+  // act
+  const composed = await composeHooks(
+    { pluginRoot, pluginName: "alpha", entry: {}, manifest: { hooks: "./link.json" } },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(composed, {
+    ok: false,
+    note: "malformed hooks.json: Path escapes plugin directory: ./link.json (hooks)",
+  });
+  assert.deepStrictEqual(files.reads, []);
+});
+
+for (const { description, nodes } of [
+  { description: "a missing file", nodes: {} },
+  { description: "a directory", nodes: { [EXTRA_FILE]: "dir" } },
+]) {
+  test(`HSRC-02: refuses a manifest path that names ${description}`, async () => {
+    // arrange
+    const files = fileTree(nodes);
+
+    // act
+    const composed = await composeHooks(
+      {
+        pluginRoot: PLUGIN_ROOT,
+        pluginName: "alpha",
+        entry: {},
+        manifest: { hooks: "./extra.json" },
+      },
+      files,
+    );
+
+    // assert
+    assert.deepStrictEqual(composed, {
+      ok: false,
+      note: "malformed hooks.json: Path not found: ./extra.json (hooks)",
+    });
+    assert.deepStrictEqual(files.reads, []);
+  });
+}
+
+for (const raw of ["./hooks/hooks.json", "hooks/../hooks/hooks.json"]) {
+  test(`D-CF5-27: skips the manifest path ${raw}, which names hooks/hooks.json, with a debug line`, async () => {
+    // arrange
+    const files = fileTree({ [STANDARD_FILE]: wrapped({ Stop: [commandGroup("echo f")] }) });
+
+    // act
+    const composed = await composeHooks(
+      { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: { hooks: [raw] } },
+      files,
+    );
+
+    // assert
+    assert.deepStrictEqual(composed, {
+      ok: true,
+      value: { Stop: [commandGroup("echo f")] },
+      dropped: [],
+      mismatched: [],
+      declaredEvents: ["Stop"],
+      declaresModule: false,
+      namedFiles: [],
+    });
+    assert.deepStrictEqual(files.reads, [STANDARD_FILE]);
+    assert.deepStrictEqual(files.debugLines, [
+      `Hooks file ${raw} in the manifest of plugin alpha names the standard hooks/hooks.json, which loads on its own; loaded once`,
+    ]);
+  });
+}
+
+test("HSRC-02: loads a file that the manifest names twice once, with a debug line", async () => {
+  // arrange
+  const files = fileTree({ [EXTRA_FILE]: wrapped({ Stop: [commandGroup("echo x")] }) });
+
+  // act
+  const composed = await composeHooks(
+    {
+      pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
+      entry: {},
+      manifest: { hooks: ["./extra.json", "extra.json"] },
+    },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(composed, {
+    ok: true,
+    value: { Stop: [commandGroup("echo x")] },
+    dropped: [],
+    mismatched: [],
+    declaredEvents: ["Stop"],
+    declaresModule: false,
+    namedFiles: ["extra.json"],
+  });
+  assert.deepStrictEqual(files.reads, [EXTRA_FILE]);
+  assert.deepStrictEqual(files.debugLines, [
+    `Duplicate hooks file detected: extra.json resolves to already-loaded file ${EXTRA_FILE}; manifest.hooks lists it more than once.`,
+  ]);
+});
+
+test("HSRC-02: tells two spellings that differ in case apart", async () => {
+  // arrange
+  const upperFile = path.join(PLUGIN_ROOT, "EXTRA.json");
+  const files = fileTree({
+    [EXTRA_FILE]: wrapped({ Stop: [commandGroup("echo x")] }),
+    [upperFile]: wrapped({ Stop: [commandGroup("echo u")] }),
+  });
+
+  // act
+  const composed = await composeHooks(
+    {
+      pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
+      entry: {},
+      manifest: { hooks: ["./extra.json", "./EXTRA.json"] },
+    },
+    files,
+  );
+
+  // assert
+  assert.ok(composed.ok);
+  assert.deepStrictEqual(composed.namedFiles, ["extra.json", "EXTRA.json"]);
+  assert.deepStrictEqual(files.reads, [EXTRA_FILE, upperFile]);
+});
+
+for (const { description, text, reason } of [
+  { description: "is not valid JSON", text: "not-json", reason: jsonErrorMessage("not-json") },
+  {
+    description: "is a bare event map",
+    text: JSON.stringify({ Stop: [commandGroup("echo x")] }),
+    reason:
+      "hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both",
+  },
+  {
+    description: "is an empty object",
+    text: "{}",
+    reason:
+      "hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both",
+  },
+  {
+    description: "is an array",
+    text: "[]",
+    reason: "Invalid input: expected object, received array",
+  },
+  {
+    description: "fails the hook schema",
+    text: JSON.stringify({ hooks: { Stop: "not-an-array" } }),
+    reason: "hooks.json failed schema validation: /Stop: must be array",
+  },
+]) {
+  test(`D-RG2-02: refuses the plugin when a named file ${description}`, async () => {
+    // arrange
+    const files = fileTree({
+      [STANDARD_FILE]: wrapped({ Stop: [commandGroup("echo f")] }),
+      [EXTRA_FILE]: text,
+    });
+
+    // act
+    const composed = await composeHooks(
+      {
+        pluginRoot: PLUGIN_ROOT,
+        pluginName: "alpha",
+        entry: {},
+        manifest: { hooks: "./extra.json" },
+      },
+      files,
+    );
+
+    // assert
+    assert.deepStrictEqual(composed, { ok: false, note: `malformed hooks.json: ${reason}` });
+    assert.deepStrictEqual(files.debugLines, [reason]);
+  });
+}
+
+test("HSRC-02: a named file of an empty hooks wrapper adds nothing", async () => {
+  // arrange
+  const files = fileTree({ [EXTRA_FILE]: JSON.stringify({ hooks: {}, description: "d" }) });
+
+  // act
+  const composed = await composeHooks(
+    {
+      pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
+      entry: {},
+      manifest: { hooks: "./extra.json" },
+    },
     files,
   );
 
@@ -263,8 +560,55 @@ test("reads no hooks file that a manifest path names", async () => {
     mismatched: [],
     declaredEvents: [],
     declaresModule: false,
+    namedFiles: ["extra.json"],
   });
-  assert.deepStrictEqual(files.reads, []);
+});
+
+test("HSRC-02: reports a hooks module that a named file declares", async () => {
+  // arrange
+  const files = fileTree({ [EXTRA_FILE]: JSON.stringify({ modules: ["./register.ts"] }) });
+
+  // act
+  const composed = await composeHooks(
+    {
+      pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
+      entry: {},
+      manifest: { hooks: "./extra.json" },
+    },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(composed, {
+    ok: true,
+    value: {},
+    dropped: [],
+    mismatched: [],
+    declaredEvents: [],
+    declaresModule: true,
+    namedFiles: ["extra.json"],
+  });
+});
+
+test("propagates a read failure of a named file unchanged", async () => {
+  // arrange
+  const readError = Object.assign(new Error("denied"), { code: "EACCES" });
+  const files = fileTree({ [EXTRA_FILE]: readError });
+
+  // act & assert
+  await assert.rejects(
+    composeHooks(
+      {
+        pluginRoot: PLUGIN_ROOT,
+        pluginName: "alpha",
+        entry: {},
+        manifest: { hooks: "./extra.json" },
+      },
+      files,
+    ),
+    (error: unknown) => error === readError,
+  );
 });
 
 test("reads no hooks that the marketplace entry declares", async () => {
@@ -275,6 +619,7 @@ test("reads no hooks that the marketplace entry declares", async () => {
   const composed = await composeHooks(
     {
       pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
       entry: { hooks: { Stop: [commandGroup("echo entry")] } },
       manifest: null,
     },
@@ -289,6 +634,7 @@ test("reads no hooks that the marketplace entry declares", async () => {
     mismatched: [],
     declaredEvents: [],
     declaresModule: false,
+    namedFiles: [],
   });
 });
 
@@ -302,6 +648,7 @@ test("partitions the composed map once, so an inline drop and a mismatch are rep
   const composed = await composeHooks(
     {
       pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
       entry: {},
       manifest: {
         hooks: {
@@ -321,6 +668,7 @@ test("partitions the composed map once, so an inline drop and a mismatch are rep
     mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
     declaredEvents: ["UserPromptSubmit", "Notification", "SessionStart"],
     declaresModule: false,
+    namedFiles: [],
   });
 });
 
@@ -330,7 +678,7 @@ test("reports a hooks module that hooks/hooks.json declares", async () => {
 
   // act
   const composed = await composeHooks(
-    { pluginRoot: PLUGIN_ROOT, entry: {}, manifest: null },
+    { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: null },
     files,
   );
 
@@ -342,6 +690,7 @@ test("reports a hooks module that hooks/hooks.json declares", async () => {
     mismatched: [],
     declaredEvents: [],
     declaresModule: true,
+    namedFiles: [],
   });
 });
 
@@ -354,7 +703,7 @@ test("T-02-01: keeps an author __proto__ event an own key that drops as an unkno
 
   // act
   const composed = await composeHooks(
-    { pluginRoot: PLUGIN_ROOT, entry: {}, manifest: { hooks } },
+    { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: { hooks } },
     files,
   );
 
@@ -366,6 +715,7 @@ test("T-02-01: keeps an author __proto__ event an own key that drops as an unkno
     mismatched: [],
     declaredEvents: ["__proto__", "Stop"],
     declaresModule: false,
+    namedFiles: [],
   });
   assert.ok(composed.ok);
   assert.strictEqual(Object.getPrototypeOf(composed.value), Object.prototype);
@@ -381,6 +731,7 @@ test("HSRC-05: lists the declared events in composed order, without a blank key 
   const composed = await composeHooks(
     {
       pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
       entry: {},
       manifest: {
         hooks: {
@@ -403,6 +754,7 @@ test("HSRC-05: lists the declared events in composed order, without a blank key 
     mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
     declaredEvents: ["Notification", "SessionStart"],
     declaresModule: false,
+    namedFiles: [],
   });
 });
 
@@ -416,6 +768,7 @@ test("D-RG2-02: refuses the plugin when an inline element fails the hook schema"
   const composed = await composeHooks(
     {
       pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
       entry: {},
       manifest: { hooks: [{ Stop: [commandGroup("echo a1")] }, { SessionStart: "not-an-array" }] },
     },
@@ -440,6 +793,7 @@ test("D-RG2-02: refuses the plugin when hooks/hooks.json is not valid JSON", asy
   const composed = await composeHooks(
     {
       pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
       entry: {},
       manifest: { hooks: { Stop: [commandGroup("echo inline")] } },
     },
@@ -462,7 +816,7 @@ test("D-RG2-02: refuses the plugin when hooks/hooks.json fails the hook schema",
 
   // act
   const composed = await composeHooks(
-    { pluginRoot: PLUGIN_ROOT, entry: {}, manifest: null },
+    { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: null },
     files,
   );
 
@@ -483,7 +837,10 @@ test("propagates a read failure of hooks/hooks.json unchanged", async () => {
 
   // act & assert
   await assert.rejects(
-    composeHooks({ pluginRoot: PLUGIN_ROOT, entry: {}, manifest: null }, files),
+    composeHooks(
+      { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: null },
+      files,
+    ),
     (error: unknown) => error === readError,
   );
 });

@@ -159,7 +159,7 @@ Feature: Plugin install dependencies
       | tools            | project           | lib@tools | lib@tools | failed |                   | project | Plugin "lib" is not installable: unsupported mcp | false           |       |                  |
     Then the project scope has no installed plugins
 
-  Scenario: Installing a plugin names unsupported hooks in the refusal to move an installed dependency to a version whose manifest declares hooks
+  Scenario: Installing a plugin names the refusal to move an installed dependency to a version whose manifest names a missing hooks file
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with dependencies:
       | name | version | dependencies |
@@ -181,9 +181,9 @@ Feature: Plugin install dependencies
       | needs reload | false                               |
       | summary      | Some plugin operations have failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id        | name      | status | reasons                             | scope   | version | cause chain                                                                                                                                                                                                                          | cause truncated | leaks | rollback partial |
-      | tools            | project           | app@tools | app       | failed | dependency failed                   | project |         |                                                                                                                                                                                                                                      |                 |       |                  |
-      | tools            | project           | lib@tools | lib@tools | failed | already installed, version conflict | project | 1.0.0   | Dependency "lib@tools" is installed at version 1.0.0, which does not satisfy ^2.0.0, and cannot move: Plugin "lib" is no longer installable: unsupported hooks. To look for a version in range, run /claude:plugin update lib@tools. | false           |       |                  |
+      | marketplace name | marketplace scope | id        | name      | status | reasons                             | scope   | version | cause chain                                                                                                                                                                                                                                                                         | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools | app       | failed | dependency failed                   | project |         |                                                                                                                                                                                                                                                                                     |                 |       |                  |
+      | tools            | project           | lib@tools | lib@tools | failed | already installed, version conflict | project | 1.0.0   | Dependency "lib@tools" is installed at version 1.0.0, which does not satisfy ^2.0.0, and cannot move: Plugin "lib" is no longer installable: malformed hooks.json: Path not found: ./extra/hooks.json (hooks). To look for a version in range, run /claude:plugin update lib@tools. | false           |       |                  |
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | lib@tools | 1.0.0   | true    |

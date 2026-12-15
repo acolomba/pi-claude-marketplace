@@ -197,6 +197,7 @@ function materializableFields(
     ...(partial.hooksDeclaredEvents !== undefined && {
       hooksDeclaredEvents: partial.hooksDeclaredEvents,
     }),
+    ...(partial.hooksNamedFiles !== undefined && { hooksNamedFiles: partial.hooksNamedFiles }),
     ...(partial.declaredUserConfig !== undefined && {
       declaredUserConfig: partial.declaredUserConfig,
     }),
@@ -902,11 +903,12 @@ async function runStructuralStages(args: {
       { entry, manifest, pluginRoot, resolution: partial },
       { statKind: statKindOf(ctx), readFileText: readFileTextOf(ctx) },
     ),
-    // Step 8b (HOOK-01 / D-57-04, HSRC-01): compose `<pluginRoot>/hooks/hooks.json`
-    // and the inline elements of the manifest `hooks` field, and either add
+    // Step 8b (HOOK-01 / D-57-04, HSRC-01, HSRC-02): compose
+    // `<pluginRoot>/hooks/hooks.json` and each element of the manifest `hooks`
+    // field (an inline object or the file a path names), and either add
     // `hooks` to supported (parse OK) or flip installable=false with the
-    // parse-failure detail. Hooks files that the entry or manifest `hooks`
-    // field names are read only for a hooks module.
+    // parse-failure detail. Hooks files that the entry names are read only
+    // for a hooks module.
     await resolveHooks(
       { pluginRoot, entry, manifest, resolution: partial },
       { statKind: statKindOf(ctx), readFileText: readFileTextOf(ctx) },
