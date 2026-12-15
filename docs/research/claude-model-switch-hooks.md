@@ -245,7 +245,7 @@ No scenario of this extension pins an item of this list.
 - Whether Claude Code waits again, for the request after the one that went without the text. This extension does not wait again: only the first run start after a switch waits, at most 5 seconds, and the text goes with the first run that starts after the hooks end (research assumption A4).
 - The order of the `PostModelSwitch` text and the `UserPromptSubmit` context in one request. This extension puts the `PostModelSwitch` part first (research assumption A2).
 - Whether a request that an `asyncRewake` hook starts carries a waiting `PostModelSwitch` text. In this extension it does not, and the text waits for the next prompt (research assumption A3).
-- Which model's cache data the cost fields read. This extension reads `cache_ttl` and the write estimate from `to_model`, and `prompt_cache_warm` from `from_model` (research assumption A8).
+- Which model's cache data the cost fields read. This extension reads `cache_ttl` and the write estimate from `to_model`, and `prompt_cache_warm` from `from_model` (research assumption A8). Probe 7 sent `prompt_cache_warm: true` on a resume, but the probe did not record which model answered last, so which model's cache that field means is not settled.
 - The full canonical-name algorithm and the full table of names in 2.1.346. The rule of section 3 is inferred from 289 ids, and the fold of an id outside them is a guess.
 - The order of several values from one switch. Observed: not the order of declaration. Not proven: the order in which the hooks end.
 - `agent` and `mcp_tool` hooks on the event, and a hook's own `async: true`.
