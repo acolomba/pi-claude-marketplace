@@ -56,7 +56,7 @@ Send one JSON object per line. Each command returns one JSON response with `ok` 
 
 `screen` returns the current rows, dimensions, and zero-based cursor position. The cursor column can equal the width when a terminal wrap is pending. `wait` looks for a substring on the current screen, with a 20-second deadline. It never matches old scrollback. Wait for a loaded row instead of a title that also appears while loading. Use a distinctive focus string: `"→ Project "` also matches `→ Project local`, so it cannot distinguish those scope choices.
 
-`type` and `key` return after sending input. Follow them with a state wait before capturing. `resize` waits for PTY acknowledgement and parsed output; follow it with the screen condition relevant to the journey. The lower-level TypeScript API accepts screen predicates. `features/lib/plugin-picker.ts` supplies helpers for choosing an exact label in today's browser.
+`type` and `key` return after sending input. Follow them with a state wait before capturing. `resize` returns on PTY acknowledgement; that does not mean the application has redrawn. Before inspecting or capturing, wait for a distinctive screen state that was not already visible and proves the requested transition. The lower-level TypeScript API accepts screen predicates. `features/lib/plugin-picker.ts` supplies helpers for choosing an exact label in today's browser.
 
 `stop`, stdin EOF, SIGINT, and SIGTERM release the session. The fixture directories are removed, so inspect installed files before stopping. Captures remain in the output directory.
 

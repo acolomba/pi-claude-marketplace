@@ -45,10 +45,17 @@ async function verify(theme) {
     await choosePickerRow(tui, "inspection-tools [project]");
     await capture("plugins-120x40");
     await tui.resize(80, 24);
+    tui.typeText("\u001b[B");
     await tui.waitForScreen(
-      (lines) => lines.some((line) => line === "─".repeat(80)),
+      (lines) => lines.some((line) => line.startsWith("→ [available] lint  ")),
       20_000,
-      "80-column redraw",
+      "lint focused after resize",
+    );
+    tui.typeText("\u001b[A");
+    await tui.waitForScreen(
+      (lines) => lines.some((line) => line.startsWith("→ [available] formatter-with-a-l  ")),
+      20_000,
+      "formatter focused after resize",
     );
     await capture("plugins-80x24");
     tui.typeText("\u001b[B");

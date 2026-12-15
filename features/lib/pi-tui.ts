@@ -179,7 +179,6 @@ export class PiTuiSession {
   private readonly readyText: string;
   private readonly screen: TuiScreen;
   private output = "";
-  private parsedOutput = 0;
   private bridgeOutput = "";
   private bridgeReady = false;
   private exited = false;
@@ -202,7 +201,6 @@ export class PiTuiSession {
     child.stdout.on("data", (chunk: string) => {
       this.output += chunk;
       void this.screen.write(chunk).then(() => {
-        this.parsedOutput += chunk.length;
         this.changed();
       });
     });
@@ -291,7 +289,7 @@ export class PiTuiSession {
     return this.screen.lines();
   }
 
-  /** Resizes the emulator and PTY, then waits for acknowledgement and parsed output. */
+  /** Resizes the emulator and waits for PTY acknowledgement, not an application redraw. */
   async resize(columns: number, rows: number): Promise<void> {
     validateTuiSize(columns, rows);
     const current = await this.screen.snapshot();
@@ -301,14 +299,11 @@ export class PiTuiSession {
 
     await this.screen.resize(columns, rows);
     const mark = this.bridgeOutput.length;
-    const outputMark = this.output.length;
     this.child.stdin.write(`${JSON.stringify({ type: "resize", columns, rows })}\n`);
     await this.waitFor(
-      () =>
-        this.bridgeOutput.slice(mark).includes(`PI_TUI_PTY_RESIZED ${columns} ${rows}`) &&
-        this.parsedOutput > outputMark,
+      () => this.bridgeOutput.slice(mark).includes(`PI_TUI_PTY_RESIZED ${columns} ${rows}`),
       DEFAULT_READY_MS,
-      "PTY resize acknowledgement and redraw",
+      "PTY resize acknowledgement",
     );
   }
 
