@@ -378,4 +378,15 @@ describe("matcherMatchesNoModelName", () => {
       assert.strictEqual(matchesNone, expected);
     });
   }
+
+  test("D-RG3-02: answers false for a pattern whose test of the names passes the time limit", () => {
+    // arrange
+    const backtracking = "(.*.*)*X";
+
+    // act
+    const matchesNone = matcherMatchesNoModelName(backtracking);
+
+    // assert
+    assert.strictEqual(matchesNone, false);
+  });
 });

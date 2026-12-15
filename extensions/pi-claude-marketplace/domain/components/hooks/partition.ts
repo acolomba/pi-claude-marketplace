@@ -44,7 +44,6 @@ export interface HooksPartition {
   readonly supported: HooksConfig;
   readonly dropped: readonly DroppedHook[];
   readonly mismatched: readonly MismatchedHook[];
-  readonly matcherMismatched: readonly MatcherMismatchedHook[];
 }
 
 type MatcherCondition = Extract<DroppedHook, { kind: "group" }>["cond"];
@@ -152,31 +151,11 @@ function dropUnusableGroup(
   }
 }
 
-function isModelNameEvent(event: BucketAEvent): event is MatcherMismatchedHook["event"] {
-  return MATCHER_RULES[event] === "model-name";
-}
-
-// D-RG3-02: the group is staged as it is; each of its running handlers is
-// recorded, so a prompt handler under the same matcher is not.
-function recordMatcherMismatches(
-  event: BucketAEvent,
-  matcher: string,
-  group: HooksConfig[string][number],
-  matcherMismatched: MatcherMismatchedHook[],
-): void {
-  if (!isModelNameEvent(event) || !matcherMatchesNoModelName(matcher)) {
-    return;
-  }
-
-  matcherMismatched.push(...group.hooks.map(() => ({ event, matcher })));
-}
-
 function partitionGroups(
   event: BucketAEvent,
   groups: HooksConfig[string],
   dropped: DroppedHook[],
   mismatched: MismatchedHook[],
-  matcherMismatched: MatcherMismatchedHook[],
 ): HooksConfig[string] {
   const supportedGroups: HooksConfig[string] = [];
   for (const group of groups) {
@@ -189,7 +168,6 @@ function partitionGroups(
 
     const supportedGroup = partitionHandlers(event, matcher, group, dropped, mismatched);
     if (supportedGroup !== undefined) {
-      recordMatcherMismatches(event, matcher, supportedGroup, matcherMismatched);
       supportedGroups.push(supportedGroup);
     }
   }
@@ -199,15 +177,13 @@ function partitionGroups(
 
 /**
  * Separate the hook declarations that run from the dropped ones and from the
- * handlers whose type Claude Code does not run on their event (HTYP-01). The
- * running handlers under a PostModelSwitch matcher that matches no Claude Code
- * model name are also listed (HEVT-02).
+ * handlers whose type Claude Code does not run on their event (HTYP-01). It
+ * tests no plugin pattern, so a bridge load never runs one.
  */
 export function partitionHooks(config: HooksConfig): HooksPartition {
   const supported: Record<string, HooksConfig[string]> = {};
   const dropped: DroppedHook[] = [];
   const mismatched: MismatchedHook[] = [];
-  const matcherMismatched: MatcherMismatchedHook[] = [];
 
   for (const [eventName, groups] of Object.entries(config)) {
     if (!BUCKET_A_MEMBERS.has(eventName)) {
@@ -216,11 +192,40 @@ export function partitionHooks(config: HooksConfig): HooksPartition {
     }
 
     const event = eventName as BucketAEvent;
-    const supportedGroups = partitionGroups(event, groups, dropped, mismatched, matcherMismatched);
+    const supportedGroups = partitionGroups(event, groups, dropped, mismatched);
     if (supportedGroups.length > 0) {
       supported[event] = supportedGroups;
     }
   }
 
-  return { supported, dropped, mismatched, matcherMismatched };
+  return { supported, dropped, mismatched };
+}
+
+function isModelNameEvent(event: BucketAEvent): event is MatcherMismatchedHook["event"] {
+  return MATCHER_RULES[event] === "model-name";
+}
+
+/**
+ * HEVT-02 / D-RG3-02: each handler of `supported`, the running hooks of a
+ * partition, that runs under a PostModelSwitch matcher that matches no Claude
+ * Code model name, in declaration order. A prompt handler under the same
+ * matcher is not running, so it is not listed.
+ */
+export function matcherMismatchedHooks(supported: HooksConfig): readonly MatcherMismatchedHook[] {
+  const matcherMismatched: MatcherMismatchedHook[] = [];
+  for (const [eventName, groups] of Object.entries(supported)) {
+    const event = eventName as BucketAEvent;
+    if (!isModelNameEvent(event)) {
+      continue;
+    }
+
+    for (const group of groups) {
+      const matcher = group.matcher ?? "";
+      if (matcherMatchesNoModelName(matcher)) {
+        matcherMismatched.push(...group.hooks.map(() => ({ event, matcher })));
+      }
+    }
+  }
+
+  return matcherMismatched;
 }

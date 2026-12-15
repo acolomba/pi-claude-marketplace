@@ -55,7 +55,6 @@ import {
   partitionHooks,
   type DroppedHook,
   type HooksPartition,
-  type MatcherMismatchedHook,
   type MismatchedHook,
 } from "./hooks/partition.ts";
 import { HOOKS_VALIDATOR, type HookHandlerEntry, type HooksConfig } from "./hooks/schema.ts";
@@ -242,10 +241,9 @@ function ifPredicateMapKey(
  * supported subset and `dropped` enumerates the skipped events / groups /
  * handlers; degradable supportability failures do not fail the parse.
  * `mismatched` lists the handlers whose type Claude Code does not run on their
- * event (HTYP-01, D-RG1-02); `value` leaves them out too. `matcherMismatched`
- * lists the running handlers under a PostModelSwitch matcher that matches no
- * Claude Code model name (HEVT-02); `value` keeps them. The failure arm is reserved for structural defects: invalid JSON and schema
- * validation failures. `declaresModule` is `true` when the file
+ * event (HTYP-01, D-RG1-02); `value` leaves them out too. The failure arm is
+ * reserved for structural defects: invalid JSON and schema validation
+ * failures. `declaresModule` is `true` when the file
  * declares a hooks module in a non-empty `modules` array.
  * Generic in `P` so the bridge layer's concrete `IfPredicate` discriminated
  * union flows out typed correctly.
@@ -256,7 +254,6 @@ export type HookConfigParseResult<P> =
       value: HooksConfig;
       dropped: readonly DroppedHook[];
       mismatched: readonly MismatchedHook[];
-      matcherMismatched: readonly MatcherMismatchedHook[];
       ifPredicates: CompiledIfPredicateMap<P>;
       declaresModule: boolean;
     }
@@ -436,7 +433,6 @@ export function parseHooksConfig<P>(
     value: partition.supported,
     dropped: partition.dropped,
     mismatched: partition.mismatched,
-    matcherMismatched: partition.matcherMismatched,
     ifPredicates,
     declaresModule,
   };

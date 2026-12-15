@@ -24,7 +24,7 @@ import path from "node:path";
 import { errorMessage } from "../shared/errors.ts";
 
 import { resolveContainedComponentPath } from "./component-paths.ts";
-import { partitionHooks } from "./components/hooks/partition.ts";
+import { matcherMismatchedHooks, partitionHooks } from "./components/hooks/partition.ts";
 import {
   parseHooksValue,
   type DroppedHook,
@@ -419,7 +419,7 @@ export async function composeHooks(
     value: partition.supported,
     dropped: partition.dropped,
     mismatched: partition.mismatched,
-    matcherMismatched: partition.matcherMismatched,
+    matcherMismatched: matcherMismatchedHooks(partition.supported),
     declaredEvents: declaredEventsOf(composed),
     declaresModule: sources.some((source) => source.declaresModule),
     namedFiles: manifest.namedFiles,

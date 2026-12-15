@@ -11,6 +11,8 @@
 // names, the first in the table's order wins, which is a family order and
 // not the order in the id.
 
+import { Script } from "node:vm";
+
 import { matcherFiresOnCommandName, parseNameMatcher } from "./matcher.ts";
 
 /**
@@ -128,12 +130,41 @@ export function canonicalModelName(modelId: string): string | undefined {
   return winner.name;
 }
 
+// The time that the test of one plugin pattern against the names may take.
+const PATTERN_TEST_LIMIT_MS = 100;
+
+// Answers whether the pattern `source` selects none of `names`.
+const SELECTS_NO_NAME = new Script("!names.some((name) => new RegExp(source).test(name))");
+
+// Whether the regular expression `source` selects no name of the table. A
+// pattern of a plugin can backtrack without end, so it runs in a context of
+// its own under a time limit. When the limit passes, the answer is unknown,
+// and unknown is not a proved mismatch.
+function patternSelectsNoName(source: string): boolean {
+  try {
+    return (
+      SELECTS_NO_NAME.runInNewContext(
+        { source, names: CLAUDE_MODEL_NAMES.map((entry) => entry.name) },
+        { timeout: PATTERN_TEST_LIMIT_MS },
+      ) === true
+    );
+  } catch {
+    // The script can only fail by passing the time limit.
+    return false;
+  }
+}
+
 /**
  * D-RG3-02: a PostModelSwitch matcher that selects no name of the table, so
  * its hook runs only for a model that Claude Code has no name for. A pattern
- * that does not compile selects no name.
+ * that does not compile selects no name. A regular expression whose test of
+ * the names passes a time limit is not reported.
  */
 export function matcherMatchesNoModelName(rawMatcher: string): boolean {
   const matcher = parseNameMatcher(rawMatcher);
+  if (matcher.kind === "regex") {
+    return patternSelectsNoName(matcher.pattern.source);
+  }
+
   return !CLAUDE_MODEL_NAMES.some((entry) => matcherFiresOnCommandName(matcher, entry.name));
 }

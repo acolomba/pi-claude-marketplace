@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { partitionHooks } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/partition.ts";
+import {
+  matcherMismatchedHooks,
+  partitionHooks,
+} from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/partition.ts";
 
 describe("partitionHooks", () => {
   test("returns an empty partition for an empty configuration", () => {
@@ -16,7 +19,6 @@ describe("partitionHooks", () => {
       supported: {},
       dropped: [],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -44,7 +46,6 @@ describe("partitionHooks", () => {
       },
       dropped: [],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -64,7 +65,6 @@ describe("partitionHooks", () => {
       },
       dropped: [],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -83,7 +83,6 @@ describe("partitionHooks", () => {
       supported: { PreToolUse: groups },
       dropped: [],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -119,7 +118,6 @@ describe("partitionHooks", () => {
         },
       ],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -145,7 +143,6 @@ describe("partitionHooks", () => {
       },
       dropped: [],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -163,7 +160,6 @@ describe("partitionHooks", () => {
       supported: {},
       dropped: [{ kind: "event", event: "Notification" }],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -183,7 +179,6 @@ describe("partitionHooks", () => {
       },
       dropped: [],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -209,7 +204,6 @@ describe("partitionHooks", () => {
       supported: config,
       dropped: [],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -235,7 +229,6 @@ describe("partitionHooks", () => {
       },
       dropped: [],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -270,7 +263,6 @@ describe("partitionHooks", () => {
       },
       dropped: [{ kind: "group", event: "UserPromptExpansion", matcher: "[", cond: "regex" }],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -293,39 +285,10 @@ describe("partitionHooks", () => {
       supported: { PostModelSwitch: groups },
       dropped: [],
       mismatched: [],
-      matcherMismatched: [
-        { event: "PostModelSwitch", matcher: "opus, sonnet" },
-        { event: "PostModelSwitch", matcher: "[" },
-      ],
     });
   });
 
-  test("HEVT-02: lists each running handler under a never-matching PostModelSwitch matcher in declaration order", () => {
-    // arrange
-    const groups = [
-      {
-        matcher: "opus",
-        hooks: [
-          { type: "command", command: "first" },
-          { type: "command", command: "second" },
-        ],
-      },
-      { matcher: "claude-opus-4-6", hooks: [{ type: "command", command: "named" }] },
-      { matcher: "gpt-5.*", hooks: [{ type: "command", command: "other" }] },
-    ];
-
-    // act
-    const partition = partitionHooks({ PostModelSwitch: groups });
-
-    // assert
-    assert.deepStrictEqual(partition.matcherMismatched, [
-      { event: "PostModelSwitch", matcher: "opus" },
-      { event: "PostModelSwitch", matcher: "opus" },
-      { event: "PostModelSwitch", matcher: "gpt-5.*" },
-    ]);
-  });
-
-  test("HEVT-02: a prompt handler under a never-matching PostModelSwitch matcher is only a type mismatch", () => {
+  test("HEVT-02: a prompt handler under a never-matching PostModelSwitch matcher is a type mismatch", () => {
     // arrange
     const config = {
       PostModelSwitch: [
@@ -341,21 +304,7 @@ describe("partitionHooks", () => {
       supported: {},
       dropped: [],
       mismatched: [{ event: "PostModelSwitch", matcher: "opus", handlerType: "prompt" }],
-      matcherMismatched: [],
     });
-  });
-
-  test("HEVT-02: a name matcher on another event is never a matcher mismatch", () => {
-    // arrange
-    const config = {
-      UserPromptExpansion: [{ matcher: "opus", hooks: [{ type: "command", command: "expand" }] }],
-    };
-
-    // act
-    const partition = partitionHooks(config);
-
-    // assert
-    assert.deepStrictEqual(partition.matcherMismatched, []);
   });
 
   test("keeps a closed-set value and drops values outside the set", () => {
@@ -385,7 +334,6 @@ describe("partitionHooks", () => {
         { kind: "group", event: "StopFailure", matcher: "network_error", cond: "closed-set" },
       ],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -410,12 +358,11 @@ describe("partitionHooks", () => {
   ] as const) {
     const group = { matcher, hooks: [{ type: "command", command: "observe" }] };
     const expected = kept
-      ? { supported: { [event]: [group] }, dropped: [], mismatched: [], matcherMismatched: [] }
+      ? { supported: { [event]: [group] }, dropped: [], mismatched: [] }
       : {
           supported: {},
           dropped: [{ kind: "group", event, matcher, cond: "closed-set" }],
           mismatched: [],
-          matcherMismatched: [],
         };
 
     test(`partitions the ${event} list matcher ${JSON.stringify(matcher)} as ${kept ? "kept" : "dropped"} (D-BG-302, CLOSEDLIST-01)`, () => {
@@ -455,7 +402,6 @@ describe("partitionHooks", () => {
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "prompt" },
       ],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -492,7 +438,6 @@ describe("partitionHooks", () => {
       },
       dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "http" }],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -530,7 +475,6 @@ describe("partitionHooks", () => {
       },
       dropped: [],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -573,7 +517,6 @@ describe("partitionHooks", () => {
         { kind: "group", event: "SessionStart", matcher: "bogus", cond: "closed-set" },
       ],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -598,7 +541,6 @@ describe("partitionHooks", () => {
       supported: { SessionStart: [{ hooks: [{ type: "command", command: "start" }] }] },
       dropped: [],
       mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
-      matcherMismatched: [],
     });
   });
 
@@ -616,7 +558,6 @@ describe("partitionHooks", () => {
       supported: {},
       dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "http" }],
       mismatched: [],
-      matcherMismatched: [],
     });
   });
 
@@ -655,7 +596,6 @@ describe("partitionHooks", () => {
         { event: "SessionStart", matcher: "startup", handlerType: "prompt" },
         { event: "SessionStart", matcher: "startup", handlerType: "agent" },
       ],
-      matcherMismatched: [],
     });
   });
 
@@ -684,7 +624,6 @@ describe("partitionHooks", () => {
         { event: "PreCompact", matcher: "nightly", handlerType: "prompt" },
         { event: "PreCompact", matcher: "nightly", handlerType: "agent" },
       ],
-      matcherMismatched: [],
     });
   });
 
@@ -714,7 +653,6 @@ describe("partitionHooks", () => {
         { event: "PreCompact", matcher: "nightly", handlerType: "prompt" },
         { event: "PreCompact", matcher: "nightly", handlerType: "agent" },
       ],
-      matcherMismatched: [],
     });
   });
 
@@ -742,7 +680,6 @@ describe("partitionHooks", () => {
       },
       dropped: [],
       mismatched: [{ event: "PreCompact", matcher: "manual", handlerType: "prompt" }],
-      matcherMismatched: [],
     });
   });
 
@@ -758,7 +695,71 @@ describe("partitionHooks", () => {
       supported: {},
       dropped: [{ kind: "group", event: "PreCompact", matcher: "nightly", cond: "closed-set" }],
       mismatched: [],
-      matcherMismatched: [],
     });
+  });
+});
+
+describe("matcherMismatchedHooks", () => {
+  test("D-RG3-02: lists each handler under a PostModelSwitch matcher that matches no model name", () => {
+    // arrange
+    const config = {
+      PostModelSwitch: [
+        { matcher: "claude-opus-4-6", hooks: [{ type: "command", command: "exact" }] },
+        { matcher: "opus, sonnet", hooks: [{ type: "command", command: "list" }] },
+        { matcher: "^claude-(opus|sonnet)", hooks: [{ type: "command", command: "regex" }] },
+        { matcher: "[", hooks: [{ type: "command", command: "invalid" }] },
+        { matcher: "*", hooks: [{ type: "command", command: "star" }] },
+        { hooks: [{ type: "command", command: "absent" }] },
+      ],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, [
+      { event: "PostModelSwitch", matcher: "opus, sonnet" },
+      { event: "PostModelSwitch", matcher: "[" },
+    ]);
+  });
+
+  test("HEVT-02: lists each handler under a never-matching PostModelSwitch matcher in declaration order", () => {
+    // arrange
+    const config = {
+      PostModelSwitch: [
+        {
+          matcher: "opus",
+          hooks: [
+            { type: "command", command: "first" },
+            { type: "command", command: "second" },
+          ],
+        },
+        { matcher: "claude-opus-4-6", hooks: [{ type: "command", command: "named" }] },
+        { matcher: "gpt-5.*", hooks: [{ type: "command", command: "other" }] },
+      ],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, [
+      { event: "PostModelSwitch", matcher: "opus" },
+      { event: "PostModelSwitch", matcher: "opus" },
+      { event: "PostModelSwitch", matcher: "gpt-5.*" },
+    ]);
+  });
+
+  test("HEVT-02: a name matcher on another event is never a matcher mismatch", () => {
+    // arrange
+    const config = {
+      UserPromptExpansion: [{ matcher: "opus", hooks: [{ type: "command", command: "expand" }] }],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, []);
   });
 });

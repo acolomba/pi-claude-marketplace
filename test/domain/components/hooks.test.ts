@@ -49,7 +49,6 @@ test("parseHooksConfig accepts an empty bare configuration", () => {
     value: {},
     dropped: [],
     mismatched: [],
-    matcherMismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -68,7 +67,6 @@ test("parseHooksConfig unwraps an empty plugin configuration", () => {
     value: {},
     dropped: [],
     mismatched: [],
-    matcherMismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -87,7 +85,6 @@ test("parseHooksConfig reads a modules-only wrapper as no hooks that declares a 
     value: {},
     dropped: [],
     mismatched: [],
-    matcherMismatched: [],
     ifPredicates: new Map(),
     declaresModule: true,
   });
@@ -113,7 +110,6 @@ test("parseHooksConfig keeps the command hooks beside a declared module", () => 
     },
     dropped: [],
     mismatched: [],
-    matcherMismatched: [],
     ifPredicates: new Map(),
     declaresModule: true,
   });
@@ -132,7 +128,6 @@ test("parseHooksConfig drops an empty modules array as an unsupported event", ()
     value: {},
     dropped: [{ kind: "event", event: "modules" }],
     mismatched: [],
-    matcherMismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -550,7 +545,6 @@ test("parseHooksConfig keeps supported handlers, drops rejected groups and handl
       },
     ],
     mismatched: [],
-    matcherMismatched: [],
     ifPredicates: new Map([
       ["PostToolUse|0|0", { rawIf: "tool == 'Edit'", event: "PostToolUse", cwd: "/projects/p" }],
     ]),
@@ -592,15 +586,14 @@ test("parseHooksConfig skips if compilation when the caller requests only the ve
     },
     dropped: [],
     mismatched: [],
-    matcherMismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
 });
 
-test("HEVT-02: parseHooksConfig returns a never-matching PostModelSwitch matcher and keeps its hook in the value", () => {
+test("D-RG3-02: parseHooksConfig keeps a PostModelSwitch hook in the value and tests no plugin pattern", () => {
   // arrange
-  const group = { matcher: "opus", hooks: [{ type: "command", command: "echo switch" }] };
+  const group = { matcher: "(.*.*)*X", hooks: [{ type: "command", command: "echo switch" }] };
   const raw = JSON.stringify({ hooks: { PostModelSwitch: [group] } });
 
   // act
@@ -612,7 +605,6 @@ test("HEVT-02: parseHooksConfig returns a never-matching PostModelSwitch matcher
     value: { PostModelSwitch: [group] },
     dropped: [],
     mismatched: [],
-    matcherMismatched: [{ event: "PostModelSwitch", matcher: "opus" }],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -637,7 +629,6 @@ test("HTYP-01: parseHooksConfig returns a prompt hook on SessionStart as mismatc
     value: {},
     dropped: [],
     mismatched: [{ event: "SessionStart", matcher: "startup", handlerType: "prompt" }],
-    matcherMismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -744,7 +735,6 @@ test("parseHooksConfig accepts the upstream hookify plugin wrapper", async () =>
     },
     dropped: [],
     mismatched: [],
-    matcherMismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -766,7 +756,6 @@ test("parseHooksConfig drops an unsupported event from the plugin wrapper", asyn
     value: {},
     dropped: [{ kind: "event", event: "Notification" }],
     mismatched: [],
-    matcherMismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -795,7 +784,6 @@ test("parseHooksConfig keeps a supported event while dropping an unsupported sib
     },
     dropped: [{ kind: "event", event: "Notification" }],
     mismatched: [],
-    matcherMismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -830,7 +818,6 @@ test("D-PG6-21: parseHooksConfig keeps a UserPromptExpansion group as supported"
     },
     dropped: [],
     mismatched: [],
-    matcherMismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -859,7 +846,6 @@ test("parseHooksConfig keeps a clean matcher group while dropping an invalid reg
     },
     dropped: [{ kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" }],
     mismatched: [],
-    matcherMismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
@@ -889,7 +875,6 @@ test("parseHooksConfig admits valid regex groups and drops malformed siblings", 
     },
     dropped: [{ kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" }],
     mismatched: [],
-    matcherMismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
   });
