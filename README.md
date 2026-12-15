@@ -442,7 +442,7 @@ Filter the list by plugin status, installed, available for installation, partial
 /claude:plugin list --unavailable
 ```
 
-Search the plugins of every configured marketplace by name or description. A plugin matches when each term is in its name or in its description. To search for a phrase, put it in quotes. The best matches come first.
+Search the plugins of every configured marketplace. A plugin matches when each term is in its name, display name, description, or marketplace name. To search for a phrase, put it in quotes. The best matches come first.
 
 ```text
 /claude:plugin search review

@@ -442,7 +442,7 @@ Filtra la lista por estado del complemento: instalado, disponible para instalaci
 /claude:plugin list --unavailable
 ```
 
-Busca complementos por nombre o descripción en todos los mercados configurados. Un complemento coincide cuando cada término está en su nombre o en su descripción. Para buscar una frase, ponla entre comillas. Las mejores coincidencias aparecen primero.
+Busca complementos en todos los mercados configurados. Un complemento coincide cuando cada término está en su nombre, su nombre para mostrar, su descripción o el nombre de su mercado. Para buscar una frase, ponla entre comillas. Las mejores coincidencias aparecen primero.
 
 ```text
 /claude:plugin search review

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- New `/claude:plugin search <term>...` command lists the plugins whose name or description matches, from every configured marketplace. (#PR)
+- New `/claude:plugin search <term>...` command lists the plugins whose name, display name, description, or marketplace name matches, from every configured marketplace. (#PR)
 
   - Every term must match, and quotes make a phrase one term.
   - The best matches come first, and a search shows up to 20 plugins unless `--limit <n>` sets another number.
