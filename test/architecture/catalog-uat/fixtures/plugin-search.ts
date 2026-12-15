@@ -71,7 +71,8 @@ const BROKEN_CATALOG: SearchBlock = {
   plugins: [],
 };
 // The cut blocks show the default limit's rows, so a change of the default
-// fails them against the catalog prose that names it.
+// changes their rows and tally and fails them against the catalog blocks. No
+// test reads the notes under those blocks, which name the default too.
 const LINT_MATCH_COUNT = 57;
 const LINT_MATCHES = Array.from({ length: DEFAULT_SEARCH_LIMIT }, (_, index) =>
   match("tools", "user", available(`lint-${String(index + 1).padStart(2, "0")}`, "1.0.0")),
