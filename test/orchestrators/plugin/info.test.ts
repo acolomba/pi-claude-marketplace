@@ -12016,6 +12016,41 @@ test("RMV-04 / D-CF5-20: info notes an entry hooks path of an installed plugin t
   });
 });
 
+test("D-NSC-01 / D-CF5-20: info notes an entry hooks path of a warm git plugin with nothing else to install", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const cloneUrl = "https://example.com/entry-hooks";
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [
+          { name: "alpha", source: cloneUrl, version: "1.0.0", hooks: "./extra/hooks.json" },
+        ],
+      },
+    });
+    await seedWarmMirror({ scope: "user", cwd, cloneUrl, pluginJson: { name: "alpha" } });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
+          ENTRY_HOOKS_FORM_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("D-CF5-20: info shows no entry-form note for an inline entry hooks object", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
