@@ -747,6 +747,31 @@ export async function removePublishedPlugin(
 }
 
 /**
+ * Deletes the `.claude-plugin/plugin.json` of the published plugin `plugin`,
+ * which must exist, and returns its path (D-CF6-01). The marketplace entry
+ * then acts as the plugin's manifest. Only a `dir` or `file` publication can
+ * lose the file, because a git or hosted one would need a new revision.
+ */
+export async function removePublishedPluginManifest(
+  published: PublishedMarketplace,
+  plugin: string,
+): Promise<string> {
+  if (published.kind !== "dir" && published.kind !== "file") {
+    throw new Error(`a ${published.kind} publication cannot lose a plugin manifest`);
+  }
+
+  const root = path.resolve(published.root);
+  const file = path.resolve(root, "plugins", plugin, ".claude-plugin", "plugin.json");
+  const relative = path.relative(root, file);
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Error(`refusing to remove ${file} outside the published root ${root}`);
+  }
+
+  await rm(file);
+  return file;
+}
+
+/**
  * Writes `text` to `file` inside the published plugin `plugin`, which must
  * not hold that file yet, and creates the directories above it. It refuses a
  * path outside the publication, and a git publication commits and pushes the

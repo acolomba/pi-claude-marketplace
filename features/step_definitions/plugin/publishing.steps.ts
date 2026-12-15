@@ -67,6 +67,7 @@ import {
   publishReadOnlySkillDirectory,
   readOnlySkillRemovalError,
   removePublishedOutputStyle,
+  removePublishedPluginManifest,
   restoreDirectoryWrites,
   rewritePublishedManifest,
   writePublishedPluginFile,
@@ -519,6 +520,16 @@ Given(
   async function (this: ScenarioWorld, plugin: string, name: string, agent: string) {
     const file = await publishAgent(this.requirePublished(name), plugin, agent);
     assert.strictEqual((await stat(file)).isFile(), true, `${file} is not a file`);
+  },
+);
+
+// D-CF6-01: with no plugin.json, Claude Code reads the marketplace entry as
+// the plugin's manifest.
+Given(
+  "the published plugin {string} of the marketplace {string} has no plugin.json",
+  async function (this: ScenarioWorld, plugin: string, name: string) {
+    const file = await removePublishedPluginManifest(this.requirePublished(name), plugin);
+    await assert.rejects(stat(file), { code: "ENOENT" });
   },
 );
 

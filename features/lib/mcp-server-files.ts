@@ -3,8 +3,7 @@
  * at the plugin root whose stdio server runs the MCP stub with Node, and any
  * JSON file whose stub markers become stub servers (HAR-04, HAR-07,
  * D-CF6-06). It also writes the other fixtures of the MCP server features:
- * the servers of a marketplace entry, a plugin without its manifest, an
- * agent granted plugin MCP tools, and a user's own pi-mcp-adapter override.
+ * the servers of a marketplace entry, an agent granted plugin MCP tools, and a user's own pi-mcp-adapter override.
  *
  * The server runs this process's Node on the stub's absolute path, with the
  * plugin and server names as its arguments, so the stub logs which server it
@@ -15,7 +14,7 @@
  * writes its fixtures through this file.
  */
 
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { MCP_STUB_SERVER } from "./mcp-stub-server.ts";
@@ -236,31 +235,6 @@ export async function setPublishedEntryMcpServers(
     published,
     `${JSON.stringify({ ...manifest, plugins }, null, 2)}\n`,
   );
-}
-
-/**
- * Deletes the `.claude-plugin/plugin.json` of the published plugin `plugin`,
- * which must exist, and returns its path (D-CF6-01). The marketplace entry
- * then acts as the plugin's manifest. Only a `dir` or `file` publication can
- * lose the file, because a git or hosted one would need a new revision.
- */
-export async function removePublishedPluginManifest(
-  published: PublishedMarketplace,
-  plugin: string,
-): Promise<string> {
-  if (published.kind !== "dir" && published.kind !== "file") {
-    throw new Error(`a ${published.kind} publication cannot lose a plugin manifest`);
-  }
-
-  const root = path.resolve(published.root);
-  const file = path.resolve(root, "plugins", plugin, ".claude-plugin", "plugin.json");
-  const relative = path.relative(root, file);
-  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-    throw new Error(`refusing to remove ${file} outside the published root ${root}`);
-  }
-
-  await rm(file);
-  return file;
 }
 
 /**
