@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 2
 current_phase_name: Hook Sources
 status: executing
-stopped_at: Completed 02-05-PLAN.md
-last_updated: "2026-12-15T06:02:51.729Z"
+stopped_at: Completed 02-06-PLAN.md
+last_updated: "2026-12-15T06:52:37.728Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 2 execution started
-state_head: c4641fe42adef7f598bd1e206ab8a7c21325eed2
+state_head: ab1c9660f05829bc1132e507f3f739182d8e68bc
 progress:
   total_phases: 17
   completed_phases: 1
   total_plans: 19
-  completed_plans: 16
+  completed_plans: 17
   percent: 6
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 2 (Hook Sources) — EXECUTING
-Plan: 6 of 8
+Plan: 7 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 2 execution started
 
@@ -820,6 +820,7 @@ archived milestone artifacts.
 | Phase 02 P03 | 37 min | 3 tasks | 24 files |
 | Phase 02 P04 | 60 min | 2 tasks | 21 files |
 | Phase 02 P05 | 80 min | 2 tasks | 20 files |
+| Phase 02 P06 | 48 min | 2 tasks | 26 files |
 
 ## Decisions
 
@@ -1089,6 +1090,8 @@ archived milestone artifacts.
 - [Phase 02]: A named hooks file that escapes the plugin root, is missing, is not JSON, or lacks the hooks/modules wrapper makes the plugin unavailable through the malformed hooks.json note (D-RG2-02); D-CF5-20 now covers only the entry's hooks
 - [Phase 02]: The hooks bridge stage checks each named file again with assertPathInside(pluginRoot, ...) after the subtree walk (NFR-10, D-14)
 - [Phase 02]: Info shows Claude Code's reason for a refused plugin.json hooks source as the first note, path as written, an absolute path reduced; the reason stays {unsupported hooks} (HSRC-02, D-RG2-02) — Claude Code reports the load error in plugin details; refusal rides on the unavailable arm and is never saved
+- [Phase 02]: HSRC-03 / HSRC-04: the marketplace entry's inline hooks object replaces each event it names; with no plugin.json it gives the plugin's hooks alone, and hooks/hooks.json is still read and checked
+- [Phase 02]: D-CF5-20 as D-RG2-01 narrows it: an entry hooks path or array is never read; the plugin keeps {unsupported hooks} and info shows Claude Code's sentence
 
 ### mcp-4 decisions
 
@@ -1504,8 +1507,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-15T06:02:51.302Z
-Stopped at: Completed 02-05-PLAN.md
+Last session: 2026-12-15T06:52:37.271Z
+Stopped at: Completed 02-06-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
